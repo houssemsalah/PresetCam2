@@ -2,65 +2,73 @@
 
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video
-- capture-beauty: saved 1280×960 in 12713 ms. Message: No face found: saved without retouch
-- ok: Mode Beauty
-- capture-auto: saved 1280×960 in 25768 ms. Message: none
-- ok: Mode Auto
-- capture-photo: saved 1280×960 in 16242 ms. Message: none
-- ok: Mode Photo
-- Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
-- ok: Mode Video
-- capture-pro: saved 1280×960 in 10900 ms. Message: none
-- ok: Mode Pro
+- Beauty: label not on screen, set directly
+- FAIL: Mode Beauty: IllegalStateException: Not on screen: BySelector [DESC='Take photo.*']
+- Auto: label not on screen, set directly
+- FAIL: Mode Auto: IllegalStateException: Not on screen: BySelector [DESC='Take photo.*']
+- Photo: label not on screen, set directly
+- FAIL: Mode Photo: IllegalStateException: Not on screen: BySelector [DESC='Take photo.*']
+- Video: label not on screen, set directly
+- FAIL: Mode Video: IllegalStateException: No Start recording button
+- Pro: label not on screen, set directly
+- FAIL: Mode Pro: IllegalStateException: Not on screen: BySelector [DESC='Take photo.*']
+- Pro video: label not on screen, set directly
 - ok: Mode Pro video
-- Teal & orange: chip not reachable by swiping, set directly
-- FAIL: Looks panel: StaleObjectException: null
-- FAIL: Front camera: IllegalStateException: Not on screen: BySelector [DESC='\QSwitch to back camera\E']
+- Photo: label not on screen, set directly
+- FAIL: Looks panel: IllegalStateException: Not on screen: BySelector [DESC='Show looks.*']
+- FAIL: Front camera: IllegalStateException: Not on screen: BySelector [DESC='\QSwitch to front camera\E']
 - FAIL: Live sensor info: IllegalStateException: Not on screen: BySelector [DESC='\QShow live sensor info\E']
 - FAIL: Preset editor sheet: IllegalStateException: Not on screen: BySelector [DESC='\QEdit preset\E']
-- Note: PresetCam was not in front (com.google.android.apps.nexuslauncher); relaunched it
-- ok: Settings pages
-- ok: Camera Lab
-- ok: Editor opens
+- Note: PresetCam was not in front (android); relaunched it
+- FAIL: Settings pages: IllegalStateException: Timed out after 20s waiting for camera after relaunch
+- Note: PresetCam was not in front (android); relaunched it
+- FAIL: Camera Lab: IllegalStateException: Timed out after 20s waiting for camera after relaunch
+- Note: PresetCam was not in front (android); relaunched it
+- FAIL: Editor opens from the camera thumbnail: IllegalStateException: Timed out after 20s waiting for camera after relaunch
+- Note: PresetCam was not in front (android); relaunched it
+- FAIL: Editor opens from Settings: IllegalStateException: Timed out after 20s waiting for camera after relaunch
 - Editor: artemis2-crew 1920x2400, faces found by the editor: 4
 - ok: Editor loads a portrait
-- Smooth (Auto) slider to the right end: 55
-- ok: Portrait tool Smooth
+- FAIL: Portrait tool Smooth: IllegalStateException: No Smooth in the tool row
 - FAIL: Portrait tool Acne: IllegalStateException: No Acne in the tool row
 - FAIL: Portrait tool Skin tone: IllegalStateException: No Skin tone in the tool row
-- Redness (Auto) slider to the right end: 50
-- ok: Portrait tool Redness
+- FAIL: Portrait tool Redness: IllegalStateException: No Redness in the tool row
 - FAIL: Portrait tool Dark circles: IllegalStateException: No Dark circles in the tool row
-- Whiten (Auto) slider to the right end: 45
-- ok: Portrait tool Whiten
+- FAIL: Portrait tool Whiten: IllegalStateException: No Whiten in the tool row
 - FAIL: Portrait tool Eyes: IllegalStateException: No Eyes in the tool row
-- Eye size (Auto) slider to the right end: 30
-- ok: Portrait tool Eye size
+- FAIL: Portrait tool Eye size: IllegalStateException: No Eye size in the tool row
 - FAIL: Portrait tool Slim: IllegalStateException: No Slim in the tool row
 - FAIL: Portrait tool Face light: IllegalStateException: No Face light in the tool row
 - FAIL: Portrait tool Contour: IllegalStateException: No Contour in the tool row
-- FAIL: Portrait Manual brush and eraser (Smooth): StaleObjectException: null
-- ok: Adjust tab
-- FAIL: Adjust tool Brightness: IllegalStateException: No Brightness in the tool row
-- Contrast (Auto) slider to the right end: 0
-- ok: Adjust tool Contrast
-- Highlights (Auto) slider to the left end: 0
-- ok: Adjust tool Highlights
-- Shadows (Auto) slider to the right end: 0
-- ok: Adjust tool Shadows
-- FAIL: Adjust tool Saturation: IllegalStateException: No Saturation in the tool row
-- Warmth (Auto) slider to the left end: 0
-- ok: Adjust tool Warmth
-- FAIL: Adjust tool Tint: IllegalStateException: No Tint in the tool row
-- FAIL: Adjust tool Sharpen: IllegalStateException: No Sharpen in the tool row
-- FAIL: AI tab without models: IllegalStateException: No AI denoise tool
-- FAIL: Split view: IllegalStateException: Not on screen: BySelector [DESC='\QHide split view\E']
-- ok: Hold to see the original
-- FAIL: Pinch zoom and full-size detail: IllegalStateException: Timed out after 30s waiting for detail patch
-- Undo/redo: 3 step(s) -> 3 after undo and redo
-- ok: Editor undo and redo
-- Steps before save: Smooth 55 Auto, Whiten 45 Auto, Eye size 30 Auto
-- Save says: Saved a copy in Pictures/PresetCam. Your original is unchanged.
-- ok: Editor save
+- FAIL: Portrait Manual brush and eraser (Smooth): IllegalStateException: No Smooth tool
+- FAIL: Light tab: IllegalStateException: Not on screen: BySelector [TEXT='\QLight\E']
+- FAIL: Light tool Exposure: IllegalStateException: No Exposure in the tool row
+- FAIL: Light tool Brightness: IllegalStateException: No Brightness in the tool row
+- FAIL: Light tool Contrast: IllegalStateException: No Contrast in the tool row
+- FAIL: Light tool Highlights: IllegalStateException: No Highlights in the tool row
+- FAIL: Light tool Shadows: IllegalStateException: No Shadows in the tool row
+- FAIL: Light tool Whites: IllegalStateException: No Whites in the tool row
+- FAIL: Light tool Blacks: IllegalStateException: No Blacks in the tool row
+- FAIL: Colour tab: IllegalStateException: Not on screen: BySelector [TEXT='\QColour\E']
+- FAIL: Colour tool Temperature: IllegalStateException: No Temperature in the tool row
+- FAIL: Colour tool Tint: IllegalStateException: No Tint in the tool row
+- FAIL: Colour tool Vibrance: IllegalStateException: No Vibrance in the tool row
+- FAIL: Colour tool Saturation: IllegalStateException: No Saturation in the tool row
+- FAIL: Detail tab: IllegalStateException: Not on screen: BySelector [TEXT='\QDetail\E']
+- FAIL: Detail tool Texture: IllegalStateException: No Texture in the tool row
+- FAIL: Detail tool Clarity: IllegalStateException: No Clarity in the tool row
+- FAIL: Detail tool Dehaze: IllegalStateException: No Dehaze in the tool row
+- FAIL: Detail tool Sharpen: IllegalStateException: No Sharpen in the tool row
+- FAIL: Detail tool Noise: IllegalStateException: No Noise in the tool row
+- FAIL: Detail tool Colour noise: IllegalStateException: No Colour noise in the tool row
+- FAIL: Detail tool Vignette: IllegalStateException: No Vignette in the tool row
+- FAIL: Detail tool Grain: IllegalStateException: No Grain in the tool row
+- FAIL: AI tab without models: IllegalStateException: Not on screen: BySelector [TEXT='\QAI\E']
+- FAIL: Split view: IllegalStateException: Not on screen: BySelector [DESC='\QShow split view\E']
+- FAIL: Hold to see the original: IllegalStateException: No hold button
+- FAIL: Pinch zoom and full-size detail: IllegalStateException: No Back button
+- FAIL: Editor undo and redo: IllegalStateException: Not on screen: BySelector [DESC='\QUndo\E']
+- Steps before save: 
+- FAIL: Editor save: IllegalStateException: Not on screen: BySelector [TEXT='\QSave\E']
 
-19 step(s) failed.
+53 step(s) failed.
