@@ -76,8 +76,8 @@ internal fun HistorySheet(state: EditorState, viewModel: EditorViewModel) {
                     ) { Text("Save") }
                 }
                 Spacer(Modifier.height(4.dp))
-                CompareRow("Original", "The photo as taken", selected = state.compare != CompareMode.OFF && state.compareWith == null) {
-                    viewModel.compareWith(null)
+                CompareRow("Original", "The photo as taken", selected = state.compare != CompareMode.OFF && state.compareWith == EditorViewModel.COMPARE_ORIGINAL) {
+                    viewModel.compareWith(EditorViewModel.COMPARE_ORIGINAL)
                     viewModel.showHistory(false)
                 }
             }

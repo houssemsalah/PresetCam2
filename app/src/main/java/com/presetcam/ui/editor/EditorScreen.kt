@@ -563,7 +563,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
         ) {
             val rect = photoRect(size, ow, oh, zoom, offset)
             if (rect == Rect.Zero) return@Canvas
-            val showBefore = holding && before != null
+            val showBefore = holding && compared != null
             if (sideBySide && compared != null && preview != null && !holding) {
                 val (a, b) = sideBySideRects(size, ow, oh)
                 drawPhoto(compared, a)
@@ -579,7 +579,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
                 }
                 drawSplitLine(lineX, rect, lineWidth, handleRadius)
             } else {
-                val image = if (showBefore) before else preview
+                val image = if (showBefore) compared else preview
                 if (image != null) drawPhoto(image, rect)
                 if (!showBefore && detail != null && detailImage != null) drawDetail(detailImage, detail.area, rect, ow, oh)
             }
@@ -605,7 +605,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
         state.busy?.let { BusyPill(it, state.progress, Modifier.align(Alignment.TopCenter).padding(top = 10.dp)) }
 
         if (holding) {
-            Label("Original", Modifier.align(Alignment.TopStart).padding(12.dp))
+            Label(compareLabel(state), Modifier.align(Alignment.TopStart).padding(12.dp))
         } else if (split || sideBySide) {
             Label(compareLabel(state), Modifier.align(Alignment.TopStart).padding(12.dp))
             Label("Edited", Modifier.align(Alignment.TopEnd).padding(12.dp))
@@ -656,7 +656,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
                 },
                 selected = split || sideBySide,
             )
-            HoldButton(Icons.Outlined.Compare, "Hold to see the original", enabled = state.before != null) { holding = it }
+            HoldButton(Icons.Outlined.Compare, "Hold to compare", enabled = state.before != null) { holding = it }
         }
     }
 }

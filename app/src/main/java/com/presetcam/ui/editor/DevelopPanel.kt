@@ -320,7 +320,4 @@ private fun DrawScope.drawChannel(bins: IntArray, peak: Float, color: Color) {
 }
 
 /** The compare choices shown in the history sheet, and the photo against which it compares. */
-internal fun compareLabel(state: EditorState): String = when (state.compare) {
-    CompareMode.OFF -> ""
-    else -> state.compareWith ?: "Original"
-}
+internal fun compareLabel(state: EditorState): String = state.compareTitle

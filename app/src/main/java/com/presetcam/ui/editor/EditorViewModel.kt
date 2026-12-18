@@ -117,7 +117,14 @@ data class EditorState(
     val compare: CompareMode = CompareMode.OFF,
     /** The version compared against; null compares with the original. */
     val compareWith: String? = null,
+    /**
+     * What the edit is compared against: the photo just before the open tool, before the open
+     * slider tab's changes, a saved version, or the original. Used by split, side by side and
+     * long press, so a compare only ever shows the change being worked on.
+     */
     val compareImage: Bitmap? = null,
+    /** The name of [compareImage], such as "Before Acne" or "Before Light". */
+    val compareTitle: String = "Original",
     val showHistory: Boolean = false,
     /** Where the develop engine runs, for the info line. */
     val engine: String = "",
@@ -203,6 +210,8 @@ class EditorViewModel(
     /** The preview after the pixel steps, which the develop settings run on, and its steps. */
     private var pixelBase: Pair<List<EditStep>, RenderResult>? = null
     private var analysis: Pair<Bitmap, DevelopAnalysis>? = null
+    private var compareAnalysis: Pair<Bitmap, DevelopAnalysis>? = null
+    private var compareKey: List<Any?>? = null
     private val developRequests = Channel<Unit>(Channel.CONFLATED)
     private val saveRequests = Channel<Unit>(Channel.CONFLATED)
     private val outputs = arrayOfNulls<Bitmap>(OUTPUT_BUFFERS)
@@ -290,6 +299,8 @@ class EditorViewModel(
         aiPrefix = null
         pixelBase = null
         analysis = null
+        compareAnalysis = null
+        compareKey = null
         detailArea = null
         _state.update {
             EditorState(
@@ -319,7 +330,11 @@ class EditorViewModel(
         }
     }
 
-    fun selectTab(tab: EditorTab) = _state.update { it.copy(tab = tab) }
+    fun selectTab(tab: EditorTab) {
+        if (_state.value.tab == tab) return
+        _state.update { it.copy(tab = tab) }
+        refreshCompare()
+    }
 
     fun showModels(show: Boolean) {
         _state.update { it.copy(showModels = show) }
@@ -429,40 +444,73 @@ class EditorViewModel(
         refreshCompare()
     }
 
-    /** Compares with the version named [name], or with the original when null. */
+    /**
+     * Compares with the version named [name], with the original for [COMPARE_ORIGINAL], or, when
+     * null, with the photo just before the open tool or slider tab.
+     */
     fun compareWith(name: String?) {
         _state.update { it.copy(compareWith = name, compare = if (it.compare == CompareMode.OFF) CompareMode.SPLIT else it.compare) }
         refreshCompare()
     }
 
     private fun refreshCompare() {
-        compareJob?.cancel()
         val s = _state.value
         val base = previewBase ?: return
+        val photo = original ?: return
         val name = s.compareWith
-        if (s.compare == CompareMode.OFF || name == null) {
-            _state.update { it.copy(compareImage = if (it.compare == CompareMode.OFF) null else base.bitmap) }
-            return
-        }
-        val version = s.document.versions.firstOrNull { it.name == name } ?: run {
-            _state.update { it.copy(compareWith = null, compareImage = base.bitmap) }
-            return
-        }
+        val toOriginal = name == COMPARE_ORIGINAL
+        val version = name?.takeIf { !toOriginal }?.let { n -> s.document.versions.firstOrNull { it.name == n } }
+        if (name != null && !toOriginal && version == null) _state.update { it.copy(compareWith = null) }
+        val session = s.session
+        val group = s.tab.developGroup
+        val developed = pixelBase
+        // While a tool's slider moves, what it is compared with stays the same: don't redraw it.
+        val key = listOf(toOriginal, version, session?.step?.tool, group, s.document.current, developed?.second?.bitmap?.takeIf { session == null }, base.bitmap)
+        if (key == compareKey) return
+        compareJob?.cancel()
+        compareKey = key
         compareJob = viewModelScope.launch {
             try {
-                val steps = version.state.steps
-                val pixels = if (steps.isEmpty()) base else editor.render(base.bitmap, base.frame, base.faces, steps, s.installed, checkIdentity = false)
-                val a = engine.analyse(pixels.bitmap)
-                val photo = original ?: return@launch
-                val k = EditHistory(steps).scale
-                val image = engine.develop(pixels.bitmap, version.state.settings, a, photo.width * k, photo.height * k)
-                _state.update { it.copy(compareImage = image) }
+                val (title, image) = when {
+                    toOriginal -> "Original" to base.bitmap
+                    version != null -> {
+                        val steps = version.state.steps
+                        val pixels = if (steps.isEmpty()) base else editor.render(base.bitmap, base.frame, base.faces, steps, s.installed, checkIdentity = false)
+                        val k = EditHistory(steps).scale
+                        version.name to engine.develop(pixels.bitmap, version.state.settings, engine.analyse(pixels.bitmap), photo.width * k, photo.height * k)
+                    }
+                    // A tool is open: the photo with everything else, just without this tool.
+                    session != null -> {
+                        val steps = s.document.current.steps
+                        val pixels = committedRender(base, steps)
+                        val k = EditHistory(steps).scale
+                        val a = compareAnalysisOf(pixels.bitmap)
+                        "Before ${session.step.tool.label}" to engine.develop(pixels.bitmap, s.document.current.settings, a, photo.width * k, photo.height * k)
+                    }
+                    // A slider tab is open: the photo with every other change, without this tab's sliders.
+                    group != null && developed != null -> {
+                        val (steps, pixels) = developed
+                        val k = EditHistory(steps).scale
+                        "Before ${s.tab.label}" to engine.develop(pixels.bitmap, s.document.current.settings.reset(group), analysisOf(pixels.bitmap), photo.width * k, photo.height * k)
+                    }
+                    else -> "Original" to base.bitmap
+                }
+                _state.update { it.copy(compareImage = image, compareTitle = title) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 diagnostics.warn(TAG, "Compare render failed: ${e.message}")
+                compareKey = null
+                _state.update { it.copy(compareImage = base.bitmap, compareTitle = "Original") }
             }
         }
+    }
+
+    /** Analysis of a compare image other than the one on screen, kept apart so the live one stays cached. */
+    private suspend fun compareAnalysisOf(bitmap: Bitmap): DevelopAnalysis {
+        if (bitmap === pixelBase?.second?.bitmap) return analysisOf(bitmap)
+        compareAnalysis?.takeIf { it.first === bitmap }?.let { return it.second }
+        return engine.analyse(bitmap).also { compareAnalysis = bitmap to it }
     }
 
     // --- Retouch and AI tools ----------------------------------------------------------
@@ -866,6 +914,8 @@ class EditorViewModel(
         private const val DETAIL_LONG_SIDE = 1600
         private const val DETAIL_DELAY_MS = 350L
         private const val SLIDER_DEBOUNCE_MS = 220L
+        /** [EditorState.compareWith] value that compares with the photo as taken. */
+        const val COMPARE_ORIGINAL: String = "\u0001original"
         private const val OUTPUT_BUFFERS = 3
         private const val HISTOGRAM_STEP = 3
         private const val SAVE_TILE = 1024
