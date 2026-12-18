@@ -126,6 +126,29 @@ object FeatureMatrix {
 
     private fun mp(size: PxSize?): String = size?.let { String.format(Locale.US, "%s (%.1f MP)", it, it.megapixels) } ?: "none"
 
+    /** Whether a camera id outside the public list offers a larger sensor mode that this app may open. */
+    private fun hiddenSensorRow(area: String, ctx: Context): FeatureRow {
+        val hidden = ctx.profile.hiddenCameras
+        val largerThanPublic = hidden.filter { h ->
+            val size = h.profile?.let { it.maxJpegSize ?: it.pixelArray }
+            size != null && size.megapixels > (ctx.back?.maxJpegSize?.megapixels ?: 0.0) + 1.0
+        }
+        val status = when {
+            largerThanPublic.any { it.opens } -> FeatureStatus.SUPPORTED
+            hidden.isNotEmpty() -> FeatureStatus.PARTIAL
+            else -> FeatureStatus.NOT_EXPOSED
+        }
+        val evidence = if (hidden.isEmpty()) {
+            "no camera id outside the public list answers (ids 0-99 asked)"
+        } else {
+            hidden.joinToString("; ") { h ->
+                "id ${h.id} ${mp(h.profile?.maxJpegSize ?: h.profile?.pixelArray)} " +
+                    if (h.opens) "opens" else "blocked (${h.error.orEmpty()})"
+            }
+        }
+        return row(area, "Hidden full-resolution camera ids", "P0", status, evidence)
+    }
+
     private fun sensorRows(ctx: Context): List<FeatureRow> {
         val area = "Sensor & still capture"
         val back = ctx.back
@@ -154,6 +177,7 @@ object FeatureMatrix {
                 "ULTRA_HIGH_RESOLUTION_SENSOR on ${uhr.joinToString { it.id }.ifEmpty { "no rear camera" }}; " +
                     "largest array ${mp(biggest)}; max-res JPEG ${mp(uhr.firstNotNullOfOrNull { it.maxResolutionJpegSize })}",
             ),
+            hiddenSensorRow(area, ctx),
             row(area, "Default 12 MP binned capture", "P0", yes(back?.maxJpegSize != null), "max JPEG ${mp(back?.maxJpegSize)}"),
             row(area, "RAW (DNG) on main camera", "P0", yes(back.has("RAW")), "RAW sizes ${back?.rawSizes?.joinToString().orEmpty().ifEmpty { "none" }}"),
             row(

@@ -6,6 +6,7 @@ import com.presetcam.domain.probe.DeviceProfile
 import com.presetcam.domain.probe.FeatureGroupResult
 import com.presetcam.domain.probe.FeatureMatrix
 import com.presetcam.domain.probe.FeatureStatus
+import com.presetcam.domain.probe.HiddenCamera
 import com.presetcam.domain.probe.HighSpeedConfig
 import com.presetcam.domain.probe.PxSize
 import com.presetcam.domain.probe.SizeFps
@@ -130,5 +131,21 @@ class FeatureMatrixTest {
         assertEquals(com.presetcam.domain.probe.AppStatus.SHIPPED, FeatureMatrix.appStatusOf("Manual ISO / shutter"))
         assertEquals(com.presetcam.domain.probe.AppStatus.PLANNED, FeatureMatrix.appStatusOf("Slow motion (120/240 fps)"))
         assertEquals(com.presetcam.domain.probe.AppStatus.NONE, FeatureMatrix.appStatusOf("Something else"))
+    }
+
+    private fun hiddenRow(p: DeviceProfile) = FeatureMatrix.build(p).first { it.feature == "Hidden full-resolution camera ids" }
+
+    @Test
+    fun hiddenCameraRowReflectsScan() {
+        assertEquals(FeatureStatus.NOT_EXPOSED, hiddenRow(profile).status)
+        val big = CameraProfile(id = "52", facing = "BACK", hardwareLevel = "FULL", capabilities = emptyList(), maxJpegSize = PxSize(16320, 12240))
+        assertEquals(
+            FeatureStatus.PARTIAL,
+            hiddenRow(profile.copy(hiddenCameras = listOf(HiddenCamera("52", big, false, "open refused: 1")))).status,
+        )
+        assertEquals(
+            FeatureStatus.SUPPORTED,
+            hiddenRow(profile.copy(hiddenCameras = listOf(HiddenCamera("52", big, true)))).status,
+        )
     }
 }

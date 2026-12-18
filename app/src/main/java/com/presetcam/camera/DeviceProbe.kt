@@ -72,6 +72,20 @@ class DeviceProbe(private val context: Context) {
             emptyList()
         }
         val cameraX = safely("CameraX") { probeCameraX() }.orEmpty()
+        val known = cameras.map { it.id }.toSet() + ids
+        val hidden = safely("hidden ids") {
+            HiddenCameraScan(manager) { id, chars -> profile(id, chars, null) }.scan(known)
+        }.orEmpty()
+        val vendorChars = ids.associateWith { id ->
+            safely("vendor keys $id") {
+                HiddenCameraScan.vendorKeyNames(manager.getCameraCharacteristics(id).keys.map { it.name })
+            }.orEmpty()
+        }.filterValues { it.isNotEmpty() }
+        val vendorRequests = ids.associateWith { id ->
+            safely("vendor request keys $id") {
+                HiddenCameraScan.vendorKeyNames(manager.getCameraCharacteristics(id).availableCaptureRequestKeys.map { it.name })
+            }.orEmpty()
+        }.filterValues { it.isNotEmpty() }
 
         return DeviceProfile(
             manufacturer = Build.MANUFACTURER,
@@ -87,6 +101,9 @@ class DeviceProbe(private val context: Context) {
             concurrentCameraIdSets = concurrent,
             cameraX = cameraX,
             errors = errors.toList(),
+            hiddenCameras = hidden,
+            vendorCharacteristicKeys = vendorChars,
+            vendorRequestKeys = vendorRequests,
         )
     }
 

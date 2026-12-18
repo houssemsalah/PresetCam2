@@ -142,6 +142,30 @@ private fun Results(done: LabState.Done, onRerun: () -> Unit, onShare: () -> Uni
             SectionTitle("Concurrent cameras")
             Mono(profile.concurrentCameraIdSets.joinToString().ifEmpty { "none reported" })
         }
+        item {
+            SectionTitle("Hidden camera ids (${profile.hiddenCameras.size})")
+            if (profile.hiddenCameras.isEmpty()) Mono("No camera answers outside the public list (ids 0-99 asked).")
+        }
+        items(profile.hiddenCameras, key = { "hidden" + it.id }) { hidden ->
+            Card {
+                Mono(
+                    "id ${hidden.id}: " + if (hidden.opens) "opens for this app" else "not usable: ${hidden.error.orEmpty()}",
+                    if (hidden.opens) Color(0xFF7BD88F) else Color(0xFFFF8A80),
+                )
+                hidden.profile?.let { p ->
+                    Mono("${p.facing} sensor ${p.pixelArray} max-res ${p.maxResolutionPixelArray ?: "-"} JPEG ${p.maxJpegSize ?: "-"} RAW ${p.rawSizes.firstOrNull() ?: "-"}")
+                }
+            }
+        }
+        if (profile.vendorCharacteristicKeys.isNotEmpty() || profile.vendorRequestKeys.isNotEmpty()) {
+            item { SectionTitle("Vendor keys") }
+            items(profile.vendorCharacteristicKeys.entries.toList(), key = { "vc" + it.key }) { (id, keys) ->
+                Card { Mono("camera $id characteristics (${keys.size}): ${keys.joinToString()}") }
+            }
+            items(profile.vendorRequestKeys.entries.toList(), key = { "vr" + it.key }) { (id, keys) ->
+                Card { Mono("camera $id request keys (${keys.size}): ${keys.joinToString()}") }
+            }
+        }
         if (profile.errors.isNotEmpty()) {
             item { SectionTitle("Probe errors") }
             items(profile.errors) { Mono(it, Color(0xFFFF8A80)) }

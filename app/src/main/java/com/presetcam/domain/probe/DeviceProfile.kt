@@ -32,11 +32,26 @@ data class DeviceProfile(
     val concurrentCameraIdSets: List<List<String>>,
     val cameraX: List<CameraXProfile>,
     val errors: List<String> = emptyList(),
+    /** Camera ids that answer when asked directly but are not in the public camera list. */
+    val hiddenCameras: List<HiddenCamera> = emptyList(),
+    /** Per public camera id: characteristics keys outside the "android." namespace (vendor tags). */
+    val vendorCharacteristicKeys: Map<String, List<String>> = emptyMap(),
+    /** Per public camera id: capture-request keys outside the "android." namespace. */
+    val vendorRequestKeys: Map<String, List<String>> = emptyMap(),
 ) {
     companion object {
-        const val SCHEMA_VERSION: Int = 2
+        const val SCHEMA_VERSION: Int = 3
     }
 }
+
+/** A camera id outside the public list, what it describes and whether this app may open it. */
+@Serializable
+data class HiddenCamera(
+    val id: String,
+    val profile: CameraProfile?,
+    val opens: Boolean,
+    val error: String? = null,
+)
 
 @Serializable
 data class PxSize(val width: Int, val height: Int) {
