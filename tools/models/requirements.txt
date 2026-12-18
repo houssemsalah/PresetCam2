@@ -1,0 +1,5 @@
+ai-edge-torch
+einops
+timm
+requests
+Pillow

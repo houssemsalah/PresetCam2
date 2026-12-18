@@ -1,0 +1,46 @@
+name: PresetCam AI models
+
+# Converts the editor's AI models and publishes them, with manifest.json, on the "models" release.
+on:
+  push:
+    paths:
+      - "tools/models/**"
+      - ".github/workflows/models.yml"
+
+concurrency:
+  group: models
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install converters
+        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r tools/models/requirements.txt
+
+      - name: Convert and check
+        working-directory: tools/models
+        run: python convert.py out
+
+      - name: Publish on the models release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: tools/models/out
+        run: |
+          if ! gh release view models >/dev/null 2>&1; then
+            gh release create models --prerelease --title "PresetCam AI models" \
+              --notes "On-device models for the PresetCam editor, downloaded by the app on demand. Commercially licensed only (BSD-3-Clause, Apache-2.0, MIT); see manifest.json for each model's source."
+          fi
+          gh release upload models ./*.tflite manifest.json --clobber
