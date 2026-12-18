@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.DefaultPresets
+import com.presetcam.domain.PresetCompatibility
 import com.presetcam.domain.PresetIds
 import com.presetcam.domain.sanitized
 import kotlinx.coroutines.flow.Flow
@@ -92,6 +93,24 @@ object PresetStore {
             }
         }
 
+    /**
+     * Drops imported presets and built-in edits whose settings contradict each other
+     * ([PresetCompatibility.conflicts]); returns what is kept and what was refused.
+     */
+    fun screenImport(presets: List<CameraPreset>, overrides: List<JsonObject>): ScreenedImport {
+        val full = PresetCompatibility.screen(presets)
+        val refused = full.refused.toMutableList()
+        val keptOverrides = overrides.filter { override ->
+            val id = PresetOverrides.idOf(override) ?: return@filter true
+            val default = DefaultPresets.ALL.firstOrNull { it.id == id } ?: return@filter true
+            val applied = PresetOverrides.apply(default, override) ?: return@filter true
+            val conflicts = PresetCompatibility.conflicts(applied)
+            if (conflicts.isNotEmpty()) refused += PresetCompatibility.Refusal(applied.name, conflicts)
+            conflicts.isEmpty()
+        }
+        return ScreenedImport(full.kept, keptOverrides, refused)
+    }
+
     /** Applies overrides read from a version 2 config file. */
     fun withOverrides(store: StoredPresets, overrides: List<JsonObject>): StoredPresets = overrides.fold(store) { acc, override ->
         val id = PresetOverrides.idOf(override) ?: return@fold acc
@@ -127,8 +146,17 @@ class PresetRepository(private val dataStore: DataStore<Preferences>) {
     /** What differs from a fresh install: built-in overrides and the user's presets. */
     suspend fun stored(): StoredPresets = read(dataStore.data.first())
 
-    /** Imports full presets (any version) and version 2 overrides in one transaction. */
-    suspend fun importAll(presets: List<CameraPreset>, overrides: List<JsonObject> = emptyList()) = update { current ->
+    /**
+     * Imports full presets (any version) and version 2 overrides in one transaction. Presets
+     * whose settings contradict each other are refused and returned, never stored.
+     */
+    suspend fun importAll(presets: List<CameraPreset>, overrides: List<JsonObject> = emptyList()): List<PresetCompatibility.Refusal> {
+        val screened = PresetStore.screenImport(presets, overrides)
+        store(screened.presets, screened.overrides)
+        return screened.refused
+    }
+
+    private suspend fun store(presets: List<CameraPreset>, overrides: List<JsonObject>) = update { current ->
         val renamed = presets.map { imported ->
             val p = imported.copy(id = PresetIds.canonical(imported.id))
             if (DefaultPresets.ALL.any { it.id == p.id } || p.id.startsWith(USER_PREFIX)) p else p.copy(id = USER_PREFIX + p.id)
@@ -148,3 +176,10 @@ class PresetRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_PRESETS: Preferences.Key<String> = stringPreferencesKey("presets_json")
     }
 }
+
+/** An import after [PresetStore.screenImport]: what will be stored, and what was refused and why. */
+data class ScreenedImport(
+    val presets: List<CameraPreset>,
+    val overrides: List<JsonObject>,
+    val refused: List<PresetCompatibility.Refusal>,
+)

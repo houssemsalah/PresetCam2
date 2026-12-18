@@ -47,6 +47,8 @@ import com.presetcam.domain.FilterSettings
 import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.LensMap
 import com.presetcam.domain.Look
+import com.presetcam.domain.PlanWarning
+import com.presetcam.domain.PresetCompatibility
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.auto.AutoDecision
 import com.presetcam.domain.auto.AutoStabilizer
@@ -528,8 +530,25 @@ class CameraViewModel(
         cancelTimer()
         forcedCloseUp.value = false
         engine.resetFocusEnhancer()
-        edit.update { it.copy(selectedPresetId = id, working = mode.applyToIfNeeded(preset), mode = mode, facing = facing) }
+        val working = mode.applyToIfNeeded(preset)
+        val note = compatibilityNote(working)
+        edit.update { it.copy(selectedPresetId = id, working = working, mode = mode, facing = facing, message = note ?: it.message) }
         refreshStorage()
+    }
+
+    /**
+     * The apply-time compatibility check: a preset that contradicts itself, or that this phone
+     * will change (RAW, processing, fps, stabilization, HDR video, merge), is named when it is
+     * chosen instead of only after the shot. Ultra HDR and lens trade-offs stay on the warning
+     * chip, because the Ultra HDR priority setting already decides them.
+     */
+    private fun compatibilityNote(preset: CameraPreset): String? {
+        val report = PresetCompatibility.check(preset, device.value.capabilities, uiState.value.assistant.planContext())
+        val changes = report.adjustments.filterNot { it is PlanWarning.LensUnlockedForUltraHdr || it is PlanWarning.UltraHdrNotOnLens }
+        if (report.conflicts.isEmpty() && changes.isEmpty()) return null
+        val lines = report.conflicts.map { it.text } + changes.map { it.describe() }
+        val head = if (report.blocked) "“${preset.name}” can't work as saved" else "On this phone “${preset.name}” changes"
+        return "$head: " + lines.take(MAX_NOTE_LINES).joinToString("; ") + if (lines.size > MAX_NOTE_LINES) " (+${lines.size - MAX_NOTE_LINES})" else ""
     }
 
     /** Close-up chip: forces the lens lock off for a close subject, or hands control back to the enhancer. */
@@ -809,13 +828,21 @@ class CameraViewModel(
             is TransferResult.Exported -> if (result.presetCount > 1) "$verb ${result.presetCount} presets and settings" else verb
             is TransferResult.Imported ->
                 "$verb ${result.presetCount} preset${if (result.presetCount == 1) "" else "s"}" +
-                    if (result.settingsApplied) " and Camera Assistant settings" else ""
+                    (if (result.settingsApplied) " and Camera Assistant settings" else "") +
+                    refusedNote(result.refused)
             is TransferResult.Failed -> {
                 fail("Files", result.message)
                 return
             }
         }
         edit.update { it.copy(message = text) }
+    }
+
+    private fun refusedNote(refused: List<PresetCompatibility.Refusal>): String {
+        if (refused.isEmpty()) return ""
+        val first = refused.first()
+        val more = if (refused.size > 1) " and ${refused.size - 1} more" else ""
+        return ". Skipped “${first.presetName}”$more: ${first.conflicts.first().text}"
     }
 
     /** Shutter press: honours the preset's self-timer for photos; a second press cancels a running countdown. */
@@ -933,6 +960,7 @@ class CameraViewModel(
         private const val PERSIST_DEBOUNCE_MS = 500L
         private const val ONE_SECOND_MS = 1_000L
         private const val RECOVERY_MIN_INTERVAL_MS = 4_000L
+        private const val MAX_NOTE_LINES = 2
         private const val BURST_MAX = 50
         /** The scene labeller runs on every third viewfinder sample (about once a second). */
         private const val LABEL_EVERY_N_SAMPLES = 3

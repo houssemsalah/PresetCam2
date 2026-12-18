@@ -114,10 +114,12 @@ import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.PhotoResolutions
 import com.presetcam.domain.PhotoSize
 import com.presetcam.domain.PlanWarning
+import com.presetcam.domain.PresetCaveats
 import com.presetcam.domain.PresetOptions
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.ZoomStop
+import com.presetcam.domain.isResultRisk
 import com.presetcam.domain.auto.AutoDecision
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.settings.AssistantSettings
@@ -412,6 +414,8 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
             ViewfinderCluster(
                 suggestion = suggestion,
                 warnings = plan?.warnings.orEmpty(),
+                caveats = remember(preset, caps) { PresetCaveats.of(preset, caps) },
+                limitsKey = preset.id,
                 status = if (caps != null && plan != null && streaming) statusLine(plan, live3A, caps) else null,
                 showBefore = (preset.look != Look.NONE || !preset.filter.isIdentity || !preset.retouch.isNoOp) && !isRecording,
                 showFocusEnhancer = caps != null && !isVideo && caps.lenses.isNotEmpty() && preset.extension == ExtensionKind.NONE,
@@ -935,6 +939,8 @@ internal enum class FocusEnhancerState { AUTO, AUTO_ACTIVE, FORCED, OFF }
 private fun ViewfinderCluster(
     suggestion: SceneSuggestion?,
     warnings: List<PlanWarning>,
+    caveats: List<String>,
+    limitsKey: String,
     status: Pair<String, String?>?,
     showBefore: Boolean,
     showFocusEnhancer: Boolean,
@@ -965,9 +971,14 @@ private fun ViewfinderCluster(
         retouch?.let { RetouchBar(it, onRetouch) }
         multiFrame?.let { MultiFrameChips(it, onMultiFrame) }
         auto?.let { AutoChip(it, onAutoKeep) }
-        warnings.firstOrNull()?.let { warning ->
+        // Limits that change how the photo looks are listed in full, never folded behind "+N".
+        val risks = warnings.filter { it.isResultRisk }
+        val limits = caveats + risks.map { it.describe() }
+        if (limits.isNotEmpty()) LimitsCard(key = limitsKey, lines = limits)
+        val others = warnings.filterNot { it.isResultRisk }
+        others.firstOrNull()?.let { warning ->
             WarningChip(
-                text = warning.describe() + if (warnings.size > 1) "  (+${warnings.size - 1})" else "",
+                text = warning.describe() + if (others.size > 1) "  (+${others.size - 1})" else "",
                 onClick = onWarnings,
             )
         }
@@ -1083,6 +1094,40 @@ private fun LookStrip(current: Look, available: Boolean, onSelect: (Look) -> Uni
         }
     }
 }
+
+/**
+ * The preset's limits, open when the preset is chosen and folded to one line by a tap, so a
+ * preset like Moon never reads as a guaranteed result.
+ */
+@Composable
+private fun LimitsCard(key: String, lines: List<String>) {
+    var open by remember(key) { mutableStateOf(true) }
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(CamColors.Scrim)
+            .clickable(onClickLabel = if (open) "Fold the limits" else "Show the limits") { open = !open }
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = CamColors.Accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(6.dp))
+            Text(
+                if (open) "Limits of this shot" else "Limits of this shot (${lines.size}), tap to read",
+                color = CamColors.Accent,
+                fontSize = 12.sp,
+            )
+        }
+        if (open) {
+            lines.take(MAX_LIMIT_LINES).forEach { line -> Text("• $line", color = Color.White, fontSize = 12.sp) }
+        }
+    }
+}
+
+private const val MAX_LIMIT_LINES = 4
 
 @Composable
 private fun WarningChip(text: String, onClick: () -> Unit) {

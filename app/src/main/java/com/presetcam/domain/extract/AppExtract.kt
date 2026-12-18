@@ -13,6 +13,8 @@ import com.presetcam.domain.Look
 import com.presetcam.domain.LookCurves
 import com.presetcam.domain.ManualExposure
 import com.presetcam.domain.PlanWarning
+import com.presetcam.domain.PresetCaveats
+import com.presetcam.domain.PresetCompatibility
 import com.presetcam.domain.SceneMetering
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.planContext
@@ -114,6 +116,10 @@ data class PresetEntry(
     /** Shader parameters of the GPU colour stage (look grade + filter, skin protection applied). */
     val gpuGrade: GradeParams,
     val gpuBlockedReason: String?,
+    /** Settings in this preset that exclude each other (refused on import). */
+    val conflicts: List<String> = emptyList(),
+    /** Limits shown before shooting, such as Moon's expected underexposure reading. */
+    val caveats: List<String> = emptyList(),
 )
 
 @Serializable
@@ -329,6 +335,8 @@ object AppExtractBuilder {
             warnings = plan?.warnings?.map(describe) ?: listOf("No ${preset.facing.name.lowercase()} camera on this phone"),
             gpuGrade = FilterSupport.grade(preset, context.protectSkin),
             gpuBlockedReason = FilterSupport.blockReason(preset, plan?.hdrVideo ?: false),
+            conflicts = PresetCompatibility.conflicts(preset).map { it.text },
+            caveats = PresetCaveats.of(preset, caps),
         )
     }
 

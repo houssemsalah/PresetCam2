@@ -7,6 +7,7 @@ import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.Look
 import com.presetcam.domain.PresetLimits
 import com.presetcam.domain.PresetIds
+import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.PresetOptions
 import com.presetcam.domain.sanitized
 import kotlinx.serialization.json.JsonObject
@@ -124,5 +125,18 @@ class PresetStoreTest {
         val merged = PresetStore.merge(store).first { it.id == PresetIds.VIDEO_4K30 }
         assertEquals(Look.RICH, merged.look)
         assertEquals(PresetIds.VIDEO_4K30, copy.sanitized().id)
+    }
+
+    @Test
+    fun `import screening refuses contradictory presets and built-in edits`() {
+        val good = DefaultPresets.DAILY.copy(id = "user.good", name = "Good")
+        val bad = DefaultPresets.NIGHT.copy(id = "user.bad", name = "Bad", photoFormat = PhotoFormat.RAW)
+        // An edit that gives the Night built-in (Samsung Night processing) manual ISO.
+        val badEdit = JsonObject(mapOf("id" to JsonPrimitive(DefaultPresets.NIGHT.id), "exposure" to JsonObject(mapOf("iso" to JsonPrimitive(800)))))
+        val goodEdit = JsonObject(mapOf("id" to JsonPrimitive(DefaultPresets.DAILY.id), "name" to JsonPrimitive("Mine")))
+        val screened = PresetStore.screenImport(listOf(good, bad), listOf(badEdit, goodEdit))
+        assertEquals(listOf(good), screened.presets)
+        assertEquals(listOf(goodEdit), screened.overrides)
+        assertEquals(listOf("Bad", DefaultPresets.NIGHT.name), screened.refused.map { it.presetName })
     }
 }

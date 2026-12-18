@@ -5,6 +5,7 @@ import android.net.Uri
 import com.presetcam.BuildConfig
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.CameraPreset
+import com.presetcam.domain.PresetCompatibility
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -13,7 +14,12 @@ import java.io.IOException
 
 sealed interface TransferResult {
     data class Exported(val presetCount: Int) : TransferResult
-    data class Imported(val presetCount: Int, val settingsApplied: Boolean) : TransferResult
+    /** [refused]: presets left out because their settings contradict each other. */
+    data class Imported(
+        val presetCount: Int,
+        val settingsApplied: Boolean,
+        val refused: List<PresetCompatibility.Refusal> = emptyList(),
+    ) : TransferResult
     data class Failed(val message: String) : TransferResult
 }
 
@@ -54,18 +60,20 @@ class ConfigTransfer(
     suspend fun importMany(sources: List<Uri>, applySettings: Boolean): TransferResult {
         var count = 0
         var applied = false
+        val refused = mutableListOf<PresetCompatibility.Refusal>()
         val failures = mutableListOf<String>()
         for (source in sources) {
             when (val result = import(source, applySettings && !applied)) {
                 is TransferResult.Imported -> {
                     count += result.presetCount
                     applied = applied || result.settingsApplied
+                    refused += result.refused
                 }
                 is TransferResult.Failed -> failures += result.message
                 is TransferResult.Exported -> Unit
             }
         }
-        return if (count == 0 && failures.isNotEmpty()) TransferResult.Failed(failures.first()) else TransferResult.Imported(count, applied)
+        return if (count == 0 && refused.isEmpty() && failures.isNotEmpty()) TransferResult.Failed(failures.first()) else TransferResult.Imported(count, applied, refused)
     }
 
     private suspend fun readText(source: Uri): Result<String> {
@@ -99,12 +107,13 @@ class ConfigTransfer(
         when (val decoded = ConfigCodec.decode(text)) {
             is ConfigDecodeResult.Failure -> TransferResult.Failed(decoded.message)
             is ConfigDecodeResult.Success -> {
-                presets.importAll(decoded.config.presets, decoded.config.builtInChanges)
+                val refused = presets.importAll(decoded.config.presets, decoded.config.builtInChanges)
                 val assistant = decoded.config.assistant
                 val applied = applySettings && assistant != null
                 if (applied && assistant != null) settings.replace(assistant)
-                diagnostics.event(TAG, "Imported ${decoded.config.presetCount} presets, settings=$applied")
-                TransferResult.Imported(decoded.config.presetCount, applied)
+                val imported = decoded.config.presetCount - refused.size
+                diagnostics.event(TAG, "Imported $imported presets, refused ${refused.size}, settings=$applied")
+                TransferResult.Imported(imported, applied, refused)
             }
         }
 

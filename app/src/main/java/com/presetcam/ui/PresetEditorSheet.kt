@@ -40,6 +40,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.presetcam.domain.PresetCompatibility
+import com.presetcam.domain.PresetCaveats
 import com.presetcam.domain.CameraCapabilities
 import com.presetcam.domain.CameraFacing
 import com.presetcam.domain.CameraPreset
@@ -95,6 +97,20 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            val conflicts = PresetCompatibility.conflicts(preset)
+            val caveats = PresetCaveats.of(preset, state.capabilities)
+            if (conflicts.isNotEmpty() || caveats.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (conflicts.isNotEmpty()) "These settings can't work together" else "Limits of this preset",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (conflicts.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
+                    conflicts.forEach { Text("• ${it.text}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    caveats.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                }
+            }
 
             state.plan?.warnings?.takeIf { it.isNotEmpty() }?.let { warnings ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

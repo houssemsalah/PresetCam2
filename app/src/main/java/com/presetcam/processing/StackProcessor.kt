@@ -13,12 +13,8 @@ import com.presetcam.domain.stack.ArgbFrame
 import com.presetcam.domain.stack.ExposureFusion
 import com.presetcam.domain.stack.FrameStats
 import com.presetcam.domain.stack.MultiFrame
-import com.presetcam.domain.stack.StackMerger
-import com.presetcam.domain.stack.StackTone
+import com.presetcam.domain.stack.StackPipeline
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -27,7 +23,7 @@ import kotlin.math.min
 
 /**
  * Turns a burst of in-memory JPEG frames into one photo: decode, align and merge
- * ([StackMerger] for Smart and Night, [ExposureFusion] for HDR), then encode a JPEG that keeps
+ * ([StackPipeline]: StackMerger for Smart and Night, ExposureFusion for HDR), then encode a JPEG that keeps
  * the reference frame's EXIF, and save it to the gallery.
  */
 class StackProcessor(private val context: Context, private val diagnostics: DiagnosticsLog) {
@@ -66,40 +62,19 @@ class StackProcessor(private val context: Context, private val diagnostics: Diag
 
     private data class Merged(val frame: ArgbFrame, val reference: Shot, val note: String?)
 
-    private suspend fun stack(mode: MultiFrame, shots: List<Shot>, progress: (String) -> Unit): Merged = withContext(Dispatchers.Default) {
+    private suspend fun stack(mode: MultiFrame, shots: List<Shot>, progress: (String) -> Unit): Merged {
         // The sharpest of the first frames is the reference: it decides the moment and the detail.
-        val candidates = shots.take(REFERENCE_CANDIDATES)
-        val referenceIndex = candidates.indices.maxByOrNull { sharpness(candidates[it]) } ?: 0
-        val reference = shots[referenceIndex]
-        val refFrame = decode(reference)
-        val merger = StackMerger(refFrame)
-        val others = shots.indices.filter { it != referenceIndex }
-        others.forEachIndexed { n, index ->
-            progress("Merging ${n + 2}/${shots.size}")
-            val frame = decode(shots[index])
-            if (frame.width != refFrame.width || frame.height != refFrame.height) return@forEachIndexed
-            val prepared = merger.prepare(frame)
-            val rows = (frame.height + THREADS - 1) / THREADS
-            coroutineScope {
-                (0 until THREADS).map { t ->
-                    async { merger.accumulate(frame, prepared, t * rows, min(frame.height, (t + 1) * rows)) }
-                }.awaitAll()
-            }
-            merger.frameDone()
-        }
-        val tone = if (mode == MultiFrame.NIGHT) StackTone.night(merger.frames) else StackTone.smart()
-        diagnostics.event(TAG, "$mode merged ${merger.frames} frames, reference #$referenceIndex, used ${(merger.acceptance * 100).toInt()}%")
-        val note = if (merger.acceptance < LOW_ACCEPTANCE) "Lots of movement: moving parts come from one frame" else null
-        Merged(merger.result(tone), reference, note)
+        val referenceIndex = StackPipeline.referenceIndex(shots.take(StackPipeline.REFERENCE_CANDIDATES).map(::sharpness))
+        val out = StackPipeline.stack(mode, shots.size, referenceIndex, THREADS, progress) { decode(shots[it]) }
+        diagnostics.event(TAG, "$mode merged ${out.framesMerged} frames, reference #$referenceIndex, used ${(out.acceptance * 100).toInt()}%")
+        return Merged(out.frame, shots[referenceIndex], out.note)
     }
 
-    private suspend fun fuse(shots: List<Shot>, progress: (String) -> Unit): Merged = withContext(Dispatchers.Default) {
+    private suspend fun fuse(shots: List<Shot>, progress: (String) -> Unit): Merged {
         progress("Merging ${shots.size} exposures")
-        val referenceIndex = shots.indices.minByOrNull { kotlin.math.abs(shots[it].ev) } ?: 0
-        val exposures = shots.map { ExposureFusion.Exposure(decode(it), it.ev) }
-        val fused = ExposureFusion.fuse(exposures, referenceIndex)
+        val out = StackPipeline.fuse(shots.map { ExposureFusion.Exposure(decode(it), it.ev) })
         diagnostics.event(TAG, "HDR fused ${shots.size} exposures ${shots.map { it.ev }}")
-        Merged(fused, shots[referenceIndex], null)
+        return Merged(out.frame, shots[out.referenceIndex], null)
     }
 
     private fun decode(shot: Shot): ArgbFrame {
@@ -193,9 +168,7 @@ class StackProcessor(private val context: Context, private val diagnostics: Diag
         const val TAG = "Stack"
         const val MIME_JPEG = "image/jpeg"
         const val JPEG_QUALITY = 95
-        const val REFERENCE_CANDIDATES = 3
         const val SHARPNESS_SAMPLE = 8
-        const val LOW_ACCEPTANCE = 0.6f
         const val ROTATE_90 = 90
         const val ROTATE_180 = 180
         const val ROTATE_270 = 270
