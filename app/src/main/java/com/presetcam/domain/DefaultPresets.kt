@@ -1,5 +1,7 @@
 package com.presetcam.domain
 
+import com.presetcam.domain.retouch.RetouchSettings
+import com.presetcam.domain.retouch.RetouchStyle
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.VideoStabilization
 
@@ -277,31 +279,26 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /**
-     * Selfie with the phone's own face retouch at a light strength, and the soft, warm tone curve
-     * passed to it (the extension accepts android.tonemap.curve on this phone).
-     */
+    /** Selfie with Retouch Studio's Natural style (texture kept) and the soft, warm look. */
     val SELFIE_BEAUTY: CameraPreset = CameraPreset(
         id = "builtin.selfie_beauty",
         name = "Selfie beauty",
         category = PresetCategory.SELFIE,
         facing = CameraFacing.FRONT,
-        extension = ExtensionKind.FACE_RETOUCH,
         subject = SubjectHint.PEOPLE,
         look = Look.SOFT_GLOW,
-        options = PresetOptions(extensionStrength = ShootingMode.DEFAULT_BEAUTY_STRENGTH),
+        retouch = RetouchSettings.of(RetouchStyle.NATURAL),
         builtIn = true,
     )
 
-    /** Rear-camera portrait of a person with light face retouch: the main lens is far sharper than the front one. */
+    /** Rear-camera portrait with Retouch Studio's Soft style: the main lens is far sharper than the front one. */
     val BEAUTY_PORTRAIT: CameraPreset = CameraPreset(
         id = "builtin.beauty_portrait",
         name = "Beauty portrait",
         category = PresetCategory.PORTRAIT,
-        extension = ExtensionKind.FACE_RETOUCH,
         subject = SubjectHint.PEOPLE,
         look = Look.SOFT_GLOW,
-        options = PresetOptions(extensionStrength = 30),
+        retouch = RetouchSettings.of(RetouchStyle.SOFT),
         builtIn = true,
     )
 

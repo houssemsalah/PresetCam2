@@ -28,6 +28,8 @@ internal class FilterProgram(external: Boolean) {
     private val uMonoWeights: Int = GLES20.glGetUniformLocation(program, "uMonoWeights")
     private val uPeaking: Int = GLES20.glGetUniformLocation(program, "uPeaking")
     private val uTexel: Int = GLES20.glGetUniformLocation(program, "uTexel")
+    private val uSmooth: Int = GLES20.glGetUniformLocation(program, "uSmooth")
+    private val uSmoothTexel: Int = GLES20.glGetUniformLocation(program, "uSmoothTexel")
     private val uTexture: Int = GLES20.glGetUniformLocation(program, "sTexture")
 
     fun createTexture(): Int {
@@ -72,6 +74,10 @@ internal class FilterProgram(external: Boolean) {
         GLES20.glUniform3f(uMonoWeights, grade.monoWeights.r, grade.monoWeights.g, grade.monoWeights.b)
         GLES20.glUniform1f(uPeaking, if (peaking) 1f else 0f)
         GLES20.glUniform2f(uTexel, PEAKING_RADIUS / width.coerceAtLeast(1), PEAKING_RADIUS / height.coerceAtLeast(1))
+
+        GLES20.glUniform1f(uSmooth, grade.skinSmooth)
+        val smoothStep = FilterShaders.SMOOTH_STEP_SHORT_SIDE * minOf(width, height)
+        GLES20.glUniform2f(uSmoothTexel, smoothStep / width.coerceAtLeast(1), smoothStep / height.coerceAtLeast(1))
 
         GLES20.glEnableVertexAttribArray(aPosition)
         GLES20.glVertexAttribPointer(aPosition, 2, GLES20.GL_FLOAT, false, 0, positions)

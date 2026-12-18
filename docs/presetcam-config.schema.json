@@ -99,6 +99,9 @@
                 "mirrorSelfies": {
                     "type": "boolean"
                 },
+                "keepRetouchOriginal": {
+                    "type": "boolean"
+                },
                 "locationTags": {
                     "type": "boolean"
                 },
@@ -176,6 +179,9 @@
                 },
                 "filter": {
                     "$ref": "#/$defs/FilterSettings"
+                },
+                "retouch": {
+                    "$ref": "#/$defs/RetouchSettings"
                 },
                 "options": {
                     "$ref": "#/$defs/PresetOptions"
@@ -506,6 +512,53 @@
                     ]
                 }
             }
+        },
+        "RetouchSettings": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "style": {
+                    "$ref": "#/$defs/RetouchStyle"
+                },
+                "smoothing": {
+                    "type": "integer"
+                },
+                "texture": {
+                    "type": "integer"
+                },
+                "blemishes": {
+                    "type": "integer"
+                },
+                "evenTone": {
+                    "type": "integer"
+                },
+                "underEye": {
+                    "type": "integer"
+                },
+                "eyes": {
+                    "type": "integer"
+                },
+                "teeth": {
+                    "type": "integer"
+                },
+                "slimFace": {
+                    "type": "integer"
+                },
+                "enlargeEyes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "RetouchStyle": {
+            "type": "string",
+            "enum": [
+                "NATURAL",
+                "SOFT",
+                "GLAM",
+                "CUSTOM"
+            ]
         },
         "Sharpening": {
             "type": "string",

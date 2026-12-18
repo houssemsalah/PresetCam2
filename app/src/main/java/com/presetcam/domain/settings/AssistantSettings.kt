@@ -65,6 +65,8 @@ data class AssistantSettings(
     val shutterSound: Boolean = false,
     /** Save front-camera photos and videos as previewed (mirrored): ImageCapture.Metadata / VideoCapture mirror mode. */
     val mirrorSelfies: Boolean = true,
+    /** Retouch Studio also saves the untouched photo ("…_original.jpg") next to the retouched one. */
+    val keepRetouchOriginal: Boolean = true,
     /** Write GPS location into photos and videos (needs location permission). */
     val locationTags: Boolean = false,
     /**

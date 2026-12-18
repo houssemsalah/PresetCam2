@@ -60,6 +60,7 @@ import com.presetcam.domain.SubjectHint
 import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.WbIlluminant
 import com.presetcam.domain.WhiteBalance
+import com.presetcam.domain.retouch.RetouchStyle
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.FlashSetting
 import com.presetcam.domain.settings.VideoStabilization
@@ -339,6 +340,23 @@ private fun OptionsSection(
         if (isPhoto) {
             LabeledSwitch("Focus peaking (in-focus edges glow; viewfinder only)", options.focusPeaking) { on ->
                 setOptions { it.copy(focusPeaking = on) }
+            }
+        }
+        if (isPhoto && preset.extension == ExtensionKind.NONE) {
+            val retouch = preset.retouch
+            LabeledSwitch("Retouch Studio (face-aware retouch on the saved photo)", retouch.enabled, enabled = !isRecording) { on ->
+                update { it.copy(retouch = it.retouch.copy(enabled = on)) }
+            }
+            if (retouch.enabled) {
+                ChoiceRow(
+                    options = RetouchStyle.entries.filter { it != RetouchStyle.CUSTOM || retouch.style == RetouchStyle.CUSTOM },
+                    selected = retouch.style,
+                    label = { it.label },
+                ) { style -> update { it.copy(retouch = it.retouch.withStyle(style)) } }
+                Text(
+                    "${retouch.style.description}. Fine-tune each part from the Beauty mode controls.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
         if (isPhoto && preset.extension != ExtensionKind.NONE) {

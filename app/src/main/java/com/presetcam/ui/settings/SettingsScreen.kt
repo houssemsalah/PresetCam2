@@ -260,6 +260,12 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     }
                     SettingsDivider()
                     SwitchRow(
+                        "Keep original of retouched photos",
+                        "Retouch saves the untouched photo too, as …_original",
+                        settings.keepRetouchOriginal,
+                    ) { v -> update { it.copy(keepRetouchOriginal = v) } }
+                    SettingsDivider()
+                    SwitchRow(
                         "Location tags",
                         "Adds where a photo or video was taken, from the phone's last known location. Asks for permission when turned on",
                         settings.locationTags,

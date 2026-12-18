@@ -99,11 +99,17 @@ data class GradeParams(
     val grain: Float,
     /** Luminance weights of the black-and-white mix; Rec. 709 unless a colour filter is chosen. */
     val monoWeights: Rgb = MonoFilter.NEUTRAL.weights,
+    /**
+     * Viewfinder-only skin smoothing (0..1): an edge-aware blur inside the skin-colour mask that
+     * previews Retouch Studio. Photos never get it from the shader; they are retouched at full
+     * resolution with face outlines instead (see RetouchEngine).
+     */
+    val skinSmooth: Float = 0f,
 ) {
     /** True when the shader would leave every pixel unchanged, so it need not run. */
     val isIdentity: Boolean
         get() = !monochrome && grain < EPS && split < EPS && abs(saturation - 1f) < EPS && abs(vibrance) < EPS &&
-            abs(gains.r - 1f) < EPS && abs(gains.g - 1f) < EPS && abs(gains.b - 1f) < EPS
+            abs(gains.r - 1f) < EPS && abs(gains.g - 1f) < EPS && abs(gains.b - 1f) < EPS && skinSmooth < EPS
 
     companion object {
         private const val EPS: Float = 0.005f
@@ -118,7 +124,7 @@ data class GradeParams(
 
         val IDENTITY: GradeParams = combine(Look.NONE, FilterSettings(), protectSkin = false)
 
-        fun combine(look: Look, filter: FilterSettings, protectSkin: Boolean): GradeParams {
+        fun combine(look: Look, filter: FilterSettings, protectSkin: Boolean, skinSmooth: Float = 0f): GradeParams {
             val f = filter.normalized()
             val grade = look.grade
             val k = f.intensity
@@ -150,6 +156,7 @@ data class GradeParams(
                 monochrome = mono,
                 grain = f.grain * k,
                 monoWeights = monoFilter.weights,
+                skinSmooth = skinSmooth.coerceIn(0f, 1f),
             )
         }
     }

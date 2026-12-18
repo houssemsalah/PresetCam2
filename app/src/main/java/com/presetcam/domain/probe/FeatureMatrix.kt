@@ -116,6 +116,7 @@ object FeatureMatrix {
         "Video EIS", "Preview stabilization", "OIS", "Ultra HDR JPEG", "CameraX NIGHT", "CameraX HDR",
         "CameraX BOKEH", "CameraX AUTO", "CameraX FACE_RETOUCH", "Zoom range", "Macro", "Pro Video shutter angle",
         "1080p 120 fps", "Slow motion", "Hidden full-resolution camera ids",
+        "Retouch Studio (own face retouch)",
     )
 
     /** Features on the roadmap (v0.3 image quality, v0.4 video, later). */
@@ -340,6 +341,10 @@ object FeatureMatrix {
             ext("BOKEH"),
             ext("AUTO"),
             ext("FACE_RETOUCH"),
+            row(
+                area, "Retouch Studio (own face retouch)", "P0", FeatureStatus.SUPPORTED,
+                "on-device face contours + full-resolution frequency separation; needs no vendor extension",
+            ),
             row(area, "Camera2 extension sessions", "P1", yes(c2Ext.isNotEmpty()), c2Ext.joinToString().ifEmpty { "none" }),
             row(area, "Concurrent front + back (Dual recording)", "P1", yes(concurrent), "concurrent sets ${ctx.profile.concurrentCameraIdSets}"),
             row(

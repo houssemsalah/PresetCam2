@@ -1,5 +1,6 @@
 package com.presetcam.domain
 
+import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.FlashSetting
 import com.presetcam.domain.settings.VideoStabilization
@@ -33,6 +34,8 @@ data class CameraPreset(
     /** Look: ISP tone curve plus GPU colour grade; NONE keeps the camera's own (vendor) tone. */
     val look: Look = Look.NONE,
     val filter: FilterSettings = FilterSettings(),
+    /** Retouch Studio: face-aware retouch applied to the full-resolution photo after capture. */
+    val retouch: RetouchSettings = RetouchSettings(),
     /** Per-shot choices that belong to the preset rather than to the whole app. */
     val options: PresetOptions = PresetOptions(),
     /** Which physical lens serves the zoom. */

@@ -38,6 +38,7 @@ object SettingsCatalog {
         "burstOnHold" to Spec(BOOL, "Hold the photo shutter: sequential ImageCapture.takePicture at minimum latency"),
         "shutterSound" to Spec(BOOL, "MediaActionSound on photo and recording; forced on where MediaActionSound.mustPlayShutterSound()"),
         "mirrorSelfies" to Spec(BOOL, "Front camera: ImageCapture.Metadata.isReversedHorizontal and VideoCapture mirror mode"),
+        "keepRetouchOriginal" to Spec(BOOL, "Retouch Studio also saves the untouched JPEG as <name>_original.jpg in Pictures/PresetCam"),
         "locationTags" to Spec(BOOL, "ImageCapture.Metadata.location / MediaStoreOutputOptions location (needs location permission)"),
         "focusEnhancer" to Spec(BOOL, "Releases the lens lock while the subject is closer than the locked lens can focus"),
         "showLevel" to Spec(BOOL, "Horizon level from the gravity sensor (presets can also turn it on)"),

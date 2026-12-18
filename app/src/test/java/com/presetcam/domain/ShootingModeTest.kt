@@ -1,5 +1,7 @@
 package com.presetcam.domain
 
+import com.presetcam.domain.retouch.RetouchSettings
+import com.presetcam.domain.retouch.RetouchStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,23 +39,36 @@ class ShootingModeTest {
     }
 
     @Test
-    fun `beauty mode uses face retouch with a light default strength`() {
+    fun `beauty mode turns on PresetCam's own retouch, not the vendor extension`() {
         val beauty = ShootingMode.BEAUTY.applyTo(DefaultPresets.DAILY)
-        assertEquals(ExtensionKind.FACE_RETOUCH, beauty.extension)
-        assertEquals(ShootingMode.DEFAULT_BEAUTY_STRENGTH, beauty.options.extensionStrength)
+        assertEquals(ExtensionKind.NONE, beauty.extension)
+        assertTrue(beauty.retouch.enabled)
         assertEquals(ShootingMode.BEAUTY, ShootingMode.of(beauty))
         assertEquals(ShootingMode.BEAUTY, ShootingMode.of(DefaultPresets.SELFIE_BEAUTY))
+        assertEquals(ShootingMode.BEAUTY, ShootingMode.of(DefaultPresets.BEAUTY_PORTRAIT))
     }
 
     @Test
-    fun `beauty keeps a strength the user already chose`() {
-        val chosen = DefaultPresets.DAILY.copy(options = PresetOptions(extensionStrength = 75))
-        assertEquals(75, ShootingMode.BEAUTY.applyTo(chosen).options.extensionStrength)
+    fun `beauty keeps the user's retouch values and other modes switch retouch off`() {
+        val chosen = DefaultPresets.DAILY.copy(retouch = RetouchSettings.of(RetouchStyle.GLAM).copy(enabled = false, teeth = 5))
+        val beauty = ShootingMode.BEAUTY.applyTo(chosen)
+        assertEquals(5, beauty.retouch.teeth)
+        assertEquals(RetouchStyle.GLAM, beauty.retouch.style)
+        ShootingMode.entries.filter { it != ShootingMode.BEAUTY }.forEach { mode ->
+            assertFalse("$mode", mode.applyTo(beauty).retouch.enabled)
+        }
     }
 
     @Test
-    fun `beauty is hidden without the face retouch extension`() {
-        assertFalse(ShootingMode.BEAUTY in ShootingMode.available(setOf(ExtensionKind.NIGHT, ExtensionKind.BOKEH)))
-        assertTrue(ShootingMode.BEAUTY in ShootingMode.available(setOf(ExtensionKind.FACE_RETOUCH)))
+    fun `beauty works on every phone because it needs no vendor extension`() {
+        assertTrue(ShootingMode.BEAUTY in ShootingMode.available(emptySet()))
+    }
+
+    @Test
+    fun `beauty previews the retouch on the viewfinder`() {
+        val beauty = ShootingMode.BEAUTY.applyTo(DefaultPresets.DAILY)
+        assertTrue(FilterSupport.grade(beauty, protectSkin = true).skinSmooth > 0f)
+        assertTrue(FilterSupport.active(beauty, hlgVideo = false))
+        assertEquals(0f, FilterSupport.grade(DefaultPresets.DAILY, protectSkin = true).skinSmooth)
     }
 }

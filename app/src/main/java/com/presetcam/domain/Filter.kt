@@ -80,7 +80,7 @@ object FilterSupport {
 
     /** The shader parameters for [preset]: its look's colour grade plus its own filter. */
     fun grade(preset: CameraPreset, protectSkin: Boolean): GradeParams =
-        GradeParams.combine(preset.look, preset.filter, protectSkin)
+        GradeParams.combine(preset.look, preset.filter, protectSkin, preset.retouch.previewSmoothing)
 
     /** True when the session should run the GPU stage (look colour grade or filter). */
     fun active(preset: CameraPreset, hlgVideo: Boolean, protectSkin: Boolean = true): Boolean =

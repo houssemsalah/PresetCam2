@@ -9,11 +9,15 @@ import android.opengl.GLES20
 import android.opengl.GLUtils
 import android.opengl.Matrix
 import android.os.Build
+import androidx.exifinterface.media.ExifInterface
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.GradeParams
+import com.presetcam.domain.retouch.RetouchSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -21,54 +25,96 @@ import java.nio.ByteOrder
 import java.util.concurrent.Executors
 
 /**
- * Runs the same filter shader as the viewfinder on a saved JPEG, on the GPU, at full
- * resolution. CameraX's own effect pipeline can only filter photos with its internal processor,
- * so photos are filtered here right after capture. Keeps EXIF and, on Android 14+, the
- * Ultra HDR gain map.
+ * Post-capture processing of a saved JPEG, decoded once and encoded once:
+ * 1. Retouch Studio ([PhotoRetoucher]) on the CPU, face by face, at full resolution;
+ * 2. the same colour shader as the viewfinder, on the GPU, at full resolution.
+ * CameraX's own effect pipeline can only filter photos with its internal processor, so photos
+ * are processed here right after capture. Keeps EXIF and, on Android 14+, the Ultra HDR gain map.
  */
 class PhotoFilter(private val context: Context, private val diagnostics: DiagnosticsLog) {
     private val glDispatcher: ExecutorCoroutineDispatcher =
         Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "PresetCamPhotoFilter") }.asCoroutineDispatcher()
+    private val retoucher: PhotoRetoucher by lazy { PhotoRetoucher(diagnostics) }
 
     sealed interface Result {
-        data object Filtered : Result
+        /** The photo was processed; [note] tells the user about a step that did not apply (e.g. no face). */
+        data class Processed(val note: String?) : Result
         data class Skipped(val reason: String) : Result
     }
 
-    suspend fun apply(uri: Uri, filter: GradeParams): Result = withContext(glDispatcher) {
-        try {
-            val original = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: return@withContext Result.Skipped("Photo could not be opened")
-            val source = BitmapFactory.decodeByteArray(original, 0, original.size, BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-                inMutable = false
-            }) ?: return@withContext Result.Skipped("Photo could not be decoded")
-            val filtered = render(source, filter) ?: run {
-                source.recycle()
-                return@withContext Result.Skipped("Photo is larger than the GPU can filter in one pass")
+    /**
+     * Processes the JPEG at [uri]. [filter] is the GPU grade (null = none); [retouch] the face
+     * retouch (null = none). [saveOriginal] receives the untouched JPEG before a retouch overwrites it.
+     */
+    suspend fun apply(
+        uri: Uri,
+        filter: GradeParams?,
+        retouch: RetouchSettings? = null,
+        saveOriginal: (suspend (ByteArray) -> Unit)? = null,
+    ): Result {
+        val grade = filter?.takeIf { !it.isIdentity }
+        val face = retouch?.takeIf { !it.isNoOp }
+        if (grade == null && face == null) return Result.Processed(null)
+        return try {
+            val original = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+                ?: return Result.Skipped("Photo could not be opened")
+            val decoded = withContext(Dispatchers.Default) {
+                BitmapFactory.decodeByteArray(original, 0, original.size, BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    inMutable = face != null
+                })
+            } ?: return Result.Skipped("Photo could not be decoded")
+            var note: String? = null
+            var changed = false
+            if (face != null) {
+                saveOriginal?.invoke(original)
+                val orientation = ExifInterface(ByteArrayInputStream(original))
+                    .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                val outcome = withContext(Dispatchers.Default) { retoucher.retouch(decoded, orientation, face) }
+                diagnostics.event(TAG, "Retouch: ${outcome.faces} face(s) found, ${outcome.retouched} retouched")
+                note = outcome.note
+                changed = outcome.retouched > 0
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                source.gainmap?.let { filtered.gainmap = it }
+            val output = if (grade != null) {
+                withContext(glDispatcher) { render(decoded, grade) }?.also { changed = true } ?: run {
+                    note = note ?: "Saved without filter: photo is larger than the GPU can filter in one pass"
+                    decoded
+                }
+            } else {
+                decoded
             }
-            source.recycle()
-            val encoded = ByteArrayOutputStream(original.size).use { out ->
-                filtered.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-                out.toByteArray()
+            if (!changed) {
+                if (output !== decoded) output.recycle()
+                decoded.recycle()
+                return Result.Processed(note)
             }
-            filtered.recycle()
+            if (output !== decoded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                decoded.gainmap?.let { output.gainmap = it }
+            }
+            val encoded = withContext(Dispatchers.Default) {
+                ByteArrayOutputStream(original.size).use { out ->
+                    output.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                    out.toByteArray()
+                }
+            }
+            if (output !== decoded) output.recycle()
+            decoded.recycle()
             val withExif = JpegExif.extract(original)?.let { JpegExif.insert(encoded, it) } ?: encoded
-            context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(withExif) }
-                ?: return@withContext Result.Skipped("Photo could not be written")
-            Result.Filtered
+            withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(withExif) } }
+                ?: return Result.Skipped("Photo could not be written")
+            Result.Processed(note)
         } catch (e: IOException) {
-            diagnostics.event(TAG, "Photo filter I/O failed", e)
-            Result.Skipped("Photo filter failed: ${e.message}")
+            diagnostics.event(TAG, "Photo processing I/O failed", e)
+            Result.Skipped("Photo processing failed: ${e.message}")
         } catch (e: IllegalStateException) {
-            diagnostics.event(TAG, "Photo filter GPU failed", e)
-            Result.Skipped("Photo filter failed on the GPU")
+            diagnostics.event(TAG, "Photo processing failed", e)
+            Result.Skipped("Photo processing failed: ${e.message}")
+        } catch (e: com.google.mlkit.common.MlKitException) {
+            diagnostics.event(TAG, "Face detection failed", e)
+            Result.Skipped("Face detection failed: saved without retouch")
         } catch (e: OutOfMemoryError) {
-            diagnostics.event(TAG, "Photo filter out of memory", e)
-            Result.Skipped("Not enough memory to filter this photo")
+            diagnostics.event(TAG, "Photo processing out of memory", e)
+            Result.Skipped("Not enough memory to process this photo")
         }
     }
 

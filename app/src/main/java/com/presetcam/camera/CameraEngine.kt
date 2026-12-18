@@ -95,6 +95,7 @@ import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.WbIlluminant
 import com.presetcam.domain.WhiteBalance
 import com.presetcam.domain.ZoomStop
+import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.sessionKey
 import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.CapturePriority
@@ -1294,6 +1295,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val location: Location?,
         val mirror: Boolean,
         val shutterSound: Boolean,
+        /** Retouch Studio settings for this shot; null = no retouch. */
+        val retouch: RetouchSettings? = null,
+        /** Save the untouched photo as "<name>_original" before retouching. */
+        val keepOriginal: Boolean = true,
     )
 
     suspend fun takePhoto(format: PhotoFormat, tags: PhotoTags): CaptureOutcome {
@@ -1303,7 +1308,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val stamp = timestamp()
             val ultraHdr = boundKey?.ultraHdr == true
             // Photos get the filter only when the viewfinder showed it.
-            filter = activeGrade.takeIf { boundKey?.gpuFilter == true && !it.isIdentity }
+            // The shader's skin smoothing only previews the retouch; photos get the real one below.
+            filter = activeGrade.copy(skinSmooth = 0f).takeIf { boundKey?.gpuFilter == true && !it.isIdentity }
             val metadata = ImageCapture.Metadata().apply {
                 isReversedHorizontal = tags.mirror && boundKey?.facing == LensFacing.FRONT
                 tags.location?.let { location = it }
@@ -1324,19 +1330,25 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         if (outcome !is CaptureOutcome.Saved) return outcome
         val jpegs = outcome.uris.filter { appContext.contentResolver.getType(it) == MIME_JPEG }
         val applied = filter
-        // Filtering and tagging run outside the session lock so the viewfinder keeps responding.
-        val notes = if (applied == null) {
+        val retouch = tags.retouch?.takeIf { !it.isNoOp }
+        // Retouching, filtering and tagging run outside the session lock so the viewfinder keeps responding.
+        val notes = if (applied == null && retouch == null) {
             emptyList()
         } else {
             jpegs.mapNotNull { uri ->
-                when (val result = photoFilter.apply(uri, applied)) {
-                    PhotoFilter.Result.Filtered -> {
-                        diagnostics.event(TAG, "GPU filter applied to $uri")
-                        null
+                val save: (suspend (ByteArray) -> Unit)? = if (retouch != null && tags.keepOriginal) {
+                    { bytes -> saveOriginalCopy(uri, bytes) }
+                } else {
+                    null
+                }
+                when (val result = photoFilter.apply(uri, applied, retouch, save)) {
+                    is PhotoFilter.Result.Processed -> {
+                        diagnostics.event(TAG, "Photo processed $uri retouch=${retouch != null} gpu=${applied != null}")
+                        result.note
                     }
                     is PhotoFilter.Result.Skipped -> {
-                        diagnostics.warn(TAG, "GPU filter skipped for $uri: ${result.reason}")
-                        "Saved without filter: ${result.reason}"
+                        diagnostics.warn(TAG, "Photo processing skipped for $uri: ${result.reason}")
+                        "Saved unprocessed: ${result.reason}"
                     }
                 }
             }
@@ -1362,6 +1374,34 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 diagnostics.warn(TAG, "Preset name not written to $uri: ${e.message.orEmpty()}")
             } catch (e: IllegalArgumentException) {
                 diagnostics.warn(TAG, "Preset name not written to $uri: ${e.message.orEmpty()}")
+            }
+        }
+    }
+
+    /** Stores [bytes] (the photo before retouch) next to [uri] as "<name>_original.jpg". */
+    private suspend fun saveOriginalCopy(uri: android.net.Uri, bytes: ByteArray) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val resolver = appContext.contentResolver
+            try {
+                val name = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }?.substringBeforeLast('.') ?: "PC_${timestamp()}"
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "${name}_original")
+                    put(MediaStore.MediaColumns.MIME_TYPE, MIME_JPEG)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+                }
+                val copy = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                if (copy == null) {
+                    diagnostics.warn(TAG, "Original before retouch not saved: MediaStore refused the entry")
+                } else {
+                    resolver.openOutputStream(copy)?.use { it.write(bytes) }
+                    diagnostics.event(TAG, "Original before retouch saved as $copy")
+                }
+            } catch (e: java.io.IOException) {
+                diagnostics.warn(TAG, "Original before retouch not saved: ${e.message.orEmpty()}")
+            } catch (e: SecurityException) {
+                diagnostics.warn(TAG, "Original before retouch not saved: ${e.message.orEmpty()}")
             }
         }
     }

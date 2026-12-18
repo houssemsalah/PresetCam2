@@ -40,6 +40,8 @@ uniform vec2 uGrainCells;
 uniform vec3 uMonoWeights;
 uniform float uPeaking;
 uniform vec2 uTexel;
+uniform float uSmooth;
+uniform vec2 uSmoothTexel;
 varying vec2 vTexCoord;
 varying vec2 vPos;
 
@@ -64,6 +66,28 @@ float skinMask(vec3 c) {
 
 void main() {
     vec3 src = texture2D(sTexture, vTexCoord).rgb;
+
+    // Retouch preview (viewfinder only): edge-aware smoothing inside the skin mask. Neighbours
+    // on 12 directions at 2 distances, weighted by luminance similarity, so edges stay sharp.
+    if (uSmooth > 0.0) {
+        float sm = skinMask(src);
+        if (sm > 0.0) {
+            vec3 acc = src;
+            float wsum = 1.0;
+            for (int i = 0; i < 12; i++) {
+                float a = float(i) * 0.5235988;
+                vec2 dir = vec2(cos(a), sin(a)) * uSmoothTexel;
+                for (int j = 1; j <= 2; j++) {
+                    vec3 c = texture2D(sTexture, vTexCoord + dir * float(j)).rgb;
+                    float d = dot(c - src, LUMA);
+                    float wgt = exp(-d * d * 400.0);
+                    acc += c * wgt;
+                    wsum += wgt;
+                }
+            }
+            src = mix(src, acc / wsum, sm * uSmooth);
+        }
+    }
     float srcLuma = dot(src, LUMA);
 
     // White balance (warmth / tint) as channel gains.
@@ -121,6 +145,9 @@ void main() {
             "precision highp float;\nuniform samplerExternalOES sTexture;\n" + BODY
 
     const val FRAGMENT_2D: String = "precision highp float;\nuniform sampler2D sTexture;\n" + BODY
+
+    /** Step of the retouch-preview blur, as a fraction of the output's short side. */
+    const val SMOOTH_STEP_SHORT_SIDE: Float = 0.004f
 
     /** Grain cell counts for an output of [width] x [height] pixels. */
     fun grainCells(width: Int, height: Int): Pair<Float, Float> {

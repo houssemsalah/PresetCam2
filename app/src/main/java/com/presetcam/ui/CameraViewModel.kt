@@ -44,6 +44,7 @@ import com.presetcam.domain.FilterSettings
 import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.Look
 import com.presetcam.domain.ShootingMode
+import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.settings.AssistantSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -486,6 +487,9 @@ class CameraViewModel(
 
     fun setLook(look: Look) = updateWorking { it.copy(look = look) }
 
+    /** Retouch Studio values from the Beauty controls; the viewfinder preview follows live. */
+    fun setRetouch(value: RetouchSettings) = updateWorking { it.copy(retouch = value.normalized()) }
+
     /** Beauty / Portrait blur / Night strength (0..100); sent live to the extension session. */
     fun setExtensionStrength(value: Int) = updateWorking { it.copy(options = it.options.copy(extensionStrength = value).normalized()) }
 
@@ -741,6 +745,8 @@ class CameraViewModel(
             location = if (settings.locationTags) locationTagger.current() else null,
             mirror = settings.mirrorSelfies,
             shutterSound = settings.shutterSound,
+            retouch = plan.preset.retouch.takeIf { !it.isNoOp && plan.preset.photoFormat.includesProcessed },
+            keepOriginal = settings.keepRetouchOriginal,
         )
         return when (val outcome = engine.takePhoto(plan.preset.photoFormat, tags)) {
             is CaptureOutcome.Saved -> {

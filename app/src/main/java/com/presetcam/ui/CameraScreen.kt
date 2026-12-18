@@ -118,6 +118,7 @@ import com.presetcam.domain.PresetOptions
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.ZoomStop
+import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.FlashSetting
 import com.presetcam.domain.settings.PhotoAspect
@@ -136,6 +137,7 @@ import com.presetcam.ui.components.Live3AOverlay
 import com.presetcam.ui.components.ModeCarousel
 import com.presetcam.ui.components.PostviewBadge
 import com.presetcam.ui.components.ProPanel
+import com.presetcam.ui.components.RetouchBar
 import com.presetcam.ui.components.SafeZoneGuides
 import com.presetcam.ui.components.ShutterButton
 import com.presetcam.ui.components.StatusLine
@@ -393,7 +395,7 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 suggestion = suggestion,
                 warnings = plan?.warnings.orEmpty(),
                 status = if (caps != null && plan != null && streaming) statusLine(plan, live3A, caps) else null,
-                showBefore = (preset.look != Look.NONE || !preset.filter.isIdentity) && !isRecording,
+                showBefore = (preset.look != Look.NONE || !preset.filter.isIdentity || !preset.retouch.isNoOp) && !isRecording,
                 showFocusEnhancer = caps != null && !isVideo && caps.lenses.isNotEmpty() && preset.extension == ExtensionKind.NONE,
                 focusEnhancer = when {
                     state.closeUpForced -> FocusEnhancerState.FORCED
@@ -417,6 +419,8 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                     null
                 },
                 onStrength = viewModel::setExtensionStrength,
+                retouch = preset.retouch.takeIf { state.mode == ShootingMode.BEAUTY && !isRecording },
+                onRetouch = viewModel::setRetouch,
                 onSuggestion = { id -> tick(); viewModel.selectPreset(id) },
                 onWarnings = viewModel::openEditor,
                 onBefore = viewModel::setBeforeView,
@@ -906,6 +910,8 @@ private fun ViewfinderCluster(
     zoom: Float,
     strength: ExtensionStrength?,
     onStrength: (Int) -> Unit,
+    retouch: RetouchSettings?,
+    onRetouch: (RetouchSettings) -> Unit,
     onSuggestion: (String) -> Unit,
     onWarnings: () -> Unit,
     onBefore: (Boolean) -> Unit,
@@ -919,6 +925,7 @@ private fun ViewfinderCluster(
     ) {
         suggestion?.let { hint -> SuggestionChip(hint.text) { onSuggestion(hint.presetId) } }
         strength?.let { StrengthSlider(it, onStrength) }
+        retouch?.let { RetouchBar(it, onRetouch) }
         warnings.firstOrNull()?.let { warning ->
             WarningChip(
                 text = warning.describe() + if (warnings.size > 1) "  (+${warnings.size - 1})" else "",
