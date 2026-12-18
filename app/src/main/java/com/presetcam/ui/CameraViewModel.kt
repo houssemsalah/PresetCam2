@@ -35,6 +35,11 @@ import com.presetcam.domain.Look
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.settings.AssistantSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.presetcam.diagnostics.DiagnosticsCounts
+import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.data.PresetCodec
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -100,6 +105,8 @@ data class CameraUiState(
 /** The inputs of one camera session update; equal values never re-apply. */
 private data class SessionRequest(
     val plan: ExposurePlan,
+    /** Changes when the GPU filter failed, forcing a rebind without it. */
+    val gpuFailures: Int,
     val facing: LensFacing,
     val assistant: AssistantSettings,
     val capabilities: CameraCapabilities,
@@ -111,6 +118,7 @@ class CameraViewModel(
     private val settingsRepository: SettingsRepository,
     private val transfer: ConfigTransfer,
     private val engine: CameraEngine,
+    private val diagnostics: DiagnosticsLog,
 ) : ViewModel() {
 
     private val edit = MutableStateFlow(EditState(DefaultPresets.DAILY.id, DefaultPresets.DAILY, ShootingMode.PHOTO))
@@ -173,7 +181,7 @@ class CameraViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                edit.update { it.copy(message = "Camera unavailable: ${e.message.orEmpty()}") }
+                fail("Camera", "Camera unavailable: ${e.message.orEmpty()}", e)
             }
         }
     }
@@ -218,18 +226,18 @@ class CameraViewModel(
     suspend fun runSession(owner: LifecycleOwner, surfaceProvider: Preview.SurfaceProvider) {
         device.first { it.ready }
         try {
-            uiState
-                .map { state ->
-                    val plan = state.plan
-                    val caps = state.capabilities
-                    if (plan == null || caps == null) null else SessionRequest(plan, state.facing, state.assistant, caps)
-                }
+            combine(uiState, engine.gpuFailures) { state, gpuFailures ->
+                val plan = state.plan
+                val caps = state.capabilities
+                if (plan == null || caps == null) null else SessionRequest(plan, gpuFailures, state.facing, state.assistant, caps)
+            }
                 .distinctUntilChanged()
                 .collectLatest { request ->
                     if (request == null) return@collectLatest
+                    recordState(request)
                     when (val result = engine.apply(owner, surfaceProvider, request.facing, request.plan, request.assistant, request.capabilities)) {
                         ApplyResult.Applied, ApplyResult.BusyRecording -> Unit
-                        is ApplyResult.Rejected -> edit.update { it.copy(message = result.reason) }
+                        is ApplyResult.Rejected -> fail("Camera", result.reason)
                     }
                 }
         } finally {
@@ -312,6 +320,36 @@ class CameraViewModel(
 
     fun showMessage(text: String) = edit.update { it.copy(message = text) }
 
+    /** Keeps the diagnostics report's "Current state" section in step with the session. */
+    private fun recordState(request: SessionRequest) {
+        val json = PresetCodec.json
+        diagnostics.setState("Current preset (JSON)", json.encodeToString(CameraPreset.serializer(), request.plan.preset))
+        diagnostics.setState("Camera Assistant settings (JSON)", json.encodeToString(AssistantSettings.serializer(), request.assistant))
+        diagnostics.setState(
+            "Session",
+            "facing=${request.facing} mode=${edit.value.mode} gpuFailures=${request.gpuFailures}\n" +
+                "plan warnings: ${request.plan.warnings.joinToString { it.describe() }.ifEmpty { "none" }}\n" +
+                "lenses: ${request.capabilities.lenses.joinToString { "${it.id}=${it.zoomBase}x" }}\n" +
+                "zoom ${request.capabilities.minZoom}-${request.capabilities.maxZoom}, extensions ${request.capabilities.extensions}",
+        )
+    }
+
+    /** Shows [text] and saves it as an error in the diagnostics log. */
+    private fun fail(area: String, text: String, error: Throwable? = null) {
+        diagnostics.error(area, text, error)
+        edit.update { it.copy(message = text) }
+    }
+
+    val diagnosticsCounts: StateFlow<DiagnosticsCounts> = diagnostics.counts
+
+    /** Full AI-ready report text (for sharing); runs off the main thread. */
+    suspend fun diagnosticsReport(maxChars: Int): String = withContext(Dispatchers.IO) { diagnostics.report(maxChars) }
+
+    fun clearDiagnostics() {
+        diagnostics.clear()
+        edit.update { it.copy(message = "Diagnostics log cleared") }
+    }
+
     fun dismissMessage() = edit.update { it.copy(message = null) }
 
     fun saveWorking() {
@@ -378,7 +416,10 @@ class CameraViewModel(
             is TransferResult.Imported ->
                 "$verb ${result.presetCount} preset${if (result.presetCount == 1) "" else "s"}" +
                     if (result.settingsApplied) " and Camera Assistant settings" else ""
-            is TransferResult.Failed -> result.message
+            is TransferResult.Failed -> {
+                fail("Files", result.message)
+                return
+            }
         }
         edit.update { it.copy(message = text) }
     }
@@ -410,7 +451,10 @@ class CameraViewModel(
                                 message = outcome.note ?: it.message,
                             )
                         }
-                        is CaptureOutcome.Failed -> edit.update { it.copy(busy = false, message = outcome.message) }
+                        is CaptureOutcome.Failed -> {
+                            edit.update { it.copy(busy = false) }
+                            fail("Capture", outcome.message)
+                        }
                     }
                 }
             }
@@ -418,7 +462,7 @@ class CameraViewModel(
                 if (recording.value is RecordingState.Recording) {
                     engine.stopRecording()
                 } else if (!engine.startRecording(withAudio && plan.preset.video.audio)) {
-                    edit.update { it.copy(message = "Recorder is not ready") }
+                    fail("Recording", "Recorder is not ready")
                 }
             }
         }
@@ -447,6 +491,7 @@ class CameraViewModel(
                     container.settingsRepository,
                     container.configTransfer,
                     container.cameraEngine,
+                    container.diagnostics,
                 )
             }
         }

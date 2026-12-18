@@ -39,7 +39,12 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
     private var reportedFailure: Boolean = false
 
     private class InputSlot(val texture: Int, val surfaceTexture: SurfaceTexture, val surface: Surface)
-    private class OutputSlot(val eglSurface: EGLSurface, val size: Size)
+
+    /** EGL surface is created lazily on the first frame and retried, like CameraX's own renderer. */
+    private class OutputSlot(val surface: Surface, val size: Size) {
+        var eglSurface: EGLSurface? = null
+        var failedAttempts: Int = 0
+    }
 
     fun setFilter(settings: FilterSettings) {
         filter = settings.normalized()
@@ -49,7 +54,7 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
         val gl = try {
             ensureGl()
         } catch (e: IllegalStateException) {
-            diagnostics.event(TAG, "GPU filter could not start", e)
+            diagnostics.error(TAG, "GPU filter could not start (EGL/shader)", e)
             request.willNotProvideSurface()
             return
         }
@@ -72,25 +77,19 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
     }
 
     override fun onOutputSurface(surfaceOutput: SurfaceOutput) {
-        val core = try {
+        try {
             ensureGl()
-            checkNotNull(egl)
         } catch (e: IllegalStateException) {
-            diagnostics.event(TAG, "GPU filter could not start", e)
+            diagnostics.error(TAG, "GPU filter could not start (EGL/shader)", e)
             surfaceOutput.close()
             return
         }
         val surface = surfaceOutput.getSurface(executor) {
-            outputs.remove(surfaceOutput)?.let { core.releaseSurface(it.eglSurface) }
+            outputs.remove(surfaceOutput)?.let { releaseEglSurface(it) }
             surfaceOutput.close()
         }
-        try {
-            outputs[surfaceOutput] = OutputSlot(core.createWindowSurface(surface), surfaceOutput.size)
-            diagnostics.event(TAG, "GPU filter output ${surfaceOutput.size} targets=${surfaceOutput.targets}")
-        } catch (e: IllegalStateException) {
-            diagnostics.event(TAG, "GPU filter output rejected", e)
-            surfaceOutput.close()
-        }
+        outputs[surfaceOutput] = OutputSlot(surface, surfaceOutput.size)
+        diagnostics.event(TAG, "GPU filter output ${surfaceOutput.size} targets=${surfaceOutput.targets}")
     }
 
     private fun ensureGl(): FilterProgram {
@@ -103,6 +102,37 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
         placeholder = pbuffer
         program = created
         return created
+    }
+
+    /** Never destroy the surface that is current: switch to the 1x1 placeholder first. */
+    private fun releaseEglSurface(slot: OutputSlot) {
+        val core = egl ?: return
+        val eglSurface = slot.eglSurface ?: return
+        placeholder?.let { core.makeCurrent(it) }
+        core.releaseSurface(eglSurface)
+        slot.eglSurface = null
+    }
+
+    /**
+     * The window can still be held by the previous camera session for a few frames after a
+     * rebind, so a failed eglCreateWindowSurface is retried on the next frames.
+     */
+    private fun eglSurfaceFor(core: EglCore, slot: OutputSlot): EGLSurface? {
+        slot.eglSurface?.let { return it }
+        if (!slot.surface.isValid) return null
+        return try {
+            core.createWindowSurface(slot.surface).also {
+                if (slot.failedAttempts > 0) diagnostics.event(TAG, "GPU filter output ready after ${slot.failedAttempts} retries")
+                slot.eglSurface = it
+                slot.failedAttempts = 0
+            }
+        } catch (e: IllegalStateException) {
+            slot.failedAttempts++
+            if (slot.failedAttempts == MAX_SILENT_RETRIES) {
+                diagnostics.error(TAG, "GPU filter output ${slot.size} still not drawable after $MAX_SILENT_RETRIES frames", e)
+            }
+            null
+        }
     }
 
     private fun drawFrame(slot: InputSlot) {
@@ -119,15 +149,19 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
             // Animated grain on moving pictures, like film.
             val seed = frameIndex * SEED_STEP
             for ((output, target) in outputs) {
-                core.makeCurrent(target.eglSurface)
+                val eglSurface = eglSurfaceFor(core, target) ?: continue
+                core.makeCurrent(eglSurface)
                 output.updateTransformMatrix(outputMatrix, textureMatrix)
                 gl.draw(slot.texture, outputMatrix, settings, seed, target.size.width, target.size.height)
-                core.setPresentationTime(target.eglSurface, timestamp)
-                core.swap(target.eglSurface)
+                core.setPresentationTime(eglSurface, timestamp)
+                if (!core.swap(eglSurface)) {
+                    // Consumer went away (e.g. window resized or encoder stopped): recreate next frame.
+                    releaseEglSurface(target)
+                }
             }
         } catch (e: IllegalStateException) {
             // Report once per failure streak; frames keep coming at 30-60 fps.
-            if (!reportedFailure) diagnostics.event(TAG, "GPU filter frame failed", e)
+            if (!reportedFailure) diagnostics.error(TAG, "GPU filter frame failed", e)
             reportedFailure = true
             return
         }
@@ -139,5 +173,6 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
         const val MATRIX_SIZE = 16
         const val SEED_PERIOD = 997
         const val SEED_STEP = 1.37f
+        const val MAX_SILENT_RETRIES = 30
     }
 }

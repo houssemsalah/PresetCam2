@@ -84,6 +84,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -186,6 +187,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private val photoFilter: PhotoFilter by lazy { PhotoFilter(appContext, diagnostics) }
     @Volatile
     private var activeFilter: FilterSettings = FilterSettings()
+
+    /** Bumps when the GPU filter failed at runtime; the session then rebinds without it. */
+    private val _gpuFailures = MutableStateFlow(0)
+    val gpuFailures: StateFlow<Int> = _gpuFailures.asStateFlow()
     private var boundSurfaceProvider: Preview.SurfaceProvider? = null
     private var lastAppliedWb: WhiteBalance? = null
     private val lensCache: MutableMap<LensFacing, List<PhysicalLens>> = mutableMapOf()
@@ -406,7 +411,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             ).distinct()
             val bound = candidates.firstOrNull { candidate ->
                 if (candidate != key) {
-                    diagnostics.event(
+                    diagnostics.warn(
                         TAG,
                         "Retrying without" +
                             (if (candidate.lockedLensId == null && key.lockedLensId != null) " lens lock ${key.lockedLensId}" else "") +
@@ -416,6 +421,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 bind(lifecycleOwner, surfaceProvider, plan, candidate)
             }
             if (bound == null) {
+                diagnostics.error(TAG, "No configuration could be bound: $key")
                 requestedKey = null
                 return@withLock ApplyResult.Rejected("This camera cannot run that configuration")
             }
@@ -445,7 +451,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             stabilization = if (isPhoto) VideoStabilization.OFF else assistant.videoStabilization,
             hlgVideo = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo,
             aspect = if (isPhoto) assistant.photoAspect else PhotoAspect.RATIO_16_9,
-            gpuFilter = FilterSupport.active(preset, hlgVideo = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo),
+            gpuFilter = _gpuFailures.value == 0 && FilterSupport.active(preset, hlgVideo = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo),
         )
     }
 
@@ -495,7 +501,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             } else {
                 CameraEffect.PREVIEW
             }
-            FilterEffect(targets, filterProcessor) { error -> diagnostics.event(TAG, "GPU filter effect error", error) }
+            FilterEffect(targets, filterProcessor) { error ->
+                diagnostics.error(TAG, "GPU filter failed; rebinding without it", error)
+                _gpuFailures.update { it + 1 }
+            }
         } else {
             null
         }
@@ -571,7 +580,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val capture = builder.build()
             val result = tryBind(cameraProvider, lifecycleOwner, selector, listOf(preview, capture), effect)
             if (result != null) {
-                if (fps != requested) diagnostics.event(TAG, "Video fell back from $requested to $fps fps")
+                if (fps != requested) diagnostics.warn(TAG, "Video fell back from $requested to $fps fps")
                 videoCapture = capture
                 return result to fps
             }
@@ -786,7 +795,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                         null
                     }
                     is PhotoFilter.Result.Skipped -> {
-                        diagnostics.event(TAG, "GPU filter skipped for $uri: ${result.reason}")
+                        diagnostics.warn(TAG, "GPU filter skipped for $uri: ${result.reason}")
                         "Saved without filter: ${result.reason}"
                     }
                 }
@@ -861,7 +870,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     _recording.value = RecordingState.Recording(event.recordingStats.recordedDurationNanos)
                 is VideoRecordEvent.Finalize -> {
                     if (event.hasError()) {
-                        diagnostics.event(TAG, "Recording finalized with error ${event.error}", event.cause)
+                        diagnostics.error(TAG, "Recording finalized with error ${event.error}", event.cause)
                     } else {
                         diagnostics.event(TAG, "Recording saved ${event.outputResults.outputUri}")
                     }

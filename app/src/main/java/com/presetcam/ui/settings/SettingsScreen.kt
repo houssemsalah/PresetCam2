@@ -1,5 +1,10 @@
 package com.presetcam.ui.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -73,6 +78,10 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
     val listState = rememberLazyListState()
     val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 120 } }
 
+    val counts by viewModel.diagnosticsCounts.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var confirmClear by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<android.net.Uri?>(null) }
     var exportTarget by remember { mutableStateOf<CameraPreset?>(null) }
 
@@ -261,8 +270,30 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                 SettingsGroup("Diagnostics") {
                     ActionRow("Camera Lab", "What this phone exposes to third-party apps", onClick = onOpenLab)
                     SettingsDivider()
-                    ActionRow("Save diagnostics report", "Recent camera events and crashes, to send with bug reports") {
+                    ActionRow(
+                        "Share error report with AI",
+                        "${counts.errors} errors, ${counts.crashes} crashes saved. Sends the report as text to any app (ChatGPT, Claude, Gemini, email)",
+                    ) {
+                        scope.launch {
+                            val report = viewModel.diagnosticsReport(SHARE_MAX_CHARS)
+                            val send = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_SUBJECT, "PresetCam diagnostics report")
+                                .putExtra(Intent.EXTRA_TEXT, report)
+                            try {
+                                context.startActivity(Intent.createChooser(send, "Share error report"))
+                            } catch (e: ActivityNotFoundException) {
+                                viewModel.showMessage("No app can receive text")
+                            }
+                        }
+                    }
+                    SettingsDivider()
+                    ActionRow("Save error report as file", "Everything: errors with stack traces, crashes, the full event timeline and current settings") {
                         diagnosticsLauncher.launch("presetcam-diagnostics-${dateStamp()}.txt")
+                    }
+                    SettingsDivider()
+                    ActionRow("Clear diagnostics log", "Start a fresh log, e.g. before reproducing a bug") {
+                        confirmClear = true
                     }
                 }
             }
@@ -274,6 +305,21 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             }
         }
         SnackbarHost(snackbar)
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear diagnostics log?") },
+            text = { Text("Saved errors, crashes and events are deleted. Export first if you still need them.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    viewModel.clearDiagnostics()
+                }) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
     }
 
     pendingImport?.let { uri ->
@@ -340,6 +386,8 @@ private fun PresetRow(preset: CameraPreset, edited: Boolean, onExport: () -> Uni
 }
 
 private const val JSON_MIME = "application/json"
+
+private const val SHARE_MAX_CHARS = 90_000
 
 private fun dateStamp(): String = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
 
