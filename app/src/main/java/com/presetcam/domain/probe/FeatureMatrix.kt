@@ -117,7 +117,7 @@ object FeatureMatrix {
         "CameraX BOKEH", "CameraX AUTO", "CameraX FACE_RETOUCH", "Zoom range", "Macro", "Pro Video shutter angle",
         "1080p 120 fps", "Slow motion", "Hidden full-resolution camera ids",
         "Retouch Studio (own face retouch)", "Smart photo (own 4-frame merge)", "Night stack (own multi-frame)",
-        "HDR merge (own exposure bracket)", "Night: own multi-frame stacking",
+        "HDR merge (own exposure bracket)", "Night: own multi-frame stacking", "Smart Auto (scene-aware merge and look)",
     )
 
     /** Features on the roadmap (v0.3 image quality, v0.4 video, later). */
@@ -345,6 +345,10 @@ object FeatureMatrix {
             row(area, "Smart photo (own 4-frame merge)", "P0", FeatureStatus.SUPPORTED, "in-memory JPEG burst, tile alignment, motion-robust merge"),
             row(area, "Night stack (own multi-frame)", "P0", FeatureStatus.SUPPORTED, "8 frames handheld / 16 on a tripod, aligned and merged"),
             row(area, "HDR merge (own exposure bracket)", "P0", FeatureStatus.SUPPORTED, "-2 / 0 / +1 EV via exposure compensation, exposure fusion with ghost rejection"),
+            row(
+                area, "Smart Auto (scene-aware merge and look)", "P0", FeatureStatus.SUPPORTED,
+                "live ISO x shutter, camera face count, histogram, gyroscope and on-device scene labels pick Smart / Night stack / HDR, look and EV",
+            ),
             row(
                 area, "Retouch Studio (own face retouch)", "P0", FeatureStatus.SUPPORTED,
                 "on-device face contours + full-resolution frequency separation; needs no vendor extension",

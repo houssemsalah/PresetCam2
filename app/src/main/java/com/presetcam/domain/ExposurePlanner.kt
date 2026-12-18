@@ -169,7 +169,7 @@ object ExposurePlanner {
         val gpu = !slowMotion && FilterSupport.active(resolved, hlgVideo = hdrVideo, protectSkin = context.protectSkin)
         val multiFrame = resolveMultiFrame(resolved, warnings)
         // Merged photos are encoded by PresetCam as standard JPEG, so Ultra HDR is off for them.
-        val ultraHdrPossible = multiFrame == MultiFrame.OFF && isPhoto && resolved.extension == ExtensionKind.NONE && context.ultraHdrWanted &&
+        val ultraHdrPossible = multiFrame == MultiFrame.OFF && !preset.smartAuto && isPhoto && resolved.extension == ExtensionKind.NONE && context.ultraHdrWanted &&
             resolved.photoFormat == PhotoFormat.JPEG && caps.supportsUltraHdr && !gpu
         val lens = if (slowMotion) null else resolveLens(resolved, caps, context, ultraHdrPossible, warnings)
         val ultraHdr = ultraHdrPossible && (lens == null || lens.supportsUltraHdr)

@@ -118,11 +118,13 @@ import com.presetcam.domain.PresetOptions
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.ZoomStop
+import com.presetcam.domain.auto.AutoDecision
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.FlashSetting
 import com.presetcam.domain.settings.PhotoAspect
 import com.presetcam.domain.stack.MultiFrame
+import com.presetcam.ui.components.AutoChip
 import com.presetcam.ui.components.CaptureBlink
 import com.presetcam.ui.components.CountdownBadge
 import com.presetcam.ui.components.FilterPanel
@@ -142,8 +144,8 @@ import com.presetcam.ui.components.PostviewBadge
 import com.presetcam.ui.components.ProPanel
 import com.presetcam.ui.components.RetouchBar
 import com.presetcam.ui.components.SafeZoneGuides
-import com.presetcam.ui.components.StackBadge
 import com.presetcam.ui.components.ShutterButton
+import com.presetcam.ui.components.StackBadge
 import com.presetcam.ui.components.StatusLine
 import com.presetcam.ui.components.ZoomPills
 import com.presetcam.ui.components.rememberRollDegrees
@@ -269,6 +271,16 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 }
             }
             delay(HISTOGRAM_INTERVAL_MS)
+        }
+    }
+
+    // Smart Auto samples the viewfinder (histogram, subject motion, scene label) about three times a second.
+    val autoActive by viewModel.autoActive.collectAsStateWithLifecycle()
+    LaunchedEffect(autoActive, streaming) {
+        if (!autoActive || !streaming) return@LaunchedEffect
+        while (true) {
+            previewView.bitmap?.let { frame -> viewModel.onViewfinderFrame(frame) }
+            delay(AUTO_SAMPLE_INTERVAL_MS)
         }
     }
 
@@ -439,6 +451,8 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                     else -> null
                 },
                 onMultiFrame = { tick(); viewModel.setMultiFrame(it) },
+                auto = state.autoDecision.takeIf { state.mode == ShootingMode.AUTO && !isRecording },
+                onAutoKeep = { tick(); viewModel.lockAutoChoices() },
                 onSuggestion = { id -> tick(); viewModel.selectPreset(id) },
                 onWarnings = viewModel::openEditor,
                 onBefore = viewModel::setBeforeView,
@@ -584,6 +598,7 @@ private val STRENGTH_LABEL_WIDTH = 72.dp
 private const val HISTOGRAM_SAMPLE_W = 72
 private const val HISTOGRAM_SAMPLE_H = 96
 private const val HISTOGRAM_INTERVAL_MS = 500L
+private const val AUTO_SAMPLE_INTERVAL_MS = 330L
 private const val BYTES_PER_GB = 1024f * 1024f * 1024f
 private const val FULL_CIRCLE_DEGREES = 360f
 
@@ -932,6 +947,8 @@ private fun ViewfinderCluster(
     onRetouch: (RetouchSettings) -> Unit,
     multiFrame: MultiFrameChoice?,
     onMultiFrame: (MultiFrame) -> Unit,
+    auto: AutoDecision?,
+    onAutoKeep: () -> Unit,
     onSuggestion: (String) -> Unit,
     onWarnings: () -> Unit,
     onBefore: (Boolean) -> Unit,
@@ -947,6 +964,7 @@ private fun ViewfinderCluster(
         strength?.let { StrengthSlider(it, onStrength) }
         retouch?.let { RetouchBar(it, onRetouch) }
         multiFrame?.let { MultiFrameChips(it, onMultiFrame) }
+        auto?.let { AutoChip(it, onAutoKeep) }
         warnings.firstOrNull()?.let { warning ->
             WarningChip(
                 text = warning.describe() + if (warnings.size > 1) "  (+${warnings.size - 1})" else "",

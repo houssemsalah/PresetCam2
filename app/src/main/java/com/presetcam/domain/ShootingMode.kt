@@ -11,6 +11,8 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
     PORTRAIT("Portrait", ExtensionKind.BOKEH),
     /** PresetCam's own Retouch Studio: face-aware retouch at full resolution, previewed live. Needs no vendor extension. */
     BEAUTY("Beauty", null),
+    /** Smart Auto: picks Smart, Night stack or HDR merge and the look for each scene. */
+    AUTO("Auto", null),
     PHOTO("Photo", null),
     VIDEO("Video", null),
     PRO("Pro", null),
@@ -27,9 +29,23 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
         val noRetouch = preset.retouch.copy(enabled = false)
         // The night stack belongs to Night; other photo modes keep Smart / HDR merge.
         val dayMerge = if (preset.multiFrame == MultiFrame.NIGHT) MultiFrame.OFF else preset.multiFrame
+        // Smart Auto belongs to Auto: every other mode hands the choices back to the preset.
+        val manual = preset.copy(smartAuto = false)
         return when (this) {
+            // Look NONE means "Auto picks"; a look chosen by hand in Auto is kept and wins.
+            AUTO -> preset.copy(
+                mode = CaptureMode.PHOTO,
+                extension = ExtensionKind.NONE,
+                photoFormat = PhotoFormat.JPEG,
+                exposure = auto,
+                focus = FocusSetting.Auto,
+                look = Look.NONE,
+                retouch = noRetouch,
+                multiFrame = MultiFrame.SMART,
+                smartAuto = true,
+            )
             // Night runs either the phone's Night processing or PresetCam's own night stack.
-            NIGHT -> preset.copy(
+            NIGHT -> manual.copy(
                 mode = CaptureMode.PHOTO,
                 extension = if (preset.multiFrame == MultiFrame.NIGHT) ExtensionKind.NONE else ExtensionKind.NIGHT,
                 multiFrame = if (preset.multiFrame == MultiFrame.NIGHT) MultiFrame.NIGHT else MultiFrame.OFF,
@@ -37,11 +53,11 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
                 exposure = auto,
                 retouch = noRetouch,
             )
-            PORTRAIT -> preset.copy(
+            PORTRAIT -> manual.copy(
                 mode = CaptureMode.PHOTO, extension = ExtensionKind.BOKEH, photoFormat = PhotoFormat.JPEG, exposure = auto,
                 retouch = noRetouch, multiFrame = MultiFrame.OFF,
             )
-            BEAUTY -> preset.copy(
+            BEAUTY -> manual.copy(
                 mode = CaptureMode.PHOTO,
                 extension = ExtensionKind.NONE,
                 photoFormat = if (preset.photoFormat.includesProcessed) preset.photoFormat else PhotoFormat.JPEG,
@@ -50,13 +66,13 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
                 retouch = preset.retouch.copy(enabled = true),
                 multiFrame = dayMerge,
             )
-            PHOTO -> preset.copy(
+            PHOTO -> manual.copy(
                 mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto,
                 retouch = noRetouch, multiFrame = dayMerge,
             )
-            PRO -> preset.copy(mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, retouch = noRetouch, multiFrame = dayMerge)
-            VIDEO -> preset.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto, retouch = noRetouch)
-            PRO_VIDEO -> preset.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, retouch = noRetouch)
+            PRO -> manual.copy(mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, retouch = noRetouch, multiFrame = dayMerge)
+            VIDEO -> manual.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto, retouch = noRetouch)
+            PRO_VIDEO -> manual.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, retouch = noRetouch)
         }
     }
 
@@ -64,6 +80,7 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
         /** The mode a stored preset naturally opens in. */
         fun of(preset: CameraPreset): ShootingMode = when {
             preset.mode == CaptureMode.VIDEO -> if (preset.exposure.isManual || preset.focus != FocusSetting.Auto) PRO_VIDEO else VIDEO
+            preset.smartAuto && preset.extension == ExtensionKind.NONE -> AUTO
             preset.extension == ExtensionKind.NIGHT -> NIGHT
             preset.multiFrame == MultiFrame.NIGHT && preset.extension == ExtensionKind.NONE -> NIGHT
             preset.extension == ExtensionKind.BOKEH -> PORTRAIT

@@ -186,6 +186,9 @@
                 "multiFrame": {
                     "$ref": "#/$defs/MultiFrame"
                 },
+                "smartAuto": {
+                    "type": "boolean"
+                },
                 "options": {
                     "$ref": "#/$defs/PresetOptions"
                 },

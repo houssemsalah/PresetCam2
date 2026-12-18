@@ -39,6 +39,11 @@ data class CameraPreset(
     val retouch: RetouchSettings = RetouchSettings(),
     /** PresetCam's own multi-frame merge (Smart, Night stack, HDR merge); JPEG photos only. */
     val multiFrame: MultiFrame = MultiFrame.OFF,
+    /**
+     * Smart Auto: the merge, look, subject and exposure bias are chosen per scene from the live
+     * metering, faces, gyroscope and on-device scene labels. A look picked by hand still wins.
+     */
+    val smartAuto: Boolean = false,
     /** Per-shot choices that belong to the preset rather than to the whole app. */
     val options: PresetOptions = PresetOptions(),
     /** Which physical lens serves the zoom. */

@@ -143,6 +143,8 @@ data class Live3AState(
     val activeLensId: String? = null,
     /** Frame duration in nanoseconds, for the shutter-angle readout in video. */
     val frameDurationNanos: Long? = null,
+    /** Faces the camera's own face detector reports (STATISTICS_FACES), for Smart Auto. */
+    val faces: Int = 0,
 )
 
 /** Measured timings, so performance targets are numbers rather than impressions. */
@@ -1116,11 +1118,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             modes.noiseReduction?.let { builder.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, it) }
             modes.edge?.let { builder.setCaptureRequestOption(CaptureRequest.EDGE_MODE, it) }
             state.applied = modes
-            val faceModes = c2.getCameraCharacteristic(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES) ?: IntArray(0)
-            if (CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE in faceModes) {
-                builder.setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE)
-            }
             adaptiveDetail = state
+        }
+        // Face statistics feed adaptive detail and Smart Auto; SIMPLE mode costs nothing extra in the ISP.
+        val faceModes = c2.getCameraCharacteristic(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES) ?: IntArray(0)
+        if (CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE in faceModes) {
+            builder.setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE)
         }
 
         applyTone(builder, c2, preset, hlgVideo || beforeView)
@@ -1691,7 +1694,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             if (aeIsAuto && iso != null && exposure != null && exposure > 0) {
                 lastAutoMetering = SceneMetering(iso, exposure, aperture ?: 0f)
             }
-            if (iso != null) adaptDetail(iso, result.get(CaptureResult.STATISTICS_FACES)?.isNotEmpty() == true)
+            val faceCount = result.get(CaptureResult.STATISTICS_FACES)?.size ?: 0
+            if (iso != null) adaptDetail(iso, faceCount > 0)
             val activeLens = boundKey?.lockedLensId ?: result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
             val afState = result.get(CaptureResult.CONTROL_AF_STATE)
             val focus = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
@@ -1710,6 +1714,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 awbState = result.get(CaptureResult.CONTROL_AWB_STATE),
                 activeLensId = activeLens,
                 frameDurationNanos = result.get(CaptureResult.SENSOR_FRAME_DURATION),
+                faces = faceCount,
             )
         }
     }

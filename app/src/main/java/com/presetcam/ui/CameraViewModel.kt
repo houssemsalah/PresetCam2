@@ -1,8 +1,10 @@
 package com.presetcam.ui
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.camera.core.MeteringPoint
 import androidx.camera.core.Preview
+import androidx.core.graphics.scale
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -20,6 +22,7 @@ import com.presetcam.camera.Live3AState
 import com.presetcam.camera.LocationTagger
 import com.presetcam.camera.PerfStats
 import com.presetcam.camera.RecordingState
+import com.presetcam.camera.SceneSensors
 import com.presetcam.camera.StorageState
 import com.presetcam.camera.ThermalLevel
 import com.presetcam.data.AppExtractor
@@ -45,6 +48,14 @@ import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.LensMap
 import com.presetcam.domain.Look
 import com.presetcam.domain.ShootingMode
+import com.presetcam.domain.auto.AutoDecision
+import com.presetcam.domain.auto.AutoStabilizer
+import com.presetcam.domain.auto.DeviceMotion
+import com.presetcam.domain.auto.SceneLabel
+import com.presetcam.domain.auto.SceneSignals
+import com.presetcam.domain.auto.SmartAuto
+import com.presetcam.domain.auto.SubjectMotion
+import com.presetcam.domain.auto.ViewfinderSample
 import com.presetcam.domain.planContext
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.settings.AssistantSettings
@@ -52,9 +63,11 @@ import com.presetcam.domain.settings.VolumeKeyAction
 import com.presetcam.domain.stack.MultiFrame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +78,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -133,6 +148,8 @@ data class CameraUiState(
     /** Up to [FAVOURITE_LIMIT] favourite presets of the current camera and mode, for the top row. */
     val favourites: List<CameraPreset> = emptyList(),
     val burstCount: Int = 0,
+    /** Smart Auto's current choice, when the working preset is in Auto. */
+    val autoDecision: AutoDecision? = null,
 ) {
     companion object {
         const val FAVOURITE_LIMIT: Int = 5
@@ -162,6 +179,7 @@ class CameraViewModel(
     private val diagnostics: DiagnosticsLog,
     private val deviceStatus: DeviceStatus,
     private val locationTagger: LocationTagger,
+    private val sceneSensors: SceneSensors,
 ) : ViewModel() {
 
     private val edit = MutableStateFlow(EditState(DefaultPresets.DAILY.id, DefaultPresets.DAILY, ShootingMode.PHOTO))
@@ -185,11 +203,48 @@ class CameraViewModel(
         LiveContext(closeUp = auto || forced, oisLensIds = ois, beforeView = before)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LiveContext(closeUp = false, oisLensIds = emptySet(), beforeView = false))
 
-    private val sessionFacts = combine(engine.active, liveContext, forcedCloseUp, burst) { active, live, forced, shots ->
-        SessionFacts(active, live, forced, shots)
+    /** True while the working preset is in Smart Auto; the gyroscope runs only then. */
+    private val autoOn: StateFlow<Boolean> = edit.map { it.working.smartAuto && it.working.mode == CaptureMode.PHOTO }
+        .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private val viewfinder = MutableStateFlow(ViewfinderState())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val deviceMotion: Flow<DeviceMotion> = autoOn.flatMapLatest { on ->
+        if (on) sceneSensors.motion() else flowOf(DeviceMotion(shake = 0f, steadySeconds = 0f))
     }
 
-    private data class SessionFacts(val active: ActiveSession?, val live: LiveContext, val forced: Boolean, val burst: Int)
+    private val stabilizer = AutoStabilizer()
+
+    /** What Smart Auto chose for the scene in front of the camera, held steady against flicker. */
+    val autoDecision: StateFlow<AutoDecision> = combine(autoOn, engine.live3A, viewfinder, deviceMotion) { on, live, view, motion ->
+        if (!on) return@combine AutoDecision.DEFAULT
+        val signals = SceneSignals(
+            iso = live.iso,
+            exposureNanos = live.exposureNanos,
+            histogram = view.sample?.histogram,
+            faces = live.faces,
+            shake = motion.shake,
+            steadySeconds = motion.steadySeconds,
+            subjectMotion = view.subjectMotion,
+            label = view.label,
+        )
+        synchronized(stabilizer) { stabilizer.update(SmartAuto.decide(signals), android.os.SystemClock.elapsedRealtimeNanos()) }
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, AutoDecision.DEFAULT)
+
+    private val sessionFacts = combine(engine.active, liveContext, forcedCloseUp, burst, autoDecision) { active, live, forced, shots, auto ->
+        SessionFacts(active, live, forced, shots, auto)
+    }
+
+    private data class SessionFacts(val active: ActiveSession?, val live: LiveContext, val forced: Boolean, val burst: Int, val auto: AutoDecision)
+
+    /** The latest viewfinder sample, its frame-to-frame change, and the last scene label. */
+    private data class ViewfinderState(
+        val sample: ViewfinderSample? = null,
+        val subjectMotion: Float = 0f,
+        val label: SceneLabel = SceneLabel.NONE,
+        val samples: Int = 0,
+    )
 
     val uiState: StateFlow<CameraUiState> = combine(edit, presets, device, assistant, sessionFacts) { e, list, d, settings, facts ->
         val active = facts.active
@@ -209,7 +264,7 @@ class CameraViewModel(
             mode = e.mode,
             availableModes = ShootingMode.available(caps?.extensions.orEmpty()),
             isModified = stored != null && stored != e.working,
-            plan = caps?.let { ExposurePlanner.plan(e.working, it, engine.autoMetering, context) },
+            plan = caps?.let { ExposurePlanner.plan(e.working.withAuto(facts.auto), it, engine.autoMetering, context) },
             capabilities = caps,
             assistant = settings,
             active = active,
@@ -228,6 +283,7 @@ class CameraViewModel(
             favourites = list.filter { it.favourite && (it.mode == CaptureMode.VIDEO) == wantVideo && it.facing == wantFacing }
                 .take(CameraUiState.FAVOURITE_LIMIT),
             burstCount = facts.burst,
+            autoDecision = facts.auto.takeIf { e.working.smartAuto },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, initialState())
 
@@ -241,6 +297,57 @@ class CameraViewModel(
         val mode = uiState.value.mode
         updateWorking { mode.applyTo(it.copy(multiFrame = value)) }
     }
+    private fun CameraPreset.withAuto(decision: AutoDecision): CameraPreset =
+        if (smartAuto && mode == CaptureMode.PHOTO) decision.applyTo(this) else this
+
+    /**
+     * Feeds Smart Auto one viewfinder frame (upright, from the preview). Measures the histogram
+     * and subject motion every call and runs the on-device scene labeller every few calls. The
+     * bitmap is recycled here.
+     */
+    suspend fun onViewfinderFrame(frame: Bitmap) {
+        if (!autoOn.value) {
+            frame.recycle()
+            return
+        }
+        val state = viewfinder.value
+        val runLabel = state.samples % LABEL_EVERY_N_SAMPLES == 0
+        val (sample, labelInput) = withContext(Dispatchers.Default) {
+            val small = frame.scale(ViewfinderSample.WIDTH, ViewfinderSample.HEIGHT, filter = true)
+            val pixels = IntArray(ViewfinderSample.WIDTH * ViewfinderSample.HEIGHT)
+            small.getPixels(pixels, 0, ViewfinderSample.WIDTH, 0, 0, ViewfinderSample.WIDTH, ViewfinderSample.HEIGHT)
+            if (small !== frame) small.recycle()
+            val input = if (runLabel) frame.scale(LABEL_SIDE, LABEL_SIDE * frame.height / frame.width.coerceAtLeast(1), filter = true) else null
+            frame.recycle()
+            ViewfinderSample.fromArgb(pixels) to input
+        }
+        val label = if (labelInput != null) {
+            try {
+                sceneSensors.label(labelInput)
+            } finally {
+                labelInput.recycle()
+            }
+        } else {
+            state.label
+        }
+        val previous = state.sample
+        viewfinder.value = ViewfinderState(
+            sample = sample,
+            subjectMotion = if (previous != null) SubjectMotion.between(previous.luma, sample.luma) else 0f,
+            label = label,
+            samples = state.samples + 1,
+        )
+    }
+
+    /** Keeps what Smart Auto chose and continues in Photo mode, where everything can be changed by hand. */
+    fun lockAutoChoices() {
+        val decision = autoDecision.value
+        if (!edit.value.working.smartAuto) return
+        edit.update { it.copy(mode = ShootingMode.PHOTO, working = decision.applyTo(it.working).copy(smartAuto = false)) }
+    }
+
+    val autoActive: StateFlow<Boolean> = autoOn
+
     val postview: StateFlow<android.graphics.Bitmap?> = engine.postview
     val thermal: StateFlow<ThermalLevel> = deviceStatus.thermal
 
@@ -268,7 +375,8 @@ class CameraViewModel(
 
     private fun suggest(state: CameraUiState, live: Live3AState): SceneSuggestion? {
         val preset = state.working
-        if (preset.mode != CaptureMode.PHOTO) return null
+        // Smart Auto already handles low light itself.
+        if (preset.mode != CaptureMode.PHOTO || preset.smartAuto) return null
         val iso = live.iso ?: return null
         val exposure = live.exposureNanos ?: return null
         val wantFacing = preset.facing
@@ -826,6 +934,9 @@ class CameraViewModel(
         private const val ONE_SECOND_MS = 1_000L
         private const val RECOVERY_MIN_INTERVAL_MS = 4_000L
         private const val BURST_MAX = 50
+        /** The scene labeller runs on every third viewfinder sample (about once a second). */
+        private const val LABEL_EVERY_N_SAMPLES = 3
+        private const val LABEL_SIDE = 320
         private const val ZOOM_STEP_MARGIN = 1.02f
         private const val DARK_ISO = 1600
         private const val DARK_EXPOSURE_NANOS = 33_000_000L
@@ -842,6 +953,7 @@ class CameraViewModel(
                     container.diagnostics,
                     container.deviceStatus,
                     container.locationTagger,
+                    container.sceneSensors,
                 )
             }
         }
