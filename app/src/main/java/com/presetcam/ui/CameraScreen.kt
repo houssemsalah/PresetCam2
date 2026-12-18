@@ -222,6 +222,8 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
 
     val plan = state.plan
     val preset = plan?.preset ?: state.working
+    // Looks are ISP tone curves plus the GPU filter; vendor extensions and slow motion run neither.
+    val looksUsable = preset.extension == ExtensionKind.NONE && plan?.slowMotion != true
     val assistant = state.assistant
     val isVideo = preset.mode == CaptureMode.VIDEO
     val isRecording = recording is RecordingState.Recording
@@ -377,7 +379,8 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 photoChoices = caps?.photoSizes?.let { PhotoResolutions.choices(it, assistant.photoAspect) }.orEmpty(),
                 boundPhotoSize = state.active?.photoSize,
                 looksOpen = showLooks,
-                lookActive = preset.look != Look.NONE || !preset.filter.isIdentity || preset.filter.intensity < 1f,
+                looksUsable = looksUsable,
+                lookActive = looksUsable && (preset.look != Look.NONE || !preset.filter.isIdentity || preset.filter.intensity < 1f),
                 onToggleLooks = { showLooks = !showLooks },
             )
             Spacer(Modifier.weight(1f))
@@ -429,11 +432,15 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 if (showLooks) {
                     LookStrip(
                         current = preset.look,
-                        available = preset.extension == ExtensionKind.NONE,
+                        available = looksUsable,
                         onSelect = { tick(); viewModel.setLook(it) },
                     )
                     val hlg = plan?.hdrVideo == true
-                    val blocked = FilterSupport.blockReason(preset, hlg)
+                    val blocked = if (plan?.slowMotion == true) {
+                        "Looks and filters are off in slow motion: high-speed sessions only run automatic exposure, colour and focus"
+                    } else {
+                        FilterSupport.blockReason(preset, hlg)
+                    }
                     val graded = !FilterSupport.grade(preset, protectSkin = true).isIdentity
                     val fellBack = blocked == null && graded && state.active?.gpuFilter == false
                     FilterPanel(
@@ -533,6 +540,7 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
 private val QUICK_BAR_HEIGHT = 56.dp
 /** 40 dp each, so all nine quick-bar controls fit on a 360 dp-wide screen. */
 private val QUICK_ICON_SIZE = 40.dp
+private const val DIMMED_ALPHA: Float = 0.4f
 private const val HISTOGRAM_SAMPLE_W = 72
 private const val HISTOGRAM_SAMPLE_H = 96
 private const val HISTOGRAM_INTERVAL_MS = 500L
@@ -550,6 +558,15 @@ private tailrec fun android.content.Context.findActivity(): android.app.Activity
  * video) and aperture; plus the first exposure limit the plan hit, in a word or two.
  */
 internal fun statusLine(plan: ExposurePlan, live: Live3AState, caps: CameraCapabilities): Pair<String, String?> {
+    // These sessions run without our capture callback, so there are no sensor values to show:
+    // say what runs instead of showing numbers from an earlier session.
+    when {
+        plan.slowMotion -> return "Slow motion ${plan.preset.video.fps} fps  auto exposure" to null
+        plan.preset.extension == ExtensionKind.NIGHT -> return "Night processing  sensor values not reported" to null
+        plan.preset.extension == ExtensionKind.BOKEH -> return "Portrait processing  sensor values not reported" to null
+        plan.preset.extension != ExtensionKind.NONE -> return "Phone processing  sensor values not reported" to null
+        else -> Unit
+    }
     val lens = live.activeLensId?.let { id -> caps.lenses.firstOrNull { it.id == id } }
     val parts = buildList {
         add(lens?.let { "${LensMap.label(it.zoomBase)}x lens" } ?: if (caps.isFront) "Front" else "Auto lens")
@@ -600,6 +617,7 @@ private fun QuickBar(
     photoChoices: List<PhotoSize>,
     boundPhotoSize: PhotoSize?,
     looksOpen: Boolean,
+    looksUsable: Boolean,
     lookActive: Boolean,
     onToggleLooks: () -> Unit,
 ) {
@@ -671,8 +689,13 @@ private fun QuickBar(
         }
         QuickIcon(
             Icons.Outlined.AutoAwesome,
-            if (looksOpen) "Hide looks" else "Show looks (filters)",
-            active = looksOpen || lookActive,
+            when {
+                !looksUsable -> "Looks are off in this mode (tap for why)"
+                looksOpen -> "Hide looks"
+                else -> "Show looks (filters)"
+            },
+            active = lookActive,
+            dimmed = !looksUsable,
             onClick = onToggleLooks,
         )
         QuickIcon(Icons.Outlined.Info, if (showOverlay) "Hide live sensor info" else "Show live sensor info", active = showOverlay, onClick = onToggleOverlay)
@@ -728,10 +751,26 @@ private fun ResolutionPicker(choices: List<PhotoSize>, targetMp: Int, bound: Pho
     }
 }
 
+/**
+ * Top-bar toggle. [active] (accent) means the feature is really on in the session; [dimmed] means it
+ * cannot run in the current mode but stays tappable so the reason can be read.
+ */
 @Composable
-private fun QuickIcon(icon: ImageVector, label: String, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+private fun QuickIcon(
+    icon: ImageVector,
+    label: String,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    dimmed: Boolean = false,
+    onClick: () -> Unit,
+) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(QUICK_ICON_SIZE)) {
-        Icon(icon, contentDescription = label, tint = if (active) CamColors.Accent else Color.White.copy(alpha = if (enabled) 1f else 0.4f))
+        val tint = when {
+            active -> CamColors.Accent
+            !enabled || dimmed -> Color.White.copy(alpha = DIMMED_ALPHA)
+            else -> Color.White
+        }
+        Icon(icon, contentDescription = label, tint = tint)
     }
 }
 
@@ -924,15 +963,8 @@ private fun FocusEnhancerChip(state: FocusEnhancerState, onClick: () -> Unit) {
 /** Looks are ISP tone curves, so the viewfinder shows exactly what is saved. Vendor extensions ignore them. */
 @Composable
 private fun LookStrip(current: Look, available: Boolean, onSelect: (Look) -> Unit) {
-    if (!available) {
-        Text(
-            "Looks are off in Night and Portrait: the phone's own processing replaces the tone curve",
-            color = CamColors.Secondary,
-            fontSize = 12.sp,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-        )
-        return
-    }
+    // The filter panel below states why looks are off; repeating it here only doubled the message.
+    if (!available) return
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),

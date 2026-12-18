@@ -764,6 +764,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         videoCapture = null
         lastAppliedWb = null
         _active.value = null
+        // Values from the previous session must not be shown for the new one (extension and
+        // slow-motion sessions never report any).
+        _live3A.value = Live3AState()
 
         val baseSelector = selectorFor(key.facing)
         val extension = key.session.extension
