@@ -101,6 +101,50 @@ object FaceTone {
         }
     }
 
+    /**
+     * Dark circles by hand: inside [area], brightness is lifted toward that of the skin just
+     * around it, and its colour cast is pulled toward the surrounding skin's colour. Only what
+     * is darker than the surroundings moves, so painting over already-bright skin does nothing.
+     */
+    fun liftArea(image: RgbImage, area: Plane, faceWidth: Float, amount: Float) {
+        val ring = surroundings(area, faceWidth)
+        val ycc = RetouchEngine.Ycc.of(image)
+        val r = max(1, (faceWidth / 60f).roundToInt())
+        val yLow = Raster.softBlur(ycc.y, r)
+        val reference = Raster.weightedMean(yLow, ring, Raster.weightedMean(yLow, area, 0.5f))
+        val meanCb = Raster.weightedMean(ycc.cb, ring, 0f)
+        val meanCr = Raster.weightedMean(ycc.cr, ring, 0f)
+        for (i in 0 until area.size) {
+            val m = area.values[i]
+            if (m <= 0f) continue
+            ycc.y.values[i] += max(0f, reference - yLow.values[i]) * amount * 0.85f * m
+            ycc.cb.values[i] += (meanCb - ycc.cb.values[i]) * amount * 0.45f * m
+            ycc.cr.values[i] += (meanCr - ycc.cr.values[i]) * amount * 0.45f * m
+        }
+        ycc.writeTo(image)
+    }
+
+    /** Fill light by hand: brightens [area], more in its shadows, rolling off before white. */
+    fun lightArea(image: RgbImage, area: Plane, faceWidth: Float, amount: Float) {
+        val w = image.width
+        val h = image.height
+        val luma = Plane(w, h, FloatArray(w * h) { i -> LUMA_R * image.r.values[i] + LUMA_G * image.g.values[i] + LUMA_B * image.b.values[i] })
+        val base = Raster.softBlur(luma, max(2, (faceWidth / 25f).roundToInt()))
+        for (i in 0 until w * h) {
+            val m = area.values[i]
+            if (m <= 0f) continue
+            val shadow = 1f - Raster.smoothstep(0.35f, 0.85f, base.values[i])
+            val gain = 1f + amount * LIGHT_GAIN * m * (0.35f + 0.65f * shadow)
+            for (ch in image.channels) ch.values[i] = rollOff(ch.values[i] * gain, ch.values[i])
+        }
+    }
+
+    /** A soft ring just outside [area]: where "the skin around it" is measured. */
+    private fun surroundings(area: Plane, faceWidth: Float): Plane {
+        val wide = Raster.softBlur(area, max(2, (faceWidth / 12f).roundToInt()))
+        return Plane(area.width, area.height, FloatArray(area.size) { i -> (wide.values[i] - area.values[i]).coerceAtLeast(0f) })
+    }
+
     /** Values above [KNEE] approach 1 smoothly; never darker than [before] when brightening. */
     private fun rollOff(v: Float, before: Float): Float {
         if (v <= KNEE) return v

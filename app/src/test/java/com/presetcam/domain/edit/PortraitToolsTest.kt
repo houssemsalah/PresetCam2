@@ -122,12 +122,53 @@ class PortraitToolsTest {
     @Test
     fun noPortraitToolMovesAFeature() {
         val reference = eyeCentroid(portrait())
-        EditTool.entries.filter { it.needsFace }.forEach { tool ->
+        EditTool.entries.filter { it.kind == ToolKind.PORTRAIT }.forEach { tool ->
             val image = portrait()
             assertTrue(tool.name, PortraitTools.apply(image, face, EditStep(tool, 100)).applied)
             val moved = (eyeCentroid(image) - reference).length()
             assertTrue("${tool.label} moved the eye by $moved px", moved < 0.75f)
         }
+    }
+
+    @Test
+    fun eyeSizeAndSlimMoveOnlyWhenAskedAndOnlyALittle() {
+        val reference = eyeCentroid(portrait())
+        val bigger = portrait()
+        assertTrue(PortraitTools.apply(bigger, face, EditStep(EditTool.EYE_SIZE, 100)).applied)
+        assertTrue("eyes stay centred", (eyeCentroid(bigger) - reference).length() < 2f)
+        val slim = portrait()
+        assertTrue(PortraitTools.apply(slim, face, EditStep(EditTool.SLIM, 100)).applied)
+        assertEquals(mean(portrait().g, 0, 0, 30, 30), mean(slim.g, 0, 0, 30, 30), 1e-5f)
+    }
+
+    @Test
+    fun paintedSmoothingOnlyChangesThePaintedSkin() {
+        val before = portrait()
+        val after = portrait()
+        val paint = Plane(size, size)
+        for (y in 220 until 280) for (x in 230 until 290) paint.values[y * size + x] = 1f
+        val result = PortraitTools.applyPainted(after, paint, EditStep(EditTool.SKIN_SMOOTH, 100, mode = ToolMode.MANUAL), 260f)
+        assertTrue(result.applied)
+        val noiseBefore = std(before.g, 240, 230, 280, 270)
+        val noiseAfter = std(after.g, 240, 230, 280, 270)
+        assertTrue("painted noise $noiseBefore → $noiseAfter", noiseAfter < noiseBefore * 0.9f)
+        assertEquals(std(before.g, 120, 200, 160, 230), std(after.g, 120, 200, 160, 230), 1e-6f)
+        assertFalse(PortraitTools.applyPainted(portrait(), Plane(size, size), EditStep(EditTool.SKIN_SMOOTH, 100, mode = ToolMode.MANUAL), 260f).applied)
+    }
+
+    @Test
+    fun paintedDarkCircleLiftBrightensOnlyWhatIsDarkerThanAround() {
+        val image = portrait()
+        for (y in 200 until 215) for (x in 230 until 270) {
+            val i = y * size + x
+            image.r.values[i] -= 0.15f; image.g.values[i] -= 0.15f; image.b.values[i] -= 0.12f
+        }
+        val darkBefore = mean(image.g, 235, 203, 265, 212)
+        val paint = Plane(size, size)
+        for (y in 196 until 219) for (x in 226 until 274) paint.values[y * size + x] = 1f
+        PortraitTools.applyPainted(image, paint, EditStep(EditTool.DARK_CIRCLES, 100, mode = ToolMode.MANUAL), 260f)
+        val darkAfter = mean(image.g, 235, 203, 265, 212)
+        assertTrue("dark patch $darkBefore → $darkAfter", darkAfter > darkBefore + 0.06f)
     }
 
     @Test

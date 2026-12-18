@@ -1,8 +1,32 @@
-# AI editing (0.10.0, part A1)
+# Photo editor (0.11.0)
 
 Settings > Editing > Photo editor. Edits a copy of a photo; the original file is never written.
 
-## What is in A1
+## 0.11.0: rebuilt on the BeautyPlus model
+
+- **Layout:** light screen. Top bar with back, open another photo and a Save pill. The photo fills the
+  middle; undo/redo sit bottom-left, split view and hold-to-compare bottom-right. Underneath, a row of
+  tool icons and three tabs: Portrait, Adjust, AI.
+- **A tool is a live session:** tapping a tool opens it over the photo without adding it to the recipe.
+  The slider re-renders only that tool (the committed edits are cached). ✓ adds it as one undo step,
+  ✕ throws it away. While a tool is open, undo/redo step through its brush strokes.
+- **Auto and Manual:** Auto finds the face and applies the tool where it belongs. Manual is a brush:
+  paint where the edit should go, switch to the eraser to take some back, and set the brush size.
+  Strokes are kept in original-photo pixels, so they line up at any zoom and at full size on save.
+  With no face found, face tools open in Manual so they still work.
+- **Portrait tools:** Smooth, Acne, Skin tone, Redness, Dark circles, Whiten, Eyes, Eye size, Slim,
+  Face light, Contour. Painted skin tools are gated by skin likelihood so a stroke that spills onto
+  hair or clothes does little there. Slim in Manual is a push (liquify): drag from an edge inward.
+- **Adjust tools:** Brightness, Contrast, Highlights, Shadows, Saturation, Warmth, Tint (all −100 to
+  +100) and Sharpen. Each works on the whole photo or, in Manual, only where painted. Highlights and
+  shadows move only their end of the tone range; a channel pushed past white fades to white instead of
+  clipping to a colour cast.
+- **Compare:** split view with a draggable line (Before left, After right), or hold the compare button
+  to see the original.
+- **Zoom:** pinch to zoom up to 8x and two-finger pan. From 2x the visible part is rendered again from
+  the full-size photo, so brushing on skin detail is sharp.
+
+## Earlier: A1 engine
 
 - **Engine:** every render replays the edit recipe from the untouched original, so undo/redo is exact.
   AI results are cached per recipe so moving a later slider does not re-run the model.

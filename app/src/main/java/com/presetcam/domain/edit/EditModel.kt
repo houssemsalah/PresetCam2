@@ -3,7 +3,7 @@ package com.presetcam.domain.edit
 import com.presetcam.domain.ai.ModelTask
 import kotlinx.serialization.Serializable
 
-/** Which part of the photo an edit may change. */
+/** Which part of the photo an AI edit may change. */
 @Serializable
 enum class MaskTarget(val label: String) {
     WHOLE_PHOTO("Whole photo"),
@@ -11,52 +11,128 @@ enum class MaskTarget(val label: String) {
     EXCEPT_FACES("All but faces"),
 }
 
+/** The editor's bottom tabs. */
 @Serializable
-enum class ToolGroup(val label: String) { AI("AI"), PORTRAIT("Portrait") }
+enum class EditorTab(val label: String) { PORTRAIT("Portrait"), ADJUST("Adjust"), AI("AI") }
+
+/** How a tool changes the photo, which decides how the engine runs it. */
+@Serializable
+enum class ToolKind {
+    /** An on-device model, run tile by tile. */
+    AI,
+
+    /** Tone and colour inside a face or painted area; no pixel moves. */
+    PORTRAIT,
+
+    /** Moves pixels (slimming, eye size). Only ever where and as much as the user asks. */
+    RESHAPE,
+
+    /** A global or painted adjustment such as brightness or warmth. */
+    ADJUST,
+}
+
+/** Auto works from the faces the app found; Manual works where the user paints. */
+@Serializable
+enum class ToolMode(val label: String) { AUTO("Auto"), MANUAL("Manual") }
 
 /**
- * Every tool in the editor. Portrait tools only change tone and colour inside their own
- * face masks; none of them moves a pixel, so face shape and identity stay exactly as shot.
+ * Every tool in the editor. [bipolar] tools have a slider from -100 to 100 that starts at 0;
+ * the others go from 0 to 100 and start at [defaultIntensity].
  */
 @Serializable
 enum class EditTool(
     val label: String,
-    val group: ToolGroup,
+    val kind: ToolKind,
     val description: String,
+    val manual: Boolean,
     val modelTask: ModelTask? = null,
     val defaultIntensity: Int = 60,
+    val bipolar: Boolean = false,
 ) {
-    AI_DENOISE("AI denoise", ToolGroup.AI, "Removes noise with an on-device model and keeps fine detail", ModelTask.DENOISE, 80),
-    AI_UPSCALE_2X("AI 2x detail", ToolGroup.AI, "Doubles width and height with an on-device model", ModelTask.SUPER_RESOLUTION_2X, 100),
-    SKIN_SMOOTH("Smooth skin", ToolGroup.PORTRAIT, "Evens skin and keeps pores and texture", defaultIntensity = 40),
-    BLEMISHES("Blemishes", ToolGroup.PORTRAIT, "Fills small spots from the skin around them"),
-    REDNESS("Redness", ToolGroup.PORTRAIT, "Calms red patches toward the face's own tone", defaultIntensity = 50),
-    DARK_CIRCLES("Dark circles", ToolGroup.PORTRAIT, "Lifts shadows under the eyes", defaultIntensity = 45),
-    EYES("Eyes", ToolGroup.PORTRAIT, "Clearer, slightly brighter eyes", defaultIntensity = 35),
-    TEETH("Teeth", ToolGroup.PORTRAIT, "Removes yellow from teeth, never lips", defaultIntensity = 35),
-    FACE_LIGHT("Face light", ToolGroup.PORTRAIT, "Soft fill light on the face", defaultIntensity = 40),
-    CONTOUR("Contour", ToolGroup.PORTRAIT, "Subtle light and shade on cheeks and jaw, shape untouched", defaultIntensity = 30),
+    // Portrait
+    SKIN_SMOOTH("Smooth", ToolKind.PORTRAIT, "Evens skin and keeps pores and texture", true, defaultIntensity = 55),
+    BLEMISHES("Acne", ToolKind.PORTRAIT, "Fills spots and blemishes from the skin around them", true, defaultIntensity = 70),
+    SKIN_TONE("Skin tone", ToolKind.PORTRAIT, "Evens patchy colour across the skin", true, defaultIntensity = 50),
+    REDNESS("Redness", ToolKind.PORTRAIT, "Calms red patches toward the face's own tone", true, defaultIntensity = 50),
+    DARK_CIRCLES("Dark circles", ToolKind.PORTRAIT, "Lifts shadows under the eyes", true, defaultIntensity = 55),
+    TEETH("Whiten", ToolKind.PORTRAIT, "Removes yellow from teeth, never lips", true, defaultIntensity = 45),
+    EYES("Eyes", ToolKind.PORTRAIT, "Clearer, slightly brighter eyes", true, defaultIntensity = 40),
+    EYE_SIZE("Eye size", ToolKind.RESHAPE, "Makes the eyes slightly larger", false, defaultIntensity = 30),
+    SLIM("Slim", ToolKind.RESHAPE, "Auto slims the jaw; Manual pushes what you drag", true, defaultIntensity = 35),
+    FACE_LIGHT("Face light", ToolKind.PORTRAIT, "Soft fill light on the face", true, defaultIntensity = 40),
+    CONTOUR("Contour", ToolKind.PORTRAIT, "Subtle light and shade on cheeks and jaw", false, defaultIntensity = 35),
+
+    // Adjust
+    BRIGHTNESS("Brightness", ToolKind.ADJUST, "Lighter or darker midtones", true, defaultIntensity = 0, bipolar = true),
+    CONTRAST("Contrast", ToolKind.ADJUST, "More or less punch", true, defaultIntensity = 0, bipolar = true),
+    HIGHLIGHTS("Highlights", ToolKind.ADJUST, "Recover or brighten the bright parts", true, defaultIntensity = 0, bipolar = true),
+    SHADOWS("Shadows", ToolKind.ADJUST, "Open up or deepen the dark parts", true, defaultIntensity = 0, bipolar = true),
+    SATURATION("Saturation", ToolKind.ADJUST, "Stronger or softer colour", true, defaultIntensity = 0, bipolar = true),
+    WARMTH("Warmth", ToolKind.ADJUST, "Warmer or cooler colour", true, defaultIntensity = 0, bipolar = true),
+    TINT("Tint", ToolKind.ADJUST, "Toward magenta or green", true, defaultIntensity = 0, bipolar = true),
+    SHARPEN("Sharpen", ToolKind.ADJUST, "Crisper fine detail", true, defaultIntensity = 30),
+
+    // AI
+    AI_DENOISE("AI denoise", ToolKind.AI, "Removes noise with an on-device model and keeps fine detail", false, ModelTask.DENOISE, 80),
+    AI_UPSCALE_2X("AI 2x detail", ToolKind.AI, "Doubles width and height with an on-device model", false, ModelTask.SUPER_RESOLUTION_2X, 100),
     ;
 
-    val needsFace: Boolean get() = group == ToolGroup.PORTRAIT
+    val modes: List<ToolMode> get() = if (manual) listOf(ToolMode.AUTO, ToolMode.MANUAL) else listOf(ToolMode.AUTO)
 
-    /** Masks the tool offers. Portrait tools always work on faces through their own masks. */
-    val masks: List<MaskTarget>
-        get() = if (group == ToolGroup.AI) MaskTarget.entries else listOf(MaskTarget.FACES)
+    val tab: EditorTab
+        get() = when (kind) {
+            ToolKind.AI -> EditorTab.AI
+            ToolKind.PORTRAIT, ToolKind.RESHAPE -> EditorTab.PORTRAIT
+            ToolKind.ADJUST -> EditorTab.ADJUST
+        }
+
+    val minIntensity: Int get() = if (bipolar) -EditStep.MAX else 0
+
+    /** Masks an AI tool offers. The other tools use their own face masks or the painted area. */
+    val masks: List<MaskTarget> get() = if (kind == ToolKind.AI) MaskTarget.entries else emptyList()
 }
 
+/** A point in the original photo's pixels. */
+@Serializable
+data class BrushPoint(val x: Float, val y: Float)
+
 /**
- * One applied edit. [intensity] is 0..100: 100 is the tool's full effect, lower values mix the
- * result back with the photo as it was before this step.
+ * One brush stroke, in the original photo's pixels, so it lands in the same place at preview
+ * size, at full size and on a zoomed-in crop. [erase] strokes take paint away.
  */
 @Serializable
-data class EditStep(val tool: EditTool, val intensity: Int, val mask: MaskTarget = tool.masks.first()) {
-    val amount: Float get() = intensity.coerceIn(0, MAX) / MAX.toFloat()
+data class Stroke(val points: List<BrushPoint>, val radius: Float, val erase: Boolean = false)
+
+/**
+ * One applied edit. [intensity] is 0..100, or -100..100 for bipolar tools. In [ToolMode.MANUAL]
+ * the tool only works inside the painted [strokes].
+ */
+@Serializable
+data class EditStep(
+    val tool: EditTool,
+    val intensity: Int,
+    val mask: MaskTarget = MaskTarget.WHOLE_PHOTO,
+    val mode: ToolMode = ToolMode.AUTO,
+    val strokes: List<Stroke> = emptyList(),
+) {
+    /** 0..1, or -1..1 for bipolar tools. */
+    val amount: Float get() = intensity.coerceIn(tool.minIntensity, MAX) / MAX.toFloat()
+
+    /** Auto portrait and reshape tools work from the faces the app found. */
+    val needsFace: Boolean get() = mode == ToolMode.AUTO && (tool.kind == ToolKind.PORTRAIT || tool.kind == ToolKind.RESHAPE)
+
+    val painted: Boolean get() = strokes.any { !it.erase }
+
+    /** True when the step would leave the photo exactly as it is. */
+    val isNoOp: Boolean get() = amount == 0f || (mode == ToolMode.MANUAL && !painted)
 
     companion object {
         const val MAX: Int = 100
 
-        fun of(tool: EditTool): EditStep = EditStep(tool, tool.defaultIntensity)
+        fun of(tool: EditTool, mode: ToolMode = ToolMode.AUTO): EditStep {
+            require(mode in tool.modes) { "${tool.label} has no ${mode.label} mode" }
+            return EditStep(tool, tool.defaultIntensity, mode = mode)
+        }
     }
 }
 
@@ -88,7 +164,7 @@ data class EditHistory(val steps: List<EditStep> = emptyList(), val undone: List
         return EditHistory(steps + step, emptyList())
     }
 
-    /** The last step with new settings, as when the user moves its slider. */
+    /** The last step with new settings. */
     fun replaceLast(step: EditStep): EditHistory {
         require(steps.isNotEmpty()) { "Nothing to change" }
         require(steps.last().tool == step.tool) { "Only the last step's settings can change" }
@@ -100,6 +176,37 @@ data class EditHistory(val steps: List<EditStep> = emptyList(), val undone: List
     fun redo(): EditHistory = if (!canRedo) this else EditHistory(steps + undone.last(), undone.dropLast(1))
 
     companion object {
-        const val MAX_STEPS: Int = 20
+        const val MAX_STEPS: Int = 30
     }
+}
+
+/**
+ * The tool that is open in the editor: a step that is not in the history yet, with its own
+ * stroke undo. Applying it adds the step to the history; cancelling drops it.
+ */
+data class ToolSession(val step: EditStep, val redoStrokes: List<Stroke> = emptyList()) {
+    val canUndoStroke: Boolean get() = step.strokes.isNotEmpty()
+    val canRedoStroke: Boolean get() = redoStrokes.isNotEmpty()
+
+    fun withIntensity(value: Int): ToolSession = copy(step = step.copy(intensity = value.coerceIn(step.tool.minIntensity, EditStep.MAX)))
+
+    /** A mode change starts the painting over, since Auto ignores strokes. */
+    fun withMode(mode: ToolMode): ToolSession {
+        require(mode in step.tool.modes) { "${step.tool.label} has no ${mode.label} mode" }
+        return if (mode == step.mode) this else ToolSession(step.copy(mode = mode, strokes = emptyList()))
+    }
+
+    fun addStroke(stroke: Stroke): ToolSession {
+        require(step.mode == ToolMode.MANUAL) { "Painting needs Manual mode" }
+        if (stroke.points.isEmpty() || stroke.radius <= 0f) return this
+        return ToolSession(step.copy(strokes = step.strokes + stroke))
+    }
+
+    fun undoStroke(): ToolSession =
+        if (!canUndoStroke) this else ToolSession(step.copy(strokes = step.strokes.dropLast(1)), redoStrokes + step.strokes.last())
+
+    fun redoStroke(): ToolSession =
+        if (!canRedoStroke) this else ToolSession(step.copy(strokes = step.strokes + redoStrokes.last()), redoStrokes.dropLast(1))
+
+    fun withMask(mask: MaskTarget): ToolSession = if (mask in step.tool.masks) copy(step = step.copy(mask = mask)) else this
 }

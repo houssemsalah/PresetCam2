@@ -264,6 +264,11 @@ object RetouchEngine {
         Raster.fillPolygon(mask, FaceContours.scaled(c.leftEyePolygon(), 1.1f), 1f)
         Raster.fillPolygon(mask, FaceContours.scaled(c.rightEyePolygon(), 1.1f), 1f)
         val feathered = Raster.softBlur(mask, max(1, (eyeWidth * 0.04f).roundToInt()))
+        clarify(image, feathered, eyeWidth, amount)
+    }
+
+    /** Clarity and a slight lift inside [feathered] (a painted area); [eyeWidth] sets the detail scale. */
+    fun clarify(image: RgbImage, feathered: Plane, eyeWidth: Float, amount: Float) {
         val blurR = max(1, (eyeWidth / 45f).roundToInt())
         for (ch in image.channels) {
             val blur = Raster.boxBlur(ch, blurR)
@@ -284,9 +289,17 @@ object RetouchEngine {
         val mask = Plane(image.width, image.height)
         Raster.fillPolygon(mask, mouth, 1f)
         val feathered = Raster.softBlur(mask, max(1, (mouthWidth * 0.02f).roundToInt()))
+        whiten(image, feathered, amount)
+    }
+
+    /**
+     * Whitens teeth inside [mask]: only bright, low-saturation, not-red pixels change, so lips,
+     * gums and skin under a careless brush stay as they are.
+     */
+    fun whiten(image: RgbImage, mask: Plane, amount: Float) {
         val ycc = Ycc.of(image)
         for (i in 0 until mask.size) {
-            val area = feathered.values[i]
+            val area = mask.values[i]
             if (area <= 0f) continue
             val y = ycc.y.values[i]
             val cb = ycc.cb.values[i]

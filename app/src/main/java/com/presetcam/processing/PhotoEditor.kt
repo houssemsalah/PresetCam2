@@ -20,10 +20,17 @@ import com.presetcam.domain.ai.GateDecision
 import com.presetcam.domain.ai.ModelTask
 import com.presetcam.domain.ai.TilePlan
 import com.presetcam.domain.ai.TiledRunner
+import com.presetcam.domain.edit.Adjust
+import com.presetcam.domain.edit.BrushMask
 import com.presetcam.domain.edit.EditStep
+import com.presetcam.domain.edit.EditTool
+import com.presetcam.domain.edit.Frame
 import com.presetcam.domain.edit.IdentityGuard
+import com.presetcam.domain.edit.Liquify
 import com.presetcam.domain.edit.PortraitTools
 import com.presetcam.domain.edit.RegionMask
+import com.presetcam.domain.edit.ToolKind
+import com.presetcam.domain.edit.ToolMode
 import com.presetcam.domain.image.Plane
 import com.presetcam.domain.retouch.FaceLandmarks
 import com.presetcam.domain.retouch.RgbImage
@@ -33,6 +40,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -40,6 +49,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -58,7 +68,7 @@ data class StepReport(
     val identity: String? = null,
 )
 
-class RenderResult(val bitmap: Bitmap, val faces: List<FaceLandmarks>, val reports: List<StepReport>)
+class RenderResult(val bitmap: Bitmap, val faces: List<FaceLandmarks>, val frame: Frame, val reports: List<StepReport>)
 
 /**
  * The photo editor's engine. Every render starts from the untouched original and replays the
@@ -108,11 +118,14 @@ class PhotoEditor(
     }
 
     /**
-     * Renders [steps] onto a copy of [base]. [faces] are in [base] pixels. [models] holds the
-     * installed model for each AI task; a step whose model is missing is skipped with a note.
+     * Renders [steps] onto a copy of [base]. [frame] says where [base] sits in the original
+     * photo (brush strokes are stored in original pixels), and [faces] are in [base] pixels.
+     * [models] holds the installed model for each AI task; a step whose model is missing is
+     * skipped with a note.
      */
     suspend fun render(
         base: Bitmap,
+        frame: Frame,
         faces: List<FaceLandmarks>,
         steps: List<EditStep>,
         models: Map<ModelTask, AcceptedModel>,
@@ -121,14 +134,17 @@ class PhotoEditor(
     ): RenderResult {
         var current = base.copy(Bitmap.Config.ARGB_8888, true)
         var currentFaces = faces
+        var currentFrame = frame
         val reports = mutableListOf<StepReport>()
         steps.forEachIndexed { index, step ->
             val label = "${index + 1}/${steps.size} ${step.tool.label}"
-            val task = step.tool.modelTask
-            if (task == null) {
-                progress(label, 0f)
-                reports += withContext(Dispatchers.Default) { applyPortrait(current, currentFaces, step) }
-            } else {
+            currentCoroutineContext().ensureActive()
+            if (step.isNoOp) {
+                reports += StepReport(step.tool.name, step.intensity, false, "No change")
+                return@forEachIndexed
+            }
+            if (step.tool.kind == ToolKind.AI) {
+                val task = requireNotNull(step.tool.modelTask)
                 val model = models[task]
                 if (model == null) {
                     reports += StepReport(step.tool.name, step.intensity, false, "Model not downloaded")
@@ -140,12 +156,64 @@ class PhotoEditor(
                     current.recycle()
                     current = outcome.bitmap
                     currentFaces = outcome.faces
+                    currentFrame = currentFrame.scaledBy(model.scale.toFloat())
+                }
+                return@forEachIndexed
+            }
+            progress(label, 0f)
+            val bitmap = current
+            val stepFrame = currentFrame
+            val stepFaces = currentFaces
+            reports += withContext(Dispatchers.Default) {
+                when {
+                    step.needsFace -> applyPortrait(bitmap, stepFaces, step)
+                    step.tool.kind == ToolKind.ADJUST -> applyAdjust(bitmap, stepFrame, step)
+                    step.tool.kind == ToolKind.RESHAPE -> applyLiquify(bitmap, stepFrame, step)
+                    else -> applyPainted(bitmap, stepFrame, stepFaces, step)
                 }
             }
         }
-        return RenderResult(current, currentFaces, reports)
+        return RenderResult(current, currentFaces, currentFrame, reports)
     }
 
+    /** A rectangle of [bitmap] in its own pixels. */
+    private class Region(val left: Int, val top: Int, val width: Int, val height: Int)
+
+    /** The bitmap area the paint strokes of [step] cover, grown by [extra] output pixels. */
+    private fun paintedRegion(bitmap: Bitmap, frame: Frame, step: EditStep, radii: Float, extra: Int): Region? {
+        val box = BrushMask.bounds(step.strokes, radii) ?: return null
+        val left = max(0, floor(frame.toOutputX(box.left)).toInt() - extra)
+        val top = max(0, floor(frame.toOutputY(box.top)).toInt() - extra)
+        val right = min(bitmap.width, ceil(frame.toOutputX(box.right)).toInt() + extra)
+        val bottom = min(bitmap.height, ceil(frame.toOutputY(box.bottom)).toInt() + extra)
+        if (right - left < 2 || bottom - top < 2) return null
+        return Region(left, top, right - left, bottom - top)
+    }
+
+    private fun read(bitmap: Bitmap, r: Region): Pair<IntArray, RgbImage> {
+        val pixels = IntArray(r.width * r.height)
+        bitmap.getPixels(pixels, 0, r.width, r.left, r.top, r.width, r.height)
+        val n = pixels.size
+        val image = RgbImage(
+            Plane(r.width, r.height, FloatArray(n) { ((pixels[it] shr 16) and 0xFF) * INV_255 }),
+            Plane(r.width, r.height, FloatArray(n) { ((pixels[it] shr 8) and 0xFF) * INV_255 }),
+            Plane(r.width, r.height, FloatArray(n) { (pixels[it] and 0xFF) * INV_255 }),
+        )
+        return pixels to image
+    }
+
+    /** Writes rows [fromRow] until [toRow] of [image] back into [bitmap] at [r]. */
+    private fun write(bitmap: Bitmap, r: Region, pixels: IntArray, image: RgbImage, fromRow: Int = 0, toRow: Int = r.height) {
+        for (y in fromRow until toRow) {
+            for (x in 0 until r.width) {
+                val i = y * r.width + x
+                pixels[i] = com.presetcam.ai.rgb(image.r.values[i], image.g.values[i], image.b.values[i])
+            }
+        }
+        bitmap.setPixels(pixels, fromRow * r.width, r.width, r.left, r.top + fromRow, r.width, toRow - fromRow)
+    }
+
+    /** Auto portrait and reshape tools: on each face, through the tool's own masks. */
     private fun applyPortrait(bitmap: Bitmap, faces: List<FaceLandmarks>, step: EditStep): StepReport {
         if (faces.isEmpty()) return StepReport(step.tool.name, step.intensity, false, "No face found")
         var applied = 0
@@ -158,26 +226,80 @@ class PhotoEditor(
             val top = max(0, (b.top - my).roundToInt())
             val right = min(bitmap.width, (b.right + mx).roundToInt())
             val bottom = min(bitmap.height, (b.bottom + my).roundToInt())
-            val w = right - left
-            val h = bottom - top
-            if (w < 2 || h < 2) return@forEach
-            val pixels = IntArray(w * h)
-            bitmap.getPixels(pixels, 0, w, left, top, w, h)
-            val image = RgbImage(
-                Plane(w, h, FloatArray(w * h) { ((pixels[it] shr 16) and 0xFF) / 255f }),
-                Plane(w, h, FloatArray(w * h) { ((pixels[it] shr 8) and 0xFF) / 255f }),
-                Plane(w, h, FloatArray(w * h) { (pixels[it] and 0xFF) / 255f }),
-            )
+            if (right - left < 2 || bottom - top < 2) return@forEach
+            val region = Region(left, top, right - left, bottom - top)
+            val (pixels, image) = read(bitmap, region)
             val result = PortraitTools.apply(image, face.translated(-left.toFloat(), -top.toFloat()), step)
             if (!result.applied) {
                 note = result.note
                 return@forEach
             }
-            for (i in pixels.indices) pixels[i] = com.presetcam.ai.rgb(image.r.values[i], image.g.values[i], image.b.values[i])
-            bitmap.setPixels(pixels, 0, w, left, top, w, h)
+            write(bitmap, region, pixels, image)
             applied++
         }
         return StepReport(step.tool.name, step.intensity, applied > 0, if (applied > 0) "$applied of ${faces.size} faces" else note)
+    }
+
+    /** Manual portrait tools: only inside the painted area. */
+    private fun applyPainted(bitmap: Bitmap, frame: Frame, faces: List<FaceLandmarks>, step: EditStep): StepReport {
+        val brush = step.strokes.filter { !it.erase }.maxOfOrNull { it.radius * frame.scale } ?: 0f
+        val region = paintedRegion(bitmap, frame, step, 1f, (brush * 2f).roundToInt() + CONTEXT_PX)
+            ?: return StepReport(step.tool.name, step.intensity, false, "Paint over the area first")
+        val (pixels, image) = read(bitmap, region)
+        val paint = BrushMask.rasterize(step.strokes, frame.shifted(region.left, region.top), region.width, region.height)
+        val cx = region.left + region.width / 2f
+        val cy = region.top + region.height / 2f
+        val face = faces.firstOrNull { cx in it.bounds.left..it.bounds.right && cy in it.bounds.top..it.bounds.bottom }
+        val scale = face?.let { it.contours?.faceWidth ?: it.bounds.width } ?: (brush * BRUSH_TO_FACE)
+        val result = PortraitTools.applyPainted(image, paint, step, scale)
+        if (!result.applied) return StepReport(step.tool.name, step.intensity, false, result.note)
+        write(bitmap, region, pixels, image)
+        return StepReport(step.tool.name, step.intensity, true, "Painted area")
+    }
+
+    /** Manual slimming: pushes pixels along the brush drags. */
+    private fun applyLiquify(bitmap: Bitmap, frame: Frame, step: EditStep): StepReport {
+        val region = paintedRegion(bitmap, frame, step, LIQUIFY_REACH, CONTEXT_PX)
+            ?: return StepReport(step.tool.name, step.intensity, false, "Drag on the photo to push")
+        val (pixels, image) = read(bitmap, region)
+        Liquify.apply(image, step.strokes, frame.shifted(region.left, region.top), step.amount)
+        write(bitmap, region, pixels, image)
+        return StepReport(step.tool.name, step.intensity, true, "Pushed by hand")
+    }
+
+    /** Adjust tools: the whole photo band by band, or only the painted area. */
+    private suspend fun applyAdjust(bitmap: Bitmap, frame: Frame, step: EditStep): StepReport {
+        if (step.mode == ToolMode.MANUAL) {
+            val region = paintedRegion(bitmap, frame, step, 1f, Adjust.PAD)
+                ?: return StepReport(step.tool.name, step.intensity, false, "Paint over the area first")
+            val (pixels, image) = read(bitmap, region)
+            val paint = BrushMask.rasterize(step.strokes, frame.shifted(region.left, region.top), region.width, region.height)
+            Adjust.apply(image, step.tool, step.amount, paint)
+            write(bitmap, region, pixels, image)
+            return StepReport(step.tool.name, step.intensity, true, "Painted area")
+        }
+        val w = bitmap.width
+        val h = bitmap.height
+        // Every band reads its context rows from the untouched photo, so sharpening one band
+        // never sees the sharpened rows of the band above it.
+        val source = if (step.tool == EditTool.SHARPEN) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
+        try {
+            var top = 0
+            while (top < h) {
+                currentCoroutineContext().ensureActive()
+                val bottom = min(h, top + BAND_ROWS)
+                val readTop = max(0, top - Adjust.PAD)
+                val readBottom = min(h, bottom + Adjust.PAD)
+                val region = Region(0, readTop, w, readBottom - readTop)
+                val (pixels, image) = read(source, region)
+                Adjust.apply(image, step.tool, step.amount, null, top - readTop, bottom - readTop)
+                write(bitmap, region, pixels, image, top - readTop, bottom - readTop)
+                top = bottom
+            }
+        } finally {
+            if (source !== bitmap) source.recycle()
+        }
+        return StepReport(step.tool.name, step.intensity, true)
     }
 
     private class ModelOutcome(val bitmap: Bitmap?, val faces: List<FaceLandmarks>, val report: StepReport)
@@ -318,6 +440,14 @@ class PhotoEditor(
     companion object {
         private const val TAG = "Editor"
         private const val CROP_MARGIN = 0.35f
+        private const val INV_255 = 1f / 255f
+        private const val BAND_ROWS = 256
+        /** Extra pixels around a painted area so the tools' filters see real surroundings. */
+        private const val CONTEXT_PX = 24
+        /** With no face under the brush, a face is guessed at this many brush radii wide. */
+        private const val BRUSH_TO_FACE = 6f
+        /** How far beyond a drag the push can reach, in brush radii. */
+        private const val LIQUIFY_REACH = 1.7f
         private const val JPEG_QUALITY = 95
         private const val MAX_DESCRIPTION = 900
         /** Photos above 64 MP are decoded smaller; PresetCam writes at most that. */

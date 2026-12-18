@@ -42,9 +42,34 @@ class EditHistoryTest {
     }
 
     @Test
-    fun portraitToolsOnlyWorkOnFacesAndAiToolsOfferEveryMask() {
-        EditTool.entries.filter { it.needsFace }.forEach { assertEquals(listOf(MaskTarget.FACES), it.masks) }
+    fun autoPortraitStepsNeedAFaceManualAndAdjustStepsDoNot() {
+        assertTrue(EditStep.of(EditTool.SKIN_SMOOTH).needsFace)
+        assertFalse(EditStep.of(EditTool.SKIN_SMOOTH, ToolMode.MANUAL).needsFace)
+        assertFalse(EditStep.of(EditTool.BRIGHTNESS).needsFace)
         assertEquals(MaskTarget.entries, EditTool.AI_DENOISE.masks)
+        assertTrue(EditTool.SKIN_SMOOTH.masks.isEmpty())
+        assertEquals(listOf(ToolMode.AUTO), EditTool.CONTOUR.modes)
+        assertEquals(EditorTab.PORTRAIT, EditTool.SLIM.tab)
+        assertEquals(EditorTab.ADJUST, EditTool.WARMTH.tab)
+        assertEquals(-0.5f, EditStep(EditTool.WARMTH, -50).amount, 1e-6f)
+        assertEquals(0f, EditStep(EditTool.SKIN_SMOOTH, -50).amount, 1e-6f)
+    }
+
+    @Test
+    fun aToolSessionPaintsUndoesStrokesAndResetsOnModeChange() {
+        val stroke = Stroke(listOf(BrushPoint(10f, 10f), BrushPoint(20f, 10f)), 5f)
+        var s = ToolSession(EditStep.of(EditTool.SKIN_SMOOTH, ToolMode.MANUAL))
+        assertTrue(s.step.isNoOp)
+        s = s.addStroke(stroke).addStroke(stroke.copy(erase = true))
+        assertEquals(2, s.step.strokes.size)
+        assertFalse(s.step.isNoOp)
+        s = s.undoStroke()
+        assertTrue(s.canRedoStroke)
+        assertEquals(2, s.redoStroke().step.strokes.size)
+        assertTrue(s.withMode(ToolMode.AUTO).step.strokes.isEmpty())
+        assertEquals(100, s.withIntensity(500).step.intensity)
+        assertEquals(-100, ToolSession(EditStep.of(EditTool.TINT)).withIntensity(-500).step.intensity)
+        assertTrue(ToolSession(EditStep.of(EditTool.BRIGHTNESS)).step.isNoOp)
     }
 
     @Test

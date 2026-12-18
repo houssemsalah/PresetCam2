@@ -1,16 +1,29 @@
 package com.presetcam.ui.editor
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,206 +31,807 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Brightness4
+import androidx.compose.material.icons.outlined.BrightnessMedium
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.ColorLens
+import androidx.compose.material.icons.outlined.Compare
+import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Details
+import androidx.compose.material.icons.outlined.FaceRetouchingNatural
+import androidx.compose.material.icons.outlined.Gradient
+import androidx.compose.material.icons.outlined.Healing
+import androidx.compose.material.icons.outlined.InvertColors
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Opacity
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
+import androidx.compose.material.icons.outlined.RemoveRedEye
+import androidx.compose.material.icons.outlined.SentimentSatisfied
+import androidx.compose.material.icons.outlined.Thermostat
+import androidx.compose.material.icons.outlined.VerticalSplit
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.presetcam.domain.edit.BrushPoint
 import com.presetcam.domain.edit.EditTool
-import com.presetcam.domain.edit.MaskTarget
-import com.presetcam.domain.edit.ToolGroup
-import com.presetcam.processing.StepReport
-import com.presetcam.ui.theme.CamColors
-import java.util.Locale
+import com.presetcam.domain.edit.EditorTab
+import com.presetcam.domain.edit.ToolKind
+import com.presetcam.domain.edit.ToolMode
+import com.presetcam.domain.edit.ToolSession
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
+import com.presetcam.domain.retouch.Box as PhotoBox
+
+private object EditorColors {
+    val Pink = Color(0xFFFF3D7F)
+    val PinkSoft = Color(0xFFFFE3EC)
+    val Ink = Color(0xFF1C1C1E)
+    val Muted = Color(0xFF8E8E93)
+    val Panel = Color.White
+    val PhotoBackground = Color(0xFFF2F2F4)
+    val Chip = Color(0xFFF2F2F4)
+    val Track = Color(0xFFE5E5EA)
+}
+
+private val EditorScheme = lightColorScheme(
+    primary = EditorColors.Pink,
+    onPrimary = Color.White,
+    primaryContainer = EditorColors.PinkSoft,
+    onPrimaryContainer = EditorColors.Ink,
+    secondary = EditorColors.Pink,
+    background = EditorColors.PhotoBackground,
+    onBackground = EditorColors.Ink,
+    surface = EditorColors.Panel,
+    onSurface = EditorColors.Ink,
+    surfaceVariant = EditorColors.Chip,
+    onSurfaceVariant = EditorColors.Muted,
+    surfaceContainerLow = EditorColors.Panel,
+    surfaceContainer = EditorColors.Panel,
+)
+
+/** The furthest the photo can be zoomed, and the zoom from which a sharper full-size patch is rendered. */
+private const val MAX_ZOOM = 8f
+private const val DETAIL_ZOOM = 2f
 
 @Composable
 fun EditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    BackHandler(onBack = onBack)
+    BackHandler { if (state.session != null) viewModel.cancelTool() else onBack() }
+    LightSystemBars()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.open(uri)
     }
     val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 
-    Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
-        TopBar(state, onBack, viewModel::undo, viewModel::redo, viewModel::save)
-        if (state.source == null) {
-            Intro(state, pick, viewModel)
-        } else {
-            Preview(state, Modifier.fillMaxWidth().weight(1f), viewModel::setDetail)
-            Column(
-                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                state.message?.let { Message(it, viewModel::dismissMessage) }
-                StepControls(state, viewModel::setIntensity, viewModel::setMask)
-                ToolRow("AI", ToolGroup.AI, state, viewModel::addTool)
-                ToolRow("Portrait (keeps face shape)", ToolGroup.PORTRAIT, state, viewModel::addTool)
-                Reports(state.reports)
-                OutlinedButton(onClick = pick) { Text("Choose another photo") }
-                Models(state, viewModel)
-                Spacer(Modifier.height(24.dp))
+    LaunchedEffect(state.message) {
+        if (state.message != null) {
+            delay(3_500)
+            viewModel.dismissMessage()
+        }
+    }
+
+    MaterialTheme(colorScheme = EditorScheme) {
+        Surface(color = EditorColors.Panel, contentColor = EditorColors.Ink, modifier = Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                TopBar(state, onBack, pick, viewModel::save)
+                Box(Modifier.fillMaxWidth().weight(1f).background(EditorColors.PhotoBackground)) {
+                    if (state.source == null) {
+                        Intro(state.loading, pick)
+                    } else {
+                        PhotoArea(state, viewModel)
+                    }
+                    state.message?.let { Toast(it, viewModel::dismissMessage, Modifier.align(Alignment.BottomCenter)) }
+                }
+                if (state.source != null) {
+                    val session = state.session
+                    if (session == null) {
+                        ToolPicker(state, viewModel)
+                    } else {
+                        ToolPanel(state, session, viewModel)
+                    }
+                }
+            }
+            if (state.showModels) ModelsSheet(state, viewModel)
+        }
+    }
+}
+
+/** The editor is light, so the system bar icons must be dark while it is open. */
+@Composable
+private fun LightSystemBars() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = view.context.findActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val status = controller?.isAppearanceLightStatusBars
+        val navigation = controller?.isAppearanceLightNavigationBars
+        controller?.isAppearanceLightStatusBars = true
+        controller?.isAppearanceLightNavigationBars = true
+        onDispose {
+            if (controller != null) {
+                if (status != null) controller.isAppearanceLightStatusBars = status
+                if (navigation != null) controller.isAppearanceLightNavigationBars = navigation
             }
         }
     }
 }
 
-@Composable
-private fun TopBar(state: EditorState, onBack: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onSave: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White)
-        }
-        Text("Editor", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
-        IconButton(onClick = onUndo, enabled = state.history.canUndo && !state.saving) {
-            Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "Undo")
-        }
-        IconButton(onClick = onRedo, enabled = state.history.canRedo && !state.saving) {
-            Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = "Redo")
-        }
-        TextButton(onClick = onSave, enabled = state.source != null && state.history.steps.isNotEmpty() && !state.saving) {
-            Text("Save copy")
-        }
-    }
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
-private fun Intro(state: EditorState, pick: () -> Unit, viewModel: EditorViewModel) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+private fun TopBar(state: EditorState, onBack: () -> Unit, onImport: () -> Unit, onSave: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
     ) {
-        Text(
-            "Edits a copy of a photo on the phone. The original is never changed. AI steps run on this phone only, " +
-                "and every result is checked: if a model shifts colours, invents detail or moves a face's features, " +
-                "the step is dropped and you're told why.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        if (state.loading) CircularProgressIndicator() else Button(onClick = pick) { Text("Choose a photo") }
-        state.message?.let { Message(it, viewModel::dismissMessage) }
-        Models(state, viewModel)
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+        }
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = onImport, enabled = !state.saving) {
+            Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Open another photo")
+        }
+        val canSave = state.source != null && !state.saving && (state.history.steps.isNotEmpty() || state.session != null)
+        Button(
+            onClick = onSave,
+            enabled = canSave,
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 6.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = EditorColors.Pink,
+                contentColor = Color.White,
+                disabledContainerColor = EditorColors.Track,
+                disabledContentColor = EditorColors.Muted,
+            ),
+            modifier = Modifier.padding(end = 8.dp).height(36.dp),
+        ) {
+            if (state.saving) {
+                CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White, modifier = Modifier.size(16.dp))
+            } else {
+                Text("Save", fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 
 @Composable
-private fun Preview(state: EditorState, modifier: Modifier, onDetail: (Boolean) -> Unit) {
-    var showBefore by remember { mutableStateOf(false) }
-    Column(modifier) {
-        Box(
-            Modifier.fillMaxWidth().weight(1f).pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    showBefore = true
-                    tryAwaitRelease()
-                    showBefore = false
-                })
-            },
-            contentAlignment = Alignment.Center,
-        ) {
-            val shown = if (showBefore) state.before else state.preview
-            if (shown != null) {
-                Image(
-                    bitmap = shown.asImageBitmap(),
-                    contentDescription = if (showBefore) "Photo before edits" else "Photo with edits",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                CircularProgressIndicator()
+private fun Intro(loading: Boolean, onPick: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            Icons.Outlined.FaceRetouchingNatural,
+            contentDescription = null,
+            tint = EditorColors.Pink,
+            modifier = Modifier.size(56.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text("Edit a photo", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Retouch faces, adjust light and colour, and paint edits by hand. Your original is never changed.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = EditorColors.Muted,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        if (loading) {
+            CircularProgressIndicator(color = EditorColors.Pink)
+        } else {
+            Button(
+                onClick = onPick,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = EditorColors.Pink, contentColor = Color.White),
+                contentPadding = PaddingValues(horizontal = 32.dp, vertical = 14.dp),
+            ) {
+                Text("Open a photo", fontWeight = FontWeight.SemiBold)
             }
-            Text(
-                if (showBefore) "Before" else "Hold to compare",
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                    .background(CamColors.Scrim, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+        }
+    }
+}
+
+/** Where the photo sits on screen at the current zoom and pan. */
+private fun photoRect(canvas: Size, photoW: Int, photoH: Int, zoom: Float, offset: Offset): Rect {
+    if (photoW <= 0 || photoH <= 0 || canvas.width <= 0f || canvas.height <= 0f) return Rect.Zero
+    val fit = min(canvas.width / photoW, canvas.height / photoH)
+    val w = photoW * fit * zoom
+    val h = photoH * fit * zoom
+    val cx = canvas.width / 2f + offset.x
+    val cy = canvas.height / 2f + offset.y
+    return Rect(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+}
+
+/** Keeps the zoomed photo from being dragged off screen. */
+private fun clampOffset(canvas: Size, photoW: Int, photoH: Int, zoom: Float, offset: Offset): Offset {
+    val r = photoRect(canvas, photoW, photoH, zoom, Offset.Zero)
+    val maxX = max(0f, (r.width - canvas.width) / 2f)
+    val maxY = max(0f, (r.height - canvas.height) / 2f)
+    return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
+}
+
+/** The part of the photo that is on screen, in original pixels. */
+private fun visibleArea(canvas: Size, rect: Rect, photoW: Int, photoH: Int): PhotoBox? {
+    if (rect.width <= 0f || rect.height <= 0f) return null
+    val left = max(0f, rect.left)
+    val top = max(0f, rect.top)
+    val right = min(canvas.width, rect.right)
+    val bottom = min(canvas.height, rect.bottom)
+    if (right <= left || bottom <= top) return null
+    val sx = photoW / rect.width
+    val sy = photoH / rect.height
+    return PhotoBox((left - rect.left) * sx, (top - rect.top) * sy, (right - rect.left) * sx, (bottom - rect.top) * sy)
+}
+
+private class GestureInputs(
+    val manual: Boolean,
+    val split: Boolean,
+    val splitAt: Float,
+    val ow: Int,
+    val oh: Int,
+    val brushPx: Float,
+    val canvas: Size,
+    val zoom: Float,
+    val offset: Offset,
+)
+
+private enum class GestureAction { PAINT, PAN, SPLIT, TRANSFORM }
+
+@Composable
+private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
+    val density = LocalDensity.current
+    var canvasSize by remember { mutableStateOf(Size.Zero) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var split by remember { mutableStateOf(false) }
+    var splitAt by remember { mutableFloatStateOf(0.5f) }
+    var holding by remember { mutableStateOf(false) }
+    var cursor by remember { mutableStateOf<Offset?>(null) }
+    val stroke = remember { mutableStateListOf<Offset>() }
+
+    // A new photo starts fitted to the screen.
+    LaunchedEffect(state.source) {
+        zoom = 1f
+        offset = Offset.Zero
+        stroke.clear()
+    }
+
+    val session = state.session
+    val manual = session?.step?.mode == ToolMode.MANUAL
+    val reshape = session?.step?.tool?.kind == ToolKind.RESHAPE
+    val ow = state.originalWidth
+    val oh = state.originalHeight
+    val minBrush = with(density) { 8.dp.toPx() }
+    val maxBrush = with(density) { 64.dp.toPx() }
+    val brushPx = minBrush + (maxBrush - minBrush) * state.brushSize
+    val splitGrab = with(density) { 28.dp.toPx() }
+    val lineWidth = with(density) { 2.dp.toPx() }
+    val handleRadius = with(density) { 14.dp.toPx() }
+
+    val inputs = GestureInputs(manual, split, splitAt, ow, oh, brushPx, canvasSize, zoom, offset)
+    val current by rememberUpdatedState(inputs)
+    val requestDetail by rememberUpdatedState<(Float, Offset) -> Unit>({ z, o ->
+        if (z < DETAIL_ZOOM) {
+            viewModel.requestDetail(null)
+        } else {
+            val r = photoRect(canvasSize, ow, oh, z, o)
+            viewModel.requestDetail(visibleArea(canvasSize, r, ow, oh))
+        }
+    })
+
+    val preview = remember(state.preview) { state.preview?.asImageBitmap() }
+    val before = remember(state.before) { state.before?.asImageBitmap() }
+    val detail = state.detail
+    val detailImage = remember(detail) { detail?.bitmap?.asImageBitmap() }
+
+    Box(Modifier.fillMaxSize()) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .onSizeChanged { canvasSize = Size(it.width.toFloat(), it.height.toFloat()) }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val g = current
+                        val rectAtDown = photoRect(g.canvas, g.ow, g.oh, g.zoom, g.offset)
+                        val lineX = rectAtDown.left + rectAtDown.width * g.splitAt
+                        var action = when {
+                            g.split && abs(down.position.x - lineX) < splitGrab -> GestureAction.SPLIT
+                            g.manual -> GestureAction.PAINT
+                            else -> GestureAction.PAN
+                        }
+                        if (action == GestureAction.PAINT) {
+                            stroke.clear()
+                            stroke.add(down.position)
+                            cursor = down.position
+                        }
+                        var z = g.zoom
+                        var o = g.offset
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.count { it.pressed }
+                            if (pressed >= 2) {
+                                // A second finger always means zoom and pan; a stroke in progress is dropped.
+                                if (action == GestureAction.PAINT) {
+                                    stroke.clear()
+                                    cursor = null
+                                }
+                                action = GestureAction.TRANSFORM
+                                val centroid = event.calculateCentroid(useCurrent = true)
+                                val nextZoom = (z * event.calculateZoom()).coerceIn(1f, MAX_ZOOM)
+                                if (centroid != Offset.Unspecified) {
+                                    val anchor = centroid - Offset(g.canvas.width / 2f, g.canvas.height / 2f)
+                                    o = anchor - (anchor - o) * (nextZoom / z) + event.calculatePan()
+                                }
+                                z = nextZoom
+                                o = clampOffset(g.canvas, g.ow, g.oh, z, o)
+                                zoom = z
+                                offset = o
+                                event.changes.forEach { it.consume() }
+                            } else {
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.first()
+                                when (action) {
+                                    GestureAction.PAINT -> if (change.pressed) {
+                                        stroke.add(change.position)
+                                        cursor = change.position
+                                        change.consume()
+                                    }
+                                    GestureAction.PAN -> if (z > 1f && change.pressed) {
+                                        o = clampOffset(g.canvas, g.ow, g.oh, z, o + change.positionChange())
+                                        offset = o
+                                        change.consume()
+                                    }
+                                    GestureAction.SPLIT -> if (change.pressed) {
+                                        val r = photoRect(g.canvas, g.ow, g.oh, z, o)
+                                        if (r.width > 0f) splitAt = ((change.position.x - r.left) / r.width).coerceIn(0f, 1f)
+                                        change.consume()
+                                    }
+                                    GestureAction.TRANSFORM -> Unit
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+
+                        if (action == GestureAction.PAINT && stroke.isNotEmpty()) {
+                            val r = photoRect(g.canvas, g.ow, g.oh, z, o)
+                            if (r.width > 0f && r.height > 0f && g.ow > 0 && g.oh > 0) {
+                                val toPhotoX = g.ow / r.width
+                                val toPhotoY = g.oh / r.height
+                                val points = stroke.map { p -> BrushPoint((p.x - r.left) * toPhotoX, (p.y - r.top) * toPhotoY) }
+                                viewModel.addStroke(points, g.brushPx * toPhotoX)
+                            }
+                        }
+                        stroke.clear()
+                        cursor = null
+                        if (action == GestureAction.TRANSFORM || action == GestureAction.PAN) requestDetail(z, o)
+                    }
+                },
+        ) {
+            val rect = photoRect(size, ow, oh, zoom, offset)
+            if (rect == Rect.Zero) return@Canvas
+            val showBefore = holding && before != null
+            if (split && before != null && preview != null && !holding) {
+                val lineX = rect.left + rect.width * splitAt
+                clipRect(right = lineX) { drawPhoto(before, rect) }
+                clipRect(left = lineX) {
+                    drawPhoto(preview, rect)
+                    if (detail != null && detailImage != null) drawDetail(detailImage, detail.area, rect, ow, oh)
+                }
+                drawSplitLine(lineX, rect, lineWidth, handleRadius)
+            } else {
+                val image = if (showBefore) before else preview
+                if (image != null) drawPhoto(image, rect)
+                if (!showBefore && detail != null && detailImage != null) drawDetail(detailImage, detail.area, rect, ow, oh)
+            }
+
+            if (session != null && manual && !holding) {
+                if (state.eraser && session.step.strokes.isNotEmpty()) drawPaintMask(session, rect, ow, oh)
+                if (stroke.isNotEmpty() && !reshape) {
+                    val path = Path().apply {
+                        moveTo(stroke[0].x, stroke[0].y)
+                        for (i in 1 until stroke.size) lineTo(stroke[i].x, stroke[i].y)
+                        if (stroke.size == 1) lineTo(stroke[0].x + 0.1f, stroke[0].y)
+                    }
+                    drawPath(
+                        path,
+                        color = if (state.eraser) Color.White.copy(alpha = 0.45f) else EditorColors.Pink.copy(alpha = 0.35f),
+                        style = DrawStroke(width = brushPx * 2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                }
+                cursor?.let { drawBrushCursor(it, brushPx) }
+            }
+        }
+
+        state.busy?.let { BusyPill(it, state.progress, Modifier.align(Alignment.TopCenter).padding(top = 10.dp)) }
+
+        if (holding) {
+            Label("Before", Modifier.align(Alignment.TopStart).padding(12.dp))
+        } else if (split) {
+            Label("Before", Modifier.align(Alignment.TopStart).padding(12.dp))
+            Label("After", Modifier.align(Alignment.TopEnd).padding(12.dp))
+        }
+
+        Row(
+            Modifier.align(Alignment.BottomStart).padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            RoundButton(Icons.AutoMirrored.Outlined.Undo, "Undo", state.canUndo && !state.saving, viewModel::undo)
+            RoundButton(Icons.AutoMirrored.Outlined.Redo, "Redo", state.canRedo && !state.saving, viewModel::redo)
+        }
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            RoundButton(
+                Icons.Outlined.VerticalSplit,
+                if (split) "Hide split view" else "Show split view",
+                enabled = state.before != null,
+                onClick = { split = !split },
+                selected = split,
+            )
+            HoldButton(Icons.Outlined.Compare, "Hold to see the original", enabled = state.before != null) { holding = it }
+        }
+    }
+}
+
+private fun DrawScope.drawPhoto(image: ImageBitmap, rect: Rect) {
+    drawImage(
+        image = image,
+        srcOffset = IntOffset.Zero,
+        srcSize = IntSize(image.width, image.height),
+        dstOffset = IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
+        dstSize = IntSize(rect.width.roundToInt(), rect.height.roundToInt()),
+        filterQuality = FilterQuality.High,
+    )
+}
+
+/** Draws the sharper full-size patch over the part of the photo it covers. */
+private fun DrawScope.drawDetail(image: ImageBitmap, area: PhotoBox, rect: Rect, ow: Int, oh: Int) {
+    if (ow <= 0 || oh <= 0) return
+    val sx = rect.width / ow
+    val sy = rect.height / oh
+    drawPhoto(image, Rect(rect.left + area.left * sx, rect.top + area.top * sy, rect.left + area.right * sx, rect.top + area.bottom * sy))
+}
+
+private fun DrawScope.drawSplitLine(x: Float, rect: Rect, width: Float, handle: Float) {
+    val top = max(0f, rect.top)
+    val bottom = min(size.height, rect.bottom)
+    drawLine(Color.White, Offset(x, top), Offset(x, bottom), strokeWidth = width)
+    val cy = (top + bottom) / 2f
+    drawCircle(Color.Black.copy(alpha = 0.18f), radius = handle + 2f, center = Offset(x, cy + 1.5f))
+    drawCircle(Color.White, radius = handle, center = Offset(x, cy))
+    val a = handle * 0.38f
+    val arrows = Path().apply {
+        moveTo(x - a * 0.35f, cy - a)
+        lineTo(x - a * 1.35f, cy)
+        lineTo(x - a * 0.35f, cy + a)
+        moveTo(x + a * 0.35f, cy - a)
+        lineTo(x + a * 1.35f, cy)
+        lineTo(x + a * 0.35f, cy + a)
+    }
+    drawPath(arrows, EditorColors.Ink, style = DrawStroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** Shows where the open tool has been painted, so the eraser has something to aim at. */
+private fun DrawScope.drawPaintMask(session: ToolSession, rect: Rect, ow: Int, oh: Int) {
+    if (ow <= 0 || oh <= 0) return
+    val sx = rect.width / ow
+    val sy = rect.height / oh
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(Rect(Offset.Zero, size), Paint())
+        session.step.strokes.forEach { s ->
+            if (s.points.isEmpty()) return@forEach
+            val first = s.points[0]
+            val path = Path().apply {
+                moveTo(rect.left + first.x * sx, rect.top + first.y * sy)
+                for (i in 1 until s.points.size) lineTo(rect.left + s.points[i].x * sx, rect.top + s.points[i].y * sy)
+                if (s.points.size == 1) lineTo(rect.left + first.x * sx + 0.1f, rect.top + first.y * sy)
+            }
+            drawPath(
+                path,
+                color = EditorColors.Pink.copy(alpha = 0.3f),
+                style = DrawStroke(width = s.radius * sx * 2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                blendMode = if (s.erase) BlendMode.Clear else BlendMode.SrcOver,
             )
         }
-        state.busy?.let { busy ->
-            Text(busy, style = MaterialTheme.typography.labelSmall, color = CamColors.Secondary, modifier = Modifier.padding(horizontal = 12.dp))
-            val p = state.progress
-            if (p != null) {
-                LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-            }
-        }
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !state.detail, onClick = { onDetail(false) }, label = { Text("Whole photo") })
-            FilterChip(selected = state.detail, onClick = { onDetail(true) }, label = { Text("100% detail") })
-        }
+        canvas.restore()
+    }
+}
+
+private fun DrawScope.drawBrushCursor(at: Offset, radius: Float) {
+    drawCircle(Color.Black.copy(alpha = 0.35f), radius = radius + 1.5f, center = at, style = DrawStroke(width = 3f))
+    drawCircle(Color.White, radius = radius, center = at, style = DrawStroke(width = 2f))
+}
+
+@Composable
+private fun RoundButton(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    selected: Boolean = false,
+) {
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(if (selected) EditorColors.Pink else Color.White.copy(alpha = 0.92f))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = when {
+                selected -> Color.White
+                enabled -> EditorColors.Ink
+                else -> EditorColors.Ink.copy(alpha = 0.3f)
+            },
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
 @Composable
-private fun Message(text: String, onDismiss: () -> Unit) {
+private fun HoldButton(icon: ImageVector, description: String, enabled: Boolean, onHold: (Boolean) -> Unit) {
+    val hold by rememberUpdatedState(onHold)
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.92f))
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(onPress = {
+                    hold(true)
+                    try {
+                        tryAwaitRelease()
+                    } finally {
+                        hold(false)
+                    }
+                })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = if (enabled) EditorColors.Ink else EditorColors.Ink.copy(alpha = 0.3f),
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
+private fun Label(text: String, modifier: Modifier) {
+    Text(
+        text,
+        color = Color.White,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun BusyPill(label: String, progress: Float?, modifier: Modifier) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CamColors.Card).padding(12.dp),
+        modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.95f))
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        TextButton(onClick = onDismiss) { Text("OK") }
+        if (progress != null) {
+            CircularProgressIndicator(
+                progress = { progress },
+                strokeWidth = 2.dp,
+                color = EditorColors.Pink,
+                trackColor = EditorColors.Track,
+                modifier = Modifier.size(14.dp),
+            )
+        } else {
+            CircularProgressIndicator(strokeWidth = 2.dp, color = EditorColors.Pink, modifier = Modifier.size(14.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 12.sp, color = EditorColors.Ink)
     }
 }
 
 @Composable
-private fun StepControls(state: EditorState, onIntensity: (Int) -> Unit, onMask: (MaskTarget) -> Unit) {
-    val history = state.history
-    if (history.steps.isEmpty()) {
-        Text("Pick a tool below. Each one is a step you can undo.", style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
-        return
-    }
+private fun Toast(text: String, onDismiss: () -> Unit, modifier: Modifier) {
     Text(
-        "Steps: " + history.steps.joinToString(" → ") { it.tool.label },
-        style = MaterialTheme.typography.bodySmall,
-        color = CamColors.Secondary,
+        text,
+        color = Color.White,
+        fontSize = 13.sp,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .padding(start = 24.dp, end = 24.dp, bottom = 64.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.Black.copy(alpha = 0.78f))
+            .clickable(onClick = onDismiss)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     )
-    val last = history.steps.last()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CamColors.Card).padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(last.tool.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text("${last.intensity}", style = MaterialTheme.typography.titleSmall, color = CamColors.Accent)
+}
+
+private fun EditTool.icon(): ImageVector = when (this) {
+    EditTool.SKIN_SMOOTH -> Icons.Outlined.FaceRetouchingNatural
+    EditTool.BLEMISHES -> Icons.Outlined.Healing
+    EditTool.SKIN_TONE -> Icons.Outlined.Palette
+    EditTool.REDNESS -> Icons.Outlined.InvertColors
+    EditTool.DARK_CIRCLES -> Icons.Outlined.DarkMode
+    EditTool.TEETH -> Icons.Outlined.SentimentSatisfied
+    EditTool.EYES -> Icons.Outlined.RemoveRedEye
+    EditTool.EYE_SIZE -> Icons.Outlined.ZoomIn
+    EditTool.SLIM -> Icons.Outlined.Compress
+    EditTool.FACE_LIGHT -> Icons.Outlined.LightMode
+    EditTool.CONTOUR -> Icons.Outlined.Gradient
+    EditTool.BRIGHTNESS -> Icons.Outlined.BrightnessMedium
+    EditTool.CONTRAST -> Icons.Outlined.Contrast
+    EditTool.HIGHLIGHTS -> Icons.Outlined.WbSunny
+    EditTool.SHADOWS -> Icons.Outlined.Brightness4
+    EditTool.SATURATION -> Icons.Outlined.ColorLens
+    EditTool.WARMTH -> Icons.Outlined.Thermostat
+    EditTool.TINT -> Icons.Outlined.Opacity
+    EditTool.SHARPEN -> Icons.Outlined.Details
+    EditTool.AI_DENOISE -> Icons.Outlined.AutoFixHigh
+    EditTool.AI_UPSCALE_2X -> Icons.Outlined.PhotoSizeSelectLarge
+}
+
+/** What to do with the brush for each tool, in plain words. */
+private fun EditTool.paintHint(): String = when (this) {
+    EditTool.SKIN_SMOOTH -> "Paint over skin to smooth it"
+    EditTool.BLEMISHES -> "Paint over spots to clear them"
+    EditTool.SKIN_TONE -> "Paint over patchy skin to even it"
+    EditTool.REDNESS -> "Paint over red areas to calm them"
+    EditTool.DARK_CIRCLES -> "Paint under the eyes to lift shadows"
+    EditTool.TEETH -> "Paint over the teeth to whiten them"
+    EditTool.EYES -> "Paint over the eyes to brighten them"
+    EditTool.FACE_LIGHT -> "Paint where you want more light"
+    EditTool.SLIM -> "Drag from an edge inward to slim it"
+    else -> "Paint where you want the change"
+}
+
+/** The tool row and the tab bar, shown when no tool is open. */
+@Composable
+private fun ToolPicker(state: EditorState, viewModel: EditorViewModel) {
+    Column(Modifier.fillMaxWidth().background(EditorColors.Panel)) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(EditTool.entries.filter { it.tab == state.tab }, key = { it.name }) { tool ->
+                ToolItem(
+                    icon = tool.icon(),
+                    label = tool.label,
+                    dimmed = state.unavailable(tool) != null,
+                    onClick = { viewModel.openTool(tool) },
+                )
+            }
+            if (state.tab == EditorTab.AI) {
+                item(key = "models") {
+                    ToolItem(Icons.Outlined.CloudDownload, "Models", dimmed = false) { viewModel.showModels(true) }
+                }
+            }
         }
-        Text(last.tool.description, style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
-        Slider(
-            value = last.intensity.toFloat(),
-            onValueChange = { onIntensity(it.roundToInt()) },
-            valueRange = 0f..100f,
-            enabled = !state.saving,
-        )
-        if (last.tool.masks.size > 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                last.tool.masks.forEach { mask ->
-                    FilterChip(selected = last.mask == mask, onClick = { onMask(mask) }, label = { Text(mask.label) })
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            EditorTab.entries.forEach { tab ->
+                val selected = tab == state.tab
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { viewModel.selectTab(tab) }
+                        .padding(horizontal = 18.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        tab.label,
+                        fontSize = 15.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (selected) EditorColors.Ink else EditorColors.Muted,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        Modifier
+                            .size(width = 16.dp, height = 3.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) EditorColors.Pink else Color.Transparent),
+                    )
                 }
             }
         }
@@ -225,71 +839,279 @@ private fun StepControls(state: EditorState, onIntensity: (Int) -> Unit, onMask:
 }
 
 @Composable
-private fun ToolRow(title: String, group: ToolGroup, state: EditorState, onAdd: (EditTool) -> Unit) {
-    Text(title, style = MaterialTheme.typography.labelLarge)
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        EditTool.entries.filter { it.group == group }.forEach { tool ->
-            val reason = state.unavailable(tool)
-            FilterChip(
-                selected = false,
-                onClick = { onAdd(tool) },
-                enabled = !state.saving,
-                label = { Text(tool.label, color = if (reason == null) Color.Unspecified else CamColors.Secondary) },
-            )
+private fun ToolItem(icon: ImageVector, label: String, dimmed: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .width(68.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .alpha(if (dimmed) 0.4f else 1f)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(EditorColors.Chip),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = EditorColors.Ink, modifier = Modifier.size(24.dp))
         }
+        Spacer(Modifier.height(6.dp))
+        Text(label, fontSize = 12.sp, maxLines = 1, color = EditorColors.Ink, textAlign = TextAlign.Center)
     }
 }
 
+/** The open tool: mode, strength, brush and the cancel / apply bar. */
 @Composable
-private fun Reports(reports: List<StepReport>) {
-    if (reports.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Checks", style = MaterialTheme.typography.labelLarge)
-        reports.forEach { r ->
-            val name = runCatching { EditTool.valueOf(r.tool).label }.getOrDefault(r.tool)
-            val head = if (r.applied) "✓ $name ${r.intensity}" else "✗ $name skipped"
-            val details = listOfNotNull(
-                r.note,
-                r.backend?.let { "on $it" },
-                r.millis.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f s", it / 1000.0) },
-                r.tiles.takeIf { it > 0 }?.let { "$it tiles" },
-                r.fidelity,
-                r.identity,
-            ).joinToString(" · ")
-            Text(
-                if (details.isEmpty()) head else "$head · $details",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (r.applied) Color.Unspecified else MaterialTheme.colorScheme.error,
-            )
-        }
-    }
-}
-
-@Composable
-private fun Models(state: EditorState, viewModel: EditorViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("AI models (on this phone)", style = MaterialTheme.typography.labelLarge)
-        when (val lib = state.library) {
-            Library.Loading -> Text("Checking the model list…", style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
-            Library.NotPublished -> Text(
-                "No models are published yet. Portrait tools work without them.",
-                style = MaterialTheme.typography.bodySmall,
-                color = CamColors.Secondary,
-            )
-            is Library.Offline -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Couldn't get the model list (${lib.reason}).", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = { viewModel.refreshLibrary(refresh = true) }) { Text("Retry") }
+private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: EditorViewModel) {
+    val step = session.step
+    val tool = step.tool
+    val manual = step.mode == ToolMode.MANUAL
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(EditorColors.Panel)
+            .padding(horizontal = 16.dp),
+    ) {
+        Spacer(Modifier.height(12.dp))
+        if (tool.modes.size > 1 || tool.masks.size > 1) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (tool.modes.size > 1) {
+                    Segmented(tool.modes.map { it.label }, tool.modes.indexOf(step.mode)) { viewModel.setMode(tool.modes[it]) }
+                }
+                if (tool.masks.size > 1) {
+                    Segmented(tool.masks.map { it.label }, tool.masks.indexOf(step.mask)) { viewModel.setMask(tool.masks[it]) }
+                }
             }
-            is Library.Ready -> Text(
-                "Only commercially licensed models are offered. Using ${state.usedMb} MB." +
-                    if (lib.fromCache) " (saved list; offline)" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = CamColors.Secondary,
+            Spacer(Modifier.height(10.dp))
+        }
+
+        IntensityRow(step.intensity, tool.minIntensity, tool.bipolar, enabled = !state.saving, onChange = viewModel::setIntensity)
+
+        if (manual) BrushRow(state.eraser, state.brushSize, viewModel::setEraser, viewModel::setBrushSize)
+
+        val hint = state.toolNote ?: when {
+            manual && state.eraser -> "Drag over the painted area to remove it"
+            manual && step.strokes.isEmpty() -> tool.paintHint()
+            manual -> "Paint more, or use the eraser to take some back"
+            else -> tool.description
+        }
+        Text(
+            hint,
+            fontSize = 12.sp,
+            color = EditorColors.Muted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        )
+
+        Row(
+            Modifier.fillMaxWidth().height(52.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = viewModel::cancelTool) {
+                Icon(Icons.Outlined.Close, contentDescription = "Cancel ${tool.label}", tint = EditorColors.Ink)
+            }
+            Text(
+                tool.label,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = viewModel::applyTool, enabled = !state.saving) {
+                Icon(Icons.Outlined.Check, contentDescription = "Apply ${tool.label}", tint = EditorColors.Pink)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier
+            .padding(horizontal = 4.dp)
+            .clip(CircleShape)
+            .background(EditorColors.Chip)
+            .padding(3.dp),
+    ) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            Text(
+                label,
+                fontSize = 13.sp,
+                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (on) EditorColors.Ink else EditorColors.Muted,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (on) Color.White else Color.Transparent)
+                    .clickable { onSelect(i) }
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
-        state.models.forEach { row -> ModelRowView(row, viewModel) }
-        state.rejected.forEach { r ->
-            Text("Not offered: ${r.id} (${r.reason})", style = MaterialTheme.typography.bodySmall, color = CamColors.Secondary)
+    }
+}
+
+@Composable
+private fun IntensityRow(value: Int, minValue: Int, bipolar: Boolean, enabled: Boolean, onChange: (Int) -> Unit) {
+    // The slider follows the finger at once; the photo re-renders a moment later.
+    var local by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Slider(
+            value = local,
+            onValueChange = {
+                local = it
+                onChange(it.roundToInt())
+            },
+            valueRange = minValue.toFloat()..100f,
+            enabled = enabled,
+            colors = pinkSlider(),
+            modifier = Modifier.weight(1f),
+        )
+        val shown = local.roundToInt()
+        Text(
+            if (bipolar && shown > 0) "+$shown" else "$shown",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(44.dp),
+        )
+    }
+}
+
+@Composable
+private fun BrushRow(eraser: Boolean, size: Float, onEraser: (Boolean) -> Unit, onSize: (Float) -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val dragging by interaction.collectIsDraggedAsState()
+    val pressing by interaction.collectIsPressedAsState()
+    val density = LocalDensity.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BrushToggle(Icons.Outlined.Brush, "Brush", selected = !eraser) { onEraser(false) }
+        Spacer(Modifier.width(8.dp))
+        BrushToggle(EraserIcon, "Eraser", selected = eraser) { onEraser(true) }
+        Spacer(Modifier.width(12.dp))
+        Slider(
+            value = size,
+            onValueChange = onSize,
+            interactionSource = interaction,
+            colors = pinkSlider(),
+            modifier = Modifier.weight(1f),
+        )
+        // A dot that shows the brush size while the size slider is moved.
+        val radius = with(density) { (8f + 56f * size).dp.toPx() }
+        val cap = with(density) { 20.dp.toPx() }
+        val big = dragging || pressing
+        Canvas(Modifier.size(44.dp)) {
+            drawCircle(
+                color = if (big) EditorColors.Pink.copy(alpha = 0.4f) else EditorColors.Track,
+                radius = max(3f, min(radius, cap) * (if (big) 1f else 0.7f)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrushToggle(icon: ImageVector, description: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(if (selected) EditorColors.PinkSoft else EditorColors.Chip)
+            .border(1.5.dp, if (selected) EditorColors.Pink else Color.Transparent, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = if (selected) EditorColors.Pink else EditorColors.Ink, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun pinkSlider() = SliderDefaults.colors(
+    thumbColor = Color.White,
+    activeTrackColor = EditorColors.Pink,
+    inactiveTrackColor = EditorColors.Track,
+    activeTickColor = Color.Transparent,
+    inactiveTickColor = Color.Transparent,
+)
+
+/** An eraser: a tilted block with a band near its tip, drawn as an outline. */
+private val EraserIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "Eraser",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            pathFillType = PathFillType.NonZero,
+        ) {
+            moveTo(14.5f, 3.5f)
+            lineTo(20.5f, 9.5f)
+            lineTo(11f, 19f)
+            lineTo(7f, 19f)
+            lineTo(3.5f, 15.5f)
+            close()
+            moveTo(9.5f, 8.5f)
+            lineTo(15.5f, 14.5f)
+            moveTo(7f, 19f)
+            lineTo(20f, 19f)
+        }
+    }.build()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModelsSheet(state: EditorState, viewModel: EditorViewModel) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = { viewModel.showModels(false) },
+        sheetState = sheetState,
+        containerColor = EditorColors.Panel,
+        contentColor = EditorColors.Ink,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("AI models", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "They run on this phone only and download when you ask. Only commercially licensed models are offered.",
+                fontSize = 13.sp,
+                color = EditorColors.Muted,
+            )
+            when (val lib = state.library) {
+                Library.Loading -> Text("Checking the model list…", fontSize = 13.sp, color = EditorColors.Muted)
+                Library.NotPublished -> Text(
+                    "No models are published yet. Portrait and Adjust tools work without them.",
+                    fontSize = 13.sp,
+                    color = EditorColors.Muted,
+                )
+                is Library.Offline -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Couldn't get the model list (${lib.reason}).", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { viewModel.refreshLibrary(refresh = true) }) { Text("Retry", color = EditorColors.Pink) }
+                }
+                is Library.Ready -> Text(
+                    "Using ${state.usedMb} MB." + if (lib.fromCache) " Saved list, offline." else "",
+                    fontSize = 13.sp,
+                    color = EditorColors.Muted,
+                )
+            }
+            state.models.forEach { row -> ModelRowView(row, viewModel) }
+            state.rejected.forEach { r ->
+                Text("Not offered: ${r.id} (${r.reason})", fontSize = 12.sp, color = EditorColors.Muted)
+            }
         }
     }
 }
@@ -297,25 +1119,48 @@ private fun Models(state: EditorState, viewModel: EditorViewModel) {
 @Composable
 private fun ModelRowView(row: ModelRow, viewModel: EditorViewModel) {
     val spec = row.model.spec
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CamColors.Card).padding(10.dp)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(EditorColors.Chip)
+            .padding(12.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(spec.name, style = MaterialTheme.typography.bodyMedium)
+                Text(spec.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Text(
                     "${spec.task.label} · ${row.model.licence.spdx} · ${spec.sizeBytes / (1024 * 1024)} MB",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = CamColors.Secondary,
+                    fontSize = 12.sp,
+                    color = EditorColors.Muted,
                 )
             }
             Spacer(Modifier.width(8.dp))
-            val downloading = row.downloaded != null
             when {
-                downloading -> TextButton(onClick = { viewModel.cancelDownload(spec.id) }) { Text("Cancel") }
-                row.installed -> TextButton(onClick = { viewModel.deleteModel(spec.id) }) { Text("Delete") }
-                else -> TextButton(onClick = { viewModel.download(spec.id) }) { Text("Download") }
+                row.downloaded != null -> TextButton(onClick = { viewModel.cancelDownload(spec.id) }) {
+                    Text("Cancel", color = EditorColors.Ink)
+                }
+                row.installed -> TextButton(onClick = { viewModel.deleteModel(spec.id) }) {
+                    Text("Delete", color = EditorColors.Ink)
+                }
+                else -> Button(
+                    onClick = { viewModel.download(spec.id) },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = EditorColors.Pink, contentColor = Color.White),
+                ) {
+                    Text("Download")
+                }
             }
         }
-        row.downloaded?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
-        row.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        row.downloaded?.let { done ->
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { done },
+                color = EditorColors.Pink,
+                trackColor = EditorColors.Track,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        row.error?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
     }
 }
