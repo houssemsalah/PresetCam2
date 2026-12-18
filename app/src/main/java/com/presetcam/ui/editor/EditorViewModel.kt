@@ -443,7 +443,7 @@ class EditorViewModel(
                 }
                 val faces = originalFaces.map { FaceFinder.scaled(it.translated(-left.toFloat(), -top.toFloat()), k) }
                 val steps = s.history.steps + listOfNotNull(s.session?.step?.takeIf { !it.isNoOp })
-                val r = editor.render(crop, Frame(left.toFloat(), top.toFloat(), k), faces, steps, s.installed, checkIdentity = false)
+                val r = editor.render(crop, Frame(left.toFloat(), top.toFloat(), k, photo.width.toFloat(), photo.height.toFloat()), faces, steps, s.installed, checkIdentity = false)
                 _state.update { it.copy(detail = DetailPatch(r.bitmap, Box(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()))) }
             } catch (e: CancellationException) {
                 throw e

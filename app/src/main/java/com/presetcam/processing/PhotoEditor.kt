@@ -21,6 +21,8 @@ import com.presetcam.domain.ai.ModelTask
 import com.presetcam.domain.ai.TilePlan
 import com.presetcam.domain.ai.TiledRunner
 import com.presetcam.domain.edit.Adjust
+import com.presetcam.domain.edit.AdjustGeometry
+import com.presetcam.domain.edit.GridAverager
 import com.presetcam.domain.edit.BrushMask
 import com.presetcam.domain.edit.EditStep
 import com.presetcam.domain.edit.EditTool
@@ -134,7 +136,7 @@ class PhotoEditor(
     ): RenderResult {
         var current = base.copy(Bitmap.Config.ARGB_8888, true)
         var currentFaces = faces
-        var currentFrame = frame
+        var currentFrame = frame.withPhotoSizeOf(base.width, base.height)
         val reports = mutableListOf<StepReport>()
         steps.forEachIndexed { index, step ->
             val label = "${index + 1}/${steps.size} ${step.tool.label}"
@@ -267,32 +269,54 @@ class PhotoEditor(
         return StepReport(step.tool.name, step.intensity, true, "Pushed by hand")
     }
 
-    /** Adjust tools: the whole photo band by band, or only the painted area. */
+    /**
+     * Adjust tools: the whole photo band by band, or only the painted area. Tools that look at
+     * the whole photo (local tone, clarity, dehaze) first average it into a coarse grid, also
+     * band by band, so the full-size photo never has to sit in memory as floats.
+     */
     private suspend fun applyAdjust(bitmap: Bitmap, frame: Frame, step: EditStep): StepReport {
         if (step.mode == ToolMode.MANUAL) {
-            val region = paintedRegion(bitmap, frame, step, 1f, Adjust.PAD)
+            val pad = Adjust.padFor(step.tool, AdjustGeometry(bitmap.width, bitmap.height, frame))
+            val region = paintedRegion(bitmap, frame, step, 1f, pad + CONTEXT_PX)
                 ?: return StepReport(step.tool.name, step.intensity, false, "Paint over the area first")
             val (pixels, image) = read(bitmap, region)
-            val paint = BrushMask.rasterize(step.strokes, frame.shifted(region.left, region.top), region.width, region.height)
-            Adjust.apply(image, step.tool, step.amount, paint)
+            val regionFrame = frame.shifted(region.left, region.top)
+            val geometry = AdjustGeometry(region.width, region.height, regionFrame)
+            val analysis = Adjust.analysisFactor(step.tool, geometry)?.let { f -> GridAverager(region.width, region.height, f).also { it.add(image, 0) }.build() }
+            val paint = BrushMask.rasterize(step.strokes, regionFrame, region.width, region.height)
+            Adjust.apply(image, Adjust.plan(step.tool, step.amount, geometry, analysis), paint)
             write(bitmap, region, pixels, image)
             return StepReport(step.tool.name, step.intensity, true, "Painted area")
         }
         val w = bitmap.width
         val h = bitmap.height
+        val geometry = AdjustGeometry(w, h, frame)
+        val analysis = Adjust.analysisFactor(step.tool, geometry)?.let { factor ->
+            val grid = GridAverager(w, h, factor)
+            var top = 0
+            while (top < h) {
+                currentCoroutineContext().ensureActive()
+                val bottom = min(h, top + BAND_ROWS)
+                val (_, band) = read(bitmap, Region(0, top, w, bottom - top))
+                grid.add(band, top)
+                top = bottom
+            }
+            grid.build()
+        }
+        val plan = Adjust.plan(step.tool, step.amount, geometry, analysis)
         // Every band reads its context rows from the untouched photo, so sharpening one band
         // never sees the sharpened rows of the band above it.
-        val source = if (step.tool == EditTool.SHARPEN) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
+        val source = if (plan.pad > 0) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
         try {
             var top = 0
             while (top < h) {
                 currentCoroutineContext().ensureActive()
                 val bottom = min(h, top + BAND_ROWS)
-                val readTop = max(0, top - Adjust.PAD)
-                val readBottom = min(h, bottom + Adjust.PAD)
+                val readTop = max(0, top - plan.pad)
+                val readBottom = min(h, bottom + plan.pad)
                 val region = Region(0, readTop, w, readBottom - readTop)
                 val (pixels, image) = read(source, region)
-                Adjust.apply(image, step.tool, step.amount, null, top - readTop, bottom - readTop)
+                Adjust.apply(image, plan, null, top - readTop, bottom - readTop, 0, readTop)
                 write(bitmap, region, pixels, image, top - readTop, bottom - readTop)
                 top = bottom
             }

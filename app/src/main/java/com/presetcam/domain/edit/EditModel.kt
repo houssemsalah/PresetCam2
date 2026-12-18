@@ -13,7 +13,7 @@ enum class MaskTarget(val label: String) {
 
 /** The editor's bottom tabs. */
 @Serializable
-enum class EditorTab(val label: String) { PORTRAIT("Portrait"), ADJUST("Adjust"), AI("AI") }
+enum class EditorTab(val label: String) { PORTRAIT("Portrait"), LIGHT("Light"), COLOR("Colour"), DETAIL("Detail"), AI("AI") }
 
 /** How a tool changes the photo, which decides how the engine runs it. */
 @Serializable
@@ -48,6 +48,8 @@ enum class EditTool(
     val modelTask: ModelTask? = null,
     val defaultIntensity: Int = 60,
     val bipolar: Boolean = false,
+    /** The Adjust tab a light, colour or detail tool sits in. */
+    val group: EditorTab? = null,
 ) {
     // Portrait
     SKIN_SMOOTH("Smooth", ToolKind.PORTRAIT, "Evens skin and keeps pores and texture", true, defaultIntensity = 55),
@@ -62,15 +64,30 @@ enum class EditTool(
     FACE_LIGHT("Face light", ToolKind.PORTRAIT, "Soft fill light on the face", true, defaultIntensity = 40),
     CONTOUR("Contour", ToolKind.PORTRAIT, "Subtle light and shade on cheeks and jaw", false, defaultIntensity = 35),
 
-    // Adjust
-    BRIGHTNESS("Brightness", ToolKind.ADJUST, "Lighter or darker midtones", true, defaultIntensity = 0, bipolar = true),
-    CONTRAST("Contrast", ToolKind.ADJUST, "More or less punch", true, defaultIntensity = 0, bipolar = true),
-    HIGHLIGHTS("Highlights", ToolKind.ADJUST, "Recover or brighten the bright parts", true, defaultIntensity = 0, bipolar = true),
-    SHADOWS("Shadows", ToolKind.ADJUST, "Open up or deepen the dark parts", true, defaultIntensity = 0, bipolar = true),
-    SATURATION("Saturation", ToolKind.ADJUST, "Stronger or softer colour", true, defaultIntensity = 0, bipolar = true),
-    WARMTH("Warmth", ToolKind.ADJUST, "Warmer or cooler colour", true, defaultIntensity = 0, bipolar = true),
-    TINT("Tint", ToolKind.ADJUST, "Toward magenta or green", true, defaultIntensity = 0, bipolar = true),
-    SHARPEN("Sharpen", ToolKind.ADJUST, "Crisper fine detail", true, defaultIntensity = 30),
+    // Light
+    EXPOSURE("Exposure", ToolKind.ADJUST, "The whole photo brighter or darker, in stops", true, defaultIntensity = 0, bipolar = true, group = EditorTab.LIGHT),
+    BRIGHTNESS("Brightness", ToolKind.ADJUST, "Midtones lighter or darker; black and white stay put", true, defaultIntensity = 0, bipolar = true, group = EditorTab.LIGHT),
+    CONTRAST("Contrast", ToolKind.ADJUST, "An S-curve around mid grey, or a softer, flatter look", true, defaultIntensity = 0, bipolar = true, group = EditorTab.LIGHT),
+    HIGHLIGHTS("Highlights", ToolKind.ADJUST, "Recover bright areas such as skies without flattening them", true, defaultIntensity = 0, bipolar = true, group = EditorTab.LIGHT),
+    SHADOWS("Shadows", ToolKind.ADJUST, "Open up dark areas without halos", true, defaultIntensity = 0, bipolar = true, group = EditorTab.LIGHT),
+    WHITES("Whites", ToolKind.ADJUST, "Sets how bright the brightest parts get", true, defaultIntensity = 0, bipolar = true, group = EditorTab.LIGHT),
+    BLACKS("Blacks", ToolKind.ADJUST, "Deeper blacks, or a lifted matte black", true, defaultIntensity = 0, bipolar = true, group = EditorTab.LIGHT),
+
+    // Colour
+    WARMTH("Temperature", ToolKind.ADJUST, "Cooler or warmer white balance", true, defaultIntensity = 0, bipolar = true, group = EditorTab.COLOR),
+    TINT("Tint", ToolKind.ADJUST, "White balance toward green or magenta", true, defaultIntensity = 0, bipolar = true, group = EditorTab.COLOR),
+    VIBRANCE("Vibrance", ToolKind.ADJUST, "Boosts muted colours and protects skin", true, defaultIntensity = 0, bipolar = true, group = EditorTab.COLOR),
+    SATURATION("Saturation", ToolKind.ADJUST, "Every colour stronger or softer, without clipping", true, defaultIntensity = 0, bipolar = true, group = EditorTab.COLOR),
+
+    // Detail and effects
+    TEXTURE("Texture", ToolKind.ADJUST, "Fine detail such as skin, fabric and foliage", true, defaultIntensity = 0, bipolar = true, group = EditorTab.DETAIL),
+    CLARITY("Clarity", ToolKind.ADJUST, "Midtone local contrast", true, defaultIntensity = 0, bipolar = true, group = EditorTab.DETAIL),
+    DEHAZE("Dehaze", ToolKind.ADJUST, "Cuts or adds atmospheric haze", true, defaultIntensity = 0, bipolar = true, group = EditorTab.DETAIL),
+    SHARPEN("Sharpen", ToolKind.ADJUST, "Crisper edges with halo control", true, defaultIntensity = 30, group = EditorTab.DETAIL),
+    NOISE_REDUCTION("Noise", ToolKind.ADJUST, "Smooths grain in flat areas and keeps edges", true, defaultIntensity = 40, group = EditorTab.DETAIL),
+    COLOR_NOISE("Colour noise", ToolKind.ADJUST, "Removes coloured speckles in low light", true, defaultIntensity = 50, group = EditorTab.DETAIL),
+    VIGNETTE("Vignette", ToolKind.ADJUST, "Darker or lighter corners", false, defaultIntensity = 0, bipolar = true, group = EditorTab.DETAIL),
+    GRAIN("Grain", ToolKind.ADJUST, "Fine film grain", false, defaultIntensity = 25, group = EditorTab.DETAIL),
 
     // AI
     AI_DENOISE("AI denoise", ToolKind.AI, "Removes noise with an on-device model and keeps fine detail", false, ModelTask.DENOISE, 80),
@@ -83,7 +100,7 @@ enum class EditTool(
         get() = when (kind) {
             ToolKind.AI -> EditorTab.AI
             ToolKind.PORTRAIT, ToolKind.RESHAPE -> EditorTab.PORTRAIT
-            ToolKind.ADJUST -> EditorTab.ADJUST
+            ToolKind.ADJUST -> group ?: EditorTab.LIGHT
         }
 
     val minIntensity: Int get() = if (bipolar) -EditStep.MAX else 0

@@ -15,7 +15,14 @@ import kotlin.math.sqrt
  * (left + x / scale, top + y / scale). The whole photo at preview size is Frame(0, 0, k); a
  * zoomed-in crop is Frame(cropLeft, cropTop, k); a 2x upscale doubles [scale].
  */
-data class Frame(val left: Float, val top: Float, val scale: Float) {
+data class Frame(
+    val left: Float,
+    val top: Float,
+    val scale: Float,
+    /** The whole photo's size in original pixels; 0 means "the image being drawn is the whole photo". */
+    val photoWidth: Float = 0f,
+    val photoHeight: Float = 0f,
+) {
     init {
         require(scale > 0f) { "Frame scale must be positive" }
     }
@@ -24,9 +31,13 @@ data class Frame(val left: Float, val top: Float, val scale: Float) {
     fun toOutputY(y: Float): Float = (y - top) * scale
 
     /** The same frame for a crop that starts at output pixel ([dx], [dy]). */
-    fun shifted(dx: Int, dy: Int): Frame = Frame(left + dx / scale, top + dy / scale, scale)
+    fun shifted(dx: Int, dy: Int): Frame = copy(left = left + dx / scale, top = top + dy / scale)
 
-    fun scaledBy(factor: Float): Frame = Frame(left, top, scale * factor)
+    fun scaledBy(factor: Float): Frame = copy(scale = scale * factor)
+
+    /** This frame with the photo's size filled in from an image of [width]×[height] that shows the whole photo. */
+    fun withPhotoSizeOf(width: Int, height: Int): Frame =
+        if (photoWidth > 0f) this else copy(photoWidth = width / scale, photoHeight = height / scale)
 
     companion object {
         val IDENTITY: Frame = Frame(0f, 0f, 1f)

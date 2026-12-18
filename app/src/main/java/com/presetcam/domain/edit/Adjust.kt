@@ -4,152 +4,614 @@ import com.presetcam.domain.image.Plane
 import com.presetcam.domain.image.Raster
 import com.presetcam.domain.retouch.RgbImage
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /**
- * The Adjust tab's tools. Each works on a band of rows so a 50 MP photo never needs more than
- * one band in memory. Tone tools change brightness through a luma gain, so colours keep their
- * hue; every curve is smooth and none clips, so edits stay natural at any slider position.
+ * Where an image being adjusted sits in the photo. Radii are fractions of the photo's long
+ * side, so an edit looks the same on the small preview, on a zoomed-in crop and in the saved
+ * full-size photo.
+ */
+class AdjustGeometry(val outWidth: Int, val outHeight: Int, val frame: Frame) {
+    val photoWidth: Float = if (frame.photoWidth > 0f) frame.photoWidth else outWidth / frame.scale
+    val photoHeight: Float = if (frame.photoHeight > 0f) frame.photoHeight else outHeight / frame.scale
+    val photoLong: Float = max(photoWidth, photoHeight)
+
+    /** [fraction] of the photo's long side, in output pixels. */
+    fun px(fraction: Float): Float = fraction * photoLong * frame.scale
+
+    fun originalX(outX: Float): Float = frame.left + outX / frame.scale
+    fun originalY(outY: Float): Float = frame.top + outY / frame.scale
+}
+
+/**
+ * Averages an image into a coarse grid of linear-light colour, band by band, so the whole
+ * photo can be analysed without holding it in memory as floats.
+ */
+class GridAverager(val width: Int, val height: Int, val factor: Int) {
+    val gridWidth: Int = max(1, ceil(width / factor.toFloat()).toInt())
+    val gridHeight: Int = max(1, ceil(height / factor.toFloat()).toInt())
+    private val sums = Array(3) { DoubleArray(gridWidth * gridHeight) }
+    private val counts = IntArray(gridWidth * gridHeight)
+
+    /** Adds rows [fromRow] until [toRow] of [band], whose row 0 is image row [rowOffset]. */
+    fun add(band: RgbImage, rowOffset: Int, fromRow: Int = 0, toRow: Int = band.height) {
+        for (y in fromRow until toRow) {
+            val gy = ((rowOffset + y) / factor).coerceIn(0, gridHeight - 1)
+            for (x in 0 until band.width) {
+                val gi = gy * gridWidth + (x / factor).coerceIn(0, gridWidth - 1)
+                val i = y * band.width + x
+                sums[0][gi] += ColorMath.toLinear(band.r.values[i]).toDouble()
+                sums[1][gi] += ColorMath.toLinear(band.g.values[i]).toDouble()
+                sums[2][gi] += ColorMath.toLinear(band.b.values[i]).toDouble()
+                counts[gi]++
+            }
+        }
+    }
+
+    /** The grid as linear RGB. */
+    fun build(): RgbImage {
+        val n = gridWidth * gridHeight
+        fun plane(c: Int) = Plane(gridWidth, gridHeight, FloatArray(n) { if (counts[it] == 0) 0f else (sums[c][it] / counts[it]).toFloat() })
+        return RgbImage(plane(0), plane(1), plane(2))
+    }
+}
+
+/** Everything a step needs that does not depend on the band being drawn. */
+class AdjustPlan internal constructor(
+    val tool: EditTool,
+    val amount: Float,
+    val geometry: AdjustGeometry,
+    /** Rows of context each band needs above and below. */
+    val pad: Int,
+    internal val radius: Int = 0,
+    internal val guide: Guide? = null,
+    internal val haze: Haze? = null,
+    internal val matrix: FloatArray? = null,
+)
+
+/** Coefficients of an edge-aware base layer of log2 luminance, on a coarse grid. */
+internal class Guide(val a: Plane, val b: Plane, val factor: Int) {
+    fun base(x: Int, y: Int, logY: Float): Float {
+        val gx = (x + 0.5f) / factor - 0.5f
+        val gy = (y + 0.5f) / factor - 0.5f
+        return a.sample(gx, gy) * logY + b.sample(gx, gy)
+    }
+}
+
+/** Dehaze: the haze's colour and how much of the scene comes through, on a coarse grid. */
+internal class Haze(val transmission: Plane, val factor: Int, val air: FloatArray) {
+    fun at(x: Int, y: Int): Float = transmission.sample((x + 0.5f) / factor - 0.5f, (y + 0.5f) / factor - 0.5f)
+}
+
+/**
+ * The editor's light, colour and detail tools, built the way desktop raw editors build them:
+ *
+ * - Exposure, brightness, contrast, whites and blacks change luminance in linear light and
+ *   scale the three channels together, so hue never shifts; anything pushed past white rolls
+ *   off through a soft shoulder instead of clipping.
+ * - Highlights, shadows and clarity are local: they work on an edge-aware base layer (a fast
+ *   guided filter on log luminance), so a bright sky darkens without the clouds going flat and
+ *   a dark face opens up without halos around it.
+ * - Temperature and tint are a Bradford white-balance adaptation along the Planckian locus.
+ * - Saturation and vibrance scale OKLab chroma, with gamut mapping; vibrance protects skin.
+ * - Dehaze is the dark-channel prior with a guided-filter refined transmission map.
+ * - Sharpening, texture and noise reduction work band by band with only the context rows
+ *   they need, so a 50 MP photo never has to fit in memory as floats.
+ *
+ * Use: [analysisFactor] says whether a step needs a coarse grid of the whole image first
+ * ([GridAverager]); [plan] prepares the step; [apply] draws one band.
  */
 object Adjust {
-    /** Rows of context a band needs above and below for [EditTool.SHARPEN]. */
-    const val PAD: Int = 2
+    /** Grid cells across the base layer's radius. */
+    private const val GUIDE_CELLS = 8f
+    private const val MAX_GRID = 1024
+
+    /** Downscale factor of the analysis grid [tool] needs, or null when it needs none. */
+    fun analysisFactor(tool: EditTool, geometry: AdjustGeometry): Int? {
+        val long = max(geometry.outWidth, geometry.outHeight)
+        val minFactor = max(1, ceil(long / MAX_GRID.toFloat()).toInt())
+        return when (tool) {
+            EditTool.HIGHLIGHTS, EditTool.SHADOWS -> max(minFactor, (geometry.px(TONE_RADIUS) / GUIDE_CELLS).toInt())
+            EditTool.CLARITY -> max(minFactor, (geometry.px(CLARITY_RADIUS) / GUIDE_CELLS).toInt())
+            EditTool.DEHAZE -> max(1, ceil(long / DEHAZE_GRID.toFloat()).toInt())
+            else -> null
+        }
+    }
 
     /**
-     * Applies [tool] at [amount] (-1..1, or 0..1 for sharpen) to [image]. Only rows
-     * [coreTop] until [coreBottom] are written; the rest is context. [mask] (same size) limits
-     * the edit to painted pixels; null means the whole band.
+     * Prepares [tool] at [amount] (-1..1, or 0..1 for one-sided tools). [analysis] is the
+     * linear grid from a [GridAverager] at [analysisFactor]; it is required exactly when
+     * [analysisFactor] is not null.
      */
-    fun apply(image: RgbImage, tool: EditTool, amount: Float, mask: Plane? = null, coreTop: Int = 0, coreBottom: Int = image.height) {
+    fun plan(tool: EditTool, amount: Float, geometry: AdjustGeometry, analysis: RgbImage? = null): AdjustPlan {
         require(tool.kind == ToolKind.ADJUST) { "${tool.label} is not an Adjust tool" }
-        if (amount == 0f) return
+        val factor = analysisFactor(tool, geometry)
+        require((factor == null) == (analysis == null)) { "${tool.label} analysis mismatch" }
+        return when (tool) {
+            EditTool.HIGHLIGHTS, EditTool.SHADOWS -> {
+                val f = requireNotNull(factor)
+                AdjustPlan(tool, amount, geometry, 0, guide = guide(requireNotNull(analysis), f, geometry.px(TONE_RADIUS), TONE_EPS))
+            }
+            EditTool.CLARITY -> {
+                val f = requireNotNull(factor)
+                AdjustPlan(tool, amount, geometry, 0, guide = guide(requireNotNull(analysis), f, geometry.px(CLARITY_RADIUS), CLARITY_EPS))
+            }
+            EditTool.DEHAZE -> AdjustPlan(tool, amount, geometry, 0, haze = haze(requireNotNull(analysis), requireNotNull(factor), geometry))
+            EditTool.WARMTH, EditTool.TINT -> AdjustPlan(tool, amount, geometry, 0, matrix = whiteBalance(tool, amount))
+            EditTool.TEXTURE, EditTool.SHARPEN, EditTool.NOISE_REDUCTION, EditTool.COLOR_NOISE -> {
+                val r = requireNotNull(bandRadius(tool, geometry))
+                AdjustPlan(tool, amount, geometry, padFor(tool, geometry), radius = r)
+            }
+            else -> AdjustPlan(tool, amount, geometry, 0)
+        }
+    }
+
+    /** Filter radius in output pixels of a tool that works band by band, or null. */
+    private fun bandRadius(tool: EditTool, geometry: AdjustGeometry): Int? = when (tool) {
+        EditTool.TEXTURE -> geometry.px(TEXTURE_RADIUS).roundToInt().coerceIn(1, 24)
+        EditTool.SHARPEN -> geometry.px(SHARPEN_RADIUS).roundToInt().coerceIn(1, 6)
+        EditTool.NOISE_REDUCTION -> geometry.px(LUMA_NR_RADIUS).roundToInt().coerceIn(1, 8)
+        EditTool.COLOR_NOISE -> geometry.px(CHROMA_NR_RADIUS).roundToInt().coerceIn(1, 24)
+        else -> null
+    }
+
+    /** Rows of context [tool] needs above and below each band. */
+    fun padFor(tool: EditTool, geometry: AdjustGeometry): Int {
+        val r = bandRadius(tool, geometry) ?: return 0
+        return if (tool == EditTool.SHARPEN) r + 1 else 2 * r + 1
+    }
+
+    /**
+     * Draws [plan] on [image], a band whose pixel (0, 0) is output pixel ([originX], [originY])
+     * of the plan's geometry. Only rows [coreTop] until [coreBottom] are written; the rest is
+     * context. [mask] (same size) limits the edit to painted pixels; null means everywhere.
+     */
+    fun apply(
+        image: RgbImage,
+        plan: AdjustPlan,
+        mask: Plane? = null,
+        coreTop: Int = 0,
+        coreBottom: Int = image.height,
+        originX: Int = 0,
+        originY: Int = 0,
+    ) {
+        if (plan.amount == 0f) return
         val w = image.width
-        val lumaPlane = if (tool == EditTool.SHARPEN) luma(image) else null
-        val blur = lumaPlane?.let { Raster.boxBlur(it, 1) }
-        val sharpenBlur = lumaPlane?.let { Raster.boxBlur(it, SHARPEN_RADIUS) }
+        val pre = Precomputed.of(image, plan)
+        val rgb = FloatArray(3)
+        val scratch = FloatArray(3)
         for (y in coreTop until coreBottom) {
             for (x in 0 until w) {
                 val i = y * w + x
                 val m = mask?.values?.get(i) ?: 1f
                 if (m <= 0f) continue
-                val r = image.r.values[i]
-                val g = image.g.values[i]
-                val b = image.b.values[i]
-                val out = when (tool) {
-                    EditTool.BRIGHTNESS -> tone(r, g, b) { brightness(it, amount) }
-                    EditTool.CONTRAST -> tone(r, g, b) { contrast(it, amount) }
-                    EditTool.HIGHLIGHTS -> tone(r, g, b) { highlights(it, amount) }
-                    EditTool.SHADOWS -> tone(r, g, b) { shadows(it, amount) }
-                    EditTool.SATURATION -> saturation(r, g, b, amount)
-                    EditTool.WARMTH -> balance(r, g, b, 1f + amount * WARMTH, 1f, 1f - amount * WARMTH)
-                    EditTool.TINT -> balance(r, g, b, 1f, 1f - amount * TINT, 1f)
-                    EditTool.SHARPEN -> {
-                        val y0 = LR * r + LG * g + LB * b
-                        val fine = y0 - requireNotNull(blur).values[i]
-                        val wide = y0 - requireNotNull(sharpenBlur).values[i]
-                        // Fine detail gets most of the boost; noise-level wiggles are left alone.
-                        val detail = 0.65f * fine + 0.35f * wide
-                        val gated = if (abs(detail) < NOISE_FLOOR) detail * abs(detail) / NOISE_FLOOR else detail
-                        val d = amount * SHARPEN * gated
-                        floatArrayOf(r + d, g + d, b + d)
-                    }
-                    else -> error("Not an Adjust tool")
-                }
-                image.r.values[i] = (r + m * (out[0] - r)).coerceIn(0f, 1f)
-                image.g.values[i] = (g + m * (out[1] - g)).coerceIn(0f, 1f)
-                image.b.values[i] = (b + m * (out[2] - b)).coerceIn(0f, 1f)
+                val r0 = image.r.values[i]
+                val g0 = image.g.values[i]
+                val b0 = image.b.values[i]
+                rgb[0] = r0
+                rgb[1] = g0
+                rgb[2] = b0
+                pixel(plan, pre, rgb, scratch, i, originX + x, originY + y)
+                image.r.values[i] = (r0 + m * (rgb[0] - r0)).coerceIn(0f, 1f)
+                image.g.values[i] = (g0 + m * (rgb[1] - g0)).coerceIn(0f, 1f)
+                image.b.values[i] = (b0 + m * (rgb[2] - b0)).coerceIn(0f, 1f)
             }
         }
     }
 
-    // --- Curves on luma (0..1 in, 0..1 out) -------------------------------------------------
+    /** One pixel, sRGB-encoded in and out of [rgb]. */
+    private fun pixel(plan: AdjustPlan, pre: Precomputed, rgb: FloatArray, scratch: FloatArray, i: Int, x: Int, y: Int) {
+        val a = plan.amount
+        when (plan.tool) {
+            EditTool.SHARPEN, EditTool.NOISE_REDUCTION, EditTool.GRAIN -> encodedLuma(plan, pre, rgb, i, x, y)
+            EditTool.COLOR_NOISE -> {
+                val luma = ColorMath.luminance(rgb[0], rgb[1], rgb[2])
+                val cb = requireNotNull(pre.cb).values[i]
+                val cr = requireNotNull(pre.cr).values[i]
+                val oldCb = rgb[2] - luma
+                val oldCr = rgb[0] - luma
+                rgb[0] = luma + oldCr + a * (cr - oldCr)
+                rgb[2] = luma + oldCb + a * (cb - oldCb)
+                rgb[1] = (luma - ColorMath.LR * rgb[0] - ColorMath.LB * rgb[2]) / ColorMath.LG
+            }
+            EditTool.DEHAZE -> dehaze(requireNotNull(plan.haze), a, rgb, x, y)
+            else -> {
+                for (c in 0..2) rgb[c] = ColorMath.toLinear(rgb[c])
+                linear(plan, pre, rgb, scratch, i, x, y)
+                for (c in 0..2) rgb[c] = ColorMath.toSrgb(rgb[c])
+            }
+        }
+    }
 
-    /** A power curve on the midtones: black and white stay put. */
-    fun brightness(y: Float, a: Float): Float = y.coerceIn(0f, 1f).pow(exp(-a * BRIGHTNESS))
+    private fun linear(plan: AdjustPlan, pre: Precomputed, rgb: FloatArray, scratch: FloatArray, i: Int, x: Int, y: Int) {
+        val a = plan.amount
+        val lum = ColorMath.luminance(rgb[0], rgb[1], rgb[2])
+        when (plan.tool) {
+            EditTool.EXPOSURE -> ColorMath.gainWithShoulder(rgb, 2f.pow(a * EXPOSURE_STOPS))
+            EditTool.BRIGHTNESS -> toLuma(rgb, lum, perceptualCurve(lum) { brightness(it, a) })
+            EditTool.CONTRAST -> toLuma(rgb, lum, perceptualCurve(lum) { contrast(it, a) })
+            EditTool.WHITES -> toLuma(rgb, lum, perceptualCurve(lum) { whites(it, a) })
+            EditTool.BLACKS -> toLuma(rgb, lum, perceptualCurve(lum) { blacks(it, a) })
+            EditTool.HIGHLIGHTS, EditTool.SHADOWS -> {
+                val logY = log2(max(lum, MIN_LUM))
+                val base = requireNotNull(plan.guide).base(x, y, logY)
+                val stops = if (plan.tool == EditTool.HIGHLIGHTS) highlightStops(base, a) else shadowStops(base, a)
+                ColorMath.gainWithShoulder(rgb, 2f.pow(stops))
+            }
+            EditTool.CLARITY -> {
+                val logY = log2(max(lum, MIN_LUM))
+                val base = requireNotNull(plan.guide).base(x, y, logY)
+                ColorMath.gainWithShoulder(rgb, 2f.pow(clarityStops(logY - base, base, a)))
+            }
+            EditTool.TEXTURE -> ColorMath.gainWithShoulder(rgb, 2f.pow(textureStops(requireNotNull(pre.detail).values[i], a)))
+            EditTool.SATURATION -> ColorMath.scaleChroma(rgb, 1f + a, scratch)
+            EditTool.VIBRANCE -> ColorMath.scaleChroma(rgb, vibranceFactor(rgb, a, scratch), scratch)
+            EditTool.WARMTH, EditTool.TINT -> {
+                ColorMath.applyMatrix(requireNotNull(plan.matrix), rgb)
+                ColorMath.liftNegative(rgb)
+                ColorMath.shoulder(rgb)
+            }
+            EditTool.VIGNETTE -> ColorMath.gainWithShoulder(rgb, 2f.pow(vignetteStops(plan.geometry, x, y, a)))
+            else -> error("${plan.tool} is not a linear-light tool")
+        }
+    }
 
-    /** An S-curve for more contrast, a pull toward middle grey for less. */
-    fun contrast(y: Float, a: Float): Float {
-        val v = y.coerceIn(0f, 1f)
-        return if (a >= 0f) {
-            val s = v * v * (3f - 2f * v)
-            v + a * CONTRAST_UP * (s - v) * 2f
+    private fun encodedLuma(plan: AdjustPlan, pre: Precomputed, rgb: FloatArray, i: Int, x: Int, y: Int) {
+        val a = plan.amount
+        val v = ColorMath.luminance(rgb[0], rgb[1], rgb[2])
+        val d = when (plan.tool) {
+            EditTool.SHARPEN -> {
+                val fine = v - requireNotNull(pre.blurFine).values[i]
+                val wide = v - requireNotNull(pre.blurWide).values[i]
+                val detail = 0.65f * fine + 0.35f * wide
+                val gated = if (abs(detail) < NOISE_FLOOR) detail * abs(detail) / NOISE_FLOOR else detail
+                val target = v + a * SHARPEN_GAIN * gated
+                // Overshoot past the local range is what reads as a halo: allow a little, no more.
+                val lo = requireNotNull(pre.localMin).values[i]
+                val hi = requireNotNull(pre.localMax).values[i]
+                val slack = HALO_SLACK * (hi - lo) + 0.01f
+                target.coerceIn(lo - slack, hi + slack) - v
+            }
+            EditTool.NOISE_REDUCTION -> (requireNotNull(pre.smooth).values[i] - v) * a * LUMA_NR_STRENGTH
+            EditTool.GRAIN -> {
+                val g = plan.geometry
+                val cell = g.photoLong / GRAIN_CELLS
+                val ox = g.originalX(x + 0.5f) / cell
+                val oy = g.originalY(y + 0.5f) / cell
+                val n = 0.7f * valueNoise(ox, oy) + 0.3f * valueNoise(ox * 2.1f + 17.3f, oy * 2.1f + 5.7f)
+                val weight = 0.3f + 0.7f * (4f * v * (1f - v)).coerceIn(0f, 1f)
+                a * GRAIN_STRENGTH * weight * n
+            }
+            else -> 0f
+        }
+        for (c in 0..2) rgb[c] += d
+    }
+
+    // --- Tone curves (perceptual 0..1 in and out) ------------------------------------------
+
+    /** Linear luminance to perceptual (gamma 2.2), through [curve], and back. */
+    private inline fun perceptualCurve(lum: Float, curve: (Float) -> Float): Float {
+        val v = max(lum, 0f).pow(INV_GAMMA)
+        return max(0f, curve(v)).pow(GAMMA)
+    }
+
+    /** Midtones lighter or darker; black and white stay put. */
+    fun brightness(v: Float, a: Float): Float = v.coerceIn(0f, 1f).pow(exp(-a * BRIGHTNESS))
+
+    /**
+     * More contrast: a logistic S-curve around 18 % grey with fixed black and white. Less: a
+     * pull toward 18 % grey, for a flatter, softer look.
+     */
+    fun contrast(v: Float, a: Float): Float {
+        val c = v.coerceIn(0f, 1f)
+        val p = ColorMath.MID_GREY_PERCEPTUAL
+        if (a < 0f) return p + (c - p) * (1f + a * CONTRAST_DOWN)
+        fun l(t: Float) = 1f / (1f + exp(-t))
+        // Each side of the pivot is normalised on its own, so black, grey and white all stay put.
+        val s = if (c < p) {
+            val lo = l(-CONTRAST_K * p)
+            p * (l(CONTRAST_K * (c - p)) - lo) / (0.5f - lo)
         } else {
-            v + a * CONTRAST_DOWN * (v - 0.5f)
+            val hi = l(CONTRAST_K * (1f - p))
+            p + (1f - p) * (l(CONTRAST_K * (c - p)) - 0.5f) / (hi - 0.5f)
+        }
+        return c + a * (s - c)
+    }
+
+    /** The bright end: up pushes toward white (rolled off later), down pulls white down. */
+    fun whites(v: Float, a: Float): Float {
+        val c = v.coerceIn(0f, 1f)
+        val wgt = ColorMath.smoothstep(0.45f, 1f, c)
+        return if (a >= 0f) c * (1f + a * WHITES_UP * wgt) else c + a * WHITES_DOWN * wgt * c
+    }
+
+    /** The dark end: down deepens it toward black, up lifts the black point for a matte look. */
+    fun blacks(v: Float, a: Float): Float {
+        val c = v.coerceIn(0f, 1f)
+        val wgt = 1f - ColorMath.smoothstep(0f, 0.5f, c)
+        return if (a < 0f) c * (1f + a * BLACKS_DOWN * wgt) else c + a * BLACKS_UP * wgt * (1f - c)
+    }
+
+    /** Stops of change for highlights at a base (log2) luminance. */
+    fun highlightStops(base: Float, a: Float): Float {
+        val p = 2f.pow(base * INV_GAMMA).coerceIn(0f, 1f)
+        val w = ColorMath.smoothstep(0.38f, 0.92f, p)
+        return a * (if (a < 0f) HIGHLIGHTS_DOWN else HIGHLIGHTS_UP) * w
+    }
+
+    /** Stops of change for shadows at a base (log2) luminance. */
+    fun shadowStops(base: Float, a: Float): Float {
+        val p = 2f.pow(base * INV_GAMMA).coerceIn(0f, 1f)
+        val w = 1f - ColorMath.smoothstep(0.06f, 0.55f, p)
+        return a * (if (a > 0f) SHADOWS_UP else SHADOWS_DOWN) * w
+    }
+
+    /** Local contrast in stops for [detail] (log2 above the base), mostly in the midtones. */
+    fun clarityStops(detail: Float, base: Float, a: Float): Float {
+        val p = 2f.pow(base * INV_GAMMA).coerceIn(0f, 1f)
+        val mid = ColorMath.smoothstep(0.03f, 0.25f, p) * (1f - ColorMath.smoothstep(0.75f, 0.98f, p))
+        val boost = a * CLARITY_GAIN * detail * mid
+        return CLARITY_LIMIT * tanh(boost / CLARITY_LIMIT)
+    }
+
+    /** Fine-detail contrast in stops; noise-level wiggles are left alone, strong edges too when softening. */
+    fun textureStops(detail: Float, a: Float): Float {
+        val gated = if (abs(detail) < TEXTURE_FLOOR) detail * abs(detail) / TEXTURE_FLOOR else detail
+        val k = if (a > 0f) TEXTURE_GAIN else TEXTURE_SOFTEN * exp(-(detail / 0.35f) * (detail / 0.35f))
+        val boost = a * k * gated
+        return TEXTURE_LIMIT * tanh(boost / TEXTURE_LIMIT)
+    }
+
+    /** Vibrance: muted colours gain most, strong colours little, skin tones less still. */
+    private fun vibranceFactor(rgb: FloatArray, a: Float, scratch: FloatArray): Float {
+        if (a < 0f) return 1f + a * VIBRANCE_DOWN
+        ColorMath.linearToOklab(rgb[0], rgb[1], rgb[2], scratch)
+        val chroma = sqrt(scratch[1] * scratch[1] + scratch[2] * scratch[2])
+        val muted = 1f - ColorMath.smoothstep(0.02f, 0.24f, chroma)
+        val hue = Math.toDegrees(atan2(scratch[2], scratch[1]).toDouble()).toFloat()
+        val skin = 1f - SKIN_PROTECT * (1f - ColorMath.smoothstep(14f, 34f, ColorMath.hueDistance(hue, SKIN_HUE)))
+        return 1f + a * VIBRANCE_UP * muted * skin
+    }
+
+    private fun vignetteStops(g: AdjustGeometry, x: Int, y: Int, a: Float): Float {
+        val dx = (g.originalX(x + 0.5f) - g.photoWidth / 2f) / (g.photoWidth / 2f)
+        val dy = (g.originalY(y + 0.5f) - g.photoHeight / 2f) / (g.photoHeight / 2f)
+        val d = sqrt((dx * dx + dy * dy) / 2f)
+        val f = ColorMath.smoothstep(0.32f, 1.05f, d).pow(1.4f)
+        return a * (if (a < 0f) VIGNETTE_DARK else VIGNETTE_LIGHT) * f
+    }
+
+    private fun dehaze(h: Haze, a: Float, rgb: FloatArray, x: Int, y: Int) {
+        val t = h.at(x, y).coerceIn(MIN_TRANSMISSION, 1f)
+        if (a > 0f) {
+            val tt = max(1f - a * (1f - t), MIN_TRANSMISSION)
+            for (c in 0..2) rgb[c] = (rgb[c] - h.air[c]) / tt + h.air[c]
+        } else {
+            val veil = -a * HAZE_ADD * (0.35f + 0.65f * (1f - t))
+            for (c in 0..2) rgb[c] += (h.air[c] - rgb[c]) * veil
         }
     }
 
-    /** Only the bright end moves: down to recover detail, up to brighten, never past white. */
-    fun highlights(y: Float, a: Float): Float {
-        val v = y.coerceIn(0f, 1f)
-        val wgt = Raster.smoothstep(0.45f, 1f, v)
-        return if (a >= 0f) v + a * HIGHLIGHT * wgt * (1f - v) else v + a * HIGHLIGHT * wgt * v * 0.6f
-    }
-
-    /** Only the dark end moves: up to open shadows, down to deepen them, never below black. */
-    fun shadows(y: Float, a: Float): Float {
-        val v = y.coerceIn(0f, 1f)
-        val wgt = 1f - Raster.smoothstep(0f, 0.55f, v)
-        return if (a >= 0f) v + a * SHADOW * wgt * (0.6f - v).coerceAtLeast(0f) else v + a * SHADOW * wgt * v
-    }
-
-    private inline fun tone(r: Float, g: Float, b: Float, curve: (Float) -> Float): FloatArray {
-        val y = LR * r + LG * g + LB * b
-        if (y <= 1e-4f) {
-            val lifted = curve(0f)
-            return floatArrayOf(r + lifted, g + lifted, b + lifted)
+    /** Sets linear luminance to [target] keeping chromaticity, with the shoulder past white. */
+    private fun toLuma(rgb: FloatArray, lum: Float, target: Float) {
+        if (lum < MIN_LUM) {
+            for (c in 0..2) rgb[c] += target - lum
+            return
         }
-        val y2 = curve(y)
-        val gain = min(y2 / y, MAX_GAIN)
-        val out = floatArrayOf(r * gain, g * gain, b * gain)
-        // A channel pushed past white gives its excess to the others, so bright colour turns
-        // to white smoothly instead of changing hue.
-        val peak = max(out[0], max(out[1], out[2]))
-        if (peak > 1f && peak > y2) {
-            val l = min(y2, 1f)
-            val s = (1f - l) / (peak - l)
-            for (c in 0..2) out[c] = l + (out[c] - l) * s
+        ColorMath.gainWithShoulder(rgb, target / lum)
+    }
+
+    // --- Plans ----------------------------------------------------------------------------
+
+    private fun guide(analysis: RgbImage, factor: Int, radiusPx: Float, eps: Float): Guide {
+        val r = max(2, (radiusPx / factor).roundToInt())
+        val n = analysis.r.size
+        val log = Plane(analysis.width, analysis.height, FloatArray(n) {
+            log2(max(ColorMath.luminance(analysis.r.values[it], analysis.g.values[it], analysis.b.values[it]), MIN_LUM))
+        })
+        val (ga, gb) = guidedCoefficients(log, log, r, eps)
+        return Guide(ga, gb, factor)
+    }
+
+    /** He, Sun and Tang's guided filter: q = A·guide + B, with A and B already box-smoothed. */
+    private fun guidedCoefficients(guide: Plane, input: Plane, r: Int, eps: Float): Pair<Plane, Plane> {
+        val n = guide.size
+        val meanI = Raster.boxBlur(guide, r)
+        val meanP = if (input === guide) meanI else Raster.boxBlur(input, r)
+        val corrIp = Raster.boxBlur(Plane(guide.width, guide.height, FloatArray(n) { guide.values[it] * input.values[it] }), r)
+        val corrII = if (input === guide) corrIp else Raster.boxBlur(Plane(guide.width, guide.height, FloatArray(n) { guide.values[it] * guide.values[it] }), r)
+        val a = FloatArray(n)
+        val b = FloatArray(n)
+        for (i in 0 until n) {
+            val mi = meanI.values[i]
+            val variance = max(0f, corrII.values[i] - mi * mi)
+            val cov = corrIp.values[i] - mi * meanP.values[i]
+            a[i] = cov / (variance + eps)
+            b[i] = meanP.values[i] - a[i] * mi
         }
-        return out
+        return Raster.boxBlur(Plane(guide.width, guide.height, a), r) to Raster.boxBlur(Plane(guide.width, guide.height, b), r)
     }
 
-    /** Colour moved away from or toward its own grey; already strong colour moves less. */
-    private fun saturation(r: Float, g: Float, b: Float, a: Float): FloatArray {
-        val y = LR * r + LG * g + LB * b
-        val chroma = max(r, max(g, b)) - min(r, min(g, b))
-        val k = if (a >= 0f) 1f + a * SATURATION * (1f - 0.6f * chroma) else 1f + a
-        return floatArrayOf(y + (r - y) * k, y + (g - y) * k, y + (b - y) * k)
+    private fun guided(guide: Plane, input: Plane, r: Int, eps: Float): Plane {
+        val (ga, gb) = guidedCoefficients(guide, input, r, eps)
+        return Plane(guide.width, guide.height, FloatArray(guide.size) { ga.values[it] * guide.values[it] + gb.values[it] })
     }
 
-    /** Channel gains, then the original brightness restored, so warmth never darkens. */
-    private fun balance(r: Float, g: Float, b: Float, kr: Float, kg: Float, kb: Float): FloatArray {
-        val y = LR * r + LG * g + LB * b
-        val r2 = r * kr
-        val g2 = g * kg
-        val b2 = b * kb
-        val y2 = LR * r2 + LG * g2 + LB * b2
-        val n = if (y2 > 1e-4f) y / y2 else 1f
-        return floatArrayOf(r2 * n, g2 * n, b2 * n)
+    private fun haze(analysis: RgbImage, factor: Int, geometry: AdjustGeometry): Haze {
+        val w = analysis.width
+        val h = analysis.height
+        val n = w * h
+        val enc = Array(3) { c -> FloatArray(n) { ColorMath.toSrgb(analysis.channels[c].values[it]) } }
+        val patch = max(1, (geometry.px(DEHAZE_PATCH) / factor).roundToInt())
+        val dark = Raster.minFilter(Plane(w, h, FloatArray(n) { min(enc[0][it], min(enc[1][it], enc[2][it])) }), patch)
+        // Airlight: the colour of the haziest tenth of a percent, not the single brightest pixel.
+        val count = max(1, n / 1000)
+        val order = (0 until n).sortedByDescending { dark.values[it] }.take(count)
+        val air = FloatArray(3) { c -> (order.sumOf { enc[c][it].toDouble() } / count).toFloat().coerceIn(0.55f, 1f) }
+        val normalised = Plane(w, h, FloatArray(n) { i -> min(enc[0][i] / air[0], min(enc[1][i] / air[1], enc[2][i] / air[2])) })
+        val t = Raster.minFilter(normalised, patch)
+        for (i in 0 until n) t.values[i] = 1f - DEHAZE_OMEGA * t.values[i]
+        val luma = Plane(w, h, FloatArray(n) { ColorMath.luminance(enc[0][it], enc[1][it], enc[2][it]) })
+        return Haze(guided(luma, t, max(2, patch * 2), 1e-3f), factor, air)
     }
 
-    private fun luma(image: RgbImage): Plane =
-        Plane(image.width, image.height, FloatArray(image.width * image.height) { i -> LR * image.r.values[i] + LG * image.g.values[i] + LB * image.b.values[i] })
+    private fun whiteBalance(tool: EditTool, a: Float): FloatArray {
+        val neutralMired = 1e6f / NEUTRAL_KELVIN
+        val from = ColorMath.whitePoint(NEUTRAL_KELVIN, 0f)
+        val to = if (tool == EditTool.WARMTH) {
+            ColorMath.whitePoint(1e6f / (neutralMired + a * WARMTH_MIRED), 0f)
+        } else {
+            ColorMath.whitePoint(NEUTRAL_KELVIN, -a * TINT_DUV)
+        }
+        return ColorMath.whiteBalanceMatrix(from, to)
+    }
 
-    private const val LR = 0.2126f
-    private const val LG = 0.7152f
-    private const val LB = 0.0722f
+    // --- Per-band planes ------------------------------------------------------------------
+
+    private class Precomputed(
+        val detail: Plane? = null,
+        val blurFine: Plane? = null,
+        val blurWide: Plane? = null,
+        val localMin: Plane? = null,
+        val localMax: Plane? = null,
+        val smooth: Plane? = null,
+        val cb: Plane? = null,
+        val cr: Plane? = null,
+    ) {
+        companion object {
+            fun of(image: RgbImage, plan: AdjustPlan): Precomputed {
+                val n = image.r.size
+                val w = image.width
+                val h = image.height
+                fun encodedLuma() = Plane(w, h, FloatArray(n) { ColorMath.luminance(image.r.values[it], image.g.values[it], image.b.values[it]) })
+                return when (plan.tool) {
+                    EditTool.TEXTURE -> {
+                        val log = Plane(w, h, FloatArray(n) {
+                            log2(max(MIN_LUM, ColorMath.luminance(ColorMath.toLinear(image.r.values[it]), ColorMath.toLinear(image.g.values[it]), ColorMath.toLinear(image.b.values[it]))))
+                        })
+                        val blur = Raster.softBlur(log, plan.radius)
+                        Precomputed(detail = Plane(w, h, FloatArray(n) { log.values[it] - blur.values[it] }))
+                    }
+                    EditTool.SHARPEN -> {
+                        val v = encodedLuma()
+                        Precomputed(
+                            blurFine = Raster.boxBlur(v, 1),
+                            blurWide = Raster.boxBlur(v, plan.radius),
+                            localMin = Raster.minFilter(v, 1),
+                            localMax = Raster.maxFilter(v, 1),
+                        )
+                    }
+                    EditTool.NOISE_REDUCTION -> {
+                        val v = encodedLuma()
+                        val eps = (LUMA_NR_EPS_BASE + plan.amount * LUMA_NR_EPS_SCALE).pow(2)
+                        Precomputed(smooth = guided(v, v, plan.radius, eps))
+                    }
+                    EditTool.COLOR_NOISE -> {
+                        val v = encodedLuma()
+                        val cb = Plane(w, h, FloatArray(n) { image.b.values[it] - v.values[it] })
+                        val cr = Plane(w, h, FloatArray(n) { image.r.values[it] - v.values[it] })
+                        Precomputed(cb = guided(v, cb, plan.radius, CHROMA_NR_EPS), cr = guided(v, cr, plan.radius, CHROMA_NR_EPS))
+                    }
+                    else -> Precomputed()
+                }
+            }
+        }
+    }
+
+    private fun hash(x: Int, y: Int): Float {
+        var h = x * 374761393 + y * 668265263
+        h = (h xor (h ushr 13)) * 1274126177
+        h = h xor (h ushr 16)
+        return (h and 0xFFFFFF) / 8388607.5f - 1f
+    }
+
+    /** Smooth value noise in -1..1 with one lattice point per unit. */
+    fun valueNoise(x: Float, y: Float): Float {
+        val x0 = floor(x).toInt()
+        val y0 = floor(y).toInt()
+        val fx = x - x0
+        val fy = y - y0
+        val sx = fx * fx * (3f - 2f * fx)
+        val sy = fy * fy * (3f - 2f * fy)
+        val top = hash(x0, y0) + (hash(x0 + 1, y0) - hash(x0, y0)) * sx
+        val bottom = hash(x0, y0 + 1) + (hash(x0 + 1, y0 + 1) - hash(x0, y0 + 1)) * sx
+        return top + (bottom - top) * sy
+    }
+
+    private fun log2(v: Float): Float = ln(v) * INV_LN2
+
+    private const val INV_LN2 = 1.442695f
+    private const val GAMMA = 2.2f
+    private const val INV_GAMMA = 1f / 2.2f
+    private const val MIN_LUM = 1e-4f
+
+    const val EXPOSURE_STOPS: Float = 2.5f
     private const val BRIGHTNESS = 0.75f
-    private const val CONTRAST_UP = 0.5f
-    private const val CONTRAST_DOWN = 0.5f
-    private const val HIGHLIGHT = 0.55f
-    private const val SHADOW = 0.6f
-    private const val SATURATION = 0.9f
-    private const val WARMTH = 0.12f
-    private const val TINT = 0.08f
-    private const val SHARPEN = 2.2f
-    private const val SHARPEN_RADIUS = 2
+    private const val CONTRAST_K = 6.5f
+    private const val CONTRAST_DOWN = 0.45f
+    private const val WHITES_UP = 0.32f
+    private const val WHITES_DOWN = 0.24f
+    private const val BLACKS_DOWN = 0.6f
+    private const val BLACKS_UP = 0.1f
+
+    private const val TONE_RADIUS = 0.025f
+    private const val TONE_EPS = 0.12f
+    private const val HIGHLIGHTS_DOWN = 1.5f
+    private const val HIGHLIGHTS_UP = 0.9f
+    private const val SHADOWS_UP = 1.7f
+    private const val SHADOWS_DOWN = 1.2f
+
+    private const val CLARITY_RADIUS = 0.015f
+    private const val CLARITY_EPS = 0.05f
+    private const val CLARITY_GAIN = 0.85f
+    private const val CLARITY_LIMIT = 0.7f
+
+    private const val TEXTURE_RADIUS = 0.0012f
+    private const val TEXTURE_FLOOR = 0.04f
+    private const val TEXTURE_GAIN = 0.9f
+    private const val TEXTURE_SOFTEN = 0.8f
+    private const val TEXTURE_LIMIT = 0.6f
+
+    private const val SHARPEN_RADIUS = 0.0005f
+    private const val SHARPEN_GAIN = 2.2f
     private const val NOISE_FLOOR = 0.012f
-    private const val MAX_GAIN = 4f
+    private const val HALO_SLACK = 0.3f
+
+    private const val LUMA_NR_RADIUS = 0.0006f
+    private const val LUMA_NR_EPS_BASE = 0.01f
+    private const val LUMA_NR_EPS_SCALE = 0.035f
+    private const val LUMA_NR_STRENGTH = 0.9f
+    private const val CHROMA_NR_RADIUS = 0.003f
+    private const val CHROMA_NR_EPS = 4e-3f
+
+    private const val VIBRANCE_UP = 1.2f
+    private const val VIBRANCE_DOWN = 0.85f
+    private const val SKIN_HUE = 55f
+    private const val SKIN_PROTECT = 0.65f
+
+    private const val NEUTRAL_KELVIN = 6504f
+    private const val WARMTH_MIRED = 60f
+    private const val TINT_DUV = 0.025f
+
+    private const val DEHAZE_GRID = 360
+    private const val DEHAZE_PATCH = 0.012f
+    private const val DEHAZE_OMEGA = 0.95f
+    private const val MIN_TRANSMISSION = 0.12f
+    private const val HAZE_ADD = 0.5f
+
+    private const val VIGNETTE_DARK = 1.6f
+    private const val VIGNETTE_LIGHT = 1.0f
+
+    private const val GRAIN_CELLS = 1400f
+    private const val GRAIN_STRENGTH = 0.055f
 }

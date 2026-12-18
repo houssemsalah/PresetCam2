@@ -50,7 +50,7 @@ class EditHistoryTest {
         assertTrue(EditTool.SKIN_SMOOTH.masks.isEmpty())
         assertEquals(listOf(ToolMode.AUTO), EditTool.CONTOUR.modes)
         assertEquals(EditorTab.PORTRAIT, EditTool.SLIM.tab)
-        assertEquals(EditorTab.ADJUST, EditTool.WARMTH.tab)
+        assertEquals(EditorTab.COLOR, EditTool.WARMTH.tab)
         assertEquals(-0.5f, EditStep(EditTool.WARMTH, -50).amount, 1e-6f)
         assertEquals(0f, EditStep(EditTool.SKIN_SMOOTH, -50).amount, 1e-6f)
     }
