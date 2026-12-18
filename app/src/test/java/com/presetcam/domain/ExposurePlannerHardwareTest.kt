@@ -153,8 +153,11 @@ class ExposurePlannerHardwareTest {
         val presetLens = tele.copy(options = PresetOptions(ultraHdrPriority = UltraHdrPriority.LENS))
         val kept = ExposurePlanner.plan(presetLens, caps, context = PlanContext(ultraHdrWanted = true))
         assertEquals("6", kept.lens?.id)
-        // Releasing the lens never changes the requested zoom.
-        assertEquals(tele.zoomRatio, ExposurePlanner.plan(tele, caps, context = PlanContext(ultraHdrWanted = true)).preset.zoomRatio, 0.001f)
+        // Releasing the lens never changes the zoom: "3x" snaps to the 2.74x tele either way.
+        val released = ExposurePlanner.plan(tele, caps, context = PlanContext(ultraHdrWanted = true))
+        assertNull(released.lens)
+        assertEquals(global.preset.zoomRatio, released.preset.zoomRatio, 0.001f)
+        assertEquals(2.74f, released.preset.zoomRatio, 0.001f)
     }
 
     @Test
