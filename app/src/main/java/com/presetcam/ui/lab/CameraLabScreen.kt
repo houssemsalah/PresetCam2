@@ -182,6 +182,8 @@ private fun CameraCard(camera: CameraProfile) {
         )
         Mono("sensor ${camera.sensorWidthMm}×${camera.sensorHeightMm} mm, array ${camera.pixelArray}, max-res ${camera.maxResolutionPixelArray}")
         Mono("JPEG max ${camera.maxJpegSize}, max-res JPEG ${camera.maxResolutionJpegSize}")
+        Mono("JPEG sizes: ${camera.jpegSizes.take(6).joinToString { "${it.width}x${it.height}" }.ifEmpty { "none" }}")
+        Mono("high-res JPEG: ${camera.highResolutionJpegSizes.joinToString { "${it.width}x${it.height}" }.ifEmpty { "none" }}")
         Mono("RAW ${camera.rawSizes.joinToString()}  max-res RAW ${camera.maxResolutionRawSizes.joinToString()}")
         Mono("ISO ${camera.isoMin}–${camera.isoMax}, exposure ${camera.exposureMinNs}–${camera.exposureMaxNs} ns, min focus ${camera.minFocusDistanceDiopters} D")
         Mono("zoom ${camera.zoomRatioMin}–${camera.zoomRatioMax}, OIS ${camera.opticalStabilization}, EIS ${camera.videoStabilization}")

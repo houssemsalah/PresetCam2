@@ -63,6 +63,10 @@ data class CameraProfile(
     val maxResolutionPixelArray: PxSize? = null,
     val maxJpegSize: PxSize? = null,
     val maxResolutionJpegSize: PxSize? = null,
+    /** Every JPEG size the stream map lists for apps, largest first. */
+    val jpegSizes: List<PxSize> = emptyList(),
+    /** JPEG sizes from getHighResolutionOutputSizes (slower than 20 fps), largest first. */
+    val highResolutionJpegSizes: List<PxSize> = emptyList(),
     val rawSizes: List<PxSize> = emptyList(),
     val maxResolutionRawSizes: List<PxSize> = emptyList(),
     val isoMin: Int? = null,

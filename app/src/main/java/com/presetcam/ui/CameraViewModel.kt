@@ -415,9 +415,23 @@ class CameraViewModel(
     }
 
     /** Close-up chip: forces the lens lock off for a close subject, or hands control back to the enhancer. */
-    fun toggleCloseUp() {
-        forcedCloseUp.update { !it }
-        if (!forcedCloseUp.value) engine.resetFocusEnhancer()
+    /**
+     * The viewfinder's Focus enhancer chip cycles Auto (switches by itself when the subject is too
+     * close) -> Close-up on (forced) -> Off (never switches) -> Auto.
+     */
+    fun cycleFocusEnhancer() {
+        when {
+            forcedCloseUp.value -> {
+                forcedCloseUp.value = false
+                engine.resetFocusEnhancer()
+                updateAssistant { it.copy(focusEnhancer = false) }
+            }
+            uiState.value.assistant.focusEnhancer -> forcedCloseUp.value = true
+            else -> {
+                engine.resetFocusEnhancer()
+                updateAssistant { it.copy(focusEnhancer = true) }
+            }
+        }
     }
 
     /** The front-camera screen flash surface, from the screen's ScreenFlashView; null when it leaves. */

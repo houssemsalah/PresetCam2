@@ -37,6 +37,8 @@ data class CameraCapabilities(
     val focalLengthMm: Float = 0f,
     val sensorDiagonalMm: Float = 0f,
     val isFront: Boolean = false,
+    /** JPEG sizes the camera lists for apps, high-resolution ones included; empty when unknown. */
+    val photoSizes: List<PhotoSize> = emptyList(),
 ) {
     val supportsManualSensor: Boolean get() = isoRange != null && exposureTimeRangeNs != null
     val supportsManualFocus: Boolean get() = minFocusDistanceDiopters > 0f

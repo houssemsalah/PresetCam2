@@ -43,6 +43,9 @@ import androidx.compose.material.icons.outlined.TimerOff
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -120,7 +123,10 @@ import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.Histogram
 import com.presetcam.domain.LensMap
+import com.presetcam.domain.PhotoResolutions
+import com.presetcam.domain.PhotoSize
 import com.presetcam.domain.PlanWarning
+import com.presetcam.domain.ZoomStop
 import com.presetcam.domain.PresetOptions
 import com.presetcam.ui.components.FloatingShutter
 import com.presetcam.ui.components.HistogramView
@@ -134,6 +140,7 @@ import androidx.camera.view.ScreenFlashView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.CenterFocusWeak
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -349,40 +356,6 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
             if (isVideo && !audioGranted) {
                 InfoTag("Mic off", Modifier.align(Alignment.TopEnd).padding(10.dp))
             }
-
-            Column(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = if (tall) 230.dp else 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                suggestion?.let { hint ->
-                    SuggestionChip(hint.text) { tick(); viewModel.selectPreset(hint.presetId) }
-                }
-                plan?.warnings?.firstOrNull()?.let { warning ->
-                    WarningChip(
-                        text = warning.describe() + if (plan.warnings.size > 1) "  (+${plan.warnings.size - 1})" else "",
-                        onClick = viewModel::openEditor,
-                    )
-                }
-                if (caps != null && plan != null && streaming) {
-                    val (status, limit) = statusLine(plan, live3A, caps)
-                    StatusLine(status, limit)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val graded = preset.look != Look.NONE || !preset.filter.isIdentity
-                    if (graded && !isRecording) HoldChip("Before", onHold = viewModel::setBeforeView)
-                    if (caps != null && !isVideo && caps.lenses.isNotEmpty() && preset.extension == ExtensionKind.NONE) {
-                        CloseUpChip(active = state.closeUp, forced = state.closeUpForced, onClick = { tick(); viewModel.toggleCloseUp() })
-                    }
-                }
-                if (caps != null && caps.zoomStops.size > 1 && !state.mode.isPro) {
-                    ZoomPills(
-                        stops = caps.zoomStops,
-                        current = preset.zoomRatio,
-                        onSelect = { tick(); viewModel.setZoom(it) },
-                    )
-                }
-            }
         }
 
         // Layer 2: controls.
@@ -401,11 +374,35 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 onEdit = viewModel::openEditor,
                 onAssistant = viewModel::updateAssistant,
                 onOptions = { change -> viewModel.updateWorking { it.copy(options = change(it.options).normalized()) } },
+                photoChoices = caps?.photoSizes?.let { PhotoResolutions.choices(it, assistant.photoAspect) }.orEmpty(),
+                boundPhotoSize = state.active?.photoSize,
                 looksOpen = showLooks,
                 lookActive = preset.look != Look.NONE || !preset.filter.isIdentity || preset.filter.intensity < 1f,
                 onToggleLooks = { showLooks = !showLooks },
             )
             Spacer(Modifier.weight(1f))
+            // Chips, status line and zoom sit directly above the control panel, so they move up
+            // when the looks or pro panel opens instead of being covered by it.
+            ViewfinderCluster(
+                suggestion = suggestion,
+                warnings = plan?.warnings.orEmpty(),
+                status = if (caps != null && plan != null && streaming) statusLine(plan, live3A, caps) else null,
+                showBefore = (preset.look != Look.NONE || !preset.filter.isIdentity) && !isRecording,
+                showFocusEnhancer = caps != null && !isVideo && caps.lenses.isNotEmpty() && preset.extension == ExtensionKind.NONE,
+                focusEnhancer = when {
+                    state.closeUpForced -> FocusEnhancerState.FORCED
+                    !assistant.focusEnhancer -> FocusEnhancerState.OFF
+                    state.closeUp -> FocusEnhancerState.AUTO_ACTIVE
+                    else -> FocusEnhancerState.AUTO
+                },
+                zoomStops = if (caps != null && caps.zoomStops.size > 1 && !state.mode.isPro) caps.zoomStops else emptyList(),
+                zoom = preset.zoomRatio,
+                onSuggestion = { id -> tick(); viewModel.selectPreset(id) },
+                onWarnings = viewModel::openEditor,
+                onBefore = viewModel::setBeforeView,
+                onFocusEnhancer = { tick(); viewModel.cycleFocusEnhancer() },
+                onZoom = { tick(); viewModel.setZoom(it) },
+            )
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -534,6 +531,8 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
 }
 
 private val QUICK_BAR_HEIGHT = 56.dp
+/** 40 dp each, so all nine quick-bar controls fit on a 360 dp-wide screen. */
+private val QUICK_ICON_SIZE = 40.dp
 private const val HISTOGRAM_SAMPLE_W = 72
 private const val HISTOGRAM_SAMPLE_H = 96
 private const val HISTOGRAM_INTERVAL_MS = 500L
@@ -598,6 +597,8 @@ private fun QuickBar(
     onEdit: () -> Unit,
     onAssistant: ((AssistantSettings) -> AssistantSettings) -> Unit,
     onOptions: ((PresetOptions) -> PresetOptions) -> Unit,
+    photoChoices: List<PhotoSize>,
+    boundPhotoSize: PhotoSize?,
     looksOpen: Boolean,
     lookActive: Boolean,
     onToggleLooks: () -> Unit,
@@ -650,6 +651,15 @@ private fun QuickBar(
                     }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             )
+            if (photoChoices.isNotEmpty()) {
+                ResolutionPicker(
+                    choices = photoChoices,
+                    targetMp = assistant.photoMegapixels,
+                    bound = boundPhotoSize,
+                    enabled = enabled,
+                    onPick = { mp -> onAssistant { it.copy(photoMegapixels = mp) } },
+                )
+            }
         }
         if (ultraHdrAvailable) {
             QuickIcon(
@@ -670,9 +680,57 @@ private fun QuickBar(
     }
 }
 
+/**
+ * Photo size menu. Lists only the sizes the camera driver offers apps at the current aspect, and
+ * says plainly what the largest one is, so a sensor's bigger native modes are never implied.
+ */
+@Composable
+private fun ResolutionPicker(choices: List<PhotoSize>, targetMp: Int, bound: PhotoSize?, enabled: Boolean, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val largest = choices.first()
+    val requested = if (targetMp == PhotoResolutions.LARGEST) largest else choices.firstOrNull { it.megapixels <= targetMp } ?: choices.last()
+    val current = bound ?: requested
+    Box {
+        Text(
+            "${current.megapixels}M",
+            color = if (targetMp != PhotoResolutions.LARGEST) CamColors.Accent else Color.White,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = enabled, onClickLabel = "Change photo size, now ${current.megapixels} megapixels") { open = true }
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            choices.forEachIndexed { index, size ->
+                val value = if (index == 0) PhotoResolutions.LARGEST else size.megapixels
+                val selected = size == requested
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            "${PhotoResolutions.label(size)}  ·  ${size.width}×${size.height}" + if (size.highResolution) "  (slower)" else "",
+                            color = if (selected) CamColors.Accent else Color.Unspecified,
+                        )
+                    },
+                    onClick = {
+                        open = false
+                        onPick(value)
+                    },
+                )
+            }
+            Text(
+                "Largest size this camera offers to apps: ${PhotoResolutions.label(largest)} (${largest.width}×${largest.height}). " +
+                    "Larger sensor modes are not exposed to apps by this phone's camera driver.",
+                fontSize = 12.sp,
+                color = Color.Gray,
+                modifier = Modifier.widthIn(max = 280.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun QuickIcon(icon: ImageVector, label: String, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(QUICK_ICON_SIZE)) {
         Icon(icon, contentDescription = label, tint = if (active) CamColors.Accent else Color.White.copy(alpha = if (enabled) 1f else 0.4f))
     }
 }
@@ -777,35 +835,89 @@ private fun SuggestionChip(text: String, onClick: () -> Unit) {
     )
 }
 
+internal enum class FocusEnhancerState { AUTO, AUTO_ACTIVE, FORCED, OFF }
+
+@Composable
+private fun ViewfinderCluster(
+    suggestion: SceneSuggestion?,
+    warnings: List<PlanWarning>,
+    status: Pair<String, String?>?,
+    showBefore: Boolean,
+    showFocusEnhancer: Boolean,
+    focusEnhancer: FocusEnhancerState,
+    zoomStops: List<ZoomStop>,
+    zoom: Float,
+    onSuggestion: (String) -> Unit,
+    onWarnings: () -> Unit,
+    onBefore: (Boolean) -> Unit,
+    onFocusEnhancer: () -> Unit,
+    onZoom: (Float) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        suggestion?.let { hint -> SuggestionChip(hint.text) { onSuggestion(hint.presetId) } }
+        warnings.firstOrNull()?.let { warning ->
+            WarningChip(
+                text = warning.describe() + if (warnings.size > 1) "  (+${warnings.size - 1})" else "",
+                onClick = onWarnings,
+            )
+        }
+        status?.let { (line, limit) -> StatusLine(line, limit) }
+        if (showBefore || showFocusEnhancer) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (showBefore) HoldChip("Before", onHold = onBefore)
+                if (showFocusEnhancer) FocusEnhancerChip(focusEnhancer, onFocusEnhancer)
+            }
+        }
+        if (zoomStops.isNotEmpty()) ZoomPills(stops = zoomStops, current = zoom, onSelect = onZoom)
+    }
+}
+
 /**
- * Close-up (focus enhancer) chip. Lit while the lens lock is released for a close subject;
- * tapping forces it on (or hands it back to the automatic enhancer).
+ * Focus enhancer chip: Auto (switches to a closer-focusing lens by itself), lit while that
+ * close-up is active, Close-up (forced on) or Off. Tapping cycles Auto -> Close-up -> Off.
  */
 @Composable
-private fun CloseUpChip(active: Boolean, forced: Boolean, onClick: () -> Unit) {
+private fun FocusEnhancerChip(state: FocusEnhancerState, onClick: () -> Unit) {
+    val lit = state == FocusEnhancerState.AUTO_ACTIVE || state == FocusEnhancerState.FORCED
+    val label = when (state) {
+        FocusEnhancerState.AUTO -> "Focus enhancer: Auto"
+        FocusEnhancerState.AUTO_ACTIVE -> "Close-up (auto)"
+        FocusEnhancerState.FORCED -> "Close-up: On"
+        FocusEnhancerState.OFF -> "Focus enhancer: Off"
+    }
+    val next = when (state) {
+        FocusEnhancerState.AUTO, FocusEnhancerState.AUTO_ACTIVE -> "Force close-up on"
+        FocusEnhancerState.FORCED -> "Turn the focus enhancer off"
+        FocusEnhancerState.OFF -> "Turn the focus enhancer on (automatic)"
+    }
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(if (active) CamColors.Accent else CamColors.Scrim)
-            .clickable(onClickLabel = if (forced) "Close-up off" else "Close-up on", onClick = onClick)
+            .background(if (lit) CamColors.Accent else CamColors.Scrim)
+            .clickable(onClickLabel = next, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .semantics {
-                contentDescription = when {
-                    forced -> "Close-up on. The camera picks the lens that can focus this close"
-                    active -> "Close-up on automatically: subject closer than this lens can focus"
-                    else -> "Close-up off"
+                contentDescription = when (state) {
+                    FocusEnhancerState.AUTO -> "Focus enhancer on: switches to a closer-focusing lens when the subject is too close"
+                    FocusEnhancerState.AUTO_ACTIVE -> "Close-up active: subject closer than this lens can focus"
+                    FocusEnhancerState.FORCED -> "Close-up on. The camera picks the lens that can focus this close"
+                    FocusEnhancerState.OFF -> "Focus enhancer off"
                 }
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            Icons.Outlined.CenterFocusStrong,
+            if (state == FocusEnhancerState.OFF) Icons.Outlined.CenterFocusWeak else Icons.Outlined.CenterFocusStrong,
             contentDescription = null,
-            tint = if (active) CamColors.OnAccent else Color.White,
+            tint = if (lit) CamColors.OnAccent else Color.White.copy(alpha = if (state == FocusEnhancerState.OFF) 0.6f else 1f),
             modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.size(4.dp))
-        Text("Close-up", color = if (active) CamColors.OnAccent else Color.White, fontSize = 12.sp)
+        Text(label, color = if (lit) CamColors.OnAccent else Color.White, fontSize = 12.sp)
     }
 }
 

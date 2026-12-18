@@ -9,7 +9,7 @@ anything the phone does not expose to third-party apps is detected and labelled,
 | Area | State |
 | --- | --- |
 | Build (Gradle 8.14.3 wrapper, AGP 8.11.2, Kotlin 2.2.21) | ✅ compiles, lint clean |
-| Unit tests (planner incl. per-lens limits, looks/grade, close-up detector, histogram, preset store, codecs, extract, feature matrix) | ✅ 150 passing |
+| Unit tests (planner incl. per-lens limits, looks/grade, close-up detector, histogram, preset store, codecs, extract, feature matrix) | ✅ 154 passing |
 | Camera Lab probe + JSON export + FEATURE_MATRIX.md generator | ✅ run on the S25 Ultra (`device-profiles/`) |
 | Debug + release APK | ✅ built in CI (`presetcam-apks` artifact) |
 
@@ -71,8 +71,12 @@ shares both. Settings → **Send device profile** opens it.
   - It watches the lens's focus distance. When the subject stays closer than the lens can focus, it
     releases the lens lock, so the camera switches to the ultra-wide (5 cm), and shows "Close-up".
   - It switches back once you move away.
-  - The **Close-up** chip above the zoom pills does the same by hand, and the **Close-up / macro**
-    preset starts with focus peaking on.
+  - The **Focus enhancer** chip above the zoom pills shows its state and cycles it with a tap:
+    Auto → Close-up on → Off. The **Close-up / macro** preset starts with focus peaking on.
+- **Photo size:** the "12M" button in the top bar lists every JPEG size the camera driver offers
+  apps at the current aspect (high-resolution sizes too, when a phone lists them). On the S25 Ultra
+  the largest is 4080×3060 (12 MP) on every lens. The driver reports no larger mode for apps, even
+  in its maximum-resolution sensor mode, so 50 and 200 MP are not offered, and the menu says why.
 - **ExposurePlanner:** resolves every preset against the real per-lens capabilities and shows each
   adjustment in plain words:
   - ISO ≤ 400 on the main sensor;

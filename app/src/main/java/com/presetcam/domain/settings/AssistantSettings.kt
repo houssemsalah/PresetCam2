@@ -52,6 +52,11 @@ data class AssistantSettings(
     val haptics: Boolean = true,
     /** Photo aspect: 4:3 and 16:9 are sensor streams; 1:1 and 3:2 are exact crops (CameraX ViewPort). */
     val photoAspect: PhotoAspect = PhotoAspect.RATIO_4_3,
+    /**
+     * Photo size in megapixels, chosen from the JPEG sizes the camera driver lists for apps;
+     * 0 = the largest it offers (ResolutionSelector with a ResolutionStrategy otherwise).
+     */
+    val photoMegapixels: Int = 0,
     /** What the volume keys do on the camera screen. */
     val volumeKeys: VolumeKeyAction = VolumeKeyAction.SHUTTER,
     /** Hold the photo shutter for continuous shots (sequential ImageCapture.takePicture). */

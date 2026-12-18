@@ -30,6 +30,10 @@ object SettingsCatalog {
         "protectSkinTones" to Spec(BOOL, "GPU colour stage keeps skin hue and saturation when a grade shifts hues (at least 80%)"),
         "haptics" to Spec(BOOL, "Haptic tick on shutter, zoom stops and dials"),
         "photoAspect" to Spec(names<PhotoAspect>(), "4:3 / 16:9 sensor streams; 1:1 and 3:2 exact crops via CameraX ViewPort"),
+        "photoMegapixels" to Spec(
+            listOf("0 (largest the camera offers)", "any megapixel count the camera lists"),
+            "ImageCapture ResolutionSelector + ResolutionStrategy from the SCALER_STREAM_CONFIGURATION_MAP JPEG sizes (high-resolution sizes allowed when listed)",
+        ),
         "volumeKeys" to Spec(names<VolumeKeyAction>(), "Volume keys on the camera screen: shutter, zoom or system volume"),
         "burstOnHold" to Spec(BOOL, "Hold the photo shutter: sequential ImageCapture.takePicture at minimum latency"),
         "shutterSound" to Spec(BOOL, "MediaActionSound on photo and recording; forced on where MediaActionSound.mustPlayShutterSound()"),

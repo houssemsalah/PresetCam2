@@ -131,6 +131,12 @@ class DeviceProbe(private val context: Context) {
             },
             maxJpegSize = map?.getOutputSizes(ImageFormat.JPEG)?.largest(),
             maxResolutionJpegSize = maxResMap?.getOutputSizes(ImageFormat.JPEG)?.largest(),
+            jpegSizes = map?.getOutputSizes(ImageFormat.JPEG).orEmpty()
+                .sortedByDescending { it.width.toLong() * it.height }
+                .map { PxSize(it.width, it.height) },
+            highResolutionJpegSizes = map?.getHighResolutionOutputSizes(ImageFormat.JPEG).orEmpty()
+                .sortedByDescending { it.width.toLong() * it.height }
+                .map { PxSize(it.width, it.height) },
             rawSizes = map?.getOutputSizes(ImageFormat.RAW_SENSOR)?.map { it.toPx() }.orEmpty(),
             maxResolutionRawSizes = maxResMap?.getOutputSizes(ImageFormat.RAW_SENSOR)?.map { it.toPx() }.orEmpty(),
             isoMin = iso?.lower,

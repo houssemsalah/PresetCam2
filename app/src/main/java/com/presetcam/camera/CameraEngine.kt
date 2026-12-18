@@ -24,6 +24,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Range
 import android.util.Rational
+import android.util.Size
 import android.view.Surface
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -57,6 +58,7 @@ import com.presetcam.processing.FilterSurfaceProcessor
 import com.presetcam.processing.PhotoFilter
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -82,6 +84,8 @@ import com.presetcam.domain.Look
 import com.presetcam.domain.LookCurves
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.PhotoFormat
+import com.presetcam.domain.PhotoResolutions
+import com.presetcam.domain.PhotoSize
 import com.presetcam.domain.PhysicalLens
 import com.presetcam.domain.SceneMetering
 import com.presetcam.domain.SessionKey
@@ -175,6 +179,8 @@ data class ActiveSession(
     val extensionStrength: Boolean = false,
     /** The vendor extension accepts the look's tone curve. */
     val extensionToneCurve: Boolean = false,
+    /** Size of the photo stream CameraX really bound (ImageCapture.resolutionInfo); null in video. */
+    val photoSize: PhotoSize? = null,
 )
 
 sealed interface ApplyResult {
@@ -198,6 +204,8 @@ private data class BindKey(
     val aspect: PhotoAspect,
     val gpuFilter: Boolean,
     val mirror: Boolean,
+    /** Photo size picked from the camera's list; null = CameraX's default (the largest normal size). */
+    val photoSize: PhotoSize?,
 )
 
 /**
@@ -471,7 +479,17 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             focalLengthMm = focalLength ?: 0f,
             sensorDiagonalMm = sensorSize?.let { sqrt(it.width * it.width + it.height * it.height) } ?: 0f,
             isFront = facing == LensFacing.FRONT,
+            photoSizes = streamMap?.let { photoSizesOf(it) }.orEmpty(),
         )
+    }
+
+    /** JPEG sizes from the stream map: the normal list, then the slower high-resolution list. */
+    private fun photoSizesOf(map: android.hardware.camera2.params.StreamConfigurationMap): List<PhotoSize> {
+        val normal = map.getOutputSizes(ImageFormat.JPEG).orEmpty().map { PhotoSize(it.width, it.height) }
+        val high = map.getHighResolutionOutputSizes(ImageFormat.JPEG).orEmpty()
+            .map { PhotoSize(it.width, it.height, highResolution = true) }
+            .filter { h -> normal.none { it.width == h.width && it.height == h.height } }
+        return normal + high
     }
 
     /**
@@ -579,7 +597,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         beforeView: Boolean = false,
         beforeRebind: () -> Unit = {},
     ): ApplyResult = sessionLock.withLock {
-        val key = bindKeyFor(plan, assistant, facing)
+        val key = bindKeyFor(plan, assistant, facing, caps)
         val needsRebind = camera == null || key != requestedKey || surfaceProvider !== boundSurfaceProvider ||
             boundKey in failedKeys
         if (needsRebind) {
@@ -631,7 +649,30 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * The session the plan asks for. Lens lock, Ultra HDR, GPU stage, HDR video and stabilisation
      * were all decided by the planner (see ExposurePlanner), so the engine never re-derives them.
      */
-    private fun bindKeyFor(plan: ExposurePlan, assistant: AssistantSettings, facing: LensFacing): BindKey {
+    /**
+     * The photo stream's resolution selector: the aspect strategy, plus the chosen size when the
+     * user picked one. High-resolution sizes are only reachable with
+     * PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE; the fallback rule keeps the bind working on a
+     * locked lens whose own list lacks that exact size.
+     */
+    private fun captureSelector(key: BindKey): ResolutionSelector {
+        val builder = ResolutionSelector.Builder().setAspectRatioStrategy(
+            if (key.aspect == PhotoAspect.RATIO_16_9) {
+                AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
+            } else {
+                AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
+            },
+        )
+        key.photoSize?.let { size ->
+            builder.setResolutionStrategy(
+                ResolutionStrategy(Size(size.width, size.height), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
+            )
+            if (size.highResolution) builder.setAllowedResolutionMode(ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
+        }
+        return builder.build()
+    }
+
+    private fun bindKeyFor(plan: ExposurePlan, assistant: AssistantSettings, facing: LensFacing, caps: CameraCapabilities): BindKey {
         val preset = plan.preset
         val isPhoto = preset.mode == CaptureMode.PHOTO
         val gpu = _gpuFailures.value == 0 && plan.gpuGrade
@@ -646,6 +687,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             aspect = if (isPhoto) assistant.photoAspect else PhotoAspect.RATIO_16_9,
             gpuFilter = gpu,
             mirror = facing == LensFacing.FRONT && assistant.mirrorSelfies,
+            photoSize = if (isPhoto && assistant.photoMegapixels != PhotoResolutions.LARGEST) {
+                PhotoResolutions.pick(caps.photoSizes, assistant.photoAspect, assistant.photoMegapixels)
+            } else {
+                null
+            },
         )
     }
 
@@ -740,7 +786,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                             ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
                         },
                     )
-                    .setResolutionSelector(ratio)
+                    .setResolutionSelector(captureSelector(key))
                     .setOutputFormat(if (key.ultraHdr) ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR else key.session.photoFormat.toOutputFormat())
                 key.lockedLensId?.let { Camera2Interop.Extender(captureBuilder).setPhysicalCameraId(it) }
                 if (extension != ExtensionKind.NONE) {
@@ -787,12 +833,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             captureProgress = progress,
             extensionStrength = extensionInfo?.isExtensionStrengthAvailable == true,
             extensionToneCurve = extension != ExtensionKind.NONE && extensionAcceptsToneCurve(key.facing, extension),
+            photoSize = imageCapture?.resolutionInfo?.resolution?.let { PhotoSize(it.width, it.height, key.photoSize?.highResolution == true) },
         )
         diagnostics.event(
             TAG,
             "Bound ${key.session.mode} ext=${key.session.extension} fmt=${key.session.photoFormat} " +
                 "q=${key.session.videoQuality}@${boundFps ?: "-"} lens=${key.lockedLensId ?: "auto"} uhdr=${key.ultraHdr} " +
-                "hlg=${key.hlgVideo} stab=${key.stabilization} gpu=${key.gpuFilter} zoom=${plan.preset.zoomRatio}",
+                "hlg=${key.hlgVideo} stab=${key.stabilization} gpu=${key.gpuFilter} zoom=${plan.preset.zoomRatio} " +
+                "photo=${_active.value?.photoSize?.let { "${it.width}x${it.height}" } ?: "-"} asked=${key.photoSize?.let { "${it.width}x${it.height}" } ?: "largest"}",
         )
         return true
     }

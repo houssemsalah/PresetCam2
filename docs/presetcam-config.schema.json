@@ -84,6 +84,9 @@
                 "photoAspect": {
                     "$ref": "#/$defs/PhotoAspect"
                 },
+                "photoMegapixels": {
+                    "type": "integer"
+                },
                 "volumeKeys": {
                     "$ref": "#/$defs/VolumeKeyAction"
                 },
