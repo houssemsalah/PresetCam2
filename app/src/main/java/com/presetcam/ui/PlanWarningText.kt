@@ -2,49 +2,85 @@ package com.presetcam.ui
 
 import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.ExtensionKind
+import com.presetcam.domain.LensMap
 import com.presetcam.domain.ManualParameter
 import com.presetcam.domain.PlanWarning
 import com.presetcam.domain.VideoQuality
+import com.presetcam.domain.settings.VideoStabilization
 import com.presetcam.ui.components.short
 import java.util.Locale
 
+/** Every planner warning in plain words: what happens, and what it means for the picture. */
 fun PlanWarning.describe(): String = when (this) {
-    is PlanWarning.ExtensionUnavailable -> "${kind.label()} processing isn't exposed on this lens — using standard capture"
-    PlanWarning.ExtensionIgnoredForVideo -> "Samsung extensions are photo-only — ignored for video"
-    PlanWarning.RawDroppedForExtension -> "Extensions output JPEG only — RAW disabled"
-    PlanWarning.ManualIgnoredWithExtension -> "Extensions control exposure themselves — manual ISO/shutter ignored"
-    PlanWarning.RawUnsupported -> "This camera doesn't expose RAW to apps — saving JPEG"
-    PlanWarning.RawPlusJpegUnsupported -> "RAW+JPEG not supported here — saving RAW only"
-    PlanWarning.ManualSensorUnsupported -> "Manual ISO/shutter not exposed on this camera — auto exposure"
-    PlanWarning.ManualFocusUnsupported -> "Fixed-focus lens — manual focus unavailable"
-    is PlanWarning.ZoomClamped -> "Zoom ${zoom(requested)} out of range — using ${zoom(applied)}"
-    is PlanWarning.NonNativeZoom -> "${zoom(this.zoom)} is a crop — ${zoom(nearestNative)} is a native stop"
-    is PlanWarning.ZoomMostlyDigital -> "${zoom(this.zoom)}: past ~30x the image is mostly upscaled"
-    is PlanWarning.IsoAboveMainSensorLimit -> "ISO $iso on the main sensor — keep ≤ $limit when you can"
+    is PlanWarning.ExtensionUnavailable -> "${kind.label()} processing isn't offered on this camera, so a standard photo is taken"
+    PlanWarning.ExtensionIgnoredForVideo -> "Night, Portrait and HDR processing are for photos only, so this video records normally"
+    PlanWarning.RawDroppedForExtension -> "Night and Portrait processing save JPEG only, so RAW is off"
+    PlanWarning.ManualIgnoredWithExtension -> "Night and Portrait processing set the exposure themselves, so your ISO and shutter are not used"
+    PlanWarning.RawUnsupported -> "This camera doesn't give RAW to apps, so a JPEG is saved"
+    PlanWarning.RawPlusJpegUnsupported -> "This camera can't save RAW and JPEG together, so RAW only is saved"
+    PlanWarning.ManualSensorUnsupported -> "This camera doesn't allow manual ISO and shutter, so exposure is automatic"
+    PlanWarning.ManualFocusUnsupported -> "This lens has fixed focus, so manual focus is off"
+    is PlanWarning.ZoomClamped -> "${zoom(requested)} is outside this camera's range, so ${zoom(applied)} is used"
+    is PlanWarning.CropZoom ->
+        "${zoom(this.zoom)} is a crop of the ${zoom(lensZoom)} lens: slightly softer detail than the lens's own view"
+    is PlanWarning.ZoomMostlyDigital -> "Past 30x the picture is mostly enlarged by software: fine detail is invented, not captured"
+    is PlanWarning.IsoAboveMainSensorLimit -> "ISO $iso on the main sensor: some grain. Keep it at $limit or below when you can"
     is PlanWarning.ShutterTooSlowHandheld ->
-        "${ExposureFormat.shutter(shutterNanos)} is slow handheld — use ${ExposureFormat.shutter(minimumNanos)} or faster, or a tripod"
+        "${ExposureFormat.shutter(shutterNanos)} is slow to hold by hand: use ${ExposureFormat.shutter(minimumNanos)} or faster, or a tripod"
     is PlanWarning.ShutterTooSlowForPeople ->
-        "${ExposureFormat.shutter(shutterNanos)} may blur people — use ${ExposureFormat.shutter(minimumNanos)} or faster"
+        "${ExposureFormat.shutter(shutterNanos)} may blur moving people: ${ExposureFormat.shutter(minimumNanos)} or faster is safer"
     is PlanWarning.ManualValueClamped -> when (parameter) {
-        ManualParameter.ISO -> "ISO clamped to the sensor's range"
-        ManualParameter.SHUTTER -> "Shutter clamped to the sensor's range"
+        ManualParameter.ISO -> "That ISO is outside what the sensor allows, so the nearest value is used"
+        ManualParameter.SHUTTER -> "That shutter speed is outside what the sensor allows, so the nearest value is used"
     }
-    is PlanWarning.VideoQualityFallback -> "${requested.label()} unavailable — recording ${applied.label()}"
-    is PlanWarning.FpsFallback -> "$requested fps unavailable — recording $applied fps"
+    is PlanWarning.VideoQualityFallback -> "${requested.label()} isn't available here, so it records ${applied.label()}"
+    is PlanWarning.FpsFallback -> "$requested fps isn't available at this quality, so it records $applied fps"
     is PlanWarning.ShutterAdapted ->
-        "Light changed: shutter ${ExposureFormat.shutter(appliedNanos)} instead of ${ExposureFormat.shutter(requestedNanos)} to keep the exposure clean"
-    is PlanWarning.IsoAdapted -> "ISO raised from $requested to $applied so the shutter stays steady"
-    is PlanWarning.WhiteBalanceUnavailable -> "${illuminant.short()} white balance isn't offered by this camera — using auto"
+        "For this light the shutter is ${ExposureFormat.shutter(appliedNanos)} instead of ${ExposureFormat.shutter(requestedNanos)}, to keep the picture clean"
+    is PlanWarning.IsoAdapted -> "ISO goes up from $requested to $applied so the shutter stays fast enough to hold"
+    is PlanWarning.WhiteBalanceUnavailable -> "This camera has no ${illuminant.short()} white balance, so it is automatic"
+    is PlanWarning.Underexposed ->
+        "Too dark for these settings: the photo will be about ${stops(stops)} dark. Use a tripod preset or Night"
+    is PlanWarning.Overexposed ->
+        "Too bright for this shutter: about ${stops(stops)} too much light. An ND filter of ${ndStrength(stops)} keeps the motion look"
+    is PlanWarning.UltraHdrNotOnLens ->
+        "The ${zoom(lensZoom)} lens can't save Ultra HDR, so this locked-lens photo is a standard JPEG"
+    is PlanWarning.LensUnlockedForUltraHdr ->
+        "The ${zoom(lensZoom)} lens can't save Ultra HDR, so the camera picks the lens to keep HDR highlights. Lock the lens in the preset to force it"
+    is PlanWarning.StabilizationUnavailable ->
+        "${requested.label()} stabilisation isn't available on this camera, so ${applied.label().lowercase(Locale.US)} is used" +
+            if (applied == VideoStabilization.OFF) ": hold the phone steady or use a gimbal" else ""
+    PlanWarning.HdrVideoUnavailable -> "This camera can't record HDR (HLG) video, so it records standard video"
+    PlanWarning.HyperfocalUnknown -> "This lens doesn't report its optics, so focus is set to infinity instead of the hyperfocal distance"
 }
 
-private fun zoom(value: Float): String = String.format(Locale.US, "%.1fx", value)
+private fun zoom(value: Float): String = LensMap.label(value) + "x"
+
+private fun stops(value: Float): String {
+    val rounded = Math.round(value * 3f) / 3f
+    return String.format(Locale.US, "%.1f stop%s", rounded, if (rounded == 1f) "" else "s")
+}
+
+/** ND strength for [stops] of excess light, as filters are sold (ND2, ND4, ND8 …). */
+private fun ndStrength(stops: Float): String {
+    val whole = Math.ceil(stops.toDouble()).toInt().coerceIn(1, MAX_ND_STOPS)
+    return "ND${1 shl whole}"
+}
+
+private const val MAX_ND_STOPS: Int = 10
+
+fun VideoStabilization.label(): String = when (this) {
+    VideoStabilization.OFF -> "Off"
+    VideoStabilization.STANDARD -> "Standard"
+    VideoStabilization.SUPER_STEADY -> "Super steady"
+}
 
 fun ExtensionKind.label(): String = when (this) {
     ExtensionKind.NONE -> "Standard"
     ExtensionKind.AUTO -> "Auto"
     ExtensionKind.HDR -> "HDR"
     ExtensionKind.NIGHT -> "Night"
-    ExtensionKind.BOKEH -> "Bokeh"
+    ExtensionKind.BOKEH -> "Portrait"
     ExtensionKind.FACE_RETOUCH -> "Face retouch"
 }
 

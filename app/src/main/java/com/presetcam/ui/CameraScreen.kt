@@ -2,6 +2,7 @@ package com.presetcam.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.core.graphics.scale
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -112,6 +113,29 @@ import com.presetcam.ui.components.ProPanel
 import com.presetcam.ui.components.ShutterButton
 import com.presetcam.ui.components.ZoomPills
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.camera.Live3AState
+import com.presetcam.camera.ThermalLevel
+import com.presetcam.domain.CameraCapabilities
+import com.presetcam.domain.ExposureFormat
+import com.presetcam.domain.ExposurePlan
+import com.presetcam.domain.Histogram
+import com.presetcam.domain.LensMap
+import com.presetcam.domain.PlanWarning
+import com.presetcam.domain.PresetOptions
+import com.presetcam.ui.components.FloatingShutter
+import com.presetcam.ui.components.HistogramView
+import com.presetcam.ui.components.HoldChip
+import com.presetcam.ui.components.LevelIndicator
+import com.presetcam.ui.components.PostviewBadge
+import com.presetcam.ui.components.SafeZoneGuides
+import com.presetcam.ui.components.StatusLine
+import com.presetcam.ui.components.rememberRollDegrees
+import androidx.camera.view.ScreenFlashView
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.outlined.CenterFocusStrong
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
 
@@ -120,6 +144,16 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val live3A by viewModel.live3A.collectAsStateWithLifecycle()
     val recording by viewModel.recording.collectAsStateWithLifecycle()
+    val suggestion by viewModel.suggestion.collectAsStateWithLifecycle()
+    val thermal by viewModel.thermal.collectAsStateWithLifecycle()
+    val storage by viewModel.storage.collectAsStateWithLifecycle()
+    val progress by viewModel.captureProgress.collectAsStateWithLifecycle()
+    val postview by viewModel.postview.collectAsStateWithLifecycle()
+    LaunchedEffect(audioGranted) { viewModel.audioGranted = audioGranted }
+    DisposableEffect(Unit) {
+        viewModel.cameraOnScreen = true
+        onDispose { viewModel.cameraOnScreen = false }
+    }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = LocalHapticFeedback.current
@@ -194,6 +228,30 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
     val tapSlopPx = with(LocalDensity.current) { 12.dp.toPx() }
 
     val tall = isVideo || assistant.photoAspect == PhotoAspect.RATIO_16_9
+    val viewfinderRatio = if (isVideo) 9f / 16f else assistant.photoAspect.width.toFloat() / assistant.photoAspect.height
+    val showLevel = assistant.showLevel || preset.options.showLevel
+    val roll = rememberRollDegrees(showLevel)
+
+    // Live histogram from the viewfinder bitmap, about twice a second, only while it is on.
+    var histogram by remember { mutableStateOf<Histogram?>(null) }
+    LaunchedEffect(assistant.showHistogram, streaming) {
+        histogram = null
+        if (!assistant.showHistogram || !streaming) return@LaunchedEffect
+        while (true) {
+            val frame = previewView.bitmap
+            if (frame != null) {
+                histogram = withContext(Dispatchers.Default) {
+                    val small = frame.scale(HISTOGRAM_SAMPLE_W, HISTOGRAM_SAMPLE_H, filter = false)
+                    val pixels = IntArray(HISTOGRAM_SAMPLE_W * HISTOGRAM_SAMPLE_H)
+                    small.getPixels(pixels, 0, HISTOGRAM_SAMPLE_W, 0, 0, HISTOGRAM_SAMPLE_W, HISTOGRAM_SAMPLE_H)
+                    if (small !== frame) small.recycle()
+                    frame.recycle()
+                    Histogram.fromArgb(pixels)
+                }
+            }
+            delay(HISTOGRAM_INTERVAL_MS)
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Layer 1: viewfinder. 3:4 sits under the quick bar like the stock camera; 9:16 is centred full-bleed.
@@ -201,7 +259,7 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
             modifier = Modifier
                 .then(if (tall) Modifier.align(Alignment.Center) else Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = QUICK_BAR_HEIGHT))
                 .fillMaxWidth()
-                .aspectRatio(if (tall) 9f / 16f else 3f / 4f)
+                .aspectRatio(if (tall) 9f / 16f else viewfinderRatio)
                 .pointerInput(isRecording) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -258,6 +316,8 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 )
             }
             GridOverlay(assistant.grid)
+            if (preset.options.socialGuides && isVideo) SafeZoneGuides()
+            if (showLevel) LevelIndicator(roll)
             FocusReticle(focusPoint, focusKey)
             CaptureBlink(state.captureFlash)
             CountdownBadge(state.countdown)
@@ -265,6 +325,23 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
             Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SessionTags(state)
                 if (showOverlay) Live3AOverlay(live3A)
+                if (assistant.showHistogram) HistogramView(histogram)
+                thermal.warning?.let { InfoTag(it, highlight = thermal >= ThermalLevel.SEVERE) }
+                storage?.let { free ->
+                    if (!isVideo && (free.low || showOverlay)) {
+                        InfoTag(
+                            String.format(Locale.US, "%.1f GB free · about %d photos", free.freeBytes / BYTES_PER_GB, free.shotsRemaining),
+                            highlight = free.low,
+                        )
+                    }
+                }
+            }
+            PostviewBadge(postview, progress, Modifier.align(Alignment.TopEnd).padding(10.dp))
+            if (assistant.floatingShutter && !isVideo) {
+                FloatingShutter(
+                    enabled = state.cameraReady && plan != null && !state.busy,
+                    onClick = { viewModel.shutter(withAudio = audioGranted) },
+                )
             }
             if (isRecording) {
                 RecordingTimer((recording as RecordingState.Recording).elapsedNanos, Modifier.align(Alignment.TopCenter).padding(top = 10.dp))
@@ -278,15 +355,29 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                suggestion?.let { hint ->
+                    SuggestionChip(hint.text) { tick(); viewModel.selectPreset(hint.presetId) }
+                }
                 plan?.warnings?.firstOrNull()?.let { warning ->
                     WarningChip(
                         text = warning.describe() + if (plan.warnings.size > 1) "  (+${plan.warnings.size - 1})" else "",
                         onClick = viewModel::openEditor,
                     )
                 }
-                if (caps != null && caps.nativeZoomStops.size > 1 && !state.mode.isPro) {
+                if (caps != null && plan != null && streaming) {
+                    val (status, limit) = statusLine(plan, live3A, caps)
+                    StatusLine(status, limit)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val graded = preset.look != Look.NONE || !preset.filter.isIdentity
+                    if (graded && !isRecording) HoldChip("Before", onHold = viewModel::setBeforeView)
+                    if (caps != null && !isVideo && caps.lenses.isNotEmpty() && preset.extension == ExtensionKind.NONE) {
+                        CloseUpChip(active = state.closeUp, forced = state.closeUpForced, onClick = { tick(); viewModel.toggleCloseUp() })
+                    }
+                }
+                if (caps != null && caps.zoomStops.size > 1 && !state.mode.isPro) {
                     ZoomPills(
-                        stops = caps.nativeZoomStops,
+                        stops = caps.zoomStops,
                         current = preset.zoomRatio,
                         onSelect = { tick(); viewModel.setZoom(it) },
                     )
@@ -298,6 +389,8 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
         Column(Modifier.fillMaxSize()) {
             QuickBar(
                 assistant = assistant,
+                options = preset.options,
+                isFront = state.facing == LensFacing.FRONT,
                 isVideo = isVideo,
                 ultraHdrAvailable = caps?.supportsUltraHdr == true && preset.photoFormat == PhotoFormat.JPEG && state.mode == ShootingMode.PHOTO,
                 hasFlash = caps?.hasFlash == true,
@@ -307,6 +400,7 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 onToggleOverlay = { showOverlay = !showOverlay },
                 onEdit = viewModel::openEditor,
                 onAssistant = viewModel::updateAssistant,
+                onOptions = { change -> viewModel.updateWorking { it.copy(options = change(it.options).normalized()) } },
                 looksOpen = showLooks,
                 lookActive = preset.look != Look.NONE || !preset.filter.isIdentity || preset.filter.intensity < 1f,
                 onToggleLooks = { showLooks = !showLooks },
@@ -326,9 +420,9 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                         enabled = true,
                         onChange = { change -> tick(); viewModel.updateWorking(change) },
                     )
-                    if (caps.nativeZoomStops.size > 1) {
+                    if (caps.zoomStops.size > 1) {
                         ZoomPills(
-                            stops = caps.nativeZoomStops,
+                            stops = caps.zoomStops,
                             current = preset.zoomRatio,
                             onSelect = { tick(); viewModel.setZoom(it) },
                             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
@@ -341,7 +435,7 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                         available = preset.extension == ExtensionKind.NONE,
                         onSelect = { tick(); viewModel.setLook(it) },
                     )
-                    val hlg = isVideo && assistant.hdrVideo && caps?.supportsHlgVideo == true
+                    val hlg = plan?.hdrVideo == true
                     val blocked = FilterSupport.blockReason(preset, hlg)
                     val graded = !FilterSupport.grade(preset, protectSkin = true).isIdentity
                     val fellBack = blocked == null && graded && state.active?.gpuFilter == false
@@ -358,7 +452,12 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                         onChange = viewModel::setFilter,
                     )
                 } else {
-                    PresetStrip(state = state, enabled = !isRecording, onSelect = { tick(); viewModel.selectPreset(it) })
+                    PresetStrip(
+                        state = state,
+                        enabled = !isRecording,
+                        onSelect = { tick(); viewModel.selectPreset(it) },
+                        onToggleFavourite = { tick(); viewModel.toggleFavourite(it) },
+                    )
                 }
                 ModeCarousel(
                     modes = state.availableModes,
@@ -384,10 +483,17 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                         isRecording = isRecording,
                         busy = state.busy,
                         enabled = state.cameraReady && plan != null && (!state.busy || state.countdown != null),
+                        progress = progress,
                         onClick = {
                             if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.shutter(withAudio = audioGranted)
                         },
+                        onHoldStart = if (!isVideo && assistant.burstOnHold && preset.options.timerSeconds == 0) {
+                            { viewModel.startBurst() }
+                        } else {
+                            null
+                        },
+                        onHoldEnd = viewModel::stopBurst,
                     )
                     IconButton(
                         onClick = { tick(); viewModel.switchFacing() },
@@ -404,6 +510,21 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
             }
         }
 
+        if (state.burstCount > 0) {
+            InfoTag("Burst ${state.burstCount}", Modifier.align(Alignment.Center), highlight = true)
+        }
+        // Front-camera flash: the screen lights up white at full brightness during the capture.
+        if (state.facing == LensFacing.FRONT && !isVideo) {
+            val activity = context.findActivity()
+            if (activity != null) {
+                AndroidView(
+                    factory = { ctx -> ScreenFlashView(ctx).apply { setScreenFlashWindow(activity.window) } },
+                    modifier = Modifier.fillMaxSize(),
+                    update = { view -> viewModel.setScreenFlash(view.screenFlash) },
+                )
+                DisposableEffect(Unit) { onDispose { viewModel.setScreenFlash(null) } }
+            }
+        }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 210.dp))
     }
 
@@ -413,6 +534,50 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
 }
 
 private val QUICK_BAR_HEIGHT = 56.dp
+private const val HISTOGRAM_SAMPLE_W = 72
+private const val HISTOGRAM_SAMPLE_H = 96
+private const val HISTOGRAM_INTERVAL_MS = 500L
+private const val BYTES_PER_GB = 1024f * 1024f * 1024f
+private const val FULL_CIRCLE_DEGREES = 360f
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/**
+ * The status line: the lens really producing the frame, live ISO, shutter (and shutter angle in
+ * video) and aperture; plus the first exposure limit the plan hit, in a word or two.
+ */
+internal fun statusLine(plan: ExposurePlan, live: Live3AState, caps: CameraCapabilities): Pair<String, String?> {
+    val lens = live.activeLensId?.let { id -> caps.lenses.firstOrNull { it.id == id } }
+    val parts = buildList {
+        add(lens?.let { "${LensMap.label(it.zoomBase)}x lens" } ?: if (caps.isFront) "Front" else "Auto lens")
+        live.iso?.let { add("ISO $it") }
+        live.exposureNanos?.let { exposure ->
+            add(ExposureFormat.shutter(exposure))
+            val frame = live.frameDurationNanos
+            if (plan.preset.mode == CaptureMode.VIDEO && frame != null && frame > 0L) {
+                add(String.format(Locale.US, "%.0f°", FULL_CIRCLE_DEGREES * exposure / frame))
+            }
+        }
+        live.aperture?.takeIf { it > 0f }?.let { add(String.format(Locale.US, "f/%.1f", it)) }
+    }
+    val limit = plan.warnings.firstNotNullOfOrNull { warning ->
+        when (warning) {
+            is PlanWarning.Underexposed -> String.format(Locale.US, "%.1f stops dark", warning.stops)
+            is PlanWarning.Overexposed -> "needs ND"
+            is PlanWarning.ShutterTooSlowHandheld -> "handheld limit"
+            is PlanWarning.ShutterTooSlowForPeople -> "slow for people"
+            is PlanWarning.IsoAdapted -> "ISO raised"
+            is PlanWarning.ShutterAdapted -> "shutter adapted"
+            is PlanWarning.IsoAboveMainSensorLimit -> "high ISO"
+            else -> null
+        }
+    }
+    return parts.joinToString("  ") to limit
+}
 private val FREEZE_BLUR = 18.dp
 private const val FREEZE_MAX_MS = 2_500L
 /** How long the viewfinder may stay dark before the camera is rebound. */
@@ -421,6 +586,8 @@ private const val STALL_CHECK_MS = 3_500L
 @Composable
 private fun QuickBar(
     assistant: AssistantSettings,
+    options: PresetOptions,
+    isFront: Boolean,
     isVideo: Boolean,
     ultraHdrAvailable: Boolean,
     hasFlash: Boolean,
@@ -430,6 +597,7 @@ private fun QuickBar(
     onToggleOverlay: () -> Unit,
     onEdit: () -> Unit,
     onAssistant: ((AssistantSettings) -> AssistantSettings) -> Unit,
+    onOptions: ((PresetOptions) -> PresetOptions) -> Unit,
     looksOpen: Boolean,
     lookActive: Boolean,
     onToggleLooks: () -> Unit,
@@ -440,37 +608,45 @@ private fun QuickBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         QuickIcon(Icons.Outlined.Settings, "Settings", enabled = enabled, onClick = onSettings)
-        if (hasFlash) {
-            val (icon, label) = when (assistant.flash) {
+        // Flash belongs to the preset (it falls back to the global setting until changed here).
+        // The front camera has a screen flash: on or off, since a screen cannot meter for auto.
+        if (hasFlash || (isFront && !isVideo)) {
+            val flash = options.flash ?: assistant.flash
+            val shown = if (isFront && flash == FlashSetting.AUTO) FlashSetting.OFF else flash
+            val (icon, label) = when (shown) {
                 FlashSetting.OFF -> Icons.Outlined.FlashOff to "Flash off"
                 FlashSetting.AUTO -> Icons.Outlined.FlashAuto to "Flash auto"
-                FlashSetting.ON -> Icons.Outlined.FlashOn to if (isVideo) "Torch on" else "Flash on"
+                FlashSetting.ON -> Icons.Outlined.FlashOn to when {
+                    isVideo -> "Torch on"
+                    isFront -> "Screen flash on"
+                    else -> "Flash on"
+                }
             }
-            QuickIcon(icon, label, active = assistant.flash != FlashSetting.OFF) {
-                onAssistant { it.copy(flash = FlashSetting.entries[(it.flash.ordinal + 1) % FlashSetting.entries.size]) }
+            QuickIcon(icon, "$label for this preset", active = shown != FlashSetting.OFF) {
+                val cycle = if (isFront) listOf(FlashSetting.OFF, FlashSetting.ON) else FlashSetting.entries
+                onOptions { it.copy(flash = cycle[(cycle.indexOf(shown) + 1) % cycle.size]) }
             }
         }
         if (!isVideo) {
-            val icon = when (assistant.timerSeconds) {
+            val seconds = options.timerSeconds
+            val icon = when (seconds) {
                 0 -> Icons.Outlined.TimerOff
                 3 -> Icons.Outlined.Timer3
                 10 -> Icons.Outlined.Timer10
                 else -> Icons.Outlined.Timer
             }
-            QuickIcon(icon, if (assistant.timerSeconds == 0) "Timer off" else "Timer ${assistant.timerSeconds} seconds", active = assistant.timerSeconds > 0, enabled = enabled) {
-                val choices = AssistantSettings.TIMER_CHOICES
-                onAssistant { it.copy(timerSeconds = choices[(choices.indexOf(it.timerSeconds) + 1) % choices.size]) }
+            QuickIcon(icon, if (seconds == 0) "Timer off for this preset" else "Timer $seconds seconds for this preset", active = seconds > 0, enabled = enabled) {
+                val choices = PresetOptions.TIMER_CHOICES
+                onOptions { it.copy(timerSeconds = choices[(choices.indexOf(it.timerSeconds) + 1) % choices.size]) }
             }
             Text(
-                if (assistant.photoAspect == PhotoAspect.RATIO_4_3) "3:4" else "9:16",
+                assistant.photoAspect.label,
                 color = Color.White,
                 fontSize = 13.sp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = enabled, onClickLabel = "Change aspect ratio") {
-                        onAssistant {
-                            it.copy(photoAspect = if (it.photoAspect == PhotoAspect.RATIO_4_3) PhotoAspect.RATIO_16_9 else PhotoAspect.RATIO_4_3)
-                        }
+                    .clickable(enabled = enabled, onClickLabel = "Change aspect ratio, now ${assistant.photoAspect.label}") {
+                        onAssistant { it.copy(photoAspect = PhotoAspect.entries[(it.photoAspect.ordinal + 1) % PhotoAspect.entries.size]) }
                     }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             )
@@ -507,7 +683,12 @@ private fun SessionTags(state: CameraUiState) {
     val active = state.active ?: return
     val preset = state.plan?.preset ?: state.working
     val tags = buildList {
-        active.lockedLensId?.let { add("Lens $it") }
+        active.lockedLensId?.let { id ->
+            val lens = state.capabilities?.lenses?.firstOrNull { it.id == id }
+            add(lens?.let { "${LensMap.label(it.zoomBase)}x lens locked" } ?: "Lens $id locked")
+        }
+        if (state.closeUp) add("Close-up")
+        if (active.mirrored && preset.mode == CaptureMode.VIDEO) add("Mirrored")
         if (active.ultraHdr) add("Ultra HDR")
         if (preset.mode == CaptureMode.PHOTO && preset.photoFormat.includesRaw) add(if (preset.photoFormat == PhotoFormat.RAW) "RAW" else "RAW+JPEG")
         if (preset.mode == CaptureMode.VIDEO) {
@@ -525,15 +706,29 @@ private fun SessionTags(state: CameraUiState) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { tags.forEach { InfoTag(it) } }
 }
 
+/**
+ * Presets of the current camera and mode. Favourites (star) come first; the rest fold away behind
+ * "All" so the strip stays short. Long-press a preset to star or unstar it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PresetStrip(state: CameraUiState, enabled: Boolean, onSelect: (String) -> Unit) {
+private fun PresetStrip(state: CameraUiState, enabled: Boolean, onSelect: (String) -> Unit, onToggleFavourite: (String) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val favourites = state.favourites
+    val showAll = expanded || favourites.isEmpty()
+    val shown = if (showAll) {
+        favourites + state.visiblePresets.filter { p -> favourites.none { it.id == p.id } }
+    } else {
+        val selected = state.visiblePresets.firstOrNull { it.id == state.selectedPresetId }
+        if (selected != null && favourites.none { it.id == selected.id }) favourites + selected else favourites
+    }
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
-        items(state.visiblePresets, key = { it.id }) { preset ->
+        items(shown, key = { it.id }) { preset ->
             val selected = preset.id == state.selectedPresetId
-            val label = preset.name + if (selected && state.isModified) " •" else ""
+            val label = (if (preset.favourite) "★ " else "") + preset.name + if (selected && state.isModified) " •" else ""
             Text(
                 label,
                 color = if (selected) CamColors.OnAccent else Color.White,
@@ -541,10 +736,76 @@ private fun PresetStrip(state: CameraUiState, enabled: Boolean, onSelect: (Strin
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (selected) CamColors.Accent else Color.White.copy(alpha = 0.1f))
-                    .clickable(enabled = enabled && !selected, onClickLabel = "Use preset ${preset.name}") { onSelect(preset.id) }
+                    .combinedClickable(
+                        enabled = enabled,
+                        onClickLabel = "Use preset ${preset.name}",
+                        onLongClickLabel = if (preset.favourite) "Remove ${preset.name} from favourites" else "Add ${preset.name} to favourites",
+                        onLongClick = { onToggleFavourite(preset.id) },
+                        onClick = { if (!selected) onSelect(preset.id) },
+                    )
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
+        if (favourites.isNotEmpty()) {
+            item(key = "__all") {
+                Text(
+                    if (showAll) "Fewer" else "All ${state.visiblePresets.size}",
+                    color = CamColors.Accent,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClickLabel = if (showAll) "Show favourites only" else "Show all presets") { expanded = !expanded }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestionChip(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        color = CamColors.OnAccent,
+        fontSize = 12.sp,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(CamColors.Accent)
+            .clickable(onClickLabel = text, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+/**
+ * Close-up (focus enhancer) chip. Lit while the lens lock is released for a close subject;
+ * tapping forces it on (or hands it back to the automatic enhancer).
+ */
+@Composable
+private fun CloseUpChip(active: Boolean, forced: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) CamColors.Accent else CamColors.Scrim)
+            .clickable(onClickLabel = if (forced) "Close-up off" else "Close-up on", onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .semantics {
+                contentDescription = when {
+                    forced -> "Close-up on. The camera picks the lens that can focus this close"
+                    active -> "Close-up on automatically: subject closer than this lens can focus"
+                    else -> "Close-up off"
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Outlined.CenterFocusStrong,
+            contentDescription = null,
+            tint = if (active) CamColors.OnAccent else Color.White,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.size(4.dp))
+        Text("Close-up", color = if (active) CamColors.OnAccent else Color.White, fontSize = 12.sp)
     }
 }
 

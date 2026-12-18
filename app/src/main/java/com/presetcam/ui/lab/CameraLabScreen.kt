@@ -132,7 +132,7 @@ private fun Results(done: LabState.Done, onRerun: () -> Unit, onShare: () -> Uni
                 Mono("CameraX id ${cx.cameraId} (${cx.facing})")
                 Mono("extensions: ${cx.extensions.joinToString().ifEmpty { "none" }}")
                 Mono("qualities SDR: ${cx.supportedQualities.joinToString()}  HLG10: ${cx.hlg10Qualities.joinToString().ifEmpty { "none" }}")
-                Mono("dynamic ranges: ${cx.supportedDynamicRanges.joinToString().ifEmpty { "none" }}")
+                Mono("dynamic ranges: ${cx.supportedDynamicRanges.joinToString { "${it.encoding} ${it.bitDepth}-bit" }.ifEmpty { "none" }}")
                 cx.featureGroups.forEach { g ->
                     Mono("group ${g.features.joinToString("+")}: ${g.supported ?: "n/a"} ${g.note.orEmpty()}")
                 }

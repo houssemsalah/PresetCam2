@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -69,6 +70,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Volume keys act as shutter or zoom while the viewfinder is on screen (Settings > Volume keys). */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val volume = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (volume && viewModel.cameraOnScreen) {
+            if (event.repeatCount > 0) return viewModel.volumeKeysCaptured()
+            if (viewModel.onVolumeKey(up = keyCode == KeyEvent.KEYCODE_VOLUME_UP)) return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onNewIntent(intent: Intent) {

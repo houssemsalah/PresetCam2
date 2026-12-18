@@ -1,10 +1,14 @@
 package com.presetcam.domain
 
+import com.presetcam.domain.settings.CapturePriority
+import com.presetcam.domain.settings.VideoStabilization
+
 /**
  * Built-in presets. The first eight are the agreed v1 set; the rest follow published guidance
  * (sources in PRESETS.md) and the S25 Ultra probe: 4K tops out at 30 fps, 1080p at 60, 24 fps is
- * a native rate, and the logical camera's longest exposure is ~176 ms. Every value maps to a
- * real control; looks are ISP tone curves (see [Look]).
+ * a native rate, and the logical camera's longest exposure is ~176 ms (255 ms on the main lens
+ * alone). Every value maps to a real control; looks are an ISP tone curve plus a GPU grade
+ * (see [Look]). Zoom values are nominal ("3" = the 2.74x tele); the planner snaps them to the lens.
  */
 object DefaultPresets {
     private const val NANOS_PER_SECOND: Long = 1_000_000_000L
@@ -13,6 +17,8 @@ object DefaultPresets {
         id = "builtin.daily",
         name = "Daily",
         category = PresetCategory.NATURAL,
+        look = Look.NATURAL,
+        favourite = true,
         builtIn = true,
     )
 
@@ -22,6 +28,7 @@ object DefaultPresets {
         category = PresetCategory.NATURAL,
         photoFormat = PhotoFormat.RAW_JPEG,
         whiteBalance = WhiteBalance.Preset(WbIlluminant.DAYLIGHT),
+        look = Look.NATURAL,
         builtIn = true,
     )
 
@@ -32,6 +39,8 @@ object DefaultPresets {
         zoomRatio = 3f,
         extension = ExtensionKind.BOKEH,
         subject = SubjectHint.PEOPLE,
+        look = Look.NATURAL,
+        favourite = true,
         builtIn = true,
     )
 
@@ -40,9 +49,12 @@ object DefaultPresets {
         name = "Night",
         category = PresetCategory.NIGHT,
         extension = ExtensionKind.NIGHT,
+        look = Look.NATURAL,
+        favourite = true,
         builtIn = true,
     )
 
+    /** Main lens locked for its own 255 ms limit (the logical camera stops at 176 ms), 2 s timer. */
     val TRIPOD_NIGHT_RAW: CameraPreset = CameraPreset(
         id = "builtin.tripod_night_raw",
         name = "Tripod night RAW",
@@ -52,6 +64,9 @@ object DefaultPresets {
         focus = FocusSetting.Infinity,
         subject = SubjectHint.STATIC,
         onTripod = true,
+        look = Look.NATURAL,
+        lens = LensChoice.LOCK,
+        options = PresetOptions(timerSeconds = 2, showLevel = true),
         builtIn = true,
     )
 
@@ -61,6 +76,8 @@ object DefaultPresets {
         category = PresetCategory.NATURAL,
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 1000),
         subject = SubjectHint.MOTION,
+        look = Look.NATURAL,
+        options = PresetOptions(capturePriority = CapturePriority.SPEED),
         builtIn = true,
     )
 
@@ -69,45 +86,52 @@ object DefaultPresets {
         name = "Zoom 5x",
         category = PresetCategory.NATURAL,
         zoomRatio = 5f,
+        look = Look.NATURAL,
         builtIn = true,
     )
 
     val VIDEO_4K60: CameraPreset = CameraPreset(
         id = "builtin.video_4k60",
-        name = "Video 4K60",
+        // 4K tops out at 30 fps for third-party apps on this phone; 1080p60 is "HDR 60" / "Smooth 60".
+        name = "Video 4K30",
         category = PresetCategory.CINEMATIC,
         mode = CaptureMode.VIDEO,
         whiteBalance = WhiteBalance.Locked,
-        video = VideoSettings(quality = VideoQuality.UHD, fps = 60, audio = true),
+        look = Look.NATURAL,
+        video = VideoSettings(quality = VideoQuality.UHD, fps = 30, audio = true),
         builtIn = true,
     )
 
     // ---- Everyday & occasions -------------------------------------------------------------
 
-    /** Expose for the highlights (−⅓ EV); warm light from the Golden look with skin kept natural; RAW+JPEG. */
+    /**
+     * Expose for the highlights (−⅓ EV); daylight white balance keeps the evening light warm
+     * instead of auto WB neutralising it; a lighter Golden look (60%) with skin protection; RAW+JPEG.
+     */
     val GOLDEN_HOUR: CameraPreset = CameraPreset(
         id = "builtin.golden_hour",
         name = "Golden hour",
         category = PresetCategory.LANDSCAPE,
         photoFormat = PhotoFormat.RAW_JPEG,
         exposure = ExposureSettings(evThirds = -1),
-        // Auto WB keeps skin neutral; the warmth comes from the Golden look, which protects skin.
-        whiteBalance = WhiteBalance.Auto,
+        whiteBalance = WhiteBalance.Preset(WbIlluminant.DAYLIGHT),
         subject = SubjectHint.STATIC,
         look = Look.GOLDEN,
+        filter = FilterSettings(intensity = 0.6f),
         builtIn = true,
     )
 
-    /** Wide scenes: lowest-noise main sensor, highlights protected, natural tone. */
+    /** Wide scenes: hyperfocal focus (sharp from near to far), highlights protected, level on. */
     val LANDSCAPE: CameraPreset = CameraPreset(
         id = "builtin.landscape",
         name = "Landscape",
         category = PresetCategory.LANDSCAPE,
         photoFormat = PhotoFormat.RAW_JPEG,
         exposure = ExposureSettings(evThirds = -1),
-        focus = FocusSetting.Infinity,
+        focus = FocusSetting.Hyperfocal,
         subject = SubjectHint.STATIC,
         look = Look.NATURAL,
+        options = PresetOptions(showLevel = true),
         builtIn = true,
     )
 
@@ -121,13 +145,14 @@ object DefaultPresets {
         exposure = ExposureSettings(evThirds = -1),
         subject = SubjectHint.STATIC,
         look = Look.NATURAL,
+        options = PresetOptions(showLevel = true),
         builtIn = true,
     )
 
-    /** Portrait without vendor blur: 3x tele (~61 mm) flatters faces, 1/125 s rule applies. */
+    /** Portrait without vendor blur: 3x tele (~61 mm) flatters faces, warm film look, 1/125 s rule applies. */
     val PORTRAIT_NATURAL: CameraPreset = CameraPreset(
         id = "builtin.portrait_natural",
-        name = "Portrait 3x natural",
+        name = "Portrait 3x warm",
         category = PresetCategory.PORTRAIT,
         zoomRatio = 3f,
         subject = SubjectHint.PEOPLE,
@@ -135,56 +160,74 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** Food: warmer tones, a touch brighter, no flash, 2x to avoid wide-angle distortion. */
+    /** Food: Fresh food look (clean blacks, a touch warm and vivid), a touch brighter, 2x to avoid wide-angle distortion. */
     val FOOD: CameraPreset = CameraPreset(
         id = "builtin.food",
         name = "Food",
         category = PresetCategory.FOOD,
         zoomRatio = 2f,
         exposure = ExposureSettings(evThirds = 1),
-        look = Look.WARM_FILM,
+        look = Look.FRESH_FOOD,
         builtIn = true,
     )
 
-    /** Close-up: the ultra-wide focuses down to ~5 cm on this phone. */
+    /**
+     * Close-up and macro: 1x framing with the lens left to the camera, which switches to the
+     * ultra-wide (focuses to ~5 cm) and crops it to 1x when the subject is close; focus peaking.
+     */
     val MACRO: CameraPreset = CameraPreset(
         id = "builtin.macro",
-        name = "Close-up",
+        name = "Close-up / macro",
         category = PresetCategory.NATURAL,
-        zoomRatio = 0.6f,
+        zoomRatio = 1f,
         subject = SubjectHint.STATIC,
         look = Look.NATURAL,
+        lens = LensChoice.AUTO,
+        options = PresetOptions(focusPeaking = true),
         builtIn = true,
     )
 
-    /** Concerts: 1/250 s freezes performers; ISO follows (capped at the sensor's 3200); −⅔ EV for stage lights. */
+    /**
+     * Concerts: 2x crop of the f/1.7 main lens (the 3x tele is f/2.4 and noisier in the dark);
+     * 1/250 s freezes performers; ISO follows; −⅔ EV for stage lights.
+     */
     val CONCERT: CameraPreset = CameraPreset(
         id = "builtin.concert",
         name = "Concert",
         category = PresetCategory.SPORT,
-        zoomRatio = 3f,
+        zoomRatio = 2f,
+        look = Look.NATURAL,
         photoFormat = PhotoFormat.RAW_JPEG,
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 250, evThirds = -2),
         subject = SubjectHint.MOTION,
         builtIn = true,
     )
 
-    /** Kids and pets: shutter priority at 1/500 s, ISO follows the light. */
+    /**
+     * Kids and pets: shutter priority at 1/320 s (1/500 indoors hits the ISO ceiling), faster in
+     * bright light; speed priority for less shutter lag.
+     */
     val KIDS_PETS: CameraPreset = CameraPreset(
         id = "builtin.kids_pets",
         name = "Kids & pets",
         category = PresetCategory.SPORT,
-        exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 500),
+        exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 320),
         subject = SubjectHint.MOTION,
+        look = Look.NATURAL,
+        options = PresetOptions(capturePriority = CapturePriority.SPEED),
         builtIn = true,
     )
 
-    /** Night streets without vendor Night processing: −⅓ EV keeps lights from clipping, tungsten look. */
+    /**
+     * Night streets without vendor Night processing: −⅓ EV keeps lights from clipping, white
+     * balance locked so street-light colour stays, tungsten look.
+     */
     val NIGHT_CITY: CameraPreset = CameraPreset(
         id = "builtin.night_city",
         name = "Night city",
         category = PresetCategory.NIGHT,
         exposure = ExposureSettings(evThirds = -1),
+        whiteBalance = WhiteBalance.Locked,
         look = Look.NIGHT_TUNGSTEN,
         builtIn = true,
     )
@@ -230,6 +273,7 @@ object DefaultPresets {
         facing = CameraFacing.FRONT,
         extension = ExtensionKind.BOKEH,
         subject = SubjectHint.PEOPLE,
+        look = Look.NATURAL,
         builtIn = true,
     )
 
@@ -240,10 +284,11 @@ object DefaultPresets {
         facing = CameraFacing.FRONT,
         extension = ExtensionKind.NIGHT,
         subject = SubjectHint.PEOPLE,
+        look = Look.NATURAL,
         builtIn = true,
     )
 
-    /** Reels / TikTok / Shorts: 1080p (records 1080x1920 held upright), 30 fps, rich look. */
+    /** Reels / TikTok / Shorts: 1080p (records 1080x1920 held upright), 30 fps, rich look, 9:16 safe-zone guides. */
     val REELS: CameraPreset = CameraPreset(
         id = "builtin.reels",
         name = "Reels 1080p",
@@ -251,9 +296,11 @@ object DefaultPresets {
         mode = CaptureMode.VIDEO,
         look = Look.RICH,
         video = VideoSettings(quality = VideoQuality.FHD, fps = 30, audio = true),
+        options = PresetOptions(socialGuides = true),
         builtIn = true,
     )
 
+    /** Front camera video. The front cameras report no stabilisation, so the planner warns. */
     val VLOG_SELFIE: CameraPreset = CameraPreset(
         id = "builtin.vlog_selfie",
         name = "Vlog selfie",
@@ -281,7 +328,10 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** Shoot flat, grade later: 4K 24 at 180°, flat curve, locked WB. */
+    /**
+     * Shoot flat, grade later: 4K 24 at 180°, locked WB, recorded as 10-bit HLG so grading does not
+     * band. HLG replaces the tone curve; where HLG is unavailable the Flat curve is used in 8-bit.
+     */
     val CINEMATIC_FLAT: CameraPreset = CameraPreset(
         id = "builtin.cinematic_flat",
         name = "Cinematic flat",
@@ -291,10 +341,14 @@ object DefaultPresets {
         whiteBalance = WhiteBalance.Locked,
         look = Look.FLAT_LOG,
         video = VideoSettings(quality = VideoQuality.UHD, fps = 24, audio = true),
+        options = PresetOptions(hdrVideo = true),
         builtIn = true,
     )
 
-    /** City lights at night: 24 fps 180°, tungsten balance keeps street lamps from going orange. */
+    /**
+     * City lights at night: 24 fps 180°, tungsten balance keeps street lamps from going orange.
+     * Past ISO 1600 the shutter may open to 1/24 s (360°), reported as a warning.
+     */
     val CINEMATIC_NIGHT: CameraPreset = CameraPreset(
         id = "builtin.cinematic_night",
         name = "Cinematic night",
@@ -315,20 +369,21 @@ object DefaultPresets {
         mode = CaptureMode.VIDEO,
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 120),
         whiteBalance = WhiteBalance.Locked,
+        look = Look.NATURAL,
         video = VideoSettings(quality = VideoQuality.FHD, fps = 60, audio = true),
         builtIn = true,
     )
 
     // ---- GPU filters (saturation, black & white, grain) -----------------------------------
 
-    /** Classic street black & white: contrasty tone, visible grain. */
+    /** Classic street black & white through a yellow filter: contrasty tone, visible grain. */
     val MONO_STREET: CameraPreset = CameraPreset(
         id = "builtin.mono_street",
         name = "Mono street",
         category = PresetCategory.FILM,
         exposure = ExposureSettings(evThirds = -1),
         look = Look.RICH,
-        filter = FilterSettings(monochrome = true, grain = 0.35f),
+        filter = FilterSettings(monochrome = true, monoFilter = MonoFilter.YELLOW, grain = 0.35f),
         builtIn = true,
     )
 
@@ -342,13 +397,13 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** Punchy feed photos: rich contrast with extra colour. */
+    /** Punchy feed photos: rich contrast with a little extra colour (1.12x in total over the camera's own). */
     val VIVID: CameraPreset = CameraPreset(
         id = "builtin.vivid",
         name = "Vivid",
         category = PresetCategory.SOCIAL,
         look = Look.RICH,
-        filter = FilterSettings(saturation = 1.25f),
+        filter = FilterSettings(saturation = 1.06f),
         builtIn = true,
     )
 
@@ -362,7 +417,7 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** Black & white selfie with soft grain. */
+    /** Black & white selfie through an orange filter (smooth skin) with soft grain. */
     val SELFIE_MONO: CameraPreset = CameraPreset(
         id = "builtin.selfie_mono",
         name = "Selfie B&W",
@@ -371,7 +426,7 @@ object DefaultPresets {
         exposure = ExposureSettings(evThirds = 1),
         subject = SubjectHint.PEOPLE,
         look = Look.RICH,
-        filter = FilterSettings(monochrome = true, grain = 0.15f),
+        filter = FilterSettings(monochrome = true, monoFilter = MonoFilter.ORANGE, grain = 0.15f),
         builtIn = true,
     )
 
@@ -403,11 +458,100 @@ object DefaultPresets {
         builtIn = true,
     )
 
+    // ---- Added after the 0.1.0 review -----------------------------------------------------
+
+    /** 1080p 60 in 10-bit HLG with preview stabilisation: the rear cameras support all three together. */
+    val HDR_60: CameraPreset = CameraPreset(
+        id = "builtin.hdr_60",
+        name = "HDR 60",
+        category = PresetCategory.HDR,
+        mode = CaptureMode.VIDEO,
+        video = VideoSettings(quality = VideoQuality.FHD, fps = 60, audio = true),
+        options = PresetOptions(hdrVideo = true, stabilization = VideoStabilization.SUPER_STEADY),
+        builtIn = true,
+    )
+
+    /** Walking vlog on the rear ultra-wide: wider framing hides shake; strongest stabilisation. */
+    val VLOG_WALK: CameraPreset = CameraPreset(
+        id = "builtin.vlog_walk",
+        name = "Vlog walk",
+        category = PresetCategory.SOCIAL,
+        mode = CaptureMode.VIDEO,
+        zoomRatio = 0.6f,
+        look = Look.BRIGHT,
+        video = VideoSettings(quality = VideoQuality.FHD, fps = 30, audio = true),
+        options = PresetOptions(stabilization = VideoStabilization.SUPER_STEADY),
+        builtIn = true,
+    )
+
+    /** The moon is sunlit: auto exposure overexposes it. 10x (crop of the 5x), ISO 50, 1/250 s, focus at infinity. */
+    val MOON: CameraPreset = CameraPreset(
+        id = "builtin.moon",
+        name = "Moon",
+        category = PresetCategory.NIGHT,
+        zoomRatio = 10f,
+        exposure = ExposureSettings(iso = 50, shutterNanos = NANOS_PER_SECOND / 250),
+        focus = FocusSetting.Infinity,
+        subject = SubjectHint.STATIC,
+        look = Look.NATURAL,
+        options = PresetOptions(timerSeconds = 2),
+        builtIn = true,
+    )
+
+    /** Telephoto action: 5x lens, 1/1000 s, speed priority, hold the shutter for a burst. */
+    val SPORT_5X: CameraPreset = CameraPreset(
+        id = "builtin.sport_5x",
+        name = "Sport 5x",
+        category = PresetCategory.SPORT,
+        zoomRatio = 5f,
+        exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 1000),
+        subject = SubjectHint.MOTION,
+        look = Look.NATURAL,
+        options = PresetOptions(capturePriority = CapturePriority.SPEED),
+        builtIn = true,
+    )
+
+    /** Zone focus at 3 m and 1/500 s: no autofocus delay; everything from ~1.5 m to far is sharp. */
+    val STREET_ZONE: CameraPreset = CameraPreset(
+        id = "builtin.street_zone",
+        name = "Street zone focus",
+        category = PresetCategory.FILM,
+        exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 500),
+        focus = FocusSetting.Manual(0.333f), // 3 m, written as stored so exports round-trip exactly
+        subject = SubjectHint.MOTION,
+        look = Look.RICH,
+        options = PresetOptions(capturePriority = CapturePriority.SPEED),
+        builtIn = true,
+    )
+
+    /** Faces against a bright sky: 3x tele, face-priority metering, +⅔ EV. */
+    val BACKLIT_PORTRAIT: CameraPreset = CameraPreset(
+        id = "builtin.backlit_portrait",
+        name = "Backlit portrait",
+        category = PresetCategory.PORTRAIT,
+        zoomRatio = 3f,
+        exposure = ExposureSettings(evThirds = 2),
+        subject = SubjectHint.PEOPLE,
+        look = Look.NATURAL,
+        builtIn = true,
+    )
+
+    /** Snow and beach: auto exposure turns white scenes grey, so +⅔ EV puts white back to white. */
+    val SNOW_BEACH: CameraPreset = CameraPreset(
+        id = "builtin.snow_beach",
+        name = "Snow & beach",
+        category = PresetCategory.LANDSCAPE,
+        exposure = ExposureSettings(evThirds = 2),
+        look = Look.NATURAL,
+        builtIn = true,
+    )
+
     val ALL: List<CameraPreset> = listOf(
         DAILY, DAYLIGHT_RAW, PORTRAIT_3X, NIGHT, TRIPOD_NIGHT_RAW, ACTION, ZOOM_5X, VIDEO_4K60,
         GOLDEN_HOUR, LANDSCAPE, ARCHITECTURE, PORTRAIT_NATURAL, FOOD, MACRO, CONCERT, KIDS_PETS, NIGHT_CITY,
         SELFIE_NATURAL, SELFIE_BRIGHT, SELFIE_WARM, SELFIE_PORTRAIT, SELFIE_NIGHT, REELS, VLOG_SELFIE,
         CINEMATIC_24, CINEMATIC_FLAT, CINEMATIC_NIGHT, SMOOTH_60,
         MONO_STREET, FILM_400, VIVID, MUTED, SELFIE_MONO, CINEMATIC_MONO, CINEMATIC_FILM,
+        HDR_60, VLOG_WALK, MOON, SPORT_5X, STREET_ZONE, BACKLIT_PORTRAIT, SNOW_BEACH,
     )
 }

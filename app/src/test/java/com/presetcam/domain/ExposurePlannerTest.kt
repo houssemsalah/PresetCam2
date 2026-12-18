@@ -43,24 +43,33 @@ class ExposurePlannerTest {
 
     @Test
     fun `tripod night RAW keeps ISO 100 and lengthens the shutter from metering`() {
-        val metering = SceneMetering(iso = 3200, shutterNanos = 66_666_667L)
+        val metering = SceneMetering(iso = 100, shutterNanos = 200_000_000L)
         val plan = ExposurePlanner.plan(DefaultPresets.TRIPOD_NIGHT_RAW, caps, metering)
         val manual = plan.manual
         assertEquals(100, manual?.iso)
-        assertEquals(2_133_333_344L.toDouble(), manual?.shutterNanos?.toDouble() ?: 0.0, 1_000.0)
+        assertEquals(200_000_000L, manual?.shutterNanos)
         assertFalse(plan.has<PlanWarning.ShutterTooSlowHandheld>())
         assertFalse(plan.has<PlanWarning.IsoAdapted>())
         assertEquals(FocusSetting.Infinity, plan.preset.focus)
     }
 
     @Test
-    fun `tripod night raises ISO when the sensor's longest exposure is too short`() {
-        val s25 = caps.copy(exposureTimeRangeNs = 10_000L..176_000_000L)
+    fun `tripod night on the locked main lens uses its own 255 ms limit`() {
         val metering = SceneMetering(iso = 3200, shutterNanos = 66_666_667L)
-        val plan = ExposurePlanner.plan(DefaultPresets.TRIPOD_NIGHT_RAW, s25, metering)
+        val plan = ExposurePlanner.plan(DefaultPresets.TRIPOD_NIGHT_RAW, caps, metering)
+        assertEquals("5", plan.lens?.id)
+        assertEquals(255_000_000.0, plan.manual?.shutterNanos?.toDouble() ?: 0.0, 200_000.0)
+        assertEquals(837, plan.manual?.iso)
+        assertTrue(plan.has<PlanWarning.IsoAdapted>())
+    }
+
+    @Test
+    fun `tripod night without a lens lock is held to the logical camera's 176 ms`() {
+        val metering = SceneMetering(iso = 3200, shutterNanos = 66_666_667L)
+        val plan = ExposurePlanner.plan(DefaultPresets.TRIPOD_NIGHT_RAW.copy(lens = LensChoice.AUTO), caps, metering)
+        assertNull(plan.lens)
         assertEquals(176_000_000L, plan.manual?.shutterNanos)
         assertEquals(1212, plan.manual?.iso)
-        assertTrue(plan.has<PlanWarning.IsoAdapted>())
     }
 
     @Test
@@ -115,7 +124,7 @@ class ExposurePlannerTest {
     fun `iso-only manual without metering uses the handheld minimum shutter`() {
         val preset = DefaultPresets.DAILY.copy(exposure = ExposureSettings(iso = 200))
         val plan = ExposurePlanner.plan(preset, caps, metering = null)
-        assertEquals(ExposurePlanner.handheldMinShutterNanos(24f), plan.manual?.shutterNanos)
+        assertEquals(ExposurePlanner.handheldMinShutterNanos(22f), plan.manual?.shutterNanos)
     }
 
     @Test
@@ -127,9 +136,9 @@ class ExposurePlannerTest {
 
     @Test
     fun `manual values outside the sensor range are clamped and reported`() {
-        val preset = DefaultPresets.DAILY.copy(exposure = ExposureSettings(iso = 25, shutterNanos = 1_000_000L))
+        val preset = DefaultPresets.DAILY.copy(exposure = ExposureSettings(iso = 5, shutterNanos = 1_000_000L))
         val plan = ExposurePlanner.plan(preset, caps)
-        assertEquals(50, plan.manual?.iso)
+        assertEquals(12, plan.manual?.iso) // the main lens starts at ISO 12, not the logical camera's 50
         assertTrue(plan.warnings.contains(PlanWarning.ManualValueClamped(ManualParameter.ISO)))
     }
 
@@ -175,12 +184,19 @@ class ExposurePlannerTest {
     }
 
     @Test
-    fun `native stops pass and crops are flagged`() {
-        listOf(0.6f, 1f, 2f, 3f, 5f, 10f).forEach { z ->
-            assertFalse("$z", ExposurePlanner.plan(DefaultPresets.DAILY.copy(zoomRatio = z), caps).has<PlanWarning.NonNativeZoom>())
+    fun `lens stops pass and 2x, 4x and 10x are flagged as crops of the lens below`() {
+        listOf(0.6f, 1f, 3f, 5f).forEach { z ->
+            assertFalse("$z", ExposurePlanner.plan(DefaultPresets.DAILY.copy(zoomRatio = z), caps).has<PlanWarning.CropZoom>())
         }
-        val crop = ExposurePlanner.plan(DefaultPresets.DAILY.copy(zoomRatio = 4f), caps)
-        assertTrue(crop.warnings.contains(PlanWarning.NonNativeZoom(4f, 3f)))
+        assertTrue(ExposurePlanner.plan(DefaultPresets.DAILY.copy(zoomRatio = 2f), caps).warnings.contains(PlanWarning.CropZoom(2f, 1f)))
+        assertTrue(ExposurePlanner.plan(DefaultPresets.DAILY.copy(zoomRatio = 4f), caps).warnings.contains(PlanWarning.CropZoom(4f, 2.74f)))
+        assertTrue(ExposurePlanner.plan(DefaultPresets.DAILY.copy(zoomRatio = 10f), caps).warnings.contains(PlanWarning.CropZoom(10f, 5.061f)))
+    }
+
+    @Test
+    fun `nominal 3x and 5x are requested at the real lens base`() {
+        assertEquals(2.74f, ExposurePlanner.plan(DefaultPresets.DAILY.copy(zoomRatio = 3f), caps).preset.zoomRatio)
+        assertEquals(5.061f, ExposurePlanner.plan(DefaultPresets.DAILY.copy(zoomRatio = 5f), caps).preset.zoomRatio)
     }
 
     @Test
@@ -193,7 +209,9 @@ class ExposurePlannerTest {
 
     @Test
     fun `equivalent focal length follows zoom`() {
-        assertEquals(120f, ExposurePlanner.plan(DefaultPresets.ZOOM_5X, caps).equivalentFocalMm, 0.01f)
+        assertEquals(112.7f, ExposurePlanner.plan(DefaultPresets.ZOOM_5X, caps).equivalentFocalMm, 0.01f)
+        val unlocked = ExposurePlanner.plan(DefaultPresets.ZOOM_5X, caps, context = PlanContext(autoLensSwitching = true))
+        assertEquals(22f * 5.061f, unlocked.equivalentFocalMm, 0.01f)
     }
 
     @Test
@@ -207,7 +225,7 @@ class ExposurePlannerTest {
     @Test
     fun `unsupported quality falls back to the next lower one`() {
         val limited = s25UltraRear(videoFps = mapOf(VideoQuality.FHD to setOf(30, 60)))
-        val plan = ExposurePlanner.plan(DefaultPresets.VIDEO_4K60, limited)
+        val plan = ExposurePlanner.plan(DefaultPresets.VIDEO_4K60.copy(video = VideoSettings(VideoQuality.UHD, 60)), limited)
         assertEquals(VideoQuality.FHD, plan.preset.video.quality)
         assertEquals(60, plan.preset.video.fps)
         assertTrue(plan.warnings.contains(PlanWarning.VideoQualityFallback(VideoQuality.UHD, VideoQuality.FHD)))
@@ -225,7 +243,7 @@ class ExposurePlannerTest {
     fun `manual focus is clamped to the lens range and dropped on fixed focus`() {
         val near = DefaultPresets.DAILY.copy(focus = FocusSetting.Manual(50f))
         assertEquals(FocusSetting.Manual(10f), ExposurePlanner.plan(near, caps).preset.focus)
-        val fixed = caps.copy(minFocusDistanceDiopters = 0f)
+        val fixed = caps.copy(minFocusDistanceDiopters = 0f, lenses = emptyList())
         val plan = ExposurePlanner.plan(DefaultPresets.TRIPOD_NIGHT_RAW, fixed)
         assertEquals(FocusSetting.Auto, plan.preset.focus)
         assertTrue(plan.has<PlanWarning.ManualFocusUnsupported>())
@@ -238,15 +256,15 @@ class ExposurePlannerTest {
         assertTrue(base.sessionKey() != base.copy(photoFormat = PhotoFormat.RAW).sessionKey())
         val video = DefaultPresets.VIDEO_4K60
         assertEquals(video.sessionKey(), video.copy(extension = ExtensionKind.NIGHT, photoFormat = PhotoFormat.RAW).sessionKey())
-        assertTrue(video.sessionKey() != video.copy(video = video.video.copy(fps = 30)).sessionKey())
+        assertTrue(video.sessionKey() != video.copy(video = video.video.copy(fps = 60)).sessionKey())
     }
 
     @Test
     fun `handheld iso priority raises ISO to keep the handheld shutter`() {
         val preset = DefaultPresets.DAILY.copy(exposure = ExposureSettings(iso = 100))
         val plan = ExposurePlanner.plan(preset, caps, SceneMetering(iso = 400, shutterNanos = 10_000_000L))
-        assertEquals(ExposurePlanner.handheldMinShutterNanos(24f), plan.manual?.shutterNanos)
-        assertEquals(192, plan.manual?.iso)
+        assertEquals(ExposurePlanner.handheldMinShutterNanos(22f), plan.manual?.shutterNanos)
+        assertEquals(176, plan.manual?.iso)
         assertTrue(plan.has<PlanWarning.IsoAdapted>())
     }
 
@@ -280,20 +298,33 @@ class ExposurePlannerTest {
     }
 
     @Test
-    fun `bright light speeds up a shutter-priority video instead of overexposing`() {
+    fun `bright light keeps the 180 degree video shutter and asks for an ND filter`() {
         val preset = DefaultPresets.ALL.first { it.id == "builtin.cinematic_24" }
+        val requested = preset.exposure.shutterNanos ?: error("cinematic preset has a shutter")
         val plan = ExposurePlanner.plan(preset, caps, SceneMetering(iso = 50, shutterNanos = 2_000_000L))
-        assertEquals(ManualExposure(iso = 50, shutterNanos = 2_000_000L), plan.manual)
-        assertTrue(plan.has<PlanWarning.ShutterAdapted>())
+        assertEquals(ManualExposure(iso = 50, shutterNanos = requested), plan.manual)
+        assertFalse(plan.has<PlanWarning.ShutterAdapted>())
+        val over = plan.warnings.filterIsInstance<PlanWarning.Overexposed>().single()
+        assertEquals(3.38f, over.stops, 0.02f)
     }
 
     @Test
-    fun `video never slows a shutter-priority speed in the dark`() {
+    fun `video keeps its shutter in moderate light`() {
         val preset = DefaultPresets.ALL.first { it.id == "builtin.cinematic_24" }
         val requested = preset.exposure.shutterNanos ?: error("cinematic preset has a shutter")
-        val plan = ExposurePlanner.plan(preset, caps, SceneMetering(iso = 3200, shutterNanos = 100_000_000L))
+        val plan = ExposurePlanner.plan(preset, caps, SceneMetering(iso = 800, shutterNanos = 20_000_000L))
         assertEquals(requested, plan.manual?.shutterNanos)
         assertFalse(plan.has<PlanWarning.ShutterAdapted>())
+    }
+
+    @Test
+    fun `video in the dark opens the shutter up to the frame time and no further`() {
+        val preset = DefaultPresets.ALL.first { it.id == "builtin.cinematic_24" }
+        val plan = ExposurePlanner.plan(preset, caps, SceneMetering(iso = 3200, shutterNanos = 100_000_000L))
+        assertEquals(41_666_667L, plan.manual?.shutterNanos)
+        assertEquals(3200, plan.manual?.iso)
+        assertTrue(plan.has<PlanWarning.ShutterAdapted>())
+        assertTrue(plan.has<PlanWarning.Underexposed>())
     }
 
     @Test

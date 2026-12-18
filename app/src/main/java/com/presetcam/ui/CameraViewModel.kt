@@ -14,6 +14,15 @@ import com.presetcam.camera.ActiveSession
 import com.presetcam.camera.ApplyResult
 import com.presetcam.camera.CameraEngine
 import com.presetcam.camera.CaptureOutcome
+import com.presetcam.camera.DeviceStatus
+import com.presetcam.camera.LocationTagger
+import com.presetcam.camera.PerfStats
+import com.presetcam.camera.StorageState
+import com.presetcam.camera.ThermalLevel
+import com.presetcam.domain.ExtensionKind
+import com.presetcam.domain.LensMap
+import com.presetcam.domain.planContext
+import com.presetcam.domain.settings.VolumeKeyAction
 import com.presetcam.camera.LensFacing
 import com.presetcam.camera.Live3AState
 import com.presetcam.camera.RecordingState
@@ -74,6 +83,16 @@ private data class EditState(
     val captureFlash: Long = 0L,
 )
 
+/** Live camera facts that change the plan: focus enhancer and optical stabilisation. */
+private data class LiveContext(
+    val closeUp: Boolean,
+    val oisLensIds: Set<String>,
+    val beforeView: Boolean,
+)
+
+/** A one-tap suggestion from what the camera sees right now. */
+data class SceneSuggestion(val presetId: String, val text: String)
+
 private data class DeviceState(
     val capabilities: CameraCapabilities?,
     val ready: Boolean,
@@ -103,7 +122,20 @@ data class CameraUiState(
     val countdown: Int?,
     /** Changes on every successful photo, to drive the capture blink. */
     val captureFlash: Long,
-)
+    /** True while the focus enhancer (or the close-up chip) released the lens for a close subject. */
+    val closeUp: Boolean = false,
+    /** The user turned close-up on by hand (the chip); the detector cannot turn it off then. */
+    val closeUpForced: Boolean = false,
+    /** True while "hold to see before" shows the image without the look. */
+    val beforeView: Boolean = false,
+    /** Up to [FAVOURITE_LIMIT] favourite presets of the current camera and mode, for the top row. */
+    val favourites: List<CameraPreset> = emptyList(),
+    val burstCount: Int = 0,
+) {
+    companion object {
+        const val FAVOURITE_LIMIT: Int = 5
+    }
+}
 
 /** The inputs of one camera session update; equal values never re-apply. */
 private data class SessionRequest(
@@ -115,6 +147,7 @@ private data class SessionRequest(
     val facing: LensFacing,
     val assistant: AssistantSettings,
     val capabilities: CameraCapabilities,
+    val beforeView: Boolean,
 )
 
 class CameraViewModel(
@@ -125,6 +158,8 @@ class CameraViewModel(
     private val extractor: AppExtractor,
     private val engine: CameraEngine,
     private val diagnostics: DiagnosticsLog,
+    private val deviceStatus: DeviceStatus,
+    private val locationTagger: LocationTagger,
 ) : ViewModel() {
 
     private val edit = MutableStateFlow(EditState(DefaultPresets.DAILY.id, DefaultPresets.DAILY, ShootingMode.PHOTO))
@@ -140,22 +175,39 @@ class CameraViewModel(
     val live3A: StateFlow<Live3AState> = engine.live3A
     val recording: StateFlow<RecordingState> = engine.recording
 
-    val uiState: StateFlow<CameraUiState> = combine(edit, presets, device, assistant, engine.active) { e, list, d, settings, active ->
+    private val forcedCloseUp = MutableStateFlow(false)
+    private val beforeView = MutableStateFlow(false)
+    private val burst = MutableStateFlow(0)
+
+    private val liveContext: StateFlow<LiveContext> = combine(engine.closeUp, forcedCloseUp, engine.oisActiveLensIds, beforeView) { auto, forced, ois, before ->
+        LiveContext(closeUp = auto || forced, oisLensIds = ois, beforeView = before)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, LiveContext(closeUp = false, oisLensIds = emptySet(), beforeView = false))
+
+    private val sessionFacts = combine(engine.active, liveContext, forcedCloseUp, burst) { active, live, forced, shots ->
+        SessionFacts(active, live, forced, shots)
+    }
+
+    private data class SessionFacts(val active: ActiveSession?, val live: LiveContext, val forced: Boolean, val burst: Int)
+
+    val uiState: StateFlow<CameraUiState> = combine(edit, presets, device, assistant, sessionFacts) { e, list, d, settings, facts ->
+        val active = facts.active
         val stored = list.firstOrNull { it.id == e.selectedPresetId }
         val caps = d.capabilities
         val wantVideo = e.mode.isVideo
         val wantFacing = if (e.facing == LensFacing.FRONT) CameraFacing.FRONT else CameraFacing.BACK
+        val visible = list.filter { p -> (p.mode == CaptureMode.VIDEO) == wantVideo && p.facing == wantFacing || p.id == e.selectedPresetId }
+        // The focus enhancer only acts when enabled; the chip works regardless.
+        val closeUp = facts.forced || (facts.live.closeUp && settings.focusEnhancer)
+        val context = settings.planContext(closeUp = closeUp, oisActiveLensIds = facts.live.oisLensIds).copy(closeUp = closeUp)
         CameraUiState(
             presets = list,
-            visiblePresets = list.filter { p ->
-                (p.mode == CaptureMode.VIDEO) == wantVideo && p.facing == wantFacing || p.id == e.selectedPresetId
-            },
+            visiblePresets = visible,
             selectedPresetId = e.selectedPresetId,
             working = e.working,
             mode = e.mode,
             availableModes = ShootingMode.available(caps?.extensions.orEmpty()),
             isModified = stored != null && stored != e.working,
-            plan = caps?.let { ExposurePlanner.plan(e.working, it, engine.autoMetering) },
+            plan = caps?.let { ExposurePlanner.plan(e.working, it, engine.autoMetering, context) },
             capabilities = caps,
             assistant = settings,
             active = active,
@@ -168,8 +220,60 @@ class CameraViewModel(
             cameraReady = d.ready,
             countdown = e.countdown,
             captureFlash = e.captureFlash,
+            closeUp = closeUp,
+            closeUpForced = facts.forced,
+            beforeView = facts.live.beforeView,
+            favourites = list.filter { it.favourite && (it.mode == CaptureMode.VIDEO) == wantVideo && it.facing == wantFacing }
+                .take(CameraUiState.FAVOURITE_LIMIT),
+            burstCount = facts.burst,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, initialState())
+
+    val perf: StateFlow<PerfStats> = engine.perf
+    val captureProgress: StateFlow<Int?> = engine.captureProgress
+    val postview: StateFlow<android.graphics.Bitmap?> = engine.postview
+    val thermal: StateFlow<ThermalLevel> = deviceStatus.thermal
+
+    private val _storage = MutableStateFlow<StorageState?>(null)
+    val storage: StateFlow<StorageState?> = _storage.asStateFlow()
+
+    /** True while the viewfinder screen is shown; volume keys are only taken over then. */
+    @Volatile
+    var cameraOnScreen: Boolean = false
+
+    /** Whether held volume keys are swallowed (they are, unless they control the system volume). */
+    fun volumeKeysCaptured(): Boolean = uiState.value.assistant.volumeKeys != VolumeKeyAction.SYSTEM_VOLUME
+
+    /** Set by the screen: the microphone permission, for the volume-key shutter. */
+    @Volatile
+    var audioGranted: Boolean = false
+
+    /**
+     * A suggestion from the live metering: Night in low light, Close-up for a very close subject.
+     * Only presets that exist and fit the current camera are suggested.
+     */
+    val suggestion: StateFlow<SceneSuggestion?> = combine(uiState, engine.live3A) { state, live ->
+        suggest(state, live)
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private fun suggest(state: CameraUiState, live: Live3AState): SceneSuggestion? {
+        val preset = state.working
+        if (preset.mode != CaptureMode.PHOTO) return null
+        val iso = live.iso ?: return null
+        val exposure = live.exposureNanos ?: return null
+        val wantFacing = preset.facing
+        if (iso >= DARK_ISO && exposure >= DARK_EXPOSURE_NANOS && preset.extension != ExtensionKind.NIGHT && !preset.onTripod) {
+            val night = state.presets.firstOrNull { it.facing == wantFacing && it.mode == CaptureMode.PHOTO && it.extension == ExtensionKind.NIGHT }
+            if (night != null && ExtensionKind.NIGHT in state.capabilities?.extensions.orEmpty()) {
+                return SceneSuggestion(night.id, "Low light (ISO $iso): try ${night.name}")
+            }
+        }
+        if (state.closeUp && !state.closeUpForced && preset.id != DefaultPresets.MACRO.id) {
+            val closeUp = state.presets.firstOrNull { it.id == DefaultPresets.MACRO.id }
+            if (closeUp != null && wantFacing == CameraFacing.BACK) return SceneSuggestion(closeUp.id, "Very close subject: try ${closeUp.name}")
+        }
+        return null
+    }
 
     init {
         viewModelScope.launch {
@@ -235,23 +339,44 @@ class CameraViewModel(
      */
     suspend fun runSession(owner: LifecycleOwner, surfaceProvider: Preview.SurfaceProvider, beforeRebind: () -> Unit = {}) {
         device.first { it.ready }
+        deviceStatus.start()
+        refreshStorage()
         try {
             combine(uiState, engine.gpuFailures, recoveryTick, engine.configFailures) { state, gpuFailures, recovery, refused ->
                 val plan = state.plan
                 val caps = state.capabilities
-                if (plan == null || caps == null) null else SessionRequest(plan, gpuFailures, recovery + refused, state.facing, state.assistant, caps)
+                if (plan == null || caps == null) {
+                    null
+                } else {
+                    SessionRequest(plan, gpuFailures, recovery + refused, state.facing, state.assistant, caps, state.beforeView)
+                }
             }
                 .distinctUntilChanged()
                 .collectLatest { request ->
                     if (request == null) return@collectLatest
                     recordState(request)
-                    when (val result = engine.apply(owner, surfaceProvider, request.facing, request.plan, request.assistant, request.capabilities, beforeRebind)) {
+                    val result = engine.apply(
+                        owner, surfaceProvider, request.facing, request.plan, request.assistant, request.capabilities,
+                        beforeView = request.beforeView, beforeRebind = beforeRebind,
+                    )
+                    when (result) {
                         ApplyResult.Applied, ApplyResult.BusyRecording -> Unit
                         is ApplyResult.Rejected -> fail("Camera", result.reason)
                     }
                 }
         } finally {
+            deviceStatus.stop()
             engine.release()
+        }
+    }
+
+    private fun refreshStorage() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _storage.value = try {
+                deviceStatus.storage(edit.value.working.photoFormat)
+            } catch (e: IllegalArgumentException) {
+                null
+            }
         }
     }
 
@@ -282,7 +407,67 @@ class CameraViewModel(
         if (facing != edit.value.facing) device.update { it.copy(capabilities = engine.capabilities(facing)) }
         val extensions = device.value.capabilities?.extensions.orEmpty()
         val mode = ShootingMode.of(preset).takeIf { it in ShootingMode.available(extensions) } ?: ShootingMode.PHOTO
+        cancelTimer()
+        forcedCloseUp.value = false
+        engine.resetFocusEnhancer()
         edit.update { it.copy(selectedPresetId = id, working = mode.applyToIfNeeded(preset), mode = mode, facing = facing) }
+        refreshStorage()
+    }
+
+    /** Close-up chip: forces the lens lock off for a close subject, or hands control back to the enhancer. */
+    fun toggleCloseUp() {
+        forcedCloseUp.update { !it }
+        if (!forcedCloseUp.value) engine.resetFocusEnhancer()
+    }
+
+    /** The front-camera screen flash surface, from the screen's ScreenFlashView; null when it leaves. */
+    fun setScreenFlash(flash: androidx.camera.core.ImageCapture.ScreenFlash?) {
+        engine.screenFlash = flash
+    }
+
+    /** Hold-to-compare: true shows the vendor image without the look, false restores it. */
+    fun setBeforeView(on: Boolean) {
+        beforeView.value = on
+    }
+
+    fun toggleFavourite(id: String) {
+        val preset = presets.value.firstOrNull { it.id == id } ?: return
+        viewModelScope.launch {
+            presetRepository.save(preset.copy(favourite = !preset.favourite))
+            if (edit.value.selectedPresetId == id) edit.update { it.copy(working = it.working.copy(favourite = !preset.favourite)) }
+        }
+    }
+
+    fun resetBuiltIns() {
+        viewModelScope.launch {
+            presetRepository.resetBuiltIns()
+            val builtIn = DefaultPresets.ALL.firstOrNull { it.id == edit.value.selectedPresetId }
+            if (builtIn != null) edit.update { it.copy(working = builtIn, mode = ShootingMode.of(builtIn)) }
+            edit.update { it.copy(message = "Built-in presets reset to their defaults") }
+        }
+    }
+
+    /**
+     * Volume keys on the camera screen. Returns true when the key was used (so the system volume
+     * does not change). Zoom steps through the zoom pills.
+     */
+    fun onVolumeKey(up: Boolean): Boolean {
+        val state = uiState.value
+        return when (state.assistant.volumeKeys) {
+            VolumeKeyAction.SYSTEM_VOLUME -> false
+            VolumeKeyAction.SHUTTER -> {
+                shutter(audioGranted)
+                true
+            }
+            VolumeKeyAction.ZOOM -> {
+                val caps = state.capabilities ?: return false
+                val stops = caps.zoomStops.map { it.zoom }
+                val current = state.working.zoomRatio
+                val next = if (up) stops.firstOrNull { it > current * ZOOM_STEP_MARGIN } else stops.lastOrNull { it < current / ZOOM_STEP_MARGIN }
+                next?.let { setZoom(it) }
+                true
+            }
+        }
     }
 
     fun setLook(look: Look) = updateWorking { it.copy(look = look) }
@@ -319,6 +504,10 @@ class CameraViewModel(
     fun setZoom(zoom: Float) {
         val caps = device.value.capabilities
         val clamped = if (caps != null) zoom.coerceIn(caps.minZoom, caps.maxZoom) else zoom
+        // Zooming hands lens choice back to the enhancer: a forced close-up belongs to one framing.
+        if (forcedCloseUp.value && caps != null && LensMap.lensAt(clamped, caps.lenses) != LensMap.lensAt(edit.value.working.zoomRatio, caps.lenses)) {
+            forcedCloseUp.value = false
+        }
         updateWorking { it.copy(zoomRatio = clamped) }
     }
 
@@ -428,7 +617,7 @@ class CameraViewModel(
     fun deleteSelected() = deletePreset(edit.value.selectedPresetId)
 
     fun exportAll(target: Uri) {
-        viewModelScope.launch { report(transfer.exportAll(target, presets.value), "Exported") }
+        viewModelScope.launch { report(transfer.exportAll(target), "Exported") }
     }
 
     private val _extracting = MutableStateFlow(false)
@@ -471,6 +660,12 @@ class CameraViewModel(
         viewModelScope.launch { report(transfer.import(source, applySettings), "Imported") }
     }
 
+    /** Several files at once (presets shared one by one, or backups). */
+    fun importConfigs(sources: List<Uri>, applySettings: Boolean) {
+        if (sources.isEmpty()) return
+        viewModelScope.launch { report(transfer.importMany(sources, applySettings), "Imported") }
+    }
+
     private fun report(result: TransferResult, verb: String) {
         val text = when (result) {
             is TransferResult.Exported -> if (result.presetCount > 1) "$verb ${result.presetCount} presets and settings" else verb
@@ -485,7 +680,7 @@ class CameraViewModel(
         edit.update { it.copy(message = text) }
     }
 
-    /** Shutter press: honours the self-timer for photos; a second press cancels a running countdown. */
+    /** Shutter press: honours the preset's self-timer for photos; a second press cancels a running countdown. */
     fun shutter(withAudio: Boolean) {
         val state = uiState.value
         val plan = state.plan ?: return
@@ -494,39 +689,91 @@ class CameraViewModel(
             return
         }
         if (state.busy) return
+        val settings = state.assistant
         when (plan.preset.mode) {
             CaptureMode.PHOTO -> {
-                val seconds = state.assistant.timerSeconds
+                val seconds = plan.preset.options.timerSeconds
                 timerJob = viewModelScope.launch {
                     for (remaining in seconds downTo 1) {
                         edit.update { it.copy(countdown = remaining) }
                         delay(ONE_SECOND_MS)
                     }
                     edit.update { it.copy(countdown = null, busy = true) }
-                    when (val outcome = engine.takePhoto(plan.preset.photoFormat)) {
-                        is CaptureOutcome.Saved -> edit.update {
-                            it.copy(
-                                busy = false,
-                                lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture,
-                                captureFlash = System.nanoTime(),
-                                message = outcome.note ?: it.message,
-                            )
-                        }
-                        is CaptureOutcome.Failed -> {
-                            edit.update { it.copy(busy = false) }
-                            fail("Capture", outcome.message)
-                        }
-                    }
+                    capture(plan, settings)
+                    edit.update { it.copy(busy = false) }
+                    refreshStorage()
                 }
             }
             CaptureMode.VIDEO -> {
                 if (recording.value is RecordingState.Recording) {
-                    engine.stopRecording()
-                } else if (!engine.startRecording(withAudio && plan.preset.video.audio)) {
-                    fail("Recording", "Recorder is not ready")
+                    engine.stopRecording(settings.shutterSound)
+                } else {
+                    val location = if (settings.locationTags) locationTagger.current() else null
+                    if (!engine.startRecording(withAudio && plan.preset.video.audio, location, settings.shutterSound)) {
+                        fail("Recording", "Recorder is not ready")
+                    }
                 }
             }
         }
+    }
+
+    /** One photo with the preset's name, location (when on) and mirroring; returns true when saved. */
+    private suspend fun capture(plan: ExposurePlan, settings: AssistantSettings): Boolean {
+        val tags = CameraEngine.PhotoTags(
+            presetName = plan.preset.name,
+            location = if (settings.locationTags) locationTagger.current() else null,
+            mirror = settings.mirrorSelfies,
+            shutterSound = settings.shutterSound,
+        )
+        return when (val outcome = engine.takePhoto(plan.preset.photoFormat, tags)) {
+            is CaptureOutcome.Saved -> {
+                edit.update {
+                    it.copy(
+                        lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture,
+                        captureFlash = System.nanoTime(),
+                        message = outcome.note ?: it.message,
+                    )
+                }
+                true
+            }
+            is CaptureOutcome.Failed -> {
+                fail("Capture", outcome.message)
+                false
+            }
+        }
+    }
+
+    private var burstJob: Job? = null
+
+    /**
+     * Hold the shutter: photos one after another until release (at most [BURST_MAX]). Each
+     * frame is a full capture through the same pipeline, so every one has the preset applied.
+     */
+    fun startBurst() {
+        val state = uiState.value
+        val plan = state.plan ?: return
+        if (!state.assistant.burstOnHold || plan.preset.mode != CaptureMode.PHOTO || state.busy || burstJob != null) return
+        burstJob = viewModelScope.launch {
+            edit.update { it.copy(busy = true) }
+            burst.value = 0
+            try {
+                while (burst.value < BURST_MAX) {
+                    val current = uiState.value.plan ?: break
+                    if (!capture(current, uiState.value.assistant)) break
+                    burst.update { it + 1 }
+                }
+            } finally {
+                diagnostics.event("CameraViewModel", "Burst ended after ${burst.value} photos")
+                edit.update { it.copy(busy = false, message = if (burst.value > 0) "Burst: ${burst.value} photos" else it.message) }
+                burst.value = 0
+                burstJob = null
+                refreshStorage()
+            }
+        }
+    }
+
+    fun stopBurst() {
+        burstJob?.cancel()
     }
 
     private fun cancelTimer() {
@@ -544,6 +791,10 @@ class CameraViewModel(
         private const val PERSIST_DEBOUNCE_MS = 500L
         private const val ONE_SECOND_MS = 1_000L
         private const val RECOVERY_MIN_INTERVAL_MS = 4_000L
+        private const val BURST_MAX = 50
+        private const val ZOOM_STEP_MARGIN = 1.02f
+        private const val DARK_ISO = 1600
+        private const val DARK_EXPOSURE_NANOS = 33_000_000L
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {
@@ -555,6 +806,8 @@ class CameraViewModel(
                     container.appExtractor,
                     container.cameraEngine,
                     container.diagnostics,
+                    container.deviceStatus,
+                    container.locationTagger,
                 )
             }
         }

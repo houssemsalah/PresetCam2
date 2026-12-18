@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Size
 import android.view.Surface
+import androidx.camera.core.CameraEffect
 import androidx.camera.core.SurfaceOutput
 import androidx.camera.core.SurfaceProcessor
 import androidx.camera.core.SurfaceRequest
@@ -49,6 +50,10 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
     fun setGrade(params: GradeParams) {
         grade = params
     }
+
+    /** Focus peaking on viewfinder-only outputs; never drawn into a recording. */
+    @Volatile
+    var peaking: Boolean = false
 
     override fun onInputSurface(request: SurfaceRequest) {
         val gl = try {
@@ -152,7 +157,8 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
                 val eglSurface = eglSurfaceFor(core, target) ?: continue
                 core.makeCurrent(eglSurface)
                 output.updateTransformMatrix(outputMatrix, textureMatrix)
-                gl.draw(slot.texture, outputMatrix, settings, seed, target.size.width, target.size.height)
+                val previewOnly = (output.targets and CameraEffect.PREVIEW) != 0 && (output.targets and CameraEffect.VIDEO_CAPTURE) == 0
+                gl.draw(slot.texture, outputMatrix, settings, seed, target.size.width, target.size.height, peaking && previewOnly)
                 core.setPresentationTime(eglSurface, timestamp)
                 if (!core.swap(eglSurface)) {
                     // Consumer went away (e.g. window resized or encoder stopped): recreate next frame.

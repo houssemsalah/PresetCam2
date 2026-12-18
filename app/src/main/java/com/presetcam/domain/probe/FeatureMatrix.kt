@@ -8,12 +8,16 @@ enum class FeatureStatus(val label: String) {
     NOT_EXPOSED("NOT EXPOSED"),
 }
 
+/** Whether PresetCam itself uses the capability: built, on the roadmap, or not planned / not possible. */
+enum class AppStatus { SHIPPED, PLANNED, NONE }
+
 data class FeatureRow(
     val area: String,
     val feature: String,
     val priority: String,
     val status: FeatureStatus,
     val evidence: String,
+    val appStatus: AppStatus = AppStatus.NONE,
 )
 
 /**
@@ -60,10 +64,10 @@ object FeatureMatrix {
             appendLine()
             appendLine("## $area")
             appendLine()
-            appendLine("| Feature | Priority | Status | Evidence |")
-            appendLine("| --- | --- | --- | --- |")
+            appendLine("| Feature | Priority | Status | In app | Evidence |")
+            appendLine("| --- | --- | --- | --- | --- |")
             areaRows.forEach { row ->
-                appendLine("| ${row.feature} | ${row.priority} | ${row.status.label} | ${row.evidence.replace("|", "/")} |")
+                appendLine("| ${row.feature} | ${row.priority} | ${row.status.label} | ${row.appStatus} | ${row.evidence.replace("|", "/")} |")
             }
         }
         if (profile.errors.isNotEmpty()) {
@@ -94,7 +98,29 @@ object FeatureMatrix {
     private fun CameraProfile?.has(capability: String): Boolean = this?.capabilities?.contains(capability) == true
 
     private fun row(area: String, feature: String, priority: String, status: FeatureStatus, evidence: String) =
-        FeatureRow(area, feature, priority, status, evidence)
+        FeatureRow(area, feature, priority, status, evidence, appStatusOf(feature))
+
+    /** Features PresetCam uses today, by the start of their name. */
+    private val SHIPPED: List<String> = listOf(
+        "Default 12 MP binned capture", "RAW (DNG) on main camera", "Manual ISO / shutter", "Manual focus",
+        "Physical lens streams", "Burst capture", "Flash", "4K 30 fps", "4K 60 fps", "8K video", "10-bit HLG",
+        "Video EIS", "Preview stabilization", "OIS", "Ultra HDR JPEG", "CameraX NIGHT", "CameraX HDR",
+        "CameraX BOKEH", "CameraX AUTO", "CameraX FACE_RETOUCH", "Zoom range", "Macro", "Pro Video shutter angle",
+    )
+
+    /** Features on the roadmap (v0.3 image quality, v0.4 video, later). */
+    private val PLANNED: List<String> = listOf(
+        "Max-resolution capture", "RAW on each physical lens", "Long exposure", "4K 120 fps", "1080p 120 fps",
+        "Slow motion", "Log profile", "HLG + 60 fps", "Kelvin + tint", "HEIF", "10-bit HEIF", "10-bit YUV (P010)",
+        "Display P3", "Concurrent front + back", "Night: own multi-frame stacking", "Expert RAW-style merged DNG",
+        "HDR bracketing",
+    )
+
+    fun appStatusOf(feature: String): AppStatus = when {
+        SHIPPED.any { feature.startsWith(it) } -> AppStatus.SHIPPED
+        PLANNED.any { feature.startsWith(it) } -> AppStatus.PLANNED
+        else -> AppStatus.NONE
+    }
 
     private fun yes(ok: Boolean) = if (ok) FeatureStatus.SUPPORTED else FeatureStatus.NOT_EXPOSED
 

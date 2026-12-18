@@ -37,6 +37,9 @@ uniform float uMono;
 uniform float uGrain;
 uniform float uSeed;
 uniform vec2 uGrainCells;
+uniform vec3 uMonoWeights;
+uniform float uPeaking;
+uniform vec2 uTexel;
 varying vec2 vTexCoord;
 varying vec2 vPos;
 
@@ -66,9 +69,11 @@ void main() {
     // White balance (warmth / tint) as channel gains.
     vec3 rgb = src * uGains;
 
-    // Split toning: tint shadows and highlights separately.
+    // Split toning on colour: tint shadows and highlights separately. In black and white the
+    // same tints are applied after the conversion instead (toned mono).
     float l = dot(rgb, LUMA);
-    rgb += uSplit * (uShadowTint * (1.0 - smoothstep(0.05, 0.55, l)) + uHighlightTint * smoothstep(0.45, 0.95, l));
+    float preSplit = uSplit * (1.0 - uMono);
+    rgb += preSplit * (uShadowTint * (1.0 - smoothstep(0.05, 0.55, l)) + uHighlightTint * smoothstep(0.45, 0.95, l));
 
     // Saturation, then vibrance (stronger on muted colours).
     l = dot(rgb, LUMA);
@@ -81,15 +86,31 @@ void main() {
     vec3 skin = src * (newLuma / max(srcLuma, 0.001));
     rgb = mix(rgb, skin, uSkinProtect * skinMask(src));
 
-    // Black and white.
-    rgb = mix(rgb, vec3(dot(rgb, LUMA)), uMono);
+    // Black and white through a colour filter (channel mix), then toning of the grey.
+    float grey = dot(rgb, uMonoWeights);
+    rgb = mix(rgb, vec3(grey), uMono);
+    float postSplit = uSplit * uMono;
+    rgb += postSplit * (uShadowTint * (1.0 - smoothstep(0.05, 0.55, grey)) + uHighlightTint * smoothstep(0.45, 0.95, grey));
 
     if (uGrain > 0.0) {
         float luma = dot(rgb, LUMA);
         vec2 cell = floor(vPos * uGrainCells);
         float noise = hash(cell + uSeed) + hash(cell * 1.7 + uSeed + 19.19) - 1.0;
         float midtones = 1.0 - pow(abs(2.0 * luma - 1.0), 2.0);
+        // Same value on R, G and B: grain changes luminance only, never colour.
         rgb += noise * uGrain * 0.22 * (0.35 + 0.65 * midtones);
+    }
+
+    // Focus peaking (viewfinder only): Sobel edge strength of the source luminance.
+    if (uPeaking > 0.0) {
+        float tl = dot(texture2D(sTexture, vTexCoord + vec2(-uTexel.x, -uTexel.y)).rgb, LUMA);
+        float tr = dot(texture2D(sTexture, vTexCoord + vec2(uTexel.x, -uTexel.y)).rgb, LUMA);
+        float bl = dot(texture2D(sTexture, vTexCoord + vec2(-uTexel.x, uTexel.y)).rgb, LUMA);
+        float br = dot(texture2D(sTexture, vTexCoord + vec2(uTexel.x, uTexel.y)).rgb, LUMA);
+        float gx = (tr + br) - (tl + bl);
+        float gy = (bl + br) - (tl + tr);
+        float edge = smoothstep(0.18, 0.32, sqrt(gx * gx + gy * gy));
+        rgb = mix(rgb, vec3(1.0, 0.15, 0.55), edge * uPeaking);
     }
     gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
 }

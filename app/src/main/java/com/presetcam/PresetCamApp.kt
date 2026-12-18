@@ -6,6 +6,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.presetcam.camera.CameraEngine
+import com.presetcam.camera.DeviceStatus
+import com.presetcam.camera.LocationTagger
 import com.presetcam.data.AppExtractor
 import com.presetcam.data.ConfigTransfer
 import com.presetcam.data.PresetRepository
@@ -24,6 +26,8 @@ class AppContainer(context: Context) {
     val sessionStateRepository: SessionStateRepository = SessionStateRepository(context.sessionStore)
     val settingsRepository: SettingsRepository = SettingsRepository(context.settingsStore)
     val cameraEngine: CameraEngine = CameraEngine(context, diagnostics)
+    val locationTagger: LocationTagger = LocationTagger(context)
+    val deviceStatus: DeviceStatus = DeviceStatus(context, androidx.core.content.ContextCompat.getMainExecutor(context))
     val configTransfer: ConfigTransfer = ConfigTransfer(context.contentResolver, presetRepository, settingsRepository, diagnostics)
     val appExtractor: AppExtractor = AppExtractor(context.applicationContext, settingsRepository, diagnostics)
 }

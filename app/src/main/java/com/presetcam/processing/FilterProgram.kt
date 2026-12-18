@@ -25,6 +25,9 @@ internal class FilterProgram(external: Boolean) {
     private val uGrain: Int = GLES20.glGetUniformLocation(program, "uGrain")
     private val uSeed: Int = GLES20.glGetUniformLocation(program, "uSeed")
     private val uGrainCells: Int = GLES20.glGetUniformLocation(program, "uGrainCells")
+    private val uMonoWeights: Int = GLES20.glGetUniformLocation(program, "uMonoWeights")
+    private val uPeaking: Int = GLES20.glGetUniformLocation(program, "uPeaking")
+    private val uTexel: Int = GLES20.glGetUniformLocation(program, "uTexel")
     private val uTexture: Int = GLES20.glGetUniformLocation(program, "sTexture")
 
     fun createTexture(): Int {
@@ -43,8 +46,11 @@ internal class FilterProgram(external: Boolean) {
         GLES20.glDeleteTextures(1, intArrayOf(id), 0)
     }
 
-    /** Draws [texture] into the current surface/framebuffer of [width] x [height]. */
-    fun draw(texture: Int, texMatrix: FloatArray, grade: GradeParams, seed: Float, width: Int, height: Int) {
+    /**
+     * Draws [texture] into the current surface/framebuffer of [width] x [height]. [peaking]
+     * overlays focus peaking; only ever true for a viewfinder-only output.
+     */
+    fun draw(texture: Int, texMatrix: FloatArray, grade: GradeParams, seed: Float, width: Int, height: Int, peaking: Boolean = false) {
         GLES20.glViewport(0, 0, width, height)
         GLES20.glUseProgram(program)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -63,6 +69,9 @@ internal class FilterProgram(external: Boolean) {
         GLES20.glUniform1f(uSeed, seed)
         val (cellsX, cellsY) = FilterShaders.grainCells(width, height)
         GLES20.glUniform2f(uGrainCells, cellsX, cellsY)
+        GLES20.glUniform3f(uMonoWeights, grade.monoWeights.r, grade.monoWeights.g, grade.monoWeights.b)
+        GLES20.glUniform1f(uPeaking, if (peaking) 1f else 0f)
+        GLES20.glUniform2f(uTexel, PEAKING_RADIUS / width.coerceAtLeast(1), PEAKING_RADIUS / height.coerceAtLeast(1))
 
         GLES20.glEnableVertexAttribArray(aPosition)
         GLES20.glVertexAttribPointer(aPosition, 2, GLES20.GL_FLOAT, false, 0, positions)
@@ -80,6 +89,7 @@ internal class FilterProgram(external: Boolean) {
 
     private companion object {
         const val VERTEX_COUNT = 4
+        const val PEAKING_RADIUS = 1.5f
         val positions: FloatBuffer = floatBuffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
         val texCoords: FloatBuffer = floatBuffer(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f))
 

@@ -14,6 +14,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.presetcam.camera.Live3AState
 import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.LensMap
+import com.presetcam.domain.ZoomStop
 import com.presetcam.ui.theme.CamColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,8 +60,23 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** One UI-style shutter: white ring, solid white disc for photo, red disc / square for video. */
+/**
+ * The shutter. Tap takes a photo (or starts/stops video); holding it fires [onHoldStart] and
+ * [onHoldEnd] on release (burst). [progress] (0..100) draws the vendor processing ring.
+ */
 @Composable
-fun ShutterButton(isVideo: Boolean, isRecording: Boolean, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
+fun ShutterButton(
+    isVideo: Boolean,
+    isRecording: Boolean,
+    enabled: Boolean,
+    busy: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    progress: Int? = null,
+    onHoldStart: (() -> Unit)? = null,
+    onHoldEnd: () -> Unit = {},
+    size: androidx.compose.ui.unit.Dp = 80.dp,
+) {
     val inner by animateColorAsState(
         when {
             isRecording || isVideo -> CamColors.Record
@@ -60,20 +84,49 @@ fun ShutterButton(isVideo: Boolean, isRecording: Boolean, enabled: Boolean, busy
         },
         label = "shutterColor",
     )
-    val innerSize by animateDpAsState(if (isRecording) 28.dp else if (busy) 50.dp else 64.dp, label = "shutterSize")
-    val corner by animateDpAsState(if (isRecording) 7.dp else 32.dp, label = "shutterCorner")
+    val scale = size / 80.dp
+    val innerSize by animateDpAsState((if (isRecording) 28.dp else if (busy) 50.dp else 64.dp) * scale, label = "shutterSize")
+    val corner by animateDpAsState((if (isRecording) 7.dp else 32.dp) * scale, label = "shutterCorner")
     val label = when {
         isRecording -> "Stop recording"
         isVideo -> "Start recording"
         else -> "Take photo"
     }
+    val currentClick by androidx.compose.runtime.rememberUpdatedState(onClick)
+    val currentHoldStart by androidx.compose.runtime.rememberUpdatedState(onHoldStart)
+    val currentHoldEnd by androidx.compose.runtime.rememberUpdatedState(onHoldEnd)
     Box(
-        modifier = Modifier
-            .size(80.dp)
-            .border(3.5.dp, Color.White, CircleShape)
+        modifier = modifier
+            .size(size)
+            .border(3.5.dp * scale, Color.White, CircleShape)
             .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown()
+                    val hold = currentHoldStart
+                    if (hold == null) {
+                        if (waitForUpOrCancellation() != null) currentClick()
+                        return@awaitEachGesture
+                    }
+                    val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
+                    if (up != null) {
+                        currentClick()
+                    } else {
+                        hold()
+                        waitForUpOrCancellation()
+                        currentHoldEnd()
+                    }
+                }
+            }
+            .semantics {
+                contentDescription = label + if (onHoldStart != null) ". Hold for burst" else ""
+                role = Role.Button
+                onClick(label) {
+                    if (enabled) currentClick()
+                    enabled
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -82,6 +135,20 @@ fun ShutterButton(isVideo: Boolean, isRecording: Boolean, enabled: Boolean, busy
                 .clip(RoundedCornerShape(corner))
                 .background(if (enabled) inner else inner.copy(alpha = 0.4f)),
         )
+        if (progress != null) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val stroke = 4.dp.toPx()
+                drawArc(
+                    color = CamColors.Accent,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress.coerceIn(0, 100) / 100f,
+                    useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
+                    size = androidx.compose.ui.geometry.Size(this.size.width - stroke, this.size.height - stroke),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke),
+                )
+            }
+        }
     }
 }
 
@@ -90,8 +157,8 @@ fun ShutterButton(isVideo: Boolean, isRecording: Boolean, enabled: Boolean, busy
  * and shows the exact current ratio. Labels come from [LensMap.label] (2.74 reads "3").
  */
 @Composable
-fun ZoomPills(stops: List<Float>, current: Float, onSelect: (Float) -> Unit, modifier: Modifier = Modifier) {
-    val activeStop = stops.lastOrNull { current >= it * 0.98f } ?: stops.firstOrNull()
+fun ZoomPills(stops: List<ZoomStop>, current: Float, onSelect: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val activeStop = stops.lastOrNull { current >= it.zoom * 0.98f } ?: stops.firstOrNull()
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(28.dp))
@@ -102,24 +169,29 @@ fun ZoomPills(stops: List<Float>, current: Float, onSelect: (Float) -> Unit, mod
     ) {
         stops.forEach { stop ->
             val active = stop == activeStop
-            val exact = abs(stop - current) <= stop * 0.02f
-            val text = if (active && !exact) formatZoom(current) else LensMap.label(stop) + if (active) "x" else ""
+            val exact = abs(stop.zoom - current) <= stop.zoom * 0.02f
+            val crop = stop.kind == ZoomStop.Kind.CROP
+            val text = if (active && !exact) formatZoom(current) else LensMap.label(stop.zoom) + if (active) "x" else ""
             val size by animateDpAsState(if (active) 42.dp else 34.dp, label = "pill")
+            val spoken = "Zoom ${LensMap.label(stop.zoom)}x" +
+                if (crop) ", crop of the ${LensMap.label(stop.lensZoomBase)}x lens" else ", lens"
             Box(
                 modifier = Modifier
                     .size(size)
                     .clip(CircleShape)
                     .background(if (active) Color.Black.copy(alpha = 0.6f) else Color.Transparent)
-                    .clickable(role = Role.Button, onClickLabel = "Zoom ${LensMap.label(stop)}x") { onSelect(stop) }
+                    // Crops get a dotted ring so they never read as a lens of their own.
+                    .then(if (crop) Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape) else Modifier)
+                    .clickable(role = Role.Button, onClickLabel = spoken) { onSelect(stop.zoom) }
                     .semantics {
-                        contentDescription = "Zoom ${LensMap.label(stop)}x"
+                        contentDescription = spoken
                         selected = active
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = text,
-                    color = if (active) CamColors.Accent else Color.White,
+                    color = if (active) CamColors.Accent else if (crop) Color.White.copy(alpha = 0.75f) else Color.White,
                     fontSize = if (active) 13.sp else 12.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,

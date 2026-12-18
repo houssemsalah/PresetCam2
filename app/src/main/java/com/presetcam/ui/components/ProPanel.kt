@@ -82,6 +82,7 @@ fun ProPanel(
                     ProParam.FOCUS -> when (val f = preset.focus) {
                         FocusSetting.Auto -> "AF"
                         FocusSetting.Infinity -> "∞"
+                        FocusSetting.Hyperfocal -> "HYP"
                         is FocusSetting.Manual -> distance(f.diopters)
                     }
                     ProParam.WB -> when (val wb = preset.whiteBalance) {
@@ -160,7 +161,7 @@ fun ProPanel(
                         value = when (val f = preset.focus) {
                             is FocusSetting.Manual -> f.diopters
                             FocusSetting.Infinity -> far
-                            FocusSetting.Auto -> far
+                            FocusSetting.Auto, FocusSetting.Hyperfocal -> far
                         },
                         onValueChange = { d -> onChange { it.copy(focus = if (d <= 0.01f) FocusSetting.Infinity else FocusSetting.Manual(d)) } },
                         valueRange = far..near,

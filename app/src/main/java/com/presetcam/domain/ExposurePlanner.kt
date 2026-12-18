@@ -1,17 +1,37 @@
 package com.presetcam.domain
 
+import com.presetcam.domain.settings.VideoStabilization
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToLong
 
-/** Auto-exposure values from the latest capture result; used to derive missing manual values. */
+/**
+ * Auto-exposure values from the latest capture result; used to derive missing manual values.
+ * [aperture] is the f-number the frame was taken with (CaptureResult.LENS_APERTURE), so a plan
+ * for another lens can correct for the difference in light (f/2.4 needs 2x more than f/1.7).
+ */
 @Serializable
-data class SceneMetering(val iso: Int, val shutterNanos: Long)
+data class SceneMetering(val iso: Int, val shutterNanos: Long, val aperture: Float = 0f)
 
 /** Fully resolved sensor values for a manual-exposure request (AE off). */
 @Serializable
 data class ManualExposure(val iso: Int, val shutterNanos: Long)
+
+/** Session facts the planner needs beyond the preset: global settings and live camera state. */
+data class PlanContext(
+    val autoLensSwitching: Boolean = false,
+    /** Ultra HDR JPEG wanted (global Auto HDR setting). */
+    val ultraHdrWanted: Boolean = false,
+    val hdrVideo: Boolean = false,
+    val stabilization: VideoStabilization = VideoStabilization.STANDARD,
+    val protectSkin: Boolean = true,
+    /** Focus enhancer: the subject is closer than the locked lens can focus, so the lock is released. */
+    val closeUp: Boolean = false,
+    /** Physical lenses whose capture results report optical stabilisation ON. */
+    val oisActiveLensIds: Set<String> = emptySet(),
+)
 
 data class ExposurePlan(
     /** The preset after every conflict with the hardware or with session rules was resolved. */
@@ -20,6 +40,16 @@ data class ExposurePlan(
     val manual: ManualExposure?,
     val equivalentFocalMm: Float,
     val warnings: List<PlanWarning>,
+    /** The physical lens the session locks, or null when the logical camera picks the lens. */
+    val lens: PhysicalLens? = null,
+    /** Photos are saved as Ultra HDR (JPEG + gain map). */
+    val ultraHdr: Boolean = false,
+    /** The GPU colour stage (look grade, filter) runs. */
+    val gpuGrade: Boolean = false,
+    val hdrVideo: Boolean = false,
+    val stabilization: VideoStabilization = VideoStabilization.OFF,
+    /** True when the focus enhancer released the lens lock for a close subject. */
+    val closeUp: Boolean = false,
 )
 
 /** Every adjustment or caution the planner reports. The UI renders each one; none is silent. */
@@ -33,7 +63,8 @@ sealed interface PlanWarning {
     data object ManualSensorUnsupported : PlanWarning
     data object ManualFocusUnsupported : PlanWarning
     data class ZoomClamped(val requested: Float, val applied: Float) : PlanWarning
-    data class NonNativeZoom(val zoom: Float, val nearestNative: Float) : PlanWarning
+    /** [zoom] is an in-sensor crop of the lens whose own view is [lensZoom]. */
+    data class CropZoom(val zoom: Float, val lensZoom: Float) : PlanWarning
     data class ZoomMostlyDigital(val zoom: Float) : PlanWarning
     data class IsoAboveMainSensorLimit(val iso: Int, val limit: Int) : PlanWarning
     data class ShutterTooSlowHandheld(val shutterNanos: Long, val minimumNanos: Long) : PlanWarning
@@ -47,6 +78,19 @@ sealed interface PlanWarning {
     data class IsoAdapted(val requested: Int, val applied: Int) : PlanWarning
     /** The camera does not list this white-balance preset; auto white balance is used. */
     data class WhiteBalanceUnavailable(val illuminant: WbIlluminant) : PlanWarning
+    /** ISO is at its ceiling and the shutter at its limit: the photo will be this many stops dark. */
+    data class Underexposed(val stops: Float) : PlanWarning
+    /** Even the lowest ISO overexposes at this shutter: an ND filter of about [stops] is needed. */
+    data class Overexposed(val stops: Float) : PlanWarning
+    /** The locked lens cannot save Ultra HDR; photos are standard JPEG. */
+    data class UltraHdrNotOnLens(val lensZoom: Float) : PlanWarning
+    /** The lens is not locked so photos keep Ultra HDR, which the lens of this stop cannot save. */
+    data class LensUnlockedForUltraHdr(val lensZoom: Float) : PlanWarning
+    /** Requested stabilisation is not available on this camera; [applied] is used. */
+    data class StabilizationUnavailable(val requested: VideoStabilization, val applied: VideoStabilization) : PlanWarning
+    data object HdrVideoUnavailable : PlanWarning
+    /** The lens does not report focal length, aperture or sensor size; focus is set to infinity. */
+    data object HyperfocalUnknown : PlanWarning
 }
 
 enum class ManualParameter { ISO, SHUTTER }
@@ -55,9 +99,11 @@ enum class ManualParameter { ISO, SHUTTER }
  * Turns a [CameraPreset] into something the hardware can actually do, applying the agreed
  * S25 Ultra shooting rules:
  *  - keep ISO <= 400 on the main sensor when possible;
- *  - handheld shutter >= 1 / (2 x 35 mm-equivalent focal length);
- *  - 1/125 s or faster for people;
- *  - prefer native optical stops, warn past ~30x (mostly upscaling on stock);
+ *  - handheld: exposure time <= 1 / (2 x 35 mm-equivalent focal length), relaxed by two stops for
+ *    static subjects when the lens reports optical stabilisation on;
+ *  - people: exposure time <= 1/125 s; moving subjects: <= 1/250 s; the faster rule wins;
+ *  - a locked lens is planned with its own ISO, exposure and aperture limits;
+ *  - prefer lens stops, label in-sensor crops, warn past 30x;
  *  - extensions are photo-only and cannot be combined with RAW or manual sensor control;
  *  - 60 fps falls back to 30 fps when the quality cannot do 60.
  */
@@ -73,36 +119,81 @@ object ExposurePlanner {
     const val ADAPTIVE_MOTION_LIMIT_NANOS: Long = 4_000_000L
     /** Adaptation never slows the shutter by more than this factor (one stop). */
     const val ADAPTIVE_MAX_SLOWDOWN: Long = 2L
+    /** Two stops of handheld allowance for static subjects on a stabilised lens. */
+    const val OIS_STATIC_ALLOWANCE: Long = 4L
+    /** Exposure errors smaller than this (a third of a stop) are not reported. */
+    const val EXPOSURE_WARNING_STOPS: Float = 0.34f
+    /** Circle of confusion as a fraction of the sensor diagonal (the d/1500 convention). */
+    private const val COC_DIAGONAL_FRACTION: Double = 1.0 / 1500.0
     private const val NANOS_PER_SECOND: Double = 1_000_000_000.0
     private const val FALLBACK_ISO: Int = MAIN_SENSOR_ISO_LIMIT
 
-    fun plan(preset: CameraPreset, caps: CameraCapabilities, metering: SceneMetering? = null): ExposurePlan {
+    fun plan(
+        preset: CameraPreset,
+        caps: CameraCapabilities,
+        metering: SceneMetering? = null,
+        context: PlanContext = PlanContext(),
+    ): ExposurePlan {
         val warnings = mutableListOf<PlanWarning>()
         var resolved = resolveExtension(preset, caps, warnings)
         resolved = resolveFormat(resolved, caps, warnings)
         resolved = resolveZoom(resolved, caps, warnings)
-        resolved = resolveFocus(resolved, caps, warnings)
         resolved = resolveVideo(resolved, caps, warnings)
         resolved = resolveWhiteBalance(resolved, caps, warnings)
+        resolved = resolved.copy(options = resolved.options.normalized())
 
-        val focalMm = caps.equivalentFocalMmAt1x * resolved.zoomRatio
-        val manual = resolveManual(resolved, caps, metering, focalMm, warnings)
+        val isPhoto = resolved.mode == CaptureMode.PHOTO
+        val hdrVideo = resolveHdrVideo(resolved, caps, context, warnings)
+        val gpu = FilterSupport.active(resolved, hlgVideo = hdrVideo, protectSkin = context.protectSkin)
+        val ultraHdrPossible = isPhoto && resolved.extension == ExtensionKind.NONE && context.ultraHdrWanted &&
+            resolved.photoFormat == PhotoFormat.JPEG && caps.supportsUltraHdr && !gpu
+        val lens = resolveLens(resolved, caps, context, ultraHdrPossible, warnings)
+        val ultraHdr = ultraHdrPossible && (lens == null || lens.supportsUltraHdr)
+        resolved = resolveFocus(resolved, caps, lens, warnings)
+
+        val focalMm = lens?.let { it.equivalentFocalMm * (resolved.zoomRatio / it.zoomBase) } ?: (caps.equivalentFocalMmAt1x * resolved.zoomRatio)
+        val limits = SensorLimits.of(caps, lens)
+        val serving = lens ?: LensMap.servingLens(resolved.zoomRatio, caps.lenses)
+        val stabilised = serving != null && serving.id in context.oisActiveLensIds
+        val manual = resolveManual(resolved, limits, metering, focalMm, stabilised, serving?.aperture ?: caps.aperture, warnings)
         if (manual == null && resolved.exposure.isManual) {
             resolved = resolved.copy(exposure = resolved.exposure.copy(iso = null, shutterNanos = null))
         }
         if (manual != null) {
-            checkShutterRules(manual.shutterNanos, resolved, focalMm, warnings)
+            checkShutterRules(manual.shutterNanos, resolved, focalMm, stabilised, warnings)
             if (caps.isMainSensor(resolved.zoomRatio) && manual.iso > MAIN_SENSOR_ISO_LIMIT) {
                 warnings += PlanWarning.IsoAboveMainSensorLimit(manual.iso, MAIN_SENSOR_ISO_LIMIT)
             }
         }
-        return ExposurePlan(resolved, manual, focalMm, warnings)
+        return ExposurePlan(
+            preset = resolved,
+            manual = manual,
+            equivalentFocalMm = focalMm,
+            warnings = warnings,
+            lens = lens,
+            ultraHdr = ultraHdr,
+            gpuGrade = gpu,
+            hdrVideo = hdrVideo,
+            stabilization = resolveStabilization(resolved, caps, context, warnings),
+            closeUp = context.closeUp && lens == null,
+        )
     }
 
-    /** Slowest handheld shutter for a 35 mm-equivalent focal length: 1 / (2 x f) seconds. */
+    /** Slowest handheld shutter for a 35 mm-equivalent focal length: exposure time <= 1 / (2 x f). */
     fun handheldMinShutterNanos(equivalentFocalMm: Float): Long {
         require(equivalentFocalMm > 0f) { "Focal length must be positive" }
         return (NANOS_PER_SECOND / (2.0 * equivalentFocalMm)).roundToLong()
+    }
+
+    /**
+     * Hyperfocal focus in diopters for a lens of real [focalMm], f-number [aperture] and sensor
+     * [diagonalMm]: H = f² / (N·c) + f with c = diagonal / 1500. Null when a value is missing.
+     */
+    fun hyperfocalDiopters(focalMm: Float, aperture: Float, diagonalMm: Float): Float? {
+        if (focalMm <= 0f || aperture <= 0f || diagonalMm <= 0f) return null
+        val coc = diagonalMm * COC_DIAGONAL_FRACTION
+        val hyperfocalMm = focalMm.toDouble().pow(2) / (aperture * coc) + focalMm
+        return (1000.0 / hyperfocalMm).toFloat()
     }
 
     fun nearestNativeStop(zoom: Float, stops: List<Float>): Float? =
@@ -114,6 +205,21 @@ object ExposurePlanner {
     /** Highest fps not above [requested] that the quality supports; 60 -> 30 being the common case. */
     fun resolveFps(requested: Int, available: Set<Int>): Int? =
         available.filter { it <= requested }.maxOrNull() ?: available.minOrNull()
+
+    /** Stops between two exposure products (positive: [target] needs more light than [achieved]). */
+    fun stopsBetween(target: Double, achieved: Double): Float =
+        if (target <= 0.0 || achieved <= 0.0) 0f else (ln(target / achieved) / ln(2.0)).toFloat()
+
+    /** ISO and exposure-time limits of the camera or of the locked lens. */
+    private data class SensorLimits(val iso: IntRange?, val exposure: LongRange?) {
+        companion object {
+            fun of(caps: CameraCapabilities, lens: PhysicalLens?): SensorLimits =
+                SensorLimits(
+                    iso = if (caps.isoRange == null) null else lens?.isoRange ?: caps.isoRange,
+                    exposure = if (caps.exposureTimeRangeNs == null) null else lens?.exposureTimeRangeNs ?: caps.exposureTimeRangeNs,
+                )
+        }
+    }
 
     private fun resolveExtension(
         preset: CameraPreset,
@@ -163,13 +269,17 @@ object ExposurePlanner {
         caps: CameraCapabilities,
         warnings: MutableList<PlanWarning>,
     ): CameraPreset {
-        val applied = preset.zoomRatio.coerceIn(caps.minZoom, caps.maxZoom)
-        if (applied != preset.zoomRatio) {
+        // "3x" means the 2.74x tele and "5x" the 5.06x periscope: snap nominal values to the lens.
+        val snapped = LensMap.snapNominal(preset.zoomRatio, caps.lenses)
+        val tolerance = caps.minZoom * 0.02f
+        val applied = if (snapped >= caps.minZoom - tolerance) snapped.coerceAtMost(caps.maxZoom) else caps.minZoom
+        if (abs(applied - snapped) > 0.001f) {
             warnings += PlanWarning.ZoomClamped(preset.zoomRatio, applied)
         }
-        if (!isNativeStop(applied, caps.nativeZoomStops)) {
-            val nearest = nearestNativeStop(applied, caps.nativeZoomStops)
-            if (nearest != null) warnings += PlanWarning.NonNativeZoom(applied, nearest)
+        val lensStops = caps.lensZoomStops
+        if (caps.lenses.isNotEmpty() && !isNativeStop(applied, lensStops)) {
+            val lens = LensMap.servingLens(applied, caps.lenses)
+            if (lens != null) warnings += PlanWarning.CropZoom(applied, lens.zoomBase)
         }
         if (applied > DIGITAL_ZOOM_WARNING) {
             warnings += PlanWarning.ZoomMostlyDigital(applied)
@@ -177,22 +287,72 @@ object ExposurePlanner {
         return if (applied == preset.zoomRatio) preset else preset.copy(zoomRatio = applied)
     }
 
+    /**
+     * Which physical lens to lock. Photos only, never with a vendor extension. A FOLLOW_SETTING
+     * preset gives the lock up when the lens cannot save Ultra HDR (the gain map matters more
+     * than avoiding a lens jump); a LOCK preset keeps the lock and loses Ultra HDR instead.
+     */
+    private fun resolveLens(
+        preset: CameraPreset,
+        caps: CameraCapabilities,
+        context: PlanContext,
+        ultraHdrPossible: Boolean,
+        warnings: MutableList<PlanWarning>,
+    ): PhysicalLens? {
+        if (preset.mode != CaptureMode.PHOTO || preset.extension != ExtensionKind.NONE || caps.lenses.isEmpty()) return null
+        if (context.closeUp) return null
+        val wanted = when (preset.lens) {
+            LensChoice.FOLLOW_SETTING -> !context.autoLensSwitching
+            LensChoice.LOCK -> true
+            LensChoice.AUTO -> false
+        }
+        if (!wanted) return null
+        val lens = LensMap.lensAt(preset.zoomRatio, caps.lenses) ?: return null
+        if (ultraHdrPossible && !lens.supportsUltraHdr) {
+            return if (preset.lens == LensChoice.LOCK) {
+                warnings += PlanWarning.UltraHdrNotOnLens(lens.zoomBase)
+                lens
+            } else {
+                warnings += PlanWarning.LensUnlockedForUltraHdr(lens.zoomBase)
+                null
+            }
+        }
+        return lens
+    }
+
     private fun resolveFocus(
         preset: CameraPreset,
         caps: CameraCapabilities,
+        lens: PhysicalLens?,
         warnings: MutableList<PlanWarning>,
     ): CameraPreset {
         val focus = preset.focus
         if (focus is FocusSetting.Auto) return preset
-        if (!caps.supportsManualFocus) {
+        val minFocus = lens?.minFocusDiopters?.takeIf { it > 0f } ?: caps.minFocusDistanceDiopters
+        if (minFocus <= 0f) {
             warnings += PlanWarning.ManualFocusUnsupported
             return preset.copy(focus = FocusSetting.Auto)
         }
-        return if (focus is FocusSetting.Manual) {
-            val clamped = focus.diopters.coerceIn(0f, caps.minFocusDistanceDiopters)
-            if (clamped == focus.diopters) preset else preset.copy(focus = FocusSetting.Manual(clamped))
-        } else {
-            preset
+        return when (focus) {
+            is FocusSetting.Manual -> {
+                val clamped = focus.diopters.coerceIn(0f, minFocus)
+                if (clamped == focus.diopters) preset else preset.copy(focus = FocusSetting.Manual(clamped))
+            }
+            FocusSetting.Hyperfocal -> {
+                val serving = lens ?: LensMap.servingLens(preset.zoomRatio, caps.lenses)
+                val diopters = hyperfocalDiopters(
+                    focalMm = serving?.focalLengthMm ?: caps.focalLengthMm,
+                    aperture = serving?.aperture ?: caps.aperture,
+                    diagonalMm = serving?.sensorDiagonalMm ?: caps.sensorDiagonalMm,
+                )
+                if (diopters == null) {
+                    warnings += PlanWarning.HyperfocalUnknown
+                    preset.copy(focus = FocusSetting.Infinity)
+                } else {
+                    preset.copy(focus = FocusSetting.Manual(diopters.coerceIn(0f, minFocus)))
+                }
+            }
+            else -> preset
         }
     }
 
@@ -232,79 +392,122 @@ object ExposurePlanner {
         return preset.copy(video = preset.video.copy(quality = quality, fps = fps))
     }
 
-    private fun resolveManual(
+    private fun resolveHdrVideo(preset: CameraPreset, caps: CameraCapabilities, context: PlanContext, warnings: MutableList<PlanWarning>): Boolean {
+        if (preset.mode != CaptureMode.VIDEO) return false
+        val wanted = preset.options.hdrVideo ?: context.hdrVideo
+        if (wanted && !caps.supportsHlgVideo) {
+            warnings += PlanWarning.HdrVideoUnavailable
+            return false
+        }
+        return wanted
+    }
+
+    private fun resolveStabilization(
         preset: CameraPreset,
         caps: CameraCapabilities,
+        context: PlanContext,
+        warnings: MutableList<PlanWarning>,
+    ): VideoStabilization {
+        if (preset.mode != CaptureMode.VIDEO) return VideoStabilization.OFF
+        val wanted = preset.options.stabilization ?: context.stabilization
+        val applied = when (wanted) {
+            VideoStabilization.OFF -> VideoStabilization.OFF
+            VideoStabilization.STANDARD -> if (caps.supportsVideoStabilization) VideoStabilization.STANDARD else VideoStabilization.OFF
+            VideoStabilization.SUPER_STEADY -> when {
+                caps.supportsPreviewStabilization -> VideoStabilization.SUPER_STEADY
+                caps.supportsVideoStabilization -> VideoStabilization.STANDARD
+                else -> VideoStabilization.OFF
+            }
+        }
+        if (applied != wanted) warnings += PlanWarning.StabilizationUnavailable(wanted, applied)
+        return applied
+    }
+
+    private fun resolveManual(
+        preset: CameraPreset,
+        limits: SensorLimits,
         metering: SceneMetering?,
         focalMm: Float,
+        stabilised: Boolean,
+        aperture: Float,
         warnings: MutableList<PlanWarning>,
     ): ManualExposure? {
         val exposure = preset.exposure
         if (!exposure.isManual) return null
-        val isoRange = caps.isoRange
-        val shutterRange = caps.exposureTimeRangeNs
+        val isoRange = limits.iso
+        val shutterRange = limits.exposure
         if (isoRange == null || shutterRange == null) {
             warnings += PlanWarning.ManualSensorUnsupported
             return null
         }
         // With AE off, EV compensation is ignored by the HAL, so apply it to the derived value.
         val evFactor = 2.0.pow(exposure.evThirds / 3.0)
-        val targetProduct: Double? = metering?.let { it.iso.toDouble() * it.shutterNanos * evFactor }
+        // Metering from another lens is corrected for the difference in aperture: (N_target / N_metered)².
+        val apertureFactor = if (metering != null && metering.aperture > 0f && aperture > 0f) {
+            (aperture.toDouble() / metering.aperture).pow(2)
+        } else {
+            1.0
+        }
+        val targetProduct: Double? = metering?.let { it.iso.toDouble() * it.shutterNanos * evFactor * apertureFactor }
 
         val requestedIso = exposure.iso
         val requestedShutter = exposure.shutterNanos
-        val rawIso: Int
-        val rawShutter: Long
-        when {
+        val result: ManualExposure = when {
             requestedIso != null && requestedShutter != null -> {
-                rawIso = requestedIso
-                rawShutter = requestedShutter
+                val iso = requestedIso.coerceIn(isoRange)
+                val shutter = requestedShutter.coerceIn(shutterRange)
+                if (iso != requestedIso) warnings += PlanWarning.ManualValueClamped(ManualParameter.ISO)
+                if (shutter != requestedShutter) warnings += PlanWarning.ManualValueClamped(ManualParameter.SHUTTER)
+                ManualExposure(iso, shutter)
             }
-            requestedIso != null -> {
-                if (targetProduct == null) {
-                    rawIso = requestedIso
-                    rawShutter = defaultShutter(preset, focalMm)
-                } else {
-                    val adapted = adaptIsoPriority(requestedIso, targetProduct, preset, focalMm, isoRange, shutterRange)
-                    if (adapted.iso != requestedIso) warnings += PlanWarning.IsoAdapted(requestedIso, adapted.iso)
-                    return adapted
-                }
+            requestedIso != null -> if (targetProduct == null) {
+                val iso = requestedIso.coerceIn(isoRange)
+                if (iso != requestedIso) warnings += PlanWarning.ManualValueClamped(ManualParameter.ISO)
+                ManualExposure(iso, defaultShutter(preset, focalMm, stabilised).coerceIn(shutterRange))
+            } else {
+                val adapted = adaptIsoPriority(requestedIso, targetProduct, preset, focalMm, stabilised, isoRange, shutterRange)
+                if (adapted.iso != requestedIso) warnings += PlanWarning.IsoAdapted(requestedIso, adapted.iso)
+                adapted
             }
-            requestedShutter != null -> {
-                if (targetProduct == null) {
-                    rawShutter = requestedShutter
-                    rawIso = FALLBACK_ISO
+            requestedShutter != null -> if (targetProduct == null) {
+                val shutter = requestedShutter.coerceIn(shutterRange)
+                if (shutter != requestedShutter) warnings += PlanWarning.ManualValueClamped(ManualParameter.SHUTTER)
+                ManualExposure(FALLBACK_ISO.coerceIn(isoRange), shutter)
+            } else {
+                val adapted = if (preset.mode == CaptureMode.VIDEO) {
+                    adaptVideoShutter(requestedShutter, targetProduct, preset.video.fps, isoRange, shutterRange)
                 } else {
-                    val adapted = adaptShutterPriority(requestedShutter, targetProduct, preset, focalMm, isoRange, shutterRange)
-                    if (adapted.shutterNanos != requestedShutter) {
-                        warnings += PlanWarning.ShutterAdapted(requestedShutter, adapted.shutterNanos)
-                    }
-                    return adapted
+                    adaptShutterPriority(requestedShutter, targetProduct, preset, focalMm, stabilised, isoRange, shutterRange)
                 }
+                if (adapted.shutterNanos != requestedShutter) {
+                    warnings += PlanWarning.ShutterAdapted(requestedShutter, adapted.shutterNanos)
+                }
+                adapted
             }
             else -> return null
         }
-
-        val iso = rawIso.coerceIn(isoRange)
-        val shutter = rawShutter.coerceIn(shutterRange)
-        if (iso != rawIso && requestedIso != null) warnings += PlanWarning.ManualValueClamped(ManualParameter.ISO)
-        if (shutter != rawShutter && requestedShutter != null) {
-            warnings += PlanWarning.ManualValueClamped(ManualParameter.SHUTTER)
+        if (targetProduct != null) {
+            val error = stopsBetween(targetProduct, result.iso.toDouble() * result.shutterNanos)
+            when {
+                error >= EXPOSURE_WARNING_STOPS -> warnings += PlanWarning.Underexposed(error)
+                error <= -EXPOSURE_WARNING_STOPS -> warnings += PlanWarning.Overexposed(-error)
+            }
         }
-        return ManualExposure(iso, shutter)
+        return result
     }
 
     /**
-     * Shutter priority with metering. In good light the requested speed is kept and ISO follows.
-     * When ISO would pass [ADAPTIVE_ISO_CEILING] (photos only), the shutter slows by at most one
-     * stop and never past the subject or handheld limit. When the scene is so bright that even
-     * the lowest ISO overexposes, the shutter speeds up instead.
+     * Shutter priority with metering (photos). In good light the requested speed is kept and ISO
+     * follows. When ISO would pass [ADAPTIVE_ISO_CEILING], the shutter slows by at most one stop
+     * and never past the faster of the subject and handheld limits. When the scene is so bright
+     * that even the lowest ISO overexposes, the shutter speeds up instead.
      */
     private fun adaptShutterPriority(
         requested: Long,
         product: Double,
         preset: CameraPreset,
         focalMm: Float,
+        stabilised: Boolean,
         isoRange: IntRange,
         shutterRange: LongRange,
     ): ManualExposure {
@@ -313,14 +516,39 @@ object ExposurePlanner {
         val ceiling = minOf(ADAPTIVE_ISO_CEILING, isoRange.last)
         val shutter = when {
             isoAtStart < isoRange.first -> (product / isoRange.first).roundToLong().coerceIn(shutterRange.first, start)
-            isoAtStart > ceiling && preset.mode == CaptureMode.PHOTO -> {
+            isoAtStart > ceiling -> {
                 var slowest = start * ADAPTIVE_MAX_SLOWDOWN
                 subjectLimit(preset.subject)?.let { slowest = minOf(slowest, it) }
-                if (!preset.onTripod) slowest = minOf(slowest, handheldMinShutterNanos(focalMm))
+                if (!preset.onTripod) slowest = minOf(slowest, handheldLimit(focalMm, preset.subject, stabilised))
                 val wanted = (product / ceiling).roundToLong()
                 wanted.coerceIn(start, maxOf(start, slowest)).coerceIn(shutterRange)
             }
             else -> start
+        }
+        val iso = (product / shutter).roundToLong().toInt().coerceIn(isoRange)
+        return ManualExposure(iso, shutter)
+    }
+
+    /**
+     * Shutter priority for video: the shutter keeps its motion look (180° rule), so bright light
+     * is never fixed by a faster shutter (an ND filter is needed instead, reported as
+     * [PlanWarning.Overexposed]). In the dark, past the ISO ceiling, the shutter may open up to
+     * the whole frame time (1/fps, a 360° shutter) and no further.
+     */
+    private fun adaptVideoShutter(
+        requested: Long,
+        product: Double,
+        fps: Int,
+        isoRange: IntRange,
+        shutterRange: LongRange,
+    ): ManualExposure {
+        val start = requested.coerceIn(shutterRange)
+        val ceiling = minOf(ADAPTIVE_ISO_CEILING, isoRange.last)
+        val frameTime = (NANOS_PER_SECOND / fps.coerceAtLeast(1)).roundToLong()
+        val shutter = if (product / start > ceiling) {
+            (product / ceiling).roundToLong().coerceIn(start, maxOf(start, frameTime)).coerceIn(shutterRange)
+        } else {
+            start
         }
         val iso = (product / shutter).roundToLong().toInt().coerceIn(isoRange)
         return ManualExposure(iso, shutter)
@@ -336,16 +564,23 @@ object ExposurePlanner {
         product: Double,
         preset: CameraPreset,
         focalMm: Float,
+        stabilised: Boolean,
         isoRange: IntRange,
         shutterRange: LongRange,
     ): ManualExposure {
         val baseIso = requested.coerceIn(isoRange)
         val wantedShutter = (product / baseIso).roundToLong()
-        val limit = if (preset.onTripod) shutterRange.last else minOf(shutterRange.last, handheldMinShutterNanos(focalMm))
+        val limit = if (preset.onTripod) shutterRange.last else minOf(shutterRange.last, handheldLimit(focalMm, preset.subject, stabilised))
         if (wantedShutter <= limit) return ManualExposure(baseIso, wantedShutter.coerceIn(shutterRange))
         val isoCap = if (preset.onTripod) isoRange.last else maxOf(baseIso, minOf(ADAPTIVE_ISO_CEILING, isoRange.last))
         val iso = (product / limit).roundToLong().toInt().coerceIn(baseIso, isoCap)
         return ManualExposure(iso, (product / iso).roundToLong().coerceIn(shutterRange.first, limit))
+    }
+
+    /** Handheld limit, two stops longer for static subjects when the lens's OIS is reported on. */
+    private fun handheldLimit(focalMm: Float, subject: SubjectHint, stabilised: Boolean): Long {
+        val base = handheldMinShutterNanos(focalMm)
+        return if (stabilised && subject == SubjectHint.STATIC) base * OIS_STATIC_ALLOWANCE else base
     }
 
     private fun subjectLimit(subject: SubjectHint): Long? = when (subject) {
@@ -354,8 +589,9 @@ object ExposurePlanner {
         SubjectHint.GENERAL, SubjectHint.STATIC -> null
     }
 
-    private fun defaultShutter(preset: CameraPreset, focalMm: Float): Long {
-        val handheld = handheldMinShutterNanos(focalMm)
+    /** Default shutter for ISO priority without metering: the faster of the subject and handheld rules. */
+    private fun defaultShutter(preset: CameraPreset, focalMm: Float, stabilised: Boolean): Long {
+        val handheld = handheldLimit(focalMm, preset.subject, stabilised)
         return when (preset.subject) {
             SubjectHint.PEOPLE -> minOf(handheld, PEOPLE_MIN_SHUTTER_NANOS)
             SubjectHint.MOTION -> minOf(handheld, MOTION_MIN_SHUTTER_NANOS)
@@ -367,10 +603,11 @@ object ExposurePlanner {
         shutterNanos: Long,
         preset: CameraPreset,
         focalMm: Float,
+        stabilised: Boolean,
         warnings: MutableList<PlanWarning>,
     ) {
         if (!preset.onTripod) {
-            val handheld = handheldMinShutterNanos(focalMm)
+            val handheld = handheldLimit(focalMm, preset.subject, stabilised)
             if (shutterNanos > handheld) warnings += PlanWarning.ShutterTooSlowHandheld(shutterNanos, handheld)
         }
         if (preset.subject == SubjectHint.PEOPLE && shutterNanos > PEOPLE_MIN_SHUTTER_NANOS) {

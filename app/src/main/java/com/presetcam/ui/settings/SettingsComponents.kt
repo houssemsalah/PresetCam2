@@ -180,7 +180,7 @@ fun BackupCard(
     SettingsGroup("Backup & restore") {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
-                "All $presetCount presets and every setting in one .json file. Import restores them on this or another phone.",
+                "All $presetCount presets and every setting in one .json file. Import restores them on this or another phone; you can pick several files at once.",
                 color = CamColors.Secondary,
                 fontSize = 14.sp,
             )
@@ -206,6 +206,12 @@ fun BackupCard(
                     Text("Import all")
                 }
             }
+            Text(
+                "Privacy: these files hold settings, presets and this phone's camera capabilities. " +
+                    "No photos, location, contacts or account details are ever written to them.",
+                color = CamColors.Secondary,
+                fontSize = 12.sp,
+            )
             OutlinedButton(
                 onClick = onExtract,
                 enabled = !extracting,

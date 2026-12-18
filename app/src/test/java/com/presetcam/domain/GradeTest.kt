@@ -44,13 +44,17 @@ class GradeTest {
     }
 
     @Test
-    fun protectSkinSetsAFloorButKeepsStrongerLookValues() {
-        val on = GradeParams.combine(Look.MATTE, FilterSettings(), protectSkin = true)
-        assertEquals(GradeParams.SKIN_PROTECT_DEFAULT, on.skinProtect, 0f)
-        val off = GradeParams.combine(Look.MATTE, FilterSettings(), protectSkin = false)
-        assertEquals(Look.MATTE.grade.skinProtect, off.skinProtect, 0f)
+    fun protectSkinSetsAFloorOnlyWhenTheGradeShiftsHues() {
         val teal = GradeParams.combine(Look.TEAL_ORANGE, FilterSettings(), protectSkin = true)
-        assertEquals(Look.TEAL_ORANGE.grade.skinProtect, teal.skinProtect, 0f)
+        assertEquals(maxOf(Look.TEAL_ORANGE.grade.skinProtect, GradeParams.SKIN_PROTECT_DEFAULT), teal.skinProtect, 0f)
+        val warmed = GradeParams.combine(Look.NONE, FilterSettings(warmth = 0.5f), protectSkin = true)
+        assertEquals(GradeParams.SKIN_PROTECT_DEFAULT, warmed.skinProtect, 0f)
+        val neutral = GradeParams.combine(Look.NONE, FilterSettings(saturation = 1.2f), protectSkin = true)
+        assertEquals(0f, neutral.skinProtect, 0f)
+        val off = GradeParams.combine(Look.TEAL_ORANGE, FilterSettings(), protectSkin = false)
+        assertEquals(0f, off.skinProtect, 0f)
+        val mono = GradeParams.combine(Look.NONE, FilterSettings(monochrome = true, warmth = 0.5f), protectSkin = true)
+        assertEquals(0f, mono.skinProtect, 0f)
     }
 
     @Test

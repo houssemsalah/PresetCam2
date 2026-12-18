@@ -56,6 +56,11 @@ import com.presetcam.domain.settings.GridStyle
 import com.presetcam.domain.settings.NoiseReduction
 import com.presetcam.domain.settings.Sharpening
 import com.presetcam.domain.settings.VideoStabilization
+import com.presetcam.domain.settings.PhotoAspect
+import com.presetcam.domain.settings.VolumeKeyAction
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import com.presetcam.ui.CameraViewModel
 import com.presetcam.ui.theme.CamColors
 import java.text.SimpleDateFormat
@@ -82,11 +87,17 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
-    var pendingImport by remember { mutableStateOf<android.net.Uri?>(null) }
+    var pendingImport by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+    var confirmResetPresets by remember { mutableStateOf(false) }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val granted = result.values.any { it }
+        update { it.copy(locationTags = granted) }
+        if (!granted) viewModel.showMessage("Location tags need location permission")
+    }
     var exportTarget by remember { mutableStateOf<CameraPreset?>(null) }
 
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) pendingImport = uri
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) pendingImport = uris
     }
     val exportAllLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(JSON_MIME)) { uri ->
         if (uri != null) viewModel.exportAll(uri)
@@ -183,6 +194,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         options = CapturePriority.entries,
                         selected = settings.capturePriority,
                         label = { if (it == CapturePriority.QUALITY) "Prioritise quality" else "Prioritise speed" },
+                        description = { "Default for presets that don't set their own" },
                     ) { v -> update { it.copy(capturePriority = v) } }
                     SettingsDivider()
                     SwitchRow(
@@ -193,16 +205,73 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     ) { v -> update { it.copy(autoHdr = v) } }
                     SettingsDivider()
                     SwitchRow(
-                        "Natural tone",
-                        "Our own gentle tone curve instead of the vendor's contrast boost",
-                        settings.naturalTone,
-                    ) { v -> update { it.copy(naturalTone = v) } }
-                    SettingsDivider()
-                    SwitchRow(
                         "Protect skin tones",
-                        "Looks and filters grade the scene but keep faces the colour the camera saw",
+                        "Looks that shift colours (warm, cool, teal and orange) keep faces the colour the camera saw. Neutral and black-and-white looks are not affected",
                         settings.protectSkinTones,
                     ) { v -> update { it.copy(protectSkinTones = v) } }
+                    SettingsDivider()
+                    SwitchRow(
+                        "Focus enhancer",
+                        "When the subject is closer than the locked lens can focus, the lock is released so the camera can use a lens that focuses closer. The Close-up chip does it by hand",
+                        settings.focusEnhancer,
+                        enabled = caps?.lenses?.isNotEmpty() != false,
+                    ) { v -> update { it.copy(focusEnhancer = v) } }
+                }
+            }
+            item {
+                SettingsGroup("Shooting") {
+                    ChoiceRow(
+                        title = "Photo aspect ratio",
+                        options = PhotoAspect.entries,
+                        selected = settings.photoAspect,
+                        label = { it.label },
+                        description = {
+                            if (it.isSensorRatio) "The sensor's own stream" else "An exact crop of the 3:4 photo; preview shows the same crop"
+                        },
+                    ) { v -> update { it.copy(photoAspect = v) } }
+                    SettingsDivider()
+                    ChoiceRow(
+                        title = "Volume keys",
+                        options = VolumeKeyAction.entries,
+                        selected = settings.volumeKeys,
+                        label = {
+                            when (it) {
+                                VolumeKeyAction.SHUTTER -> "Take photo / record"
+                                VolumeKeyAction.ZOOM -> "Zoom"
+                                VolumeKeyAction.SYSTEM_VOLUME -> "Volume"
+                            }
+                        },
+                    ) { v -> update { it.copy(volumeKeys = v) } }
+                    SettingsDivider()
+                    SwitchRow("Hold shutter for burst", "Photos keep coming while you hold the shutter (up to 50)", settings.burstOnHold) { v ->
+                        update { it.copy(burstOnHold = v) }
+                    }
+                    SettingsDivider()
+                    val forcedSound = androidx.camera.core.CameraInfo.mustPlayShutterSound()
+                    SwitchRow(
+                        "Shutter sound",
+                        if (forcedSound) "Required in this region: the camera always plays it" else "Sound on photos and when recording starts and stops",
+                        settings.shutterSound || forcedSound,
+                        enabled = !forcedSound,
+                    ) { v -> update { it.copy(shutterSound = v) } }
+                    SettingsDivider()
+                    SwitchRow("Save selfies as previewed", "Front camera photos and videos are mirrored like the viewfinder", settings.mirrorSelfies) { v ->
+                        update { it.copy(mirrorSelfies = v) }
+                    }
+                    SettingsDivider()
+                    SwitchRow(
+                        "Location tags",
+                        "Adds where a photo or video was taken, from the phone's last known location. Asks for permission when turned on",
+                        settings.locationTags,
+                    ) { v ->
+                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        if (v && !granted) {
+                            locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        } else {
+                            update { it.copy(locationTags = v) }
+                        }
+                    }
                 }
             }
             item {
@@ -247,9 +316,22 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                                 GridStyle.OFF -> "Off"
                                 GridStyle.THIRDS -> "3 × 3"
                                 GridStyle.SQUARE -> "Square"
+                                GridStyle.GOLDEN -> "Golden ratio"
                             }
                         },
                     ) { v -> update { it.copy(grid = v) } }
+                    SettingsDivider()
+                    SwitchRow("Horizon level", "A line that turns yellow when the phone is level. Presets can also turn it on", settings.showLevel) { v ->
+                        update { it.copy(showLevel = v) }
+                    }
+                    SettingsDivider()
+                    SwitchRow("Histogram", "Brightness spread of the viewfinder, with warnings when highlights or shadows clip", settings.showHistogram) { v ->
+                        update { it.copy(showHistogram = v) }
+                    }
+                    SettingsDivider()
+                    SwitchRow("Floating shutter", "A second shutter you can drag anywhere over the viewfinder", settings.floatingShutter) { v ->
+                        update { it.copy(floatingShutter = v) }
+                    }
                     SettingsDivider()
                     SwitchRow("Haptic feedback", "Ticks on zoom stops, dials and the shutter", settings.haptics) { v ->
                         update { it.copy(haptics = v) }
@@ -260,6 +342,10 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                 SettingsGroup("Reset") {
                     ActionRow("Reset settings", "Camera Assistant and viewfinder options back to defaults") {
                         update { AssistantSettings() }
+                    }
+                    SettingsDivider()
+                    ActionRow("Reset built-in presets", "Undo every change to the built-in presets. Your own presets stay") {
+                        confirmResetPresets = true
                     }
                 }
             }
@@ -282,6 +368,12 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             item {
                 SettingsGroup("Diagnostics") {
                     ActionRow("Camera Lab", "What this phone exposes to third-party apps", onClick = onOpenLab)
+                    SettingsDivider()
+                    ActionRow(
+                        "Send device profile",
+                        "Opens Camera Lab: run the probe, then Share sends this phone's camera capabilities (no photos or personal data)",
+                        onClick = onOpenLab,
+                    )
                     SettingsDivider()
                     ActionRow(
                         "Share error report with AI",
@@ -335,23 +427,45 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
         )
     }
 
-    pendingImport?.let { uri ->
+    if (pendingImport.isNotEmpty()) {
+        val uris = pendingImport
         AlertDialog(
-            onDismissRequest = { pendingImport = null },
-            title = { Text("Import config") },
-            text = { Text("Presets in the file are added (same names replace yours). Also apply the Camera Assistant settings saved in it, if any?") },
+            onDismissRequest = { pendingImport = emptyList() },
+            title = { Text(if (uris.size == 1) "Import config" else "Import ${uris.size} files") },
+            text = {
+                Text(
+                    "Presets in the files are added; changes to built-in presets are applied on top of today's defaults. " +
+                        "Values out of range are corrected. Also apply the Camera Assistant settings saved in them, if any?",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.importConfig(uri, applySettings = true)
-                    pendingImport = null
+                    viewModel.importConfigs(uris, applySettings = true)
+                    pendingImport = emptyList()
                 }) { Text("Presets and settings") }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    viewModel.importConfig(uri, applySettings = false)
-                    pendingImport = null
+                    viewModel.importConfigs(uris, applySettings = false)
+                    pendingImport = emptyList()
                 }) { Text("Presets only") }
             },
+            containerColor = CamColors.Card,
+        )
+    }
+
+    if (confirmResetPresets) {
+        AlertDialog(
+            onDismissRequest = { confirmResetPresets = false },
+            title = { Text("Reset built-in presets?") },
+            text = { Text("Every built-in preset goes back to this version's defaults. Presets you created are kept.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmResetPresets = false
+                    viewModel.resetBuiltIns()
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { confirmResetPresets = false }) { Text("Cancel") } },
             containerColor = CamColors.Card,
         )
     }

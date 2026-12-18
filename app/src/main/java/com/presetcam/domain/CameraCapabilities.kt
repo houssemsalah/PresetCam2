@@ -17,11 +17,8 @@ data class CameraCapabilities(
     val maxZoom: Float,
     /** 35 mm-equivalent focal length at zoom ratio 1.0. */
     val equivalentFocalMmAt1x: Float,
-    /** Zoom ratios served by a physical lens or a sensor-native crop (no upscaling). */
-    val nativeZoomStops: List<Float>,
-    /** Zoom ratios (inclusive start, exclusive end) served by the main wide sensor. */
-    val mainSensorZoomStart: Float,
-    val mainSensorZoomEnd: Float,
+    /** Zoom pills: each lens's own field of view, plus in-sensor crops marked as such. */
+    val zoomStops: List<ZoomStop>,
     val extensions: Set<ExtensionKind>,
     /** For each supported recording quality, the fixed frame rates (e.g. 30, 60) available. */
     val videoFps: Map<VideoQuality, Set<Int>>,
@@ -34,19 +31,25 @@ data class CameraCapabilities(
     val hasFlash: Boolean = false,
     /** White-balance presets in CONTROL_AWB_AVAILABLE_MODES; null when unknown (not validated). */
     val awbPresets: Set<WbIlluminant>? = null,
+    /** Logical camera's aperture (LENS_INFO_AVAILABLE_APERTURES[0]); 0 when unknown. */
+    val aperture: Float = 0f,
+    /** Real focal length (mm) and sensor diagonal (mm) of the logical camera, for hyperfocal maths. */
+    val focalLengthMm: Float = 0f,
+    val sensorDiagonalMm: Float = 0f,
+    val isFront: Boolean = false,
 ) {
     val supportsManualSensor: Boolean get() = isoRange != null && exposureTimeRangeNs != null
     val supportsManualFocus: Boolean get() = minFocusDistanceDiopters > 0f
 
-    fun isMainSensor(zoom: Float): Boolean = zoom >= mainSensorZoomStart && zoom < mainSensorZoomEnd
+    /** Zoom ratios where a lens shows its own field of view (no crop). */
+    val lensZoomStops: List<Float> get() = zoomStops.filter { it.kind == ZoomStop.Kind.LENS }.map { it.zoom }
 
-    companion object {
-        /**
-         * Galaxy S25 Ultra rear stops: 0.6x ultra-wide, 1x main (200 MP), 2x in-sensor crop of
-         * the main sensor, 3x telephoto, 5x periscope (50 MP), 10x in-sensor crop of the 5x.
-         * The engine intersects this list with the zoom range the camera really reports; the
-         * Camera Lab probe (Step 1) replaces it with measured physical-lens switch points.
-         */
-        val GALAXY_S25_ULTRA_REAR_STOPS: List<Float> = listOf(0.6f, 1f, 2f, 3f, 5f, 10f)
+    /** The main (widest non-ultra-wide) lens, which has the lowest-noise sensor on this phone. */
+    val mainLens: PhysicalLens? get() = lenses.minByOrNull { kotlin.math.abs(it.zoomBase - 1f) }
+
+    /** True when [zoom] is served by the main lens (its own view or its crop). */
+    fun isMainSensor(zoom: Float): Boolean {
+        val main = mainLens ?: return true
+        return LensMap.servingLens(zoom, lenses)?.id == main.id
     }
 }

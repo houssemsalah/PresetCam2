@@ -2,6 +2,7 @@ package com.presetcam.processing
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.opengl.GLES20
@@ -104,7 +105,7 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
             val pixels = ByteBuffer.allocateDirect(width * height * BYTES_PER_PIXEL).order(ByteOrder.nativeOrder())
             GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
             pixels.rewind()
-            val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val result = createBitmap(width, height, Bitmap.Config.ARGB_8888)
             result.copyPixelsFromBuffer(pixels)
 
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)

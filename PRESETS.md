@@ -2,54 +2,92 @@
 
 Every preset is a real set of camera settings (lens, exposure, white balance, format, frame rate),
 not an overlay. Values follow published pro guidance (sources below) and the S25 Ultra probe in
-`device-profiles/SM-S938B_android17.json`: 4K records at most 30 fps (24 is native), 60 fps needs
-1080p, ISO runs 12–3200, and the phone has no colour-temperature (Kelvin) control.
+`device-profiles/SM-S938B_android17.json`:
+
+- **Lenses:** 0.6x ultra-wide (camera 2, f/1.9, focuses to 5 cm), 1x main (camera 5, f/1.7, 10 cm),
+  3x tele (camera 6, really 2.74x, f/2.4, 40 cm), 5x periscope (camera 7, really 5.06x, f/3.4, 80 cm).
+- **2x and 10x are crops**, of the main lens and of the periscope. The zoom pills draw them with an
+  outline, and a preset at a crop shows "Crop of the Nx lens".
+- **Frame rates:** 4K records at most 30 fps (24 is native); 60 fps needs 1080p.
+- **Exposure:** ISO runs 12–3200 on the main lens and 50–3200 elsewhere. The longest exposure is
+  176 ms on the logical camera and 255 ms on the main lens.
+- **No colour-temperature control:** the phone has no Kelvin white balance.
+
+A preset asked for "3x" or "5x" runs at the real lens base (2.74x / 5.06x), so it never pays for a
+small digital crop.
+
+Every preset carries **options** that override the global settings for that preset only:
+
+- self-timer;
+- capture priority (speed or quality);
+- flash or torch;
+- video stabilisation and HDR (10-bit HLG) video;
+- level, social safe zones and focus peaking;
+- vendor-mode strength, where the phone offers it;
+- lens choice. **Follow setting** follows "Auto lens switching". **Lock** always uses the lens at the
+  preset's zoom. **Auto** lets the camera pick the lens, and the status line shows the lens it really uses.
 
 ## Photo
 
 | Preset | Camera | Key settings | Why |
 |---|---|---|---|
-| Daily | Rear 1x | Auto, natural tone | Everyday baseline |
+| Daily | Rear 1x | Auto, Natural look | Everyday baseline |
 | Daylight RAW | Rear 1x | RAW+JPEG, daylight WB | Editable files, consistent colour |
-| Portrait 3x | Rear 3x | Vendor Portrait (bokeh) | Flattering 70 mm-equivalent framing |
-| Portrait 3x natural | Rear 3x | People hint (≥ 1/125 s), Warm film look | Real optics, no fake blur |
+| Portrait 3x | Rear 3x | Vendor Portrait (bokeh) | Flattering 61 mm-equivalent framing |
+| Portrait 3x warm | Rear 3x | People hint (≥ 1/125 s), Warm film look | Real optics, no fake blur |
+| Backlit portrait | Rear 3x | EV +2/3, people hint | Faces against a bright sky or window |
 | Night | Rear 1x | Vendor Night | Multi-frame handheld night |
-| Tripod night RAW | Rear 1x | ISO 100, 2 s, RAW | Lowest noise on a tripod |
-| Night city | Rear 1x | EV −1/3, Night tungsten look | Holds neon and street-lamp highlights |
-| Golden hour | Rear 1x | RAW+JPEG, EV −1/3, cloudy WB, Golden look | Keeps the warm sky, protects highlights |
-| Landscape | Rear 1x | RAW+JPEG, EV −1/3, focus ∞ | Sharp to the horizon |
-| Architecture 0.6x | Rear 0.6x | RAW+JPEG, EV −1/3 | Wide interiors and buildings |
-| Close-up | Rear 0.6x | Natural look | The ultra-wide focuses closest |
-| Food | Rear 2x | EV +1/3, Warm film look | Less distortion, warm and bright, no flash |
+| Tripod night RAW | Rear 1x, lens locked | ISO 100, RAW+JPEG, focus ∞, 2 s timer, level | Lowest noise on a tripod; up to 255 ms on the main lens, then ISO rises |
+| Night city | Rear 1x | EV −1/3, WB locked, Night tungsten look | Holds neon and street-lamp highlights |
+| Moon | Rear 10x (crop of 5x) | ISO 50, 1/250 s, focus ∞, 2 s timer | The moon is sunlit: daylight exposure, not night |
+| Golden hour | Rear 1x | RAW+JPEG, EV −1/3, daylight WB, Golden look at 60% | Keeps the warm light instead of auto-correcting it away |
+| Landscape | Rear 1x | RAW+JPEG, EV −1/3, hyperfocal focus, level | Sharp from ~1.4 m to the horizon |
+| Architecture 0.6x | Rear 0.6x | RAW+JPEG, EV −1/3, level | Wide interiors and buildings |
+| Snow & beach | Rear 1x | EV +2/3 | Keeps snow and sand white instead of grey |
+| Close-up / macro | Rear 1x, lens Auto | Focus peaking | Starts on the main lens; the Focus enhancer moves to the ultra-wide when you get closer than 10 cm |
+| Food | Rear 2x (crop of 1x) | EV +1/3, Fresh food look | Less distortion, bright and appetising, no flash |
 | Zoom 5x | Rear 5x | Periscope lens | Native optical stop |
-| Action | Rear 1x | ISO 400, 1/1000 s | Freezes fast motion |
-| Kids & pets | Rear 1x | 1/500 s, auto ISO | Shutter priority for small fast subjects |
-| Concert | Rear 3x | RAW+JPEG, 1/250 s, EV −2/3 | Grain beats blur; stage lights clip easily |
+| Action | Rear 1x | 1/1000 s, speed priority | Freezes fast motion |
+| Sport 5x | Rear 5x | 1/1000 s, speed priority | Field sports from the stands |
+| Kids & pets | Rear 1x | 1/320 s, speed priority | Shutter priority for small fast subjects |
+| Concert | Rear 2x (crop of 1x) | RAW+JPEG, 1/250 s, EV −2/3 | The f/1.7 main lens beats the f/2.4 tele in stage light; stage lights clip easily |
+| Street zone focus | Rear 1x | Focus fixed at 3 m, 1/500 s, speed priority | No focus hunting: everything from ~1.5 m to far is sharp |
 
 ## Selfie (front camera)
 
 | Preset | Key settings | Why |
 |---|---|---|
 | Selfie natural | EV +1/3, Natural look | True skin tone, no smoothing |
-| Selfie bright | Bright & airy look | Clean feed / Stories style |
+| Selfie bright | EV +1/3, Bright & airy look | Clean feed / Stories style |
 | Selfie warm glow | Golden look | Sunset glow on skin |
 | Selfie portrait | Vendor Portrait (bokeh) | Background blur, front camera |
 | Selfie night | Vendor Night | Low-light selfies |
+| Selfie B&W | Rich, EV +1/3, B&W through an orange filter, grain 15 | Smooth skin tones in mono |
+
+"Selfie natural" was always shipped with the Natural look. If yours shows Night tungsten, an earlier
+edit was saved over it. Use **Settings → Reset built-in presets**. Version 0.2 stores only the fields
+you change, so later app updates still reach every field you did not touch.
 
 ## Video
 
 | Preset | Camera | Settings | Why |
 |---|---|---|---|
-| Reels 1080p | Rear | 1080p 30, Rich look | Reels/TikTok/Shorts spec (1080x1920 upright) |
-| Vlog selfie | Front | 1080p 30, Bright look | Talking-head vlog |
+| Reels 1080p | Rear | 1080p 30, Rich look, social safe zones | Reels/TikTok/Shorts spec (1080x1920 upright) |
+| Vlog selfie | Front | 1080p 30, Bright look | Talking-head vlog. The front camera has no stabilisation; the app says so |
+| Vlog walk | Rear 0.6x | 1080p 30, Super steady | Walking vlog: widest view, strongest stabilisation |
 | Cinematic 24 | Rear | 4K 24, 1/48 s (180°), WB locked, Teal & orange | Film motion blur and a blockbuster grade |
-| Cinematic flat | Rear | 4K 24, 1/48 s, WB locked, Flat (log) | Low-contrast base for your own grading/LUT |
+| Cinematic flat | Rear | 4K 24, 1/48 s, WB locked, Flat (log), 10-bit HLG | Low-contrast base for your own grading/LUT |
 | Cinematic night | Rear | 4K 24, 1/48 s, tungsten WB, Night tungsten | City lights without orange cast |
+| Cinematic B&W | Rear | 4K 24, 1/48 s, Rich, B&W, grain 30 | Monochrome film look |
+| Cinematic film | Rear | 4K 24, 1/48 s, Teal & orange, saturation 110%, grain 20 | Graded film look |
 | Smooth 60 | Rear | 1080p 60, 1/120 s, WB locked | Slow motion (2.5x) in a 24 fps edit |
-| Video 4K60 | Rear | Asks for 4K 60 | The S25 Ultra records 4K at 30 max; the app shows this and records 30 |
+| HDR 60 | Rear | 1080p 60, 10-bit HLG, Super steady | Bright, high-range clips for HDR screens |
+| Video 4K30 | Rear | 4K 30, WB locked | Highest resolution at the highest frame rate this phone records in 4K (was "Video 4K60", which this phone cannot do) |
 
-In bright daylight a 1/48 s shutter overexposes. Use an ND filter (the standard cinema fix), or
-let the app raise the shutter speed (it warns you).
+A cinematic preset keeps its 180° shutter. In daylight a 1/48 s shutter lets in too much light, so
+the app keeps the shutter and tells you how many stops of ND filter you need (for example
+"Too bright by 3 stops: use an ND8 filter"). It never ruins the motion blur by speeding up the
+shutter. In the dark it may open up to the whole frame time (1/24 s) once ISO reaches 1600.
 
 ## Looks
 
@@ -57,30 +95,43 @@ Every look is real processing in two stages, with no labels standing in for proc
 
 1. **Tone (ISP):** a luminance-only curve (`TONEMAP_MODE_CONTRAST_CURVE`): contrast, black lift,
    highlight shoulder. It's the same curve on R, G and B, so it never shifts hue or warms skin.
+   "Original" sends no curve: the camera's own high-quality tone map is used. 10-bit HLG video
+   also keeps the camera's tone map, because a gamma-space curve would break the HLG transfer.
 2. **Colour (GPU):** a `ColorGrade` (`domain/Grade.kt`) run by the shader: white-balance gains
-   (warmth/tint), saturation, vibrance and split toning, then **skin-tone protection**. A YCbCr
-   skin mask keeps the hue and saturation of skin as the camera captured them and takes only the
-   new brightness. With "Protect skin tones" on (the default), every look protects skin at least 80%.
+   (warmth/tint), saturation, vibrance, split toning and a black-and-white mix with a colour
+   filter (neutral, yellow, orange, red, green). Then comes **skin-tone protection**: a YCbCr skin
+   mask keeps the hue and saturation of skin as the camera captured them and takes only the new
+   brightness. With "Protect skin tones" on (the default), every look that shifts hue (warmth,
+   tint or split toning) protects skin at least 80%. Neutral and black-and-white grades skip the
+   mask, since there is no hue shift to protect against.
 
 **Intensity** (0–100%) scales both stages; 0% is the camera's own image. Limits:
 
 - The vendor Night and Portrait modes ignore looks: their own pipeline sets the tone.
 - RAW (DNG) files are never affected.
-- 10-bit HLG video gets the tone curve only; the colour stage is 8-bit and is off there.
+- 10-bit HLG video gets no colour stage (the shader is 8-bit).
+- Ultra HDR photos need CameraX's own pipeline. A preset whose look needs the GPU colour stage
+  saves a standard JPEG, and the info sheet says why.
 
-| Look | Inspired by |
+| Look | What it does |
 |---|---|
-| Original | No curve |
-| Natural | Flatter, highlight-friendly tone (the "natural look" option) |
-| Rich | Rich contrast styles (iPhone "Rich Contrast") |
-| Bright & airy | Bright feed/selfie edits |
-| Warm film | Portra-style warm film emulation |
-| Cool | Cool styles (iPhone "Cool") |
-| Matte fade | Lifted-black matte (VSCO-style fades) |
-| Teal & orange | Blockbuster colour grade |
-| Night tungsten | Cool-cast night/street (CineStill-style) |
-| Golden hour | Warm sunset tone |
-| Flat (log) | Low-contrast base for grading |
+| Original | The camera's own tone and contrast, unchanged |
+| Natural | Gentle contrast, soft highlight roll-off, true colour |
+| Rich contrast | Deeper shadows, punchier midtones, skin kept natural |
+| Bright & airy | Lifted shadows and midtones for light, clean selfies and food |
+| Warm film | Slightly warm, soft contrast, lifted blacks (Portra-style) |
+| Cool | Clean, cooler whites |
+| Matte fade | Faded blacks, soft whites, muted colour |
+| Teal & orange | Cinematic split toning with skin tones protected |
+| Night tungsten | Cool night shadows, warm lights, lifted blacks (CineStill-style) |
+| Golden hour | Warm light without orange skin |
+| Flat (log) | Low-contrast, low-saturation base for grading later |
+| Fresh food | Rich contrast, clean blacks, a touch warm and vivid |
+| Soft pastel | Lifted shadows, early highlight roll-off, soft colour |
+| Tungsten cinema | Cool balance, warm highlights, lifted blacks |
+| Bleach bypass | High contrast, low saturation, silvery highlights |
+| Mono red filter | Black and white through a red filter: dark skies, bright skin |
+| Toned mono | Black and white with warm-toned shadows |
 
 ## GPU filter: intensity, warmth, tint, saturation, vibrance, black & white, grain
 
@@ -88,10 +139,9 @@ The same OpenGL ES shader (`processing/FilterShaders.kt`) adds the preset's own 
 
 - **Viewfinder and video:** CameraX streams every frame through the shader, so the recorded file
   matches the viewfinder. Grain is animated on video, like film.
-- **Photos:** CameraX lets only its own built-in processor filter photos inside its effect pipeline,
-  so the saved JPEG goes through the same shader on the GPU right after capture, at full
-  resolution. EXIF (orientation, settings, location) is kept, and so is the Ultra HDR gain map on
-  Android 14+.
+- **Photos:** the saved JPEG goes through the same shader on the GPU right after capture, at full
+  resolution, and only when the grade really changes pixels. EXIF (orientation, settings,
+  location) is kept, and the preset name is written into the EXIF description.
 - Grain is sized against the picture's short side, so it looks the same in the viewfinder and in
   a 12 MP photo.
 - **Off in:** Night and Portrait (vendor processing), RAW-only photos, and 10-bit HLG video (the
@@ -99,11 +149,11 @@ The same OpenGL ES shader (`processing/FilterShaders.kt`) adds the preset's own 
 
 | Preset | Look | Filter |
 |---|---|---|
-| Mono street | Rich, EV −1/3 | B&W, grain 35 |
+| Mono street | Rich, EV −1/3 | B&W through a yellow filter, grain 35 |
 | Film 400 | Warm film | Saturation 90%, grain 25 |
-| Vivid | Rich | Saturation 125% |
+| Vivid | Rich | Saturation 106% |
 | Muted fade | Matte fade | Saturation 75% |
-| Selfie B&W (front) | Rich, EV +1/3 | B&W, grain 15 |
+| Selfie B&W (front) | Rich, EV +1/3 | B&W through an orange filter, grain 15 |
 | Cinematic B&W (4K 24, 1/48) | Rich | B&W, grain 30 |
 | Cinematic film (4K 24, 1/48) | Teal & orange | Saturation 110%, grain 20 |
 
@@ -117,20 +167,24 @@ The same OpenGL ES shader (`processing/FilterShaders.kt`) adds the preset's own 
 
   It switches only after 15 stable frames, with 20% hysteresis, and never sharpens more than your
   sharpening setting.
-- **Flash: Auto.**
-- **Shutter priority** (Action 1/1000, Kids & pets 1/500, Concert, cinematic 1/48) adapts to the
-  light:
+- **Flash: Auto** (kept as you asked). Any preset can set its own flash or torch.
+- **Handheld rule:** the shutter is no longer than 1 / (2 × the 35 mm-equivalent focal length). For
+  example, 1/44 s at 22 mm or 1/226 s at 113 mm. For a static subject on a lens whose optical
+  stabilisation reports on, two stops longer.
+- **Locked lenses use their own limits:** ISO and exposure range, aperture and closest focus. Metering
+  taken on another lens is corrected for the aperture difference ((N_target / N_metered)²).
+- **Shutter priority** (Action 1/1000, Kids & pets 1/320, Concert 1/250, Street 1/500):
   - In dim light, a photo's shutter slows by at most one stop, and only until ISO 1600. It never
     goes slower than 1/250 for motion, 1/125 for people, or the handheld limit.
-  - In very bright light it speeds up instead of overexposing.
-  - Video never slows below its set speed.
-- **ISO priority** (Tripod night RAW, ISO 100) lengthens the shutter up to the sensor's maximum
-  (176 ms on the S25 Ultra), then raises ISO. Handheld, it holds the handheld shutter limit and
-  raises ISO (up to 1600) instead.
+  - In very bright light a photo's shutter speeds up instead of overexposing.
+  - Video keeps its shutter; see the ND note above.
+- **ISO priority** (Tripod night RAW, ISO 100) lengthens the shutter up to the lens's maximum (255 ms
+  on the main lens), then raises ISO. Handheld, it holds the handheld shutter limit and raises ISO
+  (up to 1600) instead.
+- **Exposure warnings:** when the fixed values miss the metered exposure by a third of a stop or
+  more, the plan says "Too dark by N stops" or "Too bright by N stops".
 - **White balance presets** are checked against `CONTROL_AWB_AVAILABLE_MODES`. A preset the camera
   doesn't list falls back to auto, with a notice.
-- **Golden hour** uses auto white balance. The warmth comes from the Golden look, which protects
-  skin, so faces don't turn orange.
 
 ## Sources
 

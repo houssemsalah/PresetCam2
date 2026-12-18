@@ -14,9 +14,17 @@ import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.StreamConfigurationMap
 import android.hardware.camera2.params.TonemapCurve
+import android.graphics.Bitmap
+import android.graphics.ImageFormat
+import android.location.Location
+import android.media.MediaActionSound
 import android.media.MediaRecorder
+import android.os.Build
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Range
+import android.util.Rational
+import android.view.Surface
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.Camera2Interop
@@ -36,6 +44,11 @@ import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.CameraEffect
+import androidx.camera.core.MirrorMode
+import androidx.camera.core.ViewPort
+import androidx.exifinterface.media.ExifInterface
+import com.presetcam.domain.CloseUpDetector
+import com.presetcam.domain.ZoomStop
 import com.presetcam.domain.DetailModes
 import com.presetcam.domain.DetailTuner
 import com.presetcam.domain.GradeParams
@@ -72,6 +85,7 @@ import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.PhysicalLens
 import com.presetcam.domain.SceneMetering
 import com.presetcam.domain.SessionKey
+import com.presetcam.domain.SubjectHint
 import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.WbIlluminant
 import com.presetcam.domain.WhiteBalance
@@ -109,9 +123,28 @@ data class Live3AState(
     val exposureNanos: Long? = null,
     val focusDistanceDiopters: Float? = null,
     val focalLengthMm: Float? = null,
+    val aperture: Float? = null,
     val aeState: Int? = null,
     val afState: Int? = null,
     val awbState: Int? = null,
+    /** The physical lens producing the frame (LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID or the locked lens). */
+    val activeLensId: String? = null,
+    /** Frame duration in nanoseconds, for the shutter-angle readout in video. */
+    val frameDurationNanos: Long? = null,
+)
+
+/** Measured timings, so performance targets are numbers rather than impressions. */
+data class PerfStats(
+    /** takePicture() to the sensor starting the exposure (onCaptureStarted). */
+    val shutterLagMs: Long? = null,
+    /** takePicture() to the file being saved. */
+    val captureToSavedMs: Long? = null,
+    /** Start of one capture to the start of the next, when shots follow each other. */
+    val shotToShotMs: Long? = null,
+    /** bindToLifecycle() to the first capture result of the session. */
+    val bindToFirstFrameMs: Long? = null,
+    /** Preview frames per second over the last second of capture results. */
+    val previewFps: Float? = null,
 )
 
 sealed interface RecordingState {
@@ -133,6 +166,15 @@ data class ActiveSession(
     val stabilization: VideoStabilization,
     val fps: Int?,
     val gpuFilter: Boolean,
+    val mirrored: Boolean = false,
+    /** The vendor extension shows a preview of the photo while it processes. */
+    val postview: Boolean = false,
+    /** The vendor extension reports processing progress (shown as a ring). */
+    val captureProgress: Boolean = false,
+    /** The vendor extension accepts a strength value (0..100). */
+    val extensionStrength: Boolean = false,
+    /** The vendor extension accepts the look's tone curve. */
+    val extensionToneCurve: Boolean = false,
 )
 
 sealed interface ApplyResult {
@@ -155,6 +197,7 @@ private data class BindKey(
     val hlgVideo: Boolean,
     val aspect: PhotoAspect,
     val gpuFilter: Boolean,
+    val mirror: Boolean,
 )
 
 /**
@@ -273,6 +316,56 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     val autoMetering: SceneMetering? get() = lastAutoMetering
 
+    /** Physical lenses whose capture results report optical stabilisation ON (feeds the handheld rule). */
+    private val _oisActive = MutableStateFlow<Set<String>>(emptySet())
+    val oisActiveLensIds: StateFlow<Set<String>> = _oisActive.asStateFlow()
+
+    /**
+     * Focus enhancer: true while the subject is closer than the requested lens can focus. The
+     * view model replans with it, which releases the lens lock so the logical camera can serve
+     * the shot from a lens (or crop) that focuses closer; false again when the subject is far.
+     */
+    private val _closeUp = MutableStateFlow(false)
+    val closeUp: StateFlow<Boolean> = _closeUp.asStateFlow()
+
+    private class FocusWatch(
+        val lenses: List<PhysicalLens>,
+        val requested: PhysicalLens,
+        val closeUpActive: Boolean,
+        val detector: CloseUpDetector,
+    )
+
+    @Volatile
+    private var focusWatch: FocusWatch? = null
+
+    /** Vendor extension processing progress 0..100 while a photo processes; null otherwise. */
+    private val _captureProgress = MutableStateFlow<Int?>(null)
+    val captureProgress: StateFlow<Int?> = _captureProgress.asStateFlow()
+
+    /** The extension's quick preview of the photo being processed; null when none. */
+    private val _postview = MutableStateFlow<Bitmap?>(null)
+    val postview: StateFlow<Bitmap?> = _postview.asStateFlow()
+
+    private val _perf = MutableStateFlow(PerfStats())
+    val perf: StateFlow<PerfStats> = _perf.asStateFlow()
+    @Volatile
+    private var bindStartedAt: Long = 0L
+    private var lastCaptureStartedAt: Long = 0L
+    private var fpsWindowStart: Long = 0L
+    private var fpsWindowFrames: Int = 0
+
+    /** Set by the UI (ScreenFlashView); used for FLASH_MODE_SCREEN on the front camera. */
+    @Volatile
+    var screenFlash: ImageCapture.ScreenFlash? = null
+
+    private val shutterSound: MediaActionSound by lazy {
+        MediaActionSound().apply {
+            load(MediaActionSound.SHUTTER_CLICK)
+            load(MediaActionSound.START_VIDEO_RECORDING)
+            load(MediaActionSound.STOP_VIDEO_RECORDING)
+        }
+    }
+
     suspend fun initialize() {
         if (provider != null) return
         val cameraProvider = ProcessCameraProvider.getInstance(appContext).await()
@@ -313,10 +406,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val isoRange = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
         val expRange = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
         val minFocus = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
-        val equivalent = equivalentFocal(
-            c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull(),
-            c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE),
-        ) ?: DEFAULT_EQUIVALENT_FOCAL_MM
+        val focalLength = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
+        val sensorSize = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+        val equivalent = equivalentFocal(focalLength, sensorSize) ?: DEFAULT_EQUIVALENT_FOCAL_MM
+        val aperture = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)?.firstOrNull() ?: 0f
 
         val imageCaps = ImageCapture.getImageCaptureCapabilities(info)
         val formats = imageCaps.supportedOutputFormats
@@ -325,13 +418,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val maxZoom = zoomState?.maxZoomRatio ?: 1f
 
         val lenses = lensesFor(facing, info, equivalent)
-        val measuredStops = LensMap.stops(lenses, minZoom, maxZoom)
-        val stops = when {
-            measuredStops.size > 1 -> measuredStops
-            facing == LensFacing.BACK -> CameraCapabilities.GALAXY_S25_ULTRA_REAR_STOPS.filter { it in minZoom..maxZoom }
-            else -> listOf(1f)
-        }.ifEmpty { listOf(1f) }
-        val teleBase = lenses.map { it.zoomBase }.filter { it > 1.5f }.minOrNull()
+        // Only measured lenses become stops; a camera without physical lenses has its 1x view only.
+        val stops = LensMap.stops(lenses, minZoom, maxZoom).ifEmpty { listOf(ZoomStop(1f, ZoomStop.Kind.LENS, 1f)) }
 
         val extensions = extensionsManager?.let { manager ->
             ExtensionKind.entries
@@ -369,9 +457,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             minZoom = minZoom,
             maxZoom = maxZoom,
             equivalentFocalMmAt1x = equivalent,
-            nativeZoomStops = stops,
-            mainSensorZoomStart = 1f,
-            mainSensorZoomEnd = if (facing == LensFacing.BACK) teleBase ?: MAIN_SENSOR_ZOOM_END else Float.MAX_VALUE,
+            zoomStops = stops,
             extensions = extensions,
             videoFps = videoFps,
             lenses = lenses,
@@ -381,6 +467,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             supportsPreviewStabilization = Preview.getPreviewCapabilities(info).isStabilizationSupported,
             hasFlash = info.hasFlashUnit(),
             awbPresets = awbPresetsOf(info),
+            aperture = aperture,
+            focalLengthMm = focalLength ?: 0f,
+            sensorDiagonalMm = sensorSize?.let { sqrt(it.width * it.width + it.height * it.height) } ?: 0f,
+            isFront = facing == LensFacing.FRONT,
         )
     }
 
@@ -396,12 +486,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val lenses = try {
             val manager = appContext.getSystemService(CameraManager::class.java)
             manager.getCameraCharacteristics(logicalId).physicalCameraIds.mapNotNull { id ->
-                val chars = manager.getCameraCharacteristics(id)
-                val eq = equivalentFocal(
-                    chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull(),
-                    chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE),
-                ) ?: return@mapNotNull null
-                PhysicalLens(id = id, zoomBase = eq / logicalEquivalent, equivalentFocalMm = eq)
+                lensOf(id, manager.getCameraCharacteristics(id), logicalEquivalent)
             }.sortedBy { it.zoomBase }
         } catch (e: CameraAccessException) {
             diagnostics.event(TAG, "Physical lenses unreadable for camera $logicalId", e)
@@ -413,10 +498,50 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         diagnostics.event(
             TAG,
             "Lenses for $facing (logical $logicalId): " +
-                lenses.joinToString { String.format(Locale.US, "%s=%.2fx/%.0fmm", it.id, it.zoomBase, it.equivalentFocalMm) }.ifEmpty { "none" },
+                lenses.joinToString {
+                    String.format(
+                        Locale.US,
+                        "%s=%.3fx/%.0fmm f/%.1f min=%.0fcm iso=%s exp=%s ois=%b uhdr=%b",
+                        it.id, it.zoomBase, it.equivalentFocalMm, it.aperture,
+                        if (it.minFocusDiopters > 0f) 100f / it.minFocusDiopters else 0f,
+                        it.isoRange?.let { r -> "${r.first}-${r.last}" } ?: "-",
+                        it.exposureTimeRangeNs?.let { r -> "${r.last / 1_000_000}ms" } ?: "-",
+                        it.hasOis, it.supportsUltraHdr,
+                    )
+                }.ifEmpty { "none" },
         )
         if (lenses.isNotEmpty()) lensCache[facing] = lenses
         return lenses
+    }
+
+    /** One physical lens with its own limits; null when it does not report a focal length and sensor size. */
+    private fun lensOf(id: String, chars: CameraCharacteristics, logicalEquivalent: Float): PhysicalLens? {
+        val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
+        val sensor = chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+        val eq = equivalentFocal(focal, sensor) ?: return null
+        val capabilities = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
+        val manual = CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in capabilities
+        val iso = chars.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+        val exposure = chars.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+        val ois = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION) ?: IntArray(0)
+        val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        // JPEG_R (Ultra HDR) must be in this lens's own map: on the S25 Ultra the 1x, 3x and 5x
+        // lenses lack it, which is why a locked lens with Ultra HDR failed to stream.
+        val jpegR = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            map?.outputFormats?.contains(ImageFormat.JPEG_R) == true
+        return PhysicalLens(
+            id = id,
+            zoomBase = eq / logicalEquivalent,
+            equivalentFocalMm = eq,
+            minFocusDiopters = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
+            aperture = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)?.firstOrNull() ?: 0f,
+            focalLengthMm = focal ?: 0f,
+            sensorDiagonalMm = sensor?.let { sqrt(it.width * it.width + it.height * it.height) } ?: 0f,
+            isoRange = if (manual && iso != null) iso.lower..iso.upper else null,
+            exposureTimeRangeNs = if (manual && exposure != null) exposure.lower..exposure.upper else null,
+            hasOis = CameraCharacteristics.LENS_OPTICAL_STABILIZATION_MODE_ON in ois,
+            supportsUltraHdr = jpegR,
+        )
     }
 
     private fun equivalentFocal(focal: Float?, sensor: android.util.SizeF?): Float? {
@@ -451,9 +576,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         plan: ExposurePlan,
         assistant: AssistantSettings,
         caps: CameraCapabilities,
+        beforeView: Boolean = false,
         beforeRebind: () -> Unit = {},
     ): ApplyResult = sessionLock.withLock {
-        val key = bindKeyFor(plan, assistant, facing, caps)
+        val key = bindKeyFor(plan, assistant, facing)
         val needsRebind = camera == null || key != requestedKey || surfaceProvider !== boundSurfaceProvider ||
             boundKey in failedKeys
         if (needsRebind) {
@@ -497,36 +623,29 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
             requestedKey = key
         }
-        applyLive(plan, assistant, caps)
+        applyLive(plan, assistant, caps, beforeView)
         ApplyResult.Applied
     }
 
-    private fun bindKeyFor(plan: ExposurePlan, assistant: AssistantSettings, facing: LensFacing, caps: CameraCapabilities): BindKey {
+    /**
+     * The session the plan asks for. Lens lock, Ultra HDR, GPU stage, HDR video and stabilisation
+     * were all decided by the planner (see ExposurePlanner), so the engine never re-derives them.
+     */
+    private fun bindKeyFor(plan: ExposurePlan, assistant: AssistantSettings, facing: LensFacing): BindKey {
         val preset = plan.preset
-        val session = preset.sessionKey()
         val isPhoto = preset.mode == CaptureMode.PHOTO
-        val noExtension = preset.extension == ExtensionKind.NONE
-        // Lens lock covers photo sessions; CameraX video streams stay on the logical camera.
-        val lock = if (isPhoto && !assistant.autoLensSwitching && noExtension && facing == LensFacing.BACK) {
-            LensMap.lensAt(preset.zoomRatio, caps.lenses)?.id
-        } else {
-            null
-        }
-        val hlg = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo
-        val gpu = _gpuFailures.value == 0 && FilterSupport.active(preset, hlgVideo = hlg, protectSkin = assistant.protectSkinTones)
+        val gpu = _gpuFailures.value == 0 && plan.gpuGrade
         return BindKey(
-            session = session,
+            session = preset.sessionKey(),
             facing = facing,
-            lockedLensId = lock,
-            // CameraX refuses any CameraEffect next to an Ultra HDR ImageCapture
-            // (CameraUseCaseAdapter.checkUnsupportedFeatureCombinationAndThrow), so a graded
-            // photo session saves standard JPEG; see FilterSupport.ultraHdrOffReason.
-            ultraHdr = !gpu && isPhoto && noExtension && assistant.autoHdr && preset.photoFormat == PhotoFormat.JPEG && caps.supportsUltraHdr,
-            capturePriority = if (isPhoto) assistant.capturePriority else CapturePriority.QUALITY,
-            stabilization = if (isPhoto) VideoStabilization.OFF else assistant.videoStabilization,
-            hlgVideo = hlg,
+            lockedLensId = plan.lens?.id,
+            ultraHdr = plan.ultraHdr,
+            capturePriority = if (isPhoto) preset.options.capturePriority ?: assistant.capturePriority else CapturePriority.QUALITY,
+            stabilization = plan.stabilization,
+            hlgVideo = plan.hdrVideo,
             aspect = if (isPhoto) assistant.photoAspect else PhotoAspect.RATIO_16_9,
             gpuFilter = gpu,
+            mirror = facing == LensFacing.FRONT && assistant.mirrorSelfies,
         )
     }
 
@@ -571,6 +690,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
         val ratio = ResolutionSelector.Builder()
             .setAspectRatioStrategy(
+                // 1:1 and 3:2 are exact crops of the 4:3 stream (see the ViewPort below).
                 if (key.aspect == PhotoAspect.RATIO_16_9) {
                     AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
                 } else {
@@ -600,7 +720,16 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             null
         }
 
+        // 1:1 and 3:2 photos: CameraX crops preview and capture to the same rectangle.
+        val viewPort: ViewPort? = if (key.session.mode == CaptureMode.PHOTO && !key.aspect.isSensorRatio) {
+            ViewPort.Builder(Rational(key.aspect.width, key.aspect.height), Surface.ROTATION_0).build()
+        } else {
+            null
+        }
+        var postview = false
+        var progress = false
         var boundFps: Int? = null
+        bindStartedAt = SystemClock.elapsedRealtime()
         val boundCamera: Camera? = when (key.session.mode) {
             CaptureMode.PHOTO -> {
                 val captureBuilder = ImageCapture.Builder()
@@ -614,8 +743,20 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     .setResolutionSelector(ratio)
                     .setOutputFormat(if (key.ultraHdr) ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR else key.session.photoFormat.toOutputFormat())
                 key.lockedLensId?.let { Camera2Interop.Extender(captureBuilder).setPhysicalCameraId(it) }
+                if (extension != ExtensionKind.NONE) {
+                    // Night / Portrait: show the extension's quick preview and progress while it processes.
+                    val extCaps = try {
+                        ImageCapture.getImageCaptureCapabilities(cameraProvider.getCameraInfo(selector))
+                    } catch (e: IllegalArgumentException) {
+                        diagnostics.event(TAG, "Extension capture capabilities unavailable", e)
+                        null
+                    }
+                    postview = extCaps?.isPostviewSupported == true
+                    progress = extCaps?.isCaptureProcessProgressSupported == true
+                    if (postview) captureBuilder.setPostviewEnabled(true)
+                }
                 val capture = captureBuilder.build()
-                val result = tryBind(cameraProvider, lifecycleOwner, selector, listOf(preview, capture), effect)
+                val result = tryBind(cameraProvider, lifecycleOwner, selector, listOf(preview, capture), effect, viewPort)
                 if (result != null) imageCapture = capture
                 result
             }
@@ -632,6 +773,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         boundKey = key
         boundSurfaceProvider = surfaceProvider
         clearOverrides(boundCamera)
+        val extensionInfo = if (extension != ExtensionKind.NONE) extensionsManager?.getCameraExtensionsInfo(boundCamera.cameraInfo) else null
         _active.value = ActiveSession(
             facing = key.facing,
             lockedLensId = key.lockedLensId,
@@ -640,6 +782,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             stabilization = key.stabilization,
             fps = boundFps,
             gpuFilter = key.gpuFilter,
+            mirrored = key.mirror,
+            postview = postview,
+            captureProgress = progress,
+            extensionStrength = extensionInfo?.isExtensionStrengthAvailable == true,
+            extensionToneCurve = extension != ExtensionKind.NONE && extensionAcceptsToneCurve(key.facing, extension),
         )
         diagnostics.event(
             TAG,
@@ -667,10 +814,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 .setQualitySelector(QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality)))
                 .build()
             val builder = VideoCapture.Builder(recorder).setTargetFrameRate(Range(fps, fps))
+            builder.setMirrorMode(if (key.mirror) MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else MirrorMode.MIRROR_MODE_OFF)
             if (key.stabilization == VideoStabilization.STANDARD) builder.setVideoStabilizationEnabled(true)
             if (key.hlgVideo) builder.setDynamicRange(DynamicRange.HLG_10_BIT)
             val capture = builder.build()
-            val result = tryBind(cameraProvider, lifecycleOwner, selector, listOf(preview, capture), effect)
+            val result = tryBind(cameraProvider, lifecycleOwner, selector, listOf(preview, capture), effect, null)
             if (result != null) {
                 if (fps != requested) diagnostics.warn(TAG, "Video fell back from $requested to $fps fps")
                 videoCapture = capture
@@ -686,10 +834,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         selector: CameraSelector,
         useCases: List<UseCase>,
         effect: CameraEffect?,
+        viewPort: ViewPort?,
     ): Camera? = try {
         val group = UseCaseGroup.Builder().apply {
             useCases.forEach { addUseCase(it) }
             effect?.let { addEffect(it) }
+            viewPort?.let { setViewPort(it) }
         }.build()
         cameraProvider.bindToLifecycle(lifecycleOwner, selector, group)
     } catch (e: IllegalArgumentException) {
@@ -703,16 +853,18 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         null
     }
 
-    private suspend fun applyLive(plan: ExposurePlan, assistant: AssistantSettings, caps: CameraCapabilities) {
+    /** [beforeView]: the "hold for before" gesture shows the vendor image without the look. */
+    private suspend fun applyLive(plan: ExposurePlan, assistant: AssistantSettings, caps: CameraCapabilities, beforeView: Boolean) {
         val boundCamera = camera ?: return
         val preset = plan.preset
         val key = boundKey
-        activeGrade = FilterSupport.grade(preset, assistant.protectSkinTones)
+        activeGrade = if (beforeView) GradeParams.IDENTITY else FilterSupport.grade(preset, assistant.protectSkinTones)
         filterProcessor.setGrade(activeGrade)
+        filterProcessor.peaking = preset.options.focusPeaking && !beforeView
+        watchFocus(plan, assistant, caps)
 
-        // A locked lens is bound at its own base ratio, so the logical zoom is exactly that base.
-        val lockedBase = key?.lockedLensId?.let { id -> caps.lenses.firstOrNull { it.id == id }?.zoomBase }
-        val zoom = (lockedBase ?: preset.zoomRatio).coerceIn(caps.minZoom, caps.maxZoom)
+        // The planner snapped nominal zooms to the lens ("3x" is 2.74x), so a locked lens runs at its own base.
+        val zoom = (plan.lens?.zoomBase ?: preset.zoomRatio).coerceIn(caps.minZoom, caps.maxZoom)
         guarded("Zoom") { boundCamera.cameraControl.setZoomRatio(zoom).await() }
 
         val exposureState = boundCamera.cameraInfo.exposureState
@@ -723,20 +875,19 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             guarded("EV") { boundCamera.cameraControl.setExposureCompensationIndex(index).await() }
         }
 
-        imageCapture?.flashMode = when (assistant.flash) {
-            FlashSetting.OFF -> ImageCapture.FLASH_MODE_OFF
-            FlashSetting.AUTO -> ImageCapture.FLASH_MODE_AUTO
-            FlashSetting.ON -> ImageCapture.FLASH_MODE_ON
-        }
+        val flash = preset.options.flash ?: assistant.flash
+        applyFlash(flash, caps)
         if (caps.hasFlash) {
-            val torch = preset.mode == CaptureMode.VIDEO && assistant.flash == FlashSetting.ON
+            val torch = preset.mode == CaptureMode.VIDEO && flash == FlashSetting.ON
             guarded("Torch") { boundCamera.cameraControl.enableTorch(torch).await() }
         }
 
-        // Extension sessions run vendor processing and ignore Camera2 overrides.
+        // Extension sessions run vendor processing: only the strength and, when the extension
+        // lists them, the tone curve keys reach it.
         if (preset.extension != ExtensionKind.NONE) {
             aeIsAuto = true
             adaptiveDetail = null
+            applyExtensionControls(boundCamera, preset, beforeView)
             return
         }
 
@@ -759,6 +910,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
         when (val focus = preset.focus) {
             FocusSetting.Auto -> Unit
+            // The planner turns Hyperfocal into a Manual distance; if it could not, autofocus runs.
+            FocusSetting.Hyperfocal -> Unit
             FocusSetting.Infinity -> {
                 builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                 builder.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, 0f)
@@ -769,7 +922,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
         }
 
-        applyProcessing(builder, boundCamera, assistant, preset)
+        applyProcessing(builder, boundCamera, assistant, preset, plan.hdrVideo, beforeView)
+        applyOptics(builder, boundCamera, preset, manual == null)
 
         val control = Camera2CameraControl.from(boundCamera.cameraControl)
         guarded("Camera2 options") {
@@ -785,7 +939,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /** Camera Assistant processing controls, each only when the HAL lists the mode. */
-    private fun applyProcessing(builder: CaptureRequestOptions.Builder, target: Camera, assistant: AssistantSettings, preset: CameraPreset) {
+    private fun applyProcessing(
+        builder: CaptureRequestOptions.Builder,
+        target: Camera,
+        assistant: AssistantSettings,
+        preset: CameraPreset,
+        hlgVideo: Boolean,
+        beforeView: Boolean,
+    ) {
         val c2 = Camera2CameraInfo.from(target.cameraInfo)
         val edgeModes = c2.getCameraCharacteristic(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES) ?: IntArray(0)
         val edge = when (assistant.sharpening) {
@@ -821,28 +982,139 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             adaptiveDetail = state
         }
 
-        // Look (filter): the preset's own, else the global Natural tone, else the vendor curve.
-        val look = when {
-            preset.look != Look.NONE -> preset.look
-            assistant.naturalTone -> Look.NATURAL
-            else -> null
-        }
+        applyTone(builder, c2, preset, hlgVideo || beforeView)
+    }
+
+    /**
+     * Luminance runs in the ISP: the look's curve, or the vendor's high-quality tone map for
+     * Original and while "before" is held. HLG video keeps the vendor HLG curve: a contrast curve
+     * written for SDR would clip the 10-bit signal.
+     */
+    private fun applyTone(builder: CaptureRequestOptions.Builder, c2: Camera2CameraInfo, preset: CameraPreset, vendorCurve: Boolean) {
         val toneModes = c2.getCameraCharacteristic(CameraCharacteristics.TONEMAP_AVAILABLE_TONE_MAP_MODES) ?: IntArray(0)
         val maxPoints = c2.getCameraCharacteristic(CameraCharacteristics.TONEMAP_MAX_CURVE_POINTS) ?: 0
-        if (look != null && CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE in toneModes && maxPoints >= MIN_CURVE_POINTS) {
-            val points = minOf(maxPoints, CURVE_POINTS)
-            // Only luminance runs in the ISP; colour is graded on the GPU with skin protection.
-            val curves = LookCurves.of(look, preset.filter.normalized().intensity)
+        val look = preset.look
+        if (!vendorCurve && look.hasCurve && CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE in toneModes && maxPoints >= MIN_CURVE_POINTS) {
             builder.setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE)
-            builder.setCaptureRequestOption(
-                CaptureRequest.TONEMAP_CURVE,
-                TonemapCurve(
-                    LookCurves.sample(curves.red, points),
-                    LookCurves.sample(curves.green, points),
-                    LookCurves.sample(curves.blue, points),
-                ),
-            )
+            builder.setCaptureRequestOption(CaptureRequest.TONEMAP_CURVE, curveFor(preset, minOf(maxPoints, CURVE_POINTS)))
+        } else if (CaptureRequest.TONEMAP_MODE_HIGH_QUALITY in toneModes) {
+            builder.setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_HIGH_QUALITY)
         }
+    }
+
+    private fun curveFor(preset: CameraPreset, points: Int): TonemapCurve {
+        // Only luminance runs in the ISP; colour is graded on the GPU with skin protection.
+        val curves = LookCurves.of(preset.look, preset.filter.normalized().intensity)
+        return TonemapCurve(
+            LookCurves.sample(curves.red, points),
+            LookCurves.sample(curves.green, points),
+            LookCurves.sample(curves.blue, points),
+        )
+    }
+
+    /**
+     * Face-priority 3A for people presets and the HAL's high-quality distortion correction, each
+     * only when the camera lists it. Face priority needs auto exposure.
+     */
+    private fun applyOptics(builder: CaptureRequestOptions.Builder, target: Camera, preset: CameraPreset, autoExposure: Boolean) {
+        val c2 = Camera2CameraInfo.from(target.cameraInfo)
+        val sceneModes = c2.getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES) ?: IntArray(0)
+        if (autoExposure && preset.subject == SubjectHint.PEOPLE && CaptureRequest.CONTROL_SCENE_MODE_FACE_PRIORITY in sceneModes) {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_USE_SCENE_MODE)
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_FACE_PRIORITY)
+        }
+        val distortion = c2.getCameraCharacteristic(CameraCharacteristics.DISTORTION_CORRECTION_AVAILABLE_MODES) ?: IntArray(0)
+        if (CaptureRequest.DISTORTION_CORRECTION_MODE_HIGH_QUALITY in distortion) {
+            builder.setCaptureRequestOption(CaptureRequest.DISTORTION_CORRECTION_MODE, CaptureRequest.DISTORTION_CORRECTION_MODE_HIGH_QUALITY)
+        }
+    }
+
+    /**
+     * Rear: the ISP flash. Front: the screen lights up (FLASH_MODE_SCREEN) when flash is ON and
+     * the UI has provided its screen-flash view; AUTO cannot meter for a screen, so it stays off.
+     */
+    private fun applyFlash(flash: FlashSetting, caps: CameraCapabilities) {
+        val capture = imageCapture ?: return
+        if (caps.isFront) {
+            val screen = screenFlash
+            if (flash == FlashSetting.ON && screen != null) {
+                capture.screenFlash = screen
+                capture.flashMode = ImageCapture.FLASH_MODE_SCREEN
+            } else {
+                capture.flashMode = ImageCapture.FLASH_MODE_OFF
+            }
+            return
+        }
+        capture.flashMode = when (flash) {
+            FlashSetting.OFF -> ImageCapture.FLASH_MODE_OFF
+            FlashSetting.AUTO -> ImageCapture.FLASH_MODE_AUTO
+            FlashSetting.ON -> ImageCapture.FLASH_MODE_ON
+        }
+    }
+
+    /** Extension strength and, when the vendor extension lists the keys, the look's tone curve. */
+    private suspend fun applyExtensionControls(target: Camera, preset: CameraPreset, beforeView: Boolean) {
+        val session = _active.value ?: return
+        val strength = preset.options.extensionStrength
+        if (strength != null && session.extensionStrength) {
+            guarded("Extension strength") {
+                extensionsManager?.getCameraExtensionsControl(target.cameraControl)?.setExtensionStrength(strength)
+            }
+        }
+        if (session.extensionToneCurve && preset.look.hasCurve && !beforeView) {
+            val options = CaptureRequestOptions.Builder()
+                .setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE)
+                .setCaptureRequestOption(CaptureRequest.TONEMAP_CURVE, curveFor(preset, CURVE_POINTS))
+                .build()
+            guarded("Extension tone curve") { Camera2CameraControl.from(target.cameraControl).setCaptureRequestOptions(options).await() }
+        }
+    }
+
+    /** True when the vendor extension lists TONEMAP_CURVE among its capture request keys (Android 13+). */
+    private fun extensionAcceptsToneCurve(facing: LensFacing, extension: ExtensionKind): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val mode = extension.toCamera2Extension() ?: return false
+        val info = cameraInfoFor(facing) ?: return false
+        return try {
+            val manager = appContext.getSystemService(CameraManager::class.java)
+            val keys = manager.getCameraExtensionCharacteristics(Camera2CameraInfo.from(info).cameraId).getAvailableCaptureRequestKeys(mode)
+            CaptureRequest.TONEMAP_CURVE in keys && CaptureRequest.TONEMAP_MODE in keys
+        } catch (e: CameraAccessException) {
+            diagnostics.event(TAG, "Extension request keys unreadable", e)
+            false
+        } catch (e: IllegalArgumentException) {
+            diagnostics.event(TAG, "Extension request keys unreadable", e)
+            false
+        }
+    }
+
+    /**
+     * Arms the focus enhancer for photo sessions that ask for a specific lens with autofocus.
+     * The detector survives re-applies of the same lens so its frame count is not lost.
+     */
+    private fun watchFocus(plan: ExposurePlan, assistant: AssistantSettings, caps: CameraCapabilities) {
+        val preset = plan.preset
+        val requested = if (assistant.focusEnhancer && preset.mode == CaptureMode.PHOTO && preset.extension == ExtensionKind.NONE &&
+            preset.focus is FocusSetting.Auto && (plan.lens != null || plan.closeUp)
+        ) {
+            LensMap.lensAt(preset.zoomRatio, caps.lenses)?.takeIf { it.minFocusDiopters > 0f }
+        } else {
+            null
+        }
+        if (requested == null) {
+            focusWatch = null
+            if (_closeUp.value) _closeUp.value = false
+            return
+        }
+        val previous = focusWatch
+        val detector = previous?.takeIf { it.requested.id == requested.id && it.closeUpActive == plan.closeUp }?.detector ?: CloseUpDetector()
+        focusWatch = FocusWatch(caps.lenses, requested, plan.closeUp, detector)
+    }
+
+    /** Forgets the close-up state, e.g. when another preset is chosen. */
+    fun resetFocusEnhancer() {
+        focusWatch?.detector?.reset()
+        _closeUp.value = false
     }
 
     /** Tap to focus and meter. Ignored while focus is manual (the lens is driven directly then). */
@@ -879,31 +1151,47 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
-    suspend fun takePhoto(format: PhotoFormat): CaptureOutcome {
+    /** What a photo carries besides its pixels. */
+    data class PhotoTags(
+        val presetName: String,
+        val location: Location?,
+        val mirror: Boolean,
+        val shutterSound: Boolean,
+    )
+
+    suspend fun takePhoto(format: PhotoFormat, tags: PhotoTags): CaptureOutcome {
         var filter: GradeParams? = null
         val outcome = sessionLock.withLock {
             val capture = imageCapture ?: return@withLock CaptureOutcome.Failed("Camera is not ready")
             val stamp = timestamp()
             val ultraHdr = boundKey?.ultraHdr == true
             // Photos get the filter only when the viewfinder showed it.
-            filter = activeGrade.takeIf { boundKey?.gpuFilter == true }
-            diagnostics.event(TAG, "Capture $format uhdr=$ultraHdr gpu=${filter != null}")
+            filter = activeGrade.takeIf { boundKey?.gpuFilter == true && !it.isIdentity }
+            val metadata = ImageCapture.Metadata().apply {
+                isReversedHorizontal = tags.mirror && boundKey?.facing == LensFacing.FRONT
+                tags.location?.let { location = it }
+            }
+            diagnostics.event(TAG, "Capture $format uhdr=$ultraHdr gpu=${filter != null} mirror=${metadata.isReversedHorizontal}")
+            // CameraX plays the sound itself where the law requires it; otherwise it follows the setting.
+            if (tags.shutterSound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.SHUTTER_CLICK)
             when (format) {
-                PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG))
-                PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG))
+                PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG, metadata))
+                PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG, metadata))
                 PhotoFormat.RAW_JPEG -> saveRawPlusJpeg(
                     capture,
-                    photoOptions("PC_$stamp", MIME_DNG),
-                    photoOptions("PC_$stamp", MIME_JPEG),
+                    photoOptions("PC_$stamp", MIME_DNG, metadata),
+                    photoOptions("PC_$stamp", MIME_JPEG, metadata),
                 )
             }
         }
+        if (outcome !is CaptureOutcome.Saved) return outcome
+        val jpegs = outcome.uris.filter { appContext.contentResolver.getType(it) == MIME_JPEG }
         val applied = filter
-        if (outcome !is CaptureOutcome.Saved || applied == null) return outcome
-        // Filtering runs outside the session lock so the viewfinder keeps responding.
-        val notes = outcome.uris
-            .filter { appContext.contentResolver.getType(it) == MIME_JPEG }
-            .mapNotNull { uri ->
+        // Filtering and tagging run outside the session lock so the viewfinder keeps responding.
+        val notes = if (applied == null) {
+            emptyList()
+        } else {
+            jpegs.mapNotNull { uri ->
                 when (val result = photoFilter.apply(uri, applied)) {
                     PhotoFilter.Result.Filtered -> {
                         diagnostics.event(TAG, "GPU filter applied to $uri")
@@ -915,7 +1203,72 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     }
                 }
             }
+        }
+        jpegs.forEach { tagPreset(it, tags.presetName) }
         return outcome.copy(note = notes.firstOrNull())
+    }
+
+    /** Writes the preset name into the JPEG's EXIF (image description and user comment). */
+    private suspend fun tagPreset(uri: android.net.Uri, presetName: String) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                appContext.contentResolver.openFileDescriptor(uri, "rw")?.use { fd ->
+                    val exif = ExifInterface(fd.fileDescriptor)
+                    exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "PresetCam preset: $presetName")
+                    exif.setAttribute(ExifInterface.TAG_USER_COMMENT, "PresetCam preset: $presetName")
+                    exif.setAttribute(ExifInterface.TAG_SOFTWARE, "PresetCam")
+                    exif.saveAttributes()
+                }
+            } catch (e: java.io.IOException) {
+                diagnostics.warn(TAG, "Preset name not written to $uri: ${e.message.orEmpty()}")
+            } catch (e: SecurityException) {
+                diagnostics.warn(TAG, "Preset name not written to $uri: ${e.message.orEmpty()}")
+            } catch (e: IllegalArgumentException) {
+                diagnostics.warn(TAG, "Preset name not written to $uri: ${e.message.orEmpty()}")
+            }
+        }
+    }
+
+    /** Callback that also measures shutter lag and forwards extension progress and postview. */
+    private inner class TimedCallback(
+        private val startedAt: Long,
+        private val onSaved: (ImageCapture.OutputFileResults) -> Unit,
+        private val onFailed: (ImageCaptureException) -> Unit,
+    ) : ImageCapture.OnImageSavedCallback {
+        override fun onCaptureStarted() {
+            val now = SystemClock.elapsedRealtime()
+            val previous = lastCaptureStartedAt
+            lastCaptureStartedAt = now
+            _perf.update {
+                it.copy(
+                    shutterLagMs = now - startedAt,
+                    shotToShotMs = if (previous != 0L && now - previous < SHOT_TO_SHOT_WINDOW_MS) now - previous else it.shotToShotMs,
+                )
+            }
+        }
+
+        override fun onCaptureProcessProgressed(progress: Int) {
+            _captureProgress.value = progress
+        }
+
+        override fun onPostviewBitmapAvailable(bitmap: Bitmap) {
+            _postview.value = bitmap
+        }
+
+        override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+            val elapsed = SystemClock.elapsedRealtime() - startedAt
+            _perf.update { it.copy(captureToSavedMs = elapsed) }
+            _captureProgress.value = null
+            _postview.value = null
+            diagnostics.event(TAG, "Saved ${outputFileResults.savedUri ?: "(no uri)"} in $elapsed ms (lag ${_perf.value.shutterLagMs} ms)")
+            onSaved(outputFileResults)
+        }
+
+        override fun onError(exception: ImageCaptureException) {
+            _captureProgress.value = null
+            _postview.value = null
+            onFailed(exception)
+        }
     }
 
     private suspend fun saveSingle(capture: ImageCapture, options: ImageCapture.OutputFileOptions): CaptureOutcome =
@@ -923,17 +1276,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             capture.takePicture(
                 options,
                 mainExecutor,
-                object : ImageCapture.OnImageSavedCallback {
-                    override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                        diagnostics.event(TAG, "Saved ${outputFileResults.savedUri ?: "(no uri)"}")
-                        if (cont.isActive) cont.resume(CaptureOutcome.Saved(listOfNotNull(outputFileResults.savedUri)))
-                    }
-
-                    override fun onError(exception: ImageCaptureException) {
+                TimedCallback(
+                    SystemClock.elapsedRealtime(),
+                    onSaved = { results -> if (cont.isActive) cont.resume(CaptureOutcome.Saved(listOfNotNull(results.savedUri))) },
+                    onFailed = { exception ->
                         diagnostics.event(TAG, "Capture failed (code ${exception.imageCaptureError})", exception)
                         if (cont.isActive) cont.resume(CaptureOutcome.Failed(exception.message ?: "Capture failed"))
-                    }
-                },
+                    },
+                ),
             )
         }
 
@@ -947,24 +1297,23 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             raw,
             jpeg,
             mainExecutor,
-            object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                    outputFileResults.savedUri?.let { saved += it }
-                    diagnostics.event(TAG, "Saved ${outputFileResults.savedUri ?: "(no uri)"} (${saved.size}/2)")
+            TimedCallback(
+                SystemClock.elapsedRealtime(),
+                onSaved = { results ->
+                    results.savedUri?.let { saved += it }
                     // RAW + JPEG delivers one callback per file.
                     if (saved.size >= 2 && cont.isActive) cont.resume(CaptureOutcome.Saved(saved.toList()))
-                }
-
-                override fun onError(exception: ImageCaptureException) {
+                },
+                onFailed = { exception ->
                     diagnostics.event(TAG, "RAW+JPEG capture failed (code ${exception.imageCaptureError})", exception)
                     if (cont.isActive) cont.resume(CaptureOutcome.Failed(exception.message ?: "Capture failed"))
-                }
-            },
+                },
+            ),
         )
     }
 
     @SuppressLint("MissingPermission") // RECORD_AUDIO is checked right before withAudioEnabled().
-    fun startRecording(withAudio: Boolean): Boolean {
+    fun startRecording(withAudio: Boolean, location: Location?, sound: Boolean): Boolean {
         val capture = videoCapture ?: return false
         if (activeRecording != null) return false
         val values = ContentValues().apply {
@@ -974,7 +1323,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
         val output = MediaStoreOutputOptions.Builder(appContext.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
             .setContentValues(values)
+            .apply { location?.let { setLocation(it) } }
             .build()
+        if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.START_VIDEO_RECORDING)
         var pending = capture.output.prepareRecording(appContext, output)
         val audioGranted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
@@ -1000,8 +1351,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         return true
     }
 
-    fun stopRecording() {
-        activeRecording?.stop()
+    fun stopRecording(sound: Boolean) {
+        val recording = activeRecording ?: return
+        recording.stop()
+        if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.STOP_VIDEO_RECORDING)
     }
 
     /** Stops recording and frees the camera, e.g. when the viewfinder leaves the screen. */
@@ -1026,24 +1379,92 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     private val captureCallback = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+            val now = SystemClock.elapsedRealtime()
+            val started = bindStartedAt
+            if (started != 0L) {
+                bindStartedAt = 0L
+                val elapsed = now - started
+                _perf.update { it.copy(bindToFirstFrameMs = elapsed) }
+                diagnostics.event(TAG, "First frame ${elapsed} ms after bind")
+            }
+            countFrame(now)
             val iso = result.get(CaptureResult.SENSOR_SENSITIVITY)
             val exposure = result.get(CaptureResult.SENSOR_EXPOSURE_TIME)
+            val aperture = result.get(CaptureResult.LENS_APERTURE)
             if (aeIsAuto && iso != null && exposure != null && exposure > 0) {
-                lastAutoMetering = SceneMetering(iso, exposure)
+                lastAutoMetering = SceneMetering(iso, exposure, aperture ?: 0f)
             }
             if (iso != null) adaptDetail(iso, result.get(CaptureResult.STATISTICS_FACES)?.isNotEmpty() == true)
+            val activeLens = boundKey?.lockedLensId ?: result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+            val afState = result.get(CaptureResult.CONTROL_AF_STATE)
+            val focus = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
+            watchCloseUp(activeLens, afState, focus)
             frameCounter = (frameCounter + 1) % LIVE_STATE_EVERY_N_FRAMES
             if (frameCounter != 0) return
+            trackOis(result, activeLens)
             _live3A.value = Live3AState(
                 iso = iso,
                 exposureNanos = exposure,
-                focusDistanceDiopters = result.get(CaptureResult.LENS_FOCUS_DISTANCE),
+                focusDistanceDiopters = focus,
                 focalLengthMm = result.get(CaptureResult.LENS_FOCAL_LENGTH),
+                aperture = aperture,
                 aeState = result.get(CaptureResult.CONTROL_AE_STATE),
-                afState = result.get(CaptureResult.CONTROL_AF_STATE),
+                afState = afState,
                 awbState = result.get(CaptureResult.CONTROL_AWB_STATE),
+                activeLensId = activeLens,
+                frameDurationNanos = result.get(CaptureResult.SENSOR_FRAME_DURATION),
             )
         }
+    }
+
+    private fun countFrame(now: Long) {
+        if (fpsWindowStart == 0L) fpsWindowStart = now
+        fpsWindowFrames++
+        val window = now - fpsWindowStart
+        if (window >= FPS_WINDOW_MS) {
+            val fps = fpsWindowFrames * MS_PER_SECOND / window.toFloat()
+            _perf.update { it.copy(previewFps = fps) }
+            fpsWindowStart = now
+            fpsWindowFrames = 0
+        }
+    }
+
+    /** Feeds the focus enhancer; flips [closeUp] when the detector decides. */
+    private fun watchCloseUp(activeLensId: String?, afState: Int?, focus: Float?) {
+        val watch = focusWatch ?: return
+        val active = watch.lenses.firstOrNull { it.id == activeLensId } ?: watch.requested
+        val decision = watch.detector.update(
+            afState = afState,
+            focusDiopters = focus,
+            activeMinFocus = active.minFocusDiopters,
+            normalMinFocus = watch.requested.minFocusDiopters,
+            closeUpActive = watch.closeUpActive,
+        ) ?: return
+        if (decision != _closeUp.value) {
+            diagnostics.event(TAG, "Focus enhancer: close-up ${if (decision) "on" else "off"} (lens ${active.id}, focus $focus D)")
+            _closeUp.value = decision
+        }
+    }
+
+    /**
+     * Which physical lenses report optical stabilisation ON, from the logical result (for the
+     * active lens) and the per-lens results of a locked stream. Published only when it changes.
+     */
+    private fun trackOis(result: TotalCaptureResult, activeLensId: String?) {
+        val ids = mutableSetOf<String>()
+        if (activeLensId != null && result.get(CaptureResult.LENS_OPTICAL_STABILIZATION_MODE) == CaptureResult.LENS_OPTICAL_STABILIZATION_MODE_ON) {
+            ids += activeLensId
+        }
+        val physical: Map<String, CaptureResult> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            result.physicalCameraTotalResults
+        } else {
+            @Suppress("DEPRECATION")
+            result.physicalCameraResults
+        }
+        physical.forEach { (id, r) ->
+            if (r.get(CaptureResult.LENS_OPTICAL_STABILIZATION_MODE) == CaptureResult.LENS_OPTICAL_STABILIZATION_MODE_ON) ids += id
+        }
+        if (ids != _oisActive.value) _oisActive.value = ids
     }
 
     /** Moves NR / edge modes with the live ISO and faces; called for every preview frame. */
@@ -1081,7 +1502,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
-    private fun photoOptions(name: String, mime: String): ImageCapture.OutputFileOptions {
+    private fun photoOptions(name: String, mime: String, metadata: ImageCapture.Metadata): ImageCapture.OutputFileOptions {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
@@ -1091,7 +1512,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             appContext.contentResolver,
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             values,
-        ).build()
+        ).setMetadata(metadata).build()
     }
 
     private fun selectorFor(facing: LensFacing): CameraSelector = when (facing) {
@@ -1107,7 +1528,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private const val MIME_DNG = "image/x-adobe-dng"
         private const val FULL_FRAME_DIAGONAL_MM = 43.27f
         private const val DEFAULT_EQUIVALENT_FOCAL_MM = 24f
-        private const val MAIN_SENSOR_ZOOM_END = 3f
+        private const val FPS_WINDOW_MS = 1_000L
+        private const val MS_PER_SECOND = 1_000f
+        /** Captures further apart than this are separate shots, not a sequence. */
+        private const val SHOT_TO_SHOT_WINDOW_MS = 3_000L
         private const val FALLBACK_FPS = 30
         private const val AWB_CONVERGE_MS = 600L
         private const val LIVE_STATE_EVERY_N_FRAMES = 6
@@ -1139,6 +1563,17 @@ private fun ExtensionKind.toExtensionMode(): Int = when (this) {
     ExtensionKind.NIGHT -> ExtensionMode.NIGHT
     ExtensionKind.BOKEH -> ExtensionMode.BOKEH
     ExtensionKind.FACE_RETOUCH -> ExtensionMode.FACE_RETOUCH
+}
+
+/** The Camera2 extension constant for the same vendor mode, for its request-key query (Android 13+ only). */
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun ExtensionKind.toCamera2Extension(): Int? = when (this) {
+    ExtensionKind.NONE -> null
+    ExtensionKind.AUTO -> android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_AUTOMATIC
+    ExtensionKind.HDR -> android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_HDR
+    ExtensionKind.NIGHT -> android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_NIGHT
+    ExtensionKind.BOKEH -> android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_BOKEH
+    ExtensionKind.FACE_RETOUCH -> android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH
 }
 
 private fun PhotoFormat.toOutputFormat(): Int = when (this) {

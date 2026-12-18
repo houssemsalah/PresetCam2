@@ -16,8 +16,8 @@ import kotlin.math.pow
  */
 @Serializable
 enum class Look(val label: String, val description: String) {
-    /** The camera vendor's own tone mapping. */
-    NONE("Original", "The camera's own tone and contrast"),
+    /** The camera vendor's own tone mapping (TONEMAP_MODE_HIGH_QUALITY); no curve, no grade. */
+    NONE("Original", "The camera's own tone and contrast, unchanged"),
     NATURAL("Natural", "Gentle contrast, soft highlight roll-off, true colour"),
     RICH("Rich contrast", "Deeper shadows, punchier midtones, skin kept natural"),
     BRIGHT("Bright & airy", "Lifted shadows and midtones for light, clean selfies and food"),
@@ -28,7 +28,16 @@ enum class Look(val label: String, val description: String) {
     NIGHT_TUNGSTEN("Night tungsten", "Cool night shadows, warm lights, lifted blacks"),
     GOLDEN("Golden hour", "Warm light without orange skin"),
     FLAT_LOG("Flat (log)", "Low-contrast, low-saturation base for grading later"),
+    FRESH_FOOD("Fresh food", "Rich contrast, clean blacks, a touch warm and vivid"),
+    SOFT_PASTEL("Soft pastel", "Lifted shadows, early highlight roll-off, soft colour"),
+    TUNGSTEN_CINEMA("Tungsten cinema", "Cool balance, warm highlights, lifted blacks"),
+    BLEACH_BYPASS("Bleach bypass", "High contrast, low saturation, silvery highlights"),
+    MONO_RED("Mono red filter", "Black and white through a red filter: dark skies, bright skin"),
+    TONED_MONO("Toned mono", "Black and white with warm-toned shadows"),
     ;
+
+    /** True when this look has a tone curve for the ISP (Original keeps the vendor tonemap). */
+    val hasCurve: Boolean get() = this != NONE
 
     /** ISP stage: control points (input, output) in 0..1, the same for every channel. */
     val curves: ChannelCurves get() = LookCurves.of(this)
@@ -66,7 +75,10 @@ object LookCurves {
     }
 
     private fun tone(look: Look): List<Pair<Float, Float>> = when (look) {
-        Look.NONE, Look.NATURAL -> shaped(shoulder(0.25f))
+        // Original never reaches the ISP as a curve (the engine requests the vendor tonemap);
+        // its entry is the plain gamma so intensity blends stay defined.
+        Look.NONE -> base
+        Look.NATURAL -> shaped(shoulder(0.25f))
         Look.RICH -> shaped(contrast(0.3f) then shoulder(0.15f))
         Look.BRIGHT -> shaped(brighten(0.15f) then lift(0.02f) then shoulder(0.3f))
         Look.WARM_FILM -> shaped(lift(0.035f) then contrast(-0.1f) then shoulder(0.2f))
@@ -75,7 +87,14 @@ object LookCurves {
         Look.TEAL_ORANGE -> shaped(contrast(0.15f) then shoulder(0.2f))
         Look.NIGHT_TUNGSTEN -> shaped(lift(0.03f) then shoulder(0.3f))
         Look.GOLDEN -> shaped(brighten(0.05f) then shoulder(0.3f))
-        Look.FLAT_LOG -> shaped(lift(0.09f, 0.92f) then contrast(-0.45f))
+        // Black at 0.12 and white at 0.95: low contrast without wasting the top of the range.
+        Look.FLAT_LOG -> shaped(contrast(-0.45f) then lift(0.12f, 0.95f))
+        Look.FRESH_FOOD -> shaped(contrast(0.3f) then shoulder(0.15f))
+        Look.SOFT_PASTEL -> shaped(brighten(0.08f) then lift(0.05f) then shoulder(0.45f))
+        Look.TUNGSTEN_CINEMA -> shaped(contrast(0.1f) then lift(0.04f) then shoulder(0.2f))
+        Look.BLEACH_BYPASS -> shaped(contrast(0.45f) then shoulder(0.1f))
+        Look.MONO_RED -> shaped(contrast(0.2f) then shoulder(0.15f))
+        Look.TONED_MONO -> shaped(contrast(0.1f) then lift(0.02f) then shoulder(0.2f))
     }
 
     private fun same(points: List<Pair<Float, Float>>) = ChannelCurves(points, points, points)

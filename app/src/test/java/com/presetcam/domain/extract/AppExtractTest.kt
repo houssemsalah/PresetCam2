@@ -8,6 +8,7 @@ import com.presetcam.domain.Look
 import com.presetcam.domain.PlanWarning
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.WbIlluminant
+import com.presetcam.domain.planContext
 import com.presetcam.domain.s25UltraRear
 import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.FlashSetting
@@ -20,6 +21,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+private const val PlanWarningThreshold: Float = com.presetcam.domain.ExposurePlanner.EXPOSURE_WARNING_STOPS
 
 class AppExtractTest {
     private val settings = AssistantSettings(flash = FlashSetting.ON)
@@ -53,8 +56,8 @@ class AppExtractTest {
         assertEquals(JsonPrimitive("ON"), flash.value)
         assertEquals(JsonPrimitive("AUTO"), flash.defaultValue)
         assertEquals(FlashSetting.entries.map { it.name }, flash.options)
-        assertTrue(flash.active)
-        assertFalse(extract.settings.first { it.key == "floatingShutter" }.active)
+        assertTrue(flash.perPreset)
+        assertFalse(extract.settings.first { it.key == "floatingShutter" }.perPreset)
         assertEquals(SettingsCatalog.specs.size, extract.settings.size)
     }
 
@@ -65,19 +68,42 @@ class AppExtractTest {
         assertEquals(Look.entries.size, extract.looks.size)
         assertEquals(ShootingMode.entries.size, extract.shootingModes.size)
         assertEquals(1, extract.cameras.size)
-        extract.looks.forEach { assertEquals(it.id, 17, it.toneCurve.size) }
+        extract.looks.forEach { look ->
+            val expected = if (look.id == Look.NONE.name) 0 else 17
+            assertEquals(look.id, expected, look.toneCurve.size)
+        }
     }
 
     @Test
     fun `presets resolve against the camera and front presets without a front camera say so`() {
         val extract = AppExtractBuilder.build(inputs(front = false), describe)
         val action = extract.presets.first { it.preset.id == DefaultPresets.ACTION.id }
-        assertNotNull(action.resolved)
+        assertNotNull(action.plan)
         assertNotNull(action.manualExposure)
         val selfie = extract.presets.first { it.preset.facing == CameraFacing.FRONT }
-        assertEquals(null, selfie.resolved)
+        assertEquals(null, selfie.plan)
+        assertEquals(null, selfie.resolvedChanges)
         assertTrue(selfie.warnings.single().contains("front"))
-        assertTrue(extract.presets.first { it.preset.id == DefaultPresets.GOLDEN_HOUR.id }.gpuStageRuns)
+        assertTrue(extract.presets.first { it.preset.id == DefaultPresets.GOLDEN_HOUR.id }.plan?.gpuGrade == true)
+    }
+
+    @Test
+    fun `resolved changes list only what the planner changed`() {
+        val extract = AppExtractBuilder.build(inputs(), describe)
+        val daily = extract.presets.first { it.preset.id == DefaultPresets.DAILY.id }
+        assertTrue(daily.resolvedChanges.isNullOrEmpty())
+        val zoom = extract.presets.first { it.preset.id == DefaultPresets.ZOOM_5X.id }
+        val expected = com.presetcam.domain.ExposurePlanner.plan(DefaultPresets.ZOOM_5X, back, context = settings.planContext())
+        assertEquals(expected.lens?.id, zoom.plan?.lockedLensId)
+        assertEquals(expected.ultraHdr, zoom.plan?.ultraHdr)
+        assertEquals(5.061f, zoom.resolvedChanges?.get("zoomRatio")?.let { (it as JsonPrimitive).content.toFloat() })
+    }
+
+    @Test
+    fun `the extract documents the rules the planner uses`() {
+        val extract = AppExtractBuilder.build(inputs(), describe)
+        assertTrue(extract.adaptiveRules.handheldRule.contains("2"))
+        assertEquals(PlanWarningThreshold, extract.adaptiveRules.exposureWarningStops, 0.001f)
     }
 
     @Test

@@ -1,0 +1,614 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://github.com/houssemsalah/PresetCam2/docs/presetcam-config.schema.json",
+    "title": "PresetCam config file (presetcam.config, version 2)",
+    "description": "Written by Settings > Backup & restore > Export. builtInChanges holds only the fields changed on a built-in preset (plus its id); presets holds the user's own presets in full. Imported values are clamped to documented limits and checked again against the camera's real capabilities.",
+    "type": "object",
+    "properties": {
+        "format": {
+            "type": "string"
+        },
+        "version": {
+            "type": "integer"
+        },
+        "exportedAtEpochMs": {
+            "type": "integer"
+        },
+        "appVersion": {
+            "type": "string"
+        },
+        "builtInChanges": {
+            "type": "array",
+            "items": {
+                "type": "object"
+            }
+        },
+        "presets": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/CameraPreset"
+            }
+        },
+        "assistant": {
+            "anyOf": [
+                {
+                    "$ref": "#/$defs/AssistantSettings"
+                },
+                {
+                    "type": "null"
+                }
+            ]
+        }
+    },
+    "required": [
+        "exportedAtEpochMs",
+        "appVersion"
+    ],
+    "$defs": {
+        "AssistantSettings": {
+            "type": "object",
+            "properties": {
+                "sharpening": {
+                    "$ref": "#/$defs/Sharpening"
+                },
+                "noiseReduction": {
+                    "$ref": "#/$defs/NoiseReduction"
+                },
+                "autoLensSwitching": {
+                    "type": "boolean"
+                },
+                "capturePriority": {
+                    "$ref": "#/$defs/CapturePriority"
+                },
+                "autoHdr": {
+                    "type": "boolean"
+                },
+                "videoStabilization": {
+                    "$ref": "#/$defs/VideoStabilization"
+                },
+                "hdrVideo": {
+                    "type": "boolean"
+                },
+                "grid": {
+                    "$ref": "#/$defs/GridStyle"
+                },
+                "flash": {
+                    "$ref": "#/$defs/FlashSetting"
+                },
+                "protectSkinTones": {
+                    "type": "boolean"
+                },
+                "haptics": {
+                    "type": "boolean"
+                },
+                "photoAspect": {
+                    "$ref": "#/$defs/PhotoAspect"
+                },
+                "volumeKeys": {
+                    "$ref": "#/$defs/VolumeKeyAction"
+                },
+                "burstOnHold": {
+                    "type": "boolean"
+                },
+                "shutterSound": {
+                    "type": "boolean"
+                },
+                "mirrorSelfies": {
+                    "type": "boolean"
+                },
+                "locationTags": {
+                    "type": "boolean"
+                },
+                "focusEnhancer": {
+                    "type": "boolean"
+                },
+                "showLevel": {
+                    "type": "boolean"
+                },
+                "showHistogram": {
+                    "type": "boolean"
+                },
+                "floatingShutter": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "CameraFacing": {
+            "type": "string",
+            "enum": [
+                "BACK",
+                "FRONT"
+            ]
+        },
+        "CameraPreset": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "category": {
+                    "$ref": "#/$defs/PresetCategory"
+                },
+                "mode": {
+                    "$ref": "#/$defs/CaptureMode"
+                },
+                "zoomRatio": {
+                    "type": "number"
+                },
+                "photoFormat": {
+                    "$ref": "#/$defs/PhotoFormat"
+                },
+                "extension": {
+                    "$ref": "#/$defs/ExtensionKind"
+                },
+                "exposure": {
+                    "$ref": "#/$defs/ExposureSettings"
+                },
+                "whiteBalance": {
+                    "$ref": "#/$defs/WhiteBalance"
+                },
+                "focus": {
+                    "$ref": "#/$defs/FocusSetting"
+                },
+                "video": {
+                    "$ref": "#/$defs/VideoSettings"
+                },
+                "subject": {
+                    "$ref": "#/$defs/SubjectHint"
+                },
+                "onTripod": {
+                    "type": "boolean"
+                },
+                "builtIn": {
+                    "type": "boolean"
+                },
+                "facing": {
+                    "$ref": "#/$defs/CameraFacing"
+                },
+                "look": {
+                    "$ref": "#/$defs/Look"
+                },
+                "filter": {
+                    "$ref": "#/$defs/FilterSettings"
+                },
+                "options": {
+                    "$ref": "#/$defs/PresetOptions"
+                },
+                "lens": {
+                    "$ref": "#/$defs/LensChoice"
+                },
+                "favourite": {
+                    "type": "boolean"
+                },
+                "createdAt": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "id",
+                "name"
+            ]
+        },
+        "CaptureMode": {
+            "type": "string",
+            "enum": [
+                "PHOTO",
+                "VIDEO"
+            ]
+        },
+        "CapturePriority": {
+            "type": "string",
+            "enum": [
+                "QUALITY",
+                "SPEED"
+            ]
+        },
+        "ExposureSettings": {
+            "type": "object",
+            "properties": {
+                "iso": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "shutterNanos": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "evThirds": {
+                    "type": "integer"
+                }
+            }
+        },
+        "ExtensionKind": {
+            "type": "string",
+            "enum": [
+                "NONE",
+                "AUTO",
+                "HDR",
+                "NIGHT",
+                "BOKEH",
+                "FACE_RETOUCH"
+            ]
+        },
+        "FilterSettings": {
+            "type": "object",
+            "properties": {
+                "saturation": {
+                    "type": "number"
+                },
+                "monochrome": {
+                    "type": "boolean"
+                },
+                "monoFilter": {
+                    "$ref": "#/$defs/MonoFilter"
+                },
+                "grain": {
+                    "type": "number"
+                },
+                "warmth": {
+                    "type": "number"
+                },
+                "tint": {
+                    "type": "number"
+                },
+                "vibrance": {
+                    "type": "number"
+                },
+                "intensity": {
+                    "type": "number"
+                }
+            }
+        },
+        "FlashSetting": {
+            "type": "string",
+            "enum": [
+                "OFF",
+                "AUTO",
+                "ON"
+            ]
+        },
+        "FocusSetting": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "const": "auto"
+                        }
+                    },
+                    "required": [
+                        "type"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "const": "hyperfocal"
+                        }
+                    },
+                    "required": [
+                        "type"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "const": "infinity"
+                        }
+                    },
+                    "required": [
+                        "type"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "const": "manual"
+                        },
+                        "diopters": {
+                            "type": "number"
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "diopters"
+                    ]
+                }
+            ]
+        },
+        "GridStyle": {
+            "type": "string",
+            "enum": [
+                "OFF",
+                "THIRDS",
+                "SQUARE",
+                "GOLDEN"
+            ]
+        },
+        "LensChoice": {
+            "type": "string",
+            "enum": [
+                "FOLLOW_SETTING",
+                "LOCK",
+                "AUTO"
+            ]
+        },
+        "Look": {
+            "type": "string",
+            "enum": [
+                "NONE",
+                "NATURAL",
+                "RICH",
+                "BRIGHT",
+                "WARM_FILM",
+                "COOL",
+                "MATTE",
+                "TEAL_ORANGE",
+                "NIGHT_TUNGSTEN",
+                "GOLDEN",
+                "FLAT_LOG",
+                "FRESH_FOOD",
+                "SOFT_PASTEL",
+                "TUNGSTEN_CINEMA",
+                "BLEACH_BYPASS",
+                "MONO_RED",
+                "TONED_MONO"
+            ]
+        },
+        "MonoFilter": {
+            "type": "string",
+            "enum": [
+                "NEUTRAL",
+                "YELLOW",
+                "ORANGE",
+                "RED",
+                "GREEN"
+            ]
+        },
+        "NoiseReduction": {
+            "type": "string",
+            "enum": [
+                "ADAPTIVE",
+                "MINIMAL",
+                "FAST",
+                "HIGH_QUALITY"
+            ]
+        },
+        "PhotoAspect": {
+            "type": "string",
+            "enum": [
+                "RATIO_4_3",
+                "RATIO_16_9",
+                "RATIO_1_1",
+                "RATIO_3_2"
+            ]
+        },
+        "PhotoFormat": {
+            "type": "string",
+            "enum": [
+                "JPEG",
+                "RAW",
+                "RAW_JPEG"
+            ]
+        },
+        "PresetCategory": {
+            "type": "string",
+            "enum": [
+                "NATURAL",
+                "IPHONE_STYLE",
+                "CINEMATIC",
+                "PORTRAIT",
+                "HDR",
+                "FILM",
+                "NIGHT",
+                "CUSTOM",
+                "SELFIE",
+                "SOCIAL",
+                "SPORT",
+                "LANDSCAPE",
+                "FOOD"
+            ]
+        },
+        "PresetOptions": {
+            "type": "object",
+            "properties": {
+                "timerSeconds": {
+                    "type": "integer"
+                },
+                "capturePriority": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/CapturePriority"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "stabilization": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/VideoStabilization"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "hdrVideo": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "flash": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/FlashSetting"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "showLevel": {
+                    "type": "boolean"
+                },
+                "socialGuides": {
+                    "type": "boolean"
+                },
+                "focusPeaking": {
+                    "type": "boolean"
+                },
+                "extensionStrength": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            }
+        },
+        "Sharpening": {
+            "type": "string",
+            "enum": [
+                "OFF",
+                "LIGHT",
+                "FULL"
+            ]
+        },
+        "SubjectHint": {
+            "type": "string",
+            "enum": [
+                "GENERAL",
+                "PEOPLE",
+                "MOTION",
+                "STATIC"
+            ]
+        },
+        "VideoQuality": {
+            "type": "string",
+            "enum": [
+                "SD",
+                "HD",
+                "FHD",
+                "UHD"
+            ]
+        },
+        "VideoSettings": {
+            "type": "object",
+            "properties": {
+                "quality": {
+                    "$ref": "#/$defs/VideoQuality"
+                },
+                "fps": {
+                    "type": "integer"
+                },
+                "audio": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "VideoStabilization": {
+            "type": "string",
+            "enum": [
+                "OFF",
+                "STANDARD",
+                "SUPER_STEADY"
+            ]
+        },
+        "VolumeKeyAction": {
+            "type": "string",
+            "enum": [
+                "SHUTTER",
+                "ZOOM",
+                "SYSTEM_VOLUME"
+            ]
+        },
+        "WbIlluminant": {
+            "type": "string",
+            "enum": [
+                "INCANDESCENT",
+                "FLUORESCENT",
+                "WARM_FLUORESCENT",
+                "DAYLIGHT",
+                "CLOUDY_DAYLIGHT",
+                "TWILIGHT",
+                "SHADE"
+            ]
+        },
+        "WhiteBalance": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "const": "auto"
+                        }
+                    },
+                    "required": [
+                        "type"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "const": "locked"
+                        }
+                    },
+                    "required": [
+                        "type"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "const": "preset"
+                        },
+                        "illuminant": {
+                            "$ref": "#/$defs/WbIlluminant"
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "illuminant"
+                    ]
+                }
+            ]
+        }
+    }
+}

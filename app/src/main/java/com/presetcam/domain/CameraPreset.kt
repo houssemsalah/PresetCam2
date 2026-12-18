@@ -1,5 +1,8 @@
 package com.presetcam.domain
 
+import com.presetcam.domain.settings.CapturePriority
+import com.presetcam.domain.settings.FlashSetting
+import com.presetcam.domain.settings.VideoStabilization
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -27,10 +30,66 @@ data class CameraPreset(
     val builtIn: Boolean = false,
     /** Which camera the preset is for; selfie presets use the front camera. */
     val facing: CameraFacing = CameraFacing.BACK,
-    /** ISP tone-curve look; NONE keeps the vendor tone (or the global Natural tone setting). */
+    /** Look: ISP tone curve plus GPU colour grade; NONE keeps the camera's own (vendor) tone. */
     val look: Look = Look.NONE,
     val filter: FilterSettings = FilterSettings(),
+    /** Per-shot choices that belong to the preset rather than to the whole app. */
+    val options: PresetOptions = PresetOptions(),
+    /** Which physical lens serves the zoom. */
+    val lens: LensChoice = LensChoice.FOLLOW_SETTING,
+    /** Shown in the favourites row at the start of the preset strip. */
+    val favourite: Boolean = false,
+    /** Epoch milliseconds when a user preset was created; null for built-ins. */
+    val createdAt: Long? = null,
 )
+
+/**
+ * Settings that work better per preset than globally. A null value follows the global Camera
+ * Assistant setting; a value overrides it for this preset only.
+ */
+@Serializable
+data class PresetOptions(
+    /** Self-timer before a photo: 0, 2, 3, 5 or 10 seconds. */
+    val timerSeconds: Int = 0,
+    val capturePriority: CapturePriority? = null,
+    val stabilization: VideoStabilization? = null,
+    /** 10-bit HLG recording for this preset; null follows the global HDR video setting. */
+    val hdrVideo: Boolean? = null,
+    val flash: FlashSetting? = null,
+    /** Show the horizon level for this preset even when the global level is off. */
+    val showLevel: Boolean = false,
+    /** Show 9:16 social safe-zone guides (captions, buttons) over the viewfinder. */
+    val socialGuides: Boolean = false,
+    /** Highlight in-focus edges in the viewfinder (photo sessions only). */
+    val focusPeaking: Boolean = false,
+    /** Strength of the vendor extension (Portrait blur, Night), 0..100; null = vendor default. */
+    val extensionStrength: Int? = null,
+) {
+    companion object {
+        val TIMER_CHOICES: List<Int> = listOf(0, 2, 3, 5, 10)
+        const val MAX_EXTENSION_STRENGTH: Int = 100
+    }
+
+    /** Values forced into their documented ranges (used on import and edit). */
+    fun normalized(): PresetOptions = copy(
+        timerSeconds = TIMER_CHOICES.minByOrNull { kotlin.math.abs(it - timerSeconds) } ?: 0,
+        extensionStrength = extensionStrength?.coerceIn(0, MAX_EXTENSION_STRENGTH),
+    )
+}
+
+@Serializable
+enum class LensChoice {
+    /** Lock the lens of the zoom stop unless "Auto lens switching" is on. */
+    FOLLOW_SETTING,
+    /** Always lock the lens of the zoom stop, e.g. for its longer exposure limit on a tripod. */
+    LOCK,
+    /**
+     * Never lock: the logical camera picks the lens. Its own lens switching decides what serves a
+     * close subject (on many phones the ultra-wide, cropped to the zoom); the status line shows
+     * the lens it really uses.
+     */
+    AUTO,
+}
 
 @Serializable
 enum class CameraFacing { BACK, FRONT }
@@ -105,6 +164,14 @@ sealed interface FocusSetting {
     @Serializable
     @SerialName("manual")
     data class Manual(val diopters: Float) : FocusSetting
+
+    /**
+     * Hyperfocal distance of the lens in use: everything from half that distance to infinity is
+     * acceptably sharp. Worked out from the lens's real focal length, aperture and sensor size.
+     */
+    @Serializable
+    @SerialName("hyperfocal")
+    data object Hyperfocal : FocusSetting
 }
 
 @Serializable

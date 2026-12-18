@@ -1,6 +1,14 @@
 package com.presetcam.domain.probe
 
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Everything the Camera Lab probe reads from the phone. Serialised as the JSON export and
@@ -26,7 +34,7 @@ data class DeviceProfile(
     val errors: List<String> = emptyList(),
 ) {
     companion object {
-        const val SCHEMA_VERSION: Int = 1
+        const val SCHEMA_VERSION: Int = 2
     }
 }
 
@@ -81,6 +89,8 @@ data class CameraProfile(
     val streamUseCases: List<String> = emptyList(),
     val flashAvailable: Boolean = false,
     val camera2Extensions: List<Camera2ExtensionProfile> = emptyList(),
+    /** Vendor quirks spotted while probing, in plain words. */
+    val notes: List<String> = emptyList(),
 )
 
 @Serializable
@@ -108,9 +118,44 @@ data class CameraXProfile(
     val extensions: List<String>,
     val supportedQualities: List<String>,
     val hlg10Qualities: List<String>,
-    val supportedDynamicRanges: List<String>,
+    val supportedDynamicRanges: List<DynamicRangeEntry>,
     val featureGroups: List<FeatureGroupResult>,
 )
+
+@Serializable(with = DynamicRangeEntrySerializer::class)
+data class DynamicRangeEntry(val encoding: String, val bitDepth: Int)
+
+/**
+ * Writes `{"encoding":"HLG","bitDepth":10}`. Also reads the schema-1 form, where the probe stored
+ * CameraX's `toString()` (`"DynamicRange@7c20f51{encoding=HLG, bitDepth=10}"`), so profiles
+ * recorded by older builds still load.
+ */
+object DynamicRangeEntrySerializer : KSerializer<DynamicRangeEntry> {
+    @Serializable
+    @SerialName("DynamicRangeEntry")
+    private data class Surrogate(val encoding: String, val bitDepth: Int)
+
+    private val legacy: Regex = Regex("""encoding=([A-Za-z0-9_]+),\s*bitDepth=(\d+)""")
+
+    override val descriptor: SerialDescriptor = Surrogate.serializer().descriptor
+
+    override fun serialize(encoder: Encoder, value: DynamicRangeEntry) {
+        encoder.encodeSerializableValue(Surrogate.serializer(), Surrogate(value.encoding, value.bitDepth))
+    }
+
+    override fun deserialize(decoder: Decoder): DynamicRangeEntry {
+        val json = decoder as? JsonDecoder
+            ?: return Surrogate.serializer().deserialize(decoder).let { DynamicRangeEntry(it.encoding, it.bitDepth) }
+        return when (val element = json.decodeJsonElement()) {
+            is JsonPrimitive -> {
+                val match = legacy.find(element.content)
+                    ?: throw SerializationException("Unrecognised dynamic range: ${element.content}")
+                DynamicRangeEntry(match.groupValues[1], match.groupValues[2].toInt())
+            }
+            else -> json.json.decodeFromJsonElement(Surrogate.serializer(), element).let { DynamicRangeEntry(it.encoding, it.bitDepth) }
+        }
+    }
+}
 
 @Serializable
 data class FeatureGroupResult(val features: List<String>, val supported: Boolean?, val note: String? = null)

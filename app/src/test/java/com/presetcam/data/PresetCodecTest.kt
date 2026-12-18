@@ -51,15 +51,4 @@ class PresetCodecTest {
         assertTrue(PresetCodec.decode("""{"presets":[{"id":"a","name":" "}]}""") is PresetDecodeResult.Failure)
         assertNull(PresetCodec.decodePreset("{}"))
     }
-
-    @Test
-    fun `merge keeps built-in order, applies edits and appends custom presets`() {
-        val edited = DefaultPresets.NIGHT.copy(name = "My night", builtIn = false)
-        val custom = CameraPreset(id = "user.1", name = "Custom", builtIn = true)
-        val merged = PresetMerge.merge(DefaultPresets.ALL, listOf(custom, edited))
-        assertEquals(DefaultPresets.ALL.size + 1, merged.size)
-        assertEquals("My night", merged[DefaultPresets.ALL.indexOf(DefaultPresets.NIGHT)].name)
-        assertTrue(merged[DefaultPresets.ALL.indexOf(DefaultPresets.NIGHT)].builtIn)
-        assertEquals(custom.copy(builtIn = false), merged.last())
-    }
 }

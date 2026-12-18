@@ -54,6 +54,14 @@ import com.presetcam.domain.SubjectHint
 import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.WbIlluminant
 import com.presetcam.domain.WhiteBalance
+import com.presetcam.domain.LensChoice
+import com.presetcam.domain.MonoFilter
+import com.presetcam.domain.PresetOptions
+import com.presetcam.domain.settings.CapturePriority
+import com.presetcam.domain.settings.FlashSetting
+import com.presetcam.domain.settings.VideoStabilization
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.presetcam.ui.components.formatZoom
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -135,6 +143,14 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                         selected = preset.filter.monochrome,
                         label = { if (it) "Black & white" else "Colour" },
                     ) { mono -> update { it.copy(filter = it.filter.copy(monochrome = mono)) } }
+                    if (preset.filter.monochrome) {
+                        Text("Colour filter (as on a black-and-white film camera)", style = MaterialTheme.typography.bodySmall)
+                        ChoiceRow(
+                            options = MonoFilter.entries.toList(),
+                            selected = preset.filter.monoFilter,
+                            label = { it.label },
+                        ) { f -> update { it.copy(filter = it.filter.copy(monoFilter = f)) } }
+                    }
                     EditorSlider("Intensity", "${(preset.filter.intensity * 100f).roundToInt()}%", preset.filter.intensity, 0f..1f) { v ->
                         update { it.copy(filter = it.filter.copy(intensity = v).normalized()) }
                     }
@@ -185,6 +201,8 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                 )
             }
 
+            OptionsSection(state, preset, isRecording, update)
+
             Section("Shooting") {
                 ChoiceRow(
                     options = SubjectHint.entries.toList(),
@@ -195,6 +213,14 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
             }
 
             HorizontalDivider()
+            LabeledSwitch("Favourite (shown first in the preset row)", preset.favourite) { on -> update { it.copy(favourite = on) } }
+            preset.createdAt?.let { created ->
+                Text(
+                    "Created " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(created)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(onClick = viewModel::saveWorking, enabled = state.isModified, modifier = Modifier.weight(1f)) {
                     Text("Save")
@@ -209,6 +235,13 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                     Text(if (isBuiltIn) "Reset to default" else "Delete")
                 }
             }
+            val shareTarget = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                if (uri != null) viewModel.exportPreset(uri, preset)
+            }
+            OutlinedButton(
+                onClick = { shareTarget.launch(fileNameFor(preset.name)) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Save this preset as a file (opens in PresetCam)") }
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -222,6 +255,135 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                 viewModel.saveWorkingAsNew(name)
             },
         )
+    }
+}
+
+/** A file name from a preset name: letters, digits and dashes only. */
+private fun fileNameFor(name: String): String =
+    "presetcam-" + name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "preset" } + ".json"
+
+/**
+ * Options this preset keeps for itself. "Default" follows the Camera Assistant setting; any
+ * other value applies only while this preset is in use.
+ */
+@Composable
+private fun OptionsSection(
+    state: CameraUiState,
+    preset: CameraPreset,
+    isRecording: Boolean,
+    update: ((CameraPreset) -> CameraPreset) -> Unit,
+) {
+    val caps = state.capabilities
+    val options = preset.options
+    val setOptions: ((PresetOptions) -> PresetOptions) -> Unit = { change -> update { it.copy(options = change(it.options).normalized()) } }
+    val isPhoto = preset.mode == CaptureMode.PHOTO
+    Section("This preset's options") {
+        if (isPhoto) {
+            Text("Self-timer", style = MaterialTheme.typography.bodySmall)
+            ChoiceRow(
+                options = PresetOptions.TIMER_CHOICES,
+                selected = options.timerSeconds,
+                label = { if (it == 0) "Off" else "$it s" },
+            ) { t -> setOptions { it.copy(timerSeconds = t) } }
+            Text("Capture priority", style = MaterialTheme.typography.bodySmall)
+            ChoiceRow(
+                options = listOf<CapturePriority?>(null) + CapturePriority.entries,
+                selected = options.capturePriority,
+                label = { it?.let { p -> if (p == CapturePriority.QUALITY) "Quality" else "Speed" } ?: "Default" },
+                enabled = !isRecording,
+            ) { p -> setOptions { it.copy(capturePriority = p) } }
+        }
+        Text(if (isPhoto) "Flash" else "Torch", style = MaterialTheme.typography.bodySmall)
+        ChoiceRow(
+            options = listOf<FlashSetting?>(null) + FlashSetting.entries,
+            selected = options.flash,
+            label = { it?.name?.lowercase(Locale.ROOT)?.replaceFirstChar { c -> c.titlecase(Locale.ROOT) } ?: "Default" },
+            isAvailable = { f ->
+                when {
+                    f == null || f == FlashSetting.OFF -> true
+                    preset.facing == CameraFacing.FRONT -> isPhoto && f == FlashSetting.ON
+                    else -> caps?.hasFlash ?: true
+                }
+            },
+        ) { f -> setOptions { it.copy(flash = f) } }
+        if (preset.facing == CameraFacing.FRONT && isPhoto) {
+            Text("Selfie flash lights the screen white during the photo.", style = MaterialTheme.typography.bodySmall)
+        }
+        if (!isPhoto) {
+            Text("Stabilisation", style = MaterialTheme.typography.bodySmall)
+            ChoiceRow(
+                options = listOf<VideoStabilization?>(null) + VideoStabilization.entries,
+                selected = options.stabilization,
+                label = { it?.label() ?: "Default" },
+                enabled = !isRecording,
+                isAvailable = { st ->
+                    when (st) {
+                        null, VideoStabilization.OFF -> true
+                        VideoStabilization.STANDARD -> caps?.supportsVideoStabilization ?: true
+                        VideoStabilization.SUPER_STEADY -> caps?.supportsPreviewStabilization ?: true
+                    }
+                },
+            ) { st -> setOptions { it.copy(stabilization = st) } }
+            Text("HDR video (10-bit HLG)", style = MaterialTheme.typography.bodySmall)
+            ChoiceRow(
+                options = listOf<Boolean?>(null, true, false),
+                selected = options.hdrVideo,
+                label = { when (it) { null -> "Default"; true -> "On"; false -> "Off" } },
+                enabled = !isRecording,
+                isAvailable = { it != true || caps?.supportsHlgVideo != false },
+            ) { h -> setOptions { it.copy(hdrVideo = h) } }
+            LabeledSwitch("9:16 safe-zone guides (Reels, Shorts, TikTok)", options.socialGuides) { on -> setOptions { it.copy(socialGuides = on) } }
+        }
+        LabeledSwitch("Horizon level", options.showLevel) { on -> setOptions { it.copy(showLevel = on) } }
+        if (isPhoto) {
+            LabeledSwitch("Focus peaking (in-focus edges glow; viewfinder only)", options.focusPeaking) { on ->
+                setOptions { it.copy(focusPeaking = on) }
+            }
+        }
+        if (isPhoto && preset.extension != ExtensionKind.NONE) {
+            val strengthAvailable = state.active?.extensionStrength == true
+            val strength = options.extensionStrength
+            Text(
+                if (strengthAvailable) {
+                    "${preset.extension.label()} strength: ${strength?.let { "$it" } ?: "phone default"}"
+                } else {
+                    "${preset.extension.label()} strength: this phone's extension does not accept a strength value"
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (strengthAvailable) {
+                Slider(
+                    value = (strength ?: PresetOptions.MAX_EXTENSION_STRENGTH).toFloat(),
+                    onValueChange = { v -> setOptions { it.copy(extensionStrength = v.roundToInt()) } },
+                    valueRange = 0f..PresetOptions.MAX_EXTENSION_STRENGTH.toFloat(),
+                    modifier = Modifier.semantics { contentDescription = "${preset.extension.label()} strength" },
+                )
+            }
+        }
+        if (isPhoto && preset.facing == CameraFacing.BACK && (caps?.lenses?.isNotEmpty() ?: true)) {
+            Text("Lens", style = MaterialTheme.typography.bodySmall)
+            ChoiceRow(
+                options = LensChoice.entries.toList(),
+                selected = preset.lens,
+                label = {
+                    when (it) {
+                        LensChoice.FOLLOW_SETTING -> "Default"
+                        LensChoice.LOCK -> "Lock this lens"
+                        LensChoice.AUTO -> "Camera picks"
+                    }
+                },
+                enabled = !isRecording,
+            ) { choice -> update { it.copy(lens = choice) } }
+            Text(
+                when (preset.lens) {
+                    LensChoice.FOLLOW_SETTING -> "Locks the lens of this zoom unless Auto lens switching is on. Gives up the lock when the lens can't save Ultra HDR."
+                    LensChoice.LOCK -> "Always this lens, with its own ISO, shutter and aperture limits. Ultra HDR is off on lenses that can't save it."
+                    LensChoice.AUTO -> "The camera switches lenses itself, e.g. for a subject closer than this lens can focus."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -375,10 +537,11 @@ private fun FocusSection(preset: CameraPreset, caps: CameraCapabilities?, update
     val minFocus = caps?.minFocusDistanceDiopters ?: 0f
     Section("Focus") {
         ChoiceRow(
-            options = listOf("Auto", "Infinity", "Manual"),
+            options = listOf("Auto", "Infinity", "Hyperfocal", "Manual"),
             selected = when (preset.focus) {
                 FocusSetting.Auto -> "Auto"
                 FocusSetting.Infinity -> "Infinity"
+                FocusSetting.Hyperfocal -> "Hyperfocal"
                 is FocusSetting.Manual -> "Manual"
             },
             label = { it },
@@ -388,11 +551,19 @@ private fun FocusSection(preset: CameraPreset, caps: CameraCapabilities?, update
                 it.copy(
                     focus = when (choice) {
                         "Infinity" -> FocusSetting.Infinity
+                        "Hyperfocal" -> FocusSetting.Hyperfocal
                         "Manual" -> FocusSetting.Manual(minFocus / 2f)
                         else -> FocusSetting.Auto
                     },
                 )
             }
+        }
+        if (preset.focus == FocusSetting.Hyperfocal) {
+            Text(
+                "Focus is set from the lens's focal length, aperture and sensor size so everything from half that distance to infinity is sharp.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         val focus = preset.focus
         if (focus is FocusSetting.Manual && minFocus > 0f) {

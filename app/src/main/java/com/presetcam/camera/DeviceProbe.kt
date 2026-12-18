@@ -33,6 +33,7 @@ import com.presetcam.domain.probe.Camera2ExtensionProfile
 import com.presetcam.domain.probe.CameraProfile
 import com.presetcam.domain.probe.CameraXProfile
 import com.presetcam.domain.probe.DeviceProfile
+import com.presetcam.domain.probe.DynamicRangeEntry
 import com.presetcam.domain.probe.FeatureGroupResult
 import com.presetcam.domain.probe.HighSpeedConfig
 import com.presetcam.domain.probe.PxSize
@@ -162,12 +163,25 @@ class DeviceProbe(private val context: Context) {
             },
             colorSpaces = colorSpaces(chars),
             streamUseCases = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                chars.get(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES)?.map(::streamUseCaseName).orEmpty()
+                chars.get(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES)?.map(::streamUseCaseName).orEmpty().distinct()
             } else {
                 emptyList()
             },
             flashAvailable = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true,
             camera2Extensions = if (parent == null) camera2Extensions(id) else emptyList(),
+            notes = notes(map, maxResMap),
+        )
+    }
+
+    private fun notes(map: StreamConfigurationMap?, maxResMap: StreamConfigurationMap?): List<String> {
+        val normal = map?.getOutputSizes(ImageFormat.JPEG)?.largest()
+        val maxRes = maxResMap?.getOutputSizes(ImageFormat.JPEG)?.largest()
+        return listOfNotNull(
+            if (normal != null && maxRes != null && maxRes.megapixels < normal.megapixels) {
+                "Maximum-resolution JPEG ($maxRes) is smaller than the normal JPEG ($normal): vendor quirk, the max-resolution map is not usable"
+            } else {
+                null
+            },
         )
     }
 
@@ -178,6 +192,8 @@ class DeviceProbe(private val context: Context) {
                 val minFrame = map.getOutputMinFrameDuration(MediaRecorder::class.java, size)
                 SizeFps(size.toPx(), if (minFrame > 0) (NANOS_PER_SECOND / minFrame).toInt() else 0)
             }
+            .groupBy { it.size }
+            .map { (_, entries) -> entries.maxBy { it.maxFps } }
             .sortedByDescending { it.size.megapixels }
 
     private fun colorCorrectionModes(chars: CameraCharacteristics): List<String> {
@@ -266,7 +282,9 @@ class DeviceProbe(private val context: Context) {
                     videoCaps.getSupportedQualities(DynamicRange.HLG_10_BIT).map(::qualityName)
                 }.orEmpty(),
                 supportedDynamicRanges = safely("dynamic ranges") {
-                    info.querySupportedDynamicRanges(setOf(DynamicRange.UNSPECIFIED)).map { it.toString() }
+                    info.querySupportedDynamicRanges(setOf(DynamicRange.UNSPECIFIED))
+                        .map { DynamicRangeEntry(encodingName(it.encoding), it.bitDepth) }
+                        .distinct()
                 }.orEmpty(),
                 featureGroups = featureGroups(info),
             )
@@ -431,6 +449,7 @@ class DeviceProbe(private val context: Context) {
             else -> "PROFILE_$profile"
         }
 
+        /** Name plus the raw value, so a vendor value is never mistaken for a known one. */
         fun streamUseCaseName(useCase: Long): String = when (useCase) {
             CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_DEFAULT.toLong() -> "DEFAULT"
             CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_PREVIEW.toLong() -> "PREVIEW"
@@ -439,7 +458,18 @@ class DeviceProbe(private val context: Context) {
             CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_PREVIEW_VIDEO_STILL.toLong() -> "PREVIEW_VIDEO_STILL"
             CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_VIDEO_CALL.toLong() -> "VIDEO_CALL"
             CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_CROPPED_RAW.toLong() -> "CROPPED_RAW"
-            else -> "USE_CASE_$useCase"
+            else -> "UNKNOWN"
+        } + " ($useCase)"
+
+        fun encodingName(encoding: Int): String = when (encoding) {
+            DynamicRange.ENCODING_SDR -> "SDR"
+            DynamicRange.ENCODING_HLG -> "HLG"
+            DynamicRange.ENCODING_HDR10 -> "HDR10"
+            DynamicRange.ENCODING_HDR10_PLUS -> "HDR10_PLUS"
+            DynamicRange.ENCODING_DOLBY_VISION -> "DOLBY_VISION"
+            DynamicRange.ENCODING_UNSPECIFIED -> "UNSPECIFIED"
+            DynamicRange.ENCODING_HDR_UNSPECIFIED -> "HDR_UNSPECIFIED"
+            else -> "ENCODING_$encoding"
         }
 
         fun camera2ExtensionName(ext: Int): String = when (ext) {

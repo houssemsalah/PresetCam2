@@ -36,8 +36,8 @@ android {
         applicationId = "com.presetcam"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -84,6 +84,11 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = false
+        unitTests.all { test ->
+            // ConfigSchemaTest rewrites docs/presetcam-config.schema.json when asked to.
+            test.systemProperty("presetcam.writeSchema", providers.gradleProperty("writeSchema").getOrElse("false"))
+            test.inputs.file(rootProject.file("docs/presetcam-config.schema.json"))
+        }
     }
 
     sourceSets {

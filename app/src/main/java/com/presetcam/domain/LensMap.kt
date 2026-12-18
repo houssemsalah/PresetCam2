@@ -3,21 +3,48 @@ package com.presetcam.domain
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** One physical sensor behind the logical back camera, as measured from its characteristics. */
+/**
+ * One physical sensor behind the logical back camera, read from its own CameraCharacteristics.
+ * A locked lens is planned with these values, not the logical camera's: on the S25 Ultra the
+ * main lens alone allows 255 ms while the logical camera stops at 176 ms, and the 3x tele is
+ * f/2.4 against f/1.7 on the main lens.
+ */
 data class PhysicalLens(
     val id: String,
     /** Logical zoom ratio at which this lens shows its full, uncropped field of view. */
     val zoomBase: Float,
     val equivalentFocalMm: Float,
+    /** Closest focus in diopters (LENS_INFO_MINIMUM_FOCUS_DISTANCE); 0 = fixed focus or unknown. */
+    val minFocusDiopters: Float = 0f,
+    /** LENS_INFO_AVAILABLE_APERTURES[0]; 0 when the lens does not report it. */
+    val aperture: Float = 0f,
+    /** Real focal length in mm (LENS_INFO_AVAILABLE_FOCAL_LENGTHS[0]); 0 when unknown. */
+    val focalLengthMm: Float = 0f,
+    /** Sensor diagonal in mm (SENSOR_INFO_PHYSICAL_SIZE); 0 when unknown. */
+    val sensorDiagonalMm: Float = 0f,
+    val isoRange: IntRange? = null,
+    val exposureTimeRangeNs: LongRange? = null,
+    /** LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION contains ON. */
+    val hasOis: Boolean = false,
+    /** JPEG_R (Ultra HDR) is in this lens's own stream configuration map. */
+    val supportsUltraHdr: Boolean = false,
 )
 
+/** A zoom pill: a lens's own field of view, or an in-sensor crop of a lens. */
+data class ZoomStop(val zoom: Float, val kind: Kind, val lensZoomBase: Float) {
+    enum class Kind { LENS, CROP }
+}
+
 /**
- * Pure lens logic shared by the engine and the UI. On the S25 Ultra the probe measured bases
- * 0.6 (id 2), 1.0 (id 5), 2.74 (id 6) and 5.06 (id 7); 2x and 10x are in-sensor crops.
+ * Pure lens logic shared by the planner, the engine and the UI. On the S25 Ultra the probe
+ * measured bases 0.599 (id 2), 1.0 (id 5), 2.74 (id 6) and 5.06 (id 7); 2x and 10x are
+ * in-sensor crops of the main and 5x lenses, never "native".
  */
 object LensMap {
     private const val LOCK_TOLERANCE: Float = 0.03f
     private const val DEDUPE_TOLERANCE: Float = 0.05f
+    /** A lens base within this share below the reported minimum zoom still counts as reachable. */
+    private const val RANGE_TOLERANCE: Float = 0.02f
     private const val CROP_FACTOR: Float = 2f
     private const val LABEL_SNAP: Float = 0.1f
 
@@ -25,21 +52,56 @@ object LensMap {
     fun lensAt(zoom: Float, lenses: List<PhysicalLens>): PhysicalLens? =
         lenses.firstOrNull { abs(zoom - it.zoomBase) <= it.zoomBase * LOCK_TOLERANCE }
 
-    /** Lens bases plus the 2x in-sensor crop of the main and the longest lens, inside the reported zoom range. */
-    fun stops(lenses: List<PhysicalLens>, minZoom: Float, maxZoom: Float): List<Float> {
+    /** The lens that produces [zoom]: the longest lens whose base is at or below it (within tolerance). */
+    fun servingLens(zoom: Float, lenses: List<PhysicalLens>): PhysicalLens? =
+        lensAt(zoom, lenses) ?: lenses.filter { it.zoomBase <= zoom }.maxByOrNull { it.zoomBase } ?: lenses.minByOrNull { it.zoomBase }
+
+    /**
+     * A preset asking for the nominal value of a lens ("3" for the 2.74x tele, "5" for 5.06x,
+     * "0.6" for 0.599x) means that lens: returns its exact base, otherwise [zoom] unchanged.
+     */
+    fun snapNominal(zoom: Float, lenses: List<PhysicalLens>): Float {
+        lensAt(zoom, lenses)?.let { return it.zoomBase }
+        return lenses.firstOrNull { label(it.zoomBase) == label(zoom) && abs(zoom - it.zoomBase) <= it.zoomBase * LABEL_SNAP }
+            ?.zoomBase ?: zoom
+    }
+
+    private fun inRange(value: Float, minZoom: Float, maxZoom: Float): Boolean =
+        value >= minZoom * (1f - RANGE_TOLERANCE) && value <= maxZoom * (1f + RANGE_TOLERANCE)
+
+    /** Each lens's own field of view inside the zoom range: the only optical stops. */
+    fun lensStops(lenses: List<PhysicalLens>, minZoom: Float, maxZoom: Float): List<Float> =
+        lenses.map { it.zoomBase }.filter { inRange(it, minZoom, maxZoom) }.sorted().dedupe()
+
+    /** 2x in-sensor crops of the main and the longest lens; never counted as native. */
+    fun cropStops(lenses: List<PhysicalLens>, minZoom: Float, maxZoom: Float): List<Float> {
         if (lenses.isEmpty()) return emptyList()
+        val lensBases = lensStops(lenses, minZoom, maxZoom)
         val main = lenses.minByOrNull { abs(it.zoomBase - 1f) }
         val longest = lenses.maxByOrNull { it.zoomBase }
-        val candidates = lenses.map { it.zoomBase } +
-            listOfNotNull(main?.zoomBase?.times(CROP_FACTOR), longest?.zoomBase?.times(CROP_FACTOR)?.coerceAtMost(maxZoom))
-        return candidates
-            .filter { it >= minZoom - 0.001f && it <= maxZoom + 0.001f }
+        return listOfNotNull(main?.zoomBase?.times(CROP_FACTOR), longest?.zoomBase?.times(CROP_FACTOR)?.coerceAtMost(maxZoom))
+            .filter { inRange(it, minZoom, maxZoom) }
+            .filter { crop -> lensBases.none { abs(it - crop) <= it * DEDUPE_TOLERANCE } }
             .sorted()
-            .fold(emptyList()) { acc, value ->
-                val last = acc.lastOrNull()
-                if (last != null && abs(value - last) <= last * DEDUPE_TOLERANCE) acc else acc + value
-            }
+            .dedupe()
     }
+
+    /** Lens stops and crop stops, labelled, in zoom order: what the zoom pills offer. */
+    fun stops(lenses: List<PhysicalLens>, minZoom: Float, maxZoom: Float): List<ZoomStop> {
+        val optical = lensStops(lenses, minZoom, maxZoom).map { ZoomStop(it, ZoomStop.Kind.LENS, it) }
+        val crops = cropStops(lenses, minZoom, maxZoom).map { crop ->
+            ZoomStop(crop, ZoomStop.Kind.CROP, servingLens(crop, lenses)?.zoomBase ?: 1f)
+        }
+        return (optical + crops).sortedBy { it.zoom }
+    }
+
+    /**
+     * Focus enhancer target: the longest lens shorter than [active] that focuses closer. A
+     * locked tele hands over to the main lens; the main lens hands over to the ultra-wide.
+     */
+    fun closeFocusFallback(lenses: List<PhysicalLens>, active: PhysicalLens): PhysicalLens? =
+        lenses.filter { it.zoomBase < active.zoomBase && it.minFocusDiopters > active.minFocusDiopters }
+            .maxByOrNull { it.zoomBase }
 
     /** "3" for 2.74, "0.6" for 0.6: how a stop is labelled, never what is applied. */
     fun label(zoom: Float): String {
@@ -49,5 +111,10 @@ object LensMap {
             zoom < 1f -> String.format(java.util.Locale.US, "%.1f", zoom)
             else -> String.format(java.util.Locale.US, "%.1f", zoom).removeSuffix(".0")
         }
+    }
+
+    private fun List<Float>.dedupe(): List<Float> = fold(emptyList()) { acc, value ->
+        val last = acc.lastOrNull()
+        if (last != null && abs(value - last) <= last * DEDUPE_TOLERANCE) acc else acc + value
     }
 }

@@ -8,7 +8,8 @@ import kotlin.math.abs
  * ([Look]) run in the ISP; these run in an OpenGL shader on preview, video and photo.
  *
  * @property saturation 0 = no colour, 1 = unchanged, 2 = double.
- * @property monochrome black and white (Rec. 709 luminance); overrides [saturation].
+ * @property monochrome black and white; overrides [saturation].
+ * @property monoFilter the colour filter of the black-and-white mix (red darkens skies, ...).
  * @property grain film-grain strength, 0 (off) to 1 (heavy).
  * @property warmth -1 (cooler) .. 1 (warmer), added to the look's own warmth.
  * @property tint -1 (green) .. 1 (magenta).
@@ -19,6 +20,7 @@ import kotlin.math.abs
 data class FilterSettings(
     val saturation: Float = NEUTRAL_SATURATION,
     val monochrome: Boolean = false,
+    val monoFilter: MonoFilter = MonoFilter.NEUTRAL,
     val grain: Float = 0f,
     val warmth: Float = 0f,
     val tint: Float = 0f,
@@ -56,7 +58,7 @@ object FilterSupport {
      */
     fun blockReason(preset: CameraPreset, hlgVideo: Boolean): String? = when {
         preset.mode == CaptureMode.PHOTO && preset.extension != ExtensionKind.NONE ->
-            "Looks and filters are off in Night and Portrait: the phone's own processing makes those photos"
+            "Colour grading and filters are off in Night and Portrait (the phone's own processing makes those photos); the look's tone curve is passed to it when it accepts one"
         preset.mode == CaptureMode.PHOTO && !preset.photoFormat.includesProcessed ->
             "RAW-only photos are never filtered. Switch to JPEG or RAW + JPEG"
         preset.mode == CaptureMode.VIDEO && hlgVideo ->

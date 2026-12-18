@@ -9,6 +9,8 @@ import kotlinx.serialization.Serializable
  *
  * Defaults follow the agreed tuning: lighter sharpening, ISO-adaptive noise reduction, auto
  * lens switching off, quality over shutter speed, auto HDR on, auto flash, skin tones protected.
+ * Timer, flash, capture priority, stabilisation and HDR video can be overridden per preset
+ * ([com.presetcam.domain.PresetOptions]); the self-timer exists only per preset.
  */
 @Serializable
 data class AssistantSettings(
@@ -30,17 +32,16 @@ data class AssistantSettings(
     val capturePriority: CapturePriority = CapturePriority.QUALITY,
     /** ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR (JPEG + gain map) for JPEG presets when supported. */
     val autoHdr: Boolean = true,
-    /** Natural tone: replace the vendor tonemap with our own gentle curve (TONEMAP_MODE_CONTRAST_CURVE). */
-    val naturalTone: Boolean = true,
-    /** CONTROL_VIDEO_STABILIZATION_MODE via CameraX VideoCapture / Preview stabilization. */
+    /** Default video stabilisation (VideoCapture / Preview stabilization); presets may override it. */
     val videoStabilization: VideoStabilization = VideoStabilization.STANDARD,
-    /** 10-bit HLG recording (VideoCapture dynamic range HLG_10_BIT). */
+    /** Default for 10-bit HLG recording (VideoCapture HLG_10_BIT); presets may override it. */
     val hdrVideo: Boolean = false,
     /** Viewfinder composition aid; UI only. */
     val grid: GridStyle = GridStyle.OFF,
-    /** Self-timer before a photo, in seconds (0, 3, 5 or 10). */
-    val timerSeconds: Int = 0,
-    /** ImageCapture flash mode. AUTO: CONTROL_AE_MODE_ON_AUTO_FLASH fires only when the scene needs it. */
+    /**
+     * ImageCapture flash mode; presets may override it. AUTO fires only when the scene needs it.
+     * On the front camera, AUTO and ON light the screen (ImageCapture.FLASH_MODE_SCREEN).
+     */
     val flash: FlashSetting = FlashSetting.AUTO,
     /**
      * Keep skin hue and saturation as the camera captured them while a look or filter grades
@@ -49,34 +50,32 @@ data class AssistantSettings(
     val protectSkinTones: Boolean = true,
     /** Haptic tick on shutter, zoom stops and dials. */
     val haptics: Boolean = true,
-    /** Viewfinder aspect for photos; only ratios the sensor streams natively. */
+    /** Photo aspect: 4:3 and 16:9 are sensor streams; 1:1 and 3:2 are exact crops (CameraX ViewPort). */
     val photoAspect: PhotoAspect = PhotoAspect.RATIO_4_3,
     /** What the volume keys do on the camera screen. */
     val volumeKeys: VolumeKeyAction = VolumeKeyAction.SHUTTER,
     /** Hold the photo shutter for continuous shots (sequential ImageCapture.takePicture). */
     val burstOnHold: Boolean = true,
-    /** MediaActionSound on photo and recording; forced on where the law requires it. */
+    /** MediaActionSound on photo and recording; forced on where MediaActionSound.mustPlayShutterSound(). */
     val shutterSound: Boolean = true,
     /** Save front-camera photos and videos as previewed (mirrored): ImageCapture.Metadata / VideoCapture mirror mode. */
     val mirrorSelfies: Boolean = true,
     /** Write GPS location into photos and videos (needs location permission). */
     val locationTags: Boolean = false,
     /**
-     * Focus enhancer: when the subject is closer than the active lens can focus
-     * (LENS_INFO_MINIMUM_FOCUS_DISTANCE), switch to the lens that focuses closest (0.6x) and back.
+     * Focus enhancer: when a locked lens sits at its closest focus without reaching focus
+     * (LENS_INFO_MINIMUM_FOCUS_DISTANCE, CONTROL_AF_STATE), release the lock so the camera can
+     * use a closer-focusing lens (ultra-wide crop at 1x, main-lens crop for the teles), and lock
+     * again once the subject is far enough.
      */
     val focusEnhancer: Boolean = true,
     /** Horizon level from the gravity sensor. */
     val showLevel: Boolean = false,
-    /** Live luminance histogram with clipping warnings (CameraX ImageAnalysis). */
+    /** Live luminance histogram of the viewfinder image with clipping warnings. */
     val showHistogram: Boolean = false,
     /** A second shutter button that can be dragged anywhere over the viewfinder. */
     val floatingShutter: Boolean = false,
-) {
-    companion object {
-        val TIMER_CHOICES: List<Int> = listOf(0, 3, 5, 10)
-    }
-}
+)
 
 @Serializable
 enum class Sharpening { OFF, LIGHT, FULL }
@@ -91,13 +90,22 @@ enum class CapturePriority { QUALITY, SPEED }
 enum class VideoStabilization { OFF, STANDARD, SUPER_STEADY }
 
 @Serializable
-enum class GridStyle { OFF, THIRDS, SQUARE }
+enum class GridStyle { OFF, THIRDS, SQUARE, GOLDEN }
 
 @Serializable
 enum class FlashSetting { OFF, AUTO, ON }
 
 @Serializable
-enum class PhotoAspect { RATIO_4_3, RATIO_16_9 }
+enum class PhotoAspect(val label: String, val width: Int, val height: Int) {
+    RATIO_4_3("3:4", 3, 4),
+    RATIO_16_9("9:16", 9, 16),
+    RATIO_1_1("1:1", 1, 1),
+    RATIO_3_2("2:3", 2, 3),
+    ;
+
+    /** True when the sensor streams this ratio itself; the others are crops of the 4:3 stream. */
+    val isSensorRatio: Boolean get() = this == RATIO_4_3 || this == RATIO_16_9
+}
 
 @Serializable
 enum class VolumeKeyAction { SHUTTER, ZOOM, SYSTEM_VOLUME }

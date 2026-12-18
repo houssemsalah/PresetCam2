@@ -25,15 +25,17 @@ class ConfigTransfer(
     private val diagnostics: DiagnosticsLog,
 ) {
 
-    /** Writes every preset (built-in, edited and custom) plus the Camera Assistant settings. */
-    suspend fun exportAll(target: Uri, allPresets: List<CameraPreset>): TransferResult {
+    /** Writes changes only: edited fields of built-ins, the user's presets, and the Camera Assistant settings. */
+    suspend fun exportAll(target: Uri): TransferResult {
+        val stored = presets.stored()
         val bundle = ConfigBundle(
             exportedAtEpochMs = System.currentTimeMillis(),
             appVersion = BuildConfig.VERSION_NAME,
-            presets = allPresets,
+            builtInChanges = stored.overrides,
+            presets = stored.custom,
             assistant = settings.settings.first(),
         )
-        return write(target, ConfigCodec.encode(bundle)) { TransferResult.Exported(allPresets.size) }
+        return write(target, ConfigCodec.encode(bundle)) { TransferResult.Exported(stored.overrides.size + stored.custom.size) }
     }
 
     suspend fun exportPreset(target: Uri, preset: CameraPreset): TransferResult =
@@ -44,6 +46,29 @@ class ConfigTransfer(
 
     /** Imports presets (merged by id) and, when [applySettings] and the file has them, the Assistant settings. */
     suspend fun import(source: Uri, applySettings: Boolean): TransferResult {
+        val text = readText(source).getOrElse { return TransferResult.Failed(it.message.orEmpty()) }
+        return importText(text, applySettings)
+    }
+
+    /** Imports several files at once (batch import); stops at nothing, reports the total. */
+    suspend fun importMany(sources: List<Uri>, applySettings: Boolean): TransferResult {
+        var count = 0
+        var applied = false
+        val failures = mutableListOf<String>()
+        for (source in sources) {
+            when (val result = import(source, applySettings && !applied)) {
+                is TransferResult.Imported -> {
+                    count += result.presetCount
+                    applied = applied || result.settingsApplied
+                }
+                is TransferResult.Failed -> failures += result.message
+                is TransferResult.Exported -> Unit
+            }
+        }
+        return if (count == 0 && failures.isNotEmpty()) TransferResult.Failed(failures.first()) else TransferResult.Imported(count, applied)
+    }
+
+    private suspend fun readText(source: Uri): Result<String> {
         val text = try {
             withContext(Dispatchers.IO) {
                 resolver.openInputStream(source)?.use { stream ->
@@ -60,25 +85,28 @@ class ConfigTransfer(
                 }
             }
         } catch (e: FileNotFoundException) {
-            return TransferResult.Failed("File not found")
+            return Result.failure(IOException("File not found"))
         } catch (e: IOException) {
-            return TransferResult.Failed("Could not read the file: ${e.message.orEmpty()}")
+            return Result.failure(IOException("Could not read the file: ${e.message.orEmpty()}"))
         } catch (e: SecurityException) {
-            return TransferResult.Failed("No permission to read that file")
-        } ?: return TransferResult.Failed("File is empty or larger than 4 MB")
+            return Result.failure(IOException("No permission to read that file"))
+        } ?: return Result.failure(IOException("File is empty or larger than 4 MB"))
+        return Result.success(text)
+    }
 
-        return when (val decoded = ConfigCodec.decode(text)) {
+    /** Imports already-read text (also used for files shared into the app). */
+    suspend fun importText(text: String, applySettings: Boolean): TransferResult =
+        when (val decoded = ConfigCodec.decode(text)) {
             is ConfigDecodeResult.Failure -> TransferResult.Failed(decoded.message)
             is ConfigDecodeResult.Success -> {
-                presets.importAll(decoded.config.presets)
+                presets.importAll(decoded.config.presets, decoded.config.builtInChanges)
                 val assistant = decoded.config.assistant
                 val applied = applySettings && assistant != null
                 if (applied && assistant != null) settings.replace(assistant)
-                diagnostics.event(TAG, "Imported ${decoded.config.presets.size} presets, settings=$applied")
-                TransferResult.Imported(decoded.config.presets.size, applied)
+                diagnostics.event(TAG, "Imported ${decoded.config.presetCount} presets, settings=$applied")
+                TransferResult.Imported(decoded.config.presetCount, applied)
             }
         }
-    }
 
     private suspend fun write(target: Uri, text: String, success: () -> TransferResult): TransferResult = try {
         withContext(Dispatchers.IO) {

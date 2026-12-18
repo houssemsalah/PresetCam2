@@ -59,7 +59,7 @@ class FeatureMatrixTest {
         cameras = listOf(back, tele, wide, front),
         concurrentCameraIdSets = listOf(listOf("0", "1")),
         cameraX = listOf(
-            CameraXProfile("0", "BACK", listOf("NIGHT", "HDR"), listOf("UHD", "FHD"), listOf("UHD"), listOf("HLG_10_BIT"),
+            CameraXProfile("0", "BACK", listOf("NIGHT", "HDR"), listOf("UHD", "FHD"), listOf("UHD"), listOf(com.presetcam.domain.probe.DynamicRangeEntry("HLG", 10)),
                 listOf(FeatureGroupResult(listOf("HDR_HLG10", "FPS_60"), true))),
             CameraXProfile("1", "FRONT", listOf("NIGHT"), listOf("FHD"), emptyList(), emptyList(), emptyList()),
         ),
@@ -123,5 +123,12 @@ class FeatureMatrixTest {
         val json = Json { encodeDefaults = true }
         val text = json.encodeToString(DeviceProfile.serializer(), profile)
         assertEquals(profile, json.decodeFromString(DeviceProfile.serializer(), text))
+    }
+
+    @Test
+    fun `rows say whether PresetCam uses the feature`() {
+        assertEquals(com.presetcam.domain.probe.AppStatus.SHIPPED, FeatureMatrix.appStatusOf("Manual ISO / shutter"))
+        assertEquals(com.presetcam.domain.probe.AppStatus.PLANNED, FeatureMatrix.appStatusOf("Slow motion (120/240 fps)"))
+        assertEquals(com.presetcam.domain.probe.AppStatus.NONE, FeatureMatrix.appStatusOf("Something else"))
     }
 }

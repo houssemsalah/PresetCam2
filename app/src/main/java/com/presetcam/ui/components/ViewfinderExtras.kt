@@ -1,0 +1,282 @@
+package com.presetcam.ui.components
+
+import android.graphics.Bitmap
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.presetcam.domain.Histogram
+import com.presetcam.ui.theme.CamColors
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.roundToInt
+
+/**
+ * Roll of the phone in degrees from the gravity sensor (0 = level in portrait), or null when the
+ * phone has no gravity or accelerometer sensor. Listens only while composed.
+ */
+@Composable
+fun rememberRollDegrees(enabled: Boolean): Float? {
+    val context = LocalContext.current
+    var roll by remember { mutableStateOf<Float?>(null) }
+    DisposableEffect(enabled) {
+        if (!enabled) {
+            roll = null
+            return@DisposableEffect onDispose { }
+        }
+        val manager = context.getSystemService(SensorManager::class.java)
+        val sensor = manager?.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (manager == null || sensor == null) return@DisposableEffect onDispose { }
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val x = event.values[0]
+                val y = event.values[1]
+                // Portrait: gravity along +y. The angle of (x, y) from that axis is the roll.
+                val angle = Math.toDegrees(atan2(x.toDouble(), y.toDouble())).toFloat()
+                val previous = roll
+                roll = if (previous == null) angle else previous + (angle - previous) * SMOOTHING
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+        }
+        manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        onDispose { manager.unregisterListener(listener) }
+    }
+    return roll
+}
+
+private const val SMOOTHING: Float = 0.25f
+private const val LEVEL_TOLERANCE_DEGREES: Float = 1f
+
+/** Horizon level: a line that turns accent when the phone is within 1° of level. */
+@Composable
+fun LevelIndicator(rollDegrees: Float?, modifier: Modifier = Modifier) {
+    val roll = rollDegrees ?: return
+    val level = abs(roll) <= LEVEL_TOLERANCE_DEGREES
+    Box(
+        modifier.fillMaxSize().semantics {
+            contentDescription = if (level) "Level" else "Tilted ${abs(roll).roundToInt()} degrees"
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.width(160.dp).height(24.dp)) {
+            val color = if (level) CamColors.Accent else Color.White.copy(alpha = 0.8f)
+            val stroke = 2.dp.toPx()
+            val y = size.height / 2
+            // Fixed reference ticks, and the live horizon rotated against the tilt.
+            drawLine(Color.White.copy(alpha = 0.5f), Offset(0f, y), Offset(size.width * 0.15f, y), stroke)
+            drawLine(Color.White.copy(alpha = 0.5f), Offset(size.width * 0.85f, y), Offset(size.width, y), stroke)
+            rotate(-roll) {
+                drawLine(color, Offset(size.width * 0.2f, y), Offset(size.width * 0.8f, y), stroke)
+            }
+        }
+    }
+}
+
+/** Live luminance histogram, with clipping warnings when highlights or shadows pile up. */
+@Composable
+fun HistogramView(histogram: Histogram?, modifier: Modifier = Modifier) {
+    val data = histogram ?: return
+    val warn = when {
+        data.clippedHighlights > Histogram.WARN_SHARE -> "Highlights clipping"
+        data.clippedShadows > Histogram.WARN_SHARE -> "Shadows clipping"
+        else -> null
+    }
+    Box(
+        modifier
+            .width(120.dp)
+            .height(56.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(CamColors.Scrim)
+            .semantics { contentDescription = "Histogram" + (warn?.let { ". $it" } ?: "") },
+    ) {
+        Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+            val bins = data.bins
+            if (bins.isEmpty()) return@Canvas
+            val barWidth = size.width / bins.size
+            bins.forEachIndexed { i, value ->
+                val h = size.height * value
+                val color = when {
+                    i == bins.lastIndex && data.clippedHighlights > Histogram.WARN_SHARE -> CamColors.Record
+                    i == 0 && data.clippedShadows > Histogram.WARN_SHARE -> CamColors.Record
+                    else -> Color.White.copy(alpha = 0.85f)
+                }
+                drawRect(color, topLeft = Offset(i * barWidth, size.height - h), size = androidx.compose.ui.geometry.Size(barWidth, h))
+            }
+        }
+        if (warn != null) {
+            Text(warn, color = CamColors.Record, fontSize = 9.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp))
+        }
+    }
+}
+
+/**
+ * Safe zones for 9:16 social video: the top and bottom bands and the right column where Reels,
+ * Shorts and TikTok draw their own buttons and captions. Keep faces and text inside the box.
+ */
+@Composable
+fun SafeZoneGuides(modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxSize().semantics { contentDescription = "Social video safe zone" }) {
+        val shade = Color.Black.copy(alpha = 0.28f)
+        val top = size.height * SAFE_TOP
+        val bottom = size.height * (1f - SAFE_BOTTOM)
+        val right = size.width * (1f - SAFE_RIGHT)
+        drawRect(shade, topLeft = Offset.Zero, size = androidx.compose.ui.geometry.Size(size.width, top))
+        drawRect(shade, topLeft = Offset(0f, bottom), size = androidx.compose.ui.geometry.Size(size.width, size.height - bottom))
+        drawRect(shade, topLeft = Offset(right, top), size = androidx.compose.ui.geometry.Size(size.width - right, bottom - top))
+        drawRect(
+            Color.White.copy(alpha = 0.6f),
+            topLeft = Offset(size.width * SAFE_LEFT, top),
+            size = androidx.compose.ui.geometry.Size(right - size.width * SAFE_LEFT, bottom - top),
+            style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))),
+        )
+    }
+}
+
+private const val SAFE_TOP: Float = 0.14f
+private const val SAFE_BOTTOM: Float = 0.20f
+private const val SAFE_RIGHT: Float = 0.14f
+private const val SAFE_LEFT: Float = 0.05f
+
+/** One line of what the camera is really doing: lens, ISO, shutter, aperture, and any limit hit. */
+@Composable
+fun StatusLine(text: String, limit: String?, modifier: Modifier = Modifier) {
+    Text(
+        text + (limit?.let { "  ·  $it" } ?: ""),
+        color = if (limit != null) CamColors.Accent else Color.White,
+        fontSize = 11.sp,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(CamColors.Scrim)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+/** A chip that does something while held (e.g. show the image without the look) and undoes it on release. */
+@Composable
+fun HoldChip(label: String, onHold: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val current by rememberUpdatedState(onHold)
+    Text(
+        label,
+        color = Color.White,
+        fontSize = 12.sp,
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(CamColors.Scrim)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown()
+                    current(true)
+                    waitForUpOrCancellation()
+                    current(false)
+                }
+            }
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics { contentDescription = "$label. Touch and hold" },
+    )
+}
+
+/**
+ * A second shutter the user can drag anywhere over the viewfinder, for one-handed shooting.
+ * Its position is kept for the life of the screen.
+ */
+@Composable
+fun FloatingShutter(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    var offsetX by remember { mutableFloatStateOf(Float.NaN) }
+    var offsetY by remember { mutableFloatStateOf(Float.NaN) }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val sizePx = with(density) { FLOATING_SIZE.toPx() }
+        val maxX = constraints.maxWidth - sizePx
+        val maxY = constraints.maxHeight - sizePx
+        if (offsetX.isNaN()) {
+            offsetX = maxX - with(density) { 24.dp.toPx() }
+            offsetY = maxY * 0.6f
+        }
+        Box(
+            Modifier
+                .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        offsetX = (offsetX + drag.x).coerceIn(0f, maxX)
+                        offsetY = (offsetY + drag.y).coerceIn(0f, maxY)
+                    }
+                },
+        ) {
+            ShutterButton(isVideo = false, isRecording = false, enabled = enabled, busy = false, onClick = onClick, size = FLOATING_SIZE)
+        }
+    }
+}
+
+private val FLOATING_SIZE = 56.dp
+
+/** The vendor extension's quick preview of the photo it is still processing, with its progress. */
+@Composable
+fun PostviewBadge(bitmap: Bitmap?, progress: Int?, modifier: Modifier = Modifier) {
+    if (bitmap == null && progress == null) return
+    Box(
+        modifier
+            .size(88.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(CamColors.Scrim)
+            .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+            .semantics { contentDescription = "Processing photo" + (progress?.let { ", $it percent" } ?: "") },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        if (progress != null) {
+            Text("$progress%", color = Color.White, fontSize = 14.sp, modifier = Modifier.background(CamColors.Scrim).padding(4.dp))
+        }
+    }
+}

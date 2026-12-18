@@ -59,10 +59,19 @@ fun GridOverlay(style: GridStyle, modifier: Modifier = Modifier) {
                 drawLine(line, Offset(0f, top), Offset(size.width, top), stroke)
                 drawLine(line, Offset(0f, top + side), Offset(size.width, top + side), stroke)
             }
+            GridStyle.GOLDEN -> for (ratio in floatArrayOf(GOLDEN_MINOR, 1f - GOLDEN_MINOR)) {
+                val x = size.width * ratio
+                val y = size.height * ratio
+                drawLine(line, Offset(x, 0f), Offset(x, size.height), stroke)
+                drawLine(line, Offset(0f, y), Offset(size.width, y), stroke)
+            }
             GridStyle.OFF -> Unit
         }
     }
 }
+
+/** 1 - 1/φ: the golden-section lines sit at 38.2% and 61.8%. */
+private const val GOLDEN_MINOR: Float = 0.381966f
 
 /** The square focus reticle at the tapped point; it shrinks in, then fades. [key] restarts it. */
 @Composable
