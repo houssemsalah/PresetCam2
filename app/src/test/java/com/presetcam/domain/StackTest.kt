@@ -99,14 +99,14 @@ class StackTest {
 
     @Test
     fun nightToneLiftsShadowsAndKeepsWhite() {
-        val tone = StackTone.night(8)
-        val r = floatArrayOf(0.1f, 1f)
-        val g = floatArrayOf(0.1f, 1f)
-        val b = floatArrayOf(0.1f, 1f)
-        val out = StackTone.apply(2, 1, r, g, b, tone.copy(sharpen = 0f))
-        val dark = ((out.pixels[0] shr 8) and 0xFF) / 255f
-        val white = (out.pixels[1] shr 8) and 0xFF
-        assertTrue(dark > 0.12f)
+        // Left half a dark area, right half white: the dark area brightens, white stays white.
+        val w = 64
+        val h = 64
+        val r = FloatArray(w * h) { if (it % w < w / 2) 0.1f else 1f }
+        val out = StackTone.apply(w, h, r.copyOf(), r.copyOf(), r.copyOf(), StackTone.night(8).copy(sharpen = 0f))
+        val dark = ((out.pixels[h / 2 * w + 4] shr 8) and 0xFF) / 255f
+        val white = (out.pixels[h / 2 * w + w - 4] shr 8) and 0xFF
+        assertTrue("dark $dark", dark > 0.12f)
         assertEquals(255, white)
     }
 

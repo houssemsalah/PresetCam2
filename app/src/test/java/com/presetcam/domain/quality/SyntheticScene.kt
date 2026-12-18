@@ -33,6 +33,7 @@ class SyntheticScene(val width: Int, val height: Int) {
         subjectX: Int? = null,
         window: Boolean = false,
         blur: Boolean = false,
+        subjectLevel: Float = SUBJECT_LEVEL,
     ): ArgbFrame {
         val random = Random(seed)
         val pixels = IntArray(width * height) { i ->
@@ -45,7 +46,7 @@ class SyntheticScene(val width: Int, val height: Int) {
             } else {
                 linear(x, y, window)
             }
-            if (subjectX != null && x in subjectX.toFloat()..(subjectX + SUBJECT_W).toFloat() && y in SUBJECT_Y0..SUBJECT_Y1) lin = SUBJECT_LEVEL
+            if (subjectX != null && x in subjectX.toFloat()..(subjectX + SUBJECT_W).toFloat() && y in SUBJECT_Y0..SUBJECT_Y1) lin = subjectLevel
             var v = (lin * gain).coerceAtLeast(0f).pow(1f / GAMMA)
             if (noise > 0f) v += (random.nextFloat() + random.nextFloat() + random.nextFloat() - 1.5f) * 2f * noise
             val c = (v * 255f + 0.5f).toInt().coerceIn(0, 255)

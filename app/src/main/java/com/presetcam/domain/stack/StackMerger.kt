@@ -2,6 +2,7 @@ package com.presetcam.domain.stack
 
 import com.presetcam.domain.image.Plane
 import com.presetcam.domain.image.Raster
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -69,14 +70,21 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
                 diff[y * w + x] = kotlin.math.abs(luma.sample(sx, sy) - refLuma.values[y * w + x])
             }
         }
-        val smoothDiff = Raster.boxBlur(Plane(w, h, diff), 1)
-        val weights = FloatArray(refLuma.size)
-        var accepted = 0.0
-        for (i in weights.indices) {
-            val tolerance = TOLERANCE_SIGMAS * sigma + EDGE_TOLERANCE * refGradient.values[i]
-            weights[i] = 1f - Raster.smoothstep(tolerance, tolerance * REJECT_RATIO, smoothDiff.values[i])
-            accepted += weights[i]
+        // Comparing patch means instead of pixels cuts the noise in the difference by the patch width,
+        // so the tolerance can sit close to it and low-contrast movers (grey clothes on a grey street)
+        // are caught instead of blended in at half strength.
+        val smoothDiff = Raster.boxBlur(Plane(w, h, diff), PATCH_RADIUS)
+        val patchTolerance = PATCH_SIGMAS * sigma * SQRT2 / (2 * PATCH_RADIUS + 1)
+        val raw = FloatArray(refLuma.size)
+        for (i in raw.indices) {
+            val tolerance = patchTolerance + EDGE_TOLERANCE * refGradient.values[i]
+            raw[i] = 1f - Raster.smoothstep(tolerance, tolerance * REJECT_RATIO, smoothDiff.values[i])
         }
+        // A moving subject's soft edge (motion blur, hair) differs less than its body: grow the
+        // rejected area by a margin, then feather it so the seam to the merged background is invisible.
+        val weights = Raster.boxBlur(Raster.minFilter(Plane(w, h, raw), MARGIN), MARGIN).values
+        var accepted = 0.0
+        for (v in weights) accepted += v
         acceptanceSum += accepted / weights.size
         acceptance = ((acceptanceSum + 1.0) / (frames + 1)).toFloat()
         return Prepared(field, Plane(w, h, weights), (accepted / weights.size).toFloat())
@@ -145,7 +153,12 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
         const val DEFAULT_SCALE: Int = 2
         /** Noise floor: camera JPEGs are already denoised, so the measured noise can be near zero. */
         private const val MIN_SIGMA: Float = 1.5f / 255f
-        private const val TOLERANCE_SIGMAS: Float = 3f
+        private const val PATCH_RADIUS: Int = 2
+        /** Tolerance in standard deviations of the patch-mean difference of two noisy frames. */
+        private const val PATCH_SIGMAS: Float = 4f
+        private const val SQRT2: Float = 1.4142135f
+        /** Margin around rejected motion, in alignment pixels (twice that at full resolution). */
+        private const val MARGIN: Int = 1
         /** Sub-pixel misalignment shows up as a difference proportional to edge strength. */
         private const val EDGE_TOLERANCE: Float = 0.6f
         private const val REJECT_RATIO: Float = 2.5f
@@ -157,8 +170,18 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
  * The finishing of a merged image. Averaging lowers noise, which leaves room to lift shadows and
  * restore the crispness lost to resampling.
  *
- * @property shadowLift 0..1 brightening of dark tones (highlights untouched).
- * @property sharpen unsharp-mask amount on luma, radius 1 px.
+ * - Detail: a fine (1 px) and a medium (3 px) band are boosted with coring, so differences the
+ *   size of the remaining noise are left alone and only real texture is sharpened. The result is
+ *   held within the 3x3 neighbourhood's range plus a small margin: no bright or dark rings around
+ *   street lights, windows and hair.
+ * - Shadows: the lift follows an edge-aware local base (guided filter) instead of each pixel, so
+ *   dark areas brighten as a whole and keep their local contrast, and a dark object next to a
+ *   bright one gets no halo.
+ * - Highlights: where the lift would push a tone past [KNEE] it rolls off smoothly instead of
+ *   clipping, and a tone is never made darker than it was.
+ *
+ * @property shadowLift 0..1 brightening of dark areas (white stays white).
+ * @property sharpen strength of the detail boost.
  */
 data class StackTone(val shadowLift: Float, val sharpen: Float) {
     companion object {
@@ -174,14 +197,13 @@ data class StackTone(val shadowLift: Float, val sharpen: Float) {
             val n = width * height
             if (tone.shadowLift > 0f || tone.sharpen > 0f) {
                 val luma = Plane(width, height, FloatArray(n) { 0.299f * r[it] + 0.587f * g[it] + 0.114f * b[it] })
-                val blur = if (tone.sharpen > 0f) Raster.boxBlur(luma, 1) else luma
+                val out = luma.values.copyOf()
+                if (tone.sharpen > 0f) sharpen(luma, out, tone.sharpen)
+                if (tone.shadowLift > 0f) liftShadows(luma, out, tone.shadowLift)
                 for (i in 0 until n) {
                     val y = luma.values[i]
-                    val sharpened = y + tone.sharpen * (y - blur.values[i])
-                    // Lift: y + k*y*(1-y)^2 raises shadows and low mid-tones, leaves white at white.
-                    val lifted = sharpened + tone.shadowLift * sharpened.coerceIn(0f, 1f) * (1f - sharpened.coerceIn(0f, 1f)).let { it * it }
-                    val ratio = if (y > 1e-4f) lifted / y else 1f
-                    val add = if (y > 1e-4f) 0f else lifted - y
+                    val ratio = if (y > 1e-4f) out[i] / y else 1f
+                    val add = if (y > 1e-4f) 0f else out[i] - y
                     r[i] = r[i] * ratio + add
                     g[i] = g[i] * ratio + add
                     b[i] = b[i] * ratio + add
@@ -196,6 +218,53 @@ data class StackTone(val shadowLift: Float, val sharpen: Float) {
             return ArgbFrame(width, height, pixels)
         }
 
+        private fun sharpen(luma: Plane, out: FloatArray, amount: Float) {
+            val core = CORE_SIGMAS * FrameStats.noiseSigma(luma)
+            val fine = Raster.boxBlur(luma, 1)
+            val medium = Raster.boxBlur(luma, MEDIUM_RADIUS)
+            val low = Raster.minFilter(luma, 1)
+            val high = Raster.maxFilter(luma, 1)
+            for (i in out.indices) {
+                val y = luma.values[i]
+                val boost = coring(y - fine.values[i], core) + MEDIUM_WEIGHT * coring(fine.values[i] - medium.values[i], core * MEDIUM_CORE)
+                out[i] = (out[i] + amount * boost).coerceIn(low.values[i] - OVERSHOOT, high.values[i] + OVERSHOOT)
+            }
+        }
+
+        private fun liftShadows(luma: Plane, out: FloatArray, lift: Float) {
+            val radius = max(BASE_MIN_RADIUS, min(luma.width, luma.height) / BASE_DIVISOR)
+            val base = Raster.guidedFilter(luma, radius, BASE_EPS, BASE_FACTOR)
+            for (i in out.indices) {
+                val shade = 1f - base.values[i].coerceIn(0f, 1f)
+                val before = out[i]
+                var lifted = before * (1f + lift * shade * shade)
+                if (lifted > KNEE) {
+                    val t = (lifted - KNEE) / (1f - KNEE)
+                    lifted = max(before, KNEE + (1f - KNEE) * (1f - exp(-t)))
+                }
+                out[i] = lifted
+            }
+        }
+
+        /** Shrinks [d] towards zero by [threshold]: noise-sized differences are not sharpened. */
+        private fun coring(d: Float, threshold: Float): Float = when {
+            d > threshold -> d - threshold
+            d < -threshold -> d + threshold
+            else -> 0f
+        }
+
         private const val OPAQUE: Int = -0x1000000
+        private const val CORE_SIGMAS: Float = 1f
+        private const val MEDIUM_RADIUS: Int = 3
+        private const val MEDIUM_WEIGHT: Float = 0.5f
+        private const val MEDIUM_CORE: Float = 0.5f
+        /** Sharpening may go this far (0..1 luma) beyond the 3x3 neighbourhood's range. */
+        private const val OVERSHOOT: Float = 2f / 255f
+        private const val BASE_MIN_RADIUS: Int = 4
+        private const val BASE_DIVISOR: Int = 24
+        private const val BASE_EPS: Float = 0.02f
+        private const val BASE_FACTOR: Int = 4
+        /** Lifted tones above this roll off towards white instead of clipping. */
+        private const val KNEE: Float = 0.9f
     }
 }

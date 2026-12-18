@@ -73,6 +73,15 @@ total exposure with every noise-reduction mode the camera offers, plus what Pres
 Adaptive mode picks. It reports, per ISO, the noise and how much detail each mode keeps, and
 whether High quality beats Adaptive. It takes about a minute; do not touch the phone.
 
+### Lens consistency
+
+Point the phone at a plain, evenly lit wall or a grey card close enough to fill every lens's
+frame. The bench opens each rear lens on its own, lets it settle exposure and white balance as
+it would when you zoom, and compares the centre with the main lens. A lens more than 0.15 stop,
+4% warmer or cooler, or 3% greener or more magenta than the main lens is flagged: that is the
+jump you would see when zooming across it. Correction per lens comes once real measurements
+show a gap worth fixing.
+
 ### Recent merges
 
 Every Night, Smart and HDR merge now saves a report: how far frames moved (hand shake),
@@ -80,3 +89,20 @@ whether something moved inside the frame, what share of each frame was used and 
 were left out. For a ghosting test, shoot Night Stack while someone walks across the frame and
 open the newest report: the walker should be listed as motion and the photo should show one
 sharp person.
+
+## 4. Merge quality changes in 0.9.0
+
+- **Motion rejection:** frames are compared by small patches instead of single pixels, so a
+  grey subject on a grey background is caught, and the rejected area grows by a small margin to
+  cover soft edges. On the synthetic test a mid-grey walker's trail dropped from worse than a
+  single frame to about half of it.
+- **Detail:** fine and medium detail are sharpened with coring, so noise-sized differences are
+  left alone, and sharpening never goes past the neighbouring pixels' range: no dark rings
+  around lights at night.
+- **Shadows and highlights (Night):** shadows lift by area with an edge-aware base, so dark
+  areas keep their local contrast and dark objects next to bright ones get no halo; lifted tones
+  near white roll off instead of clipping.
+
+What to shoot: Night Stack with someone in grey or dark clothes walking slowly across a plain
+background, and a night street with bright lamps. Look for a trail behind the walker and rings
+around the lamps.

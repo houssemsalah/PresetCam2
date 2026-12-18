@@ -91,6 +91,20 @@ class ImageQualityRegressionTest {
     }
 
     @Test
+    fun `a low-contrast subject does not leave a half-transparent trail`() = runBlocking<Unit> {
+        // A grey subject on a slightly lighter background: the hardest case for motion rejection,
+        // because its difference from the background is only a few noise levels.
+        for (level in floatArrayOf(0.10f, 0.15f, 0.20f)) {
+            val frames = (0 until 8).map { k -> scene.render(noise = 0.015f, seed = 40 + k, subjectX = 60 + k * 22, subjectLevel = level) }
+            val truth = scene.render(subjectX = 60, subjectLevel = level)
+            val out = StackPipeline.stack(MultiFrame.SMART, frames.size, 0) { frames[it] }
+            val trail = ImageQuality.ghosting(out.frame, truth, Region(100, 92, 260, 132))
+            val single = ImageQuality.ghosting(frames[0], truth, Region(100, 92, 260, 132))
+            assertTrue("level $level: trail $trail vs single frame $single", trail < single * LOW_CONTRAST_TRAIL)
+        }
+    }
+
+    @Test
     fun `smart photo with a fast subject keeps one sharp copy`() {
         val frames = (0 until MultiFrame.SMART.frames(onTripod = false)).map { k ->
             scene.render(noise = 0.02f, seed = 90 + k, subjectX = 100 + k * 40)
@@ -183,5 +197,8 @@ class ImageQualityRegressionTest {
         /** Mean absolute 8-bit difference allowed where a ghost would show. */
         const val GHOST_LIMIT = 14.0
         const val HDR_GHOST_LIMIT = 20.0
+
+        /** The merged trail must be clearly cleaner than one noisy frame (was about 1.2x worse before 0.9.0). */
+        const val LOW_CONTRAST_TRAIL = 0.75
     }
 }

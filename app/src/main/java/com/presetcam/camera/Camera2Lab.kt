@@ -119,4 +119,40 @@ internal object Camera2Lab {
         }
         return luma to crop
     }
+
+    /**
+     * Mean Y, U and V (0..255) of the centre [fraction] of the image, sampled on a grid of at most
+     * [SAMPLES] × [SAMPLES] points so it stays fast at full resolution.
+     */
+    fun centreMeanYuv(image: Image, fraction: Float): Triple<Float, Float, Float> {
+        val w = image.width
+        val h = image.height
+        val cw = (w * fraction).toInt().coerceAtLeast(2)
+        val ch = (h * fraction).toInt().coerceAtLeast(2)
+        val left = (w - cw) / 2
+        val top = (h - ch) / 2
+        val step = maxOf(2, maxOf(cw, ch) / SAMPLES) and 0x7FFFFFFE
+        val (yPlane, uPlane, vPlane) = Triple(image.planes[0], image.planes[1], image.planes[2])
+        var sy = 0.0
+        var su = 0.0
+        var sv = 0.0
+        var count = 0
+        var y = top
+        while (y < top + ch) {
+            var x = left
+            while (x < left + cw) {
+                sy += yPlane.buffer.get(y * yPlane.rowStride + x * yPlane.pixelStride).toInt() and 0xFF
+                val cx = x / 2
+                val cy = y / 2
+                su += uPlane.buffer.get(cy * uPlane.rowStride + cx * uPlane.pixelStride).toInt() and 0xFF
+                sv += vPlane.buffer.get(cy * vPlane.rowStride + cx * vPlane.pixelStride).toInt() and 0xFF
+                count++
+                x += step
+            }
+            y += step
+        }
+        return Triple((sy / count).toFloat(), (su / count).toFloat(), (sv / count).toFloat())
+    }
+
+    private const val SAMPLES: Int = 200
 }

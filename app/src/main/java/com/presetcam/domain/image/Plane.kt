@@ -71,6 +71,38 @@ object Raster {
     }
 
     /** Two box passes: close to a Gaussian, without the box's square artefacts. */
+    /** Minimum over a (2r+1) square, separable: shrinks bright regions by [radius] pixels. */
+    fun minFilter(src: Plane, radius: Int): Plane {
+        if (radius <= 0) return src.copy()
+        val w = src.width
+        val h = src.height
+        val tmp = FloatArray(w * h)
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                var m = Float.MAX_VALUE
+                for (k in maxOf(0, x - radius)..minOf(w - 1, x + radius)) m = minOf(m, src.values[row + k])
+                tmp[row + x] = m
+            }
+        }
+        val out = FloatArray(w * h)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                var m = Float.MAX_VALUE
+                for (k in maxOf(0, y - radius)..minOf(h - 1, y + radius)) m = minOf(m, tmp[k * w + x])
+                out[y * w + x] = m
+            }
+        }
+        return Plane(w, h, out)
+    }
+
+    /** Maximum over a (2r+1) square. */
+    fun maxFilter(src: Plane, radius: Int): Plane {
+        val negated = Plane(src.width, src.height, FloatArray(src.size) { -src.values[it] })
+        val min = minFilter(negated, radius)
+        return Plane(src.width, src.height, FloatArray(src.size) { -min.values[it] })
+    }
+
     fun softBlur(src: Plane, radius: Int): Plane = boxBlur(boxBlur(src, radius), radius)
 
     /** Area-average downscale by an integer [factor]. */

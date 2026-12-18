@@ -10,8 +10,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.presetcam.camera.DeviceProbe
+import com.presetcam.camera.LensConsistencyRunner
 import com.presetcam.camera.NrBenchmarkRunner
 import com.presetcam.camera.VendorLabRunner
+import com.presetcam.domain.probe.LensConsistency
+import com.presetcam.domain.probe.LensConsistencyReport
 import com.presetcam.domain.probe.NrBenchmark
 import com.presetcam.domain.probe.NrBenchmarkReport
 import com.presetcam.domain.quality.ComparisonReport
@@ -72,7 +75,40 @@ class CameraLabViewModel(private val appContext: Context) : ViewModel() {
     private val _comparison = MutableStateFlow<BenchState<ComparisonReport>>(BenchState.Idle)
     val comparison: StateFlow<BenchState<ComparisonReport>> = _comparison.asStateFlow()
 
+    private val _lensBench = MutableStateFlow<BenchState<LensConsistencyReport>>(BenchState.Idle)
+    val lensBench: StateFlow<BenchState<LensConsistencyReport>> = _lensBench.asStateFlow()
+
     private val mergeLog = MergeLog(appContext)
+
+    /** Measures brightness and colour of every rear lens on the same scene; see [LensConsistency]. */
+    fun runLensBench() {
+        if (_lensBench.value is BenchState.Running) return
+        _lensBench.value = BenchState.Running("Opening cameras")
+        viewModelScope.launch {
+            _lensBench.value = try {
+                val manager = appContext.getSystemService(CameraManager::class.java)
+                val report = withContext(Dispatchers.Default) {
+                    LensConsistencyRunner(manager).run { step -> _lensBench.value = BenchState.Running(step) }
+                }
+                val files = withContext(Dispatchers.IO) {
+                    probeDir.mkdirs()
+                    listOf(
+                        File(probeDir, "lens_consistency.json").apply { writeText(JSON.encodeToString(LensConsistencyReport.serializer(), report)) },
+                        File(probeDir, "LENS_CONSISTENCY.md").apply { writeText(LensConsistency.toMarkdown(report)) },
+                    )
+                }
+                BenchState.Done(report, files)
+            } catch (e: IOException) {
+                BenchState.Failed("Could not save the report: ${e.message.orEmpty()}")
+            } catch (e: CameraAccessException) {
+                BenchState.Failed("Camera refused: ${e.message.orEmpty()}")
+            } catch (e: SecurityException) {
+                BenchState.Failed("Camera permission is required: ${e.message.orEmpty()}")
+            } catch (e: IllegalStateException) {
+                BenchState.Failed(e.message.orEmpty())
+            }
+        }
+    }
 
     /** Compares the noise reduction modes against the Adaptive choice on the main rear camera; see [NrBenchmark]. */
     fun runNrBenchmark() {

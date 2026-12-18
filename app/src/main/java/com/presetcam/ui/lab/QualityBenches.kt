@@ -45,7 +45,7 @@ private val AHEAD: Color = Color(0xFF7BD88F)
 private val BEHIND: Color = Color(0xFFFF8A80)
 
 /**
- * The image-quality benches: noise reduction benchmark, recent merge reports and the
+ * The image-quality benches: noise reduction benchmark, lens consistency, recent merge reports and the
  * PresetCam-versus-other-camera comparison. None of them needs the device probe first.
  */
 @Composable
@@ -53,6 +53,7 @@ fun QualityBenches(viewModel: CameraLabViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         CompareSection(viewModel)
         NrBenchSection(viewModel)
+        LensBenchSection(viewModel)
         MergesSection(viewModel)
     }
 }
@@ -161,6 +162,50 @@ private fun NrBenchSection(viewModel: CameraLabViewModel) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { share(context, s.files, "text/plain") }) { Text("Share") }
                     OutlinedButton(onClick = viewModel::runNrBenchmark) { Text("Run again") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LensBenchSection(viewModel: CameraLabViewModel) {
+    val context = LocalContext.current
+    val state by viewModel.lensBench.collectAsStateWithLifecycle()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionTitle("Lens consistency")
+        Text(
+            "Checks that every rear lens gives the same brightness and colour, so zooming does not jump. Point the phone " +
+                "at a plain, evenly lit wall or a grey card close enough to fill the frame of every lens. Takes about 15 seconds.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        when (val s = state) {
+            BenchState.Idle -> Button(onClick = viewModel::runLensBench) { Text("Check lenses") }
+            is BenchState.Running -> Progress(s.step)
+            is BenchState.Failed -> {
+                Text(s.message, color = MaterialTheme.colorScheme.error)
+                Button(onClick = viewModel::runLensBench) { Text("Try again") }
+            }
+            is BenchState.Done -> {
+                Card {
+                    s.result.findings.forEach { Mono(it) }
+                    s.result.differences.forEach { d ->
+                        Mono(
+                            String.format(
+                                java.util.Locale.US,
+                                "%s: %+.2f EV, warmth %+.1f%%, tint %+.1f%%",
+                                d.name,
+                                d.brightnessEv,
+                                d.warmthPercent,
+                                d.tintPercent,
+                            ),
+                            if (d.matches) AHEAD else BEHIND,
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { share(context, s.files, "text/plain") }) { Text("Share") }
+                    OutlinedButton(onClick = viewModel::runLensBench) { Text("Run again") }
                 }
             }
         }
