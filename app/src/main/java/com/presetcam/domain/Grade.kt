@@ -1,8 +1,10 @@
 package com.presetcam.domain
 
+import kotlinx.serialization.Serializable
 import kotlin.math.abs
 
 /** Linear RGB offset used for split toning; components roughly in -1..1. */
+@Serializable
 data class Rgb(val r: Float, val g: Float, val b: Float) {
     companion object {
         val ZERO: Rgb = Rgb(0f, 0f, 0f)
@@ -20,6 +22,7 @@ data class Rgb(val r: Float, val g: Float, val b: Float) {
  * @property highlightTint colour pushed into highlights, scaled by [split].
  * @property skinProtect 0..1: how strongly skin-coloured pixels keep their original hue and saturation.
  */
+@Serializable
 data class ColorGrade(
     val warmth: Float = 0f,
     val tint: Float = 0f,
@@ -55,6 +58,7 @@ object ColorGrades {
  * Everything the shader needs for one frame: the look's [ColorGrade] combined with the
  * preset's own [FilterSettings], scaled by intensity. Pure, so it is unit tested.
  */
+@Serializable
 data class GradeParams(
     val gains: Rgb,
     val saturation: Float,

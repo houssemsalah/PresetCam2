@@ -65,7 +65,7 @@ class ConfigTransfer(
             return TransferResult.Failed("Could not read the file: ${e.message.orEmpty()}")
         } catch (e: SecurityException) {
             return TransferResult.Failed("No permission to read that file")
-        } ?: return TransferResult.Failed("File is empty or larger than 2 MB")
+        } ?: return TransferResult.Failed("File is empty or larger than 4 MB")
 
         return when (val decoded = ConfigCodec.decode(text)) {
             is ConfigDecodeResult.Failure -> TransferResult.Failed(decoded.message)
@@ -94,7 +94,7 @@ class ConfigTransfer(
 
     private companion object {
         const val TAG = "ConfigTransfer"
-        const val MAX_BYTES = 2_000_000
+        const val MAX_BYTES = 4_000_000
         const val CHUNK_BYTES = 16_384
     }
 }

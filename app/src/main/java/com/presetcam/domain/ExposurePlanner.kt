@@ -1,13 +1,16 @@
 package com.presetcam.domain
 
+import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
 
 /** Auto-exposure values from the latest capture result; used to derive missing manual values. */
+@Serializable
 data class SceneMetering(val iso: Int, val shutterNanos: Long)
 
 /** Fully resolved sensor values for a manual-exposure request (AE off). */
+@Serializable
 data class ManualExposure(val iso: Int, val shutterNanos: Long)
 
 data class ExposurePlan(

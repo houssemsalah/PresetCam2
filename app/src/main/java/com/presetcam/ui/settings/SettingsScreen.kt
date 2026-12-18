@@ -96,6 +96,10 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
         if (uri != null && preset != null) viewModel.exportPreset(uri, preset)
         exportTarget = null
     }
+    val extractLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(JSON_MIME)) { uri ->
+        if (uri != null) viewModel.exportExtract(uri)
+    }
+    val extracting by viewModel.extracting.collectAsStateWithLifecycle()
     val diagnosticsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) viewModel.exportDiagnostics(uri)
     }
@@ -126,6 +130,8 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             item {
                 BackupCard(
                     presetCount = presets.size,
+                    extracting = extracting,
+                    onExtract = { extractLauncher.launch("presetcam-extract-${dateStamp()}.json") },
                     onExportAll = { exportAllLauncher.launch("presetcam-config-${dateStamp()}.json") },
                     onImportAll = { importLauncher.launch(arrayOf(JSON_MIME, "text/plain", "application/octet-stream")) },
                 )

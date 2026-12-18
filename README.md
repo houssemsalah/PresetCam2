@@ -9,10 +9,34 @@ anything the phone does not expose to third-party apps is detected and labelled,
 | Area | State |
 | --- | --- |
 | Build (Gradle 8.14.3 wrapper, AGP 8.11.2, Kotlin 2.2.21) | ✅ compiles, lint clean |
-| Unit tests (planner, formatting, JSON codec, preset merge, feature matrix) | ✅ 42 passing |
+| Unit tests (planner, looks/grade, adaptive NR, codecs, extract, feature matrix) | ✅ 109 passing |
 | Camera Lab probe + JSON export + FEATURE_MATRIX.md generator | ✅ built, ⏳ needs a run on the phone |
 | Debug + release APK | ✅ built in CI (`presetcam-apks` artifact) |
 | On-device test on the S25 Ultra | ⏳ needs you: install the APK and report back |
+
+### Extract everything
+
+Settings → Backup & restore → **Extract everything** writes one `presetcam-extract-<date>.json`:
+
+- **Settings:** every setting with its current value, its default, the allowed options and the
+  Camera2 / CameraX control behind it. Settings for features that aren't built yet are marked
+  `active: false`.
+- **Presets:**
+  - each one as stored;
+  - each one as resolved on this phone: clamps, fallbacks and the warnings text;
+  - its manual sensor values in reference daylight;
+  - its GPU shader parameters, and whether the GPU stage runs or why it's blocked.
+- **Looks:** the 17-point luminance tone curve and the colour-grade numbers.
+- **Filter and rules:**
+  - the filter slider ranges and their shader uniforms;
+  - the shooting modes and whether each is available on the back and front camera;
+  - the adaptive noise-reduction and exposure rules.
+- **Camera:**
+  - back and front camera capabilities: ISO and shutter ranges, lenses, zoom, extensions, video
+    fps, white-balance presets, RAW, Ultra HDR, HLG and flash;
+  - the full Camera Lab hardware probe and its feature matrix.
+
+The same file can be imported to restore presets and settings.
 
 ### Camera Lab (Step 1)
 

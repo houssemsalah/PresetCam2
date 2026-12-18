@@ -17,6 +17,7 @@ import com.presetcam.camera.CaptureOutcome
 import com.presetcam.camera.LensFacing
 import com.presetcam.camera.Live3AState
 import com.presetcam.camera.RecordingState
+import com.presetcam.data.AppExtractor
 import com.presetcam.data.ConfigTransfer
 import com.presetcam.data.PresetRepository
 import com.presetcam.data.SavedSession
@@ -45,6 +46,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -118,6 +120,7 @@ class CameraViewModel(
     private val sessionRepository: SessionStateRepository,
     private val settingsRepository: SettingsRepository,
     private val transfer: ConfigTransfer,
+    private val extractor: AppExtractor,
     private val engine: CameraEngine,
     private val diagnostics: DiagnosticsLog,
 ) : ViewModel() {
@@ -402,6 +405,34 @@ class CameraViewModel(
         viewModelScope.launch { report(transfer.exportAll(target, presets.value), "Exported") }
     }
 
+    private val _extracting = MutableStateFlow(false)
+    val extracting: StateFlow<Boolean> = _extracting.asStateFlow()
+
+    /** Full extract: every setting, preset, look, rule, capability and the hardware probe. */
+    fun exportExtract(target: Uri) {
+        if (_extracting.value) return
+        _extracting.value = true
+        viewModelScope.launch {
+            try {
+                val result = extractor.extract(
+                    target = target,
+                    presets = presets.value,
+                    back = engine.capabilities(LensFacing.BACK),
+                    front = engine.capabilities(LensFacing.FRONT),
+                    describe = { it.describe() },
+                )
+                when (result) {
+                    is TransferResult.Exported -> edit.update {
+                        it.copy(message = "Extracted every feature, setting and ${result.presetCount} presets")
+                    }
+                    else -> report(result, "Extracted")
+                }
+            } finally {
+                _extracting.value = false
+            }
+        }
+    }
+
     fun exportPreset(target: Uri, preset: CameraPreset) {
         viewModelScope.launch { report(transfer.exportPreset(target, preset), "Exported “${preset.name}”") }
     }
@@ -494,6 +525,7 @@ class CameraViewModel(
                     container.sessionStateRepository,
                     container.settingsRepository,
                     container.configTransfer,
+                    container.appExtractor,
                     container.cameraEngine,
                     container.diagnostics,
                 )

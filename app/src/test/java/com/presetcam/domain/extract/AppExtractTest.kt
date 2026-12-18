@@ -1,0 +1,92 @@
+package com.presetcam.domain.extract
+
+import com.presetcam.data.ConfigCodec
+import com.presetcam.data.ConfigDecodeResult
+import com.presetcam.domain.CameraFacing
+import com.presetcam.domain.DefaultPresets
+import com.presetcam.domain.Look
+import com.presetcam.domain.PlanWarning
+import com.presetcam.domain.ShootingMode
+import com.presetcam.domain.WbIlluminant
+import com.presetcam.domain.s25UltraRear
+import com.presetcam.domain.settings.AssistantSettings
+import com.presetcam.domain.settings.FlashSetting
+import com.presetcam.domain.settings.SettingsCatalog
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppExtractTest {
+    private val settings = AssistantSettings(flash = FlashSetting.ON)
+    private val back = s25UltraRear().copy(awbPresets = WbIlluminant.entries.toSet())
+
+    private fun inputs(front: Boolean = false) = ExtractInputs(
+        exportedAtEpochMs = 1L,
+        appVersion = "test",
+        device = ExtractDevice("samsung", "SM-S938B", "17", 37, "SM8750"),
+        assistant = settings,
+        presets = DefaultPresets.ALL,
+        back = back,
+        front = if (front) back.copy(extensions = emptySet()) else null,
+        hardwareProfile = null,
+        errors = emptyList(),
+    )
+
+    private val describe: (PlanWarning) -> String = { it.toString() }
+
+    @Test
+    fun `every assistant setting is documented in the catalog`() {
+        val keys = Json { encodeDefaults = true }.encodeToJsonElement(AssistantSettings.serializer(), AssistantSettings()).jsonObject.keys
+        assertEquals(keys, SettingsCatalog.specs.keys)
+        SettingsCatalog.specs.forEach { (key, spec) -> assertTrue(key, spec.options.isNotEmpty()) }
+    }
+
+    @Test
+    fun `settings carry current value, default and options`() {
+        val extract = AppExtractBuilder.build(inputs(), describe)
+        val flash = extract.settings.first { it.key == "flash" }
+        assertEquals(JsonPrimitive("ON"), flash.value)
+        assertEquals(JsonPrimitive("AUTO"), flash.defaultValue)
+        assertEquals(FlashSetting.entries.map { it.name }, flash.options)
+        assertTrue(flash.active)
+        assertFalse(extract.settings.first { it.key == "floatingShutter" }.active)
+        assertEquals(SettingsCatalog.specs.size, extract.settings.size)
+    }
+
+    @Test
+    fun `every preset, look and mode is extracted`() {
+        val extract = AppExtractBuilder.build(inputs(), describe)
+        assertEquals(DefaultPresets.ALL.size, extract.presets.size)
+        assertEquals(Look.entries.size, extract.looks.size)
+        assertEquals(ShootingMode.entries.size, extract.shootingModes.size)
+        assertEquals(1, extract.cameras.size)
+        extract.looks.forEach { assertEquals(it.id, 17, it.toneCurve.size) }
+    }
+
+    @Test
+    fun `presets resolve against the camera and front presets without a front camera say so`() {
+        val extract = AppExtractBuilder.build(inputs(front = false), describe)
+        val action = extract.presets.first { it.preset.id == DefaultPresets.ACTION.id }
+        assertNotNull(action.resolved)
+        assertNotNull(action.manualExposure)
+        val selfie = extract.presets.first { it.preset.facing == CameraFacing.FRONT }
+        assertEquals(null, selfie.resolved)
+        assertTrue(selfie.warnings.single().contains("front"))
+        assertTrue(extract.presets.first { it.preset.id == DefaultPresets.GOLDEN_HOUR.id }.gpuStageRuns)
+    }
+
+    @Test
+    fun `extract file restores presets and settings through import`() {
+        val text = AppExtractBuilder.encode(AppExtractBuilder.build(inputs(front = true), describe))
+        val result = ConfigCodec.decode(text)
+        assertTrue(result.toString(), result is ConfigDecodeResult.Success)
+        val config = (result as ConfigDecodeResult.Success).config
+        assertEquals(DefaultPresets.ALL, config.presets)
+        assertEquals(settings, config.assistant)
+    }
+}

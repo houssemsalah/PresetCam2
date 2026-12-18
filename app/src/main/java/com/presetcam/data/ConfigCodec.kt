@@ -1,6 +1,7 @@
 package com.presetcam.data
 
 import com.presetcam.domain.CameraPreset
+import com.presetcam.domain.extract.AppExtract
 import com.presetcam.domain.settings.AssistantSettings
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -26,6 +27,13 @@ data class ConfigBundle(
     }
 }
 
+/** The restorable part of a full extract ("presetcam.extract"); every other field is ignored. */
+@Serializable
+private data class ExtractRestore(val version: Int, val presets: List<ExtractPresetRef>, val assistant: AssistantSettings? = null)
+
+@Serializable
+private data class ExtractPresetRef(val preset: CameraPreset)
+
 /** What a file contained, after validation. [assistant] is null when the file carried none. */
 data class ImportedConfig(val presets: List<CameraPreset>, val assistant: AssistantSettings?)
 
@@ -35,8 +43,9 @@ sealed interface ConfigDecodeResult {
 }
 
 /**
- * Reads and writes PresetCam config files. Import accepts all three shapes we have ever written:
- * a full config ("presetcam.config"), a preset bundle ("presetcam.presets") and a single preset.
+ * Reads and writes PresetCam config files. Import accepts every shape we write: a full config
+ * ("presetcam.config"), a full extract ("presetcam.extract"), a preset bundle ("presetcam.presets")
+ * and a single preset.
  */
 object ConfigCodec {
     private val pretty: Json = Json(PresetCodec.json) { prettyPrint = true }
@@ -58,6 +67,7 @@ object ConfigCodec {
         val format = root["format"]?.jsonPrimitive?.contentOrNull
         return when (format) {
             ConfigBundle.FORMAT_ID -> decodeConfig(text)
+            AppExtract.FORMAT_ID -> decodeExtract(text)
             PresetBundle.FORMAT_ID -> when (val presets = PresetCodec.decode(text)) {
                 is PresetDecodeResult.Success -> ConfigDecodeResult.Success(ImportedConfig(presets.presets, null))
                 is PresetDecodeResult.Failure -> ConfigDecodeResult.Failure(presets.message)
@@ -87,5 +97,23 @@ object ConfigCodec {
         return ConfigDecodeResult.Success(ImportedConfig(bundle.presets, bundle.assistant))
     }
 
-    private const val MAX_FILE_CHARS: Int = 2_000_000
+    private fun decodeExtract(text: String): ConfigDecodeResult {
+        val restore = try {
+            PresetCodec.json.decodeFromString(ExtractRestore.serializer(), text)
+        } catch (e: SerializationException) {
+            return ConfigDecodeResult.Failure("Extract file is damaged: ${e.message.orEmpty()}")
+        } catch (e: IllegalArgumentException) {
+            return ConfigDecodeResult.Failure("Extract file is invalid: ${e.message.orEmpty()}")
+        }
+        if (restore.version > AppExtract.CURRENT_VERSION) {
+            return ConfigDecodeResult.Failure("Extract version ${restore.version} is newer than this app supports")
+        }
+        val presets = restore.presets.map { it.preset }
+        if (presets.any { it.id.isBlank() || it.name.isBlank() }) {
+            return ConfigDecodeResult.Failure("Every preset needs a non-empty id and name")
+        }
+        return ConfigDecodeResult.Success(ImportedConfig(presets, restore.assistant))
+    }
+
+    private const val MAX_FILE_CHARS: Int = 4_000_000
 }

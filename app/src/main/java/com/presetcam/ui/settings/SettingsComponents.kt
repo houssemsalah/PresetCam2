@@ -11,6 +11,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -168,7 +170,13 @@ fun <T> ChoiceRow(
  * Assistant, video and viewfinder settings. Import accepts that file, a preset bundle or a single preset.
  */
 @Composable
-fun BackupCard(presetCount: Int, onExportAll: () -> Unit, onImportAll: () -> Unit) {
+fun BackupCard(
+    presetCount: Int,
+    extracting: Boolean,
+    onExportAll: () -> Unit,
+    onImportAll: () -> Unit,
+    onExtract: () -> Unit,
+) {
     SettingsGroup("Backup & restore") {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
@@ -198,6 +206,27 @@ fun BackupCard(presetCount: Int, onExportAll: () -> Unit, onImportAll: () -> Uni
                     Text("Import all")
                 }
             }
+            OutlinedButton(
+                onClick = onExtract,
+                enabled = !extracting,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(26.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+            ) {
+                if (extracting) {
+                    CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), color = Color.White, strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Outlined.Description, contentDescription = null)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(if (extracting) "Extracting…" else "Extract everything")
+            }
+            Text(
+                "Extract: every feature, setting (value, default, options), preset (as stored and as resolved on this phone), " +
+                    "look and filter parameter, adaptive rule and camera capability, plus the full hardware probe, in one .json file.",
+                color = CamColors.Secondary,
+                fontSize = 12.sp,
+            )
         }
     }
 }
