@@ -2,30 +2,65 @@
 
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video
-- capture-beauty: saved 1280×960 in 13355 ms. Message: No face found: saved without retouch
+- capture-beauty: saved 1280×960 in 12713 ms. Message: No face found: saved without retouch
 - ok: Mode Beauty
-- capture-auto: saved 1280×960 in 25682 ms. Message: none
+- capture-auto: saved 1280×960 in 25768 ms. Message: none
 - ok: Mode Auto
-- capture-photo: saved 1280×960 in 11684 ms. Message: none
+- capture-photo: saved 1280×960 in 16242 ms. Message: none
 - ok: Mode Photo
-- FAIL: Mode Video: IllegalStateException: Not on screen: BySelector [DESC='\QStop recording\E']
-- FAIL: Mode Pro: IllegalStateException: Timed out after 5s waiting for mode Pro
-- FAIL: Mode Pro video: IllegalStateException: Timed out after 5s waiting for mode Pro video
-- FAIL: Looks panel: IllegalStateException: Timed out after 5s waiting for mode Photo
+- Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
+- ok: Mode Video
+- capture-pro: saved 1280×960 in 10900 ms. Message: none
+- ok: Mode Pro
+- ok: Mode Pro video
+- Teal & orange: chip not reachable by swiping, set directly
+- FAIL: Looks panel: StaleObjectException: null
 - FAIL: Front camera: IllegalStateException: Not on screen: BySelector [DESC='\QSwitch to back camera\E']
-- ok: Live sensor info
-- ok: Preset editor sheet
-- FAIL: Settings pages: IllegalStateException: Not on screen: BySelector [DESC='\QSettings\E']
-- FAIL: Camera Lab: IllegalStateException: Not on screen: BySelector [DESC='\QSettings\E']
-- FAIL: Editor opens: IllegalStateException: Not on screen: BySelector [DESC='\QSettings\E']
-- FAIL: Editor loads a portrait: NullPointerException: Cannot run onActivity since Activity has been destroyed already
-- FAIL: Editor tool Smooth skin: IllegalStateException: 'Smooth skin' not found after scrolling
-- FAIL: Editor tool Eyes: IllegalStateException: 'Eyes' not found after scrolling
-- FAIL: Editor tool Teeth: IllegalStateException: 'Teeth' not found after scrolling
-- FAIL: Editor tool Face light: IllegalStateException: 'Face light' not found after scrolling
-- FAIL: Editor AI tool without a model: IllegalStateException: 'AI denoise' not found after scrolling
-- FAIL: Editor before/after and detail: IllegalStateException: No edited preview on screen
-- FAIL: Editor undo and redo: IllegalStateException: Not on screen: BySelector [DESC='\QUndo\E']
-- FAIL: Editor save copy: IllegalStateException: Not on screen: BySelector [TEXT='\QSave copy\E']
+- FAIL: Live sensor info: IllegalStateException: Not on screen: BySelector [DESC='\QShow live sensor info\E']
+- FAIL: Preset editor sheet: IllegalStateException: Not on screen: BySelector [DESC='\QEdit preset\E']
+- Note: PresetCam was not in front (com.google.android.apps.nexuslauncher); relaunched it
+- ok: Settings pages
+- ok: Camera Lab
+- ok: Editor opens
+- Editor: artemis2-crew 1920x2400, faces found by the editor: 4
+- ok: Editor loads a portrait
+- Smooth (Auto) slider to the right end: 55
+- ok: Portrait tool Smooth
+- FAIL: Portrait tool Acne: IllegalStateException: No Acne in the tool row
+- FAIL: Portrait tool Skin tone: IllegalStateException: No Skin tone in the tool row
+- Redness (Auto) slider to the right end: 50
+- ok: Portrait tool Redness
+- FAIL: Portrait tool Dark circles: IllegalStateException: No Dark circles in the tool row
+- Whiten (Auto) slider to the right end: 45
+- ok: Portrait tool Whiten
+- FAIL: Portrait tool Eyes: IllegalStateException: No Eyes in the tool row
+- Eye size (Auto) slider to the right end: 30
+- ok: Portrait tool Eye size
+- FAIL: Portrait tool Slim: IllegalStateException: No Slim in the tool row
+- FAIL: Portrait tool Face light: IllegalStateException: No Face light in the tool row
+- FAIL: Portrait tool Contour: IllegalStateException: No Contour in the tool row
+- FAIL: Portrait Manual brush and eraser (Smooth): StaleObjectException: null
+- ok: Adjust tab
+- FAIL: Adjust tool Brightness: IllegalStateException: No Brightness in the tool row
+- Contrast (Auto) slider to the right end: 0
+- ok: Adjust tool Contrast
+- Highlights (Auto) slider to the left end: 0
+- ok: Adjust tool Highlights
+- Shadows (Auto) slider to the right end: 0
+- ok: Adjust tool Shadows
+- FAIL: Adjust tool Saturation: IllegalStateException: No Saturation in the tool row
+- Warmth (Auto) slider to the left end: 0
+- ok: Adjust tool Warmth
+- FAIL: Adjust tool Tint: IllegalStateException: No Tint in the tool row
+- FAIL: Adjust tool Sharpen: IllegalStateException: No Sharpen in the tool row
+- FAIL: AI tab without models: IllegalStateException: No AI denoise tool
+- FAIL: Split view: IllegalStateException: Not on screen: BySelector [DESC='\QHide split view\E']
+- ok: Hold to see the original
+- FAIL: Pinch zoom and full-size detail: IllegalStateException: Timed out after 30s waiting for detail patch
+- Undo/redo: 3 step(s) -> 3 after undo and redo
+- ok: Editor undo and redo
+- Steps before save: Smooth 55 Auto, Whiten 45 Auto, Eye size 30 Auto
+- Save says: Saved a copy in Pictures/PresetCam. Your original is unchanged.
+- ok: Editor save
 
-17 step(s) failed.
+19 step(s) failed.

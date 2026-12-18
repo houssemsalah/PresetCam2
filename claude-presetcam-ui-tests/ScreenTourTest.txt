@@ -10,29 +10,29 @@ INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ScreenTourTest
 INSTRUMENTATION_STATUS: current=1
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=1
-INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Steps failed: Mode Video, Mode Pro, Mode Pro video, Looks panel, Front camera, Settings pages, Camera Lab, Editor opens, Editor loads a portrait, Editor tool Smooth skin, Editor tool Eyes, Editor tool Teeth, Editor tool Face light, Editor AI tool without a model, Editor before/after and detail, Editor undo and redo, Editor save copy
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Steps failed: Looks panel, Front camera, Live sensor info, Preset editor sheet, Portrait tool Acne, Portrait tool Skin tone, Portrait tool Dark circles, Portrait tool Eyes, Portrait tool Slim, Portrait tool Face light, Portrait tool Contour, Portrait Manual brush and eraser (Smooth), Adjust tool Brightness, Adjust tool Saturation, Adjust tool Tint, Adjust tool Sharpen, AI tab without models, Split view, Pinch zoom and full-size detail
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:68)
+	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:71)
 
 INSTRUMENTATION_STATUS: stream=
 Error in tour(com.presetcam.uitest.ScreenTourTest):
-java.lang.AssertionError: Steps failed: Mode Video, Mode Pro, Mode Pro video, Looks panel, Front camera, Settings pages, Camera Lab, Editor opens, Editor loads a portrait, Editor tool Smooth skin, Editor tool Eyes, Editor tool Teeth, Editor tool Face light, Editor AI tool without a model, Editor before/after and detail, Editor undo and redo, Editor save copy
+java.lang.AssertionError: Steps failed: Looks panel, Front camera, Live sensor info, Preset editor sheet, Portrait tool Acne, Portrait tool Skin tone, Portrait tool Dark circles, Portrait tool Eyes, Portrait tool Slim, Portrait tool Face light, Portrait tool Contour, Portrait Manual brush and eraser (Smooth), Adjust tool Brightness, Adjust tool Saturation, Adjust tool Tint, Adjust tool Sharpen, AI tab without models, Split view, Pinch zoom and full-size detail
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:68)
+	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:71)
 
 INSTRUMENTATION_STATUS: test=tour
 INSTRUMENTATION_STATUS_CODE: -2
 INSTRUMENTATION_RESULT: stream=
 
-Time: 623.773
+Time: 521.247
 There was 1 failure:
 1) tour(com.presetcam.uitest.ScreenTourTest)
-java.lang.AssertionError: Steps failed: Mode Video, Mode Pro, Mode Pro video, Looks panel, Front camera, Settings pages, Camera Lab, Editor opens, Editor loads a portrait, Editor tool Smooth skin, Editor tool Eyes, Editor tool Teeth, Editor tool Face light, Editor AI tool without a model, Editor before/after and detail, Editor undo and redo, Editor save copy
+java.lang.AssertionError: Steps failed: Looks panel, Front camera, Live sensor info, Preset editor sheet, Portrait tool Acne, Portrait tool Skin tone, Portrait tool Dark circles, Portrait tool Eyes, Portrait tool Slim, Portrait tool Face light, Portrait tool Contour, Portrait Manual brush and eraser (Smooth), Adjust tool Brightness, Adjust tool Saturation, Adjust tool Tint, Adjust tool Sharpen, AI tab without models, Split view, Pinch zoom and full-size detail
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:68)
+	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:71)
 
 FAILURES!!!
 Tests run: 1,  Failures: 1

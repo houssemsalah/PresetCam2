@@ -1,6 +1,6 @@
 # PresetCam UI gallery
 
-Branch `claude/presetcam-ui-tests` at b36b8d9, run 50387208103. Test status: 1 (0 = all passed).
+Branch `claude/presetcam-ui-tests` at 751ef64, run 50390548569. Test status: 1 (0 = all passed).
 
 - [screens](screens/README.md)
 - [captures](captures/README.md)
