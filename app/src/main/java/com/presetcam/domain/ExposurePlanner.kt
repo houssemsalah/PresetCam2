@@ -38,6 +38,12 @@ sealed interface PlanWarning {
     data class ManualValueClamped(val parameter: ManualParameter) : PlanWarning
     data class VideoQualityFallback(val requested: VideoQuality, val applied: VideoQuality) : PlanWarning
     data class FpsFallback(val requested: Int, val applied: Int) : PlanWarning
+    /** Shutter priority: the scene was too dark (or too bright) for the requested speed. */
+    data class ShutterAdapted(val requestedNanos: Long, val appliedNanos: Long) : PlanWarning
+    /** ISO priority: ISO raised so the shutter stays within the hardware or handheld limit. */
+    data class IsoAdapted(val requested: Int, val applied: Int) : PlanWarning
+    /** The camera does not list this white-balance preset; auto white balance is used. */
+    data class WhiteBalanceUnavailable(val illuminant: WbIlluminant) : PlanWarning
 }
 
 enum class ManualParameter { ISO, SHUTTER }
@@ -58,6 +64,12 @@ object ExposurePlanner {
     const val MOTION_MIN_SHUTTER_NANOS: Long = 2_000_000L // 1/500 s
     const val DIGITAL_ZOOM_WARNING: Float = 30f
     const val NATIVE_STOP_TOLERANCE: Float = 0.02f
+    /** Shutter priority keeps ISO at or below this before it relaxes the shutter. */
+    const val ADAPTIVE_ISO_CEILING: Int = 1600
+    /** Slowest shutter adaptation may pick for a moving subject: 1/250 s. */
+    const val ADAPTIVE_MOTION_LIMIT_NANOS: Long = 4_000_000L
+    /** Adaptation never slows the shutter by more than this factor (one stop). */
+    const val ADAPTIVE_MAX_SLOWDOWN: Long = 2L
     private const val NANOS_PER_SECOND: Double = 1_000_000_000.0
     private const val FALLBACK_ISO: Int = MAIN_SENSOR_ISO_LIMIT
 
@@ -68,6 +80,7 @@ object ExposurePlanner {
         resolved = resolveZoom(resolved, caps, warnings)
         resolved = resolveFocus(resolved, caps, warnings)
         resolved = resolveVideo(resolved, caps, warnings)
+        resolved = resolveWhiteBalance(resolved, caps, warnings)
 
         val focalMm = caps.equivalentFocalMmAt1x * resolved.zoomRatio
         val manual = resolveManual(resolved, caps, metering, focalMm, warnings)
@@ -180,6 +193,18 @@ object ExposurePlanner {
         }
     }
 
+    private fun resolveWhiteBalance(
+        preset: CameraPreset,
+        caps: CameraCapabilities,
+        warnings: MutableList<PlanWarning>,
+    ): CameraPreset {
+        val wb = preset.whiteBalance
+        val available = caps.awbPresets ?: return preset
+        if (wb !is WhiteBalance.Preset || wb.illuminant in available) return preset
+        warnings += PlanWarning.WhiteBalanceUnavailable(wb.illuminant)
+        return preset.copy(whiteBalance = WhiteBalance.Auto)
+    }
+
     private fun resolveVideo(
         preset: CameraPreset,
         caps: CameraCapabilities,
@@ -233,13 +258,26 @@ object ExposurePlanner {
                 rawShutter = requestedShutter
             }
             requestedIso != null -> {
-                rawIso = requestedIso
-                rawShutter = targetProduct?.let { (it / requestedIso).roundToLong() }
-                    ?: defaultShutter(preset, focalMm)
+                if (targetProduct == null) {
+                    rawIso = requestedIso
+                    rawShutter = defaultShutter(preset, focalMm)
+                } else {
+                    val adapted = adaptIsoPriority(requestedIso, targetProduct, preset, focalMm, isoRange, shutterRange)
+                    if (adapted.iso != requestedIso) warnings += PlanWarning.IsoAdapted(requestedIso, adapted.iso)
+                    return adapted
+                }
             }
             requestedShutter != null -> {
-                rawShutter = requestedShutter
-                rawIso = targetProduct?.let { (it / requestedShutter).roundToLong().toInt() } ?: FALLBACK_ISO
+                if (targetProduct == null) {
+                    rawShutter = requestedShutter
+                    rawIso = FALLBACK_ISO
+                } else {
+                    val adapted = adaptShutterPriority(requestedShutter, targetProduct, preset, focalMm, isoRange, shutterRange)
+                    if (adapted.shutterNanos != requestedShutter) {
+                        warnings += PlanWarning.ShutterAdapted(requestedShutter, adapted.shutterNanos)
+                    }
+                    return adapted
+                }
             }
             else -> return null
         }
@@ -251,6 +289,66 @@ object ExposurePlanner {
             warnings += PlanWarning.ManualValueClamped(ManualParameter.SHUTTER)
         }
         return ManualExposure(iso, shutter)
+    }
+
+    /**
+     * Shutter priority with metering. In good light the requested speed is kept and ISO follows.
+     * When ISO would pass [ADAPTIVE_ISO_CEILING] (photos only), the shutter slows by at most one
+     * stop and never past the subject or handheld limit. When the scene is so bright that even
+     * the lowest ISO overexposes, the shutter speeds up instead.
+     */
+    private fun adaptShutterPriority(
+        requested: Long,
+        product: Double,
+        preset: CameraPreset,
+        focalMm: Float,
+        isoRange: IntRange,
+        shutterRange: LongRange,
+    ): ManualExposure {
+        val start = requested.coerceIn(shutterRange)
+        val isoAtStart = product / start
+        val ceiling = minOf(ADAPTIVE_ISO_CEILING, isoRange.last)
+        val shutter = when {
+            isoAtStart < isoRange.first -> (product / isoRange.first).roundToLong().coerceIn(shutterRange.first, start)
+            isoAtStart > ceiling && preset.mode == CaptureMode.PHOTO -> {
+                var slowest = start * ADAPTIVE_MAX_SLOWDOWN
+                subjectLimit(preset.subject)?.let { slowest = minOf(slowest, it) }
+                if (!preset.onTripod) slowest = minOf(slowest, handheldMinShutterNanos(focalMm))
+                val wanted = (product / ceiling).roundToLong()
+                wanted.coerceIn(start, maxOf(start, slowest)).coerceIn(shutterRange)
+            }
+            else -> start
+        }
+        val iso = (product / shutter).roundToLong().toInt().coerceIn(isoRange)
+        return ManualExposure(iso, shutter)
+    }
+
+    /**
+     * ISO priority with metering. The requested ISO is a floor: when the shutter it needs would be
+     * longer than the sensor allows, or (handheld) than the handheld limit, ISO rises to keep the
+     * exposure, up to the sensor's maximum (handheld: up to [ADAPTIVE_ISO_CEILING]).
+     */
+    private fun adaptIsoPriority(
+        requested: Int,
+        product: Double,
+        preset: CameraPreset,
+        focalMm: Float,
+        isoRange: IntRange,
+        shutterRange: LongRange,
+    ): ManualExposure {
+        val baseIso = requested.coerceIn(isoRange)
+        val wantedShutter = (product / baseIso).roundToLong()
+        val limit = if (preset.onTripod) shutterRange.last else minOf(shutterRange.last, handheldMinShutterNanos(focalMm))
+        if (wantedShutter <= limit) return ManualExposure(baseIso, wantedShutter.coerceIn(shutterRange))
+        val isoCap = if (preset.onTripod) isoRange.last else maxOf(baseIso, minOf(ADAPTIVE_ISO_CEILING, isoRange.last))
+        val iso = (product / limit).roundToLong().toInt().coerceIn(baseIso, isoCap)
+        return ManualExposure(iso, (product / iso).roundToLong().coerceIn(shutterRange.first, limit))
+    }
+
+    private fun subjectLimit(subject: SubjectHint): Long? = when (subject) {
+        SubjectHint.MOTION -> ADAPTIVE_MOTION_LIMIT_NANOS
+        SubjectHint.PEOPLE -> PEOPLE_MIN_SHUTTER_NANOS
+        SubjectHint.GENERAL, SubjectHint.STATIC -> null
     }
 
     private fun defaultShutter(preset: CameraPreset, focalMm: Float): Long {

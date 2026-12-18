@@ -4,12 +4,13 @@ import kotlinx.serialization.Serializable
 import kotlin.math.pow
 
 /**
- * A colour "look" (filter) built only from what the camera's own ISP can apply: one tone curve
- * per colour channel (Camera2 TONEMAP_MODE_CONTRAST_CURVE). Because the ISP applies it, the
- * preview, the saved JPEG and the recorded video all get exactly the same look — it is never an
- * overlay. Per-channel curves can shift contrast, black level, highlight roll-off and the colour
- * of shadows vs highlights; they cannot change saturation or make black-and-white (that needs
- * the GPU pipeline in a later stage), so no look here claims to.
+ * A look is two real processing stages, never a label:
+ *  1. a luminance tone curve (contrast, black lift, highlight roll-off) applied by the camera's
+ *     ISP through Camera2 TONEMAP_MODE_CONTRAST_CURVE, identical on R, G and B so it cannot
+ *     shift skin hue;
+ *  2. a [ColorGrade] (white-balance gains, saturation, vibrance, split toning) applied by the
+ *     GPU shader, with skin tones protected by a chroma mask.
+ * Both stages reach the preview, the video file and the saved photo.
  *
  * Names describe the look; they do not use film or brand trademarks.
  */
@@ -17,20 +18,23 @@ import kotlin.math.pow
 enum class Look(val label: String, val description: String) {
     /** The camera vendor's own tone mapping. */
     NONE("Original", "The camera's own tone and contrast"),
-    NATURAL("Natural", "Gentle contrast, soft highlight roll-off"),
-    RICH("Rich contrast", "Deeper shadows, punchier midtones"),
+    NATURAL("Natural", "Gentle contrast, soft highlight roll-off, true colour"),
+    RICH("Rich contrast", "Deeper shadows, punchier midtones, skin kept natural"),
     BRIGHT("Bright & airy", "Lifted shadows and midtones for light, clean selfies and food"),
-    WARM_FILM("Warm film", "Warm highlights, soft contrast, slightly lifted blacks"),
-    COOL("Cool", "Clean, cooler whites and blue-leaning shadows"),
-    MATTE("Matte fade", "Faded blacks and soft whites, like a printed photo"),
-    TEAL_ORANGE("Teal & orange", "Cinematic split: teal shadows, warm skin and highlights"),
+    WARM_FILM("Warm film", "Slightly warm, soft contrast, lifted blacks"),
+    COOL("Cool", "Clean, cooler whites"),
+    MATTE("Matte fade", "Faded blacks, soft whites, muted colour"),
+    TEAL_ORANGE("Teal & orange", "Cinematic split toning with skin tones protected"),
     NIGHT_TUNGSTEN("Night tungsten", "Cool night shadows, warm lights, lifted blacks"),
-    GOLDEN("Golden hour", "Amber highlights and warm midtones"),
-    FLAT_LOG("Flat (log)", "Low-contrast flat profile for colour grading later"),
+    GOLDEN("Golden hour", "Warm light without orange skin"),
+    FLAT_LOG("Flat (log)", "Low-contrast, low-saturation base for grading later"),
     ;
 
-    /** Control points (input, output) in 0..1 for red, green and blue. */
+    /** ISP stage: control points (input, output) in 0..1, the same for every channel. */
     val curves: ChannelCurves get() = LookCurves.of(this)
+
+    /** GPU stage. */
+    val grade: ColorGrade get() = ColorGrades.of(this)
 }
 
 data class ChannelCurves(val red: List<Pair<Float, Float>>, val green: List<Pair<Float, Float>>, val blue: List<Pair<Float, Float>>)
@@ -49,42 +53,29 @@ object LookCurves {
     private fun contrast(amount: Float): (Float) -> Float = { y -> y + amount * y * (1f - y) * (y - 0.5f) * 4f }
     private fun lift(black: Float, white: Float = 1f): (Float) -> Float = { y -> black + y * (white - black) }
     private fun shoulder(amount: Float): (Float) -> Float = { y -> y - amount * y * y * y * (1f - y) }
-    private fun tint(shadows: Float, highlights: Float): (Float) -> Float = { y -> y + shadows * (1f - y) * y * 2f + highlights * y * y * (1f - y) * 2f }
     private fun brighten(amount: Float): (Float) -> Float = { y -> y + amount * y * (1f - y) }
 
     private infix fun ((Float) -> Float).then(next: (Float) -> Float): (Float) -> Float = { next(this(it)) }
 
-    fun of(look: Look): ChannelCurves = when (look) {
-        Look.NONE, Look.NATURAL -> same(shaped(shoulder(0.25f)))
-        Look.RICH -> same(shaped(contrast(0.35f)))
-        Look.BRIGHT -> same(shaped(brighten(0.18f) then lift(0.03f) then shoulder(0.3f)))
-        Look.WARM_FILM -> ChannelCurves(
-            red = shaped(lift(0.04f) then contrast(-0.1f) then tint(0.01f, 0.05f)),
-            green = shaped(lift(0.035f) then contrast(-0.1f) then tint(0f, 0.015f)),
-            blue = shaped(lift(0.03f) then contrast(-0.1f) then tint(-0.01f, -0.05f)),
-        )
-        Look.COOL -> ChannelCurves(
-            red = shaped(tint(-0.02f, -0.03f)),
-            green = shaped(tint(0f, 0f)),
-            blue = shaped(tint(0.03f, 0.03f)),
-        )
-        Look.MATTE -> same(shaped(lift(0.08f, 0.94f) then contrast(-0.05f)))
-        Look.TEAL_ORANGE -> ChannelCurves(
-            red = shaped(contrast(0.15f) then tint(-0.04f, 0.05f)),
-            green = shaped(contrast(0.15f) then tint(0.015f, 0.01f)),
-            blue = shaped(contrast(0.15f) then tint(0.05f, -0.06f)),
-        )
-        Look.NIGHT_TUNGSTEN -> ChannelCurves(
-            red = shaped(lift(0.03f) then tint(-0.03f, 0.06f)),
-            green = shaped(lift(0.03f) then tint(0.01f, 0.01f)),
-            blue = shaped(lift(0.05f) then tint(0.05f, -0.04f)),
-        )
-        Look.GOLDEN -> ChannelCurves(
-            red = shaped(tint(0.02f, 0.07f)),
-            green = shaped(tint(0.01f, 0.03f)),
-            blue = shaped(tint(-0.03f, -0.07f)),
-        )
-        Look.FLAT_LOG -> same(shaped(lift(0.09f, 0.92f) then contrast(-0.45f)))
+    /** Tone curve of [look]; [intensity] blends it with the plain gamma curve (0 = no look). */
+    fun of(look: Look, intensity: Float = 1f): ChannelCurves {
+        val full = tone(look)
+        val amount = intensity.coerceIn(0f, 1f)
+        val blended = full.mapIndexed { i, (x, y) -> x to (base[i].second + (y - base[i].second) * amount) }
+        return same(blended)
+    }
+
+    private fun tone(look: Look): List<Pair<Float, Float>> = when (look) {
+        Look.NONE, Look.NATURAL -> shaped(shoulder(0.25f))
+        Look.RICH -> shaped(contrast(0.3f) then shoulder(0.15f))
+        Look.BRIGHT -> shaped(brighten(0.15f) then lift(0.02f) then shoulder(0.3f))
+        Look.WARM_FILM -> shaped(lift(0.035f) then contrast(-0.1f) then shoulder(0.2f))
+        Look.COOL -> shaped(shoulder(0.2f))
+        Look.MATTE -> shaped(lift(0.07f, 0.95f) then contrast(-0.05f))
+        Look.TEAL_ORANGE -> shaped(contrast(0.15f) then shoulder(0.2f))
+        Look.NIGHT_TUNGSTEN -> shaped(lift(0.03f) then shoulder(0.3f))
+        Look.GOLDEN -> shaped(brighten(0.05f) then shoulder(0.3f))
+        Look.FLAT_LOG -> shaped(lift(0.09f, 0.92f) then contrast(-0.45f))
     }
 
     private fun same(points: List<Pair<Float, Float>>) = ChannelCurves(points, points, points)

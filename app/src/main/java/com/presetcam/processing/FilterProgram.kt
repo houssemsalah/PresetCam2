@@ -2,7 +2,7 @@ package com.presetcam.processing
 
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
-import com.presetcam.domain.FilterSettings
+import com.presetcam.domain.GradeParams
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -14,7 +14,13 @@ internal class FilterProgram(external: Boolean) {
     private val aPosition: Int = GLES20.glGetAttribLocation(program, "aPosition")
     private val aTexCoord: Int = GLES20.glGetAttribLocation(program, "aTexCoord")
     private val uTexMatrix: Int = GLES20.glGetUniformLocation(program, "uTexMatrix")
+    private val uGains: Int = GLES20.glGetUniformLocation(program, "uGains")
     private val uSaturation: Int = GLES20.glGetUniformLocation(program, "uSaturation")
+    private val uVibrance: Int = GLES20.glGetUniformLocation(program, "uVibrance")
+    private val uShadowTint: Int = GLES20.glGetUniformLocation(program, "uShadowTint")
+    private val uHighlightTint: Int = GLES20.glGetUniformLocation(program, "uHighlightTint")
+    private val uSplit: Int = GLES20.glGetUniformLocation(program, "uSplit")
+    private val uSkinProtect: Int = GLES20.glGetUniformLocation(program, "uSkinProtect")
     private val uMono: Int = GLES20.glGetUniformLocation(program, "uMono")
     private val uGrain: Int = GLES20.glGetUniformLocation(program, "uGrain")
     private val uSeed: Int = GLES20.glGetUniformLocation(program, "uSeed")
@@ -38,17 +44,22 @@ internal class FilterProgram(external: Boolean) {
     }
 
     /** Draws [texture] into the current surface/framebuffer of [width] x [height]. */
-    fun draw(texture: Int, texMatrix: FloatArray, filter: FilterSettings, seed: Float, width: Int, height: Int) {
+    fun draw(texture: Int, texMatrix: FloatArray, grade: GradeParams, seed: Float, width: Int, height: Int) {
         GLES20.glViewport(0, 0, width, height)
         GLES20.glUseProgram(program)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(textureTarget, texture)
         GLES20.glUniform1i(uTexture, 0)
         GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
-        val f = filter.normalized()
-        GLES20.glUniform1f(uSaturation, f.saturation)
-        GLES20.glUniform1f(uMono, if (f.monochrome) 1f else 0f)
-        GLES20.glUniform1f(uGrain, f.grain)
+        GLES20.glUniform3f(uGains, grade.gains.r, grade.gains.g, grade.gains.b)
+        GLES20.glUniform1f(uSaturation, grade.saturation)
+        GLES20.glUniform1f(uVibrance, grade.vibrance)
+        GLES20.glUniform3f(uShadowTint, grade.shadowTint.r, grade.shadowTint.g, grade.shadowTint.b)
+        GLES20.glUniform3f(uHighlightTint, grade.highlightTint.r, grade.highlightTint.g, grade.highlightTint.b)
+        GLES20.glUniform1f(uSplit, grade.split)
+        GLES20.glUniform1f(uSkinProtect, grade.skinProtect)
+        GLES20.glUniform1f(uMono, if (grade.monochrome) 1f else 0f)
+        GLES20.glUniform1f(uGrain, grade.grain)
         GLES20.glUniform1f(uSeed, seed)
         val (cellsX, cellsY) = FilterShaders.grainCells(width, height)
         GLES20.glUniform2f(uGrainCells, cellsX, cellsY)

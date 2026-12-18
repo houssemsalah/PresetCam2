@@ -153,6 +153,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         label = ::noiseLabel,
                         description = {
                             when (it) {
+                                NoiseReduction.ADAPTIVE -> "Follows ISO: keeps texture in good light, cleans high ISO, softer sharpening on faces"
                                 NoiseReduction.MINIMAL -> "Keeps fine detail and grain"
                                 NoiseReduction.FAST -> "Light smoothing"
                                 NoiseReduction.HIGH_QUALITY -> "Cleanest in low light"
@@ -190,6 +191,12 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         "Our own gentle tone curve instead of the vendor's contrast boost",
                         settings.naturalTone,
                     ) { v -> update { it.copy(naturalTone = v) } }
+                    SettingsDivider()
+                    SwitchRow(
+                        "Protect skin tones",
+                        "Looks and filters grade the scene but keep faces the colour the camera saw",
+                        settings.protectSkinTones,
+                    ) { v -> update { it.copy(protectSkinTones = v) } }
                 }
             }
             item {
@@ -398,6 +405,7 @@ private fun sharpeningLabel(value: Sharpening): String = when (value) {
 }
 
 private fun noiseLabel(value: NoiseReduction): String = when (value) {
+    NoiseReduction.ADAPTIVE -> "Adaptive"
     NoiseReduction.MINIMAL -> "Minimal"
     NoiseReduction.FAST -> "Light"
     NoiseReduction.HIGH_QUALITY -> "High quality"

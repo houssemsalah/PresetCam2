@@ -247,7 +247,7 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 onEdit = viewModel::openEditor,
                 onAssistant = viewModel::updateAssistant,
                 looksOpen = showLooks,
-                lookActive = preset.look != Look.NONE || !preset.filter.isIdentity,
+                lookActive = preset.look != Look.NONE || !preset.filter.isIdentity || preset.filter.intensity < 1f,
                 onToggleLooks = { showLooks = !showLooks },
             )
             Spacer(Modifier.weight(1f))
@@ -282,9 +282,11 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                     )
                     val hlg = isVideo && assistant.hdrVideo && caps?.supportsHlgVideo == true
                     val blocked = FilterSupport.blockReason(preset, hlg)
-                    val fellBack = blocked == null && !preset.filter.isIdentity && state.active?.gpuFilter == false
+                    val graded = !FilterSupport.grade(preset, protectSkin = true).isIdentity
+                    val fellBack = blocked == null && graded && state.active?.gpuFilter == false
                     FilterPanel(
                         filter = preset.filter,
+                        gradeActive = graded,
                         blockReason = blocked ?: if (fellBack) "This camera setup could not run the GPU filter, so it is off" else null,
                         toggleLocked = isRecording,
                         onChange = viewModel::setFilter,

@@ -32,12 +32,43 @@ class LookTest {
     }
 
     @Test
-    fun warmLooksPushRedAboveBlueInMidtones() {
-        listOf(Look.WARM_FILM, Look.GOLDEN).forEach { look ->
+    fun ispCurvesAreLuminanceOnlySoSkinHueIsNeverShiftedThere() {
+        Look.entries.forEach { look ->
             val curves: ChannelCurves = LookCurves.of(look)
             val red: FloatArray = LookCurves.sample(curves.red, 33)
+            val green: FloatArray = LookCurves.sample(curves.green, 33)
             val blue: FloatArray = LookCurves.sample(curves.blue, 33)
-            assertTrue("$look mid red > blue", red[16 * 2 + 1] > blue[16 * 2 + 1])
+            assertTrue("$look red == green", red.contentEquals(green))
+            assertTrue("$look green == blue", green.contentEquals(blue))
+        }
+    }
+
+    @Test
+    fun zeroIntensityGivesTheNeutralCurve() {
+        val neutral: FloatArray = LookCurves.sample(LookCurves.of(Look.NATURAL, 0f).green, 33)
+        Look.entries.forEach { look ->
+            val off: FloatArray = LookCurves.sample(LookCurves.of(look, 0f).green, 33)
+            for (i in off.indices) assertEquals("$look at $i", neutral[i], off[i], 1e-4f)
+        }
+    }
+
+    @Test
+    fun warmLooksWarmInTheGradeAndProtectSkin() {
+        listOf(Look.WARM_FILM, Look.GOLDEN).forEach { look ->
+            assertTrue("$look warmth", look.grade.warmth > 0f)
+            assertTrue("$look skin protect", look.grade.skinProtect >= 0.7f)
+        }
+        assertTrue(Look.TEAL_ORANGE.grade.skinProtect >= 0.85f)
+    }
+
+    @Test
+    fun everyLookExceptPlainOnesChangesTheImage() {
+        val plain = setOf(Look.NONE, Look.NATURAL)
+        Look.entries.filter { it !in plain }.forEach { look ->
+            val gradeChanges = !GradeParams.combine(look, FilterSettings(), protectSkin = false).isIdentity
+            val curveChanges = !LookCurves.sample(LookCurves.of(look).green, 33)
+                .contentEquals(LookCurves.sample(LookCurves.of(Look.NATURAL).green, 33))
+            assertTrue("$look has real processing", gradeChanges || curveChanges)
         }
     }
 

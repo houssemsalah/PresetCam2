@@ -9,7 +9,7 @@ import android.opengl.GLUtils
 import android.opengl.Matrix
 import android.os.Build
 import com.presetcam.diagnostics.DiagnosticsLog
-import com.presetcam.domain.FilterSettings
+import com.presetcam.domain.GradeParams
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -34,7 +34,7 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
         data class Skipped(val reason: String) : Result
     }
 
-    suspend fun apply(uri: Uri, filter: FilterSettings): Result = withContext(glDispatcher) {
+    suspend fun apply(uri: Uri, filter: GradeParams): Result = withContext(glDispatcher) {
         try {
             val original = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: return@withContext Result.Skipped("Photo could not be opened")
@@ -72,7 +72,7 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
     }
 
     /** Draws [source] through the shader into an offscreen framebuffer and reads it back. */
-    private fun render(source: Bitmap, filter: FilterSettings): Bitmap? {
+    private fun render(source: Bitmap, filter: GradeParams): Bitmap? {
         val width = source.width
         val height = source.height
         val egl = EglCore(recordable = false)

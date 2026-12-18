@@ -1,0 +1,130 @@
+package com.presetcam.domain
+
+import com.presetcam.domain.settings.Sharpening
+
+/** Camera2 NOISE_REDUCTION_MODE / EDGE_MODE values, mirrored so the domain stays Android-free. */
+object Camera2Modes {
+    const val NR_OFF: Int = 0
+    const val NR_FAST: Int = 1
+    const val NR_HIGH_QUALITY: Int = 2
+    const val NR_MINIMAL: Int = 3
+    const val EDGE_OFF: Int = 0
+    const val EDGE_FAST: Int = 1
+    const val EDGE_HIGH_QUALITY: Int = 2
+}
+
+/** Sensor gain bands the tuner switches between. */
+enum class IsoBand { LOW, MID, HIGH }
+
+/** The NR and edge modes to request; `null` when the HAL lists none of the candidates. */
+data class DetailModes(val noiseReduction: Int?, val edge: Int?)
+
+/**
+ * Adaptive noise reduction: picks NOISE_REDUCTION_MODE and EDGE_MODE from the live ISO and
+ * whether faces are in frame.
+ *
+ * - Low ISO: minimal NR keeps fine texture (pores, hair, fabric).
+ * - Mid ISO: fast NR; with faces, sharpening is capped at light so skin is not crunchy.
+ * - High ISO: high-quality NR; sharpening is capped at light (off with faces) because it
+ *   amplifies the noise that NR just removed.
+ *
+ * The band only changes after [STABLE_FRAMES] frames past a threshold, and leaving a band needs
+ * the ISO to fall [HYSTERESIS] below its threshold, so the image does not flicker between modes.
+ * Not thread-safe: call from the single camera callback thread.
+ */
+class DetailTuner(
+    private val lowMax: Int = LOW_MAX_ISO,
+    private val midMax: Int = MID_MAX_ISO,
+) {
+    var band: IsoBand = IsoBand.LOW
+        private set
+    private var pending: IsoBand = IsoBand.LOW
+    private var pendingFrames: Int = 0
+    private var started: Boolean = false
+
+    /** @return the new band when it changed on this frame, else null. */
+    fun update(iso: Int): IsoBand? {
+        val target = targetBand(iso)
+        if (!started) {
+            started = true
+            band = target
+            pending = target
+            return target
+        }
+        if (target == band) {
+            pendingFrames = 0
+            return null
+        }
+        if (target != pending) {
+            pending = target
+            pendingFrames = 0
+        }
+        pendingFrames++
+        if (pendingFrames < STABLE_FRAMES) return null
+        band = target
+        pendingFrames = 0
+        return target
+    }
+
+    fun reset() {
+        started = false
+        pendingFrames = 0
+    }
+
+    /** Band for [iso], biased toward the current band by [HYSTERESIS]. */
+    private fun targetBand(iso: Int): IsoBand {
+        val lowLimit = if (band == IsoBand.LOW) lowMax else (lowMax * (1f - HYSTERESIS)).toInt()
+        val midLimit = if (band == IsoBand.HIGH) (midMax * (1f - HYSTERESIS)).toInt() else midMax
+        return when {
+            iso <= lowLimit -> IsoBand.LOW
+            iso <= midLimit -> IsoBand.MID
+            else -> IsoBand.HIGH
+        }
+    }
+
+    companion object {
+        const val LOW_MAX_ISO: Int = 200
+        const val MID_MAX_ISO: Int = 800
+        const val HYSTERESIS: Float = 0.2f
+        const val STABLE_FRAMES: Int = 15
+
+        /**
+         * Modes for [band]. [userSharpening] is the ceiling the user chose; adaptation only ever
+         * lowers it. Every result is one of [nrModes] / [edgeModes] (what the HAL lists).
+         */
+        fun modesFor(
+            band: IsoBand,
+            facesInFrame: Boolean,
+            userSharpening: Sharpening,
+            nrModes: Set<Int>,
+            edgeModes: Set<Int>,
+        ): DetailModes {
+            val nrPreference = when (band) {
+                IsoBand.LOW -> listOf(Camera2Modes.NR_MINIMAL, Camera2Modes.NR_FAST, Camera2Modes.NR_HIGH_QUALITY)
+                IsoBand.MID -> listOf(Camera2Modes.NR_FAST, Camera2Modes.NR_HIGH_QUALITY, Camera2Modes.NR_MINIMAL)
+                IsoBand.HIGH -> listOf(Camera2Modes.NR_HIGH_QUALITY, Camera2Modes.NR_FAST, Camera2Modes.NR_MINIMAL)
+            }
+            val userEdge = when (userSharpening) {
+                Sharpening.OFF -> Camera2Modes.EDGE_OFF
+                Sharpening.LIGHT -> Camera2Modes.EDGE_FAST
+                Sharpening.FULL -> Camera2Modes.EDGE_HIGH_QUALITY
+            }
+            val cap = when {
+                band == IsoBand.HIGH && facesInFrame -> Camera2Modes.EDGE_OFF
+                band == IsoBand.HIGH -> Camera2Modes.EDGE_FAST
+                band == IsoBand.MID && facesInFrame -> Camera2Modes.EDGE_FAST
+                else -> Camera2Modes.EDGE_HIGH_QUALITY
+            }
+            val wantedEdge = edgeRank(userEdge).coerceAtMost(edgeRank(cap))
+            // Nearest listed edge mode at or below the wanted strength, else the weakest listed.
+            val edge = EDGE_BY_STRENGTH.filter { edgeRank(it) <= wantedEdge && it in edgeModes }.maxByOrNull(::edgeRank)
+                ?: EDGE_BY_STRENGTH.firstOrNull { it in edgeModes }
+            return DetailModes(noiseReduction = nrPreference.firstOrNull { it in nrModes }, edge = edge)
+        }
+
+        private val EDGE_BY_STRENGTH: List<Int> =
+            listOf(Camera2Modes.EDGE_OFF, Camera2Modes.EDGE_FAST, Camera2Modes.EDGE_HIGH_QUALITY)
+
+        private fun edgeRank(mode: Int): Int = EDGE_BY_STRENGTH.indexOf(mode)
+    }
+}

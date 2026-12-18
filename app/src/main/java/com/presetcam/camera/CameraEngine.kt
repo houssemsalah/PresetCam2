@@ -34,7 +34,9 @@ import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.CameraEffect
-import com.presetcam.domain.FilterSettings
+import com.presetcam.domain.DetailModes
+import com.presetcam.domain.DetailTuner
+import com.presetcam.domain.GradeParams
 import com.presetcam.domain.FilterSupport
 import com.presetcam.processing.FilterSurfaceProcessor
 import com.presetcam.processing.PhotoFilter
@@ -186,7 +188,22 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private val filterProcessor: FilterSurfaceProcessor by lazy { FilterSurfaceProcessor(diagnostics) }
     private val photoFilter: PhotoFilter by lazy { PhotoFilter(appContext, diagnostics) }
     @Volatile
-    private var activeFilter: FilterSettings = FilterSettings()
+    private var activeGrade: GradeParams = GradeParams.IDENTITY
+
+    /** Adaptive noise reduction state; touched only on the camera callback thread after setup. */
+    private class AdaptiveDetail(
+        val camera: Camera,
+        val sharpening: Sharpening,
+        val nrModes: Set<Int>,
+        val edgeModes: Set<Int>,
+        val tuner: DetailTuner,
+    ) {
+        var applied: DetailModes? = null
+        var framesSinceFace: Int = Int.MAX_VALUE
+    }
+
+    @Volatile
+    private var adaptiveDetail: AdaptiveDetail? = null
 
     /** Bumps when the GPU filter failed at runtime; the session then rebinds without it. */
     private val _gpuFailures = MutableStateFlow(0)
@@ -319,6 +336,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             supportsVideoStabilization = videoCaps.isStabilizationSupported,
             supportsPreviewStabilization = Preview.getPreviewCapabilities(info).isStabilizationSupported,
             hasFlash = info.hasFlashUnit(),
+            awbPresets = awbPresetsOf(info),
         )
     }
 
@@ -451,7 +469,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             stabilization = if (isPhoto) VideoStabilization.OFF else assistant.videoStabilization,
             hlgVideo = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo,
             aspect = if (isPhoto) assistant.photoAspect else PhotoAspect.RATIO_16_9,
-            gpuFilter = _gpuFailures.value == 0 && FilterSupport.active(preset, hlgVideo = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo),
+            gpuFilter = _gpuFailures.value == 0 &&
+                FilterSupport.active(preset, hlgVideo = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo, protectSkin = assistant.protectSkinTones),
         )
     }
 
@@ -465,6 +484,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         camera?.let { clearOverrides(it) }
         cameraProvider.unbindAll()
         camera = null
+        adaptiveDetail = null
         imageCapture = null
         videoCapture = null
         lastAppliedWb = null
@@ -615,8 +635,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val boundCamera = camera ?: return
         val preset = plan.preset
         val key = boundKey
-        activeFilter = preset.filter.normalized()
-        filterProcessor.setFilter(activeFilter)
+        activeGrade = FilterSupport.grade(preset, assistant.protectSkinTones)
+        filterProcessor.setGrade(activeGrade)
 
         // A locked lens is bound at its own base ratio, so the logical zoom is exactly that base.
         val lockedBase = key?.lockedLensId?.let { id -> caps.lenses.firstOrNull { it.id == id }?.zoomBase }
@@ -644,6 +664,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // Extension sessions run vendor processing and ignore Camera2 overrides.
         if (preset.extension != ExtensionKind.NONE) {
             aeIsAuto = true
+            adaptiveDetail = null
             return
         }
 
@@ -704,11 +725,29 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
         val nrModes = c2.getCameraCharacteristic(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES) ?: IntArray(0)
         val nr = when (assistant.noiseReduction) {
+            NoiseReduction.ADAPTIVE -> null
             NoiseReduction.MINIMAL -> CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL
             NoiseReduction.FAST -> CaptureRequest.NOISE_REDUCTION_MODE_FAST
             NoiseReduction.HIGH_QUALITY -> CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
         }
-        if (nr in nrModes) builder.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nr)
+        if (nr != null) {
+            adaptiveDetail = null
+            if (nr in nrModes) builder.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nr)
+        } else {
+            // ADAPTIVE: start from the current band; the capture callback moves it with the live ISO.
+            val previous = adaptiveDetail
+            val tuner = previous?.takeIf { it.camera === target }?.tuner ?: DetailTuner()
+            val state = AdaptiveDetail(target, assistant.sharpening, nrModes.toSet(), edgeModes.toSet(), tuner)
+            val modes = DetailTuner.modesFor(tuner.band, facesInFrame = false, assistant.sharpening, state.nrModes, state.edgeModes)
+            modes.noiseReduction?.let { builder.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, it) }
+            modes.edge?.let { builder.setCaptureRequestOption(CaptureRequest.EDGE_MODE, it) }
+            state.applied = modes
+            val faceModes = c2.getCameraCharacteristic(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES) ?: IntArray(0)
+            if (CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE in faceModes) {
+                builder.setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE)
+            }
+            adaptiveDetail = state
+        }
 
         // Look (filter): the preset's own, else the global Natural tone, else the vendor curve.
         val look = when {
@@ -720,7 +759,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val maxPoints = c2.getCameraCharacteristic(CameraCharacteristics.TONEMAP_MAX_CURVE_POINTS) ?: 0
         if (look != null && CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE in toneModes && maxPoints >= MIN_CURVE_POINTS) {
             val points = minOf(maxPoints, CURVE_POINTS)
-            val curves = look.curves
+            // Only luminance runs in the ISP; colour is graded on the GPU with skin protection.
+            val curves = LookCurves.of(look, preset.filter.normalized().intensity)
             builder.setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE)
             builder.setCaptureRequestOption(
                 CaptureRequest.TONEMAP_CURVE,
@@ -765,13 +805,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     suspend fun takePhoto(format: PhotoFormat): CaptureOutcome {
-        var filter: FilterSettings? = null
+        var filter: GradeParams? = null
         val outcome = sessionLock.withLock {
             val capture = imageCapture ?: return@withLock CaptureOutcome.Failed("Camera is not ready")
             val stamp = timestamp()
             val ultraHdr = boundKey?.ultraHdr == true
             // Photos get the filter only when the viewfinder showed it.
-            filter = activeFilter.takeIf { boundKey?.gpuFilter == true }
+            filter = activeGrade.takeIf { boundKey?.gpuFilter == true }
             diagnostics.event(TAG, "Capture $format uhdr=$ultraHdr gpu=${filter != null}")
             when (format) {
                 PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG))
@@ -896,6 +936,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         camera?.let { clearOverrides(it) }
         provider?.unbindAll()
         camera = null
+        adaptiveDetail = null
         imageCapture = null
         videoCapture = null
         boundKey = null
@@ -911,6 +952,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             if (aeIsAuto && iso != null && exposure != null && exposure > 0) {
                 lastAutoMetering = SceneMetering(iso, exposure)
             }
+            if (iso != null) adaptDetail(iso, result.get(CaptureResult.STATISTICS_FACES)?.isNotEmpty() == true)
             frameCounter = (frameCounter + 1) % LIVE_STATE_EVERY_N_FRAMES
             if (frameCounter != 0) return
             _live3A.value = Live3AState(
@@ -922,6 +964,41 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 afState = result.get(CaptureResult.CONTROL_AF_STATE),
                 awbState = result.get(CaptureResult.CONTROL_AWB_STATE),
             )
+        }
+    }
+
+    /** Moves NR / edge modes with the live ISO and faces; called for every preview frame. */
+    private fun adaptDetail(iso: Int, faces: Boolean) {
+        val state = adaptiveDetail ?: return
+        state.framesSinceFace = if (faces) 0 else minOf(state.framesSinceFace, FACE_HOLD_FRAMES) + 1
+        state.tuner.update(iso)
+        val modes = DetailTuner.modesFor(
+            state.tuner.band,
+            facesInFrame = state.framesSinceFace <= FACE_HOLD_FRAMES,
+            state.sharpening,
+            state.nrModes,
+            state.edgeModes,
+        )
+        if (modes == state.applied) return
+        state.applied = modes
+        val options = CaptureRequestOptions.Builder().apply {
+            modes.noiseReduction?.let { setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, it) }
+            modes.edge?.let { setCaptureRequestOption(CaptureRequest.EDGE_MODE, it) }
+        }.build()
+        try {
+            val future = Camera2CameraControl.from(state.camera.cameraControl).addCaptureRequestOptions(options)
+            future.addListener({
+                try {
+                    future.get()
+                } catch (e: java.util.concurrent.ExecutionException) {
+                    diagnostics.event(TAG, "Adaptive detail not applied", e)
+                } catch (e: java.util.concurrent.CancellationException) {
+                    diagnostics.event(TAG, "Adaptive detail superseded", e)
+                }
+            }, mainExecutor)
+            diagnostics.event(TAG, "Adaptive detail band=${state.tuner.band} iso=$iso faces=$faces nr=${modes.noiseReduction} edge=${modes.edge}")
+        } catch (e: IllegalStateException) {
+            diagnostics.event(TAG, "Adaptive detail skipped", e)
         }
     }
 
@@ -958,6 +1035,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private const val MIN_FRAME_DURATION_NANOS = 33_333_333L
         private const val FOCUS_HOLD_SECONDS = 5L
         private const val CURVE_POINTS = 64
+        /** Faces count as present for this many frames after the last detection (~1 s). */
+        private const val FACE_HOLD_FRAMES = 30
         private const val MIN_CURVE_POINTS = 16
         private val SUPPORTED_FIXED_FPS = setOf(24, 30, 60)
         private const val NANOS_PER_SECOND = 1_000_000_000L
@@ -996,6 +1075,14 @@ private fun Quality.toDomain(): VideoQuality? = when (this) {
     Quality.FHD -> VideoQuality.FHD
     Quality.UHD -> VideoQuality.UHD
     else -> null
+}
+
+/** White-balance presets the camera lists in CONTROL_AWB_AVAILABLE_MODES; null if unreadable. */
+@androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])
+private fun awbPresetsOf(info: CameraInfo): Set<WbIlluminant>? {
+    val modes = Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)
+        ?: return null
+    return WbIlluminant.entries.filter { it.toAwbMode() in modes }.toSet()
 }
 
 private fun WbIlluminant.toAwbMode(): Int = when (this) {

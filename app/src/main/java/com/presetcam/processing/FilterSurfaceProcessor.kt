@@ -10,7 +10,7 @@ import androidx.camera.core.SurfaceOutput
 import androidx.camera.core.SurfaceProcessor
 import androidx.camera.core.SurfaceRequest
 import com.presetcam.diagnostics.DiagnosticsLog
-import com.presetcam.domain.FilterSettings
+import com.presetcam.domain.GradeParams
 import java.util.concurrent.Executor
 
 /**
@@ -26,7 +26,7 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
     val executor: Executor = Executor { command -> handler.post(command) }
 
     @Volatile
-    private var filter: FilterSettings = FilterSettings()
+    private var grade: GradeParams = GradeParams.IDENTITY
 
     private var egl: EglCore? = null
     private var program: FilterProgram? = null
@@ -46,8 +46,8 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
         var failedAttempts: Int = 0
     }
 
-    fun setFilter(settings: FilterSettings) {
-        filter = settings.normalized()
+    fun setGrade(params: GradeParams) {
+        grade = params
     }
 
     override fun onInputSurface(request: SurfaceRequest) {
@@ -144,7 +144,7 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
             slot.surfaceTexture.updateTexImage()
             slot.surfaceTexture.getTransformMatrix(textureMatrix)
             val timestamp = slot.surfaceTexture.timestamp
-            val settings = filter
+            val settings = grade
             frameIndex = (frameIndex + 1) % SEED_PERIOD
             // Animated grain on moving pictures, like film.
             val seed = frameIndex * SEED_STEP

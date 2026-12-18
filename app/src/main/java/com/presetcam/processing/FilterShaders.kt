@@ -1,7 +1,7 @@
 package com.presetcam.processing
 
 /**
- * GLSL ES 1.00 sources for the GPU filter. One fragment body serves the camera stream
+ * GLSL ES 1.00 sources for the GPU colour stage (look grade + filter). One fragment body serves the camera stream
  * (external OES texture) and still photos (2D texture), so preview, video and the saved
  * photo get identical maths.
  *
@@ -26,7 +26,13 @@ void main() {
 
     private const val BODY: String = """
 precision highp float;
+uniform vec3 uGains;
 uniform float uSaturation;
+uniform float uVibrance;
+uniform vec3 uShadowTint;
+uniform vec3 uHighlightTint;
+uniform float uSplit;
+uniform float uSkinProtect;
 uniform float uMono;
 uniform float uGrain;
 uniform float uSeed;
@@ -34,18 +40,52 @@ uniform vec2 uGrainCells;
 varying vec2 vTexCoord;
 varying vec2 vPos;
 
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+
 float hash(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
     return fract((p3.x + p3.y) * p3.z);
 }
 
+// 1 for typical skin chroma (any complexion), 0 elsewhere; measured on the source pixel.
+float skinMask(vec3 c) {
+    float y = dot(c, LUMA);
+    float cb = -0.1687 * c.r - 0.3313 * c.g + 0.5 * c.b;
+    float cr = 0.5 * c.r - 0.4187 * c.g - 0.0813 * c.b;
+    float inCr = smoothstep(0.015, 0.045, cr) * (1.0 - smoothstep(0.17, 0.22, cr));
+    float inCb = smoothstep(-0.20, -0.15, cb) * (1.0 - smoothstep(-0.01, 0.02, cb));
+    float inY = smoothstep(0.08, 0.18, y) * (1.0 - smoothstep(0.92, 0.98, y));
+    return inCr * inCb * inY;
+}
+
 void main() {
-    vec3 rgb = texture2D(sTexture, vTexCoord).rgb;
-    float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-    rgb = mix(vec3(luma), rgb, uSaturation);
-    rgb = mix(rgb, vec3(luma), uMono);
+    vec3 src = texture2D(sTexture, vTexCoord).rgb;
+    float srcLuma = dot(src, LUMA);
+
+    // White balance (warmth / tint) as channel gains.
+    vec3 rgb = src * uGains;
+
+    // Split toning: tint shadows and highlights separately.
+    float l = dot(rgb, LUMA);
+    rgb += uSplit * (uShadowTint * (1.0 - smoothstep(0.05, 0.55, l)) + uHighlightTint * smoothstep(0.45, 0.95, l));
+
+    // Saturation, then vibrance (stronger on muted colours).
+    l = dot(rgb, LUMA);
+    float chroma = max(max(rgb.r, rgb.g), rgb.b) - min(min(rgb.r, rgb.g), rgb.b);
+    float amount = uSaturation + uVibrance * (1.0 - clamp(chroma * 1.6, 0.0, 1.0));
+    rgb = mix(vec3(l), rgb, max(amount, 0.0));
+
+    // Skin protection: keep the source hue and saturation, accept only the new brightness.
+    float newLuma = max(dot(rgb, LUMA), 0.0);
+    vec3 skin = src * (newLuma / max(srcLuma, 0.001));
+    rgb = mix(rgb, skin, uSkinProtect * skinMask(src));
+
+    // Black and white.
+    rgb = mix(rgb, vec3(dot(rgb, LUMA)), uMono);
+
     if (uGrain > 0.0) {
+        float luma = dot(rgb, LUMA);
         vec2 cell = floor(vPos * uGrainCells);
         float noise = hash(cell + uSeed) + hash(cell * 1.7 + uSeed + 19.19) - 1.0;
         float midtones = 1.0 - pow(abs(2.0 * luma - 1.0), 2.0);

@@ -135,21 +135,32 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                         selected = preset.filter.monochrome,
                         label = { if (it) "Black & white" else "Colour" },
                     ) { mono -> update { it.copy(filter = it.filter.copy(monochrome = mono)) } }
-                    Text("Saturation ${(preset.filter.saturation * 100f).roundToInt()}%", style = MaterialTheme.typography.bodySmall)
-                    Slider(
-                        value = preset.filter.saturation,
-                        onValueChange = { v -> update { it.copy(filter = it.filter.copy(saturation = v).normalized()) } },
-                        valueRange = FilterSettings.MIN_SATURATION..FilterSettings.MAX_SATURATION,
+                    EditorSlider("Intensity", "${(preset.filter.intensity * 100f).roundToInt()}%", preset.filter.intensity, 0f..1f) { v ->
+                        update { it.copy(filter = it.filter.copy(intensity = v).normalized()) }
+                    }
+                    EditorSlider("Warmth", signedText(preset.filter.warmth), preset.filter.warmth, -1f..1f) { v ->
+                        update { it.copy(filter = it.filter.copy(warmth = v).normalized()) }
+                    }
+                    EditorSlider("Tint", signedText(preset.filter.tint), preset.filter.tint, -1f..1f) { v ->
+                        update { it.copy(filter = it.filter.copy(tint = v).normalized()) }
+                    }
+                    EditorSlider(
+                        "Saturation",
+                        "${(preset.filter.saturation * 100f).roundToInt()}%",
+                        preset.filter.saturation,
+                        FilterSettings.MIN_SATURATION..FilterSettings.MAX_SATURATION,
                         enabled = !preset.filter.monochrome,
-                        modifier = Modifier.semantics { contentDescription = "Saturation" },
-                    )
-                    Text("Grain ${(preset.filter.grain * 100f).roundToInt()}", style = MaterialTheme.typography.bodySmall)
-                    Slider(
-                        value = preset.filter.grain,
-                        onValueChange = { v -> update { it.copy(filter = it.filter.copy(grain = v).normalized()) } },
-                        valueRange = 0f..FilterSettings.MAX_GRAIN,
-                        modifier = Modifier.semantics { contentDescription = "Grain" },
-                    )
+                    ) { v -> update { it.copy(filter = it.filter.copy(saturation = v).normalized()) } }
+                    EditorSlider(
+                        "Vibrance",
+                        signedText(preset.filter.vibrance),
+                        preset.filter.vibrance,
+                        -1f..1f,
+                        enabled = !preset.filter.monochrome,
+                    ) { v -> update { it.copy(filter = it.filter.copy(vibrance = v).normalized()) } }
+                    EditorSlider("Grain", "${(preset.filter.grain * 100f).roundToInt()}", preset.filter.grain, 0f..FilterSettings.MAX_GRAIN) { v ->
+                        update { it.copy(filter = it.filter.copy(grain = v).normalized()) }
+                    }
                 }
             }
 
@@ -470,3 +481,27 @@ private object ExposureFormatDefaults {
 
 private const val EV_LIMIT_THIRDS: Int = 9
 private const val MAX_SLIDER_ZOOM: Float = 30f
+
+@Composable
+private fun EditorSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    enabled: Boolean = true,
+    onValue: (Float) -> Unit,
+) {
+    Text("$label $valueText", style = MaterialTheme.typography.bodySmall)
+    Slider(
+        value = value.coerceIn(range.start, range.endInclusive),
+        onValueChange = onValue,
+        valueRange = range,
+        enabled = enabled,
+        modifier = Modifier.semantics { contentDescription = label },
+    )
+}
+
+private fun signedText(value: Float): String {
+    val v = (value * 100f).roundToInt()
+    return if (v > 0) "+$v" else "$v"
+}

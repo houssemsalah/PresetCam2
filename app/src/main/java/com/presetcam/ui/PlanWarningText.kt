@@ -5,6 +5,7 @@ import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.ManualParameter
 import com.presetcam.domain.PlanWarning
 import com.presetcam.domain.VideoQuality
+import com.presetcam.ui.components.short
 import java.util.Locale
 
 fun PlanWarning.describe(): String = when (this) {
@@ -30,6 +31,10 @@ fun PlanWarning.describe(): String = when (this) {
     }
     is PlanWarning.VideoQualityFallback -> "${requested.label()} unavailable — recording ${applied.label()}"
     is PlanWarning.FpsFallback -> "$requested fps unavailable — recording $applied fps"
+    is PlanWarning.ShutterAdapted ->
+        "Light changed: shutter ${ExposureFormat.shutter(appliedNanos)} instead of ${ExposureFormat.shutter(requestedNanos)} to keep the exposure clean"
+    is PlanWarning.IsoAdapted -> "ISO raised from $requested to $applied so the shutter stays steady"
+    is PlanWarning.WhiteBalanceUnavailable -> "${illuminant.short()} white balance isn't offered by this camera — using auto"
 }
 
 private fun zoom(value: Float): String = String.format(Locale.US, "%.1fx", value)

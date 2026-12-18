@@ -10,20 +10,33 @@ import kotlin.math.abs
  * @property saturation 0 = no colour, 1 = unchanged, 2 = double.
  * @property monochrome black and white (Rec. 709 luminance); overrides [saturation].
  * @property grain film-grain strength, 0 (off) to 1 (heavy).
+ * @property warmth -1 (cooler) .. 1 (warmer), added to the look's own warmth.
+ * @property tint -1 (green) .. 1 (magenta).
+ * @property vibrance -1..1, raises muted colours more than saturated ones.
+ * @property intensity 0..1, scales the whole look and filter (0 = the camera's own image).
  */
 @Serializable
 data class FilterSettings(
     val saturation: Float = NEUTRAL_SATURATION,
     val monochrome: Boolean = false,
     val grain: Float = 0f,
+    val warmth: Float = 0f,
+    val tint: Float = 0f,
+    val vibrance: Float = 0f,
+    val intensity: Float = 1f,
 ) {
     val isIdentity: Boolean
-        get() = !monochrome && abs(saturation - NEUTRAL_SATURATION) < EPSILON && grain < EPSILON
+        get() = !monochrome && abs(saturation - NEUTRAL_SATURATION) < EPSILON && grain < EPSILON &&
+            abs(warmth) < EPSILON && abs(tint) < EPSILON && abs(vibrance) < EPSILON
 
     /** Values clamped to the ranges the shader is built for. */
     fun normalized(): FilterSettings = copy(
         saturation = saturation.coerceIn(MIN_SATURATION, MAX_SATURATION),
         grain = grain.coerceIn(0f, MAX_GRAIN),
+        warmth = warmth.coerceIn(-1f, 1f),
+        tint = tint.coerceIn(-1f, 1f),
+        vibrance = vibrance.coerceIn(-1f, 1f),
+        intensity = intensity.coerceIn(0f, 1f),
     )
 
     companion object {
@@ -43,7 +56,7 @@ object FilterSupport {
      */
     fun blockReason(preset: CameraPreset, hlgVideo: Boolean): String? = when {
         preset.mode == CaptureMode.PHOTO && preset.extension != ExtensionKind.NONE ->
-            "Filters are off in Night and Portrait: the phone's own processing makes those photos"
+            "Looks and filters are off in Night and Portrait: the phone's own processing makes those photos"
         preset.mode == CaptureMode.PHOTO && !preset.photoFormat.includesProcessed ->
             "RAW-only photos are never filtered. Switch to JPEG or RAW + JPEG"
         preset.mode == CaptureMode.VIDEO && hlgVideo ->
@@ -51,7 +64,11 @@ object FilterSupport {
         else -> null
     }
 
-    /** True when the session should run the GPU filter. */
-    fun active(preset: CameraPreset, hlgVideo: Boolean): Boolean =
-        !preset.filter.isIdentity && blockReason(preset, hlgVideo) == null
+    /** The shader parameters for [preset]: its look's colour grade plus its own filter. */
+    fun grade(preset: CameraPreset, protectSkin: Boolean): GradeParams =
+        GradeParams.combine(preset.look, preset.filter, protectSkin)
+
+    /** True when the session should run the GPU stage (look colour grade or filter). */
+    fun active(preset: CameraPreset, hlgVideo: Boolean, protectSkin: Boolean = true): Boolean =
+        !grade(preset, protectSkin).isIdentity && blockReason(preset, hlgVideo) == null
 }

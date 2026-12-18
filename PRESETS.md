@@ -53,13 +53,20 @@ let the app raise the shutter speed (it warns you).
 
 ## Looks
 
-Looks are per-channel tone curves applied by the camera's ISP (`TONEMAP_MODE_CONTRAST_CURVE`). They
-are real: they reach the preview, the photo and the video file. Limits:
+Every look is real processing in two stages, with no labels standing in for processing:
 
-- A tone curve can change contrast, brightness and colour balance per channel. Saturation, black &
-  white and grain come from the GPU filter below.
+1. **Tone (ISP):** a luminance-only curve (`TONEMAP_MODE_CONTRAST_CURVE`): contrast, black lift,
+   highlight shoulder. It's the same curve on R, G and B, so it never shifts hue or warms skin.
+2. **Colour (GPU):** a `ColorGrade` (`domain/Grade.kt`) run by the shader: white-balance gains
+   (warmth/tint), saturation, vibrance and split toning, then **skin-tone protection**. A YCbCr
+   skin mask keeps the hue and saturation of skin as the camera captured them and takes only the
+   new brightness. With "Protect skin tones" on (the default), every look protects skin at least 80%.
+
+**Intensity** (0–100%) scales both stages; 0% is the camera's own image. Limits:
+
 - The vendor Night and Portrait modes ignore looks: their own pipeline sets the tone.
 - RAW (DNG) files are never affected.
+- 10-bit HLG video gets the tone curve only; the colour stage is 8-bit and is off there.
 
 | Look | Inspired by |
 |---|---|
@@ -75,9 +82,9 @@ are real: they reach the preview, the photo and the video file. Limits:
 | Golden hour | Warm sunset tone |
 | Flat (log) | Low-contrast base for grading |
 
-## GPU filter: saturation, black & white, grain
+## GPU filter: intensity, warmth, tint, saturation, vibrance, black & white, grain
 
-An OpenGL ES shader (`processing/FilterShaders.kt`) runs after the ISP and the look:
+The same OpenGL ES shader (`processing/FilterShaders.kt`) adds the preset's own filter on top of the look's colour grade:
 
 - **Viewfinder and video:** CameraX streams every frame through the shader, so the recorded file
   matches the viewfinder. Grain is animated on video, like film.
@@ -99,6 +106,31 @@ An OpenGL ES shader (`processing/FilterShaders.kt`) runs after the ISP and the l
 | Selfie B&W (front) | Rich, EV +1/3 | B&W, grain 15 |
 | Cinematic B&W (4K 24, 1/48) | Rich | B&W, grain 30 |
 | Cinematic film (4K 24, 1/48) | Teal & orange | Saturation 110%, grain 20 |
+
+## Defaults tuned for natural results
+
+- **Noise reduction: Adaptive.** It follows the live ISO (`SENSOR_SENSITIVITY`) and face detection
+  (`STATISTICS_FACES`):
+  - ≤ ISO 200: minimal NR, which keeps pores, hair and fabric.
+  - ≤ ISO 800: fast NR, with sharpening capped at light on faces.
+  - Above ISO 800: high-quality NR, light sharpening, and none on faces.
+
+  It switches only after 15 stable frames, with 20% hysteresis, and never sharpens more than your
+  sharpening setting.
+- **Flash: Auto.**
+- **Shutter priority** (Action 1/1000, Kids & pets 1/500, Concert, cinematic 1/48) adapts to the
+  light:
+  - In dim light, a photo's shutter slows by at most one stop, and only until ISO 1600. It never
+    goes slower than 1/250 for motion, 1/125 for people, or the handheld limit.
+  - In very bright light it speeds up instead of overexposing.
+  - Video never slows below its set speed.
+- **ISO priority** (Tripod night RAW, ISO 100) lengthens the shutter up to the sensor's maximum
+  (176 ms on the S25 Ultra), then raises ISO. Handheld, it holds the handheld shutter limit and
+  raises ISO (up to 1600) instead.
+- **White balance presets** are checked against `CONTROL_AWB_AVAILABLE_MODES`. A preset the camera
+  doesn't list falls back to auto, with a notice.
+- **Golden hour** uses auto white balance. The warmth comes from the Golden look, which protects
+  skin, so faces don't turn orange.
 
 ## Sources
 

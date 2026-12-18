@@ -31,6 +31,7 @@ import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.ExposurePlanner
 import com.presetcam.domain.FilterSettings
+import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.Look
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.settings.AssistantSettings
@@ -275,13 +276,16 @@ class CameraViewModel(
             edit.update { state ->
                 val next = transform(state.working)
                 val rebinds = next.mode != state.working.mode || next.video != state.working.video ||
-                    next.filter.isIdentity != state.working.filter.isIdentity
+                    gpuGraded(next) != gpuGraded(state.working)
                 if (rebinds) state else state.copy(working = next)
             }
             return
         }
         edit.update { it.copy(working = transform(it.working)) }
     }
+
+    /** Whether [preset] needs the GPU stage; flipping it rebinds the camera. */
+    private fun gpuGraded(preset: CameraPreset): Boolean = !FilterSupport.grade(preset, protectSkin = true).isIdentity
 
     fun setZoom(zoom: Float) {
         val caps = device.value.capabilities

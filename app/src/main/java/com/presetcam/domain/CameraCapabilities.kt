@@ -32,6 +32,8 @@ data class CameraCapabilities(
     val supportsVideoStabilization: Boolean = false,
     val supportsPreviewStabilization: Boolean = false,
     val hasFlash: Boolean = false,
+    /** White-balance presets in CONTROL_AWB_AVAILABLE_MODES; null when unknown (not validated). */
+    val awbPresets: Set<WbIlluminant>? = null,
 ) {
     val supportsManualSensor: Boolean get() = isoRange != null && exposureTimeRangeNs != null
     val supportsManualFocus: Boolean get() = minFocusDistanceDiopters > 0f

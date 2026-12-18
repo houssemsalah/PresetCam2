@@ -42,16 +42,30 @@ class ExposurePlannerTest {
     }
 
     @Test
-    fun `tripod night RAW keeps 2s exposure without handheld warning`() {
-        val plan = ExposurePlanner.plan(DefaultPresets.TRIPOD_NIGHT_RAW, caps)
-        assertEquals(ManualExposure(iso = 100, shutterNanos = 2_000_000_000L), plan.manual)
+    fun `tripod night RAW keeps ISO 100 and lengthens the shutter from metering`() {
+        val metering = SceneMetering(iso = 3200, shutterNanos = 66_666_667L)
+        val plan = ExposurePlanner.plan(DefaultPresets.TRIPOD_NIGHT_RAW, caps, metering)
+        val manual = plan.manual
+        assertEquals(100, manual?.iso)
+        assertEquals(2_133_333_344L.toDouble(), manual?.shutterNanos?.toDouble() ?: 0.0, 1_000.0)
         assertFalse(plan.has<PlanWarning.ShutterTooSlowHandheld>())
+        assertFalse(plan.has<PlanWarning.IsoAdapted>())
         assertEquals(FocusSetting.Infinity, plan.preset.focus)
     }
 
     @Test
+    fun `tripod night raises ISO when the sensor's longest exposure is too short`() {
+        val s25 = caps.copy(exposureTimeRangeNs = 10_000L..176_000_000L)
+        val metering = SceneMetering(iso = 3200, shutterNanos = 66_666_667L)
+        val plan = ExposurePlanner.plan(DefaultPresets.TRIPOD_NIGHT_RAW, s25, metering)
+        assertEquals(176_000_000L, plan.manual?.shutterNanos)
+        assertEquals(1212, plan.manual?.iso)
+        assertTrue(plan.has<PlanWarning.IsoAdapted>())
+    }
+
+    @Test
     fun `slow shutter handheld is warned`() {
-        val preset = DefaultPresets.TRIPOD_NIGHT_RAW.copy(onTripod = false)
+        val preset = DefaultPresets.DAILY.copy(exposure = ExposureSettings(iso = 100, shutterNanos = 2_000_000_000L))
         val plan = ExposurePlanner.plan(preset, caps)
         assertTrue(plan.has<PlanWarning.ShutterTooSlowHandheld>())
     }
@@ -84,7 +98,7 @@ class ExposurePlannerTest {
 
     @Test
     fun `iso-only manual derives shutter from metering keeping exposure constant`() {
-        val preset = DefaultPresets.DAILY.copy(exposure = ExposureSettings(iso = 100))
+        val preset = DefaultPresets.DAILY.copy(exposure = ExposureSettings(iso = 100), onTripod = true)
         val metering = SceneMetering(iso = 400, shutterNanos = 10_000_000L)
         val plan = ExposurePlanner.plan(preset, caps, metering)
         assertEquals(ManualExposure(100, 40_000_000L), plan.manual)
@@ -92,7 +106,7 @@ class ExposurePlannerTest {
 
     @Test
     fun `ev compensation is applied to the derived value when AE is off`() {
-        val preset = DefaultPresets.DAILY.copy(exposure = ExposureSettings(iso = 100, evThirds = 3))
+        val preset = DefaultPresets.DAILY.copy(exposure = ExposureSettings(iso = 100, evThirds = 3), onTripod = true)
         val metering = SceneMetering(iso = 100, shutterNanos = 10_000_000L)
         assertEquals(20_000_000L, ExposurePlanner.plan(preset, caps, metering).manual?.shutterNanos)
     }
@@ -225,5 +239,80 @@ class ExposurePlannerTest {
         val video = DefaultPresets.VIDEO_4K60
         assertEquals(video.sessionKey(), video.copy(extension = ExtensionKind.NIGHT, photoFormat = PhotoFormat.RAW).sessionKey())
         assertTrue(video.sessionKey() != video.copy(video = video.video.copy(fps = 30)).sessionKey())
+    }
+
+    @Test
+    fun `handheld iso priority raises ISO to keep the handheld shutter`() {
+        val preset = DefaultPresets.DAILY.copy(exposure = ExposureSettings(iso = 100))
+        val plan = ExposurePlanner.plan(preset, caps, SceneMetering(iso = 400, shutterNanos = 10_000_000L))
+        assertEquals(ExposurePlanner.handheldMinShutterNanos(24f), plan.manual?.shutterNanos)
+        assertEquals(192, plan.manual?.iso)
+        assertTrue(plan.has<PlanWarning.IsoAdapted>())
+    }
+
+    @Test
+    fun `action keeps 1 over 1000 in good light`() {
+        val plan = ExposurePlanner.plan(DefaultPresets.ACTION, caps, SceneMetering(iso = 100, shutterNanos = 1_000_000L))
+        assertEquals(ManualExposure(iso = 100, shutterNanos = 1_000_000L), plan.manual)
+        assertFalse(plan.has<PlanWarning.ShutterAdapted>())
+    }
+
+    @Test
+    fun `action in dim light slows the shutter by one stop at most`() {
+        val plan = ExposurePlanner.plan(DefaultPresets.ACTION, caps, SceneMetering(iso = 800, shutterNanos = 16_666_667L))
+        assertEquals(2_000_000L, plan.manual?.shutterNanos)
+        assertEquals(3200, plan.manual?.iso)
+        assertTrue(plan.has<PlanWarning.ShutterAdapted>())
+    }
+
+    @Test
+    fun `action relaxes only as far as ISO needs`() {
+        // 1/1000 would need ISO 2000; at the 1600 ceiling the shutter is 1/800.
+        val plan = ExposurePlanner.plan(DefaultPresets.ACTION, caps, SceneMetering(iso = 200, shutterNanos = 10_000_000L))
+        assertEquals(1_250_000L, plan.manual?.shutterNanos)
+        assertEquals(1600, plan.manual?.iso)
+    }
+
+    @Test
+    fun `kids and pets never go slower than 1 over 250`() {
+        val plan = ExposurePlanner.plan(DefaultPresets.KIDS_PETS, caps, SceneMetering(iso = 3200, shutterNanos = 50_000_000L))
+        assertEquals(ExposurePlanner.ADAPTIVE_MOTION_LIMIT_NANOS, plan.manual?.shutterNanos)
+    }
+
+    @Test
+    fun `bright light speeds up a shutter-priority video instead of overexposing`() {
+        val preset = DefaultPresets.ALL.first { it.id == "builtin.cinematic_24" }
+        val plan = ExposurePlanner.plan(preset, caps, SceneMetering(iso = 50, shutterNanos = 2_000_000L))
+        assertEquals(ManualExposure(iso = 50, shutterNanos = 2_000_000L), plan.manual)
+        assertTrue(plan.has<PlanWarning.ShutterAdapted>())
+    }
+
+    @Test
+    fun `video never slows a shutter-priority speed in the dark`() {
+        val preset = DefaultPresets.ALL.first { it.id == "builtin.cinematic_24" }
+        val requested = preset.exposure.shutterNanos ?: error("cinematic preset has a shutter")
+        val plan = ExposurePlanner.plan(preset, caps, SceneMetering(iso = 3200, shutterNanos = 100_000_000L))
+        assertEquals(requested, plan.manual?.shutterNanos)
+        assertFalse(plan.has<PlanWarning.ShutterAdapted>())
+    }
+
+    @Test
+    fun `white balance the camera does not list falls back to auto`() {
+        val limited = caps.copy(awbPresets = setOf(WbIlluminant.DAYLIGHT))
+        val shade = DefaultPresets.DAILY.copy(whiteBalance = WhiteBalance.Preset(WbIlluminant.SHADE))
+        val plan = ExposurePlanner.plan(shade, limited)
+        assertEquals(WhiteBalance.Auto, plan.preset.whiteBalance)
+        assertTrue(plan.has<PlanWarning.WhiteBalanceUnavailable>())
+        val daylight = DefaultPresets.DAILY.copy(whiteBalance = WhiteBalance.Preset(WbIlluminant.DAYLIGHT))
+        assertEquals(daylight.whiteBalance, ExposurePlanner.plan(daylight, limited).preset.whiteBalance)
+    }
+
+    @Test
+    fun `every built-in white balance is validated against a full AWB list without changes`() {
+        val full = caps.copy(awbPresets = WbIlluminant.entries.toSet())
+        DefaultPresets.ALL.forEach { preset ->
+            val plan = ExposurePlanner.plan(preset, full)
+            assertEquals(preset.name, preset.whiteBalance, plan.preset.whiteBalance)
+        }
     }
 }

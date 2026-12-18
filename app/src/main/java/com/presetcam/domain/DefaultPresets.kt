@@ -48,7 +48,7 @@ object DefaultPresets {
         name = "Tripod night RAW",
         category = PresetCategory.NIGHT,
         photoFormat = PhotoFormat.RAW_JPEG,
-        exposure = ExposureSettings(iso = 100, shutterNanos = 2 * NANOS_PER_SECOND),
+        exposure = ExposureSettings(iso = 100),
         focus = FocusSetting.Infinity,
         subject = SubjectHint.STATIC,
         onTripod = true,
@@ -59,7 +59,7 @@ object DefaultPresets {
         id = "builtin.action",
         name = "Action",
         category = PresetCategory.NATURAL,
-        exposure = ExposureSettings(iso = 400, shutterNanos = NANOS_PER_SECOND / 1000),
+        exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 1000),
         subject = SubjectHint.MOTION,
         builtIn = true,
     )
@@ -84,14 +84,15 @@ object DefaultPresets {
 
     // ---- Everyday & occasions -------------------------------------------------------------
 
-    /** Expose for the highlights (−⅓ EV), keep warm light warm, RAW+JPEG for editing. */
+    /** Expose for the highlights (−⅓ EV); warm light from the Golden look with skin kept natural; RAW+JPEG. */
     val GOLDEN_HOUR: CameraPreset = CameraPreset(
         id = "builtin.golden_hour",
         name = "Golden hour",
         category = PresetCategory.LANDSCAPE,
         photoFormat = PhotoFormat.RAW_JPEG,
         exposure = ExposureSettings(evThirds = -1),
-        whiteBalance = WhiteBalance.Preset(WbIlluminant.CLOUDY_DAYLIGHT),
+        // Auto WB keeps skin neutral; the warmth comes from the Golden look, which protects skin.
+        whiteBalance = WhiteBalance.Auto,
         subject = SubjectHint.STATIC,
         look = Look.GOLDEN,
         builtIn = true,

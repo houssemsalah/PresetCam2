@@ -19,11 +19,22 @@ class FilterTest {
         assertFalse(FilterSettings(monochrome = true).isIdentity)
         assertFalse(FilterSettings(saturation = 1.2f).isIdentity)
         assertFalse(FilterSettings(grain = 0.1f).isIdentity)
+        assertFalse(FilterSettings(warmth = 0.2f).isIdentity)
+        assertFalse(FilterSettings(tint = -0.2f).isIdentity)
+        assertFalse(FilterSettings(vibrance = 0.2f).isIdentity)
+    }
+
+    @Test
+    fun aLookAloneActivatesTheGpuStage() {
+        assertTrue(FilterSupport.active(DefaultPresets.DAILY.copy(look = Look.GOLDEN), hlgVideo = false))
+        assertFalse(FilterSupport.active(DefaultPresets.DAILY.copy(look = Look.NATURAL), hlgVideo = false))
+        assertFalse(FilterSupport.active(DefaultPresets.DAILY.copy(look = Look.GOLDEN, filter = FilterSettings(intensity = 0f)), hlgVideo = false))
     }
 
     @Test
     fun normalizedClampsToShaderRanges() {
-        val clamped = FilterSettings(saturation = 5f, grain = -1f).normalized()
+        val clamped = FilterSettings(saturation = 5f, grain = -1f, intensity = 3f).normalized()
+        assertEquals(1f, clamped.intensity, 0f)
         assertEquals(FilterSettings.MAX_SATURATION, clamped.saturation, 0f)
         assertEquals(0f, clamped.grain, 0f)
     }
