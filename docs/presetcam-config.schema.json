@@ -63,6 +63,9 @@
                 "autoHdr": {
                     "type": "boolean"
                 },
+                "ultraHdrPriority": {
+                    "$ref": "#/$defs/UltraHdrPriority"
+                },
                 "videoStabilization": {
                     "$ref": "#/$defs/VideoStabilization"
                 },
@@ -525,6 +528,16 @@
                             "type": "null"
                         }
                     ]
+                },
+                "ultraHdrPriority": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/UltraHdrPriority"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             }
         },
@@ -590,6 +603,13 @@
                 "PEOPLE",
                 "MOTION",
                 "STATIC"
+            ]
+        },
+        "UltraHdrPriority": {
+            "type": "string",
+            "enum": [
+                "LENS",
+                "ULTRA_HDR"
             ]
         },
         "VideoQuality": {

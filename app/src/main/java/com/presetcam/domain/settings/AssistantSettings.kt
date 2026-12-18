@@ -19,7 +19,8 @@ data class AssistantSettings(
     /**
      * CaptureRequest.NOISE_REDUCTION_MODE. ADAPTIVE follows the live SENSOR_SENSITIVITY and
      * STATISTICS_FACES (see DetailTuner): minimal at low ISO, high quality at high ISO, with
-     * lighter sharpening on faces.
+     * lighter sharpening on faces. MINIMAL, FAST and HIGH_QUALITY are fixed overrides: they apply
+     * to every frame and turn the ISO and face adaptation off (CameraEngine drops AdaptiveDetail).
      */
     val noiseReduction: NoiseReduction = NoiseReduction.ADAPTIVE,
     /**
@@ -32,6 +33,12 @@ data class AssistantSettings(
     val capturePriority: CapturePriority = CapturePriority.QUALITY,
     /** ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR (JPEG + gain map) for JPEG presets when supported. */
     val autoHdr: Boolean = true,
+    /**
+     * What wins when the locked lens can't save Ultra HDR: ULTRA_HDR releases the lens lock so
+     * the logical camera keeps Ultra HDR at the same zoom (it may use another sensor); LENS keeps
+     * the lens and saves a standard JPEG. Presets may override it. The zoom never changes.
+     */
+    val ultraHdrPriority: UltraHdrPriority = UltraHdrPriority.ULTRA_HDR,
     /** Default video stabilisation (VideoCapture / Preview stabilization); presets may override it. */
     val videoStabilization: VideoStabilization = VideoStabilization.STANDARD,
     /** Default for 10-bit HLG recording (VideoCapture HLG_10_BIT); presets may override it. */
@@ -92,6 +99,10 @@ enum class NoiseReduction { ADAPTIVE, MINIMAL, FAST, HIGH_QUALITY }
 
 @Serializable
 enum class CapturePriority { QUALITY, SPEED }
+
+/** Lens lock against Ultra HDR when the locked lens can't save Ultra HDR. */
+@Serializable
+enum class UltraHdrPriority { LENS, ULTRA_HDR }
 
 @Serializable
 enum class VideoStabilization { OFF, STANDARD, SUPER_STEADY }

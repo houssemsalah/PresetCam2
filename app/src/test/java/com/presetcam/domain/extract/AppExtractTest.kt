@@ -100,6 +100,17 @@ class AppExtractTest {
     }
 
     @Test
+    fun `tripod presets show their night stack and night exposure`() {
+        val extract = AppExtractBuilder.build(inputs(), describe)
+        val tripod = extract.presets.first { it.preset.id == DefaultPresets.TRIPOD_NIGHT_RAW.id }
+        assertEquals("NIGHT", tripod.plan?.multiFrame)
+        assertEquals(16, tripod.plan?.frames)
+        val night = tripod.nightExposure
+        assertTrue("night shutter ${night?.shutterNanos}", (night?.shutterNanos ?: 0L) > 100_000_000L)
+        assertEquals(null, extract.presets.first { it.preset.id == DefaultPresets.DAILY.id }.nightExposure)
+    }
+
+    @Test
     fun `the extract documents the rules the planner uses`() {
         val extract = AppExtractBuilder.build(inputs(), describe)
         assertTrue(extract.adaptiveRules.handheldRule.contains("2"))

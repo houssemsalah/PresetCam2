@@ -7,6 +7,7 @@ fun AssistantSettings.planContext(closeUp: Boolean = false, oisActiveLensIds: Se
     PlanContext(
         autoLensSwitching = autoLensSwitching,
         ultraHdrWanted = autoHdr,
+        ultraHdrPriority = ultraHdrPriority,
         hdrVideo = hdrVideo,
         stabilization = videoStabilization,
         protectSkin = protectSkinTones,

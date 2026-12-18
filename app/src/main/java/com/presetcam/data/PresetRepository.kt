@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.DefaultPresets
+import com.presetcam.domain.PresetIds
 import com.presetcam.domain.sanitized
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -44,7 +45,7 @@ object PresetStore {
         } catch (e: IllegalArgumentException) {
             null
         }
-        if (v2 != null) return v2
+        if (v2 != null) return v2.copy(overrides = v2.overrides.map(PresetOverrides::canonicalized))
         // Version 1: a PresetBundle of full presets.
         return when (val legacy = PresetCodec.decode(text)) {
             is PresetDecodeResult.Success -> fromFullPresets(legacy.presets)
@@ -81,7 +82,8 @@ object PresetStore {
 
     /** Full presets (from files or version 1 storage): built-in ids become overrides against that version's defaults. */
     fun fromFullPresets(presets: List<CameraPreset>, base: StoredPresets = StoredPresets()): StoredPresets =
-        presets.fold(base) { acc, preset ->
+        presets.fold(base) { acc, stored ->
+            val preset = stored.copy(id = PresetIds.canonical(stored.id))
             if (DefaultPresets.ALL.any { it.id == preset.id }) {
                 val others = acc.overrides.filterNot { PresetOverrides.idOf(it) == preset.id }
                 acc.copy(overrides = others + listOfNotNull(PresetOverrides.fromLegacyCopy(preset.sanitized())))
@@ -127,7 +129,10 @@ class PresetRepository(private val dataStore: DataStore<Preferences>) {
 
     /** Imports full presets (any version) and version 2 overrides in one transaction. */
     suspend fun importAll(presets: List<CameraPreset>, overrides: List<JsonObject> = emptyList()) = update { current ->
-        val renamed = presets.map { p -> if (DefaultPresets.ALL.any { it.id == p.id } || p.id.startsWith(USER_PREFIX)) p else p.copy(id = USER_PREFIX + p.id) }
+        val renamed = presets.map { imported ->
+            val p = imported.copy(id = PresetIds.canonical(imported.id))
+            if (DefaultPresets.ALL.any { it.id == p.id } || p.id.startsWith(USER_PREFIX)) p else p.copy(id = USER_PREFIX + p.id)
+        }
         PresetStore.withOverrides(PresetStore.fromFullPresets(renamed, current), overrides)
     }
 

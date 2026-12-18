@@ -70,7 +70,11 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
                 mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto,
                 retouch = noRetouch, multiFrame = dayMerge,
             )
-            PRO -> manual.copy(mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, retouch = noRetouch, multiFrame = dayMerge)
+            // A RAW or manual night stack (Tripod night RAW) is a Pro preset and keeps its stack there.
+            PRO -> manual.copy(
+                mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, retouch = noRetouch,
+                multiFrame = if (preset.isProNightStack) MultiFrame.NIGHT else dayMerge,
+            )
             VIDEO -> manual.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto, retouch = noRetouch)
             PRO_VIDEO -> manual.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, retouch = noRetouch)
         }
@@ -82,7 +86,7 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
             preset.mode == CaptureMode.VIDEO -> if (preset.exposure.isManual || preset.focus != FocusSetting.Auto) PRO_VIDEO else VIDEO
             preset.smartAuto && preset.extension == ExtensionKind.NONE -> AUTO
             preset.extension == ExtensionKind.NIGHT -> NIGHT
-            preset.multiFrame == MultiFrame.NIGHT && preset.extension == ExtensionKind.NONE -> NIGHT
+            preset.multiFrame == MultiFrame.NIGHT && preset.extension == ExtensionKind.NONE && !preset.isProNightStack -> NIGHT
             preset.extension == ExtensionKind.BOKEH -> PORTRAIT
             preset.extension == ExtensionKind.FACE_RETOUCH -> BEAUTY
             preset.retouch.enabled && preset.extension == ExtensionKind.NONE -> BEAUTY
@@ -95,3 +99,7 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
             entries.filter { mode -> mode.requiredExtension == null || mode.requiredExtension in extensions }
     }
 }
+
+/** A night stack with RAW frames or manual exposure: it opens in Pro, since Night mode is JPEG on auto exposure. */
+private val CameraPreset.isProNightStack: Boolean
+    get() = multiFrame == MultiFrame.NIGHT && (exposure.isManual || photoFormat.includesRaw)

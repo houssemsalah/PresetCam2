@@ -31,7 +31,7 @@ class PresetCodecTest {
 
     @Test
     fun `json uses stable type discriminators`() {
-        val text = PresetCodec.encodePreset(DefaultPresets.VIDEO_4K60)
+        val text = PresetCodec.encodePreset(DefaultPresets.VIDEO_4K30)
         assertTrue(text, text.contains("\"type\":\"locked\""))
     }
 

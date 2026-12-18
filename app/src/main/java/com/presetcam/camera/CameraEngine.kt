@@ -1314,6 +1314,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     suspend fun takePhoto(format: PhotoFormat, tags: PhotoTags): CaptureOutcome {
         var filter: GradeParams? = null
         var burst: List<StackProcessor.Shot>? = null
+        var keptRaw: android.net.Uri? = null
         val stamp = timestamp()
         val captured = sessionLock.withLock {
             val capture = imageCapture ?: return@withLock CaptureOutcome.Failed("Camera is not ready")
@@ -1334,6 +1335,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 burst = shots
                 return@withLock CaptureOutcome.Saved(emptyList())
             }
+            if (tags.multiFrame != MultiFrame.OFF && ExposurePlanner.rawStackAllowed(tags.multiFrame, format)) {
+                val raw = captureRawBurst(capture, tags.multiFrame, tags.onTripod, photoOptions("PC_$stamp", MIME_DNG, metadata))
+                    ?: return@withLock CaptureOutcome.Failed("The burst could not be captured")
+                burst = raw.shots
+                keptRaw = raw.dng
+                return@withLock CaptureOutcome.Saved(emptyList())
+            }
             when (format) {
                 PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG, metadata))
                 PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG, metadata))
@@ -1346,7 +1354,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
         if (captured !is CaptureOutcome.Saved) return captured
         // The merge runs outside the session lock: the viewfinder keeps running while frames merge.
-        val outcome = burst?.let { shots -> mergeBurst(shots, tags, stamp) ?: return CaptureOutcome.Failed("The merged photo could not be saved") } ?: captured
+        val merged = burst?.let { shots ->
+            mergeBurst(shots, tags, stamp) ?: return keptRaw?.let { CaptureOutcome.Saved(listOf(it), "The merge failed, so only the RAW was saved") }
+                ?: CaptureOutcome.Failed("The merged photo could not be saved")
+        }
+        // A RAW night stack keeps the first frame's DNG next to the merged JPEG.
+        val outcome = merged?.let { saved -> keptRaw?.let { saved.copy(uris = listOf(it) + saved.uris) } ?: saved } ?: captured
         val jpegs = outcome.uris.filter { appContext.contentResolver.getType(it) == MIME_JPEG }
         val applied = filter
         val retouch = tags.retouch?.takeIf { !it.isNoOp }
@@ -1447,6 +1460,86 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             if (shots.isEmpty()) _stackProgress.value = null
         }
     }
+
+    /** A RAW+JPEG burst: the DNG kept from the first frame and every frame's JPEG for the merge. */
+    private class RawBurst(val dng: android.net.Uri?, val shots: List<StackProcessor.Shot>)
+
+    /**
+     * Captures a night stack while the camera is set up for RAW+JPEG. The first frame's DNG goes
+     * to [rawOptions] (the gallery); every frame's JPEG goes to a cache file, is read back for the
+     * merge and deleted, and the other frames' DNGs are discarded. Null when no frame was captured.
+     */
+    private suspend fun captureRawBurst(
+        capture: ImageCapture,
+        mode: MultiFrame,
+        onTripod: Boolean,
+        rawOptions: ImageCapture.OutputFileOptions,
+    ): RawBurst? {
+        val frames = mode.frames(onTripod)
+        val dir = java.io.File(appContext.cacheDir, "raw_stack").apply { mkdirs() }
+        val shots = mutableListOf<StackProcessor.Shot>()
+        var dng: android.net.Uri? = null
+        try {
+            for (n in 0 until frames) {
+                _stackProgress.value = "Hold still ${n + 1}/$frames"
+                val jpegFile = java.io.File(dir, "frame_$n.jpg")
+                val rawFile = java.io.File(dir, "frame_$n.dng")
+                val raw = if (n == 0) rawOptions else ImageCapture.OutputFileOptions.Builder(rawFile).build()
+                val saved = saveRawJpegFrame(capture, raw, ImageCapture.OutputFileOptions.Builder(jpegFile).build()) ?: break
+                if (n == 0) dng = saved.takeIf { it != android.net.Uri.EMPTY }
+                rawFile.delete()
+                shots += readFrame(jpegFile) ?: break
+                jpegFile.delete()
+            }
+            diagnostics.event(TAG, "RAW burst $mode: ${shots.size} frames, dng=${dng != null}")
+            return if (shots.isEmpty()) null else RawBurst(dng, shots)
+        } finally {
+            dir.listFiles()?.forEach { it.delete() }
+            if (shots.isEmpty()) _stackProgress.value = null
+        }
+    }
+
+    /**
+     * Takes one RAW+JPEG frame. Returns the DNG's gallery uri when the RAW went to MediaStore, or
+     * [android.net.Uri.EMPTY] when it went to a file; null when the camera failed the frame.
+     */
+    private suspend fun saveRawJpegFrame(
+        capture: ImageCapture,
+        raw: ImageCapture.OutputFileOptions,
+        jpeg: ImageCapture.OutputFileOptions,
+    ): android.net.Uri? = suspendCancellableCoroutine { cont ->
+        val uris = mutableListOf<android.net.Uri>()
+        var callbacks = 0
+        capture.takePicture(
+            raw,
+            jpeg,
+            mainExecutor,
+            TimedCallback(
+                SystemClock.elapsedRealtime(),
+                onSaved = { results ->
+                    callbacks += 1
+                    results.savedUri?.takeIf { it.scheme == android.content.ContentResolver.SCHEME_CONTENT }?.let { uris += it }
+                    if (callbacks >= 2 && cont.isActive) cont.resume(uris.firstOrNull() ?: android.net.Uri.EMPTY)
+                },
+                onFailed = { exception ->
+                    diagnostics.event(TAG, "RAW burst frame failed (code ${exception.imageCaptureError})", exception)
+                    if (cont.isActive) cont.resume(null)
+                },
+            ),
+        )
+    }
+
+    /** A burst frame's JPEG read back from [file], with its rotation from EXIF. */
+    private suspend fun readFrame(file: java.io.File): StackProcessor.Shot? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val rotation = ExifInterface(file).rotationDegrees
+                StackProcessor.Shot(file.readBytes(), rotation, 0f)
+            } catch (e: java.io.IOException) {
+                diagnostics.warn(TAG, "RAW burst frame not readable: ${e.message.orEmpty()}")
+                null
+            }
+        }
 
     /** One frame as JPEG bytes in memory, or null when the camera failed it. */
     private suspend fun takeInMemory(capture: ImageCapture, ev: Float): StackProcessor.Shot? = suspendCancellableCoroutine { cont ->
@@ -1593,6 +1686,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         jpeg: ImageCapture.OutputFileOptions,
     ): CaptureOutcome = suspendCancellableCoroutine { cont ->
         val saved = mutableListOf<android.net.Uri>()
+        var callbacks = 0
         capture.takePicture(
             raw,
             jpeg,
@@ -1601,8 +1695,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 SystemClock.elapsedRealtime(),
                 onSaved = { results ->
                     results.savedUri?.let { saved += it }
-                    // RAW + JPEG delivers one callback per file.
-                    if (saved.size >= 2 && cont.isActive) cont.resume(CaptureOutcome.Saved(saved.toList()))
+                    // RAW + JPEG delivers one callback per file; count callbacks so a missing uri cannot hang the shutter.
+                    callbacks += 1
+                    if (callbacks >= 2 && cont.isActive) cont.resume(CaptureOutcome.Saved(saved.toList()))
                 },
                 onFailed = { exception ->
                     diagnostics.event(TAG, "RAW+JPEG capture failed (code ${exception.imageCaptureError})", exception)

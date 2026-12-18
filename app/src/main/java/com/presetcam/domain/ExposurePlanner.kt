@@ -1,5 +1,6 @@
 package com.presetcam.domain
 
+import com.presetcam.domain.settings.UltraHdrPriority
 import com.presetcam.domain.settings.VideoStabilization
 import com.presetcam.domain.stack.MultiFrame
 import kotlinx.serialization.Serializable
@@ -25,6 +26,8 @@ data class PlanContext(
     val autoLensSwitching: Boolean = false,
     /** Ultra HDR JPEG wanted (global Auto HDR setting). */
     val ultraHdrWanted: Boolean = false,
+    /** Global lens-vs-Ultra-HDR choice; a preset's own [PresetOptions.ultraHdrPriority] wins. */
+    val ultraHdrPriority: UltraHdrPriority = UltraHdrPriority.ULTRA_HDR,
     val hdrVideo: Boolean = false,
     val stabilization: VideoStabilization = VideoStabilization.STANDARD,
     val protectSkin: Boolean = true,
@@ -205,13 +208,17 @@ object ExposurePlanner {
         )
     }
 
-    /** The preset's multi-frame merge when it can run: photo, no vendor processing, JPEG, auto exposure for HDR. */
+    /**
+     * The preset's multi-frame merge when it can run: photo, no vendor processing, a JPEG to merge,
+     * auto exposure for HDR. The night stack also runs with RAW+JPEG ([rawStackAllowed]): the
+     * first frame's DNG is kept and the JPEG frames are merged.
+     */
     private fun resolveMultiFrame(preset: CameraPreset, warnings: MutableList<PlanWarning>): MultiFrame {
         val wanted = preset.multiFrame
         if (wanted == MultiFrame.OFF || preset.mode != CaptureMode.PHOTO) return MultiFrame.OFF
         val block = when {
             preset.extension != ExtensionKind.NONE -> MultiFrameBlock.VENDOR_PROCESSING
-            preset.photoFormat != PhotoFormat.JPEG -> MultiFrameBlock.RAW_FORMAT
+            preset.photoFormat != PhotoFormat.JPEG && !rawStackAllowed(wanted, preset.photoFormat) -> MultiFrameBlock.RAW_FORMAT
             wanted == MultiFrame.HDR && preset.exposure.isManual -> MultiFrameBlock.MANUAL_EXPOSURE
             else -> null
         }
@@ -221,6 +228,10 @@ object ExposurePlanner {
         }
         return wanted
     }
+
+    /** RAW+JPEG keeps one DNG (the first frame) and merges the JPEG frames; only the night stack does this. */
+    fun rawStackAllowed(mode: MultiFrame, format: PhotoFormat): Boolean =
+        mode == MultiFrame.NIGHT && format == PhotoFormat.RAW_JPEG
 
     /** Slowest handheld shutter for a 35 mm-equivalent focal length: exposure time <= 1 / (2 x f). */
     fun handheldMinShutterNanos(equivalentFocalMm: Float): Long {
@@ -352,7 +363,10 @@ object ExposurePlanner {
         if (!wanted) return null
         val lens = LensMap.lensAt(preset.zoomRatio, caps.lenses) ?: return null
         if (ultraHdrPossible && !lens.supportsUltraHdr) {
-            return if (preset.lens == LensChoice.LOCK) {
+            // The zoom ratio is never changed here: releasing the lock only lets the logical camera
+            // pick the sensor that serves the same framing with Ultra HDR.
+            val keepLens = preset.lens == LensChoice.LOCK || ultraHdrPriority(preset, context) == UltraHdrPriority.LENS
+            return if (keepLens) {
                 warnings += PlanWarning.UltraHdrNotOnLens(lens.zoomBase)
                 lens
             } else {
@@ -362,6 +376,10 @@ object ExposurePlanner {
         }
         return lens
     }
+
+    /** The preset's own lens-vs-Ultra-HDR choice, or the global one. */
+    fun ultraHdrPriority(preset: CameraPreset, context: PlanContext): UltraHdrPriority =
+        preset.options.ultraHdrPriority ?: context.ultraHdrPriority
 
     private fun resolveFocus(
         preset: CameraPreset,

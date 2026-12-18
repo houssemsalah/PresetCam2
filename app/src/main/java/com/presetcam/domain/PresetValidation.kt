@@ -12,6 +12,7 @@ fun CameraPreset.sanitized(): CameraPreset {
         else -> f
     }
     return copy(
+        id = PresetIds.canonical(id),
         name = name.trim().take(PresetLimits.MAX_NAME_LENGTH).ifBlank { PresetLimits.FALLBACK_NAME },
         zoomRatio = zoomRatio.finiteOr(1f).coerceIn(PresetLimits.MIN_ZOOM, PresetLimits.MAX_ZOOM),
         exposure = exposure.copy(

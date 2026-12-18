@@ -18,11 +18,17 @@ object SettingsCatalog {
         "sharpening" to Spec(names<Sharpening>(), "CaptureRequest.EDGE_MODE (OFF / FAST / HIGH_QUALITY); ceiling for adaptive detail"),
         "noiseReduction" to Spec(
             names<NoiseReduction>(),
-            "CaptureRequest.NOISE_REDUCTION_MODE; ADAPTIVE follows SENSOR_SENSITIVITY and STATISTICS_FACES",
+            "CaptureRequest.NOISE_REDUCTION_MODE; ADAPTIVE follows SENSOR_SENSITIVITY and STATISTICS_FACES. " +
+                "MINIMAL, FAST and HIGH_QUALITY are fixed for every frame and turn the adaptive ISO and face rules off",
         ),
         "autoLensSwitching" to Spec(BOOL, "false = Camera2Interop setPhysicalCameraId locks the lens of the chosen zoom stop"),
         "capturePriority" to Spec(names<CapturePriority>(), "ImageCapture CAPTURE_MODE_MAXIMIZE_QUALITY / MINIMIZE_LATENCY", perPreset = true),
         "autoHdr" to Spec(BOOL, "ImageCapture OUTPUT_FORMAT_JPEG_ULTRA_HDR (JPEG + gain map) when the camera and lens support it"),
+        "ultraHdrPriority" to Spec(
+            names<UltraHdrPriority>(),
+            "Lens without Ultra HDR: LENS keeps setPhysicalCameraId (standard JPEG); ULTRA_HDR releases it at the same zoom ratio",
+            perPreset = true,
+        ),
         "videoStabilization" to Spec(names<VideoStabilization>(), "VideoCapture / Preview stabilization", perPreset = true),
         "hdrVideo" to Spec(BOOL, "VideoCapture dynamic range HLG_10_BIT", perPreset = true),
         "grid" to Spec(names<GridStyle>(), "Viewfinder composition grid (UI only)"),

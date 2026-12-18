@@ -1,5 +1,6 @@
 package com.presetcam.domain
 
+import com.presetcam.domain.settings.UltraHdrPriority
 import com.presetcam.domain.settings.VideoStabilization
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,7 +80,7 @@ class ExposurePlannerHardwareTest {
 
     @Test
     fun `stabilisation falls back to what the camera can do and says so`() {
-        val video = DefaultPresets.VIDEO_4K60
+        val video = DefaultPresets.VIDEO_4K30
         val front = ExposurePlanner.plan(video, s25UltraFront(), context = PlanContext(stabilization = VideoStabilization.STANDARD))
         assertEquals(VideoStabilization.OFF, front.stabilization)
         assertTrue(front.warnings.contains(PlanWarning.StabilizationUnavailable(VideoStabilization.STANDARD, VideoStabilization.OFF)))
@@ -90,7 +91,7 @@ class ExposurePlannerHardwareTest {
 
     @Test
     fun `per-preset stabilisation and HDR video override the global settings`() {
-        val video = DefaultPresets.VIDEO_4K60.copy(options = PresetOptions(stabilization = VideoStabilization.OFF, hdrVideo = true))
+        val video = DefaultPresets.VIDEO_4K30.copy(options = PresetOptions(stabilization = VideoStabilization.OFF, hdrVideo = true))
         val plan = ExposurePlanner.plan(video, caps, context = PlanContext(stabilization = VideoStabilization.STANDARD, hdrVideo = false))
         assertEquals(VideoStabilization.OFF, plan.stabilization)
         assertTrue(plan.hdrVideo)
@@ -98,7 +99,7 @@ class ExposurePlannerHardwareTest {
 
     @Test
     fun `HDR video is dropped with a warning when the camera has no HLG`() {
-        val plan = ExposurePlanner.plan(DefaultPresets.VIDEO_4K60, s25UltraRear(supportsHlgVideo = false), context = PlanContext(hdrVideo = true))
+        val plan = ExposurePlanner.plan(DefaultPresets.VIDEO_4K30, s25UltraRear(supportsHlgVideo = false), context = PlanContext(hdrVideo = true))
         assertFalse(plan.hdrVideo)
         assertTrue(plan.has<PlanWarning.HdrVideoUnavailable>())
     }
@@ -135,5 +136,36 @@ class ExposurePlannerHardwareTest {
             val plan = ExposurePlanner.plan(preset, s25UltraFront())
             assertNull(preset.name, plan.lens)
         }
+    }
+
+    @Test
+    fun `lens priority keeps the lens and the zoom when the lens can't save Ultra HDR`() {
+        val tele = DefaultPresets.DAILY.copy(zoomRatio = 3f, look = Look.NONE)
+        val lensFirst = PlanContext(ultraHdrWanted = true, ultraHdrPriority = UltraHdrPriority.LENS)
+        val global = ExposurePlanner.plan(tele, caps, context = lensFirst)
+        assertEquals("6", global.lens?.id)
+        assertFalse(global.ultraHdr)
+        assertTrue(global.warnings.contains(PlanWarning.UltraHdrNotOnLens(2.74f)))
+
+        // A preset's own choice wins over the global one, both ways.
+        val presetHdr = tele.copy(options = PresetOptions(ultraHdrPriority = UltraHdrPriority.ULTRA_HDR))
+        assertNull(ExposurePlanner.plan(presetHdr, caps, context = lensFirst).lens)
+        val presetLens = tele.copy(options = PresetOptions(ultraHdrPriority = UltraHdrPriority.LENS))
+        val kept = ExposurePlanner.plan(presetLens, caps, context = PlanContext(ultraHdrWanted = true))
+        assertEquals("6", kept.lens?.id)
+        // Releasing the lens never changes the requested zoom.
+        assertEquals(tele.zoomRatio, ExposurePlanner.plan(tele, caps, context = PlanContext(ultraHdrWanted = true)).preset.zoomRatio, 0.001f)
+    }
+
+    @Test
+    fun `tele built-ins keep their lens even with Ultra HDR on`() {
+        val context = PlanContext(ultraHdrWanted = true)
+        for (preset in listOf(DefaultPresets.ZOOM_5X, DefaultPresets.SPORT_5X, DefaultPresets.PORTRAIT_NATURAL, DefaultPresets.BACKLIT_PORTRAIT)) {
+            val plan = ExposurePlanner.plan(preset, caps, context = context)
+            assertTrue("${preset.name} keeps its lens", plan.lens != null)
+            assertFalse(plan.warnings.any { it is PlanWarning.LensUnlockedForUltraHdr })
+        }
+        // Daily at 1x still prefers Ultra HDR by default.
+        assertNull(ExposurePlanner.plan(DefaultPresets.DAILY.copy(look = Look.NONE), caps, context = context).lens)
     }
 }

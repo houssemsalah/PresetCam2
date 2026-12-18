@@ -54,4 +54,37 @@ class MultiFramePlanTest {
         val plan = ExposurePlanner.plan(preset, caps)
         assertEquals(MultiFrame.OFF, plan.multiFrame)
     }
+
+    @Test
+    fun tripodNightRawRunsTheNightStackOnTheLockedMainLens() {
+        val night = SceneMetering(iso = 3200, shutterNanos = 66_666_667L)
+        val plan = ExposurePlanner.plan(DefaultPresets.TRIPOD_NIGHT_RAW, caps, night)
+        assertEquals(MultiFrame.NIGHT, plan.multiFrame)
+        assertEquals(MultiFrame.NIGHT_TRIPOD_FRAMES, plan.multiFrame.frames(plan.preset.onTripod))
+        assertEquals(PhotoFormat.RAW_JPEG, plan.preset.photoFormat)
+        assertEquals("5", plan.lens?.id)
+        // Each frame gets the main lens's own longest exposure.
+        assertEquals(255_000_000.0, plan.manual?.shutterNanos?.toDouble() ?: 0.0, 200_000.0)
+        assertFalse(plan.warnings.any { it is PlanWarning.MultiFrameOff })
+    }
+
+    @Test
+    fun tripodNightRawOpensInProAndKeepsItsStack() {
+        val tripod = DefaultPresets.TRIPOD_NIGHT_RAW
+        assertEquals(ShootingMode.PRO, ShootingMode.of(tripod))
+        val inPro = ShootingMode.PRO.applyTo(tripod)
+        assertEquals(MultiFrame.NIGHT, inPro.multiFrame)
+        assertEquals(PhotoFormat.RAW_JPEG, inPro.photoFormat)
+        assertEquals(100, inPro.exposure.iso)
+    }
+
+    @Test
+    fun onlyTheNightStackKeepsRawFrames() {
+        assertTrue(ExposurePlanner.rawStackAllowed(MultiFrame.NIGHT, PhotoFormat.RAW_JPEG))
+        assertFalse(ExposurePlanner.rawStackAllowed(MultiFrame.NIGHT, PhotoFormat.RAW))
+        assertFalse(ExposurePlanner.rawStackAllowed(MultiFrame.HDR, PhotoFormat.RAW_JPEG))
+        val rawOnly = ExposurePlanner.plan(DefaultPresets.TRIPOD_NIGHT_RAW.copy(photoFormat = PhotoFormat.RAW), caps)
+        assertEquals(MultiFrame.OFF, rawOnly.multiFrame)
+        assertTrue(rawOnly.warnings.contains(PlanWarning.MultiFrameOff(MultiFrame.NIGHT, MultiFrameBlock.RAW_FORMAT)))
+    }
 }

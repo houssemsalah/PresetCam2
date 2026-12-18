@@ -6,6 +6,7 @@ import com.presetcam.domain.ExposureSettings
 import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.Look
 import com.presetcam.domain.PresetLimits
+import com.presetcam.domain.PresetIds
 import com.presetcam.domain.PresetOptions
 import com.presetcam.domain.sanitized
 import kotlinx.serialization.json.JsonObject
@@ -98,5 +99,30 @@ class PresetStoreTest {
         assertEquals(PresetLimits.MAX_SHUTTER_NANOS, wild.exposure.shutterNanos)
         assertEquals(PresetLimits.MAX_EV_THIRDS, wild.exposure.evThirds)
         assertEquals(FocusSetting.Manual(0f), wild.focus)
+    }
+
+    @Test
+    fun `edits stored under the old 4K video id follow the renamed preset`() {
+        val old = JsonObject(mapOf("id" to JsonPrimitive("builtin.video_4k60"), "name" to JsonPrimitive("My 4K")))
+        val text = PresetStore.encode(StoredPresets(overrides = listOf(old)))
+        val store = PresetStore.decode(text)
+        assertEquals(PresetIds.VIDEO_4K30, PresetOverrides.idOf(store.overrides.single()))
+        assertEquals(JsonPrimitive(PresetIds.VIDEO_4K30), store.overrides.single()["id"])
+        val merged = PresetStore.merge(store)
+        assertEquals("My 4K", merged.first { it.id == PresetIds.VIDEO_4K30 }.name)
+        assertTrue(merged.none { it.id == "builtin.video_4k60" })
+        // Saving again replaces the old entry instead of keeping two.
+        val saved = PresetStore.save(store, DefaultPresets.VIDEO_4K30.copy(name = "Mine again"))
+        assertEquals(1, saved.overrides.size)
+    }
+
+    @Test
+    fun `full copies and imports with the old 4K video id map to the renamed preset`() {
+        val copy = DefaultPresets.VIDEO_4K30.copy(id = "builtin.video_4k60", look = Look.RICH)
+        val store = PresetStore.fromFullPresets(listOf(copy))
+        assertTrue(store.custom.isEmpty())
+        val merged = PresetStore.merge(store).first { it.id == PresetIds.VIDEO_4K30 }
+        assertEquals(Look.RICH, merged.look)
+        assertEquals(PresetIds.VIDEO_4K30, copy.sanitized().id)
     }
 }

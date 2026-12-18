@@ -4,6 +4,7 @@ import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.LensMap
 import com.presetcam.domain.ManualParameter
+import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.domain.MultiFrameBlock
 import com.presetcam.domain.PlanWarning
 import com.presetcam.domain.VideoQuality
@@ -46,16 +47,18 @@ fun PlanWarning.describe(): String = when (this) {
     is PlanWarning.Overexposed ->
         "Too bright for this shutter: about ${stops(stops)} too much light. An ND filter of ${ndStrength(stops)} keeps the motion look"
     is PlanWarning.UltraHdrNotOnLens ->
-        "The ${zoom(lensZoom)} lens can't save Ultra HDR, so this locked-lens photo is a standard JPEG"
+        "The ${zoom(lensZoom)} lens can't save Ultra HDR. The lens comes first here, so this photo is a standard JPEG"
     is PlanWarning.LensUnlockedForUltraHdr ->
-        "The ${zoom(lensZoom)} lens can't save Ultra HDR, so the camera picks the lens to keep HDR highlights. Lock the lens in the preset to force it"
+        "The ${zoom(lensZoom)} lens can't save Ultra HDR. Ultra HDR comes first here, so at the same zoom " +
+            "the camera may use another sensor. Set Ultra HDR priority to Lens to keep this lens"
     is PlanWarning.StabilizationUnavailable ->
         "${requested.label()} stabilisation isn't available on this camera, so ${applied.label().lowercase(Locale.US)} is used" +
             if (applied == VideoStabilization.OFF) ": hold the phone steady or use a gimbal" else ""
     PlanWarning.HdrVideoUnavailable -> "This camera can't record HDR (HLG) video, so it records standard video"
     is PlanWarning.MultiFrameOff -> "${mode.label} is off: " + when (reason) {
         MultiFrameBlock.VENDOR_PROCESSING -> "the phone's own Night or Portrait processing makes this photo"
-        MultiFrameBlock.RAW_FORMAT -> "it saves JPEG only. Switch the format to JPEG"
+        MultiFrameBlock.RAW_FORMAT ->
+            if (mode == MultiFrame.NIGHT) "it needs JPEG frames to merge. Use RAW+JPEG or JPEG" else "it saves JPEG only. Switch the format to JPEG"
         MultiFrameBlock.MANUAL_EXPOSURE -> "the bracket needs auto exposure. Clear manual ISO and shutter"
     }
     PlanWarning.HyperfocalUnknown -> "This lens doesn't report its optics, so focus is set to infinity instead of the hyperfocal distance"

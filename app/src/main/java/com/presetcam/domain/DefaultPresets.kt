@@ -3,6 +3,7 @@ package com.presetcam.domain
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.retouch.RetouchStyle
 import com.presetcam.domain.settings.CapturePriority
+import com.presetcam.domain.settings.UltraHdrPriority
 import com.presetcam.domain.settings.VideoStabilization
 import com.presetcam.domain.stack.MultiFrame
 
@@ -57,7 +58,11 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** Main lens locked for its own 255 ms limit (the logical camera stops at 176 ms), 2 s timer. */
+    /**
+     * Tripod night: ISO 100 with the shutter metered up to the locked main lens's own 255 ms limit
+     * (the logical camera stops at 176 ms), then a 16-frame night stack. The first frame is also
+     * kept as a DNG; the JPEG is the merged stack. 2 s timer so pressing the shutter cannot shake it.
+     */
     val TRIPOD_NIGHT_RAW: CameraPreset = CameraPreset(
         id = "builtin.tripod_night_raw",
         name = "Tripod night RAW",
@@ -67,6 +72,7 @@ object DefaultPresets {
         focus = FocusSetting.Infinity,
         subject = SubjectHint.STATIC,
         onTripod = true,
+        multiFrame = MultiFrame.NIGHT,
         look = Look.NATURAL,
         lens = LensChoice.LOCK,
         options = PresetOptions(timerSeconds = 2, showLevel = true),
@@ -91,10 +97,11 @@ object DefaultPresets {
         zoomRatio = 5f,
         look = Look.NATURAL,
         builtIn = true,
+        options = PresetOptions(ultraHdrPriority = UltraHdrPriority.LENS),
     )
 
-    val VIDEO_4K60: CameraPreset = CameraPreset(
-        id = "builtin.video_4k60",
+    val VIDEO_4K30: CameraPreset = CameraPreset(
+        id = PresetIds.VIDEO_4K30,
         // 4K tops out at 30 fps for third-party apps on this phone; 1080p60 is "HDR 60" / "Smooth 60".
         name = "Video 4K30",
         category = PresetCategory.CINEMATIC,
@@ -161,6 +168,7 @@ object DefaultPresets {
         subject = SubjectHint.PEOPLE,
         look = Look.WARM_FILM,
         builtIn = true,
+        options = PresetOptions(ultraHdrPriority = UltraHdrPriority.LENS),
     )
 
     /** Food: Fresh food look (clean blacks, a touch warm and vivid), a touch brighter, 2x to avoid wide-angle distortion. */
@@ -563,7 +571,7 @@ object DefaultPresets {
         focus = FocusSetting.Infinity,
         subject = SubjectHint.STATIC,
         look = Look.NATURAL,
-        options = PresetOptions(timerSeconds = 2),
+        options = PresetOptions(timerSeconds = 2, ultraHdrPriority = UltraHdrPriority.LENS),
         builtIn = true,
     )
 
@@ -576,7 +584,7 @@ object DefaultPresets {
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 1000),
         subject = SubjectHint.MOTION,
         look = Look.NATURAL,
-        options = PresetOptions(capturePriority = CapturePriority.SPEED),
+        options = PresetOptions(capturePriority = CapturePriority.SPEED, ultraHdrPriority = UltraHdrPriority.LENS),
         builtIn = true,
     )
 
@@ -603,6 +611,7 @@ object DefaultPresets {
         subject = SubjectHint.PEOPLE,
         look = Look.NATURAL,
         builtIn = true,
+        options = PresetOptions(ultraHdrPriority = UltraHdrPriority.LENS),
     )
 
     /** Snow and beach: auto exposure turns white scenes grey, so +⅔ EV puts white back to white. */
@@ -645,7 +654,7 @@ object DefaultPresets {
     )
 
     val ALL: List<CameraPreset> = listOf(
-        DAILY, DAYLIGHT_RAW, PORTRAIT_3X, NIGHT, TRIPOD_NIGHT_RAW, ACTION, ZOOM_5X, VIDEO_4K60,
+        DAILY, DAYLIGHT_RAW, PORTRAIT_3X, NIGHT, TRIPOD_NIGHT_RAW, ACTION, ZOOM_5X, VIDEO_4K30,
         GOLDEN_HOUR, LANDSCAPE, ARCHITECTURE, PORTRAIT_NATURAL, FOOD, MACRO, CONCERT, KIDS_PETS, NIGHT_CITY,
         SELFIE_NATURAL, SELFIE_BRIGHT, SELFIE_WARM, SELFIE_PORTRAIT, SELFIE_BEAUTY, SELFIE_NIGHT, REELS, VLOG_SELFIE,
         CINEMATIC_24, CINEMATIC_FLAT, CINEMATIC_NIGHT, SMOOTH_60, SLOW_MO_240, SLOW_MO_120, BEAUTY_PORTRAIT, VIVID_EVERYDAY, TRUE_TONE_EVERYDAY,

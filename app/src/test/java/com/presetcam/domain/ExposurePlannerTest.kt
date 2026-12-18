@@ -152,7 +152,7 @@ class ExposurePlannerTest {
 
     @Test
     fun `extensions are photo-only`() {
-        val preset = DefaultPresets.VIDEO_4K60.copy(extension = ExtensionKind.NIGHT)
+        val preset = DefaultPresets.VIDEO_4K30.copy(extension = ExtensionKind.NIGHT)
         val plan = ExposurePlanner.plan(preset, caps)
         assertEquals(ExtensionKind.NONE, plan.preset.extension)
         assertTrue(plan.has<PlanWarning.ExtensionIgnoredForVideo>())
@@ -216,7 +216,7 @@ class ExposurePlannerTest {
 
     @Test
     fun `60 fps falls back to 30 when the quality cannot do 60`() {
-        val preset = DefaultPresets.VIDEO_4K60.copy(video = VideoSettings(VideoQuality.HD, 60))
+        val preset = DefaultPresets.VIDEO_4K30.copy(video = VideoSettings(VideoQuality.HD, 60))
         val plan = ExposurePlanner.plan(preset, caps)
         assertEquals(30, plan.preset.video.fps)
         assertTrue(plan.warnings.contains(PlanWarning.FpsFallback(60, 30)))
@@ -225,7 +225,7 @@ class ExposurePlannerTest {
     @Test
     fun `unsupported quality falls back to the next lower one`() {
         val limited = s25UltraRear(videoFps = mapOf(VideoQuality.FHD to setOf(30, 60)))
-        val plan = ExposurePlanner.plan(DefaultPresets.VIDEO_4K60.copy(video = VideoSettings(VideoQuality.UHD, 60)), limited)
+        val plan = ExposurePlanner.plan(DefaultPresets.VIDEO_4K30.copy(video = VideoSettings(VideoQuality.UHD, 60)), limited)
         assertEquals(VideoQuality.FHD, plan.preset.video.quality)
         assertEquals(60, plan.preset.video.fps)
         assertTrue(plan.warnings.contains(PlanWarning.VideoQualityFallback(VideoQuality.UHD, VideoQuality.FHD)))
@@ -254,7 +254,7 @@ class ExposurePlannerTest {
         val base = DefaultPresets.DAILY
         assertEquals(base.sessionKey(), base.copy(zoomRatio = 5f, exposure = ExposureSettings(iso = 400)).sessionKey())
         assertTrue(base.sessionKey() != base.copy(photoFormat = PhotoFormat.RAW).sessionKey())
-        val video = DefaultPresets.VIDEO_4K60
+        val video = DefaultPresets.VIDEO_4K30
         assertEquals(video.sessionKey(), video.copy(extension = ExtensionKind.NIGHT, photoFormat = PhotoFormat.RAW).sessionKey())
         assertTrue(video.sessionKey() != video.copy(video = video.video.copy(fps = 60)).sessionKey())
     }

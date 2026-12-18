@@ -37,7 +37,7 @@ Every preset carries **options** that override the global settings for that pres
 | Portrait 3x warm | Rear 3x | People hint (≥ 1/125 s), Warm film look | Real optics, no fake blur |
 | Backlit portrait | Rear 3x | EV +2/3, people hint | Faces against a bright sky or window |
 | Night | Rear 1x | Vendor Night | Multi-frame handheld night |
-| Tripod night RAW | Rear 1x, lens locked | ISO 100, RAW+JPEG, focus ∞, 2 s timer, level | Lowest noise on a tripod; up to 255 ms on the main lens, then ISO rises |
+| Tripod night RAW | Rear 1x, lens locked | ISO 100, RAW+JPEG, 16-frame night stack, focus ∞, 2 s timer, level | Lowest noise on a tripod; each frame up to 255 ms on the main lens, then ISO rises. Keeps the first frame as DNG and saves the merged stack as JPEG |
 | Night city | Rear 1x | EV −1/3, WB locked, Night tungsten look | Holds neon and street-lamp highlights |
 | Moon | Rear 10x (crop of 5x) | ISO 50, 1/250 s, focus ∞, 2 s timer | The moon is sunlit: daylight exposure, not night |
 | Golden hour | Rear 1x | RAW+JPEG, EV −1/3, daylight WB, Golden look at 60% | Keeps the warm light instead of auto-correcting it away |
@@ -88,7 +88,7 @@ you change, so later app updates still reach every field you did not touch.
 | True tone | Rear | True tone look: natural contrast, a touch warm | Believable, rich colour |
 | Slow-mo 120 | Rear + front | 1080p, 120 fps high-speed session, plays 4x slower | Slow motion indoors or on the selfie camera |
 | HDR 60 | Rear | 1080p 60, 10-bit HLG, Super steady | Bright, high-range clips for HDR screens |
-| Video 4K30 | Rear | 4K 30, WB locked | Highest resolution at the highest frame rate this phone records in 4K (was "Video 4K60", which this phone cannot do) |
+| Video 4K30 | Rear | 4K 30, WB locked | Highest resolution at the highest frame rate this phone records in 4K (was "Video 4K60", which this phone cannot do; id `builtin.video_4k30` since 0.7.1, old id migrated) |
 
 A cinematic preset keeps its 180° shutter. In daylight a 1/48 s shutter lets in too much light, so
 the app keeps the shutter and tells you how many stops of ND filter you need (for example

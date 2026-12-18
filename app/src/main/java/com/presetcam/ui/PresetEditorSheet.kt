@@ -63,6 +63,7 @@ import com.presetcam.domain.WhiteBalance
 import com.presetcam.domain.retouch.RetouchStyle
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.FlashSetting
+import com.presetcam.domain.settings.UltraHdrPriority
 import com.presetcam.domain.settings.VideoStabilization
 import com.presetcam.ui.components.formatZoom
 import java.util.Locale
@@ -294,6 +295,15 @@ private fun OptionsSection(
                 label = { it?.let { p -> if (p == CapturePriority.QUALITY) "Quality" else "Speed" } ?: "Default" },
                 enabled = !isRecording,
             ) { p -> setOptions { it.copy(capturePriority = p) } }
+            if (preset.photoFormat == PhotoFormat.JPEG && preset.extension == ExtensionKind.NONE) {
+                Text("Ultra HDR priority (when the lens can't save it)", style = MaterialTheme.typography.bodySmall)
+                ChoiceRow(
+                    options = listOf<UltraHdrPriority?>(null) + UltraHdrPriority.entries,
+                    selected = options.ultraHdrPriority,
+                    label = { it?.let { p -> if (p == UltraHdrPriority.LENS) "Lens" else "Ultra HDR" } ?: "Default" },
+                    enabled = !isRecording,
+                ) { p -> setOptions { it.copy(ultraHdrPriority = p) } }
+            }
         }
         Text(if (isPhoto) "Flash" else "Torch", style = MaterialTheme.typography.bodySmall)
         ChoiceRow(

@@ -2,6 +2,7 @@ package com.presetcam.data
 
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.DefaultPresets
+import com.presetcam.domain.PresetIds
 import com.presetcam.domain.sanitized
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
@@ -38,17 +39,26 @@ object PresetOverrides {
         }
     }
 
-    /** The id an override is for, or null. */
-    fun idOf(override: JsonObject): String? = (override[ID_KEY] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    /** The current id of the built-in an override is for (renamed ids mapped), or null. */
+    fun idOf(override: JsonObject): String? =
+        (override[ID_KEY] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(PresetIds::canonical)
+
+    /** [override] with its id rewritten to the current one, so a renamed built-in keeps its edits. */
+    fun canonicalized(override: JsonObject): JsonObject {
+        val id = idOf(override) ?: return override
+        return if ((override[ID_KEY] as? JsonPrimitive)?.content == id) override else JsonObject(override + (ID_KEY to JsonPrimitive(id)))
+    }
 
     /**
      * Turns a full copy of a built-in written by an older version into the user's real edits:
      * the fields that differ from that version's own default. Unknown ids fall back to today's default.
      */
     fun fromLegacyCopy(copy: CameraPreset): JsonObject? {
-        val current = DefaultPresets.ALL.firstOrNull { it.id == copy.id } ?: return null
-        val legacy = LegacyDefaults.v1[copy.id] ?: current
-        val edits = diff(legacy, copy) ?: return null
+        val id = PresetIds.canonical(copy.id)
+        val current = DefaultPresets.ALL.firstOrNull { it.id == id } ?: return null
+        // A renamed built-in is found under the id that release used.
+        val legacy = (listOf(id) + PresetIds.legacyIdsOf(id)).firstNotNullOfOrNull { LegacyDefaults.v1[it] }?.copy(id = id) ?: current
+        val edits = diff(legacy, copy.copy(id = id)) ?: return null
         return JsonObject(edits)
     }
 

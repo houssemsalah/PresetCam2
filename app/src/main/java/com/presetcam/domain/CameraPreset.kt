@@ -3,6 +3,7 @@ package com.presetcam.domain
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.FlashSetting
+import com.presetcam.domain.settings.UltraHdrPriority
 import com.presetcam.domain.settings.VideoStabilization
 import com.presetcam.domain.stack.MultiFrame
 import kotlinx.serialization.SerialName
@@ -75,6 +76,8 @@ data class PresetOptions(
     val focusPeaking: Boolean = false,
     /** Strength of the vendor extension (Portrait blur, Night), 0..100; null = vendor default. */
     val extensionStrength: Int? = null,
+    /** Lens or Ultra HDR first when the preset's lens can't save Ultra HDR; null follows the global setting. */
+    val ultraHdrPriority: UltraHdrPriority? = null,
 ) {
     companion object {
         val TIMER_CHOICES: List<Int> = listOf(0, 2, 3, 5, 10)

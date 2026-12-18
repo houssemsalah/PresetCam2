@@ -93,6 +93,10 @@ data class PlanEntry(
     val stabilization: String,
     /** 35 mm-equivalent focal length the handheld rule is computed for. */
     val equivalentFocalMm: Float,
+    /** PresetCam's own multi-frame merge the shot runs (OFF, SMART, NIGHT, HDR). */
+    val multiFrame: String = "OFF",
+    /** Frames in that merge (1 for a single shot). */
+    val frames: Int = 1,
 )
 
 @Serializable
@@ -104,6 +108,8 @@ data class PresetEntry(
     val plan: PlanEntry?,
     /** Sensor values when the preset runs with AE off (from a reference daylight metering). */
     val manualExposure: ManualExposure?,
+    /** Tripod presets only: the same values in a night scene ([AppExtractBuilder.NIGHT_REFERENCE_METERING]). */
+    val nightExposure: ManualExposure? = null,
     val warnings: List<String>,
     /** Shader parameters of the GPU colour stage (look grade + filter, skin protection applied). */
     val gpuGrade: GradeParams,
@@ -217,6 +223,8 @@ data class ExtractInputs(
 object AppExtractBuilder {
     /** Daylight-like metering (ISO 100 at 1/250 s) so manual presets resolve to concrete values. */
     val REFERENCE_METERING: SceneMetering = SceneMetering(iso = 100, shutterNanos = 4_000_000L)
+    /** Night street metering (ISO 3200 at 1/15 s) so tripod presets show their long exposure. */
+    val NIGHT_REFERENCE_METERING: SceneMetering = SceneMetering(iso = 3_200, shutterNanos = 66_666_667L)
     private const val CURVE_SAMPLES: Int = 17
     private const val CM_PER_METRE: Float = 100f
 
@@ -295,9 +303,10 @@ object AppExtractBuilder {
     private fun preset(preset: CameraPreset, inputs: ExtractInputs, describe: (PlanWarning) -> String): PresetEntry {
         val caps = if (preset.facing == CameraFacing.FRONT) inputs.front else inputs.back
         val context = inputs.assistant.planContext()
-        val plan = caps?.let {
-            val metering = REFERENCE_METERING.copy(aperture = it.mainLens?.aperture?.takeIf { a -> a > 0f } ?: it.aperture)
-            ExposurePlanner.plan(preset, it, metering, context)
+        val aperture = caps?.let { it.mainLens?.aperture?.takeIf { a -> a > 0f } ?: it.aperture }
+        val plan = caps?.let { ExposurePlanner.plan(preset, it, REFERENCE_METERING.copy(aperture = aperture ?: 0f), context) }
+        val night = caps?.takeIf { preset.onTripod }?.let {
+            ExposurePlanner.plan(preset, it, NIGHT_REFERENCE_METERING.copy(aperture = aperture ?: 0f), context).manual
         }
         return PresetEntry(
             preset = preset,
@@ -311,9 +320,12 @@ object AppExtractBuilder {
                     hdrVideo = it.hdrVideo,
                     stabilization = it.stabilization.name,
                     equivalentFocalMm = it.equivalentFocalMm,
+                    multiFrame = it.multiFrame.name,
+                    frames = it.multiFrame.frames(it.preset.onTripod),
                 )
             },
             manualExposure = plan?.manual,
+            nightExposure = night,
             warnings = plan?.warnings?.map(describe) ?: listOf("No ${preset.facing.name.lowercase()} camera on this phone"),
             gpuGrade = FilterSupport.grade(preset, context.protectSkin),
             gpuBlockedReason = FilterSupport.blockReason(preset, plan?.hdrVideo ?: false),

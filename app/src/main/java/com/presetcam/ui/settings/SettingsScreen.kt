@@ -55,6 +55,7 @@ import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.GridStyle
 import com.presetcam.domain.settings.NoiseReduction
 import com.presetcam.domain.settings.Sharpening
+import com.presetcam.domain.settings.UltraHdrPriority
 import com.presetcam.domain.settings.VideoStabilization
 import com.presetcam.domain.settings.PhotoAspect
 import com.presetcam.domain.settings.VolumeKeyAction
@@ -170,10 +171,11 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         label = ::noiseLabel,
                         description = {
                             when (it) {
-                                NoiseReduction.ADAPTIVE -> "Follows ISO: keeps texture in good light, cleans high ISO, softer sharpening on faces"
-                                NoiseReduction.MINIMAL -> "Keeps fine detail and grain"
-                                NoiseReduction.FAST -> "Light smoothing"
-                                NoiseReduction.HIGH_QUALITY -> "Cleanest in low light"
+                                NoiseReduction.ADAPTIVE -> "Recommended. Follows ISO: keeps texture in good light, cleans high ISO, softer sharpening on faces"
+                                NoiseReduction.MINIMAL -> "Fixed: keeps fine detail and grain on every shot. Turns off the ISO and face rules of Adaptive"
+                                NoiseReduction.FAST -> "Fixed: light smoothing on every shot. Turns off the ISO and face rules of Adaptive"
+                                NoiseReduction.HIGH_QUALITY ->
+                                    "Fixed: strongest smoothing on every shot, daylight too, where it can soften fine texture. Turns off the ISO and face rules of Adaptive"
                             }
                         },
                     ) { v -> update { it.copy(noiseReduction = v) } }
@@ -203,6 +205,21 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         settings.autoHdr,
                         enabled = caps?.supportsUltraHdr == true,
                     ) { v -> update { it.copy(autoHdr = v) } }
+                    SettingsDivider()
+                    ChoiceRow(
+                        title = "Ultra HDR priority",
+                        options = UltraHdrPriority.entries,
+                        selected = settings.ultraHdrPriority,
+                        label = { if (it == UltraHdrPriority.LENS) "Lens first" else "Ultra HDR first" },
+                        description = {
+                            if (it == UltraHdrPriority.LENS) {
+                                "When the chosen lens can't save Ultra HDR, keep that lens and save a standard JPEG. Presets can set their own"
+                            } else {
+                                "When the chosen lens can't save Ultra HDR, the camera may use another sensor at the same zoom. Presets can set their own"
+                            }
+                        },
+                        enabled = settings.autoHdr && caps?.supportsUltraHdr == true,
+                    ) { v -> update { it.copy(ultraHdrPriority = v) } }
                     SettingsDivider()
                     SwitchRow(
                         "Protect skin tones",
