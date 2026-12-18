@@ -45,6 +45,8 @@ import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.ExtensionKind
+import com.presetcam.domain.FilterSettings
+import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.Look
 import com.presetcam.domain.PhotoFormat
@@ -121,6 +123,34 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                     else preset.look.description,
                     style = MaterialTheme.typography.bodySmall,
                 )
+            }
+
+            Section("Filter (GPU)") {
+                val blocked = FilterSupport.blockReason(preset, hlgVideo = false)
+                if (blocked != null) {
+                    Text(blocked, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    ChoiceRow(
+                        options = listOf(false, true),
+                        selected = preset.filter.monochrome,
+                        label = { if (it) "Black & white" else "Colour" },
+                    ) { mono -> update { it.copy(filter = it.filter.copy(monochrome = mono)) } }
+                    Text("Saturation ${(preset.filter.saturation * 100f).roundToInt()}%", style = MaterialTheme.typography.bodySmall)
+                    Slider(
+                        value = preset.filter.saturation,
+                        onValueChange = { v -> update { it.copy(filter = it.filter.copy(saturation = v).normalized()) } },
+                        valueRange = FilterSettings.MIN_SATURATION..FilterSettings.MAX_SATURATION,
+                        enabled = !preset.filter.monochrome,
+                        modifier = Modifier.semantics { contentDescription = "Saturation" },
+                    )
+                    Text("Grain ${(preset.filter.grain * 100f).roundToInt()}", style = MaterialTheme.typography.bodySmall)
+                    Slider(
+                        value = preset.filter.grain,
+                        onValueChange = { v -> update { it.copy(filter = it.filter.copy(grain = v).normalized()) } },
+                        valueRange = 0f..FilterSettings.MAX_GRAIN,
+                        modifier = Modifier.semantics { contentDescription = "Grain" },
+                    )
+                }
             }
 
             if (preset.mode == CaptureMode.PHOTO) {

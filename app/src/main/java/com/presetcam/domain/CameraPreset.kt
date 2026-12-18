@@ -29,6 +29,7 @@ data class CameraPreset(
     val facing: CameraFacing = CameraFacing.BACK,
     /** ISP tone-curve look; NONE keeps the vendor tone (or the global Natural tone setting). */
     val look: Look = Look.NONE,
+    val filter: FilterSettings = FilterSettings(),
 )
 
 @Serializable

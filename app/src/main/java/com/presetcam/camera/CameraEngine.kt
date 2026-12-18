@@ -32,6 +32,12 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.MeteringPoint
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.CameraEffect
+import com.presetcam.domain.FilterSettings
+import com.presetcam.domain.FilterSupport
+import com.presetcam.processing.FilterSurfaceProcessor
+import com.presetcam.processing.PhotoFilter
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.extensions.ExtensionMode
@@ -109,7 +115,7 @@ sealed interface RecordingState {
 }
 
 sealed interface CaptureOutcome {
-    data class Saved(val uris: List<android.net.Uri>) : CaptureOutcome
+    data class Saved(val uris: List<android.net.Uri>, val note: String? = null) : CaptureOutcome
     data class Failed(val message: String) : CaptureOutcome
 }
 
@@ -121,6 +127,7 @@ data class ActiveSession(
     val hlgVideo: Boolean,
     val stabilization: VideoStabilization,
     val fps: Int?,
+    val gpuFilter: Boolean,
 )
 
 sealed interface ApplyResult {
@@ -142,6 +149,7 @@ private data class BindKey(
     val stabilization: VideoStabilization,
     val hlgVideo: Boolean,
     val aspect: PhotoAspect,
+    val gpuFilter: Boolean,
 )
 
 /**
@@ -172,6 +180,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private var videoCapture: VideoCapture<Recorder>? = null
     private var activeRecording: Recording? = null
     private var boundKey: BindKey? = null
+    /** What the caller last asked for; differs from [boundKey] when a fallback was bound. */
+    private var requestedKey: BindKey? = null
+    private val filterProcessor: FilterSurfaceProcessor by lazy { FilterSurfaceProcessor(diagnostics) }
+    private val photoFilter: PhotoFilter by lazy { PhotoFilter(appContext, diagnostics) }
+    @Volatile
+    private var activeFilter: FilterSettings = FilterSettings()
     private var boundSurfaceProvider: Preview.SurfaceProvider? = null
     private var lastAppliedWb: WhiteBalance? = null
     private val lensCache: MutableMap<LensFacing, List<PhysicalLens>> = mutableMapOf()
@@ -372,27 +386,40 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         caps: CameraCapabilities,
     ): ApplyResult = sessionLock.withLock {
         val key = bindKeyFor(plan, assistant, facing, caps)
-        val needsRebind = camera == null || key != boundKey || surfaceProvider !== boundSurfaceProvider
+        val needsRebind = camera == null || key != requestedKey || surfaceProvider !== boundSurfaceProvider
         if (needsRebind) {
             if (activeRecording != null) return@withLock ApplyResult.BusyRecording
             diagnostics.event(
                 TAG,
                 "Rebind: " + when {
                     camera == null -> "no session"
-                    key != boundKey -> "settings changed"
+                    key != requestedKey -> "settings changed"
                     else -> "new viewfinder surface"
                 },
             )
-            val firstTry = bind(lifecycleOwner, surfaceProvider, plan, key)
-            if (!firstTry && key.lockedLensId != null) {
-                diagnostics.event(TAG, "Lens lock on ${key.lockedLensId} rejected; falling back to automatic lens switching")
-                val fallback = key.copy(lockedLensId = null)
-                if (!bind(lifecycleOwner, surfaceProvider, plan, fallback)) {
-                    return@withLock ApplyResult.Rejected("This camera cannot run that configuration")
+            // Try what was asked, then drop the lens lock, then the GPU filter, then both.
+            val candidates = listOf(
+                key,
+                key.copy(lockedLensId = null),
+                key.copy(gpuFilter = false),
+                key.copy(lockedLensId = null, gpuFilter = false),
+            ).distinct()
+            val bound = candidates.firstOrNull { candidate ->
+                if (candidate != key) {
+                    diagnostics.event(
+                        TAG,
+                        "Retrying without" +
+                            (if (candidate.lockedLensId == null && key.lockedLensId != null) " lens lock ${key.lockedLensId}" else "") +
+                            (if (!candidate.gpuFilter && key.gpuFilter) " GPU filter" else ""),
+                    )
                 }
-            } else if (!firstTry) {
+                bind(lifecycleOwner, surfaceProvider, plan, candidate)
+            }
+            if (bound == null) {
+                requestedKey = null
                 return@withLock ApplyResult.Rejected("This camera cannot run that configuration")
             }
+            requestedKey = key
         }
         applyLive(plan, assistant, caps)
         ApplyResult.Applied
@@ -418,6 +445,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             stabilization = if (isPhoto) VideoStabilization.OFF else assistant.videoStabilization,
             hlgVideo = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo,
             aspect = if (isPhoto) assistant.photoAspect else PhotoAspect.RATIO_16_9,
+            gpuFilter = FilterSupport.active(preset, hlgVideo = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo),
         )
     }
 
@@ -461,6 +489,16 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         if (key.stabilization == VideoStabilization.SUPER_STEADY) previewBuilder.setPreviewStabilizationEnabled(true)
         if (key.hlgVideo) previewBuilder.setDynamicRange(DynamicRange.HLG_10_BIT)
         val preview = previewBuilder.build().also { it.surfaceProvider = surfaceProvider }
+        val effect: CameraEffect? = if (key.gpuFilter) {
+            val targets = if (key.session.mode == CaptureMode.VIDEO) {
+                CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE
+            } else {
+                CameraEffect.PREVIEW
+            }
+            FilterEffect(targets, filterProcessor) { error -> diagnostics.event(TAG, "GPU filter effect error", error) }
+        } else {
+            null
+        }
 
         var boundFps: Int? = null
         val boundCamera: Camera? = when (key.session.mode) {
@@ -477,11 +515,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     .setOutputFormat(if (key.ultraHdr) ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR else key.session.photoFormat.toOutputFormat())
                 key.lockedLensId?.let { Camera2Interop.Extender(captureBuilder).setPhysicalCameraId(it) }
                 val capture = captureBuilder.build()
-                val result = tryBind(cameraProvider, lifecycleOwner, selector, preview, capture)
+                val result = tryBind(cameraProvider, lifecycleOwner, selector, listOf(preview, capture), effect)
                 if (result != null) imageCapture = capture
                 result
             }
-            CaptureMode.VIDEO -> bindVideo(cameraProvider, lifecycleOwner, selector, preview, key)?.also { (_, fps) ->
+            CaptureMode.VIDEO -> bindVideo(cameraProvider, lifecycleOwner, selector, preview, key, effect)?.also { (_, fps) ->
                 boundFps = fps
             }?.first
         }
@@ -500,12 +538,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             hlgVideo = key.hlgVideo,
             stabilization = key.stabilization,
             fps = boundFps,
+            gpuFilter = key.gpuFilter,
         )
         diagnostics.event(
             TAG,
             "Bound ${key.session.mode} ext=${key.session.extension} fmt=${key.session.photoFormat} " +
                 "q=${key.session.videoQuality}@${boundFps ?: "-"} lens=${key.lockedLensId ?: "auto"} uhdr=${key.ultraHdr} " +
-                "hlg=${key.hlgVideo} stab=${key.stabilization} zoom=${plan.preset.zoomRatio}",
+                "hlg=${key.hlgVideo} stab=${key.stabilization} gpu=${key.gpuFilter} zoom=${plan.preset.zoomRatio}",
         )
         return true
     }
@@ -516,6 +555,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         selector: CameraSelector,
         preview: Preview,
         key: BindKey,
+        effect: CameraEffect?,
     ): Pair<Camera, Int>? {
         val quality = key.session.videoQuality.toCameraXQuality()
         val requested = key.session.fps
@@ -529,7 +569,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             if (key.stabilization == VideoStabilization.STANDARD) builder.setVideoStabilizationEnabled(true)
             if (key.hlgVideo) builder.setDynamicRange(DynamicRange.HLG_10_BIT)
             val capture = builder.build()
-            val result = tryBind(cameraProvider, lifecycleOwner, selector, preview, capture)
+            val result = tryBind(cameraProvider, lifecycleOwner, selector, listOf(preview, capture), effect)
             if (result != null) {
                 if (fps != requested) diagnostics.event(TAG, "Video fell back from $requested to $fps fps")
                 videoCapture = capture
@@ -543,9 +583,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         cameraProvider: ProcessCameraProvider,
         lifecycleOwner: LifecycleOwner,
         selector: CameraSelector,
-        vararg useCases: UseCase,
+        useCases: List<UseCase>,
+        effect: CameraEffect?,
     ): Camera? = try {
-        cameraProvider.bindToLifecycle(lifecycleOwner, selector, *useCases)
+        val group = UseCaseGroup.Builder().apply {
+            useCases.forEach { addUseCase(it) }
+            effect?.let { addEffect(it) }
+        }.build()
+        cameraProvider.bindToLifecycle(lifecycleOwner, selector, group)
     } catch (e: IllegalArgumentException) {
         diagnostics.event(TAG, "Use case combination rejected", e)
         null
@@ -561,6 +606,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val boundCamera = camera ?: return
         val preset = plan.preset
         val key = boundKey
+        activeFilter = preset.filter.normalized()
+        filterProcessor.setFilter(activeFilter)
 
         // A locked lens is bound at its own base ratio, so the logical zoom is exactly that base.
         val lockedBase = key?.lockedLensId?.let { id -> caps.lenses.firstOrNull { it.id == id }?.zoomBase }
@@ -708,20 +755,43 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
-    suspend fun takePhoto(format: PhotoFormat): CaptureOutcome = sessionLock.withLock {
-        val capture = imageCapture ?: return@withLock CaptureOutcome.Failed("Camera is not ready")
-        val stamp = timestamp()
-        val ultraHdr = boundKey?.ultraHdr == true
-        diagnostics.event(TAG, "Capture $format uhdr=$ultraHdr")
-        when (format) {
-            PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG))
-            PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG))
-            PhotoFormat.RAW_JPEG -> saveRawPlusJpeg(
-                capture,
-                photoOptions("PC_$stamp", MIME_DNG),
-                photoOptions("PC_$stamp", MIME_JPEG),
-            )
+    suspend fun takePhoto(format: PhotoFormat): CaptureOutcome {
+        var filter: FilterSettings? = null
+        val outcome = sessionLock.withLock {
+            val capture = imageCapture ?: return@withLock CaptureOutcome.Failed("Camera is not ready")
+            val stamp = timestamp()
+            val ultraHdr = boundKey?.ultraHdr == true
+            // Photos get the filter only when the viewfinder showed it.
+            filter = activeFilter.takeIf { boundKey?.gpuFilter == true }
+            diagnostics.event(TAG, "Capture $format uhdr=$ultraHdr gpu=${filter != null}")
+            when (format) {
+                PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG))
+                PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG))
+                PhotoFormat.RAW_JPEG -> saveRawPlusJpeg(
+                    capture,
+                    photoOptions("PC_$stamp", MIME_DNG),
+                    photoOptions("PC_$stamp", MIME_JPEG),
+                )
+            }
         }
+        val applied = filter
+        if (outcome !is CaptureOutcome.Saved || applied == null) return outcome
+        // Filtering runs outside the session lock so the viewfinder keeps responding.
+        val notes = outcome.uris
+            .filter { appContext.contentResolver.getType(it) == MIME_JPEG }
+            .mapNotNull { uri ->
+                when (val result = photoFilter.apply(uri, applied)) {
+                    PhotoFilter.Result.Filtered -> {
+                        diagnostics.event(TAG, "GPU filter applied to $uri")
+                        null
+                    }
+                    is PhotoFilter.Result.Skipped -> {
+                        diagnostics.event(TAG, "GPU filter skipped for $uri: ${result.reason}")
+                        "Saved without filter: ${result.reason}"
+                    }
+                }
+            }
+        return outcome.copy(note = notes.firstOrNull())
     }
 
     private suspend fun saveSingle(capture: ImageCapture, options: ImageCapture.OutputFileOptions): CaptureOutcome =
@@ -820,6 +890,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         imageCapture = null
         videoCapture = null
         boundKey = null
+        requestedKey = null
         boundSurfaceProvider = null
         _active.value = null
     }

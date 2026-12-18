@@ -56,8 +56,8 @@ let the app raise the shutter speed (it warns you).
 Looks are per-channel tone curves applied by the camera's ISP (`TONEMAP_MODE_CONTRAST_CURVE`). They
 are real: they reach the preview, the photo and the video file. Limits:
 
-- A tone curve can change contrast, brightness and colour balance per channel. It **cannot** change
-  saturation, make black and white, add grain or halation. Those need the GPU stage (planned).
+- A tone curve can change contrast, brightness and colour balance per channel. Saturation, black &
+  white and grain come from the GPU filter below.
 - The vendor Night and Portrait modes ignore looks: their own pipeline sets the tone.
 - RAW (DNG) files are never affected.
 
@@ -74,6 +74,31 @@ are real: they reach the preview, the photo and the video file. Limits:
 | Night tungsten | Cool-cast night/street (CineStill-style) |
 | Golden hour | Warm sunset tone |
 | Flat (log) | Low-contrast base for grading |
+
+## GPU filter: saturation, black & white, grain
+
+An OpenGL ES shader (`processing/FilterShaders.kt`) runs after the ISP and the look:
+
+- **Viewfinder and video:** CameraX streams every frame through the shader, so the recorded file
+  matches the viewfinder. Grain is animated on video, like film.
+- **Photos:** CameraX lets only its own built-in processor filter photos inside its effect pipeline,
+  so the saved JPEG goes through the same shader on the GPU right after capture, at full
+  resolution. EXIF (orientation, settings, location) is kept, and so is the Ultra HDR gain map on
+  Android 14+.
+- Grain is sized against the picture's short side, so it looks the same in the viewfinder and in
+  a 12 MP photo.
+- **Off in:** Night and Portrait (vendor processing), RAW-only photos, and 10-bit HLG video (the
+  shader is 8-bit). RAW + JPEG filters the JPEG; the DNG is never touched.
+
+| Preset | Look | Filter |
+|---|---|---|
+| Mono street | Rich, EV −1/3 | B&W, grain 35 |
+| Film 400 | Warm film | Saturation 90%, grain 25 |
+| Vivid | Rich | Saturation 125% |
+| Muted fade | Matte fade | Saturation 75% |
+| Selfie B&W (front) | Rich, EV +1/3 | B&W, grain 15 |
+| Cinematic B&W (4K 24, 1/48) | Rich | B&W, grain 30 |
+| Cinematic film (4K 24, 1/48) | Teal & orange | Saturation 110%, grain 20 |
 
 ## Sources
 

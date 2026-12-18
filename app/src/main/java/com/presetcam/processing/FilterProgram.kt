@@ -1,0 +1,119 @@
+package com.presetcam.processing
+
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import com.presetcam.domain.FilterSettings
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+
+/** The compiled filter shader plus a full-screen quad. Needs a current GL context. */
+internal class FilterProgram(external: Boolean) {
+    private val textureTarget: Int = if (external) GLES11Ext.GL_TEXTURE_EXTERNAL_OES else GLES20.GL_TEXTURE_2D
+    private val program: Int = link(FilterShaders.VERTEX, if (external) FilterShaders.FRAGMENT_EXTERNAL else FilterShaders.FRAGMENT_2D)
+    private val aPosition: Int = GLES20.glGetAttribLocation(program, "aPosition")
+    private val aTexCoord: Int = GLES20.glGetAttribLocation(program, "aTexCoord")
+    private val uTexMatrix: Int = GLES20.glGetUniformLocation(program, "uTexMatrix")
+    private val uSaturation: Int = GLES20.glGetUniformLocation(program, "uSaturation")
+    private val uMono: Int = GLES20.glGetUniformLocation(program, "uMono")
+    private val uGrain: Int = GLES20.glGetUniformLocation(program, "uGrain")
+    private val uSeed: Int = GLES20.glGetUniformLocation(program, "uSeed")
+    private val uGrainCells: Int = GLES20.glGetUniformLocation(program, "uGrainCells")
+    private val uTexture: Int = GLES20.glGetUniformLocation(program, "sTexture")
+
+    fun createTexture(): Int {
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        GLES20.glBindTexture(textureTarget, ids[0])
+        GLES20.glTexParameteri(textureTarget, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(textureTarget, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(textureTarget, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(textureTarget, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        checkGl("createTexture")
+        return ids[0]
+    }
+
+    fun deleteTexture(id: Int) {
+        GLES20.glDeleteTextures(1, intArrayOf(id), 0)
+    }
+
+    /** Draws [texture] into the current surface/framebuffer of [width] x [height]. */
+    fun draw(texture: Int, texMatrix: FloatArray, filter: FilterSettings, seed: Float, width: Int, height: Int) {
+        GLES20.glViewport(0, 0, width, height)
+        GLES20.glUseProgram(program)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(textureTarget, texture)
+        GLES20.glUniform1i(uTexture, 0)
+        GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
+        val f = filter.normalized()
+        GLES20.glUniform1f(uSaturation, f.saturation)
+        GLES20.glUniform1f(uMono, if (f.monochrome) 1f else 0f)
+        GLES20.glUniform1f(uGrain, f.grain)
+        GLES20.glUniform1f(uSeed, seed)
+        val (cellsX, cellsY) = FilterShaders.grainCells(width, height)
+        GLES20.glUniform2f(uGrainCells, cellsX, cellsY)
+
+        GLES20.glEnableVertexAttribArray(aPosition)
+        GLES20.glVertexAttribPointer(aPosition, 2, GLES20.GL_FLOAT, false, 0, positions)
+        GLES20.glEnableVertexAttribArray(aTexCoord)
+        GLES20.glVertexAttribPointer(aTexCoord, 2, GLES20.GL_FLOAT, false, 0, texCoords)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, VERTEX_COUNT)
+        GLES20.glDisableVertexAttribArray(aPosition)
+        GLES20.glDisableVertexAttribArray(aTexCoord)
+        checkGl("draw")
+    }
+
+    fun release() {
+        GLES20.glDeleteProgram(program)
+    }
+
+    private companion object {
+        const val VERTEX_COUNT = 4
+        val positions: FloatBuffer = floatBuffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
+        val texCoords: FloatBuffer = floatBuffer(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f))
+
+        fun floatBuffer(values: FloatArray): FloatBuffer =
+            ByteBuffer.allocateDirect(values.size * Float.SIZE_BYTES).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
+                put(values)
+                position(0)
+            }
+
+        fun compile(type: Int, source: String): Int {
+            val shader = GLES20.glCreateShader(type)
+            GLES20.glShaderSource(shader, source)
+            GLES20.glCompileShader(shader)
+            val status = IntArray(1)
+            GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+            if (status[0] == 0) {
+                val log = GLES20.glGetShaderInfoLog(shader)
+                GLES20.glDeleteShader(shader)
+                error("Shader compile failed: $log")
+            }
+            return shader
+        }
+
+        fun link(vertex: String, fragment: String): Int {
+            val vs = compile(GLES20.GL_VERTEX_SHADER, vertex)
+            val fs = compile(GLES20.GL_FRAGMENT_SHADER, fragment)
+            val program = GLES20.glCreateProgram()
+            GLES20.glAttachShader(program, vs)
+            GLES20.glAttachShader(program, fs)
+            GLES20.glLinkProgram(program)
+            GLES20.glDeleteShader(vs)
+            GLES20.glDeleteShader(fs)
+            val status = IntArray(1)
+            GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, status, 0)
+            if (status[0] == 0) {
+                val log = GLES20.glGetProgramInfoLog(program)
+                GLES20.glDeleteProgram(program)
+                error("Program link failed: $log")
+            }
+            return program
+        }
+
+        fun checkGl(op: String) {
+            val code = GLES20.glGetError()
+            check(code == GLES20.GL_NO_ERROR) { "$op: GL error 0x${Integer.toHexString(code)}" }
+        }
+    }
+}

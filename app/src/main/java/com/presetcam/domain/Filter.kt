@@ -1,0 +1,57 @@
+package com.presetcam.domain
+
+import kotlinx.serialization.Serializable
+import kotlin.math.abs
+
+/**
+ * GPU filter applied after the ISP: saturation, black & white and film grain. Tone curves
+ * ([Look]) run in the ISP; these run in an OpenGL shader on preview, video and photo.
+ *
+ * @property saturation 0 = no colour, 1 = unchanged, 2 = double.
+ * @property monochrome black and white (Rec. 709 luminance); overrides [saturation].
+ * @property grain film-grain strength, 0 (off) to 1 (heavy).
+ */
+@Serializable
+data class FilterSettings(
+    val saturation: Float = NEUTRAL_SATURATION,
+    val monochrome: Boolean = false,
+    val grain: Float = 0f,
+) {
+    val isIdentity: Boolean
+        get() = !monochrome && abs(saturation - NEUTRAL_SATURATION) < EPSILON && grain < EPSILON
+
+    /** Values clamped to the ranges the shader is built for. */
+    fun normalized(): FilterSettings = copy(
+        saturation = saturation.coerceIn(MIN_SATURATION, MAX_SATURATION),
+        grain = grain.coerceIn(0f, MAX_GRAIN),
+    )
+
+    companion object {
+        const val NEUTRAL_SATURATION: Float = 1f
+        const val MIN_SATURATION: Float = 0f
+        const val MAX_SATURATION: Float = 2f
+        const val MAX_GRAIN: Float = 1f
+        private const val EPSILON: Float = 0.01f
+    }
+}
+
+/** Where the GPU filter can run, and why not elsewhere. Pure so it can be unit tested. */
+object FilterSupport {
+    /**
+     * @return null when the filter can run for [preset], otherwise the reason shown to the user.
+     * @param hlgVideo true when the session would record 10-bit HLG.
+     */
+    fun blockReason(preset: CameraPreset, hlgVideo: Boolean): String? = when {
+        preset.mode == CaptureMode.PHOTO && preset.extension != ExtensionKind.NONE ->
+            "Filters are off in Night and Portrait: the phone's own processing makes those photos"
+        preset.mode == CaptureMode.PHOTO && !preset.photoFormat.includesProcessed ->
+            "RAW-only photos are never filtered. Switch to JPEG or RAW + JPEG"
+        preset.mode == CaptureMode.VIDEO && hlgVideo ->
+            "Filters run in 8-bit and are off while HDR (HLG) video is on"
+        else -> null
+    }
+
+    /** True when the session should run the GPU filter. */
+    fun active(preset: CameraPreset, hlgVideo: Boolean): Boolean =
+        !preset.filter.isIdentity && blockReason(preset, hlgVideo) == null
+}

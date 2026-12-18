@@ -318,10 +318,95 @@ object DefaultPresets {
         builtIn = true,
     )
 
+    // ---- GPU filters (saturation, black & white, grain) -----------------------------------
+
+    /** Classic street black & white: contrasty tone, visible grain. */
+    val MONO_STREET: CameraPreset = CameraPreset(
+        id = "builtin.mono_street",
+        name = "Mono street",
+        category = PresetCategory.FILM,
+        exposure = ExposureSettings(evThirds = -1),
+        look = Look.RICH,
+        filter = FilterSettings(monochrome = true, grain = 0.35f),
+        builtIn = true,
+    )
+
+    /** Colour negative film feel: warm curve, slightly muted colour, fine grain. */
+    val FILM_400: CameraPreset = CameraPreset(
+        id = "builtin.film_400",
+        name = "Film 400",
+        category = PresetCategory.FILM,
+        look = Look.WARM_FILM,
+        filter = FilterSettings(saturation = 0.9f, grain = 0.25f),
+        builtIn = true,
+    )
+
+    /** Punchy feed photos: rich contrast with extra colour. */
+    val VIVID: CameraPreset = CameraPreset(
+        id = "builtin.vivid",
+        name = "Vivid",
+        category = PresetCategory.SOCIAL,
+        look = Look.RICH,
+        filter = FilterSettings(saturation = 1.25f),
+        builtIn = true,
+    )
+
+    /** Muted, faded colour for a calm, editorial feed. */
+    val MUTED: CameraPreset = CameraPreset(
+        id = "builtin.muted",
+        name = "Muted fade",
+        category = PresetCategory.SOCIAL,
+        look = Look.MATTE,
+        filter = FilterSettings(saturation = 0.75f),
+        builtIn = true,
+    )
+
+    /** Black & white selfie with soft grain. */
+    val SELFIE_MONO: CameraPreset = CameraPreset(
+        id = "builtin.selfie_mono",
+        name = "Selfie B&W",
+        category = PresetCategory.SELFIE,
+        facing = CameraFacing.FRONT,
+        exposure = ExposureSettings(evThirds = 1),
+        subject = SubjectHint.PEOPLE,
+        look = Look.RICH,
+        filter = FilterSettings(monochrome = true, grain = 0.15f),
+        builtIn = true,
+    )
+
+    /** Black & white film motion: 4K 24 at 180°, animated grain. */
+    val CINEMATIC_MONO: CameraPreset = CameraPreset(
+        id = "builtin.cinematic_mono",
+        name = "Cinematic B&W",
+        category = PresetCategory.CINEMATIC,
+        mode = CaptureMode.VIDEO,
+        exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 48),
+        whiteBalance = WhiteBalance.Locked,
+        look = Look.RICH,
+        filter = FilterSettings(monochrome = true, grain = 0.3f),
+        video = VideoSettings(quality = VideoQuality.UHD, fps = 24, audio = true),
+        builtIn = true,
+    )
+
+    /** Teal & orange with film grain and slightly lifted colour. */
+    val CINEMATIC_FILM: CameraPreset = CameraPreset(
+        id = "builtin.cinematic_film",
+        name = "Cinematic film",
+        category = PresetCategory.CINEMATIC,
+        mode = CaptureMode.VIDEO,
+        exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 48),
+        whiteBalance = WhiteBalance.Locked,
+        look = Look.TEAL_ORANGE,
+        filter = FilterSettings(saturation = 1.1f, grain = 0.2f),
+        video = VideoSettings(quality = VideoQuality.UHD, fps = 24, audio = true),
+        builtIn = true,
+    )
+
     val ALL: List<CameraPreset> = listOf(
         DAILY, DAYLIGHT_RAW, PORTRAIT_3X, NIGHT, TRIPOD_NIGHT_RAW, ACTION, ZOOM_5X, VIDEO_4K60,
         GOLDEN_HOUR, LANDSCAPE, ARCHITECTURE, PORTRAIT_NATURAL, FOOD, MACRO, CONCERT, KIDS_PETS, NIGHT_CITY,
         SELFIE_NATURAL, SELFIE_BRIGHT, SELFIE_WARM, SELFIE_PORTRAIT, SELFIE_NIGHT, REELS, VLOG_SELFIE,
         CINEMATIC_24, CINEMATIC_FLAT, CINEMATIC_NIGHT, SMOOTH_60,
+        MONO_STREET, FILM_400, VIVID, MUTED, SELFIE_MONO, CINEMATIC_MONO, CINEMATIC_FILM,
     )
 }

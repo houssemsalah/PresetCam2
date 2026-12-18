@@ -30,6 +30,7 @@ import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.ExposurePlanner
+import com.presetcam.domain.FilterSettings
 import com.presetcam.domain.Look
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.settings.AssistantSettings
@@ -248,6 +249,9 @@ class CameraViewModel(
 
     fun setLook(look: Look) = updateWorking { it.copy(look = look) }
 
+    /** GPU filter (saturation, black & white, grain); values apply live without a rebind. */
+    fun setFilter(transform: (FilterSettings) -> FilterSettings) = updateWorking { it.copy(filter = transform(it.filter).normalized()) }
+
     private fun ShootingMode.applyToIfNeeded(preset: CameraPreset): CameraPreset =
         if (ShootingMode.of(preset) == this) preset else applyTo(preset)
 
@@ -262,7 +266,9 @@ class CameraViewModel(
             // Mode/format changes would need a rebind mid-recording; only live values may change.
             edit.update { state ->
                 val next = transform(state.working)
-                if (next.mode != state.working.mode || next.video != state.working.video) state else state.copy(working = next)
+                val rebinds = next.mode != state.working.mode || next.video != state.working.video ||
+                    next.filter.isIdentity != state.working.filter.isIdentity
+                if (rebinds) state else state.copy(working = next)
             }
             return
         }
@@ -397,7 +403,12 @@ class CameraViewModel(
                     edit.update { it.copy(countdown = null, busy = true) }
                     when (val outcome = engine.takePhoto(plan.preset.photoFormat)) {
                         is CaptureOutcome.Saved -> edit.update {
-                            it.copy(busy = false, lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture, captureFlash = System.nanoTime())
+                            it.copy(
+                                busy = false,
+                                lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture,
+                                captureFlash = System.nanoTime(),
+                                message = outcome.note ?: it.message,
+                            )
                         }
                         is CaptureOutcome.Failed -> edit.update { it.copy(busy = false, message = outcome.message) }
                     }

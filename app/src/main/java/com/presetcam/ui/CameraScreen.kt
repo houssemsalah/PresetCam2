@@ -81,7 +81,9 @@ import com.presetcam.camera.LensFacing
 import com.presetcam.camera.RecordingState
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.ExtensionKind
+import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.Look
+import com.presetcam.ui.components.FilterPanel
 import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.VideoQuality
@@ -245,7 +247,7 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 onEdit = viewModel::openEditor,
                 onAssistant = viewModel::updateAssistant,
                 looksOpen = showLooks,
-                lookActive = preset.look != Look.NONE,
+                lookActive = preset.look != Look.NONE || !preset.filter.isIdentity,
                 onToggleLooks = { showLooks = !showLooks },
             )
             Spacer(Modifier.weight(1f))
@@ -277,6 +279,15 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                         current = preset.look,
                         available = preset.extension == ExtensionKind.NONE,
                         onSelect = { tick(); viewModel.setLook(it) },
+                    )
+                    val hlg = isVideo && assistant.hdrVideo && caps?.supportsHlgVideo == true
+                    val blocked = FilterSupport.blockReason(preset, hlg)
+                    val fellBack = blocked == null && !preset.filter.isIdentity && state.active?.gpuFilter == false
+                    FilterPanel(
+                        filter = preset.filter,
+                        blockReason = blocked ?: if (fellBack) "This camera setup could not run the GPU filter, so it is off" else null,
+                        toggleLocked = isRecording,
+                        onChange = viewModel::setFilter,
                     )
                 } else {
                     PresetStrip(state = state, enabled = !isRecording, onSelect = { tick(); viewModel.selectPreset(it) })
