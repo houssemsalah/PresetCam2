@@ -55,6 +55,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.Observer
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,9 +136,42 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
         }
     }
 
-    LaunchedEffect(previewView, lifecycleOwner) {
-        viewModel.runSession(lifecycleOwner, previewView.surfaceProvider)
+    // Last frame shown (blurred) while the camera rebinds, so switching presets does not flash black.
+    var frozenFrame by remember { mutableStateOf<ImageBitmap?>(null) }
+    var streaming by remember { mutableStateOf(false) }
+    DisposableEffect(previewView, lifecycleOwner) {
+        val observer = Observer<PreviewView.StreamState> { stream ->
+            streaming = stream == PreviewView.StreamState.STREAMING
+            if (streaming) frozenFrame = null
+        }
+        previewView.previewStreamState.observe(lifecycleOwner, observer)
+        onDispose { previewView.previewStreamState.removeObserver(observer) }
     }
+
+    LaunchedEffect(previewView, lifecycleOwner) {
+        viewModel.runSession(lifecycleOwner, previewView.surfaceProvider) {
+            if (streaming) frozenFrame = previewView.bitmap?.asImageBitmap()
+        }
+    }
+
+    // Watchdog: if the viewfinder stays dark while the screen is in front, rebind the camera.
+    LaunchedEffect(streaming, lifecycleOwner) {
+        if (streaming) return@LaunchedEffect
+        val started = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            delay(STALL_CHECK_MS)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                viewModel.recoverPreview(android.os.SystemClock.elapsedRealtime() - started)
+            }
+        }
+    }
+    LaunchedEffect(frozenFrame) {
+        if (frozenFrame != null) {
+            delay(FREEZE_MAX_MS)
+            frozenFrame = null
+        }
+    }
+    val cameraIssue by viewModel.cameraIssue.collectAsStateWithLifecycle()
 
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
@@ -196,6 +239,24 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 factory = { previewView },
                 modifier = Modifier.fillMaxSize().semantics { contentDescription = "Camera viewfinder. Tap to focus, pinch to zoom, swipe to change mode" },
             )
+            frozenFrame?.let { frame ->
+                Image(
+                    bitmap = frame,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().blur(FREEZE_BLUR),
+                )
+            }
+            val issue = cameraIssue
+            if (issue != null && !streaming) {
+                Text(
+                    issue,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(32.dp),
+                )
+            }
             GridOverlay(assistant.grid)
             FocusReticle(focusPoint, focusKey)
             CaptureBlink(state.captureFlash)
@@ -287,6 +348,11 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                     FilterPanel(
                         filter = preset.filter,
                         gradeActive = graded,
+                        note = FilterSupport.ultraHdrOffReason(
+                            preset,
+                            ultraHdrWanted = assistant.autoHdr && caps?.supportsUltraHdr == true && preset.photoFormat == PhotoFormat.JPEG,
+                            protectSkin = assistant.protectSkinTones,
+                        ),
                         blockReason = blocked ?: if (fellBack) "This camera setup could not run the GPU filter, so it is off" else null,
                         toggleLocked = isRecording,
                         onChange = viewModel::setFilter,
@@ -347,6 +413,10 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
 }
 
 private val QUICK_BAR_HEIGHT = 56.dp
+private val FREEZE_BLUR = 18.dp
+private const val FREEZE_MAX_MS = 2_500L
+/** How long the viewfinder may stay dark before the camera is rebound. */
+private const val STALL_CHECK_MS = 3_500L
 
 @Composable
 private fun QuickBar(

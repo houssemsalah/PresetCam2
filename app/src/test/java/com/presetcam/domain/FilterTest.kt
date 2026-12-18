@@ -60,4 +60,13 @@ class FilterTest {
             assertEquals(preset.name, preset.filter, preset.filter.normalized())
         }
     }
+
+    @Test
+    fun ultraHdrPausesOnlyWhenAGradedPhotoWouldUseIt() {
+        val graded = DefaultPresets.DAILY.copy(look = Look.GOLDEN)
+        assertNotNull(FilterSupport.ultraHdrOffReason(graded, ultraHdrWanted = true))
+        assertNull(FilterSupport.ultraHdrOffReason(graded, ultraHdrWanted = false))
+        assertNull(FilterSupport.ultraHdrOffReason(DefaultPresets.DAILY, ultraHdrWanted = true))
+        assertNull(FilterSupport.ultraHdrOffReason(DefaultPresets.CINEMATIC_FILM, ultraHdrWanted = true))
+    }
 }

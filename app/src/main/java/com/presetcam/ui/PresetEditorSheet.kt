@@ -492,8 +492,8 @@ private fun EditorSlider(
     onValue: (Float) -> Unit,
 ) {
     Text("$label $valueText", style = MaterialTheme.typography.bodySmall)
-    Slider(
-        value = value.coerceIn(range.start, range.endInclusive),
+    com.presetcam.ui.components.ThinSlider(
+        value = value,
         onValueChange = onValue,
         valueRange = range,
         enabled = enabled,

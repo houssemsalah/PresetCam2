@@ -23,8 +23,10 @@ import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.core.DynamicRange
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
@@ -218,6 +220,30 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private val _recording = MutableStateFlow<RecordingState>(RecordingState.Idle)
     val recording: StateFlow<RecordingState> = _recording.asStateFlow()
 
+    /** Why the camera is not streaming (in use elsewhere, disabled…); null while it is fine. */
+    private val _cameraIssue = MutableStateFlow<String?>(null)
+    val cameraIssue: StateFlow<String?> = _cameraIssue.asStateFlow()
+    /** True while another app or a policy holds the camera; rebinding cannot help then. */
+    @Volatile
+    var cameraHeldElsewhere: Boolean = false
+        private set
+    private var stateSource: androidx.lifecycle.LiveData<CameraState>? = null
+    private var lastStateLog: String? = null
+    private val stateObserver = androidx.lifecycle.Observer<CameraState> { state ->
+        val error = state.error
+        val line = "Camera state ${state.type}" + (error?.let { " error=${it.code} ${cameraErrorName(it.code)}" } ?: "")
+        if (line != lastStateLog) {
+            lastStateLog = line
+            if (error != null) diagnostics.warn(TAG, line) else diagnostics.event(TAG, line)
+        }
+        cameraHeldElsewhere = error?.code in HELD_ELSEWHERE_ERRORS
+        _cameraIssue.value = when {
+            error != null -> cameraErrorText(error.code)
+            state.type == CameraState.Type.OPEN -> null
+            else -> _cameraIssue.value
+        }
+    }
+
     private val _active = MutableStateFlow<ActiveSession?>(null)
     val active: StateFlow<ActiveSession?> = _active.asStateFlow()
 
@@ -407,6 +433,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         plan: ExposurePlan,
         assistant: AssistantSettings,
         caps: CameraCapabilities,
+        beforeRebind: () -> Unit = {},
     ): ApplyResult = sessionLock.withLock {
         val key = bindKeyFor(plan, assistant, facing, caps)
         val needsRebind = camera == null || key != requestedKey || surfaceProvider !== boundSurfaceProvider
@@ -420,6 +447,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     else -> "new viewfinder surface"
                 },
             )
+            beforeRebind()
             // Try what was asked, then drop the lens lock, then the GPU filter, then both.
             val candidates = listOf(
                 key,
@@ -460,18 +488,37 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         } else {
             null
         }
+        val hlg = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo
+        val gpu = _gpuFailures.value == 0 && FilterSupport.active(preset, hlgVideo = hlg, protectSkin = assistant.protectSkinTones)
         return BindKey(
             session = session,
             facing = facing,
             lockedLensId = lock,
-            ultraHdr = isPhoto && noExtension && assistant.autoHdr && preset.photoFormat == PhotoFormat.JPEG && caps.supportsUltraHdr,
+            // CameraX refuses any CameraEffect next to an Ultra HDR ImageCapture
+            // (CameraUseCaseAdapter.checkUnsupportedFeatureCombinationAndThrow), so a graded
+            // photo session saves standard JPEG; see FilterSupport.ultraHdrOffReason.
+            ultraHdr = !gpu && isPhoto && noExtension && assistant.autoHdr && preset.photoFormat == PhotoFormat.JPEG && caps.supportsUltraHdr,
             capturePriority = if (isPhoto) assistant.capturePriority else CapturePriority.QUALITY,
             stabilization = if (isPhoto) VideoStabilization.OFF else assistant.videoStabilization,
-            hlgVideo = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo,
+            hlgVideo = hlg,
             aspect = if (isPhoto) assistant.photoAspect else PhotoAspect.RATIO_16_9,
-            gpuFilter = _gpuFailures.value == 0 &&
-                FilterSupport.active(preset, hlgVideo = !isPhoto && assistant.hdrVideo && caps.supportsHlgVideo, protectSkin = assistant.protectSkinTones),
+            gpuFilter = gpu,
         )
+    }
+
+    private fun watchState(owner: LifecycleOwner, target: Camera) {
+        stateSource?.removeObserver(stateObserver)
+        val source = target.cameraInfo.cameraState
+        stateSource = source
+        source.observe(owner, stateObserver)
+    }
+
+    /**
+     * Forces the next [apply] to rebind even if nothing changed: used when the viewfinder stopped
+     * streaming (camera closed under us). Main thread.
+     */
+    fun invalidate() {
+        requestedKey = null
     }
 
     private fun bind(
@@ -557,6 +604,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             return false
         }
         camera = boundCamera
+        watchState(lifecycleOwner, boundCamera)
         boundKey = key
         boundSurfaceProvider = surfaceProvider
         clearOverrides(boundCamera)
@@ -799,6 +847,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             block()
         } catch (e: CancellationException) {
             throw e
+        } catch (e: CameraControl.OperationCanceledException) {
+            // Superseded by a newer request or the camera closed; the next apply redoes it.
+            diagnostics.event(TAG, "$what superseded: ${e.message.orEmpty()}")
         } catch (e: Exception) {
             diagnostics.event(TAG, "$what not applied", e)
         }
@@ -943,6 +994,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         requestedKey = null
         boundSurfaceProvider = null
         _active.value = null
+        stateSource?.removeObserver(stateObserver)
+        stateSource = null
+        _cameraIssue.value = null
+        cameraHeldElsewhere = false
     }
 
     private val captureCallback = object : CameraCaptureSession.CaptureCallback() {
@@ -1035,6 +1090,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private const val MIN_FRAME_DURATION_NANOS = 33_333_333L
         private const val FOCUS_HOLD_SECONDS = 5L
         private const val CURVE_POINTS = 64
+        private val HELD_ELSEWHERE_ERRORS: Set<Int> = setOf(
+            CameraState.ERROR_MAX_CAMERAS_IN_USE,
+            CameraState.ERROR_CAMERA_IN_USE,
+            CameraState.ERROR_CAMERA_DISABLED,
+            CameraState.ERROR_DO_NOT_DISTURB_MODE_ENABLED,
+        )
         /** Faces count as present for this many frames after the last detection (~1 s). */
         private const val FACE_HOLD_FRAMES = 30
         private const val MIN_CURVE_POINTS = 16
@@ -1083,6 +1144,27 @@ private fun awbPresetsOf(info: CameraInfo): Set<WbIlluminant>? {
     val modes = Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)
         ?: return null
     return WbIlluminant.entries.filter { it.toAwbMode() in modes }.toSet()
+}
+
+private fun cameraErrorName(code: Int): String = when (code) {
+    CameraState.ERROR_MAX_CAMERAS_IN_USE -> "MAX_CAMERAS_IN_USE"
+    CameraState.ERROR_CAMERA_IN_USE -> "CAMERA_IN_USE"
+    CameraState.ERROR_OTHER_RECOVERABLE_ERROR -> "OTHER_RECOVERABLE"
+    CameraState.ERROR_STREAM_CONFIG -> "STREAM_CONFIG"
+    CameraState.ERROR_CAMERA_DISABLED -> "CAMERA_DISABLED"
+    CameraState.ERROR_CAMERA_FATAL_ERROR -> "CAMERA_FATAL"
+    CameraState.ERROR_DO_NOT_DISTURB_MODE_ENABLED -> "DO_NOT_DISTURB"
+    else -> "UNKNOWN"
+}
+
+private fun cameraErrorText(code: Int): String = when (code) {
+    CameraState.ERROR_MAX_CAMERAS_IN_USE, CameraState.ERROR_CAMERA_IN_USE ->
+        "Another app is using the camera. It comes back when that app lets go"
+    CameraState.ERROR_CAMERA_DISABLED -> "The camera is disabled by a device policy"
+    CameraState.ERROR_DO_NOT_DISTURB_MODE_ENABLED -> "Do Not Disturb is blocking the camera"
+    CameraState.ERROR_STREAM_CONFIG -> "The camera could not start this configuration; retrying"
+    CameraState.ERROR_CAMERA_FATAL_ERROR -> "The camera stopped with an error; reopening"
+    else -> "The camera was interrupted; reopening"
 }
 
 private fun WbIlluminant.toAwbMode(): Int = when (this) {

@@ -110,6 +110,8 @@ private data class SessionRequest(
     val plan: ExposurePlan,
     /** Changes when the GPU filter failed, forcing a rebind without it. */
     val gpuFailures: Int,
+    /** Bumped to force a rebind after the viewfinder stopped streaming. */
+    val recovery: Int,
     val facing: LensFacing,
     val assistant: AssistantSettings,
     val capabilities: CameraCapabilities,
@@ -227,19 +229,23 @@ class CameraViewModel(
      * UI's composition scope so the LifecycleOwner is never retained; leaving the screen
      * releases the camera so the next entry always binds a fresh surface.
      */
-    suspend fun runSession(owner: LifecycleOwner, surfaceProvider: Preview.SurfaceProvider) {
+    /**
+     * Keeps the camera session in step with the UI. [beforeRebind] runs on the main thread right
+     * before the camera is rebound (the screen freezes the last frame there to hide the gap).
+     */
+    suspend fun runSession(owner: LifecycleOwner, surfaceProvider: Preview.SurfaceProvider, beforeRebind: () -> Unit = {}) {
         device.first { it.ready }
         try {
-            combine(uiState, engine.gpuFailures) { state, gpuFailures ->
+            combine(uiState, engine.gpuFailures, recoveryTick) { state, gpuFailures, recovery ->
                 val plan = state.plan
                 val caps = state.capabilities
-                if (plan == null || caps == null) null else SessionRequest(plan, gpuFailures, state.facing, state.assistant, caps)
+                if (plan == null || caps == null) null else SessionRequest(plan, gpuFailures, recovery, state.facing, state.assistant, caps)
             }
                 .distinctUntilChanged()
                 .collectLatest { request ->
                     if (request == null) return@collectLatest
                     recordState(request)
-                    when (val result = engine.apply(owner, surfaceProvider, request.facing, request.plan, request.assistant, request.capabilities)) {
+                    when (val result = engine.apply(owner, surfaceProvider, request.facing, request.plan, request.assistant, request.capabilities, beforeRebind)) {
                         ApplyResult.Applied, ApplyResult.BusyRecording -> Unit
                         is ApplyResult.Rejected -> fail("Camera", result.reason)
                     }
@@ -247,6 +253,26 @@ class CameraViewModel(
         } finally {
             engine.release()
         }
+    }
+
+    private val recoveryTick = MutableStateFlow(0)
+    private var lastRecoveryMs = 0L
+
+    /** Why the camera is not streaming, from CameraX's CameraState; null when it is fine. */
+    val cameraIssue: StateFlow<String?> = engine.cameraIssue
+
+    /**
+     * The viewfinder stopped streaming while the screen is in front: rebind the camera. Rate
+     * limited so a camera held by another app is not hammered.
+     */
+    fun recoverPreview(stalledMs: Long) {
+        if (recording.value != RecordingState.Idle || engine.cameraHeldElsewhere) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastRecoveryMs < RECOVERY_MIN_INTERVAL_MS) return
+        lastRecoveryMs = now
+        diagnostics.warn("CameraViewModel", "Viewfinder stalled for ${stalledMs} ms; rebinding the camera")
+        engine.invalidate()
+        recoveryTick.update { it + 1 }
     }
 
     fun selectPreset(id: String) {
@@ -517,6 +543,7 @@ class CameraViewModel(
     companion object {
         private const val PERSIST_DEBOUNCE_MS = 500L
         private const val ONE_SECOND_MS = 1_000L
+        private const val RECOVERY_MIN_INTERVAL_MS = 4_000L
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {

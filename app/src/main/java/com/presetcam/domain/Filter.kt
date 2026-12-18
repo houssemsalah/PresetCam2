@@ -64,6 +64,18 @@ object FilterSupport {
         else -> null
     }
 
+    /**
+     * Why a photo with [preset] is saved as standard JPEG instead of Ultra HDR, or null.
+     * CameraX does not allow a CameraEffect next to an Ultra HDR ImageCapture, and the live
+     * look needs the effect, so the look wins while it is on.
+     */
+    fun ultraHdrOffReason(preset: CameraPreset, ultraHdrWanted: Boolean, protectSkin: Boolean = true): String? =
+        if (ultraHdrWanted && preset.mode == CaptureMode.PHOTO && active(preset, hlgVideo = false, protectSkin)) {
+            "Ultra HDR is paused while a look or filter is on (Android's camera library can't combine them)"
+        } else {
+            null
+        }
+
     /** The shader parameters for [preset]: its look's colour grade plus its own filter. */
     fun grade(preset: CameraPreset, protectSkin: Boolean): GradeParams =
         GradeParams.combine(preset.look, preset.filter, protectSkin)

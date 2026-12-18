@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,7 +58,8 @@ fun ProPanel(
     onChange: ((CameraPreset) -> CameraPreset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selected by rememberSaveable { mutableStateOf(ProParam.ISO) }
+    // Nothing is open until a parameter is tapped; tapping it again closes its control.
+    var selected by rememberSaveable { mutableStateOf<ProParam?>(null) }
     val manual = plan?.manual
     val params = ProParam.entries.filter { param ->
         when (param) {
@@ -97,7 +96,7 @@ fun ProPanel(
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (active) Color.White.copy(alpha = 0.12f) else Color.Transparent)
-                        .clickable(enabled = enabled, role = Role.Tab) { selected = param }
+                        .clickable(enabled = enabled, role = Role.Tab) { selected = if (active) null else param }
                         .semantics {
                             this.selected = active
                             contentDescription = "${param.label} $value"
@@ -111,6 +110,7 @@ fun ProPanel(
         }
         Spacer(Modifier.width(8.dp))
         when (selected) {
+            null -> Unit
             ProParam.ISO -> {
                 val range = caps.isoRange
                 if (range != null) {
@@ -142,13 +142,12 @@ fun ProPanel(
             }
             ProParam.EV -> {
                 val evRange = -6..6
-                Slider(
+                ThinSlider(
                     value = preset.exposure.evThirds.toFloat(),
                     onValueChange = { v -> onChange { it.copy(exposure = it.exposure.copy(evThirds = v.roundToInt())) } },
                     valueRange = evRange.first.toFloat()..evRange.last.toFloat(),
                     steps = evRange.last - evRange.first - 1,
                     enabled = enabled && plan?.manual == null,
-                    colors = sliderColors(),
                     modifier = Modifier.semantics { stateDescription = "EV ${ExposureFormat.ev(preset.exposure.evThirds)}" },
                 )
             }
@@ -157,7 +156,7 @@ fun ProPanel(
                 val near = caps.minFocusDistanceDiopters
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AutoChip(preset.focus == FocusSetting.Auto, enabled) { onChange { it.copy(focus = FocusSetting.Auto) } }
-                    Slider(
+                    ThinSlider(
                         value = when (val f = preset.focus) {
                             is FocusSetting.Manual -> f.diopters
                             FocusSetting.Infinity -> far
@@ -166,7 +165,6 @@ fun ProPanel(
                         onValueChange = { d -> onChange { it.copy(focus = if (d <= 0.01f) FocusSetting.Infinity else FocusSetting.Manual(d)) } },
                         valueRange = far..near,
                         enabled = enabled,
-                        colors = sliderColors(),
                         modifier = Modifier.weight(1f).semantics { stateDescription = "Focus distance" },
                     )
                 }
@@ -210,13 +208,12 @@ private fun <T : Comparable<T>> StopControl(
     val index = value?.let { v -> stops.indexOfFirst { it >= v }.takeIf { it >= 0 } ?: stops.lastIndex } ?: (stops.size / 2)
     Row(verticalAlignment = Alignment.CenterVertically) {
         AutoChip(value == null, enabled) { onChange(null) }
-        Slider(
+        ThinSlider(
             value = index.toFloat(),
             onValueChange = { onChange(stops[it.roundToInt().coerceIn(0, stops.lastIndex)]) },
             valueRange = 0f..stops.lastIndex.toFloat(),
             steps = (stops.size - 2).coerceAtLeast(0),
             enabled = enabled,
-            colors = sliderColors(),
             modifier = Modifier.weight(1f).semantics { stateDescription = "$name ${value?.let(label) ?: "auto"}" },
         )
         Text(
@@ -248,15 +245,6 @@ fun SmallChip(text: String, selected: Boolean, enabled: Boolean = true, onClick:
             .padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
-
-@Composable
-private fun sliderColors() = SliderDefaults.colors(
-    thumbColor = Color.White,
-    activeTrackColor = CamColors.Accent,
-    inactiveTrackColor = Color.White.copy(alpha = 0.2f),
-    activeTickColor = Color.Transparent,
-    inactiveTickColor = Color.Transparent,
-)
 
 private fun distance(diopters: Float): String =
     if (diopters <= 0f) "∞" else if (diopters >= 1f) String.format(Locale.US, "%.0fcm", 100f / diopters) else String.format(Locale.US, "%.1fm", 1f / diopters)
