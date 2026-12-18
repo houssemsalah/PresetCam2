@@ -13,4 +13,6 @@ fun AssistantSettings.planContext(closeUp: Boolean = false, oisActiveLensIds: Se
         protectSkin = protectSkinTones,
         closeUp = closeUp && focusEnhancer,
         oisActiveLensIds = oisActiveLensIds,
+        gradeVendorPhotos = gradeVendorPhotos,
+        looksKeepUltraHdr = looksKeepUltraHdr,
     )

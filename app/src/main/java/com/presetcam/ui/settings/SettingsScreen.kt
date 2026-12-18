@@ -222,6 +222,25 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     ) { v -> update { it.copy(ultraHdrPriority = v) } }
                     SettingsDivider()
                     SwitchRow(
+                        "Keep Ultra HDR with looks",
+                        if (caps?.supportsUltraHdr == true) {
+                            "With a look on, photos stay Ultra HDR: the look is applied to the saved photo and its HDR gain map is kept. " +
+                                "The viewfinder then shows the camera's own colours"
+                        } else {
+                            "Not supported on this camera"
+                        },
+                        settings.looksKeepUltraHdr,
+                        enabled = settings.autoHdr && caps?.supportsUltraHdr == true,
+                    ) { v -> update { it.copy(looksKeepUltraHdr = v) } }
+                    SettingsDivider()
+                    SwitchRow(
+                        "Looks on Night and Portrait photos",
+                        "The phone makes the Night or Portrait photo, then PresetCam applies the look's colours to it. " +
+                            "Background blur, faces and the night merge stay as the phone made them. The viewfinder shows the phone's colours",
+                        settings.gradeVendorPhotos,
+                    ) { v -> update { it.copy(gradeVendorPhotos = v) } }
+                    SettingsDivider()
+                    SwitchRow(
                         "Protect skin tones",
                         "Looks that shift colours (warm, cool, teal and orange) keep faces the colour the camera saw. Neutral and black-and-white looks are not affected",
                         settings.protectSkinTones,

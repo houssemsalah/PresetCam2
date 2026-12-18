@@ -66,6 +66,12 @@
                 "ultraHdrPriority": {
                     "$ref": "#/$defs/UltraHdrPriority"
                 },
+                "gradeVendorPhotos": {
+                    "type": "boolean"
+                },
+                "looksKeepUltraHdr": {
+                    "type": "boolean"
+                },
                 "videoStabilization": {
                     "$ref": "#/$defs/VideoStabilization"
                 },

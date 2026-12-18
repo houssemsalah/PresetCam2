@@ -46,7 +46,12 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
     }
 
     /** Alignment and motion mask of one frame, computed once before its rows are accumulated. */
-    class Prepared internal constructor(val field: OffsetField, val weights: Plane)
+    class Prepared internal constructor(
+        val field: OffsetField,
+        val weights: Plane,
+        /** Share of this frame the merge will use (0..1); the rest is rejected as motion. */
+        val accepted: Float,
+    )
 
     fun prepare(frame: ArgbFrame): Prepared {
         require(frame.width == width && frame.height == height) { "Frame size differs from the reference" }
@@ -74,7 +79,7 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
         }
         acceptanceSum += accepted / weights.size
         acceptance = ((acceptanceSum + 1.0) / (frames + 1)).toFloat()
-        return Prepared(field, Plane(w, h, weights))
+        return Prepared(field, Plane(w, h, weights), (accepted / weights.size).toFloat())
     }
 
     /** Adds [frame] (with its [prepared] alignment) to rows [rowStart] until [rowEnd]. */

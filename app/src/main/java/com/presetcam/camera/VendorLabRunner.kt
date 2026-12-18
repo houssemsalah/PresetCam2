@@ -4,31 +4,25 @@ import android.annotation.SuppressLint
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCaptureSession
-import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
-import android.hardware.camera2.params.OutputConfiguration
-import android.hardware.camera2.params.SessionConfiguration
 import android.media.Image
 import android.media.ImageReader
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
-import android.util.Size
 import com.presetcam.domain.probe.LabFrame
 import com.presetcam.domain.probe.VendorLab
 import com.presetcam.domain.probe.VendorLabReport
 import com.presetcam.domain.probe.VendorTrial
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.coroutines.resume
 
 /**
  * Runs [VendorLab] on a camera with raw Camera2: one session per trial, the key set both as a
@@ -48,13 +42,13 @@ class VendorLabRunner(private val manager: CameraManager) {
         val available = chars.availableCaptureRequestKeys.map { it.name }
         val candidates = VendorLab.candidates(available)
         val skipped = available.filterNot { it.startsWith("android.") }.filterNot { it in candidates }
-        val size = largestYuv(chars) ?: error("Camera $cameraId lists no YUV output")
+        val size = Camera2Lab.largestYuv(chars) ?: error("Camera $cameraId lists no YUV output")
 
         val thread = HandlerThread("presetcam-vendor-lab").apply { start() }
         val handler = Handler(thread.looper)
         val executor = Executor { handler.post(it) }
         val reader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, MAX_IMAGES)
-        var device: CameraDevice = open(cameraId, handler) ?: run {
+        var device: CameraDevice = Camera2Lab.open(manager, cameraId, handler) ?: run {
             reader.close()
             thread.quitSafely()
             error("Camera $cameraId could not be opened (in use?)")
@@ -71,7 +65,7 @@ class VendorLabRunner(private val manager: CameraManager) {
                 if (!result.streamed) {
                     // A refused key can leave the device in an error state: start the next trial fresh.
                     device.close()
-                    device = open(cameraId, handler) ?: error("Camera $cameraId stopped answering after ${name.substringAfterLast('.')}")
+                    device = Camera2Lab.open(manager, cameraId, handler) ?: error("Camera $cameraId stopped answering after ${name.substringAfterLast('.')}")
                 }
                 if (index == candidates.size / 2) {
                     onProgress("Baseline 2 of 3")
@@ -164,7 +158,7 @@ class VendorLabRunner(private val manager: CameraManager) {
             configure?.invoke(this)
         }
         val latestResult = AtomicReference<TotalCaptureResult?>(null)
-        val session = configureSession(device, reader, executor, builder.build()) ?: return null
+        val session = Camera2Lab.configure(device, listOf(reader.surface), executor, builder.build()) ?: return null
         try {
             reader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.close() }, handler)
             session.setRepeatingRequest(
@@ -189,35 +183,14 @@ class VendorLabRunner(private val manager: CameraManager) {
             return withTimeoutOrNull(FRAME_TIMEOUT_MS) { image.await() }
         } finally {
             reader.setOnImageAvailableListener(null, null)
-            try {
-                session.stopRepeating()
-            } catch (_: CameraAccessException) {
-                // The session may already be closed by the camera; closing below is enough.
-            } catch (_: IllegalStateException) {
-                // Same as above.
-            }
-            session.close()
+            Camera2Lab.closeQuietly(session)
             delay(CLOSE_GAP_MS)
         }
     }
 
     private fun measure(image: Image, result: TotalCaptureResult?): Captured {
         try {
-            val plane = image.planes[0]
-            val side = minOf(CROP_SIDE, image.width, image.height)
-            val left = (image.width - side) / 2
-            val top = (image.height - side) / 2
-            val luma = ByteArray(side * side)
-            val buffer = plane.buffer
-            for (row in 0 until side) {
-                val start = (top + row) * plane.rowStride + left * plane.pixelStride
-                if (plane.pixelStride == 1) {
-                    buffer.position(start)
-                    buffer.get(luma, row * side, side)
-                } else {
-                    for (col in 0 until side) luma[row * side + col] = buffer.get(start + col * plane.pixelStride)
-                }
-            }
+            val (luma, side) = Camera2Lab.centreLuma(image, CROP_SIDE)
             val zoom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) result?.get(CaptureResult.CONTROL_ZOOM_RATIO) else null
             return Captured(
                 LabFrame(
@@ -236,75 +209,12 @@ class VendorLabRunner(private val manager: CameraManager) {
         }
     }
 
-    private suspend fun configureSession(
-        device: CameraDevice,
-        reader: ImageReader,
-        executor: Executor,
-        sessionParameters: CaptureRequest,
-    ): CameraCaptureSession? = withTimeoutOrNull(CONFIGURE_TIMEOUT_MS) {
-        suspendCancellableCoroutine { cont ->
-            val config = SessionConfiguration(
-                SessionConfiguration.SESSION_REGULAR,
-                listOf(OutputConfiguration(reader.surface)),
-                executor,
-                object : CameraCaptureSession.StateCallback() {
-                    override fun onConfigured(session: CameraCaptureSession) {
-                        if (cont.isActive) cont.resume(session) else session.close()
-                    }
-
-                    override fun onConfigureFailed(session: CameraCaptureSession) {
-                        session.close()
-                        if (cont.isActive) cont.resume(null)
-                    }
-                },
-            )
-            config.sessionParameters = sessionParameters
-            device.createCaptureSession(config)
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private suspend fun open(cameraId: String, handler: Handler): CameraDevice? = withTimeoutOrNull(OPEN_TIMEOUT_MS) {
-        suspendCancellableCoroutine { cont ->
-            try {
-                manager.openCamera(
-                    cameraId,
-                    object : CameraDevice.StateCallback() {
-                        override fun onOpened(camera: CameraDevice) {
-                            if (cont.isActive) cont.resume(camera) else camera.close()
-                        }
-
-                        override fun onDisconnected(camera: CameraDevice) {
-                            camera.close()
-                            if (cont.isActive) cont.resume(null)
-                        }
-
-                        override fun onError(camera: CameraDevice, error: Int) {
-                            camera.close()
-                            if (cont.isActive) cont.resume(null)
-                        }
-                    },
-                    handler,
-                )
-            } catch (_: CameraAccessException) {
-                cont.resume(null)
-            }
-        }
-    }
-
-    private fun largestYuv(chars: CameraCharacteristics): Size? =
-        chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-            ?.getOutputSizes(ImageFormat.YUV_420_888)
-            ?.maxByOrNull { it.width.toLong() * it.height }
-
     companion object {
         private const val TRIAL_VALUE: Int = 1
         private const val MAX_IMAGES: Int = 3
         private const val CROP_SIDE: Int = 1024
         private const val SETTLE_MS: Long = 1_500L
         private const val FRAME_TIMEOUT_MS: Long = 3_000L
-        private const val CONFIGURE_TIMEOUT_MS: Long = 5_000L
-        private const val OPEN_TIMEOUT_MS: Long = 5_000L
         private const val CLOSE_GAP_MS: Long = 300L
     }
 }

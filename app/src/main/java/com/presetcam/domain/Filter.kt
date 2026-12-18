@@ -56,9 +56,10 @@ object FilterSupport {
      * @return null when the filter can run for [preset], otherwise the reason shown to the user.
      * @param hlgVideo true when the session would record 10-bit HLG.
      */
-    fun blockReason(preset: CameraPreset, hlgVideo: Boolean): String? = when {
-        preset.mode == CaptureMode.PHOTO && preset.extension != ExtensionKind.NONE ->
-            "Colour grading and filters are off in Night and Portrait (the phone's own processing makes those photos); the look's tone curve is passed to it when it accepts one"
+    fun blockReason(preset: CameraPreset, hlgVideo: Boolean, gradeVendorPhotos: Boolean = false): String? = when {
+        preset.mode == CaptureMode.PHOTO && preset.extension != ExtensionKind.NONE && !gradeVendorPhotos ->
+            "Colour grading and filters are off in Night and Portrait (the phone's own processing makes those photos); " +
+                "the look's tone curve is passed to it when it accepts one. Settings > Looks on Night and Portrait photos grades them after capture"
         preset.mode == CaptureMode.PHOTO && !preset.photoFormat.includesProcessed ->
             "RAW-only photos are never filtered. Switch to JPEG or RAW + JPEG"
         preset.mode == CaptureMode.VIDEO && hlgVideo ->
@@ -71,9 +72,15 @@ object FilterSupport {
      * CameraX does not allow a CameraEffect next to an Ultra HDR ImageCapture, and the live
      * look needs the effect, so the look wins while it is on.
      */
-    fun ultraHdrOffReason(preset: CameraPreset, ultraHdrWanted: Boolean, protectSkin: Boolean = true): String? =
-        if (ultraHdrWanted && preset.mode == CaptureMode.PHOTO && active(preset, hlgVideo = false, protectSkin)) {
-            "Ultra HDR is paused while a look or filter is on (Android's camera library can't combine them)"
+    fun ultraHdrOffReason(
+        preset: CameraPreset,
+        ultraHdrWanted: Boolean,
+        protectSkin: Boolean = true,
+        looksKeepUltraHdr: Boolean = false,
+    ): String? =
+        if (ultraHdrWanted && !looksKeepUltraHdr && preset.mode == CaptureMode.PHOTO && active(preset, hlgVideo = false, protectSkin)) {
+            "Ultra HDR is paused while a look or filter is on (Android's camera library can't combine them). " +
+                "Settings > Keep Ultra HDR with looks applies the look after capture instead"
         } else {
             null
         }

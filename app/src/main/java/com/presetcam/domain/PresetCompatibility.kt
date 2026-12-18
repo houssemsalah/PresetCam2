@@ -116,6 +116,7 @@ val PlanWarning.isHardwareAdjustment: Boolean
         is PlanWarning.Underexposed,
         is PlanWarning.Overexposed,
         PlanWarning.HyperfocalUnknown,
+        is PlanWarning.LookAfterCapture,
         -> false
     }
 

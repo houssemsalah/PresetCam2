@@ -37,3 +37,46 @@ row says handheld. Keep the originals and compare at 100% and at normal size.
 | The moon | Moon, on a tripod | crater detail; the sky going dark is expected |
 
 Send the pairs (or the diagnostics extract plus the photos) for the next review.
+
+## 3. On-phone benches (Settings > Camera lab)
+
+The lab screen now has three benches. Each one writes a JSON report and a short Markdown
+summary under the app's `probe` folder and has a Share button.
+
+### Compare with another camera
+
+Pick a PresetCam photo and a Samsung Camera photo of the same scene. The app crops both to the
+same field of view, scales them to 2400 px wide and scores:
+
+| Measure | Better when |
+| --- | --- |
+| Noise (flat areas) | lower |
+| Detail (texture energy above noise) | higher |
+| Detail to noise | higher |
+| Clipped highlights %, crushed shadows % | lower |
+| Tonal range (stops) | higher |
+| White balance cast on neutral areas | closer to neutral |
+
+Brightness and saturation are shown but not scored, because they are taste. When the two
+photos differ in brightness by more than 20 levels, noise and detail are not scored, since a
+brighter photo always shows more of both. A side-by-side 100% crop is saved with the report.
+
+Shoot pairs at **12 MP on both apps** (Samsung's 50/200 MP modes change the processing), same
+lens, same spot, a few seconds apart. Good pairs: daylight foliage, a portrait by a window,
+a dim room, a night street, a backlit window.
+
+### Noise reduction benchmark
+
+Put the phone on a tripod facing a textured scene (books, fabric, a plant) in normal indoor
+light. The bench locks focus and white balance, then shoots ISO 100, 640 and 3200 at the same
+total exposure with every noise-reduction mode the camera offers, plus what PresetCam's
+Adaptive mode picks. It reports, per ISO, the noise and how much detail each mode keeps, and
+whether High quality beats Adaptive. It takes about a minute; do not touch the phone.
+
+### Recent merges
+
+Every Night, Smart and HDR merge now saves a report: how far frames moved (hand shake),
+whether something moved inside the frame, what share of each frame was used and which frames
+were left out. For a ghosting test, shoot Night Stack while someone walks across the frame and
+open the newest report: the walker should be listed as motion and the photo should show one
+sharp person.

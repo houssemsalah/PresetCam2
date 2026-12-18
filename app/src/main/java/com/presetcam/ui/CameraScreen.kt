@@ -496,18 +496,24 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                     val blocked = if (plan?.slowMotion == true) {
                         "Looks and filters are off in slow motion: high-speed sessions only run automatic exposure, colour and focus"
                     } else {
-                        FilterSupport.blockReason(preset, hlg)
+                        FilterSupport.blockReason(preset, hlg, gradeVendorPhotos = assistant.gradeVendorPhotos)
                     }
                     val graded = !FilterSupport.grade(preset, protectSkin = true).isIdentity
-                    val fellBack = blocked == null && graded && state.active?.gpuFilter == false
+                    val afterCapture = plan?.afterCaptureGrade != null
+                    val fellBack = blocked == null && graded && !afterCapture && state.active?.gpuFilter == false
                     FilterPanel(
                         filter = preset.filter,
                         gradeActive = graded,
-                        note = FilterSupport.ultraHdrOffReason(
-                            preset,
-                            ultraHdrWanted = assistant.autoHdr && caps?.supportsUltraHdr == true && preset.photoFormat == PhotoFormat.JPEG,
-                            protectSkin = assistant.protectSkinTones,
-                        ),
+                        note = if (afterCapture) {
+                            "Applied to the saved photo; the viewfinder shows the camera's own colours"
+                        } else {
+                            FilterSupport.ultraHdrOffReason(
+                                preset,
+                                ultraHdrWanted = assistant.autoHdr && caps?.supportsUltraHdr == true && preset.photoFormat == PhotoFormat.JPEG,
+                                protectSkin = assistant.protectSkinTones,
+                                looksKeepUltraHdr = assistant.looksKeepUltraHdr,
+                            )
+                        },
                         blockReason = blocked ?: if (fellBack) "This camera setup could not run the GPU filter, so it is off" else null,
                         toggleLocked = isRecording,
                         onChange = viewModel::setFilter,

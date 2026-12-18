@@ -99,6 +99,8 @@ data class PlanEntry(
     val multiFrame: String = "OFF",
     /** Frames in that merge (1 for a single shot). */
     val frames: Int = 1,
+    /** The look is applied to the saved photo only: VENDOR_PHOTO or ULTRA_HDR; null = live or no look. */
+    val afterCaptureGrade: String? = null,
 )
 
 @Serializable
@@ -328,13 +330,14 @@ object AppExtractBuilder {
                     equivalentFocalMm = it.equivalentFocalMm,
                     multiFrame = it.multiFrame.name,
                     frames = it.multiFrame.frames(it.preset.onTripod),
+                    afterCaptureGrade = it.afterCaptureGrade?.name,
                 )
             },
             manualExposure = plan?.manual,
             nightExposure = night,
             warnings = plan?.warnings?.map(describe) ?: listOf("No ${preset.facing.name.lowercase()} camera on this phone"),
             gpuGrade = FilterSupport.grade(preset, context.protectSkin),
-            gpuBlockedReason = FilterSupport.blockReason(preset, plan?.hdrVideo ?: false),
+            gpuBlockedReason = FilterSupport.blockReason(preset, plan?.hdrVideo ?: false, context.gradeVendorPhotos),
             conflicts = PresetCompatibility.conflicts(preset).map { it.text },
             caveats = PresetCaveats.of(preset, caps),
         )

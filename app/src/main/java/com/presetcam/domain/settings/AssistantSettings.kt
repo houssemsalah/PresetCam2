@@ -39,6 +39,18 @@ data class AssistantSettings(
      * the lens and saves a standard JPEG. Presets may override it. The zoom never changes.
      */
     val ultraHdrPriority: UltraHdrPriority = UltraHdrPriority.ULTRA_HDR,
+    /**
+     * Night and Portrait photos (vendor extensions) get the look's colours after the phone has
+     * processed them. The viewfinder shows the phone's colours. The grade changes colour only,
+     * so the depth blur, faces and night merge stay as the phone made them.
+     */
+    val gradeVendorPhotos: Boolean = false,
+    /**
+     * With a look on, Ultra HDR is kept: CameraX can't run a viewfinder effect next to Ultra HDR,
+     * so the look is applied to the saved photo instead (its gain map is kept) and the
+     * viewfinder shows the camera's colours.
+     */
+    val looksKeepUltraHdr: Boolean = false,
     /** Default video stabilisation (VideoCapture / Preview stabilization); presets may override it. */
     val videoStabilization: VideoStabilization = VideoStabilization.STANDARD,
     /** Default for 10-bit HLG recording (VideoCapture HLG_10_BIT); presets may override it. */

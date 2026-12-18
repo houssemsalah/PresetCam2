@@ -35,6 +35,10 @@ data class PlanContext(
     val closeUp: Boolean = false,
     /** Physical lenses whose capture results report optical stabilisation ON. */
     val oisActiveLensIds: Set<String> = emptySet(),
+    /** Night and Portrait photos get the look's colours after the phone processed them. */
+    val gradeVendorPhotos: Boolean = false,
+    /** With a look on, keep Ultra HDR and apply the look to the saved photo instead of the viewfinder. */
+    val looksKeepUltraHdr: Boolean = false,
 )
 
 data class ExposurePlan(
@@ -58,7 +62,21 @@ data class ExposurePlan(
     val slowMotion: Boolean = false,
     /** The multi-frame merge this shot really gets (OFF when the preset asks for none or cannot have one). */
     val multiFrame: MultiFrame = MultiFrame.OFF,
+    /**
+     * The look is applied to the saved photo only (no viewfinder effect): Night and Portrait
+     * photos, or Ultra HDR kept with a look. See [AfterCaptureGrade].
+     */
+    val afterCaptureGrade: AfterCaptureGrade? = null,
 )
+
+/** Why a photo's look is applied after capture instead of in the viewfinder. */
+enum class AfterCaptureGrade {
+    /** Night or Portrait: the phone's own processing makes the photo; the look then grades its colours. */
+    VENDOR_PHOTO,
+
+    /** Ultra HDR is kept, which CameraX can't combine with a viewfinder effect. */
+    ULTRA_HDR,
+}
 
 /** Every adjustment or caution the planner reports. The UI renders each one; none is silent. */
 sealed interface PlanWarning {
@@ -104,6 +122,8 @@ sealed interface PlanWarning {
     data object HyperfocalUnknown : PlanWarning
     /** The preset asks for a multi-frame merge that cannot run with its other settings; one frame is taken. */
     data class MultiFrameOff(val mode: MultiFrame, val reason: MultiFrameBlock) : PlanWarning
+    /** The look is applied to the saved photo; the viewfinder shows the camera's own colours. */
+    data class LookAfterCapture(val reason: AfterCaptureGrade) : PlanWarning
 }
 
 /** Why a multi-frame merge was switched off for a shot. */
@@ -169,13 +189,24 @@ object ExposurePlanner {
 
         val isPhoto = resolved.mode == CaptureMode.PHOTO
         val hdrVideo = !slowMotion && resolveHdrVideo(resolved, caps, context, warnings)
-        val gpu = !slowMotion && FilterSupport.active(resolved, hlgVideo = hdrVideo, protectSkin = context.protectSkin)
+        var gpu = !slowMotion && FilterSupport.active(resolved, hlgVideo = hdrVideo, protectSkin = context.protectSkin)
         val multiFrame = resolveMultiFrame(resolved, warnings)
         // Merged photos are encoded by PresetCam as standard JPEG, so Ultra HDR is off for them.
-        val ultraHdrPossible = multiFrame == MultiFrame.OFF && !preset.smartAuto && isPhoto && resolved.extension == ExtensionKind.NONE && context.ultraHdrWanted &&
-            resolved.photoFormat == PhotoFormat.JPEG && caps.supportsUltraHdr && !gpu
+        val ultraHdrCandidate = multiFrame == MultiFrame.OFF && !preset.smartAuto && isPhoto && resolved.extension == ExtensionKind.NONE &&
+            context.ultraHdrWanted && resolved.photoFormat == PhotoFormat.JPEG && caps.supportsUltraHdr
+        // A viewfinder effect rules Ultra HDR out, unless the look moves to the saved photo.
+        val keepUltraHdr = gpu && ultraHdrCandidate && context.looksKeepUltraHdr
+        val ultraHdrPossible = ultraHdrCandidate && (!gpu || keepUltraHdr)
         val lens = if (slowMotion) null else resolveLens(resolved, caps, context, ultraHdrPossible, warnings)
         val ultraHdr = ultraHdrPossible && (lens == null || lens.supportsUltraHdr)
+        var afterCapture: AfterCaptureGrade? = null
+        if (keepUltraHdr && ultraHdr) {
+            gpu = false
+            afterCapture = AfterCaptureGrade.ULTRA_HDR
+        } else if (vendorGradeAllowed(resolved, context)) {
+            afterCapture = AfterCaptureGrade.VENDOR_PHOTO
+        }
+        afterCapture?.let { warnings += PlanWarning.LookAfterCapture(it) }
         resolved = resolveFocus(resolved, caps, lens, warnings)
 
         val focalMm = lens?.let { it.equivalentFocalMm * (resolved.zoomRatio / it.zoomBase) } ?: (caps.equivalentFocalMmAt1x * resolved.zoomRatio)
@@ -205,8 +236,18 @@ object ExposurePlanner {
             closeUp = context.closeUp && lens == null,
             slowMotion = slowMotion,
             multiFrame = multiFrame,
+            afterCaptureGrade = afterCapture,
         )
     }
+
+    /**
+     * Night and Portrait photos may be graded after capture: opted in, a look that changes colour,
+     * and a processed photo to grade. The grade only touches colour, so the phone's depth blur,
+     * face rendering and night merge stay as it made them.
+     */
+    fun vendorGradeAllowed(preset: CameraPreset, context: PlanContext): Boolean =
+        context.gradeVendorPhotos && preset.mode == CaptureMode.PHOTO && preset.extension != ExtensionKind.NONE &&
+            preset.photoFormat.includesProcessed && !FilterSupport.grade(preset, context.protectSkin).isIdentity
 
     /**
      * The preset's multi-frame merge when it can run: photo, no vendor processing, a JPEG to merge,

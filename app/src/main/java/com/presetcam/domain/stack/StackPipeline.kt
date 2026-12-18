@@ -28,6 +28,8 @@ object StackPipeline {
         /** Share of tiles the other frames contributed (1 = everything merged, no motion). */
         val acceptance: Float,
         val note: String?,
+        /** Per-frame alignment and acceptance, reference excluded (empty for HDR). */
+        val frames: List<FrameRecord> = emptyList(),
     )
 
     /** The sharpest of the first [REFERENCE_CANDIDATES] frames, by mean edge strength. */
@@ -57,11 +59,17 @@ object StackPipeline {
         val reference = frame(referenceIndex)
         val merger = StackMerger(reference)
         val others = (0 until count).filter { it != referenceIndex }
+        val records = mutableListOf<FrameRecord>()
         others.forEachIndexed { n, index ->
             progress("Merging ${n + 2}/$count")
             val next = frame(index)
-            if (next.width != reference.width || next.height != reference.height) return@forEachIndexed
+            if (next.width != reference.width || next.height != reference.height) {
+                records += FrameRecord(index, 0f, 0f, 0f, skipped = true)
+                return@forEachIndexed
+            }
             val prepared = merger.prepare(next)
+            val (shift, maxShift) = MergeReport.shift(prepared.field)
+            records += FrameRecord(index, shift, maxShift, prepared.accepted)
             val workers = max(1, threads)
             val rows = (next.height + workers - 1) / workers
             coroutineScope {
@@ -73,7 +81,7 @@ object StackPipeline {
         }
         val tone = if (mode == MultiFrame.NIGHT) StackTone.night(merger.frames) else StackTone.smart()
         val note = if (merger.acceptance < LOW_ACCEPTANCE) "Lots of movement: moving parts come from one frame" else null
-        Output(merger.result(tone), referenceIndex, merger.frames, merger.acceptance, note)
+        Output(merger.result(tone), referenceIndex, merger.frames, merger.acceptance, note, records)
     }
 
     /** Fuses an exposure bracket (HDR merge) around the exposure closest to 0 EV. */

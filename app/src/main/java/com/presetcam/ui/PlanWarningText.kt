@@ -1,5 +1,6 @@
 package com.presetcam.ui
 
+import com.presetcam.domain.AfterCaptureGrade
 import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.LensMap
@@ -62,6 +63,12 @@ fun PlanWarning.describe(): String = when (this) {
         MultiFrameBlock.MANUAL_EXPOSURE -> "the bracket needs auto exposure. Clear manual ISO and shutter"
     }
     PlanWarning.HyperfocalUnknown -> "This lens doesn't report its optics, so focus is set to infinity instead of the hyperfocal distance"
+    is PlanWarning.LookAfterCapture -> when (reason) {
+        AfterCaptureGrade.VENDOR_PHOTO ->
+            "The look is applied to the saved photo after the phone's Night or Portrait processing. The viewfinder shows the phone's colours"
+        AfterCaptureGrade.ULTRA_HDR ->
+            "Ultra HDR is kept: the look is applied to the saved photo, so the viewfinder shows the camera's colours"
+    }
 }
 
 private fun zoom(value: Float): String = LensMap.label(value) + "x"

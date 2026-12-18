@@ -12,6 +12,7 @@ import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.stack.ArgbFrame
 import com.presetcam.domain.stack.ExposureFusion
 import com.presetcam.domain.stack.FrameStats
+import com.presetcam.domain.stack.MergeReport
 import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.domain.stack.StackPipeline
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,11 @@ import kotlin.math.min
  * ([StackPipeline]: StackMerger for Smart and Night, ExposureFusion for HDR), then encode a JPEG that keeps
  * the reference frame's EXIF, and save it to the gallery.
  */
-class StackProcessor(private val context: Context, private val diagnostics: DiagnosticsLog) {
+class StackProcessor(
+    private val context: Context,
+    private val diagnostics: DiagnosticsLog,
+    private val mergeLog: MergeLog = MergeLog(context),
+) {
     /** One captured frame as the camera delivered it. */
     class Shot(val jpeg: ByteArray, val rotationDegrees: Int, val ev: Float = 0f)
 
@@ -41,10 +46,26 @@ class StackProcessor(private val context: Context, private val diagnostics: Diag
     suspend fun process(mode: MultiFrame, shots: List<Shot>, target: Target, progress: (String) -> Unit): Result {
         if (shots.isEmpty()) return Result.Failed("No frames were captured")
         return try {
-            val (merged, reference, note) = when (mode) {
+            val started = System.currentTimeMillis()
+            val (merged, reference, note, out) = when (mode) {
                 MultiFrame.HDR -> fuse(shots, progress)
                 else -> stack(mode, shots, progress)
             }
+            val report = MergeReport(
+                mode = mode,
+                epochMs = System.currentTimeMillis(),
+                width = merged.width,
+                height = merged.height,
+                referenceIndex = out.referenceIndex,
+                framesCaptured = shots.size,
+                framesMerged = out.framesMerged,
+                acceptance = out.acceptance,
+                frames = out.frames,
+                durationMs = System.currentTimeMillis() - started,
+                evs = if (mode == MultiFrame.HDR) shots.map { it.ev } else emptyList(),
+                note = out.note,
+            )
+            withContext(Dispatchers.IO) { mergeLog.write(report) }
             progress("Saving")
             val uri = save(merged, reference, target) ?: return Result.Failed("The photo could not be saved")
             Result.Saved(uri, shots.size, note)
@@ -60,21 +81,21 @@ class StackProcessor(private val context: Context, private val diagnostics: Diag
         }
     }
 
-    private data class Merged(val frame: ArgbFrame, val reference: Shot, val note: String?)
+    private data class Merged(val frame: ArgbFrame, val reference: Shot, val note: String?, val output: StackPipeline.Output)
 
     private suspend fun stack(mode: MultiFrame, shots: List<Shot>, progress: (String) -> Unit): Merged {
         // The sharpest of the first frames is the reference: it decides the moment and the detail.
         val referenceIndex = StackPipeline.referenceIndex(shots.take(StackPipeline.REFERENCE_CANDIDATES).map(::sharpness))
         val out = StackPipeline.stack(mode, shots.size, referenceIndex, THREADS, progress) { decode(shots[it]) }
         diagnostics.event(TAG, "$mode merged ${out.framesMerged} frames, reference #$referenceIndex, used ${(out.acceptance * 100).toInt()}%")
-        return Merged(out.frame, shots[referenceIndex], out.note)
+        return Merged(out.frame, shots[referenceIndex], out.note, out)
     }
 
     private suspend fun fuse(shots: List<Shot>, progress: (String) -> Unit): Merged {
         progress("Merging ${shots.size} exposures")
         val out = StackPipeline.fuse(shots.map { ExposureFusion.Exposure(decode(it), it.ev) })
         diagnostics.event(TAG, "HDR fused ${shots.size} exposures ${shots.map { it.ev }}")
-        return Merged(out.frame, shots[out.referenceIndex], null)
+        return Merged(out.frame, shots[out.referenceIndex], null, out)
     }
 
     private fun decode(shot: Shot): ArgbFrame {

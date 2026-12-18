@@ -4,14 +4,20 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap
 import android.graphics.BitmapFactory
+import android.graphics.Gainmap
 import android.net.Uri
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import android.opengl.Matrix
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.exifinterface.media.ExifInterface
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.GradeParams
+import com.presetcam.domain.Rgb
+import com.presetcam.domain.hdr.GainMapHandling
+import com.presetcam.domain.hdr.GainMapMath
+import com.presetcam.domain.hdr.GainMapMetadata
 import com.presetcam.domain.retouch.RetouchSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
@@ -29,7 +35,8 @@ import java.util.concurrent.Executors
  * 1. Retouch Studio ([PhotoRetoucher]) on the CPU, face by face, at full resolution;
  * 2. the same colour shader as the viewfinder, on the GPU, at full resolution.
  * CameraX's own effect pipeline can only filter photos with its internal processor, so photos
- * are processed here right after capture. Keeps EXIF and, on Android 14+, the Ultra HDR gain map.
+ * are processed here right after capture. Keeps EXIF and, on Android 14+, the Ultra HDR gain map
+ * (turned to luminance for black-and-white looks, see [GainMapMath]).
  */
 class PhotoFilter(private val context: Context, private val diagnostics: DiagnosticsLog) {
     private val glDispatcher: ExecutorCoroutineDispatcher =
@@ -89,7 +96,7 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
                 return Result.Processed(note)
             }
             if (output !== decoded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                decoded.gainmap?.let { output.gainmap = it }
+                decoded.gainmap?.let { output.gainmap = withContext(Dispatchers.Default) { gainmapFor(it, grade) } }
             }
             val encoded = withContext(Dispatchers.Default) {
                 ByteArrayOutputStream(original.size).use { out ->
@@ -117,6 +124,58 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
             Result.Skipped("Not enough memory to process this photo")
         }
     }
+
+    /**
+     * The gain map to write with a graded photo: the camera's own for colour looks, a luminance
+     * map for black-and-white looks so HDR screens do not tint the highlights again.
+     */
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun gainmapFor(source: Gainmap, grade: GradeParams?): Gainmap {
+        if (GainMapMath.handling(grade) == GainMapHandling.KEEP) return source
+        val contents = source.gainmapContents
+        if (contents.config == Bitmap.Config.ALPHA_8) return source
+        val argbContents = if (contents.config == Bitmap.Config.ARGB_8888) contents else contents.copy(Bitmap.Config.ARGB_8888, false)
+        if (argbContents == null) {
+            diagnostics.event(TAG, "Gain map in ${contents.config} could not be converted; kept as is")
+            return source
+        }
+        val width = argbContents.width
+        val height = argbContents.height
+        val argb = IntArray(width * height)
+        argbContents.getPixels(argb, 0, width, 0, 0, width, height)
+        if (argbContents !== contents) argbContents.recycle()
+        val luminance = GainMapMath.toLuminance(
+            argb,
+            GainMapMetadata(
+                ratioMin = source.ratioMin.toRgb(),
+                ratioMax = source.ratioMax.toRgb(),
+                gamma = source.gamma.toRgb(),
+                epsilonSdr = source.epsilonSdr.toRgb(),
+                epsilonHdr = source.epsilonHdr.toRgb(),
+            ),
+        )
+        val alpha = createBitmap(width, height, Bitmap.Config.ALPHA_8)
+        val rowBytes = alpha.rowBytes
+        val buffer = ByteBuffer.allocate(rowBytes * height)
+        for (row in 0 until height) {
+            buffer.position(row * rowBytes)
+            buffer.put(luminance.values, row * width, width)
+        }
+        buffer.rewind()
+        alpha.copyPixelsFromBuffer(buffer)
+        val meta = luminance.metadata
+        return Gainmap(alpha).apply {
+            setRatioMin(meta.ratioMin.r, meta.ratioMin.g, meta.ratioMin.b)
+            setRatioMax(meta.ratioMax.r, meta.ratioMax.g, meta.ratioMax.b)
+            setGamma(meta.gamma.r, meta.gamma.g, meta.gamma.b)
+            setEpsilonSdr(meta.epsilonSdr.r, meta.epsilonSdr.g, meta.epsilonSdr.b)
+            setEpsilonHdr(meta.epsilonHdr.r, meta.epsilonHdr.g, meta.epsilonHdr.b)
+            minDisplayRatioForHdrTransition = source.minDisplayRatioForHdrTransition
+            displayRatioForFullHdr = source.displayRatioForFullHdr
+        }
+    }
+
+    private fun FloatArray.toRgb(): Rgb = Rgb(this[0], this[1], this[2])
 
     /** Draws [source] through the shader into an offscreen framebuffer and reads it back. */
     private fun render(source: Bitmap, filter: GradeParams): Bitmap? {

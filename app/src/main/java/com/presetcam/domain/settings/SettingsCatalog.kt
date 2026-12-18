@@ -29,6 +29,14 @@ object SettingsCatalog {
             "Lens without Ultra HDR: LENS keeps setPhysicalCameraId (standard JPEG); ULTRA_HDR releases it at the same zoom ratio",
             perPreset = true,
         ),
+        "gradeVendorPhotos" to Spec(
+            BOOL,
+            "Night / Portrait (CameraX extensions): the look's GPU grade runs on the saved JPEG after the extension processed it; colour only",
+        ),
+        "looksKeepUltraHdr" to Spec(
+            BOOL,
+            "With a look: no CameraEffect (it can't sit next to OUTPUT_FORMAT_JPEG_ULTRA_HDR); the grade runs on the saved JPEG and keeps its gain map",
+        ),
         "videoStabilization" to Spec(names<VideoStabilization>(), "VideoCapture / Preview stabilization", perPreset = true),
         "hdrVideo" to Spec(BOOL, "VideoCapture dynamic range HLG_10_BIT", perPreset = true),
         "grid" to Spec(names<GridStyle>(), "Viewfinder composition grid (UI only)"),

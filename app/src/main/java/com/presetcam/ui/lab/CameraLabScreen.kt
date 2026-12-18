@@ -68,7 +68,7 @@ fun CameraLabScreen(viewModel: CameraLabViewModel, onBack: () -> Unit) {
         }
 
         when (val s = state) {
-            LabState.Idle -> Intro(onRun = viewModel::runProbe)
+            LabState.Idle -> Intro(onRun = viewModel::runProbe, benches = { QualityBenches(viewModel) })
             LabState.Running -> Column(
                 Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Center,
@@ -89,6 +89,7 @@ fun CameraLabScreen(viewModel: CameraLabViewModel, onBack: () -> Unit) {
                     onRerun = viewModel::runProbe,
                     onShare = { share(context, listOfNotNull(s.jsonFile, s.matrixFile, (vendor as? VendorLabState.Done)?.file)) },
                     onVendorLab = viewModel::runVendorLab,
+                    benches = { QualityBenches(viewModel) },
                 )
             }
         }
@@ -96,20 +97,31 @@ fun CameraLabScreen(viewModel: CameraLabViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Intro(onRun: () -> Unit) {
-    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            "Reads every logical and physical camera through Camera2 and CameraX: sensors, max resolution, RAW, " +
-                "manual control, stabilisation, high-speed video, 10-bit profiles, Ultra HDR, extensions, concurrent " +
-                "cameras and feature-group combinations. Nothing is assumed; everything shown comes from the phone.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Button(onClick = onRun) { Text("Run probe") }
+private fun Intro(onRun: () -> Unit, benches: @Composable () -> Unit) {
+    LazyColumn(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text(
+                "Reads every logical and physical camera through Camera2 and CameraX: sensors, max resolution, RAW, " +
+                    "manual control, stabilisation, high-speed video, 10-bit profiles, Ultra HDR, extensions, concurrent " +
+                    "cameras and feature-group combinations. Nothing is assumed; everything shown comes from the phone.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        item { Button(onClick = onRun) { Text("Run probe") } }
+        item { benches() }
     }
 }
 
 @Composable
-private fun Results(done: LabState.Done, vendor: VendorLabState, onRerun: () -> Unit, onShare: () -> Unit, onVendorLab: () -> Unit) {
+private fun Results(
+    done: LabState.Done,
+    vendor: VendorLabState,
+    onRerun: () -> Unit,
+    onShare: () -> Unit,
+    onVendorLab: () -> Unit,
+    benches: @Composable () -> Unit,
+) {
     val profile = done.profile
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -131,6 +143,7 @@ private fun Results(done: LabState.Done, vendor: VendorLabState, onRerun: () -> 
                 OutlinedButton(onClick = onRerun) { Text("Run again") }
             }
         }
+        item { benches() }
         item { VendorLabSection(vendor, onVendorLab) }
         if (vendor is VendorLabState.Done) {
             items(vendor.report.trials, key = { "vt" + it.key }) { trial ->
@@ -284,7 +297,7 @@ private fun CameraCard(camera: CameraProfile) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.titleMedium,
@@ -294,7 +307,7 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
+internal fun Card(content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -306,15 +319,15 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Mono(text: String, color: Color = Color.Unspecified) {
+internal fun Mono(text: String, color: Color = Color.Unspecified) {
     Text(text, fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = color)
 }
 
-private fun share(context: Context, files: List<File>) {
+internal fun share(context: Context, files: List<File>, mime: String = "text/plain") {
     val authority = context.packageName + ".probe"
     val uris = ArrayList(files.map { FileProvider.getUriForFile(context, authority, it) })
     val intent = Intent(Intent.ACTION_SEND_MULTIPLE)
-        .setType("text/plain")
+        .setType(mime)
         .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     try {

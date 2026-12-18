@@ -153,7 +153,7 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
             }
 
             Section("Filter (GPU)") {
-                val blocked = FilterSupport.blockReason(preset, hlgVideo = false)
+                val blocked = FilterSupport.blockReason(preset, hlgVideo = false, gradeVendorPhotos = state.assistant.gradeVendorPhotos)
                 if (blocked != null) {
                     Text(blocked, style = MaterialTheme.typography.bodySmall)
                 } else {

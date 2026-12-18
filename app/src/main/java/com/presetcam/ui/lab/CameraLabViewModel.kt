@@ -3,13 +3,21 @@ package com.presetcam.ui.lab
 import android.content.Context
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraManager
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.presetcam.camera.DeviceProbe
+import com.presetcam.camera.NrBenchmarkRunner
 import com.presetcam.camera.VendorLabRunner
+import com.presetcam.domain.probe.NrBenchmark
+import com.presetcam.domain.probe.NrBenchmarkReport
+import com.presetcam.domain.quality.ComparisonReport
+import com.presetcam.domain.stack.MergeReport
+import com.presetcam.processing.MergeLog
+import com.presetcam.processing.PhotoComparer
 import com.presetcam.domain.probe.DeviceProfile
 import com.presetcam.domain.probe.FeatureMatrix
 import com.presetcam.domain.probe.FeatureRow
@@ -43,7 +51,91 @@ sealed interface VendorLabState {
     data class Failed(val message: String) : VendorLabState
 }
 
+/** State of one Camera Lab bench: [Done] carries its result and the files Share sends. */
+sealed interface BenchState<out T> {
+    data object Idle : BenchState<Nothing>
+    data class Running(val step: String) : BenchState<Nothing>
+    data class Done<T>(val result: T, val files: List<File>) : BenchState<T>
+    data class Failed(val message: String) : BenchState<Nothing>
+}
+
 class CameraLabViewModel(private val appContext: Context) : ViewModel() {
+
+    private val probeDir: File get() = File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, PROBE_DIR)
+
+    private val _nrBench = MutableStateFlow<BenchState<NrBenchmarkReport>>(BenchState.Idle)
+    val nrBench: StateFlow<BenchState<NrBenchmarkReport>> = _nrBench.asStateFlow()
+
+    private val _merges = MutableStateFlow<List<MergeReport>>(emptyList())
+    val merges: StateFlow<List<MergeReport>> = _merges.asStateFlow()
+
+    private val _comparison = MutableStateFlow<BenchState<ComparisonReport>>(BenchState.Idle)
+    val comparison: StateFlow<BenchState<ComparisonReport>> = _comparison.asStateFlow()
+
+    private val mergeLog = MergeLog(appContext)
+
+    /** Compares the noise reduction modes against the Adaptive choice on the main rear camera; see [NrBenchmark]. */
+    fun runNrBenchmark() {
+        if (_nrBench.value is BenchState.Running) return
+        _nrBench.value = BenchState.Running("Opening camera")
+        viewModelScope.launch {
+            _nrBench.value = try {
+                val manager = appContext.getSystemService(CameraManager::class.java)
+                val report = withContext(Dispatchers.Default) {
+                    NrBenchmarkRunner(manager).run(REAR_CAMERA_ID) { step -> _nrBench.value = BenchState.Running(step) }
+                }
+                val files = withContext(Dispatchers.IO) {
+                    probeDir.mkdirs()
+                    listOf(
+                        File(probeDir, "nr_benchmark.json").apply { writeText(JSON.encodeToString(NrBenchmarkReport.serializer(), report)) },
+                        File(probeDir, "NR_BENCHMARK.md").apply { writeText(NrBenchmark.toMarkdown(report)) },
+                    )
+                }
+                BenchState.Done(report, files)
+            } catch (e: IOException) {
+                BenchState.Failed("Could not save the report: ${e.message.orEmpty()}")
+            } catch (e: CameraAccessException) {
+                BenchState.Failed("Camera refused: ${e.message.orEmpty()}")
+            } catch (e: SecurityException) {
+                BenchState.Failed("Camera permission is required: ${e.message.orEmpty()}")
+            } catch (e: IllegalStateException) {
+                BenchState.Failed(e.message.orEmpty())
+            }
+        }
+    }
+
+    /** Reloads the reports of the last Smart, Night and HDR merges. */
+    fun loadMerges() {
+        viewModelScope.launch {
+            _merges.value = withContext(Dispatchers.IO) { mergeLog.recent() }
+        }
+    }
+
+    fun mergeFiles(): List<File> = mergeLog.files()
+
+    /** Compares a PresetCam photo ([ours]) with the same scene from another camera app ([theirs]). */
+    fun compare(ours: Uri, theirs: Uri) {
+        if (_comparison.value is BenchState.Running) return
+        _comparison.value = BenchState.Running("Measuring both photos")
+        viewModelScope.launch {
+            _comparison.value = try {
+                val out = PhotoComparer(appContext).compare(ours, theirs, File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, PhotoComparer.DIR))
+                BenchState.Done(out.report, listOf(out.markdown, out.json, out.crops))
+            } catch (e: IOException) {
+                BenchState.Failed("Could not read or save the photos: ${e.message.orEmpty()}")
+            } catch (e: SecurityException) {
+                BenchState.Failed("The photo picker did not grant access: ${e.message.orEmpty()}")
+            } catch (e: IllegalArgumentException) {
+                BenchState.Failed(e.message.orEmpty())
+            } catch (e: OutOfMemoryError) {
+                BenchState.Failed("Not enough memory to compare these photos")
+            }
+        }
+    }
+
+    fun resetComparison() {
+        _comparison.value = BenchState.Idle
+    }
 
     private val _vendor = MutableStateFlow<VendorLabState>(VendorLabState.Idle)
     val vendor: StateFlow<VendorLabState> = _vendor.asStateFlow()

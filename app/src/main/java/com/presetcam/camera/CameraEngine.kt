@@ -254,6 +254,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private val photoFilter: PhotoFilter by lazy { PhotoFilter(appContext, diagnostics) }
     @Volatile
     private var activeGrade: GradeParams = GradeParams.IDENTITY
+    /** The plan grades photos after capture (Night/Portrait, or Ultra HDR kept with a look). */
+    private var gradeAfterCapture: Boolean = false
 
     /** Adaptive noise reduction state; touched only on the camera callback thread after setup. */
     private class AdaptiveDetail(
@@ -996,6 +998,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val preset = plan.preset
         val key = boundKey
         activeGrade = if (beforeView) GradeParams.IDENTITY else FilterSupport.grade(preset, assistant.protectSkinTones)
+        gradeAfterCapture = plan.afterCaptureGrade != null
         filterProcessor.setGrade(activeGrade)
         filterProcessor.peaking = preset.options.focusPeaking && !beforeView
         watchFocus(plan, assistant, caps)
@@ -1319,9 +1322,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val captured = sessionLock.withLock {
             val capture = imageCapture ?: return@withLock CaptureOutcome.Failed("Camera is not ready")
             val ultraHdr = boundKey?.ultraHdr == true
-            // Photos get the filter only when the viewfinder showed it.
+            // Photos get the filter when the viewfinder showed it, or when the plan moved the look
+            // to the saved photo (Night/Portrait, or Ultra HDR kept with a look).
             // The shader's skin smoothing only previews the retouch; photos get the real one below.
-            filter = activeGrade.copy(skinSmooth = 0f).takeIf { boundKey?.gpuFilter == true && !it.isIdentity }
+            filter = activeGrade.copy(skinSmooth = 0f).takeIf { (boundKey?.gpuFilter == true || gradeAfterCapture) && !it.isIdentity }
             val metadata = ImageCapture.Metadata().apply {
                 isReversedHorizontal = tags.mirror && boundKey?.facing == LensFacing.FRONT
                 tags.location?.let { location = it }
