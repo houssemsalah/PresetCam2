@@ -10,14 +10,14 @@ INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ScreenTourTest
 INSTRUMENTATION_STATUS: current=1
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=1
-INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Steps failed: Mode Auto, Looks panel, Front camera, Live sensor info, Preset editor sheet, Portrait tool Eyes, Portrait tool Slim, Portrait tool Face light, Light tool Blacks, AI tab: download the denoise model and run it, Split view, Pinch zoom and full-size detail
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Steps failed: Looks panel, Front camera, Live sensor info, Preset editor sheet, Camera Lab, Editor opens from the camera thumbnail, Portrait tool Acne, Portrait tool Skin tone, Portrait tool Redness, Portrait tool Dark circles, Portrait tool Whiten, Portrait tool Eyes, Portrait tool Eye size, Portrait tool Slim, Portrait tool Face light, Portrait tool Contour, Portrait Manual brush and eraser (Smooth), Light tab, Light tool Exposure, Light tool Brightness, Light tool Contrast, Light tool Highlights, Light tool Shadows, Light tool Whites, Light tool Blacks, Colour tab, Colour tool Temperature, Colour tool Tint, Colour tool Vibrance, Colour tool Saturation, Detail tab, Detail tool Texture, Detail tool Clarity, Detail tool Dehaze, Detail tool Sharpen, Detail tool Noise, Detail tool Colour noise, Detail tool Vignette, Detail tool Grain, AI tab: download the denoise model and run it
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:76)
 
 INSTRUMENTATION_STATUS: stream=
 Error in tour(com.presetcam.uitest.ScreenTourTest):
-java.lang.AssertionError: Steps failed: Mode Auto, Looks panel, Front camera, Live sensor info, Preset editor sheet, Portrait tool Eyes, Portrait tool Slim, Portrait tool Face light, Light tool Blacks, AI tab: download the denoise model and run it, Split view, Pinch zoom and full-size detail
+java.lang.AssertionError: Steps failed: Looks panel, Front camera, Live sensor info, Preset editor sheet, Camera Lab, Editor opens from the camera thumbnail, Portrait tool Acne, Portrait tool Skin tone, Portrait tool Redness, Portrait tool Dark circles, Portrait tool Whiten, Portrait tool Eyes, Portrait tool Eye size, Portrait tool Slim, Portrait tool Face light, Portrait tool Contour, Portrait Manual brush and eraser (Smooth), Light tab, Light tool Exposure, Light tool Brightness, Light tool Contrast, Light tool Highlights, Light tool Shadows, Light tool Whites, Light tool Blacks, Colour tab, Colour tool Temperature, Colour tool Tint, Colour tool Vibrance, Colour tool Saturation, Detail tab, Detail tool Texture, Detail tool Clarity, Detail tool Dehaze, Detail tool Sharpen, Detail tool Noise, Detail tool Colour noise, Detail tool Vignette, Detail tool Grain, AI tab: download the denoise model and run it
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:76)
@@ -26,10 +26,10 @@ INSTRUMENTATION_STATUS: test=tour
 INSTRUMENTATION_STATUS_CODE: -2
 INSTRUMENTATION_RESULT: stream=
 
-Time: 995.435
+Time: 776.84
 There was 1 failure:
 1) tour(com.presetcam.uitest.ScreenTourTest)
-java.lang.AssertionError: Steps failed: Mode Auto, Looks panel, Front camera, Live sensor info, Preset editor sheet, Portrait tool Eyes, Portrait tool Slim, Portrait tool Face light, Light tool Blacks, AI tab: download the denoise model and run it, Split view, Pinch zoom and full-size detail
+java.lang.AssertionError: Steps failed: Looks panel, Front camera, Live sensor info, Preset editor sheet, Camera Lab, Editor opens from the camera thumbnail, Portrait tool Acne, Portrait tool Skin tone, Portrait tool Redness, Portrait tool Dark circles, Portrait tool Whiten, Portrait tool Eyes, Portrait tool Eye size, Portrait tool Slim, Portrait tool Face light, Portrait tool Contour, Portrait Manual brush and eraser (Smooth), Light tab, Light tool Exposure, Light tool Brightness, Light tool Contrast, Light tool Highlights, Light tool Shadows, Light tool Whites, Light tool Blacks, Colour tab, Colour tool Temperature, Colour tool Tint, Colour tool Vibrance, Colour tool Saturation, Detail tab, Detail tool Texture, Detail tool Clarity, Detail tool Dehaze, Detail tool Sharpen, Detail tool Noise, Detail tool Colour noise, Detail tool Vignette, Detail tool Grain, AI tab: download the denoise model and run it
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:76)

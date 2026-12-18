@@ -6,5 +6,5 @@
 - AI denoise: applied false (The model failed on this phone: Internal error: Cannot create interpreter: Didn't find op for builtin opcode 'PAD' version '5'. An older version of this builtin might be supported. Are you using an old TFLite binary with a newer model?
 
 Registration failed.
-), 0.1 s on the emulator's CPU, error against the clean photo 11.55 -> 11.55 (FAIL no better than the noisy input)
-- AI 2x detail: applied true, 28.2 s on the emulator's CPU, output 1024x1024 from 512x512
+), 0.0 s on the emulator's CPU, error against the clean photo 11.55 -> 11.55 (FAIL no better than the noisy input)
+- AI 2x detail: applied true, 14.7 s on the emulator's CPU, output 1024x1024 from 512x512
