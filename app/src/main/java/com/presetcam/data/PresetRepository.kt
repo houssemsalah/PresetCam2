@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.DefaultPresets
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
@@ -36,12 +37,24 @@ class PresetRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    suspend fun importJson(text: String): PresetDecodeResult {
-        val result = PresetCodec.decode(text)
-        if (result is PresetDecodeResult.Success) {
-            result.presets.forEach { save(it) }
+    /** Custom presets and edited built-ins: exactly what differs from a fresh install. */
+    suspend fun storedPresets(): List<CameraPreset> = readStored(dataStore.data.first())
+
+    /**
+     * Adds or replaces presets by id in one transaction. Imported built-in ids override the
+     * built-in (like an edit); everything else is stored as a custom preset.
+     */
+    suspend fun importAll(imported: List<CameraPreset>) {
+        dataStore.edit { prefs ->
+            val incoming = imported.mapNotNull { preset ->
+                val default = DefaultPresets.ALL.firstOrNull { it.id == preset.id }
+                val normalised = preset.copy(builtIn = default != null)
+                // An unedited built-in needs no stored copy.
+                normalised.takeUnless { it == default }
+            }
+            val ids = incoming.map { it.id }.toSet()
+            prefs[KEY_PRESETS] = PresetCodec.encode(readStored(prefs).filterNot { it.id in ids } + incoming)
         }
-        return result
     }
 
     private fun readStored(prefs: Preferences): List<CameraPreset> {

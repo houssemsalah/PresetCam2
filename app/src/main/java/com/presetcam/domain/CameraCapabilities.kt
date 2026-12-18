@@ -25,6 +25,13 @@ data class CameraCapabilities(
     val extensions: Set<ExtensionKind>,
     /** For each supported recording quality, the fixed frame rates (e.g. 30, 60) available. */
     val videoFps: Map<VideoQuality, Set<Int>>,
+    /** Physical lenses behind the logical camera (empty for single-sensor cameras). */
+    val lenses: List<PhysicalLens> = emptyList(),
+    val supportsUltraHdr: Boolean = false,
+    val supportsHlgVideo: Boolean = false,
+    val supportsVideoStabilization: Boolean = false,
+    val supportsPreviewStabilization: Boolean = false,
+    val hasFlash: Boolean = false,
 ) {
     val supportsManualSensor: Boolean get() = isoRange != null && exposureTimeRangeNs != null
     val supportsManualFocus: Boolean get() = minFocusDistanceDiopters > 0f

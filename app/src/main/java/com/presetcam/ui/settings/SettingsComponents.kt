@@ -1,0 +1,154 @@
+package com.presetcam.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.presetcam.ui.theme.CamColors
+
+/** A One UI settings group: optional small header, then rows inside one rounded card. */
+@Composable
+fun SettingsGroup(title: String?, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        if (title != null) {
+            Text(
+                title,
+                color = CamColors.Accent,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(start = 12.dp, bottom = 6.dp, top = 10.dp),
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(CamColors.Card),
+        ) { content() }
+    }
+}
+
+@Composable
+fun SettingsDivider() = HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = CamColors.Divider)
+
+@Composable
+fun ActionRow(title: String, summary: String? = null, enabled: Boolean = true, trailing: @Composable (() -> Unit)? = null, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (enabled) Color.White else Color.White.copy(alpha = 0.4f), style = MaterialTheme.typography.bodyLarge)
+            if (summary != null) {
+                Text(summary, color = if (enabled) CamColors.Switch else CamColors.Secondary.copy(alpha = 0.6f), fontSize = 13.sp)
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, summary: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (enabled) Color.White else Color.White.copy(alpha = 0.4f), style = MaterialTheme.typography.bodyLarge)
+            if (summary != null) Text(summary, color = CamColors.Secondary, fontSize = 13.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(checkedTrackColor = CamColors.Switch, checkedThumbColor = Color.White),
+        )
+    }
+}
+
+/** A row showing the current choice; tapping opens a single-choice dialog. Unsupported options are listed but disabled. */
+@Composable
+fun <T> ChoiceRow(
+    title: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    enabled: Boolean = true,
+    optionEnabled: (T) -> Boolean = { true },
+    description: (T) -> String? = { null },
+    onSelect: (T) -> Unit,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    ActionRow(title = title, summary = label(selected), enabled = enabled) { open = true }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(title) },
+            text = {
+                Column {
+                    options.forEach { option ->
+                        val on = optionEnabled(option)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .selectable(selected = option == selected, enabled = on, role = Role.RadioButton) {
+                                    onSelect(option)
+                                    open = false
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = option == selected,
+                                onClick = null,
+                                enabled = on,
+                                colors = RadioButtonDefaults.colors(selectedColor = CamColors.Switch),
+                            )
+                            Column(Modifier.padding(start = 12.dp)) {
+                                Text(label(option), color = if (on) Color.White else Color.White.copy(alpha = 0.4f))
+                                (if (on) description(option) else "Not supported on this camera")?.let {
+                                    Text(it, color = CamColors.Secondary, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            containerColor = CamColors.Card,
+        )
+    }
+}

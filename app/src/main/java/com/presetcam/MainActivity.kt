@@ -2,9 +2,12 @@ package com.presetcam
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,14 +22,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.presetcam.ui.CameraScreen
 import com.presetcam.ui.CameraViewModel
 import com.presetcam.ui.PermissionScreen
 import com.presetcam.ui.lab.CameraLabScreen
 import com.presetcam.ui.lab.CameraLabViewModel
+import com.presetcam.ui.settings.SettingsScreen
 import com.presetcam.ui.theme.PresetCamTheme
 
-private enum class Screen { CAMERA, LAB }
+private enum class Screen { CAMERA, SETTINGS, LAB }
 
 class MainActivity : ComponentActivity() {
 
@@ -40,6 +45,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (savedInstanceState == null) handleConfigIntent(intent)
         setContent {
             PresetCamTheme {
                 PermissionGate { audioGranted ->
@@ -48,13 +54,36 @@ class MainActivity : ComponentActivity() {
                         Screen.CAMERA -> CameraScreen(
                             viewModel = viewModel,
                             audioGranted = audioGranted,
+                            onOpenSettings = { screen = Screen.SETTINGS },
+                        )
+                        Screen.SETTINGS -> SettingsScreen(
+                            viewModel = viewModel,
+                            onBack = { screen = Screen.CAMERA },
                             onOpenLab = { screen = Screen.LAB },
                         )
-                        Screen.LAB -> CameraLabScreen(viewModel = labViewModel, onBack = { screen = Screen.CAMERA })
+                        Screen.LAB -> {
+                            BackHandler { screen = Screen.SETTINGS }
+                            CameraLabScreen(viewModel = labViewModel, onBack = { screen = Screen.SETTINGS })
+                        }
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleConfigIntent(intent)
+    }
+
+    /** "Open with PresetCam" / "Share to PresetCam" on a .json file imports its presets. */
+    private fun handleConfigIntent(intent: Intent?) {
+        val uri: Uri? = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            else -> null
+        }
+        if (uri != null) viewModel.importConfig(uri, applySettings = false)
     }
 }
 

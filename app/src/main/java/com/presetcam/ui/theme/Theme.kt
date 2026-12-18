@@ -1,25 +1,59 @@
 package com.presetcam.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
-/** PresetCam is dark-only: a black viewfinder with a single warm accent. */
+/**
+ * One UI-inspired palette: true black camera surfaces, rounded grey cards for settings, one warm
+ * accent for "active" state. System fonts only — no Samsung fonts, logos or icons.
+ */
+object CamColors {
+    val Accent = Color(0xFFFFC94A)
+    val OnAccent = Color(0xFF231A00)
+    val Card = Color(0xFF1C1C1E)
+    val CardPressed = Color(0xFF2A2A2D)
+    val Divider = Color(0xFF2E2E31)
+    val Secondary = Color(0xFF9A9AA0)
+    val Scrim = Color(0x8C000000)
+    val Record = Color(0xFFFF453A)
+    val Switch = Color(0xFF3E91FF)
+}
+
 private val PresetCamColors = darkColorScheme(
-    primary = Color(0xFFFFC94A),
-    onPrimary = Color(0xFF241A00),
-    secondary = Color(0xFFBFC6DC),
+    primary = CamColors.Accent,
+    onPrimary = CamColors.OnAccent,
+    secondary = CamColors.Switch,
+    onSecondary = Color.White,
     background = Color.Black,
     onBackground = Color.White,
-    surface = Color(0xFF151517),
+    surface = Color.Black,
     onSurface = Color(0xFFF2F2F2),
-    surfaceVariant = Color(0xFF26262A),
+    surfaceVariant = CamColors.Card,
     onSurfaceVariant = Color(0xFFC8C8CC),
+    surfaceContainer = CamColors.Card,
+    surfaceContainerHigh = CamColors.CardPressed,
+    surfaceContainerLow = Color(0xFF111113),
+    outlineVariant = CamColors.Divider,
     error = Color(0xFFFF6B5E),
+)
+
+private val PresetCamTypography = Typography(
+    displaySmall = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
+    titleLarge = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
+    titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium),
+    bodyLarge = TextStyle(fontSize = 16.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp),
+    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+    labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
 )
 
 @Composable
 fun PresetCamTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = PresetCamColors, content = content)
+    MaterialTheme(colorScheme = PresetCamColors, typography = PresetCamTypography, content = content)
 }

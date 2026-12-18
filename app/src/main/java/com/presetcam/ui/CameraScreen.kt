@@ -5,6 +5,9 @@ import android.content.Intent
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,62 +17,91 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cameraswitch
+import androidx.compose.material.icons.outlined.FlashAuto
+import androidx.compose.material.icons.outlined.FlashOff
+import androidx.compose.material.icons.outlined.FlashOn
+import androidx.compose.material.icons.outlined.HdrAuto
+import androidx.compose.material.icons.outlined.HdrOff
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Timer10
+import androidx.compose.material.icons.outlined.Timer3
+import androidx.compose.material.icons.outlined.TimerOff
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.presetcam.camera.LensFacing
 import com.presetcam.camera.RecordingState
 import com.presetcam.domain.CaptureMode
-import com.presetcam.domain.CameraCapabilities
+import com.presetcam.domain.PhotoFormat
+import com.presetcam.domain.ShootingMode
+import com.presetcam.domain.VideoQuality
+import com.presetcam.domain.settings.AssistantSettings
+import com.presetcam.domain.settings.FlashSetting
+import com.presetcam.domain.settings.PhotoAspect
+import com.presetcam.ui.components.CaptureBlink
+import com.presetcam.ui.components.CountdownBadge
+import com.presetcam.ui.components.FocusReticle
 import com.presetcam.ui.components.GalleryThumbnail
+import com.presetcam.ui.components.GridOverlay
+import com.presetcam.ui.components.InfoTag
 import com.presetcam.ui.components.Live3AOverlay
-import com.presetcam.ui.components.ModeSelector
+import com.presetcam.ui.components.ModeCarousel
+import com.presetcam.ui.components.ProPanel
 import com.presetcam.ui.components.ShutterButton
 import com.presetcam.ui.components.ZoomPills
+import com.presetcam.ui.theme.CamColors
 import java.util.Locale
+import kotlin.math.abs
 
 @Composable
-fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenLab: () -> Unit) {
+fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettings: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val live3A by viewModel.live3A.collectAsStateWithLifecycle()
     val recording by viewModel.recording.collectAsStateWithLifecycle()
@@ -78,11 +110,13 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenLab: (
     val haptics = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
     var showOverlay by rememberSaveable { mutableStateOf(false) }
+    var focusPoint by remember { mutableStateOf<Offset?>(null) }
+    var focusKey by remember { mutableLongStateOf(0L) }
 
     val previewView = remember {
         PreviewView(context).apply {
             implementationMode = PreviewView.ImplementationMode.PERFORMANCE
-            scaleType = PreviewView.ScaleType.FIT_CENTER
+            scaleType = PreviewView.ScaleType.FILL_CENTER
         }
     }
 
@@ -98,130 +132,185 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenLab: (
 
     val plan = state.plan
     val preset = plan?.preset ?: state.working
+    val assistant = state.assistant
     val isVideo = preset.mode == CaptureMode.VIDEO
     val isRecording = recording is RecordingState.Recording
+    val caps = state.capabilities
+    val tick: () -> Unit = { if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+
+    val currentZoom by rememberUpdatedState(preset.zoomRatio)
+    val currentModes by rememberUpdatedState(state.availableModes)
+    val currentMode by rememberUpdatedState(state.mode)
+    val swipeThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
+    val tapSlopPx = with(LocalDensity.current) { 12.dp.toPx() }
+
+    val tall = isVideo || assistant.photoAspect == PhotoAspect.RATIO_16_9
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            TopBar(
-                showOverlay = showOverlay,
-                onToggleOverlay = { showOverlay = !showOverlay },
-                onOpenEditor = viewModel::openEditor,
-                onOpenLab = onOpenLab,
-                presetName = state.working.name + if (state.isModified) " •" else "",
-                editEnabled = !isRecording,
+        // Layer 1: viewfinder. 3:4 sits under the quick bar like the stock camera; 9:16 is centred full-bleed.
+        Box(
+            modifier = Modifier
+                .then(if (tall) Modifier.align(Alignment.Center) else Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = QUICK_BAR_HEIGHT))
+                .fillMaxWidth()
+                .aspectRatio(if (tall) 9f / 16f else 3f / 4f)
+                .pointerInput(isRecording) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var pinched = false
+                        var drag = Offset.Zero
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.count { it.pressed } >= 2) {
+                                val zoom = event.calculateZoom()
+                                if (zoom != 1f) {
+                                    pinched = true
+                                    viewModel.setZoom(currentZoom * zoom)
+                                }
+                                event.changes.forEach { it.consume() }
+                            } else {
+                                event.changes.firstOrNull { it.id == down.id }?.let { drag += it.positionChange() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        if (!pinched) {
+                            val horizontal = abs(drag.x) > swipeThresholdPx && abs(drag.x) > abs(drag.y) * 1.5f
+                            if (horizontal && !isRecording) {
+                                val index = currentModes.indexOf(currentMode)
+                                val next = currentModes.getOrNull(if (drag.x < 0) index + 1 else index - 1)
+                                if (next != null) viewModel.setShootingMode(next)
+                            } else if (drag.getDistance() < tapSlopPx) {
+                                focusPoint = down.position
+                                focusKey = System.nanoTime()
+                                viewModel.focusAt(previewView.meteringPointFactory.createPoint(down.position.x, down.position.y))
+                            }
+                        }
+                    }
+                },
+        ) {
+            AndroidView(
+                factory = { previewView },
+                modifier = Modifier.fillMaxSize().semantics { contentDescription = "Camera viewfinder. Tap to focus, pinch to zoom, swipe to change mode" },
             )
+            GridOverlay(assistant.grid)
+            FocusReticle(focusPoint, focusKey)
+            CaptureBlink(state.captureFlash)
+            CountdownBadge(state.countdown)
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(if (isVideo) 9f / 16f else 3f / 4f, matchHeightConstraintsFirst = isVideo)
-                    .align(Alignment.CenterHorizontally),
+            Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SessionTags(state)
+                if (showOverlay) Live3AOverlay(live3A)
+            }
+            if (isRecording) {
+                RecordingTimer((recording as RecordingState.Recording).elapsedNanos, Modifier.align(Alignment.TopCenter).padding(top = 10.dp))
+            }
+            if (isVideo && !audioGranted) {
+                InfoTag("Mic off", Modifier.align(Alignment.TopEnd).padding(10.dp))
+            }
+
+            Column(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = if (tall) 230.dp else 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AndroidView(
-                    factory = { previewView },
-                    modifier = Modifier.fillMaxSize().semantics { contentDescription = "Camera viewfinder" },
-                )
-                if (showOverlay) {
-                    Live3AOverlay(live3A, Modifier.align(Alignment.TopStart).padding(8.dp))
-                }
                 plan?.warnings?.firstOrNull()?.let { warning ->
                     WarningChip(
                         text = warning.describe() + if (plan.warnings.size > 1) "  (+${plan.warnings.size - 1})" else "",
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
                         onClick = viewModel::openEditor,
                     )
                 }
-                if (recording is RecordingState.Recording) {
-                    RecordingTimer(
-                        (recording as RecordingState.Recording).elapsedNanos,
-                        Modifier.align(Alignment.TopCenter).padding(8.dp),
+                if (caps != null && caps.nativeZoomStops.size > 1 && !state.mode.isPro) {
+                    ZoomPills(
+                        stops = caps.nativeZoomStops,
+                        current = preset.zoomRatio,
+                        onSelect = { tick(); viewModel.setZoom(it) },
                     )
-                }
-                if (isVideo && !audioGranted) {
-                    Text(
-                        "Microphone off — video records without sound",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black.copy(alpha = 0.5f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            val caps: CameraCapabilities? = state.capabilities
-            if (caps != null && caps.nativeZoomStops.size > 1) {
-                ZoomPills(
-                    stops = caps.nativeZoomStops,
-                    current = preset.zoomRatio,
-                    onSelect = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.setZoom(it)
-                    },
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-
-            PresetRow(
-                state = state,
-                enabled = !isRecording,
-                onSelect = viewModel::selectPreset,
-            )
-            Spacer(Modifier.height(8.dp))
-
-            Box(Modifier.align(Alignment.CenterHorizontally)) {
-                ModeSelector(
-                    modes = CaptureMode.entries.toList(),
-                    current = state.working.mode,
-                    label = { if (it == CaptureMode.PHOTO) "Photo" else "Video" },
-                    onSelect = viewModel::setMode,
-                    enabled = !isRecording,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GalleryThumbnail(state.lastCapture) {
-                    val uri = state.lastCapture ?: return@GalleryThumbnail
-                    try {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                        )
-                    } catch (e: ActivityNotFoundException) {
-                        viewModel.showMessage("No app can open this file")
-                    }
-                }
-                ShutterButton(
-                    isVideo = isVideo,
-                    isRecording = isRecording,
-                    enabled = state.cameraReady && !state.busy && plan != null,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        viewModel.shutter(withAudio = audioGranted)
-                    },
-                )
-                IconButton(
-                    onClick = viewModel::switchFacing,
-                    enabled = state.hasFrontCamera && !isRecording,
-                    modifier = Modifier.size(52.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
-                ) {
-                    Icon(Icons.Outlined.Cameraswitch, contentDescription = "Switch front or back camera", tint = Color.White)
                 }
             }
         }
 
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp))
+        // Layer 2: controls.
+        Column(Modifier.fillMaxSize()) {
+            QuickBar(
+                assistant = assistant,
+                isVideo = isVideo,
+                ultraHdrAvailable = caps?.supportsUltraHdr == true && preset.photoFormat == PhotoFormat.JPEG && state.mode == ShootingMode.PHOTO,
+                hasFlash = caps?.hasFlash == true,
+                showOverlay = showOverlay,
+                enabled = !isRecording,
+                onSettings = onOpenSettings,
+                onToggleOverlay = { showOverlay = !showOverlay },
+                onEdit = viewModel::openEditor,
+                onAssistant = viewModel::updateAssistant,
+            )
+            Spacer(Modifier.weight(1f))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (tall) 0.75f else 1f), Color.Black)))
+                    .navigationBarsPadding(),
+            ) {
+                if (state.mode.isPro && caps != null) {
+                    ProPanel(
+                        preset = preset,
+                        plan = plan,
+                        caps = caps,
+                        enabled = true,
+                        onChange = { change -> tick(); viewModel.updateWorking(change) },
+                    )
+                    if (caps.nativeZoomStops.size > 1) {
+                        ZoomPills(
+                            stops = caps.nativeZoomStops,
+                            current = preset.zoomRatio,
+                            onSelect = { tick(); viewModel.setZoom(it) },
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
+                        )
+                    }
+                }
+                PresetStrip(state = state, enabled = !isRecording, onSelect = { tick(); viewModel.selectPreset(it) })
+                ModeCarousel(
+                    modes = state.availableModes,
+                    current = state.mode,
+                    enabled = !isRecording,
+                    onSelect = { tick(); viewModel.setShootingMode(it) },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GalleryThumbnail(state.lastCapture) {
+                        val uri = state.lastCapture ?: return@GalleryThumbnail
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        } catch (e: ActivityNotFoundException) {
+                            viewModel.showMessage("No app can open this file")
+                        }
+                    }
+                    ShutterButton(
+                        isVideo = isVideo,
+                        isRecording = isRecording,
+                        busy = state.busy,
+                        enabled = state.cameraReady && plan != null && (!state.busy || state.countdown != null),
+                        onClick = {
+                            if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.shutter(withAudio = audioGranted)
+                        },
+                    )
+                    IconButton(
+                        onClick = { tick(); viewModel.switchFacing() },
+                        enabled = state.hasFrontCamera && !isRecording,
+                        modifier = Modifier.size(52.dp).clip(CircleShape).background(CamColors.Card),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Cameraswitch,
+                            contentDescription = if (state.facing == LensFacing.BACK) "Switch to front camera" else "Switch to back camera",
+                            tint = Color.White,
+                        )
+                    }
+                }
+            }
+        }
+
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 210.dp))
     }
 
     if (state.editorOpen) {
@@ -229,94 +318,160 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenLab: (
     }
 }
 
+private val QUICK_BAR_HEIGHT = 56.dp
+
 @Composable
-private fun TopBar(
+private fun QuickBar(
+    assistant: AssistantSettings,
+    isVideo: Boolean,
+    ultraHdrAvailable: Boolean,
+    hasFlash: Boolean,
     showOverlay: Boolean,
+    enabled: Boolean,
+    onSettings: () -> Unit,
     onToggleOverlay: () -> Unit,
-    onOpenEditor: () -> Unit,
-    onOpenLab: () -> Unit,
-    presetName: String,
-    editEnabled: Boolean,
+    onEdit: () -> Unit,
+    onAssistant: ((AssistantSettings) -> AssistantSettings) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().statusBarsPadding().height(QUICK_BAR_HEIGHT).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onToggleOverlay) {
-            Icon(
-                Icons.Outlined.Info,
-                contentDescription = if (showOverlay) "Hide live sensor info" else "Show live sensor info",
-                tint = if (showOverlay) MaterialTheme.colorScheme.primary else Color.White,
+        QuickIcon(Icons.Outlined.Settings, "Settings", enabled = enabled, onClick = onSettings)
+        if (hasFlash) {
+            val (icon, label) = when (assistant.flash) {
+                FlashSetting.OFF -> Icons.Outlined.FlashOff to "Flash off"
+                FlashSetting.AUTO -> Icons.Outlined.FlashAuto to "Flash auto"
+                FlashSetting.ON -> Icons.Outlined.FlashOn to if (isVideo) "Torch on" else "Flash on"
+            }
+            QuickIcon(icon, label, active = assistant.flash != FlashSetting.OFF) {
+                onAssistant { it.copy(flash = FlashSetting.entries[(it.flash.ordinal + 1) % FlashSetting.entries.size]) }
+            }
+        }
+        if (!isVideo) {
+            val icon = when (assistant.timerSeconds) {
+                0 -> Icons.Outlined.TimerOff
+                3 -> Icons.Outlined.Timer3
+                10 -> Icons.Outlined.Timer10
+                else -> Icons.Outlined.Timer
+            }
+            QuickIcon(icon, if (assistant.timerSeconds == 0) "Timer off" else "Timer ${assistant.timerSeconds} seconds", active = assistant.timerSeconds > 0, enabled = enabled) {
+                val choices = AssistantSettings.TIMER_CHOICES
+                onAssistant { it.copy(timerSeconds = choices[(choices.indexOf(it.timerSeconds) + 1) % choices.size]) }
+            }
+            Text(
+                if (assistant.photoAspect == PhotoAspect.RATIO_4_3) "3:4" else "9:16",
+                color = Color.White,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = enabled, onClickLabel = "Change aspect ratio") {
+                        onAssistant {
+                            it.copy(photoAspect = if (it.photoAspect == PhotoAspect.RATIO_4_3) PhotoAspect.RATIO_16_9 else PhotoAspect.RATIO_4_3)
+                        }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
             )
         }
-        Text(
-            presetName,
-            color = Color.White,
-            fontSize = 15.sp,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-        )
-        IconButton(onClick = onOpenLab, enabled = editEnabled) {
-            Icon(Icons.Outlined.Science, contentDescription = "Open Camera Lab", tint = Color.White)
+        if (ultraHdrAvailable) {
+            QuickIcon(
+                if (assistant.autoHdr) Icons.Outlined.HdrAuto else Icons.Outlined.HdrOff,
+                if (assistant.autoHdr) "Ultra HDR on" else "Ultra HDR off",
+                active = assistant.autoHdr,
+                enabled = enabled,
+            ) { onAssistant { it.copy(autoHdr = !it.autoHdr) } }
         }
-        IconButton(onClick = onOpenEditor, enabled = editEnabled) {
-            Icon(Icons.Outlined.Tune, contentDescription = "Edit preset", tint = Color.White)
-        }
+        QuickIcon(Icons.Outlined.Info, if (showOverlay) "Hide live sensor info" else "Show live sensor info", active = showOverlay, onClick = onToggleOverlay)
+        QuickIcon(Icons.Outlined.Tune, "Edit preset", enabled = enabled, onClick = onEdit)
     }
 }
 
 @Composable
-private fun PresetRow(state: CameraUiState, enabled: Boolean, onSelect: (String) -> Unit) {
+private fun QuickIcon(icon: ImageVector, label: String, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(icon, contentDescription = label, tint = if (active) CamColors.Accent else Color.White.copy(alpha = if (enabled) 1f else 0.4f))
+    }
+}
+
+/** What the bound session really runs: locked lens, Ultra HDR, HLG, video size and fps, RAW. */
+@Composable
+private fun SessionTags(state: CameraUiState) {
+    val active = state.active ?: return
+    val preset = state.plan?.preset ?: state.working
+    val tags = buildList {
+        active.lockedLensId?.let { add("Lens $it") }
+        if (active.ultraHdr) add("Ultra HDR")
+        if (preset.mode == CaptureMode.PHOTO && preset.photoFormat.includesRaw) add(if (preset.photoFormat == PhotoFormat.RAW) "RAW" else "RAW+JPEG")
+        if (preset.mode == CaptureMode.VIDEO) {
+            val quality = when (preset.video.quality) {
+                VideoQuality.UHD -> "4K"
+                VideoQuality.FHD -> "FHD"
+                VideoQuality.HD -> "HD"
+                VideoQuality.SD -> "SD"
+            }
+            add("$quality ${active.fps ?: preset.video.fps}")
+            if (active.hlgVideo) add("HLG")
+        }
+    }
+    if (tags.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { tags.forEach { InfoTag(it) } }
+}
+
+@Composable
+private fun PresetStrip(state: CameraUiState, enabled: Boolean, onSelect: (String) -> Unit) {
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         items(state.presets, key = { it.id }) { preset ->
             val selected = preset.id == state.selectedPresetId
-            FilterChip(
-                selected = selected,
-                onClick = { onSelect(preset.id) },
-                enabled = enabled,
-                label = { Text(preset.name) },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = Color.White.copy(alpha = 0.08f),
-                    labelColor = Color.White,
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                ),
+            val label = preset.name + if (selected && state.isModified) " •" else ""
+            Text(
+                label,
+                color = if (selected) CamColors.OnAccent else Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) CamColors.Accent else Color.White.copy(alpha = 0.1f))
+                    .clickable(enabled = enabled && !selected, onClickLabel = "Use preset ${preset.name}") { onSelect(preset.id) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
     }
 }
 
 @Composable
-private fun WarningChip(text: String, modifier: Modifier, onClick: () -> Unit) {
+private fun WarningChip(text: String, onClick: () -> Unit) {
     Row(
-            modifier = modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.Black.copy(alpha = 0.65f))
-                .clickable(onClickLabel = "Open preset editor", onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.size(6.dp))
-            Text(text, color = Color.White, fontSize = 12.sp)
-        }
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(CamColors.Scrim)
+            .clickable(onClickLabel = "Open preset editor", onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = CamColors.Accent, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.size(6.dp))
+        Text(text, color = Color.White, fontSize = 12.sp)
+    }
 }
 
 @Composable
 private fun RecordingTimer(elapsedNanos: Long, modifier: Modifier) {
     val totalSeconds = elapsedNanos / 1_000_000_000L
     val text = String.format(Locale.US, "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
-    Text(
-        text,
-        color = Color.White,
-        fontSize = 14.sp,
+    Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xFFE53935))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .semantics { contentDescription = "Recording $text" },
-    )
+            .clip(RoundedCornerShape(8.dp))
+            .background(CamColors.Scrim)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Recording $text" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(CamColors.Record))
+        Spacer(Modifier.size(6.dp))
+        Text(text, color = Color.White, fontSize = 14.sp)
+    }
 }

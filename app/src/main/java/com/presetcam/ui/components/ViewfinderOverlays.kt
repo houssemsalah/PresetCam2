@@ -1,0 +1,138 @@
+package com.presetcam.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.presetcam.domain.settings.GridStyle
+import com.presetcam.ui.theme.CamColors
+import kotlin.math.roundToInt
+
+@Composable
+fun GridOverlay(style: GridStyle, modifier: Modifier = Modifier) {
+    if (style == GridStyle.OFF) return
+    Canvas(modifier.fillMaxSize()) {
+        val line = Color.White.copy(alpha = 0.35f)
+        val stroke = 1.dp.toPx()
+        when (style) {
+            GridStyle.THIRDS -> for (i in 1..2) {
+                val x = size.width * i / 3f
+                val y = size.height * i / 3f
+                drawLine(line, Offset(x, 0f), Offset(x, size.height), stroke)
+                drawLine(line, Offset(0f, y), Offset(size.width, y), stroke)
+            }
+            GridStyle.SQUARE -> {
+                val side = minOf(size.width, size.height)
+                val top = (size.height - side) / 2f
+                for (i in 1..2) {
+                    val x = side * i / 3f + (size.width - side) / 2f
+                    drawLine(line, Offset(x, top), Offset(x, top + side), stroke)
+                    val y = top + side * i / 3f
+                    drawLine(line, Offset(0f, y), Offset(size.width, y), stroke)
+                }
+                drawLine(line, Offset(0f, top), Offset(size.width, top), stroke)
+                drawLine(line, Offset(0f, top + side), Offset(size.width, top + side), stroke)
+            }
+            GridStyle.OFF -> Unit
+        }
+    }
+}
+
+/** The square focus reticle at the tapped point; it shrinks in, then fades. [key] restarts it. */
+@Composable
+fun FocusReticle(position: Offset?, key: Long, modifier: Modifier = Modifier) {
+    if (position == null) return
+    val scale = remember(key) { Animatable(1.4f) }
+    val alpha = remember(key) { Animatable(1f) }
+    LaunchedEffect(key) {
+        scale.animateTo(1f, tween(220))
+        alpha.animateTo(0f, tween(durationMillis = 600, delayMillis = 1400))
+    }
+    val sizePx = with(LocalDensity.current) { 72.dp.toPx() }
+    Box(modifier.fillMaxSize()) {
+        Canvas(
+            Modifier
+                .offset { IntOffset((position.x - sizePx / 2).roundToInt(), (position.y - sizePx / 2).roundToInt()) }
+                .size(72.dp)
+                .alpha(alpha.value),
+        ) {
+            val s = scale.value
+            val side = size.width * s
+            val inset = (size.width - side) / 2f
+            drawRoundRect(
+                color = CamColors.Accent,
+                topLeft = Offset(inset, inset),
+                size = androidx.compose.ui.geometry.Size(side, side),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
+                style = Stroke(1.5.dp.toPx()),
+            )
+        }
+    }
+}
+
+@Composable
+fun CountdownBadge(seconds: Int?, modifier: Modifier = Modifier) {
+    if (seconds == null) return
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            "$seconds",
+            color = Color.White,
+            fontSize = 96.sp,
+            fontWeight = FontWeight.Light,
+            modifier = Modifier.semantics {
+                liveRegion = LiveRegionMode.Assertive
+                contentDescription = "$seconds seconds"
+            },
+        )
+    }
+}
+
+/** A small rounded tag, e.g. "Lens 6 locked" or "4K 30" — what the session really runs. */
+@Composable
+fun InfoTag(text: String, modifier: Modifier = Modifier, highlight: Boolean = false) {
+    Text(
+        text,
+        color = if (highlight) CamColors.OnAccent else Color.White,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (highlight) CamColors.Accent else CamColors.Scrim)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/** Brief black blink on capture, like the stock shutter animation. [key] changes per photo. */
+@Composable
+fun CaptureBlink(key: Long, modifier: Modifier = Modifier) {
+    if (key == 0L) return
+    val alpha = remember(key) { Animatable(0.85f) }
+    LaunchedEffect(key) { alpha.animateTo(0f, tween(260)) }
+    Box(modifier.fillMaxSize().alpha(alpha.value).background(Color.Black).padding(0.dp))
+}

@@ -6,17 +6,24 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.presetcam.camera.CameraEngine
+import com.presetcam.data.ConfigTransfer
 import com.presetcam.data.PresetRepository
 import com.presetcam.data.SessionStateRepository
+import com.presetcam.data.SettingsRepository
+import com.presetcam.diagnostics.DiagnosticsLog
 
 private val Context.presetStore: DataStore<Preferences> by preferencesDataStore(name = "presets")
 private val Context.sessionStore: DataStore<Preferences> by preferencesDataStore(name = "session")
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-/** Manual dependency container. Replace with Hilt once there are several feature screens. */
+/** Manual dependency container. Replace with Hilt once there are several feature modules. */
 class AppContainer(context: Context) {
+    val diagnostics: DiagnosticsLog = DiagnosticsLog(context)
     val presetRepository: PresetRepository = PresetRepository(context.presetStore)
     val sessionStateRepository: SessionStateRepository = SessionStateRepository(context.sessionStore)
-    val cameraEngine: CameraEngine = CameraEngine(context)
+    val settingsRepository: SettingsRepository = SettingsRepository(context.settingsStore)
+    val cameraEngine: CameraEngine = CameraEngine(context, diagnostics)
+    val configTransfer: ConfigTransfer = ConfigTransfer(context.contentResolver, presetRepository, settingsRepository, diagnostics)
 }
 
 class PresetCamApp : Application() {
@@ -26,5 +33,6 @@ class PresetCamApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.diagnostics.install()
     }
 }

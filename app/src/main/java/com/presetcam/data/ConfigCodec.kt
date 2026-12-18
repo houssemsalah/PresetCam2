@@ -1,0 +1,91 @@
+package com.presetcam.data
+
+import com.presetcam.domain.CameraPreset
+import com.presetcam.domain.settings.AssistantSettings
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/** Everything PresetCam can export: presets (custom + edited built-ins) and Assistant settings. */
+@Serializable
+data class ConfigBundle(
+    val format: String = FORMAT_ID,
+    val version: Int = CURRENT_VERSION,
+    val exportedAtEpochMs: Long,
+    val appVersion: String,
+    val presets: List<CameraPreset>,
+    val assistant: AssistantSettings? = null,
+) {
+    companion object {
+        const val FORMAT_ID: String = "presetcam.config"
+        const val CURRENT_VERSION: Int = 1
+    }
+}
+
+/** What a file contained, after validation. [assistant] is null when the file carried none. */
+data class ImportedConfig(val presets: List<CameraPreset>, val assistant: AssistantSettings?)
+
+sealed interface ConfigDecodeResult {
+    data class Success(val config: ImportedConfig) : ConfigDecodeResult
+    data class Failure(val message: String) : ConfigDecodeResult
+}
+
+/**
+ * Reads and writes PresetCam config files. Import accepts all three shapes we have ever written:
+ * a full config ("presetcam.config"), a preset bundle ("presetcam.presets") and a single preset.
+ */
+object ConfigCodec {
+    private val pretty: Json = Json(PresetCodec.json) { prettyPrint = true }
+
+    fun encode(bundle: ConfigBundle): String = pretty.encodeToString(ConfigBundle.serializer(), bundle)
+
+    fun encodePresetFile(preset: CameraPreset): String =
+        pretty.encodeToString(PresetBundle.serializer(), PresetBundle(presets = listOf(preset)))
+
+    fun decode(text: String): ConfigDecodeResult {
+        if (text.length > MAX_FILE_CHARS) return ConfigDecodeResult.Failure("File is too large to be a PresetCam config")
+        val root: JsonObject = try {
+            PresetCodec.json.parseToJsonElement(text).jsonObject
+        } catch (e: SerializationException) {
+            return ConfigDecodeResult.Failure("Not a JSON file")
+        } catch (e: IllegalArgumentException) {
+            return ConfigDecodeResult.Failure("Not a JSON object")
+        }
+        val format = root["format"]?.jsonPrimitive?.contentOrNull
+        return when (format) {
+            ConfigBundle.FORMAT_ID -> decodeConfig(text)
+            PresetBundle.FORMAT_ID -> when (val presets = PresetCodec.decode(text)) {
+                is PresetDecodeResult.Success -> ConfigDecodeResult.Success(ImportedConfig(presets.presets, null))
+                is PresetDecodeResult.Failure -> ConfigDecodeResult.Failure(presets.message)
+            }
+            null -> PresetCodec.decodePreset(text)
+                ?.takeIf { it.id.isNotBlank() && it.name.isNotBlank() }
+                ?.let { ConfigDecodeResult.Success(ImportedConfig(listOf(it), null)) }
+                ?: ConfigDecodeResult.Failure("Not a PresetCam config, preset bundle or preset")
+            else -> ConfigDecodeResult.Failure("Unknown format '$format'")
+        }
+    }
+
+    private fun decodeConfig(text: String): ConfigDecodeResult {
+        val bundle = try {
+            PresetCodec.json.decodeFromString(ConfigBundle.serializer(), text)
+        } catch (e: SerializationException) {
+            return ConfigDecodeResult.Failure("Config file is damaged: ${e.message.orEmpty()}")
+        } catch (e: IllegalArgumentException) {
+            return ConfigDecodeResult.Failure("Config file is invalid: ${e.message.orEmpty()}")
+        }
+        if (bundle.version > ConfigBundle.CURRENT_VERSION) {
+            return ConfigDecodeResult.Failure("Config version ${bundle.version} is newer than this app supports (${ConfigBundle.CURRENT_VERSION})")
+        }
+        if (bundle.presets.any { it.id.isBlank() || it.name.isBlank() }) {
+            return ConfigDecodeResult.Failure("Every preset needs a non-empty id and name")
+        }
+        return ConfigDecodeResult.Success(ImportedConfig(bundle.presets, bundle.assistant))
+    }
+
+    private const val MAX_FILE_CHARS: Int = 2_000_000
+}

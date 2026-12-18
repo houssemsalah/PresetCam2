@@ -1,6 +1,7 @@
 package com.presetcam.ui
 
 import android.net.Uri
+import androidx.camera.core.MeteringPoint
 import androidx.camera.core.Preview
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
@@ -9,31 +10,39 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.presetcam.AppContainer
+import com.presetcam.camera.ActiveSession
+import com.presetcam.camera.ApplyResult
 import com.presetcam.camera.CameraEngine
 import com.presetcam.camera.CaptureOutcome
 import com.presetcam.camera.LensFacing
 import com.presetcam.camera.Live3AState
 import com.presetcam.camera.RecordingState
+import com.presetcam.data.ConfigTransfer
 import com.presetcam.data.PresetRepository
 import com.presetcam.data.SavedSession
 import com.presetcam.data.SessionStateRepository
+import com.presetcam.data.SettingsRepository
+import com.presetcam.data.TransferResult
 import com.presetcam.domain.CameraCapabilities
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.ExposurePlanner
+import com.presetcam.domain.ShootingMode
+import com.presetcam.domain.settings.AssistantSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -44,20 +53,33 @@ import kotlinx.coroutines.launch
 private data class EditState(
     val selectedPresetId: String,
     val working: CameraPreset,
+    val mode: ShootingMode,
     val facing: LensFacing = LensFacing.BACK,
     val busy: Boolean = false,
     val lastCapture: Uri? = null,
     val message: String? = null,
     val editorOpen: Boolean = false,
+    val countdown: Int? = null,
+    val captureFlash: Long = 0L,
+)
+
+private data class DeviceState(
+    val capabilities: CameraCapabilities?,
+    val ready: Boolean,
+    val hasFront: Boolean,
 )
 
 data class CameraUiState(
     val presets: List<CameraPreset>,
     val selectedPresetId: String,
     val working: CameraPreset,
+    val mode: ShootingMode,
+    val availableModes: List<ShootingMode>,
     val isModified: Boolean,
     val plan: ExposurePlan?,
     val capabilities: CameraCapabilities?,
+    val assistant: AssistantSettings,
+    val active: ActiveSession?,
     val facing: LensFacing,
     val hasFrontCamera: Boolean,
     val busy: Boolean,
@@ -65,85 +87,112 @@ data class CameraUiState(
     val message: String?,
     val editorOpen: Boolean,
     val cameraReady: Boolean,
+    val countdown: Int?,
+    /** Changes on every successful photo, to drive the capture blink. */
+    val captureFlash: Long,
+)
+
+/** The inputs of one camera session update; equal values never re-apply. */
+private data class SessionRequest(
+    val plan: ExposurePlan,
+    val facing: LensFacing,
+    val assistant: AssistantSettings,
+    val capabilities: CameraCapabilities,
 )
 
 class CameraViewModel(
     private val presetRepository: PresetRepository,
     private val sessionRepository: SessionStateRepository,
+    private val settingsRepository: SettingsRepository,
+    private val transfer: ConfigTransfer,
     private val engine: CameraEngine,
 ) : ViewModel() {
 
-    private val edit = MutableStateFlow(EditState(DefaultPresets.DAILY.id, DefaultPresets.DAILY))
-    private val capabilities = MutableStateFlow<CameraCapabilities?>(null)
-    private val cameraReady = MutableStateFlow(false)
-    private val hasFront = MutableStateFlow(false)
+    private val edit = MutableStateFlow(EditState(DefaultPresets.DAILY.id, DefaultPresets.DAILY, ShootingMode.PHOTO))
+    private val device = MutableStateFlow(DeviceState(capabilities = null, ready = false, hasFront = false))
+    private var timerJob: Job? = null
 
-    private val presets: StateFlow<List<CameraPreset>> = presetRepository.presets
+    val presets: StateFlow<List<CameraPreset>> = presetRepository.presets
         .stateIn(viewModelScope, SharingStarted.Eagerly, DefaultPresets.ALL)
+
+    val assistant: StateFlow<AssistantSettings> = settingsRepository.settings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AssistantSettings())
 
     val live3A: StateFlow<Live3AState> = engine.live3A
     val recording: StateFlow<RecordingState> = engine.recording
 
-    val uiState: StateFlow<CameraUiState> = combine(edit, presets, capabilities, cameraReady, hasFront) { e, list, caps, ready, front ->
+    val uiState: StateFlow<CameraUiState> = combine(edit, presets, device, assistant, engine.active) { e, list, d, settings, active ->
         val stored = list.firstOrNull { it.id == e.selectedPresetId }
+        val caps = d.capabilities
         CameraUiState(
             presets = list,
             selectedPresetId = e.selectedPresetId,
             working = e.working,
+            mode = e.mode,
+            availableModes = ShootingMode.available(caps?.extensions.orEmpty()),
             isModified = stored != null && stored != e.working,
             plan = caps?.let { ExposurePlanner.plan(e.working, it, engine.autoMetering) },
             capabilities = caps,
+            assistant = settings,
+            active = active,
             facing = e.facing,
-            hasFrontCamera = front,
+            hasFrontCamera = d.hasFront,
             busy = e.busy,
             lastCapture = e.lastCapture,
             message = e.message,
             editorOpen = e.editorOpen,
-            cameraReady = ready,
+            cameraReady = d.ready,
+            countdown = e.countdown,
+            captureFlash = e.captureFlash,
         )
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        CameraUiState(
-            presets = DefaultPresets.ALL,
-            selectedPresetId = DefaultPresets.DAILY.id,
-            working = DefaultPresets.DAILY,
-            isModified = false,
-            plan = null,
-            capabilities = null,
-            facing = LensFacing.BACK,
-            hasFrontCamera = false,
-            busy = false,
-            lastCapture = null,
-            message = null,
-            editorOpen = false,
-            cameraReady = false,
-        ),
-    )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, initialState())
 
     init {
         viewModelScope.launch {
             val saved = sessionRepository.load()
             if (saved != null) {
-                edit.update { it.copy(selectedPresetId = saved.selectedPresetId, working = saved.working) }
+                edit.update { it.copy(selectedPresetId = saved.selectedPresetId, working = saved.working, mode = saved.mode) }
             }
             persistSession()
         }
         viewModelScope.launch {
             try {
                 engine.initialize()
-                hasFront.value = engine.hasCamera(LensFacing.FRONT)
-                capabilities.value = engine.capabilities(edit.value.facing)
-                cameraReady.value = true
+                val front = engine.hasCamera(LensFacing.FRONT)
+                device.value = DeviceState(engine.capabilities(edit.value.facing), ready = true, hasFront = front)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 edit.update { it.copy(message = "Camera unavailable: ${e.message.orEmpty()}") }
             }
         }
     }
 
+    private fun initialState() = CameraUiState(
+        presets = DefaultPresets.ALL,
+        selectedPresetId = DefaultPresets.DAILY.id,
+        working = DefaultPresets.DAILY,
+        mode = ShootingMode.PHOTO,
+        availableModes = ShootingMode.available(emptySet()),
+        isModified = false,
+        plan = null,
+        capabilities = null,
+        assistant = AssistantSettings(),
+        active = null,
+        facing = LensFacing.BACK,
+        hasFrontCamera = false,
+        busy = false,
+        lastCapture = null,
+        message = null,
+        editorOpen = false,
+        cameraReady = false,
+        countdown = null,
+        captureFlash = 0L,
+    )
+
     @OptIn(FlowPreview::class)
     private suspend fun persistSession() {
-        edit.map { SavedSession(it.selectedPresetId, it.working) }
+        edit.map { SavedSession(it.selectedPresetId, it.working, it.mode) }
             .distinctUntilChanged()
             .drop(1)
             .debounce(PERSIST_DEBOUNCE_MS)
@@ -151,27 +200,46 @@ class CameraViewModel(
     }
 
     /**
-     * Keeps the camera session in sync with the resolved plan while the viewfinder is on
-     * screen. Launched from the UI's composition scope so the LifecycleOwner is never retained.
+     * Keeps the camera session in sync while the viewfinder is on screen. Launched from the
+     * UI's composition scope so the LifecycleOwner is never retained; leaving the screen
+     * releases the camera so the next entry always binds a fresh surface.
      */
     suspend fun runSession(owner: LifecycleOwner, surfaceProvider: Preview.SurfaceProvider) {
-        cameraReady.first { it }
-        uiState
-            .map { state -> state.plan?.let { Pair(it, state.facing) } }
-            .filterNotNull()
-            .distinctUntilChanged()
-            .collectLatest { (plan, facing) ->
-                val ok = engine.apply(owner, surfaceProvider, facing, plan)
-                if (!ok && recording.value == RecordingState.Idle) {
-                    edit.update { it.copy(message = "This camera cannot run that configuration") }
+        device.first { it.ready }
+        try {
+            uiState
+                .map { state ->
+                    val plan = state.plan
+                    val caps = state.capabilities
+                    if (plan == null || caps == null) null else SessionRequest(plan, state.facing, state.assistant, caps)
                 }
-            }
+                .distinctUntilChanged()
+                .collectLatest { request ->
+                    if (request == null) return@collectLatest
+                    when (val result = engine.apply(owner, surfaceProvider, request.facing, request.plan, request.assistant, request.capabilities)) {
+                        ApplyResult.Applied, ApplyResult.BusyRecording -> Unit
+                        is ApplyResult.Rejected -> edit.update { it.copy(message = result.reason) }
+                    }
+                }
+        } finally {
+            engine.release()
+        }
     }
 
     fun selectPreset(id: String) {
         if (recording.value != RecordingState.Idle) return
         val preset = presets.value.firstOrNull { it.id == id } ?: return
-        edit.update { it.copy(selectedPresetId = id, working = preset) }
+        val mode = ShootingMode.of(preset).takeIf { it in uiState.value.availableModes } ?: ShootingMode.PHOTO
+        edit.update { it.copy(selectedPresetId = id, working = mode.applyToIfNeeded(preset), mode = mode) }
+    }
+
+    private fun ShootingMode.applyToIfNeeded(preset: CameraPreset): CameraPreset =
+        if (ShootingMode.of(preset) == this) preset else applyTo(preset)
+
+    fun setShootingMode(mode: ShootingMode) {
+        if (recording.value != RecordingState.Idle || mode == edit.value.mode) return
+        cancelTimer()
+        edit.update { it.copy(mode = mode, working = mode.applyTo(it.working)) }
     }
 
     fun updateWorking(transform: (CameraPreset) -> CameraPreset) {
@@ -186,21 +254,35 @@ class CameraViewModel(
         edit.update { it.copy(working = transform(it.working)) }
     }
 
-    fun setMode(mode: CaptureMode) = updateWorking { it.copy(mode = mode) }
-
-    fun setZoom(zoom: Float) = updateWorking { it.copy(zoomRatio = zoom) }
+    fun setZoom(zoom: Float) {
+        val caps = device.value.capabilities
+        val clamped = if (caps != null) zoom.coerceIn(caps.minZoom, caps.maxZoom) else zoom
+        updateWorking { it.copy(zoomRatio = clamped) }
+    }
 
     fun resetWorking() {
         val stored = presets.value.firstOrNull { it.id == edit.value.selectedPresetId } ?: return
-        edit.update { it.copy(working = stored) }
+        edit.update { it.copy(working = stored, mode = ShootingMode.of(stored)) }
     }
 
     fun switchFacing() {
         if (recording.value != RecordingState.Idle) return
         val next = if (edit.value.facing == LensFacing.BACK) LensFacing.FRONT else LensFacing.BACK
-        if (next == LensFacing.FRONT && !hasFront.value) return
-        edit.update { it.copy(facing = next) }
-        capabilities.value = engine.capabilities(next)
+        if (next == LensFacing.FRONT && !device.value.hasFront) return
+        val caps = engine.capabilities(next)
+        edit.update { state ->
+            val zoom = caps?.let { state.working.zoomRatio.coerceIn(it.minZoom, it.maxZoom) } ?: 1f
+            state.copy(facing = next, working = state.working.copy(zoomRatio = if (next == LensFacing.FRONT) 1f else zoom))
+        }
+        device.update { it.copy(capabilities = caps) }
+    }
+
+    fun updateAssistant(transform: (AssistantSettings) -> AssistantSettings) {
+        viewModelScope.launch { settingsRepository.update(transform) }
+    }
+
+    fun focusAt(point: MeteringPoint) {
+        viewModelScope.launch { engine.focusAt(point) }
     }
 
     fun openEditor() = edit.update { it.copy(editorOpen = true) }
@@ -227,36 +309,83 @@ class CameraViewModel(
         }
     }
 
-    fun deleteSelected() {
-        val current = edit.value
+    fun deletePreset(id: String) {
         viewModelScope.launch {
-            presetRepository.delete(current.selectedPresetId)
-            val builtIn = DefaultPresets.ALL.firstOrNull { it.id == current.selectedPresetId }
-            if (builtIn != null) {
-                edit.update { it.copy(working = builtIn, message = "Reset “${builtIn.name}” to default") }
-            } else {
-                edit.update {
+            val name = presets.value.firstOrNull { it.id == id }?.name.orEmpty()
+            presetRepository.delete(id)
+            val builtIn = DefaultPresets.ALL.firstOrNull { it.id == id }
+            val wasSelected = edit.value.selectedPresetId == id
+            when {
+                builtIn != null && wasSelected ->
+                    edit.update { it.copy(working = builtIn, mode = ShootingMode.of(builtIn), message = "Reset “${builtIn.name}” to default") }
+                builtIn != null -> edit.update { it.copy(message = "Reset “${builtIn.name}” to default") }
+                wasSelected -> edit.update {
                     it.copy(
                         selectedPresetId = DefaultPresets.DAILY.id,
                         working = DefaultPresets.DAILY,
-                        message = "Deleted “${current.working.name}”",
+                        mode = ShootingMode.PHOTO,
+                        message = "Deleted “$name”",
                         editorOpen = false,
                     )
                 }
+                else -> edit.update { it.copy(message = "Deleted “$name”") }
             }
         }
     }
 
+    fun deleteSelected() = deletePreset(edit.value.selectedPresetId)
+
+    fun exportAll(target: Uri) {
+        viewModelScope.launch { report(transfer.exportAll(target, presets.value), "Exported") }
+    }
+
+    fun exportPreset(target: Uri, preset: CameraPreset) {
+        viewModelScope.launch { report(transfer.exportPreset(target, preset), "Exported “${preset.name}”") }
+    }
+
+    fun exportDiagnostics(target: Uri) {
+        viewModelScope.launch { report(transfer.exportDiagnostics(target), "Diagnostics saved") }
+    }
+
+    fun importConfig(source: Uri, applySettings: Boolean) {
+        viewModelScope.launch { report(transfer.import(source, applySettings), "Imported") }
+    }
+
+    private fun report(result: TransferResult, verb: String) {
+        val text = when (result) {
+            is TransferResult.Exported -> if (result.presetCount > 1) "$verb ${result.presetCount} presets and settings" else verb
+            is TransferResult.Imported ->
+                "$verb ${result.presetCount} preset${if (result.presetCount == 1) "" else "s"}" +
+                    if (result.settingsApplied) " and Camera Assistant settings" else ""
+            is TransferResult.Failed -> result.message
+        }
+        edit.update { it.copy(message = text) }
+    }
+
+    /** Shutter press: honours the self-timer for photos; a second press cancels a running countdown. */
     fun shutter(withAudio: Boolean) {
         val state = uiState.value
         val plan = state.plan ?: return
+        if (state.countdown != null) {
+            cancelTimer()
+            return
+        }
         if (state.busy) return
         when (plan.preset.mode) {
-            CaptureMode.PHOTO -> viewModelScope.launch {
-                edit.update { it.copy(busy = true) }
-                when (val outcome = engine.takePhoto(plan.preset.photoFormat)) {
-                    is CaptureOutcome.Saved -> edit.update { it.copy(busy = false, lastCapture = outcome.uris.lastOrNull()) }
-                    is CaptureOutcome.Failed -> edit.update { it.copy(busy = false, message = outcome.message) }
+            CaptureMode.PHOTO -> {
+                val seconds = state.assistant.timerSeconds
+                timerJob = viewModelScope.launch {
+                    for (remaining in seconds downTo 1) {
+                        edit.update { it.copy(countdown = remaining) }
+                        delay(ONE_SECOND_MS)
+                    }
+                    edit.update { it.copy(countdown = null, busy = true) }
+                    when (val outcome = engine.takePhoto(plan.preset.photoFormat)) {
+                        is CaptureOutcome.Saved -> edit.update {
+                            it.copy(busy = false, lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture, captureFlash = System.nanoTime())
+                        }
+                        is CaptureOutcome.Failed -> edit.update { it.copy(busy = false, message = outcome.message) }
+                    }
                 }
             }
             CaptureMode.VIDEO -> {
@@ -269,6 +398,12 @@ class CameraViewModel(
         }
     }
 
+    private fun cancelTimer() {
+        timerJob?.cancel()
+        timerJob = null
+        edit.update { it.copy(countdown = null, busy = false) }
+    }
+
     override fun onCleared() {
         engine.release()
         super.onCleared()
@@ -276,10 +411,17 @@ class CameraViewModel(
 
     companion object {
         private const val PERSIST_DEBOUNCE_MS = 500L
+        private const val ONE_SECOND_MS = 1_000L
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                CameraViewModel(container.presetRepository, container.sessionStateRepository, container.cameraEngine)
+                CameraViewModel(
+                    container.presetRepository,
+                    container.sessionStateRepository,
+                    container.settingsRepository,
+                    container.configTransfer,
+                    container.cameraEngine,
+                )
             }
         }
     }

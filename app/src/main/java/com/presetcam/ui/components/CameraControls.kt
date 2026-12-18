@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,24 +41,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.presetcam.camera.Live3AState
 import com.presetcam.domain.ExposureFormat
+import com.presetcam.domain.LensMap
+import com.presetcam.ui.theme.CamColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
+/** One UI-style shutter: white ring, solid white disc for photo, red disc / square for video. */
 @Composable
-fun ShutterButton(isVideo: Boolean, isRecording: Boolean, enabled: Boolean, onClick: () -> Unit) {
+fun ShutterButton(isVideo: Boolean, isRecording: Boolean, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
     val inner by animateColorAsState(
         when {
-            isRecording -> Color(0xFFE53935)
-            isVideo -> Color(0xFFE53935)
+            isRecording || isVideo -> CamColors.Record
             else -> Color.White
         },
         label = "shutterColor",
     )
-    val innerSize by animateDpAsState(if (isRecording) 30.dp else 62.dp, label = "shutterSize")
-    val corner by animateDpAsState(if (isRecording) 8.dp else 31.dp, label = "shutterCorner")
+    val innerSize by animateDpAsState(if (isRecording) 28.dp else if (busy) 50.dp else 64.dp, label = "shutterSize")
+    val corner by animateDpAsState(if (isRecording) 7.dp else 32.dp, label = "shutterCorner")
     val label = when {
         isRecording -> "Stop recording"
         isVideo -> "Start recording"
@@ -67,8 +69,8 @@ fun ShutterButton(isVideo: Boolean, isRecording: Boolean, enabled: Boolean, onCl
     }
     Box(
         modifier = Modifier
-            .size(78.dp)
-            .border(4.dp, Color.White, CircleShape)
+            .size(80.dp)
+            .border(3.5.dp, Color.White, CircleShape)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
@@ -83,65 +85,54 @@ fun ShutterButton(isVideo: Boolean, isRecording: Boolean, enabled: Boolean, onCl
     }
 }
 
+/**
+ * One UI zoom pills: small dark circles with the stop number; the active one grows, turns accent
+ * and shows the exact current ratio. Labels come from [LensMap.label] (2.74 reads "3").
+ */
 @Composable
 fun ZoomPills(stops: List<Float>, current: Float, onSelect: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val activeStop = stops.lastOrNull { current >= it * 0.98f } ?: stops.firstOrNull()
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color.Black.copy(alpha = 0.45f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .clip(RoundedCornerShape(28.dp))
+            .background(CamColors.Scrim)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         stops.forEach { stop ->
-            val active = abs(stop - current) <= stop * 0.02f
-            val text = formatZoom(if (active) current else stop)
+            val active = stop == activeStop
+            val exact = abs(stop - current) <= stop * 0.02f
+            val text = if (active && !exact) formatZoom(current) else LensMap.label(stop) + if (active) "x" else ""
+            val size by animateDpAsState(if (active) 42.dp else 34.dp, label = "pill")
             Box(
                 modifier = Modifier
-                    .size(if (active) 44.dp else 38.dp)
+                    .size(size)
                     .clip(CircleShape)
-                    .background(if (active) Color.White.copy(alpha = 0.18f) else Color.Transparent)
-                    .clickable(role = Role.Button, onClickLabel = "Zoom $text") { onSelect(stop) }
+                    .background(if (active) Color.Black.copy(alpha = 0.6f) else Color.Transparent)
+                    .clickable(role = Role.Button, onClickLabel = "Zoom ${LensMap.label(stop)}x") { onSelect(stop) }
                     .semantics {
-                        contentDescription = "Zoom ${formatZoom(stop)}"
+                        contentDescription = "Zoom ${LensMap.label(stop)}x"
                         selected = active
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = text,
-                    color = if (active) MaterialTheme.colorScheme.primary else Color.White,
+                    color = if (active) CamColors.Accent else Color.White,
                     fontSize = if (active) 13.sp else 12.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
                 )
             }
         }
     }
 }
 
-fun formatZoom(zoom: Float): String = if (zoom == zoom.toInt().toFloat()) {
-    "${zoom.toInt()}x"
+fun formatZoom(zoom: Float): String = if (abs(zoom - zoom.roundToInt()) < 0.05f) {
+    "${zoom.roundToInt()}x"
 } else {
     String.format(Locale.US, "%.1fx", zoom)
-}
-
-@Composable
-fun <T> ModeSelector(modes: List<T>, current: T, label: (T) -> String, onSelect: (T) -> Unit, enabled: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-        modes.forEach { mode ->
-            val active = mode == current
-            Text(
-                text = label(mode).uppercase(Locale.ROOT),
-                color = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = if (enabled) 0.8f else 0.35f),
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 14.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = enabled && !active, role = Role.Tab) { onSelect(mode) }
-                    .semantics { selected = active }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            )
-        }
-    }
 }
 
 @Composable
@@ -163,8 +154,8 @@ fun GalleryThumbnail(uri: Uri?, onClick: () -> Unit) {
         modifier = Modifier
             .size(52.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.12f))
-            .border(2.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+            .background(CamColors.Card)
+            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
             .clickable(enabled = uri != null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = if (uri != null) "Open last capture" else "No captures yet" },
         contentAlignment = Alignment.Center,
