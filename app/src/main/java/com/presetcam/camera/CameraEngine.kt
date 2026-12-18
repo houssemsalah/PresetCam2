@@ -5,7 +5,9 @@ import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
@@ -299,23 +301,40 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         )
     }
 
-    /** Physical lenses of a logical camera, with the logical zoom ratio of each lens's full field of view. */
-    private fun lensesFor(facing: LensFacing, info: CameraInfo, logicalEquivalent: Float): List<PhysicalLens> =
-        lensCache.getOrPut(facing) {
-            try {
-                info.physicalCameraInfos.mapNotNull { physical ->
-                    val c2 = Camera2CameraInfo.from(physical)
-                    val eq = equivalentFocal(
-                        c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull(),
-                        c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE),
-                    ) ?: return@mapNotNull null
-                    PhysicalLens(id = c2.cameraId, zoomBase = eq / logicalEquivalent, equivalentFocalMm = eq)
-                }.sortedBy { it.zoomBase }
-            } catch (e: IllegalArgumentException) {
-                diagnostics.event(TAG, "Physical camera infos unavailable", e)
-                emptyList()
-            }
+    /**
+     * Physical lenses of a logical camera, with the logical zoom ratio of each lens's full field
+     * of view. Read straight from CameraManager: CameraX's physicalCameraInfos came back empty on
+     * the S25 Ultra (diagnostics of 2026-12-18), while Camera2 lists ids 2/5/6/7. Only a
+     * non-empty result is cached, so a transient failure is retried on the next query.
+     */
+    private fun lensesFor(facing: LensFacing, info: CameraInfo, logicalEquivalent: Float): List<PhysicalLens> {
+        lensCache[facing]?.let { return it }
+        val logicalId = Camera2CameraInfo.from(info).cameraId
+        val lenses = try {
+            val manager = appContext.getSystemService(CameraManager::class.java)
+            manager.getCameraCharacteristics(logicalId).physicalCameraIds.mapNotNull { id ->
+                val chars = manager.getCameraCharacteristics(id)
+                val eq = equivalentFocal(
+                    chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull(),
+                    chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE),
+                ) ?: return@mapNotNull null
+                PhysicalLens(id = id, zoomBase = eq / logicalEquivalent, equivalentFocalMm = eq)
+            }.sortedBy { it.zoomBase }
+        } catch (e: CameraAccessException) {
+            diagnostics.event(TAG, "Physical lenses unreadable for camera $logicalId", e)
+            emptyList()
+        } catch (e: IllegalArgumentException) {
+            diagnostics.event(TAG, "Physical lenses unreadable for camera $logicalId", e)
+            emptyList()
         }
+        diagnostics.event(
+            TAG,
+            "Lenses for $facing (logical $logicalId): " +
+                lenses.joinToString { String.format(Locale.US, "%s=%.2fx/%.0fmm", it.id, it.zoomBase, it.equivalentFocalMm) }.ifEmpty { "none" },
+        )
+        if (lenses.isNotEmpty()) lensCache[facing] = lenses
+        return lenses
+    }
 
     private fun equivalentFocal(focal: Float?, sensor: android.util.SizeF?): Float? {
         if (focal == null || sensor == null) return null
@@ -354,6 +373,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val needsRebind = camera == null || key != boundKey || surfaceProvider !== boundSurfaceProvider
         if (needsRebind) {
             if (activeRecording != null) return@withLock ApplyResult.BusyRecording
+            diagnostics.event(
+                TAG,
+                "Rebind: " + when {
+                    camera == null -> "no session"
+                    key != boundKey -> "settings changed"
+                    else -> "new viewfinder surface"
+                },
+            )
             val firstTry = bind(lifecycleOwner, surfaceProvider, plan, key)
             if (!firstTry && key.lockedLensId != null) {
                 diagnostics.event(TAG, "Lens lock on ${key.lockedLensId} rejected; falling back to automatic lens switching")
@@ -690,6 +717,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 mainExecutor,
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                        diagnostics.event(TAG, "Saved ${outputFileResults.savedUri ?: "(no uri)"}")
                         if (cont.isActive) cont.resume(CaptureOutcome.Saved(listOfNotNull(outputFileResults.savedUri)))
                     }
 
@@ -714,6 +742,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                     outputFileResults.savedUri?.let { saved += it }
+                    diagnostics.event(TAG, "Saved ${outputFileResults.savedUri ?: "(no uri)"} (${saved.size}/2)")
                     // RAW + JPEG delivers one callback per file.
                     if (saved.size >= 2 && cont.isActive) cont.resume(CaptureOutcome.Saved(saved.toList()))
                 }
@@ -747,7 +776,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 is VideoRecordEvent.Status ->
                     _recording.value = RecordingState.Recording(event.recordingStats.recordedDurationNanos)
                 is VideoRecordEvent.Finalize -> {
-                    if (event.hasError()) diagnostics.event(TAG, "Recording finalized with error ${event.error}", event.cause)
+                    if (event.hasError()) {
+                        diagnostics.event(TAG, "Recording finalized with error ${event.error}", event.cause)
+                    } else {
+                        diagnostics.event(TAG, "Recording saved ${event.outputResults.outputUri}")
+                    }
                     activeRecording = null
                     _recording.value = RecordingState.Idle
                 }
