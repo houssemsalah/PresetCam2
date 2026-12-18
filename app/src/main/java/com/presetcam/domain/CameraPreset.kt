@@ -25,10 +25,17 @@ data class CameraPreset(
     val subject: SubjectHint = SubjectHint.GENERAL,
     val onTripod: Boolean = false,
     val builtIn: Boolean = false,
+    /** Which camera the preset is for; selfie presets use the front camera. */
+    val facing: CameraFacing = CameraFacing.BACK,
+    /** ISP tone-curve look; NONE keeps the vendor tone (or the global Natural tone setting). */
+    val look: Look = Look.NONE,
 )
 
 @Serializable
-enum class PresetCategory { NATURAL, IPHONE_STYLE, CINEMATIC, PORTRAIT, HDR, FILM, NIGHT, CUSTOM }
+enum class CameraFacing { BACK, FRONT }
+
+@Serializable
+enum class PresetCategory { NATURAL, IPHONE_STYLE, CINEMATIC, PORTRAIT, HDR, FILM, NIGHT, CUSTOM, SELFIE, SOCIAL, SPORT, LANDSCAPE, FOOD }
 
 @Serializable
 enum class CaptureMode { PHOTO, VIDEO }

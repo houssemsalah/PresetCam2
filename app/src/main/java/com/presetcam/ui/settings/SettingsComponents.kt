@@ -1,6 +1,16 @@
 package com.presetcam.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -150,5 +160,44 @@ fun <T> ChoiceRow(
             confirmButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
             containerColor = CamColors.Card,
         )
+    }
+}
+
+/**
+ * Backup & restore: one file holds every preset (built-in edits and your own) plus all Camera
+ * Assistant, video and viewfinder settings. Import accepts that file, a preset bundle or a single preset.
+ */
+@Composable
+fun BackupCard(presetCount: Int, onExportAll: () -> Unit, onImportAll: () -> Unit) {
+    SettingsGroup("Backup & restore") {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(
+                "All $presetCount presets and every setting in one .json file. Import restores them on this or another phone.",
+                color = CamColors.Secondary,
+                fontSize = 14.sp,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = onExportAll,
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(26.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CamColors.Switch, contentColor = Color.White),
+                ) {
+                    Icon(Icons.Outlined.FileUpload, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Export all")
+                }
+                OutlinedButton(
+                    onClick = onImportAll,
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(26.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                ) {
+                    Icon(Icons.Outlined.FileDownload, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Import all")
+                }
+            }
+        }
     }
 }

@@ -55,6 +55,9 @@ import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.LensMap
+import com.presetcam.domain.Look
+import com.presetcam.domain.LookCurves
+import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.PhysicalLens
 import com.presetcam.domain.SceneMetering
@@ -84,7 +87,6 @@ import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -618,7 +620,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
         }
 
-        applyProcessing(builder, boundCamera, assistant)
+        applyProcessing(builder, boundCamera, assistant, preset)
 
         val control = Camera2CameraControl.from(boundCamera.cameraControl)
         guarded("Camera2 options") {
@@ -634,7 +636,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /** Camera Assistant processing controls, each only when the HAL lists the mode. */
-    private fun applyProcessing(builder: CaptureRequestOptions.Builder, target: Camera, assistant: AssistantSettings) {
+    private fun applyProcessing(builder: CaptureRequestOptions.Builder, target: Camera, assistant: AssistantSettings, preset: CameraPreset) {
         val c2 = Camera2CameraInfo.from(target.cameraInfo)
         val edgeModes = c2.getCameraCharacteristic(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES) ?: IntArray(0)
         val edge = when (assistant.sharpening) {
@@ -652,14 +654,26 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
         if (nr in nrModes) builder.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nr)
 
+        // Look (filter): the preset's own, else the global Natural tone, else the vendor curve.
+        val look = when {
+            preset.look != Look.NONE -> preset.look
+            assistant.naturalTone -> Look.NATURAL
+            else -> null
+        }
         val toneModes = c2.getCameraCharacteristic(CameraCharacteristics.TONEMAP_AVAILABLE_TONE_MAP_MODES) ?: IntArray(0)
-        if (assistant.naturalTone && CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE in toneModes) {
-            val maxPoints = c2.getCameraCharacteristic(CameraCharacteristics.TONEMAP_MAX_CURVE_POINTS) ?: 0
-            if (maxPoints >= NATURAL_CURVE_POINTS) {
-                val curve = naturalCurve()
-                builder.setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE)
-                builder.setCaptureRequestOption(CaptureRequest.TONEMAP_CURVE, TonemapCurve(curve, curve, curve))
-            }
+        val maxPoints = c2.getCameraCharacteristic(CameraCharacteristics.TONEMAP_MAX_CURVE_POINTS) ?: 0
+        if (look != null && CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE in toneModes && maxPoints >= MIN_CURVE_POINTS) {
+            val points = minOf(maxPoints, CURVE_POINTS)
+            val curves = look.curves
+            builder.setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE)
+            builder.setCaptureRequestOption(
+                CaptureRequest.TONEMAP_CURVE,
+                TonemapCurve(
+                    LookCurves.sample(curves.red, points),
+                    LookCurves.sample(curves.green, points),
+                    LookCurves.sample(curves.blue, points),
+                ),
+            )
         }
     }
 
@@ -863,29 +877,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private const val LIVE_STATE_EVERY_N_FRAMES = 6
         private const val MIN_FRAME_DURATION_NANOS = 33_333_333L
         private const val FOCUS_HOLD_SECONDS = 5L
-        private const val NATURAL_CURVE_POINTS = 64
+        private const val CURVE_POINTS = 64
+        private const val MIN_CURVE_POINTS = 16
         private val SUPPORTED_FIXED_FPS = setOf(24, 30, 60)
         private const val NANOS_PER_SECOND = 1_000_000_000L
         private const val UHD_HEIGHT = 2160
         private const val FHD_HEIGHT = 1080
         private const val HD_HEIGHT = 720
         private const val SD_HEIGHT = 480
-
-        /**
-         * A gentle display curve: sRGB-like gamma with a soft shoulder, so highlights roll off
-         * instead of clipping and midtones are not pushed. Interleaved (in, out) pairs.
-         */
-        fun naturalCurve(points: Int = NATURAL_CURVE_POINTS): FloatArray {
-            val out = FloatArray(points * 2)
-            for (i in 0 until points) {
-                val x = i / (points - 1f)
-                val gamma = if (x <= 0.0031308f) 12.92f * x else 1.055f * x.toDouble().pow(1.0 / 2.4).toFloat() - 0.055f
-                val shoulder = gamma - 0.06f * gamma * gamma * gamma * (1f - gamma)
-                out[i * 2] = x
-                out[i * 2 + 1] = shoulder.coerceIn(0f, 1f)
-            }
-            return out
-        }
     }
 }
 

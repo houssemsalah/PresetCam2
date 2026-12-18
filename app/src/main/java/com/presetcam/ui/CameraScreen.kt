@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cameraswitch
 import androidx.compose.material.icons.outlined.FlashAuto
 import androidx.compose.material.icons.outlined.FlashOff
@@ -79,6 +80,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.camera.LensFacing
 import com.presetcam.camera.RecordingState
 import com.presetcam.domain.CaptureMode
+import com.presetcam.domain.ExtensionKind
+import com.presetcam.domain.Look
 import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.VideoQuality
@@ -110,6 +113,7 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
     val haptics = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
     var showOverlay by rememberSaveable { mutableStateOf(false) }
+    var showLooks by rememberSaveable { mutableStateOf(false) }
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
     var focusKey by remember { mutableLongStateOf(0L) }
 
@@ -240,6 +244,9 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 onToggleOverlay = { showOverlay = !showOverlay },
                 onEdit = viewModel::openEditor,
                 onAssistant = viewModel::updateAssistant,
+                looksOpen = showLooks,
+                lookActive = preset.look != Look.NONE,
+                onToggleLooks = { showLooks = !showLooks },
             )
             Spacer(Modifier.weight(1f))
             Column(
@@ -265,7 +272,15 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                         )
                     }
                 }
-                PresetStrip(state = state, enabled = !isRecording, onSelect = { tick(); viewModel.selectPreset(it) })
+                if (showLooks) {
+                    LookStrip(
+                        current = preset.look,
+                        available = preset.extension == ExtensionKind.NONE,
+                        onSelect = { tick(); viewModel.setLook(it) },
+                    )
+                } else {
+                    PresetStrip(state = state, enabled = !isRecording, onSelect = { tick(); viewModel.selectPreset(it) })
+                }
                 ModeCarousel(
                     modes = state.availableModes,
                     current = state.mode,
@@ -332,6 +347,9 @@ private fun QuickBar(
     onToggleOverlay: () -> Unit,
     onEdit: () -> Unit,
     onAssistant: ((AssistantSettings) -> AssistantSettings) -> Unit,
+    looksOpen: Boolean,
+    lookActive: Boolean,
+    onToggleLooks: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().statusBarsPadding().height(QUICK_BAR_HEIGHT).padding(horizontal = 8.dp),
@@ -382,6 +400,12 @@ private fun QuickBar(
                 enabled = enabled,
             ) { onAssistant { it.copy(autoHdr = !it.autoHdr) } }
         }
+        QuickIcon(
+            Icons.Outlined.AutoAwesome,
+            if (looksOpen) "Hide looks" else "Show looks (filters)",
+            active = looksOpen || lookActive,
+            onClick = onToggleLooks,
+        )
         QuickIcon(Icons.Outlined.Info, if (showOverlay) "Hide live sensor info" else "Show live sensor info", active = showOverlay, onClick = onToggleOverlay)
         QuickIcon(Icons.Outlined.Tune, "Edit preset", enabled = enabled, onClick = onEdit)
     }
@@ -424,7 +448,7 @@ private fun PresetStrip(state: CameraUiState, enabled: Boolean, onSelect: (Strin
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
-        items(state.presets, key = { it.id }) { preset ->
+        items(state.visiblePresets, key = { it.id }) { preset ->
             val selected = preset.id == state.selectedPresetId
             val label = preset.name + if (selected && state.isModified) " •" else ""
             Text(
@@ -435,6 +459,38 @@ private fun PresetStrip(state: CameraUiState, enabled: Boolean, onSelect: (Strin
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (selected) CamColors.Accent else Color.White.copy(alpha = 0.1f))
                     .clickable(enabled = enabled && !selected, onClickLabel = "Use preset ${preset.name}") { onSelect(preset.id) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+/** Looks are ISP tone curves, so the viewfinder shows exactly what is saved. Vendor extensions ignore them. */
+@Composable
+private fun LookStrip(current: Look, available: Boolean, onSelect: (Look) -> Unit) {
+    if (!available) {
+        Text(
+            "Looks are off in Night and Portrait: the phone's own processing replaces the tone curve",
+            color = CamColors.Secondary,
+            fontSize = 12.sp,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+        )
+        return
+    }
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        items(Look.entries, key = { it.name }) { look ->
+            val selected = look == current
+            Text(
+                look.label,
+                color = if (selected) CamColors.OnAccent else Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) CamColors.Accent else Color.White.copy(alpha = 0.1f))
+                    .clickable(enabled = !selected, onClickLabel = "Use look ${look.label}: ${look.description}") { onSelect(look) }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }

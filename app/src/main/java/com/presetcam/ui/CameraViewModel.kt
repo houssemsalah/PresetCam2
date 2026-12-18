@@ -24,11 +24,13 @@ import com.presetcam.data.SessionStateRepository
 import com.presetcam.data.SettingsRepository
 import com.presetcam.data.TransferResult
 import com.presetcam.domain.CameraCapabilities
+import com.presetcam.domain.CameraFacing
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.ExposurePlanner
+import com.presetcam.domain.Look
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.settings.AssistantSettings
 import kotlinx.coroutines.CancellationException
@@ -71,6 +73,8 @@ private data class DeviceState(
 
 data class CameraUiState(
     val presets: List<CameraPreset>,
+    /** Presets that fit the current camera (back/front) and photo-vs-video mode, for the strip. */
+    val visiblePresets: List<CameraPreset>,
     val selectedPresetId: String,
     val working: CameraPreset,
     val mode: ShootingMode,
@@ -124,8 +128,13 @@ class CameraViewModel(
     val uiState: StateFlow<CameraUiState> = combine(edit, presets, device, assistant, engine.active) { e, list, d, settings, active ->
         val stored = list.firstOrNull { it.id == e.selectedPresetId }
         val caps = d.capabilities
+        val wantVideo = e.mode.isVideo
+        val wantFacing = if (e.facing == LensFacing.FRONT) CameraFacing.FRONT else CameraFacing.BACK
         CameraUiState(
             presets = list,
+            visiblePresets = list.filter { p ->
+                (p.mode == CaptureMode.VIDEO) == wantVideo && p.facing == wantFacing || p.id == e.selectedPresetId
+            },
             selectedPresetId = e.selectedPresetId,
             working = e.working,
             mode = e.mode,
@@ -170,6 +179,7 @@ class CameraViewModel(
 
     private fun initialState() = CameraUiState(
         presets = DefaultPresets.ALL,
+        visiblePresets = DefaultPresets.ALL.filter { it.mode == CaptureMode.PHOTO && it.facing == CameraFacing.BACK },
         selectedPresetId = DefaultPresets.DAILY.id,
         working = DefaultPresets.DAILY,
         mode = ShootingMode.PHOTO,
@@ -229,9 +239,14 @@ class CameraViewModel(
     fun selectPreset(id: String) {
         if (recording.value != RecordingState.Idle) return
         val preset = presets.value.firstOrNull { it.id == id } ?: return
-        val mode = ShootingMode.of(preset).takeIf { it in uiState.value.availableModes } ?: ShootingMode.PHOTO
-        edit.update { it.copy(selectedPresetId = id, working = mode.applyToIfNeeded(preset), mode = mode) }
+        val facing = if (preset.facing == CameraFacing.FRONT && device.value.hasFront) LensFacing.FRONT else LensFacing.BACK
+        if (facing != edit.value.facing) device.update { it.copy(capabilities = engine.capabilities(facing)) }
+        val extensions = device.value.capabilities?.extensions.orEmpty()
+        val mode = ShootingMode.of(preset).takeIf { it in ShootingMode.available(extensions) } ?: ShootingMode.PHOTO
+        edit.update { it.copy(selectedPresetId = id, working = mode.applyToIfNeeded(preset), mode = mode, facing = facing) }
     }
+
+    fun setLook(look: Look) = updateWorking { it.copy(look = look) }
 
     private fun ShootingMode.applyToIfNeeded(preset: CameraPreset): CameraPreset =
         if (ShootingMode.of(preset) == this) preset else applyTo(preset)

@@ -115,6 +115,13 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                 )
             }
             item {
+                BackupCard(
+                    presetCount = presets.size,
+                    onExportAll = { exportAllLauncher.launch("presetcam-config-${dateStamp()}.json") },
+                    onImportAll = { importLauncher.launch(arrayOf(JSON_MIME, "text/plain", "application/octet-stream")) },
+                )
+            }
+            item {
                 SettingsGroup("Camera Assistant") {
                     ChoiceRow(
                         title = "Sharpening",
@@ -228,15 +235,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                 }
             }
             item {
-                SettingsGroup("Presets and configs") {
-                    ActionRow("Import from file", "PresetCam config, preset bundle or single preset (.json)") {
-                        importLauncher.launch(arrayOf(JSON_MIME, "text/plain", "application/octet-stream"))
-                    }
-                    SettingsDivider()
-                    ActionRow("Export everything", "All ${presets.size} presets and these settings in one file") {
-                        exportAllLauncher.launch("presetcam-config-${dateStamp()}.json")
-                    }
-                    SettingsDivider()
+                SettingsGroup("Reset") {
                     ActionRow("Reset settings", "Camera Assistant and viewfinder options back to defaults") {
                         update { AssistantSettings() }
                     }

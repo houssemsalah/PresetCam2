@@ -39,12 +39,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.presetcam.domain.CameraCapabilities
+import com.presetcam.domain.CameraFacing
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.FocusSetting
+import com.presetcam.domain.Look
 import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.SubjectHint
 import com.presetcam.domain.VideoQuality
@@ -97,6 +99,28 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                     label = { if (it == CaptureMode.PHOTO) "Photo" else "Video" },
                     enabled = !isRecording,
                 ) { mode -> update { it.copy(mode = mode) } }
+            }
+
+            Section("Camera") {
+                ChoiceRow(
+                    options = CameraFacing.entries.toList(),
+                    selected = preset.facing,
+                    label = { if (it == CameraFacing.BACK) "Rear" else "Selfie" },
+                    enabled = !isRecording,
+                ) { facing -> update { it.copy(facing = facing) } }
+            }
+
+            Section("Look") {
+                ChoiceRow(
+                    options = Look.entries.toList(),
+                    selected = preset.look,
+                    label = { it.label },
+                ) { look -> update { it.copy(look = look) } }
+                Text(
+                    if (preset.extension != ExtensionKind.NONE) "Night and Portrait processing ignore looks: the vendor pipeline controls tone."
+                    else preset.look.description,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
 
             if (preset.mode == CaptureMode.PHOTO) {
