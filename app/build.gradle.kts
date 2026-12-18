@@ -36,8 +36,8 @@ android {
         applicationId = "com.presetcam"
         minSdk = 29
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.9.0"
+        versionCode = 12
+        versionName = "0.10.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -134,6 +134,10 @@ dependencies {
     // Bundled on-device face contours for Retouch Studio (no network, no Play Services download).
     implementation(libs.mlkit.face.detection)
     implementation(libs.mlkit.image.labeling)
+    // On-device AI editing. Runtime only: models are downloaded on demand, none are bundled.
+    implementation(libs.tflite)
+    implementation(libs.tflite.gpu)
+    implementation(libs.tflite.gpu.api)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
 

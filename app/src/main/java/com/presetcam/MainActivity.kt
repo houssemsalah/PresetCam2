@@ -27,12 +27,14 @@ import androidx.core.content.IntentCompat
 import com.presetcam.ui.CameraScreen
 import com.presetcam.ui.CameraViewModel
 import com.presetcam.ui.PermissionScreen
+import com.presetcam.ui.editor.EditorScreen
+import com.presetcam.ui.editor.EditorViewModel
 import com.presetcam.ui.lab.CameraLabScreen
 import com.presetcam.ui.lab.CameraLabViewModel
 import com.presetcam.ui.settings.SettingsScreen
 import com.presetcam.ui.theme.PresetCamTheme
 
-private enum class Screen { CAMERA, SETTINGS, LAB }
+private enum class Screen { CAMERA, SETTINGS, LAB, EDITOR }
 
 class MainActivity : ComponentActivity() {
 
@@ -41,6 +43,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private val labViewModel: CameraLabViewModel by viewModels { CameraLabViewModel.factory(applicationContext) }
+
+    private val editorViewModel: EditorViewModel by viewModels {
+        EditorViewModel.factory(applicationContext, (application as PresetCamApp).container.diagnostics)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -61,11 +67,13 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel,
                             onBack = { screen = Screen.CAMERA },
                             onOpenLab = { screen = Screen.LAB },
+                            onOpenEditor = { screen = Screen.EDITOR },
                         )
                         Screen.LAB -> {
                             BackHandler { screen = Screen.SETTINGS }
                             CameraLabScreen(viewModel = labViewModel, onBack = { screen = Screen.SETTINGS })
                         }
+                        Screen.EDITOR -> EditorScreen(viewModel = editorViewModel, onBack = { screen = Screen.SETTINGS })
                     }
                 }
             }

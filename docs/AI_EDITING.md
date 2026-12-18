@@ -1,0 +1,122 @@
+# AI editing (0.10.0, part A1)
+
+Settings > Editing > Photo editor. Edits a copy of a photo; the original file is never written.
+
+## What is in A1
+
+- **Engine:** every render replays the edit recipe from the untouched original, so undo/redo is exact.
+  AI results are cached per recipe so moving a later slider does not re-run the model.
+- **Tools:** AI denoise, AI 2x detail, Smooth skin (keeps texture), Blemishes, Redness, Dark circles,
+  Eyes, Teeth, Face light, Contour. Each has an intensity slider (0–100), undo/redo, hold-to-compare
+  and a 100% detail view. AI tools can be limited to faces or to everything but faces.
+- **Face identity:** portrait tools change only tone and colour inside face masks; none moves a pixel.
+  After an AI step faces are detected again and compared with the original (feature positions and
+  face proportions, normalised by face width). Over 3.5% movement or 3% change in proportions and
+  the step is thrown away.
+- **Fidelity check:** after an AI step, 8×8 block averages of the result are compared with the photo.
+  A mean error over 1.5%, any block over 12% or a colour shift over 0.8% means the model invented
+  or shifted something, and the step is thrown away.
+- **Memory gate:** a step runs only if the phone has at least 6 GB RAM, the output is at most 64 MP and
+  the peak estimate (source + output + model + tile tensors + 600 MB margin) fits in available memory.
+  The editor says why when it refuses.
+- **Tiling:** models run on overlapping tiles (pad and keep the core), streamed straight into the
+  output, so a 12 MP photo upscaled to 48 MP never needs a 48 MP float buffer.
+- **Runtime:** TensorFlow Lite 2.17 (Apache 2.0), GPU delegate first, CPU fallback, all on one thread.
+- **Saving:** a new JPEG (quality 95) in Pictures/PresetCam named `PC_EDIT_…`, with the original's date,
+  camera, exposure and location EXIF. A JSON report of each save (steps, timings, checks, backend) is
+  kept in the app's files under `edits/` for the comparison bench.
+
+## Models
+
+None are bundled. The app reads a manifest from the public `presetcam-models` repository's latest
+release and downloads models on demand into app storage that is not backed up.
+
+The app accepts a model only if:
+- its licence is Apache-2.0, MIT, BSD-2-Clause or BSD-3-Clause (no CodeFormer, GFPGAN weights or any
+  non-commercial model);
+- it is served over HTTPS from github.com or GitHub's release-asset hosts;
+- it is at most 400 MB and its SHA-256 matches after download (resumable).
+
+Manifest format (`manifest.json`, schema 1):
+
+```json
+{
+  "schema": 1,
+  "models": [
+    {
+      "id": "nafnet-sidd-denoise",
+      "task": "denoise",
+      "name": "NAFNet denoise",
+      "version": "1",
+      "url": "https://github.com/houssemsalah/presetcam-models/releases/download/v1/nafnet-sidd-denoise-1.tflite",
+      "sha256": "<64 lower-case hex>",
+      "sizeBytes": 0,
+      "licence": "MIT",
+      "source": "https://github.com/megvii-research/NAFNet",
+      "tile": 256,
+      "pad": 16,
+      "minRamMb": 6144
+    }
+  ]
+}
+```
+
+`task` is `denoise`, `super_resolution_2x` or `super_resolution_4x`. Inputs and outputs are float32
+RGB in 0..1, NHWC or NCHW, fixed tile size.
+
+Candidates for A2 (converted with ai-edge-torch in the models repo's own workflow, then benchmarked on
+the S25 Ultra before one is chosen): Real-ESRGAN x2plus (BSD-3-Clause), NAFNet SIDD (MIT), SCUNet
+(Apache-2.0).
+
+Until the repository exists the editor shows "No models are published yet"; portrait tools work.
+
+## Acceptance criteria (against Galaxy AI on the S25 Ultra)
+
+An AI tool ships only if, on the shooting list below, it meets all of these. Otherwise it is held back
+and the report says so.
+
+| Check | Bar |
+|---|---|
+| Colour shift vs original (`ai_compare.py`) | ≤ Samsung's, and ≤ 0.004 |
+| Structure change | ≤ 0.002 (nothing invented or moved) |
+| Denoise: noise in flat areas | ≤ Samsung's, with detail ≥ 90% of Samsung's |
+| 2x detail: detail | ≥ Samsung's, with no halos or repeated textures on the crop sheet |
+| Faces | No visible change of identity, eye shape, nose or jaw in any portrait set (judged side by side) |
+| Skin | Pores still visible at 100% with Smooth skin at 40 |
+| Speed (12 MP, GPU) | Denoise ≤ 15 s, 2x ≤ 45 s |
+| Stability | No crash or out-of-memory over 20 saves in a row |
+
+## Comparison harness
+
+`tools/ai_compare.py` (Python 3, numpy, Pillow). For each photo make a folder with `original.jpg`,
+`presetcam.jpg` and `samsung.jpg` (and `iphone.jpg` if available), then run:
+
+```
+python3 tools/ai_compare.py sets/ --out report/
+```
+
+It writes `report.md`/`report.csv` (colour shift, structure change, detail, noise, all relative to the
+original) and one crop sheet per set showing the same 100% region from every version.
+
+## What to shoot (12 sets)
+
+1. Night portrait, one face, indoor light (denoise, skin, eyes)
+2. Night street scene with signs and fine text (denoise, 2x)
+3. Daylight portrait, close, natural light (skin, blemishes, redness, teeth)
+4. Group of 3–4 people, medium distance (faces only mask, identity)
+5. Back-lit portrait (face light)
+6. Portrait with glasses (eyes, identity)
+7. Hair against sky (edges, halos after 2x)
+8. 3x telephoto, distant building (2x detail)
+9. 10x telephoto, text on a sign (2x detail, no invented letters)
+10. Fabric or brick close-up (repeated textures after 2x)
+11. Low-light food or table (denoise on smooth gradients)
+12. Older or compressed photo from the gallery (denoise, 2x)
+
+For each: shoot with PresetCam, edit in PresetCam's editor and in Samsung Gallery with the matching
+Galaxy AI tool at similar strength, and export all three.
+
+## Not in A1
+
+AI B (4x, deblur, compression repair, makeup, hair, body, masks and brush, healing, layers,
+background tools, object removal) and the published models (A2).

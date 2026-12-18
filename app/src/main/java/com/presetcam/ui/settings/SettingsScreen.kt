@@ -73,7 +73,7 @@ import java.util.Locale
  * and grouped rounded cards. Every option maps to a real control (see [AssistantSettings]).
  */
 @Composable
-fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: () -> Unit) {
+fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: () -> Unit, onOpenEditor: () -> Unit) {
     BackHandler(onBack = onBack)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
@@ -405,6 +405,15 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                             onDelete = { viewModel.deletePreset(preset.id) },
                         )
                     }
+                }
+            }
+            item {
+                SettingsGroup("Editing") {
+                    ActionRow(
+                        "Photo editor",
+                        "AI denoise and 2x detail, skin, eyes, teeth, face light. Saves a new copy; the original is never changed",
+                        onClick = onOpenEditor,
+                    )
                 }
             }
             item {

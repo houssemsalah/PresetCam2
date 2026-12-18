@@ -8,3 +8,7 @@
 -keepclasseswithmembers class com.presetcam.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# TensorFlow Lite runtime (AI editing): JNI looks these classes up by name.
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**
