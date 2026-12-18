@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
             openEditor(null, from = Screen.CAMERA)
             return
         }
-        val uri: Uri? = when (intent.action) {
+        val uri: Uri = when (intent.action) {
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             else -> null
