@@ -2,15 +2,14 @@
 
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video
-- capture-beauty: saved 1280×960 in 10918 ms. Message: No face found: saved without retouch
+- capture-beauty: saved 1280×960 in 19039 ms. Message: No face found: saved without retouch
 - ok: Mode Beauty
-- capture-auto: saved 1280×960 in 24523 ms. Message: none
-- ok: Mode Auto
-- capture-photo: saved 1280×960 in 17826 ms. Message: none
+- FAIL: Mode Auto: IllegalStateException: Timed out after 30s waiting for photo saved
+- capture-photo: saved 1280×960 in 19839 ms. Message: none
 - ok: Mode Photo
 - Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
 - ok: Mode Video
-- capture-pro: saved 1280×960 in 13118 ms. Message: none
+- capture-pro: saved 1280×960 in 23977 ms. Message: none
 - ok: Mode Pro
 - ok: Mode Pro video
 - Teal & orange: chip not reachable by swiping, set directly
@@ -18,61 +17,90 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video
 - FAIL: Front camera: IllegalStateException: Not on screen: BySelector [DESC='\QSwitch to back camera\E']
 - FAIL: Live sensor info: IllegalStateException: Not on screen: BySelector [DESC='\QShow live sensor info\E']
 - FAIL: Preset editor sheet: IllegalStateException: Not on screen: BySelector [DESC='\QEdit preset\E']
-- Note: PresetCam was not in front (com.google.android.googlequicksearchbox); relaunched it
+- Note: PresetCam was not in front (com.google.android.apps.nexuslauncher); relaunched it
 - ok: Settings pages
-- FAIL: Camera Lab: IllegalStateException: 'Camera Lab' not found after scrolling
-- capture-for-editor: saved 1280×960 in 15369 ms. Message: none
-- FAIL: Editor opens from the camera thumbnail: IllegalStateException: Not on screen: BySelector [DESC='Edit last photo.*']
+- ok: Camera Lab
+- capture-for-editor: saved 1280×960 in 27105 ms. Message: none
+- Editor from the camera thumbnail: opened with 960x1280
+- ok: Editor opens from the camera thumbnail
 - ok: Editor opens from Settings
 - Editor: artemis2-crew 1920x2400, faces found by the editor: 4
 - ok: Editor loads a portrait
 - Smooth (Auto) slider to the right end: 100
 - ok: Portrait tool Smooth
-- FAIL: Portrait tool Acne: IllegalStateException: No slider for Acne
-- FAIL: Portrait tool Skin tone: IllegalStateException: No Skin tone in the tool row
-- FAIL: Portrait tool Redness: IllegalStateException: No Redness in the tool row
-- FAIL: Portrait tool Dark circles: IllegalStateException: No Dark circles in the tool row
-- FAIL: Portrait tool Whiten: IllegalStateException: No Whiten in the tool row
-- FAIL: Portrait tool Eyes: IllegalStateException: No Eyes in the tool row
-- FAIL: Portrait tool Eye size: IllegalStateException: No Eye size in the tool row
-- FAIL: Portrait tool Slim: IllegalStateException: No Slim in the tool row
-- FAIL: Portrait tool Face light: IllegalStateException: No Face light in the tool row
-- FAIL: Portrait tool Contour: IllegalStateException: No Contour in the tool row
-- FAIL: Portrait Manual brush and eraser (Smooth): IllegalStateException: No Smooth tool
-- FAIL: Light tab: IllegalStateException: Not on screen: BySelector [TEXT='\QLight\E']
-- FAIL: Light tool Exposure: IllegalStateException: No Exposure in the tool row
-- FAIL: Light tool Brightness: IllegalStateException: No Brightness in the tool row
-- FAIL: Light tool Contrast: IllegalStateException: No Contrast in the tool row
-- FAIL: Light tool Highlights: IllegalStateException: No Highlights in the tool row
-- FAIL: Light tool Shadows: IllegalStateException: No Shadows in the tool row
-- FAIL: Light tool Whites: IllegalStateException: No Whites in the tool row
-- FAIL: Light tool Blacks: IllegalStateException: No Blacks in the tool row
-- FAIL: Colour tab: IllegalStateException: Not on screen: BySelector [TEXT='\QColour\E']
-- FAIL: Colour tool Temperature: IllegalStateException: No Temperature in the tool row
-- FAIL: Colour tool Tint: IllegalStateException: No Tint in the tool row
-- FAIL: Colour tool Vibrance: IllegalStateException: No Vibrance in the tool row
-- FAIL: Colour tool Saturation: IllegalStateException: No Saturation in the tool row
-- FAIL: Detail tab: IllegalStateException: Not on screen: BySelector [TEXT='\QDetail\E']
-- FAIL: Detail tool Texture: IllegalStateException: No Texture in the tool row
-- FAIL: Detail tool Clarity: IllegalStateException: No Clarity in the tool row
-- FAIL: Detail tool Dehaze: IllegalStateException: No Dehaze in the tool row
-- FAIL: Detail tool Sharpen: IllegalStateException: No Sharpen in the tool row
-- FAIL: Detail tool Noise: IllegalStateException: No Noise in the tool row
-- FAIL: Detail tool Colour noise: IllegalStateException: No Colour noise in the tool row
-- FAIL: Detail tool Vignette: IllegalStateException: No Vignette in the tool row
-- FAIL: Detail tool Grain: IllegalStateException: No Grain in the tool row
-- FAIL: AI tab: download the denoise model and run it: IllegalStateException: Not on screen: BySelector [TEXT='\QAI\E']
-- Split view button after the drag says: Hide split view
-- ok: Split view
-- ok: Hold to see the original
-- Detail patch while zoomed in: false
-- Detail patch after zooming out: false
-- ok: Pinch zoom and full-size detail
-- Undo/redo: 1 step(s) -> 1 after undo and redo
-- ok: Editor undo and redo
-- Steps before save: Smooth 100 Auto
-- Save says: Saved a copy in Pictures/PresetCam. Your original is unchanged.
-- ok: Editor save
+- Acne (Auto) slider to the right end: 100
+- ok: Portrait tool Acne
+- Skin tone (Auto) slider to the right end: 100
+- ok: Portrait tool Skin tone
+- Redness (Auto) slider to the right end: 100
+- ok: Portrait tool Redness
+- Dark circles (Auto) slider to the right end: 100
+- ok: Portrait tool Dark circles
+- Whiten (Auto) slider to the right end: 100
+- ok: Portrait tool Whiten
+- Eyes (Auto) slider to the right end: 100
+- ok: Portrait tool Eyes
+- Eye size (Auto) slider to the right end: 100
+- ok: Portrait tool Eye size
+- Slim (Auto) slider to the right end: 100
+- ok: Portrait tool Slim
+- Face light (Auto) slider to the right end: 100
+- ok: Portrait tool Face light
+- Contour (Auto) slider to the right end: 100
+- ok: Portrait tool Contour
+- Manual Smooth: strokes after one drag over the cheek: 1
+- Manual Smooth: eraser strokes: 1
+- Manual Smooth: Undo inside the tool leaves 1 stroke(s)
+- ok: Portrait Manual brush and eraser (Smooth)
+- ok: Light tab
+- Exposure (Auto) slider to the right end: 100
+- ok: Light tool Exposure
+- Brightness (Auto) slider to the right end: 100
+- ok: Light tool Brightness
+- Contrast (Auto) slider to the left end: -100
+- ok: Light tool Contrast
+- Highlights (Auto) slider to the right end: 100
+- ok: Light tool Highlights
+- Shadows (Auto) slider to the right end: 100
+- ok: Light tool Shadows
+- Whites (Auto) slider to the left end: -100
+- ok: Light tool Whites
+- Blacks (Auto) slider to the right end: 100
+- ok: Light tool Blacks
+- ok: Colour tab
+- Temperature (Auto) slider to the right end: 100
+- ok: Colour tool Temperature
+- Tint (Auto) slider to the right end: 100
+- ok: Colour tool Tint
+- Vibrance (Auto) slider to the left end: -100
+- ok: Colour tool Vibrance
+- Saturation (Auto) slider to the right end: 100
+- ok: Colour tool Saturation
+- ok: Detail tab
+- Texture (Auto) slider to the right end: 100
+- ok: Detail tool Texture
+- Clarity (Auto) slider to the right end: 100
+- ok: Detail tool Clarity
+- Dehaze (Auto) slider to the left end: -100
+- ok: Detail tool Dehaze
+- Sharpen (Auto) slider to the right end: 100
+- ok: Detail tool Sharpen
+- Noise (Auto) slider to the right end: 100
+- ok: Detail tool Noise
+- Colour noise (Auto) slider to the left end: 0
+- ok: Detail tool Colour noise
+- Vignette (Auto) slider to the right end: 100
+- ok: Detail tool Vignette
+- Grain (Auto) slider to the right end: 100
+- ok: Detail tool Grain
+- AI denoise without a model says: Download its model first: tap Models; models sheet open: true
+- FAIL: AI tab: download the denoise model and run it: IllegalStateException: Timed out after 300s waiting for denoise model installed
+- FAIL: Split view: IllegalStateException: Not on screen: BySelector [DESC='\QShow split view\E']
+- FAIL: Hold to see the original: IllegalStateException: No hold button
+- FAIL: Pinch zoom and full-size detail: IllegalStateException: No Back button
+- FAIL: Editor undo and redo: IllegalStateException: Not on screen: BySelector [DESC='\QUndo\E']
+- Steps before save: Smooth 100 Auto, Whiten 100 Auto, Eye size 100 Auto, Slim 100 Auto, Smooth 55 Manual, Exposure 100 Auto, Shadows 100 Auto, Temperature 100 Auto, Vibrance -100 Auto, Clarity 100 Auto, Sharpen 100 Auto
+- FAIL: Editor save: IllegalStateException: Not on screen: BySelector [TEXT='\QSave\E']
 - PresetCam offered for SEND of a photo: true
 - Gallery Share to PresetCam: editor opened 512x512
 - ok: Gallery Share to PresetCam
@@ -80,4 +108,4 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video
 - Gallery Edit with PresetCam: editor opened 512x512
 - ok: Gallery Edit with PresetCam
 
-40 step(s) failed.
+11 step(s) failed.
