@@ -81,7 +81,16 @@ fun CameraLabScreen(viewModel: CameraLabViewModel, onBack: () -> Unit) {
                 Text(s.message, color = MaterialTheme.colorScheme.error)
                 Button(onClick = viewModel::runProbe) { Text("Try again") }
             }
-            is LabState.Done -> Results(s, onRerun = viewModel::runProbe, onShare = { share(context, listOf(s.jsonFile, s.matrixFile)) })
+            is LabState.Done -> {
+                val vendor by viewModel.vendor.collectAsStateWithLifecycle()
+                Results(
+                    s,
+                    vendor = vendor,
+                    onRerun = viewModel::runProbe,
+                    onShare = { share(context, listOfNotNull(s.jsonFile, s.matrixFile, (vendor as? VendorLabState.Done)?.file)) },
+                    onVendorLab = viewModel::runVendorLab,
+                )
+            }
         }
     }
 }
@@ -100,7 +109,7 @@ private fun Intro(onRun: () -> Unit) {
 }
 
 @Composable
-private fun Results(done: LabState.Done, onRerun: () -> Unit, onShare: () -> Unit) {
+private fun Results(done: LabState.Done, vendor: VendorLabState, onRerun: () -> Unit, onShare: () -> Unit, onVendorLab: () -> Unit) {
     val profile = done.profile
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -120,6 +129,23 @@ private fun Results(done: LabState.Done, onRerun: () -> Unit, onShare: () -> Uni
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                 Button(onClick = onShare) { Text("Share JSON + matrix") }
                 OutlinedButton(onClick = onRerun) { Text("Run again") }
+            }
+        }
+        item { VendorLabSection(vendor, onVendorLab) }
+        if (vendor is VendorLabState.Done) {
+            items(vendor.report.trials, key = { "vt" + it.key }) { trial ->
+                val effect = trial.streamed && trial.findings.none { it == "No measurable change" }
+                Card {
+                    Mono(trial.key.substringAfterLast('.'), if (effect) Color(0xFF7BD88F) else Color.Unspecified)
+                    Mono(
+                        when {
+                            trial.error != null -> "not usable: ${trial.error}"
+                            else -> trial.findings.joinToString() +
+                                (trial.echoed?.let { " · camera reports $it" } ?: " · not echoed") +
+                                (trial.frame?.let { f -> " · ISO ${f.iso ?: "-"} ${f.width}x${f.height}" } ?: "")
+                        },
+                    )
+                }
             }
         }
         item { SectionTitle("Feature matrix") }
@@ -169,6 +195,40 @@ private fun Results(done: LabState.Done, onRerun: () -> Unit, onShare: () -> Uni
         if (profile.errors.isNotEmpty()) {
             item { SectionTitle("Probe errors") }
             items(profile.errors) { Mono(it, Color(0xFFFF8A80)) }
+        }
+    }
+}
+
+@Composable
+private fun VendorLabSection(state: VendorLabState, onRun: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionTitle("Vendor Lab (hidden Qualcomm settings)")
+        Text(
+            "Tests each hidden camera-driver setting that could improve images (multi-frame noise reduction, sensor HDR, " +
+                "in-sensor zoom…) and measures noise, detail and clipping against frames without it. Put the phone on a " +
+                "tripod or a table facing a still scene with even light. Takes about a minute. Debug and fault-injection " +
+                "settings are never touched.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        when (state) {
+            VendorLabState.Idle -> Button(onClick = onRun) { Text("Run Vendor Lab") }
+            is VendorLabState.Running -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.padding(end = 12.dp))
+                Text(state.step)
+            }
+            is VendorLabState.Failed -> {
+                Text(state.message, color = MaterialTheme.colorScheme.error)
+                Button(onClick = onRun) { Text("Try again") }
+            }
+            is VendorLabState.Done -> {
+                val useful = state.report.trials.count { t -> t.streamed && t.findings.none { it == "No measurable change" } }
+                Text(
+                    "${state.report.trials.size} settings tested, $useful changed the image (green). " +
+                        "Baselines: ${state.report.baselines.size}. Share includes vendor_lab.json.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(onClick = onRun) { Text("Run Vendor Lab again") }
+            }
         }
     }
 }

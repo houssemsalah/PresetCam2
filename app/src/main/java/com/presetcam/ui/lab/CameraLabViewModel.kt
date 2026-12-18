@@ -1,15 +1,19 @@
 package com.presetcam.ui.lab
 
 import android.content.Context
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.presetcam.camera.DeviceProbe
+import com.presetcam.camera.VendorLabRunner
 import com.presetcam.domain.probe.DeviceProfile
 import com.presetcam.domain.probe.FeatureMatrix
 import com.presetcam.domain.probe.FeatureRow
+import com.presetcam.domain.probe.VendorLabReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +36,44 @@ sealed interface LabState {
     data class Failed(val message: String) : LabState
 }
 
+sealed interface VendorLabState {
+    data object Idle : VendorLabState
+    data class Running(val step: String) : VendorLabState
+    data class Done(val report: VendorLabReport, val file: File) : VendorLabState
+    data class Failed(val message: String) : VendorLabState
+}
+
 class CameraLabViewModel(private val appContext: Context) : ViewModel() {
+
+    private val _vendor = MutableStateFlow<VendorLabState>(VendorLabState.Idle)
+    val vendor: StateFlow<VendorLabState> = _vendor.asStateFlow()
+
+    /** Tests the vendor session keys on the main rear camera; see [VendorLab]. */
+    fun runVendorLab() {
+        if (_vendor.value is VendorLabState.Running) return
+        _vendor.value = VendorLabState.Running("Opening camera")
+        viewModelScope.launch {
+            _vendor.value = try {
+                val manager = appContext.getSystemService(CameraManager::class.java)
+                val report = withContext(Dispatchers.Default) {
+                    VendorLabRunner(manager).run(REAR_CAMERA_ID) { step -> _vendor.value = VendorLabState.Running(step) }
+                }
+                val file = withContext(Dispatchers.IO) {
+                    val dir = File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, PROBE_DIR).apply { mkdirs() }
+                    File(dir, "vendor_lab.json").apply { writeText(JSON.encodeToString(VendorLabReport.serializer(), report)) }
+                }
+                VendorLabState.Done(report, file)
+            } catch (e: IOException) {
+                VendorLabState.Failed("Could not save the report: ${e.message.orEmpty()}")
+            } catch (e: CameraAccessException) {
+                VendorLabState.Failed("Camera refused: ${e.message.orEmpty()}")
+            } catch (e: SecurityException) {
+                VendorLabState.Failed("Camera permission is required: ${e.message.orEmpty()}")
+            } catch (e: IllegalStateException) {
+                VendorLabState.Failed(e.message.orEmpty())
+            }
+        }
+    }
 
     private val _state = MutableStateFlow<LabState>(LabState.Idle)
     val state: StateFlow<LabState> = _state.asStateFlow()
@@ -68,6 +109,7 @@ class CameraLabViewModel(private val appContext: Context) : ViewModel() {
 
     companion object {
         const val PROBE_DIR: String = "probe"
+        private const val REAR_CAMERA_ID: String = "0"
         private val JSON: Json = Json {
             prettyPrint = true
             encodeDefaults = true
