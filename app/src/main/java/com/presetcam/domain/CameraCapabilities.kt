@@ -22,6 +22,12 @@ data class CameraCapabilities(
     val extensions: Set<ExtensionKind>,
     /** For each supported recording quality, the fixed frame rates (e.g. 30, 60) available. */
     val videoFps: Map<VideoQuality, Set<Int>>,
+    /**
+     * Slow-motion (constrained high-speed) frame rates per quality: only sizes the camera lists
+     * in its high-speed configurations with a fixed range (e.g. 240-240) that CameraX's
+     * high-speed Recorder also supports. Empty when the camera has no high-speed video.
+     */
+    val highSpeedFps: Map<VideoQuality, Set<Int>> = emptyMap(),
     /** Physical lenses behind the logical camera (empty for single-sensor cameras). */
     val lenses: List<PhysicalLens> = emptyList(),
     val supportsUltraHdr: Boolean = false,

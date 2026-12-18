@@ -1,5 +1,7 @@
 package com.presetcam.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -44,24 +46,23 @@ import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ExposureFormat
+import com.presetcam.domain.ExposurePlanner
 import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.FilterSettings
 import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.FocusSetting
+import com.presetcam.domain.LensChoice
 import com.presetcam.domain.Look
+import com.presetcam.domain.MonoFilter
 import com.presetcam.domain.PhotoFormat
+import com.presetcam.domain.PresetOptions
 import com.presetcam.domain.SubjectHint
 import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.WbIlluminant
 import com.presetcam.domain.WhiteBalance
-import com.presetcam.domain.LensChoice
-import com.presetcam.domain.MonoFilter
-import com.presetcam.domain.PresetOptions
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.FlashSetting
 import com.presetcam.domain.settings.VideoStabilization
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import com.presetcam.ui.components.formatZoom
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -444,11 +445,14 @@ private fun VideoSection(
     }
     Section("Frame rate") {
         ChoiceRow(
-            options = listOf(24, 30, 60),
+            options = listOf(24, 30, 60, 120, 240),
             selected = preset.video.fps,
-            label = { "$it fps" },
+            label = { if (it > ExposurePlanner.MAX_NORMAL_FPS) "$it slow-mo" else "$it fps" },
             enabled = enabled,
-            isAvailable = { fps -> caps?.videoFps?.get(preset.video.quality)?.contains(fps) ?: true },
+            isAvailable = { fps ->
+                val rates = if (fps > ExposurePlanner.MAX_NORMAL_FPS) caps?.highSpeedFps else caps?.videoFps
+                rates?.get(preset.video.quality)?.contains(fps) ?: (fps <= ExposurePlanner.MAX_NORMAL_FPS)
+            },
         ) { fps -> update { it.copy(video = it.video.copy(fps = fps)) } }
     }
     LabeledSwitch("Record audio", preset.video.audio, enabled) { on -> update { it.copy(video = it.video.copy(audio = on)) } }

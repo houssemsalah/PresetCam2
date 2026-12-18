@@ -9,7 +9,9 @@ anything the phone does not expose to third-party apps is detected and labelled,
 | Area | State |
 | --- | --- |
 | Build (Gradle 8.14.3 wrapper, AGP 8.11.2, Kotlin 2.2.21) | ✅ compiles, lint clean |
-| Unit tests (planner incl. per-lens limits, looks/grade, close-up detector, histogram, preset store, codecs, extract, feature matrix) | ✅ 154 passing |
+| Slow motion: 1080p/720p at 120/240 fps via CameraX high-speed sessions, only when the camera lists the mode | ✅ |
+| Deep probe: scans hidden camera ids 0-99 (tries a real open) and lists vendor keys, to find any larger sensor mode | ✅ |
+| Unit tests (planner incl. per-lens limits, looks/grade, close-up detector, histogram, preset store, codecs, extract, feature matrix) | ✅ 160 passing |
 | Camera Lab probe + JSON export + FEATURE_MATRIX.md generator | ✅ run on the S25 Ultra (`device-profiles/`) |
 | Debug + release APK | ✅ built in CI (`presetcam-apks` artifact) |
 

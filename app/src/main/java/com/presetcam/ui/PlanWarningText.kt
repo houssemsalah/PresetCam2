@@ -35,6 +35,7 @@ fun PlanWarning.describe(): String = when (this) {
     }
     is PlanWarning.VideoQualityFallback -> "${requested.label()} isn't available here, so it records ${applied.label()}"
     is PlanWarning.FpsFallback -> "$requested fps isn't available at this quality, so it records $applied fps"
+    PlanWarning.SlowMotionAutoOnly -> "Slow motion runs on auto exposure, white balance and focus, without the look or HDR"
     is PlanWarning.ShutterAdapted ->
         "For this light the shutter is ${ExposureFormat.shutter(appliedNanos)} instead of ${ExposureFormat.shutter(requestedNanos)}, to keep the picture clean"
     is PlanWarning.IsoAdapted -> "ISO goes up from $requested to $applied so the shutter stays fast enough to hold"

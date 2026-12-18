@@ -50,6 +50,8 @@ data class ExposurePlan(
     val stabilization: VideoStabilization = VideoStabilization.OFF,
     /** True when the focus enhancer released the lens lock for a close subject. */
     val closeUp: Boolean = false,
+    /** Video runs in a constrained high-speed (slow-motion) session at the preset's fps. */
+    val slowMotion: Boolean = false,
 )
 
 /** Every adjustment or caution the planner reports. The UI renders each one; none is silent. */
@@ -72,6 +74,9 @@ sealed interface PlanWarning {
     data class ManualValueClamped(val parameter: ManualParameter) : PlanWarning
     data class VideoQualityFallback(val requested: VideoQuality, val applied: VideoQuality) : PlanWarning
     data class FpsFallback(val requested: Int, val applied: Int) : PlanWarning
+
+    /** Slow motion runs a constrained high-speed session: auto exposure, no look, no HDR, no lens lock. */
+    data object SlowMotionAutoOnly : PlanWarning
     /** Shutter priority: the scene was too dark (or too bright) for the requested speed. */
     data class ShutterAdapted(val requestedNanos: Long, val appliedNanos: Long) : PlanWarning
     /** ISO priority: ISO raised so the shutter stays within the hardware or handheld limit. */
@@ -109,6 +114,9 @@ enum class ManualParameter { ISO, SHUTTER }
  */
 object ExposurePlanner {
     const val MAIN_SENSOR_ISO_LIMIT: Int = 400
+
+    /** Above this a video preset asks for slow motion (a constrained high-speed session). */
+    const val MAX_NORMAL_FPS: Int = 60
     const val PEOPLE_MIN_SHUTTER_NANOS: Long = 8_000_000L // 1/125 s
     const val MOTION_MIN_SHUTTER_NANOS: Long = 2_000_000L // 1/500 s
     const val DIGITAL_ZOOM_WARNING: Float = 30f
@@ -139,15 +147,21 @@ object ExposurePlanner {
         resolved = resolveFormat(resolved, caps, warnings)
         resolved = resolveZoom(resolved, caps, warnings)
         resolved = resolveVideo(resolved, caps, warnings)
+        val slowMotion = isSlowMotion(resolved, caps)
+        if (slowMotion) {
+            val simplified = simplifyForSlowMotion(resolved)
+            if (simplified != resolved) warnings += PlanWarning.SlowMotionAutoOnly
+            resolved = simplified
+        }
         resolved = resolveWhiteBalance(resolved, caps, warnings)
         resolved = resolved.copy(options = resolved.options.normalized())
 
         val isPhoto = resolved.mode == CaptureMode.PHOTO
-        val hdrVideo = resolveHdrVideo(resolved, caps, context, warnings)
-        val gpu = FilterSupport.active(resolved, hlgVideo = hdrVideo, protectSkin = context.protectSkin)
+        val hdrVideo = !slowMotion && resolveHdrVideo(resolved, caps, context, warnings)
+        val gpu = !slowMotion && FilterSupport.active(resolved, hlgVideo = hdrVideo, protectSkin = context.protectSkin)
         val ultraHdrPossible = isPhoto && resolved.extension == ExtensionKind.NONE && context.ultraHdrWanted &&
             resolved.photoFormat == PhotoFormat.JPEG && caps.supportsUltraHdr && !gpu
-        val lens = resolveLens(resolved, caps, context, ultraHdrPossible, warnings)
+        val lens = if (slowMotion) null else resolveLens(resolved, caps, context, ultraHdrPossible, warnings)
         val ultraHdr = ultraHdrPossible && (lens == null || lens.supportsUltraHdr)
         resolved = resolveFocus(resolved, caps, lens, warnings)
 
@@ -174,8 +188,9 @@ object ExposurePlanner {
             ultraHdr = ultraHdr,
             gpuGrade = gpu,
             hdrVideo = hdrVideo,
-            stabilization = resolveStabilization(resolved, caps, context, warnings),
+            stabilization = if (slowMotion) VideoStabilization.OFF else resolveStabilization(resolved, caps, context, warnings),
             closeUp = context.closeUp && lens == null,
+            slowMotion = slowMotion,
         )
     }
 
@@ -374,6 +389,7 @@ object ExposurePlanner {
         warnings: MutableList<PlanWarning>,
     ): CameraPreset {
         if (preset.mode != CaptureMode.VIDEO) return preset
+        if (preset.video.fps > MAX_NORMAL_FPS && caps.highSpeedFps.isNotEmpty()) return resolveSlowMotion(preset, caps, warnings)
         val requested = preset.video.quality
         val quality = if (requested in caps.videoFps.keys) {
             requested
@@ -391,6 +407,35 @@ object ExposurePlanner {
         if (fps != preset.video.fps) warnings += PlanWarning.FpsFallback(preset.video.fps, fps)
         return preset.copy(video = preset.video.copy(quality = quality, fps = fps))
     }
+
+    /**
+     * Slow motion: the requested quality if it has high-speed modes, else the best one that does;
+     * the fps is the highest high-speed rate not above the request.
+     */
+    private fun resolveSlowMotion(preset: CameraPreset, caps: CameraCapabilities, warnings: MutableList<PlanWarning>): CameraPreset {
+        val requested = preset.video.quality
+        val quality = if (requested in caps.highSpeedFps.keys) {
+            requested
+        } else {
+            caps.highSpeedFps.keys.maxByOrNull { it.ordinal } ?: requested
+        }
+        if (quality != requested) warnings += PlanWarning.VideoQualityFallback(requested, quality)
+        val fps = resolveFps(preset.video.fps, caps.highSpeedFps[quality].orEmpty()) ?: preset.video.fps
+        if (fps != preset.video.fps) warnings += PlanWarning.FpsFallback(preset.video.fps, fps)
+        return preset.copy(video = preset.video.copy(quality = quality, fps = fps))
+    }
+
+    fun isSlowMotion(preset: CameraPreset, caps: CameraCapabilities): Boolean =
+        preset.mode == CaptureMode.VIDEO && preset.video.fps > MAX_NORMAL_FPS &&
+            caps.highSpeedFps[preset.video.quality]?.contains(preset.video.fps) == true
+
+    /** High-speed sessions only take the basic 3A controls; manual sensor values, looks and HDR are dropped. */
+    private fun simplifyForSlowMotion(preset: CameraPreset): CameraPreset = preset.copy(
+        exposure = preset.exposure.copy(iso = null, shutterNanos = null),
+        whiteBalance = if (preset.whiteBalance is WhiteBalance.Preset) WhiteBalance.Auto else preset.whiteBalance,
+        focus = FocusSetting.Auto,
+        options = preset.options.copy(hdrVideo = false),
+    )
 
     private fun resolveHdrVideo(preset: CameraPreset, caps: CameraCapabilities, context: PlanContext, warnings: MutableList<PlanWarning>): Boolean {
         if (preset.mode != CaptureMode.VIDEO) return false

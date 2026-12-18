@@ -81,6 +81,8 @@ you change, so later app updates still reach every field you did not touch.
 | Cinematic B&W | Rear | 4K 24, 1/48 s, Rich, B&W, grain 30 | Monochrome film look |
 | Cinematic film | Rear | 4K 24, 1/48 s, Teal & orange, saturation 110%, grain 20 | Graded film look |
 | Smooth 60 | Rear | 1080p 60, 1/120 s, WB locked | Slow motion (2.5x) in a 24 fps edit |
+| Slow-mo 240 | Rear | 1080p, 240 fps high-speed session, plays 8x slower | Real slow motion; auto exposure only, needs strong light |
+| Slow-mo 120 | Rear + front | 1080p, 120 fps high-speed session, plays 4x slower | Slow motion indoors or on the selfie camera |
 | HDR 60 | Rear | 1080p 60, 10-bit HLG, Super steady | Bright, high-range clips for HDR screens |
 | Video 4K30 | Rear | 4K 30, WB locked | Highest resolution at the highest frame rate this phone records in 4K (was "Video 4K60", which this phone cannot do) |
 

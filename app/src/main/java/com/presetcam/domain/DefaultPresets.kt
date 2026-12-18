@@ -374,6 +374,31 @@ object DefaultPresets {
         builtIn = true,
     )
 
+    /**
+     * Slow motion: 1080p sensor readout at 240 fps in a constrained high-speed session, written
+     * for 30 fps playback (8x slower). Auto exposure only; needs strong light (1/240 s minimum).
+     */
+    val SLOW_MO_240: CameraPreset = CameraPreset(
+        id = "builtin.slow_mo_240",
+        name = "Slow-mo 240",
+        category = PresetCategory.SPORT,
+        mode = CaptureMode.VIDEO,
+        look = Look.NATURAL,
+        video = VideoSettings(quality = VideoQuality.FHD, fps = 240, audio = false),
+        builtIn = true,
+    )
+
+    /** Slow motion at 120 fps (4x slower): twice the light of 240, and the front camera can do it. */
+    val SLOW_MO_120: CameraPreset = CameraPreset(
+        id = "builtin.slow_mo_120",
+        name = "Slow-mo 120",
+        category = PresetCategory.SPORT,
+        mode = CaptureMode.VIDEO,
+        look = Look.NATURAL,
+        video = VideoSettings(quality = VideoQuality.FHD, fps = 120, audio = false),
+        builtIn = true,
+    )
+
     // ---- GPU filters (saturation, black & white, grain) -----------------------------------
 
     /** Classic street black & white through a yellow filter: contrasty tone, visible grain. */
@@ -550,7 +575,7 @@ object DefaultPresets {
         DAILY, DAYLIGHT_RAW, PORTRAIT_3X, NIGHT, TRIPOD_NIGHT_RAW, ACTION, ZOOM_5X, VIDEO_4K60,
         GOLDEN_HOUR, LANDSCAPE, ARCHITECTURE, PORTRAIT_NATURAL, FOOD, MACRO, CONCERT, KIDS_PETS, NIGHT_CITY,
         SELFIE_NATURAL, SELFIE_BRIGHT, SELFIE_WARM, SELFIE_PORTRAIT, SELFIE_NIGHT, REELS, VLOG_SELFIE,
-        CINEMATIC_24, CINEMATIC_FLAT, CINEMATIC_NIGHT, SMOOTH_60,
+        CINEMATIC_24, CINEMATIC_FLAT, CINEMATIC_NIGHT, SMOOTH_60, SLOW_MO_240, SLOW_MO_120,
         MONO_STREET, FILM_400, VIVID, MUTED, SELFIE_MONO, CINEMATIC_MONO, CINEMATIC_FILM,
         HDR_60, VLOG_WALK, MOON, SPORT_5X, STREET_ZONE, BACKLIT_PORTRAIT, SNOW_BEACH,
     )

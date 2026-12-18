@@ -5,17 +5,17 @@ import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.ImageFormat
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCaptureSession
-import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.StreamConfigurationMap
 import android.hardware.camera2.params.TonemapCurve
-import android.graphics.Bitmap
-import android.graphics.ImageFormat
 import android.location.Location
 import android.media.MediaActionSound
 import android.media.MediaRecorder
@@ -33,36 +33,30 @@ import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraControl
+import androidx.camera.core.CameraEffect
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
 import androidx.camera.core.DynamicRange
+import androidx.camera.core.ExperimentalSessionConfig
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.MeteringPoint
+import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
 import androidx.camera.core.UseCaseGroup
-import androidx.camera.core.CameraEffect
-import androidx.camera.core.MirrorMode
 import androidx.camera.core.ViewPort
-import androidx.exifinterface.media.ExifInterface
-import com.presetcam.domain.CloseUpDetector
-import com.presetcam.domain.ZoomStop
-import com.presetcam.domain.DetailModes
-import com.presetcam.domain.DetailTuner
-import com.presetcam.domain.GradeParams
-import com.presetcam.domain.FilterSupport
-import com.presetcam.processing.FilterSurfaceProcessor
-import com.presetcam.processing.PhotoFilter
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.ExperimentalHighSpeedVideo
 import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.HighSpeedVideoSessionConfig
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
@@ -72,17 +66,24 @@ import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.concurrent.futures.await
 import androidx.core.content.ContextCompat
+import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.LifecycleOwner
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.CameraCapabilities
+import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.CaptureMode
+import com.presetcam.domain.CloseUpDetector
+import com.presetcam.domain.DetailModes
+import com.presetcam.domain.DetailTuner
 import com.presetcam.domain.ExposurePlan
+import com.presetcam.domain.ExposurePlanner
 import com.presetcam.domain.ExtensionKind
+import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.FocusSetting
+import com.presetcam.domain.GradeParams
 import com.presetcam.domain.LensMap
 import com.presetcam.domain.Look
 import com.presetcam.domain.LookCurves
-import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.PhotoResolutions
 import com.presetcam.domain.PhotoSize
@@ -93,6 +94,7 @@ import com.presetcam.domain.SubjectHint
 import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.WbIlluminant
 import com.presetcam.domain.WhiteBalance
+import com.presetcam.domain.ZoomStop
 import com.presetcam.domain.sessionKey
 import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.CapturePriority
@@ -101,6 +103,16 @@ import com.presetcam.domain.settings.NoiseReduction
 import com.presetcam.domain.settings.PhotoAspect
 import com.presetcam.domain.settings.Sharpening
 import com.presetcam.domain.settings.VideoStabilization
+import com.presetcam.processing.FilterSurfaceProcessor
+import com.presetcam.processing.PhotoFilter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,14 +122,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.Executor
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 enum class LensFacing { BACK, FRONT }
 
@@ -201,6 +205,8 @@ private data class BindKey(
     val capturePriority: CapturePriority,
     val stabilization: VideoStabilization,
     val hlgVideo: Boolean,
+    /** Constrained high-speed (slow-motion) session at session.fps. */
+    val slowMotion: Boolean,
     val aspect: PhotoAspect,
     val gpuFilter: Boolean,
     val mirror: Boolean,
@@ -456,6 +462,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
         }
 
+        val highSpeedFps = highSpeedFpsOf(info, streamMap)
+
         return CameraCapabilities(
             isoRange = if (manualSensor && isoRange != null) isoRange.lower..isoRange.upper else null,
             exposureTimeRangeNs = if (manualSensor && expRange != null) expRange.lower..expRange.upper else null,
@@ -468,6 +476,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             zoomStops = stops,
             extensions = extensions,
             videoFps = videoFps,
+            highSpeedFps = highSpeedFps,
             lenses = lenses,
             supportsUltraHdr = formats.contains(ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR),
             supportsHlgVideo = videoCaps.supportedDynamicRanges.any { it.encoding == DynamicRange.ENCODING_HLG },
@@ -569,6 +578,35 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /** Highest fps any MediaRecorder output size with [quality]'s height can stream at, or null if none is listed. */
+    /**
+     * Slow-motion rates per quality: fixed high-speed ranges (lower == upper, above 60 fps) of the
+     * quality's 16:9 size in the Camera2 high-speed list, kept only for qualities CameraX's
+     * high-speed Recorder supports.
+     */
+    @OptIn(ExperimentalHighSpeedVideo::class)
+    private fun highSpeedFpsOf(info: CameraInfo, map: StreamConfigurationMap?): Map<VideoQuality, Set<Int>> {
+        if (map == null) return emptyMap()
+        val recorderQualities = try {
+            Recorder.getHighSpeedVideoCapabilities(info)?.getSupportedQualities(DynamicRange.SDR).orEmpty()
+                .mapNotNull { it.toDomain() }.toSet()
+        } catch (e: IllegalArgumentException) {
+            diagnostics.event(TAG, "High-speed video capabilities unavailable", e)
+            emptySet()
+        }
+        return listOf(VideoQuality.FHD to FHD_HEIGHT, VideoQuality.HD to HD_HEIGHT)
+            .filter { (quality, _) -> quality in recorderQualities }
+            .mapNotNull { (quality, height) ->
+                val size = map.highSpeedVideoSizes.orEmpty().firstOrNull { it.height == height && it.width * 9 == it.height * 16 }
+                    ?: return@mapNotNull null
+                val rates = map.getHighSpeedVideoFpsRangesFor(size)
+                    .filter { it.lower == it.upper && it.upper > ExposurePlanner.MAX_NORMAL_FPS }
+                    .map { it.upper }
+                    .toSet()
+                if (rates.isEmpty()) null else quality to rates
+            }
+            .toMap()
+    }
+
     private fun maxRecorderFps(map: StreamConfigurationMap, quality: VideoQuality): Int? {
         val height = when (quality) {
             VideoQuality.UHD -> UHD_HEIGHT
@@ -684,6 +722,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             capturePriority = if (isPhoto) preset.options.capturePriority ?: assistant.capturePriority else CapturePriority.QUALITY,
             stabilization = plan.stabilization,
             hlgVideo = plan.hdrVideo,
+            slowMotion = plan.slowMotion,
             aspect = if (isPhoto) assistant.photoAspect else PhotoAspect.RATIO_16_9,
             gpuFilter = gpu,
             mirror = facing == LensFacing.FRONT && assistant.mirrorSelfies,
@@ -806,6 +845,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 if (result != null) imageCapture = capture
                 result
             }
+            CaptureMode.VIDEO if key.slowMotion -> bindSlowMotion(cameraProvider, lifecycleOwner, selector, surfaceProvider, key)?.also {
+                boundFps = key.session.fps
+            }
             CaptureMode.VIDEO -> bindVideo(cameraProvider, lifecycleOwner, selector, preview, key, effect)?.also { (_, fps) ->
                 boundFps = fps
             }?.first
@@ -876,6 +918,44 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         return null
     }
 
+    /**
+     * Slow motion through CameraX's constrained high-speed session: preview and recording at the
+     * high-speed size, the sensor at [BindKey.session] fps, and the file written for normal-speed
+     * playback (setSlowMotionEnabled), so 240 fps plays back 8x slower at 30 fps. Effects, HDR,
+     * stabilisation and lens locks are not allowed in such a session (the planner dropped them).
+     */
+    @OptIn(ExperimentalHighSpeedVideo::class, ExperimentalSessionConfig::class)
+    private fun bindSlowMotion(
+        cameraProvider: ProcessCameraProvider,
+        lifecycleOwner: LifecycleOwner,
+        selector: CameraSelector,
+        surfaceProvider: Preview.SurfaceProvider,
+        key: BindKey,
+    ): Camera? {
+        val fps = key.session.fps
+        val quality = key.session.videoQuality.toCameraXQuality()
+        val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(quality)).build()
+        val capture = VideoCapture.withOutput(recorder)
+        val preview = Preview.Builder().build().also { it.surfaceProvider = surfaceProvider }
+        val config = HighSpeedVideoSessionConfig.Builder(capture)
+            .setPreview(preview)
+            .setFrameRateRange(Range(fps, fps))
+            .setSlowMotionEnabled(true)
+            .build()
+        return try {
+            cameraProvider.bindToLifecycle(lifecycleOwner, selector, config).also { videoCapture = capture }
+        } catch (e: IllegalArgumentException) {
+            diagnostics.event(TAG, "Slow-motion session rejected at $fps fps", e)
+            null
+        } catch (e: IllegalStateException) {
+            diagnostics.event(TAG, "Slow-motion bind failed", e)
+            null
+        } catch (e: UnsupportedOperationException) {
+            diagnostics.event(TAG, "Slow motion unsupported", e)
+            null
+        }
+    }
+
     private fun tryBind(
         cameraProvider: ProcessCameraProvider,
         lifecycleOwner: LifecycleOwner,
@@ -936,6 +1016,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             aeIsAuto = true
             adaptiveDetail = null
             applyExtensionControls(boundCamera, preset, beforeView)
+            return
+        }
+        // Constrained high-speed sessions only take zoom, EV and torch, applied above.
+        if (key?.slowMotion == true) {
+            aeIsAuto = true
+            adaptiveDetail = null
             return
         }
 
