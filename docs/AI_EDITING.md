@@ -28,8 +28,8 @@ Settings > Editing > Photo editor. Edits a copy of a photo; the original file is
 
 ## Models
 
-None are bundled. The app reads a manifest from the public `presetcam-models` repository's latest
-release and downloads models on demand into app storage that is not backed up.
+None are bundled. The app reads `manifest.json` from the `models` release of the public PresetCam2
+repository and downloads models on demand into app storage that is not backed up.
 
 The app accepts a model only if:
 - its licence is Apache-2.0, MIT, BSD-2-Clause or BSD-3-Clause (no CodeFormer, GFPGAN weights or any
@@ -48,7 +48,7 @@ Manifest format (`manifest.json`, schema 1):
       "task": "denoise",
       "name": "NAFNet denoise",
       "version": "1",
-      "url": "https://github.com/houssemsalah/presetcam-models/releases/download/v1/nafnet-sidd-denoise-1.tflite",
+      "url": "https://github.com/houssemsalah/PresetCam2/releases/download/models/nafnet-sidd-denoise-1.tflite",
       "sha256": "<64 lower-case hex>",
       "sizeBytes": 0,
       "licence": "MIT",
@@ -64,11 +64,11 @@ Manifest format (`manifest.json`, schema 1):
 `task` is `denoise`, `super_resolution_2x` or `super_resolution_4x`. Inputs and outputs are float32
 RGB in 0..1, NHWC or NCHW, fixed tile size.
 
-Candidates for A2 (converted with ai-edge-torch in the models repo's own workflow, then benchmarked on
+Candidates for A2 (converted with ai-edge-torch by a separate workflow in this repository, then benchmarked on
 the S25 Ultra before one is chosen): Real-ESRGAN x2plus (BSD-3-Clause), NAFNet SIDD (MIT), SCUNet
 (Apache-2.0).
 
-Until the repository exists the editor shows "No models are published yet"; portrait tools work.
+Until that release exists the editor shows "No models are published yet"; portrait tools work.
 
 ## Acceptance criteria (against Galaxy AI on the S25 Ultra)
 

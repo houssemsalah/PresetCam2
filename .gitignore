@@ -4,6 +4,7 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+!app/presetcam-debug.keystore
 .idea/
 *.iml
 captures/

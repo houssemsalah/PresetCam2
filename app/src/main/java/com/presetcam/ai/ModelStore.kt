@@ -166,10 +166,10 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
 
     companion object {
         /**
-         * Where the model list lives. The repository holds only commercially licensed models,
-         * converted for LiteRT by its own workflow.
+         * Where the model list lives: the "models" release of the public PresetCam2 repository, which
+         * holds only commercially licensed models converted for LiteRT.
          */
-        const val MANIFEST_URL: String = "https://github.com/houssemsalah/presetcam-models/releases/latest/download/manifest.json"
+        const val MANIFEST_URL: String = "https://github.com/houssemsalah/PresetCam2/releases/download/models/manifest.json"
         private const val TAG = "Models"
         private const val TIMEOUT_MS = 20_000
         private const val MAX_REDIRECTS = 5

@@ -90,7 +90,7 @@ jobs:
           gh release delete "$TAG" --cleanup-tag --yes || true
           gh release create "$TAG" "$RUNNER_TEMP/$FILE" --prerelease --target "$GITHUB_SHA" \
             --title "PresetCam $VERSION debug ($BRANCH)" \
-            --notes "Debug build of $BRANCH at ${GITHUB_SHA::7}. If Android refuses to install it over an older PresetCam debug build, uninstall that one first: each build is signed with a new debug key."
+            --notes "Debug build of $BRANCH at ${GITHUB_SHA::7}. Every debug build from 0.10.0 on is signed with the same key and installs over the previous one. Builds older than 0.10.0 used a different key each time: uninstall those once first."
 
       - name: Upload test and lint reports
         if: always()

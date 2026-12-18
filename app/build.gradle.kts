@@ -42,6 +42,14 @@ android {
     }
 
     signingConfigs {
+        // One fixed debug key, kept in the repo on purpose: every debug APK (local or CI) then
+        // installs over the previous one. It signs only com.presetcam.debug, never a release.
+        getByName("debug") {
+            storeFile = file("presetcam-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = file(requireNotNull(releaseStoreFile))
@@ -63,6 +71,7 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
