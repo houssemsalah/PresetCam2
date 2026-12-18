@@ -2,6 +2,7 @@ package com.presetcam.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import androidx.camera.view.PreviewView
 import androidx.camera.view.ScreenFlashView
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -160,7 +161,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
-fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettings: () -> Unit) {
+fun CameraScreen(
+    viewModel: CameraViewModel,
+    audioGranted: Boolean,
+    onOpenSettings: () -> Unit,
+    onOpenEditor: (Uri?) -> Unit,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val live3A by viewModel.live3A.collectAsStateWithLifecycle()
     val recording by viewModel.recording.collectAsStateWithLifecycle()
@@ -537,12 +543,28 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GalleryThumbnail(state.lastCapture) {
-                        val uri = state.lastCapture ?: return@GalleryThumbnail
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                        } catch (e: ActivityNotFoundException) {
-                            viewModel.showMessage("No app can open this file")
+                    val last = state.lastCapture
+                    val lastIsPhoto = remember(last) { last != null && context.contentResolver.getType(last)?.startsWith("image/") == true }
+                    val openInGallery = {
+                        if (last != null) {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, last).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                            } catch (e: ActivityNotFoundException) {
+                                viewModel.showMessage("No app can open this file")
+                            }
+                        }
+                    }
+                    // A tap edits the last photo in PresetCam's editor; a long press, or a video,
+                    // opens the phone's gallery. With nothing captured yet, a tap picks a photo.
+                    GalleryThumbnail(
+                        uri = last,
+                        onLongClick = if (last != null) openInGallery else null,
+                        showEditBadge = lastIsPhoto,
+                    ) {
+                        when {
+                            last == null -> onOpenEditor(null)
+                            lastIsPhoto -> onOpenEditor(last)
+                            else -> openInGallery()
                         }
                     }
                     ShutterButton(

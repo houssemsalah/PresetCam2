@@ -19,11 +19,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.presetcam.ui.CameraScreen
 import com.presetcam.ui.CameraViewModel
 import com.presetcam.ui.PermissionScreen
@@ -48,35 +50,75 @@ class MainActivity : ComponentActivity() {
         EditorViewModel.factory(applicationContext, (application as PresetCamApp).container.diagnostics)
     }
 
+    /** The screen on show, and where the editor's back button returns to. */
+    private var screen by mutableStateOf(Screen.CAMERA)
+    private var editorReturn = Screen.CAMERA
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (savedInstanceState == null) handleConfigIntent(intent)
+        savedInstanceState?.let { saved ->
+            screen = saved.getString(KEY_SCREEN)?.let { name -> Screen.entries.firstOrNull { it.name == name } } ?: Screen.CAMERA
+            editorReturn = saved.getString(KEY_EDITOR_RETURN)?.let { name -> Screen.entries.firstOrNull { it.name == name } } ?: Screen.CAMERA
+        }
+        if (savedInstanceState == null) handleIncomingIntent(intent)
+        publishEditShortcut()
         setContent {
             PresetCamTheme {
-                PermissionGate { audioGranted ->
-                    var screen by rememberSaveable { mutableStateOf(Screen.CAMERA) }
-                    when (screen) {
-                        Screen.CAMERA -> CameraScreen(
-                            viewModel = viewModel,
-                            audioGranted = audioGranted,
-                            onOpenSettings = { screen = Screen.SETTINGS },
-                        )
-                        Screen.SETTINGS -> SettingsScreen(
-                            viewModel = viewModel,
-                            onBack = { screen = Screen.CAMERA },
-                            onOpenLab = { screen = Screen.LAB },
-                            onOpenEditor = { screen = Screen.EDITOR },
-                        )
-                        Screen.LAB -> {
-                            BackHandler { screen = Screen.SETTINGS }
-                            CameraLabScreen(viewModel = labViewModel, onBack = { screen = Screen.SETTINGS })
+                // A photo shared or sent to "Edit with" opens the editor without the camera, so it
+                // needs no camera permission.
+                if (screen == Screen.EDITOR) {
+                    EditorScreen(viewModel = editorViewModel, onBack = { screen = editorReturn })
+                } else {
+                    PermissionGate { audioGranted ->
+                        when (screen) {
+                            Screen.CAMERA -> CameraScreen(
+                                viewModel = viewModel,
+                                audioGranted = audioGranted,
+                                onOpenSettings = { screen = Screen.SETTINGS },
+                                onOpenEditor = { uri -> openEditor(uri, from = Screen.CAMERA) },
+                            )
+                            Screen.SETTINGS -> SettingsScreen(
+                                viewModel = viewModel,
+                                onBack = { screen = Screen.CAMERA },
+                                onOpenLab = { screen = Screen.LAB },
+                                onOpenEditor = { openEditor(null, from = Screen.SETTINGS) },
+                            )
+                            Screen.LAB -> {
+                                BackHandler { screen = Screen.SETTINGS }
+                                CameraLabScreen(viewModel = labViewModel, onBack = { screen = Screen.SETTINGS })
+                            }
+                            Screen.EDITOR -> Unit
                         }
-                        Screen.EDITOR -> EditorScreen(viewModel = editorViewModel, onBack = { screen = Screen.SETTINGS })
                     }
                 }
             }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_SCREEN, screen.name)
+        outState.putString(KEY_EDITOR_RETURN, editorReturn.name)
+    }
+
+    private fun openEditor(uri: Uri?, from: Screen) {
+        if (uri != null) editorViewModel.open(uri)
+        editorReturn = from
+        screen = Screen.EDITOR
+    }
+
+    /** A long press on the app icon offers "Edit a photo". */
+    private fun publishEditShortcut() {
+        runCatching {
+            val shortcut = ShortcutInfoCompat.Builder(this, "edit_photo")
+                .setShortLabel("Edit a photo")
+                .setLongLabel("Edit a photo")
+                .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+                .setIntent(Intent(this, MainActivity::class.java).setAction(ACTION_EDIT_PHOTO))
+                .build()
+            ShortcutManagerCompat.pushDynamicShortcut(this, shortcut)
         }
     }
 
@@ -92,17 +134,36 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleConfigIntent(intent)
+        handleIncomingIntent(intent)
     }
 
-    /** "Open with PresetCam" / "Share to PresetCam" on a .json file imports its presets. */
-    private fun handleConfigIntent(intent: Intent?) {
-        val uri: Uri? = when (intent?.action) {
-            Intent.ACTION_VIEW -> intent.data
+    /**
+     * A photo opened, shared or sent to "Edit" with PresetCam goes to the editor; a .json file
+     * imports its presets; the launcher's "Edit a photo" shortcut opens the editor's picker.
+     */
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.action == ACTION_EDIT_PHOTO) {
+            openEditor(null, from = Screen.CAMERA)
+            return
+        }
+        val uri: Uri? = when (intent.action) {
+            Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             else -> null
+        } ?: return
+        val type = intent.type ?: contentResolver.getType(uri)
+        if (type?.startsWith("image/") == true) {
+            openEditor(uri, from = Screen.CAMERA)
+        } else {
+            viewModel.importConfig(uri, applySettings = false)
         }
-        if (uri != null) viewModel.importConfig(uri, applySettings = false)
+    }
+
+    private companion object {
+        const val ACTION_EDIT_PHOTO = "com.presetcam.action.EDIT_PHOTO"
+        const val KEY_SCREEN = "screen"
+        const val KEY_EDITOR_RETURN = "editor_return"
     }
 }
 

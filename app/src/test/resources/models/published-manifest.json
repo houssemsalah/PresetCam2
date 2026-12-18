@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "models": [
+    {
+      "id": "realesr-general-2x",
+      "task": "super_resolution_2x",
+      "name": "Real-ESRGAN general 2x",
+      "version": "1",
+      "url": "https://github.com/houssemsalah/PresetCam2/releases/download/models/realesr-general-2x.tflite",
+      "sha256": "70b04db619691b7061d2b3fff1d8418a255554a4b4251a075a4ba50d0392f6ad",
+      "sizeBytes": 4930256,
+      "licence": "BSD-3-Clause",
+      "source": "https://github.com/xinntao/Real-ESRGAN",
+      "tile": 256,
+      "pad": 16,
+      "minRamMb": 6144
+    },
+    {
+      "id": "scunet-real-denoise",
+      "task": "denoise",
+      "name": "SCUNet real-photo denoise",
+      "version": "1",
+      "url": "https://github.com/houssemsalah/PresetCam2/releases/download/models/scunet-real-denoise.tflite",
+      "sha256": "41f8484461363c58c548aab18caed5e17564c6bea352fdd5bc495a030d35cff6",
+      "sizeBytes": 81098016,
+      "licence": "Apache-2.0",
+      "source": "https://github.com/cszn/SCUNet",
+      "tile": 256,
+      "pad": 16,
+      "minRamMb": 6144
+    }
+  ]
+}

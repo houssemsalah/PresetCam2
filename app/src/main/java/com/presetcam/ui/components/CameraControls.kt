@@ -6,10 +6,16 @@ import android.net.Uri
 import android.util.Size
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -207,8 +213,9 @@ fun formatZoom(zoom: Float): String = if (abs(zoom - zoom.roundToInt()) < 0.05f)
     String.format(Locale.US, "%.1fx", zoom)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun GalleryThumbnail(uri: Uri?, onClick: () -> Unit) {
+fun GalleryThumbnail(uri: Uri?, onLongClick: (() -> Unit)? = null, showEditBadge: Boolean = false, onClick: () -> Unit) {
     val context = LocalContext.current
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(uri) {
@@ -222,19 +229,37 @@ fun GalleryThumbnail(uri: Uri?, onClick: () -> Unit) {
             }
         }
     }
-    Box(
-        modifier = Modifier
-            .size(52.dp)
-            .clip(CircleShape)
-            .background(CamColors.Card)
-            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
-            .clickable(enabled = uri != null, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = if (uri != null) "Open last capture" else "No captures yet" },
-        contentAlignment = Alignment.Center,
-    ) {
-        val image = bitmap
-        if (image != null) {
-            Image(image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp))
+    Box(Modifier.size(56.dp)) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .align(Alignment.Center)
+                .clip(CircleShape)
+                .background(CamColors.Card)
+                .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
+                .semantics { contentDescription = if (showEditBadge) "Edit last photo. Long press to open the gallery" else "Open a photo to edit" },
+            contentAlignment = Alignment.Center,
+        ) {
+            val image = bitmap
+            if (image != null) {
+                Image(image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp))
+            } else {
+                Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+        if (showEditBadge) {
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .align(Alignment.BottomEnd)
+                    .clip(CircleShape)
+                    .background(CamColors.Accent)
+                    .border(1.5.dp, Color.Black, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Edit, contentDescription = null, tint = CamColors.OnAccent, modifier = Modifier.size(12.dp))
+            }
         }
     }
 }
