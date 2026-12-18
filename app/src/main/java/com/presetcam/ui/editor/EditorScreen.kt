@@ -44,12 +44,19 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.BlurCircular
+import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.Brightness1
 import androidx.compose.material.icons.outlined.Brightness4
+import androidx.compose.material.icons.outlined.Brightness7
 import androidx.compose.material.icons.outlined.BrightnessMedium
 import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.Compare
@@ -57,8 +64,10 @@ import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Details
+import androidx.compose.material.icons.outlined.Exposure
 import androidx.compose.material.icons.outlined.FaceRetouchingNatural
 import androidx.compose.material.icons.outlined.Gradient
+import androidx.compose.material.icons.outlined.Grain
 import androidx.compose.material.icons.outlined.Healing
 import androidx.compose.material.icons.outlined.InvertColors
 import androidx.compose.material.icons.outlined.LightMode
@@ -67,8 +76,10 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
 import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material.icons.outlined.SentimentSatisfied
+import androidx.compose.material.icons.outlined.Texture
 import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material.icons.outlined.VerticalSplit
+import androidx.compose.material.icons.outlined.Vignette
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.Button
@@ -85,7 +96,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -127,6 +138,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -134,6 +146,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.domain.edit.BrushPoint
+import com.presetcam.ui.theme.CamColors
 import com.presetcam.domain.edit.EditTool
 import com.presetcam.domain.edit.EditorTab
 import com.presetcam.domain.edit.ToolKind
@@ -147,31 +160,37 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import com.presetcam.domain.retouch.Box as PhotoBox
 
+/** The editor uses the camera's own dark palette: black, graphite panels and the yellow accent. */
 private object EditorColors {
-    val Pink = Color(0xFFFF3D7F)
-    val PinkSoft = Color(0xFFFFE3EC)
-    val Ink = Color(0xFF1C1C1E)
-    val Muted = Color(0xFF8E8E93)
-    val Panel = Color.White
-    val PhotoBackground = Color(0xFFF2F2F4)
-    val Chip = Color(0xFFF2F2F4)
-    val Track = Color(0xFFE5E5EA)
+    val Accent = CamColors.Accent
+    val OnAccent = CamColors.OnAccent
+    val AccentSoft = CamColors.Accent.copy(alpha = 0.16f)
+    val Ink = Color.White
+    val Muted = CamColors.Secondary
+    val Panel = Color.Black
+    val PhotoBackground = Color(0xFF0A0A0B)
+    val Chip = CamColors.Card
+    val ChipPressed = CamColors.CardPressed
+    val Track = CamColors.Divider
+    val Overlay = Color.Black.copy(alpha = 0.55f)
 }
 
-private val EditorScheme = lightColorScheme(
-    primary = EditorColors.Pink,
-    onPrimary = Color.White,
-    primaryContainer = EditorColors.PinkSoft,
+private val EditorScheme = darkColorScheme(
+    primary = EditorColors.Accent,
+    onPrimary = EditorColors.OnAccent,
+    primaryContainer = EditorColors.AccentSoft,
     onPrimaryContainer = EditorColors.Ink,
-    secondary = EditorColors.Pink,
-    background = EditorColors.PhotoBackground,
+    secondary = EditorColors.Accent,
+    background = EditorColors.Panel,
     onBackground = EditorColors.Ink,
     surface = EditorColors.Panel,
     onSurface = EditorColors.Ink,
     surfaceVariant = EditorColors.Chip,
     onSurfaceVariant = EditorColors.Muted,
-    surfaceContainerLow = EditorColors.Panel,
-    surfaceContainer = EditorColors.Panel,
+    surfaceContainerLow = EditorColors.Chip,
+    surfaceContainer = EditorColors.Chip,
+    surfaceContainerHigh = EditorColors.Chip,
+    outline = EditorColors.Track,
 )
 
 /** The furthest the photo can be zoomed, and the zoom from which a sharper full-size patch is rendered. */
@@ -182,7 +201,7 @@ private const val DETAIL_ZOOM = 2f
 fun EditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     BackHandler { if (state.session != null) viewModel.cancelTool() else onBack() }
-    LightSystemBars()
+    DarkSystemBars()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.open(uri)
     }
@@ -221,17 +240,17 @@ fun EditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
     }
 }
 
-/** The editor is light, so the system bar icons must be dark while it is open. */
+/** The editor is dark, so the system bar icons stay light while it is open. */
 @Composable
-private fun LightSystemBars() {
+private fun DarkSystemBars() {
     val view = LocalView.current
     DisposableEffect(view) {
         val window = view.context.findActivity()?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         val status = controller?.isAppearanceLightStatusBars
         val navigation = controller?.isAppearanceLightNavigationBars
-        controller?.isAppearanceLightStatusBars = true
-        controller?.isAppearanceLightNavigationBars = true
+        controller?.isAppearanceLightStatusBars = false
+        controller?.isAppearanceLightNavigationBars = false
         onDispose {
             if (controller != null) {
                 if (status != null) controller.isAppearanceLightStatusBars = status
@@ -267,15 +286,15 @@ private fun TopBar(state: EditorState, onBack: () -> Unit, onImport: () -> Unit,
             shape = CircleShape,
             contentPadding = PaddingValues(horizontal = 22.dp, vertical = 6.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = EditorColors.Pink,
-                contentColor = Color.White,
+                containerColor = EditorColors.Accent,
+                contentColor = EditorColors.OnAccent,
                 disabledContainerColor = EditorColors.Track,
                 disabledContentColor = EditorColors.Muted,
             ),
             modifier = Modifier.padding(end = 8.dp).height(36.dp),
         ) {
             if (state.saving) {
-                CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White, modifier = Modifier.size(16.dp))
+                CircularProgressIndicator(strokeWidth = 2.dp, color = EditorColors.OnAccent, modifier = Modifier.size(16.dp))
             } else {
                 Text("Save", fontWeight = FontWeight.SemiBold)
             }
@@ -293,7 +312,7 @@ private fun Intro(loading: Boolean, onPick: () -> Unit) {
         Icon(
             Icons.Outlined.FaceRetouchingNatural,
             contentDescription = null,
-            tint = EditorColors.Pink,
+            tint = EditorColors.Accent,
             modifier = Modifier.size(56.dp),
         )
         Spacer(Modifier.height(16.dp))
@@ -307,12 +326,12 @@ private fun Intro(loading: Boolean, onPick: () -> Unit) {
         )
         Spacer(Modifier.height(24.dp))
         if (loading) {
-            CircularProgressIndicator(color = EditorColors.Pink)
+            CircularProgressIndicator(color = EditorColors.Accent)
         } else {
             Button(
                 onClick = onPick,
                 shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = EditorColors.Pink, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = EditorColors.Accent, contentColor = EditorColors.OnAccent),
                 contentPadding = PaddingValues(horizontal = 32.dp, vertical = 14.dp),
             ) {
                 Text("Open a photo", fontWeight = FontWeight.SemiBold)
@@ -523,7 +542,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
                     }
                     drawPath(
                         path,
-                        color = if (state.eraser) Color.White.copy(alpha = 0.45f) else EditorColors.Pink.copy(alpha = 0.35f),
+                        color = if (state.eraser) Color.White.copy(alpha = 0.45f) else EditorColors.Accent.copy(alpha = 0.35f),
                         style = DrawStroke(width = brushPx * 2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
                 }
@@ -598,7 +617,7 @@ private fun DrawScope.drawSplitLine(x: Float, rect: Rect, width: Float, handle: 
         lineTo(x + a * 1.35f, cy)
         lineTo(x + a * 0.35f, cy + a)
     }
-    drawPath(arrows, EditorColors.Ink, style = DrawStroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(arrows, Color.Black, style = DrawStroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /** Shows where the open tool has been painted, so the eraser has something to aim at. */
@@ -618,7 +637,7 @@ private fun DrawScope.drawPaintMask(session: ToolSession, rect: Rect, ow: Int, o
             }
             drawPath(
                 path,
-                color = EditorColors.Pink.copy(alpha = 0.3f),
+                color = EditorColors.Accent.copy(alpha = 0.3f),
                 style = DrawStroke(width = s.radius * sx * 2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                 blendMode = if (s.erase) BlendMode.Clear else BlendMode.SrcOver,
             )
@@ -644,7 +663,7 @@ private fun RoundButton(
         Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(if (selected) EditorColors.Pink else Color.White.copy(alpha = 0.92f))
+            .background(if (selected) EditorColors.Accent else EditorColors.Overlay)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -652,7 +671,7 @@ private fun RoundButton(
             icon,
             contentDescription = description,
             tint = when {
-                selected -> Color.White
+                selected -> EditorColors.OnAccent
                 enabled -> EditorColors.Ink
                 else -> EditorColors.Ink.copy(alpha = 0.3f)
             },
@@ -668,7 +687,7 @@ private fun HoldButton(icon: ImageVector, description: String, enabled: Boolean,
         Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.92f))
+            .background(EditorColors.Overlay)
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(onPress = {
@@ -710,7 +729,8 @@ private fun BusyPill(label: String, progress: Float?, modifier: Modifier) {
     Row(
         modifier
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.95f))
+            .background(EditorColors.Chip)
+            .border(1.dp, EditorColors.Track, CircleShape)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -718,12 +738,12 @@ private fun BusyPill(label: String, progress: Float?, modifier: Modifier) {
             CircularProgressIndicator(
                 progress = { progress },
                 strokeWidth = 2.dp,
-                color = EditorColors.Pink,
+                color = EditorColors.Accent,
                 trackColor = EditorColors.Track,
                 modifier = Modifier.size(14.dp),
             )
         } else {
-            CircularProgressIndicator(strokeWidth = 2.dp, color = EditorColors.Pink, modifier = Modifier.size(14.dp))
+            CircularProgressIndicator(strokeWidth = 2.dp, color = EditorColors.Accent, modifier = Modifier.size(14.dp))
         }
         Spacer(Modifier.width(8.dp))
         Text(label, fontSize = 12.sp, color = EditorColors.Ink)
@@ -740,7 +760,8 @@ private fun Toast(text: String, onDismiss: () -> Unit, modifier: Modifier) {
         modifier = modifier
             .padding(start = 24.dp, end = 24.dp, bottom = 64.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.Black.copy(alpha = 0.78f))
+            .background(EditorColors.Chip)
+            .border(1.dp, EditorColors.Track, RoundedCornerShape(14.dp))
             .clickable(onClick = onDismiss)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     )
@@ -758,10 +779,21 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.SLIM -> Icons.Outlined.Compress
     EditTool.FACE_LIGHT -> Icons.Outlined.LightMode
     EditTool.CONTOUR -> Icons.Outlined.Gradient
+    EditTool.EXPOSURE -> Icons.Outlined.Exposure
     EditTool.BRIGHTNESS -> Icons.Outlined.BrightnessMedium
     EditTool.CONTRAST -> Icons.Outlined.Contrast
     EditTool.HIGHLIGHTS -> Icons.Outlined.WbSunny
     EditTool.SHADOWS -> Icons.Outlined.Brightness4
+    EditTool.WHITES -> Icons.Outlined.Brightness7
+    EditTool.BLACKS -> Icons.Outlined.Brightness1
+    EditTool.VIBRANCE -> Icons.Outlined.AutoAwesome
+    EditTool.TEXTURE -> Icons.Outlined.Texture
+    EditTool.CLARITY -> Icons.Outlined.CenterFocusStrong
+    EditTool.DEHAZE -> Icons.Outlined.Cloud
+    EditTool.NOISE_REDUCTION -> Icons.Outlined.BlurOn
+    EditTool.COLOR_NOISE -> Icons.Outlined.BlurCircular
+    EditTool.VIGNETTE -> Icons.Outlined.Vignette
+    EditTool.GRAIN -> Icons.Outlined.Grain
     EditTool.SATURATION -> Icons.Outlined.ColorLens
     EditTool.WARMTH -> Icons.Outlined.Thermostat
     EditTool.TINT -> Icons.Outlined.Opacity
@@ -787,50 +819,55 @@ private fun EditTool.paintHint(): String = when (this) {
 /** The tool row and the tab bar, shown when no tool is open. */
 @Composable
 private fun ToolPicker(state: EditorState, viewModel: EditorViewModel) {
+    val applied = remember(state.history.steps) { state.history.steps.map { it.tool }.toSet() }
     Column(Modifier.fillMaxWidth().background(EditorColors.Panel)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             items(EditTool.entries.filter { it.tab == state.tab }, key = { it.name }) { tool ->
                 ToolItem(
                     icon = tool.icon(),
                     label = tool.label,
                     dimmed = state.unavailable(tool) != null,
+                    applied = tool in applied,
                     onClick = { viewModel.openTool(tool) },
                 )
             }
             if (state.tab == EditorTab.AI) {
                 item(key = "models") {
-                    ToolItem(Icons.Outlined.CloudDownload, "Models", dimmed = false) { viewModel.showModels(true) }
+                    ToolItem(Icons.Outlined.CloudDownload, "Models", dimmed = false, applied = false) { viewModel.showModels(true) }
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
+        // Five tabs share the width equally, so none is pushed off a narrow screen.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 6.dp)) {
             EditorTab.entries.forEach { tab ->
                 val selected = tab == state.tab
                 Column(
                     Modifier
+                        .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { viewModel.selectTab(tab) }
-                        .padding(horizontal = 18.dp, vertical = 6.dp),
+                        .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         tab.label,
-                        fontSize = 15.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (selected) EditorColors.Ink else EditorColors.Muted,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) EditorColors.Accent else EditorColors.Muted,
                     )
                     Spacer(Modifier.height(4.dp))
                     Box(
                         Modifier
-                            .size(width = 16.dp, height = 3.dp)
+                            .size(width = 18.dp, height = 3.dp)
                             .clip(CircleShape)
-                            .background(if (selected) EditorColors.Pink else Color.Transparent),
+                            .background(if (selected) EditorColors.Accent else Color.Transparent),
                     )
                 }
             }
@@ -839,24 +876,40 @@ private fun ToolPicker(state: EditorState, viewModel: EditorViewModel) {
 }
 
 @Composable
-private fun ToolItem(icon: ImageVector, label: String, dimmed: Boolean, onClick: () -> Unit) {
+private fun ToolItem(icon: ImageVector, label: String, dimmed: Boolean, applied: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
-            .width(68.dp)
+            .width(70.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .alpha(if (dimmed) 0.4f else 1f)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).background(EditorColors.Chip),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = EditorColors.Ink, modifier = Modifier.size(24.dp))
+        Box(contentAlignment = Alignment.TopEnd) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(EditorColors.Chip)
+                    .border(1.dp, if (applied) EditorColors.Accent else EditorColors.Track, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = if (applied) EditorColors.Accent else EditorColors.Ink, modifier = Modifier.size(22.dp))
+            }
+            if (applied) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(EditorColors.Accent))
+            }
         }
         Spacer(Modifier.height(6.dp))
-        Text(label, fontSize = 12.sp, maxLines = 1, color = EditorColors.Ink, textAlign = TextAlign.Center)
+        Text(
+            label,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (applied) EditorColors.Accent else EditorColors.Ink,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -866,6 +919,7 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
     val step = session.step
     val tool = step.tool
     val manual = step.mode == ToolMode.MANUAL
+    Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
     Column(
         Modifier
             .fillMaxWidth()
@@ -922,7 +976,7 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = viewModel::applyTool, enabled = !state.saving) {
-                Icon(Icons.Outlined.Check, contentDescription = "Apply ${tool.label}", tint = EditorColors.Pink)
+                Icon(Icons.Outlined.Check, contentDescription = "Apply ${tool.label}", tint = EditorColors.Accent)
             }
         }
     }
@@ -943,10 +997,10 @@ private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Un
                 label,
                 fontSize = 13.sp,
                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (on) EditorColors.Ink else EditorColors.Muted,
+                color = if (on) EditorColors.OnAccent else EditorColors.Muted,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (on) Color.White else Color.Transparent)
+                    .background(if (on) EditorColors.Accent else Color.Transparent)
                     .clickable { onSelect(i) }
                     .padding(horizontal = 16.dp, vertical = 6.dp),
             )
@@ -967,7 +1021,7 @@ private fun IntensityRow(value: Int, minValue: Int, bipolar: Boolean, enabled: B
             },
             valueRange = minValue.toFloat()..100f,
             enabled = enabled,
-            colors = pinkSlider(),
+            colors = accentSlider(),
             modifier = Modifier.weight(1f),
         )
         val shown = local.roundToInt()
@@ -996,7 +1050,7 @@ private fun BrushRow(eraser: Boolean, size: Float, onEraser: (Boolean) -> Unit, 
             value = size,
             onValueChange = onSize,
             interactionSource = interaction,
-            colors = pinkSlider(),
+            colors = accentSlider(),
             modifier = Modifier.weight(1f),
         )
         // A dot that shows the brush size while the size slider is moved.
@@ -1005,7 +1059,7 @@ private fun BrushRow(eraser: Boolean, size: Float, onEraser: (Boolean) -> Unit, 
         val big = dragging || pressing
         Canvas(Modifier.size(44.dp)) {
             drawCircle(
-                color = if (big) EditorColors.Pink.copy(alpha = 0.4f) else EditorColors.Track,
+                color = if (big) EditorColors.Accent.copy(alpha = 0.4f) else EditorColors.Track,
                 radius = max(3f, min(radius, cap) * (if (big) 1f else 0.7f)),
             )
         }
@@ -1018,19 +1072,19 @@ private fun BrushToggle(icon: ImageVector, description: String, selected: Boolea
         Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(if (selected) EditorColors.PinkSoft else EditorColors.Chip)
-            .border(1.5.dp, if (selected) EditorColors.Pink else Color.Transparent, CircleShape)
+            .background(if (selected) EditorColors.AccentSoft else EditorColors.Chip)
+            .border(1.5.dp, if (selected) EditorColors.Accent else Color.Transparent, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = if (selected) EditorColors.Pink else EditorColors.Ink, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = description, tint = if (selected) EditorColors.Accent else EditorColors.Ink, modifier = Modifier.size(22.dp))
     }
 }
 
 @Composable
-private fun pinkSlider() = SliderDefaults.colors(
-    thumbColor = Color.White,
-    activeTrackColor = EditorColors.Pink,
+private fun accentSlider() = SliderDefaults.colors(
+    thumbColor = EditorColors.Accent,
+    activeTrackColor = EditorColors.Accent,
     inactiveTrackColor = EditorColors.Track,
     activeTickColor = Color.Transparent,
     inactiveTickColor = Color.Transparent,
@@ -1100,7 +1154,7 @@ private fun ModelsSheet(state: EditorState, viewModel: EditorViewModel) {
                 )
                 is Library.Offline -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Couldn't get the model list (${lib.reason}).", fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { viewModel.refreshLibrary(refresh = true) }) { Text("Retry", color = EditorColors.Pink) }
+                    TextButton(onClick = { viewModel.refreshLibrary(refresh = true) }) { Text("Retry", color = EditorColors.Accent) }
                 }
                 is Library.Ready -> Text(
                     "Using ${state.usedMb} MB." + if (lib.fromCache) " Saved list, offline." else "",
@@ -1146,7 +1200,7 @@ private fun ModelRowView(row: ModelRow, viewModel: EditorViewModel) {
                 else -> Button(
                     onClick = { viewModel.download(spec.id) },
                     shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = EditorColors.Pink, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = EditorColors.Accent, contentColor = EditorColors.OnAccent),
                 ) {
                     Text("Download")
                 }
@@ -1156,7 +1210,7 @@ private fun ModelRowView(row: ModelRow, viewModel: EditorViewModel) {
             Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(
                 progress = { done },
-                color = EditorColors.Pink,
+                color = EditorColors.Accent,
                 trackColor = EditorColors.Track,
                 modifier = Modifier.fillMaxWidth(),
             )
