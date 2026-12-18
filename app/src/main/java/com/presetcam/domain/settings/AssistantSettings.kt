@@ -61,8 +61,8 @@ data class AssistantSettings(
     val volumeKeys: VolumeKeyAction = VolumeKeyAction.SHUTTER,
     /** Hold the photo shutter for continuous shots (sequential ImageCapture.takePicture). */
     val burstOnHold: Boolean = true,
-    /** MediaActionSound on photo and recording; forced on where MediaActionSound.mustPlayShutterSound(). */
-    val shutterSound: Boolean = true,
+    /** MediaActionSound on photo and recording; off by default, forced on where CameraInfo.mustPlayShutterSound(). */
+    val shutterSound: Boolean = false,
     /** Save front-camera photos and videos as previewed (mirrored): ImageCapture.Metadata / VideoCapture mirror mode. */
     val mirrorSelfies: Boolean = true,
     /** Write GPS location into photos and videos (needs location permission). */

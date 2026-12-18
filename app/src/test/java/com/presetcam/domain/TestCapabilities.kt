@@ -30,7 +30,7 @@ val S25_ULTRA_LENSES: List<PhysicalLens> = listOf(
 
 /** Capabilities of the S25 Ultra rear logical camera (id 0) for planner tests. */
 fun s25UltraRear(
-    extensions: Set<ExtensionKind> = setOf(ExtensionKind.NIGHT, ExtensionKind.BOKEH, ExtensionKind.HDR, ExtensionKind.AUTO),
+    extensions: Set<ExtensionKind> = setOf(ExtensionKind.NIGHT, ExtensionKind.BOKEH, ExtensionKind.HDR, ExtensionKind.AUTO, ExtensionKind.FACE_RETOUCH),
     supportsRaw: Boolean = true,
     supportsRawPlusJpeg: Boolean = true,
     manualSensor: Boolean = true,
@@ -78,7 +78,7 @@ fun s25UltraFront(): CameraCapabilities = CameraCapabilities(
     maxZoom = 4f,
     equivalentFocalMmAt1x = 25f,
     zoomStops = listOf(ZoomStop(1f, ZoomStop.Kind.LENS, 1f)),
-    extensions = setOf(ExtensionKind.BOKEH, ExtensionKind.NIGHT),
+    extensions = setOf(ExtensionKind.BOKEH, ExtensionKind.NIGHT, ExtensionKind.FACE_RETOUCH),
     videoFps = mapOf(VideoQuality.UHD to setOf(30), VideoQuality.FHD to setOf(30, 60)),
     supportsUltraHdr = true,
     supportsHlgVideo = true,

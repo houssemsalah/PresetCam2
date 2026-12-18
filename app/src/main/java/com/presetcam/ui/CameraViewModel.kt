@@ -486,6 +486,9 @@ class CameraViewModel(
 
     fun setLook(look: Look) = updateWorking { it.copy(look = look) }
 
+    /** Beauty / Portrait blur / Night strength (0..100); sent live to the extension session. */
+    fun setExtensionStrength(value: Int) = updateWorking { it.copy(options = it.options.copy(extensionStrength = value).normalized()) }
+
     /** GPU filter (saturation, black & white, grain); values apply live without a rebind. */
     fun setFilter(transform: (FilterSettings) -> FilterSettings) = updateWorking { it.copy(filter = transform(it.filter).normalized()) }
 

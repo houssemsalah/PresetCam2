@@ -2,10 +2,13 @@ package com.presetcam.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import androidx.core.graphics.scale
 import androidx.camera.view.PreviewView
+import androidx.camera.view.ScreenFlashView
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -22,6 +25,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cameraswitch
+import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.FlashAuto
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
@@ -42,15 +49,16 @@ import androidx.compose.material.icons.outlined.Timer3
 import androidx.compose.material.icons.outlined.TimerOff
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -59,26 +67,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.Image
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextAlign
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.Observer
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -86,65 +88,66 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.scale
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.camera.LensFacing
+import com.presetcam.camera.Live3AState
 import com.presetcam.camera.RecordingState
+import com.presetcam.camera.ThermalLevel
+import com.presetcam.domain.CameraCapabilities
 import com.presetcam.domain.CaptureMode
+import com.presetcam.domain.ExposureFormat
+import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.FilterSupport
+import com.presetcam.domain.Histogram
+import com.presetcam.domain.LensMap
 import com.presetcam.domain.Look
-import com.presetcam.ui.components.FilterPanel
 import com.presetcam.domain.PhotoFormat
+import com.presetcam.domain.PhotoResolutions
+import com.presetcam.domain.PhotoSize
+import com.presetcam.domain.PlanWarning
+import com.presetcam.domain.PresetOptions
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.VideoQuality
+import com.presetcam.domain.ZoomStop
 import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.FlashSetting
 import com.presetcam.domain.settings.PhotoAspect
 import com.presetcam.ui.components.CaptureBlink
 import com.presetcam.ui.components.CountdownBadge
+import com.presetcam.ui.components.FilterPanel
+import com.presetcam.ui.components.FloatingShutter
 import com.presetcam.ui.components.FocusReticle
 import com.presetcam.ui.components.GalleryThumbnail
 import com.presetcam.ui.components.GridOverlay
-import com.presetcam.ui.components.InfoTag
-import com.presetcam.ui.components.Live3AOverlay
-import com.presetcam.ui.components.ModeCarousel
-import com.presetcam.ui.components.ProPanel
-import com.presetcam.ui.components.ShutterButton
-import com.presetcam.ui.components.ZoomPills
-import com.presetcam.ui.theme.CamColors
-import com.presetcam.camera.Live3AState
-import com.presetcam.camera.ThermalLevel
-import com.presetcam.domain.CameraCapabilities
-import com.presetcam.domain.ExposureFormat
-import com.presetcam.domain.ExposurePlan
-import com.presetcam.domain.Histogram
-import com.presetcam.domain.LensMap
-import com.presetcam.domain.PhotoResolutions
-import com.presetcam.domain.PhotoSize
-import com.presetcam.domain.PlanWarning
-import com.presetcam.domain.ZoomStop
-import com.presetcam.domain.PresetOptions
-import com.presetcam.ui.components.FloatingShutter
 import com.presetcam.ui.components.HistogramView
 import com.presetcam.ui.components.HoldChip
+import com.presetcam.ui.components.InfoTag
 import com.presetcam.ui.components.LevelIndicator
+import com.presetcam.ui.components.Live3AOverlay
+import com.presetcam.ui.components.ModeCarousel
 import com.presetcam.ui.components.PostviewBadge
+import com.presetcam.ui.components.ProPanel
 import com.presetcam.ui.components.SafeZoneGuides
+import com.presetcam.ui.components.ShutterButton
 import com.presetcam.ui.components.StatusLine
+import com.presetcam.ui.components.ZoomPills
 import com.presetcam.ui.components.rememberRollDegrees
-import androidx.camera.view.ScreenFlashView
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.material.icons.outlined.CenterFocusStrong
-import androidx.compose.material.icons.outlined.CenterFocusWeak
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.presetcam.ui.theme.CamColors
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettings: () -> Unit) {
@@ -400,6 +403,20 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 },
                 zoomStops = if (caps != null && caps.zoomStops.size > 1 && !state.mode.isPro) caps.zoomStops else emptyList(),
                 zoom = preset.zoomRatio,
+                strength = if (preset.extension != ExtensionKind.NONE && state.active?.extensionStrength == true) {
+                    ExtensionStrength(
+                        label = when (preset.extension) {
+                            ExtensionKind.FACE_RETOUCH -> "Beauty"
+                            ExtensionKind.BOKEH -> "Blur"
+                            ExtensionKind.NIGHT -> "Night"
+                            else -> "Effect"
+                        },
+                        value = preset.options.extensionStrength,
+                    )
+                } else {
+                    null
+                },
+                onStrength = viewModel::setExtensionStrength,
                 onSuggestion = { id -> tick(); viewModel.selectPreset(id) },
                 onWarnings = viewModel::openEditor,
                 onBefore = viewModel::setBeforeView,
@@ -541,6 +558,7 @@ private val QUICK_BAR_HEIGHT = 56.dp
 /** 40 dp each, so all nine quick-bar controls fit on a 360 dp-wide screen. */
 private val QUICK_ICON_SIZE = 40.dp
 private const val DIMMED_ALPHA: Float = 0.4f
+private val STRENGTH_LABEL_WIDTH = 72.dp
 private const val HISTOGRAM_SAMPLE_W = 72
 private const val HISTOGRAM_SAMPLE_H = 96
 private const val HISTOGRAM_INTERVAL_MS = 500L
@@ -886,6 +904,8 @@ private fun ViewfinderCluster(
     focusEnhancer: FocusEnhancerState,
     zoomStops: List<ZoomStop>,
     zoom: Float,
+    strength: ExtensionStrength?,
+    onStrength: (Int) -> Unit,
     onSuggestion: (String) -> Unit,
     onWarnings: () -> Unit,
     onBefore: (Boolean) -> Unit,
@@ -898,6 +918,7 @@ private fun ViewfinderCluster(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         suggestion?.let { hint -> SuggestionChip(hint.text) { onSuggestion(hint.presetId) } }
+        strength?.let { StrengthSlider(it, onStrength) }
         warnings.firstOrNull()?.let { warning ->
             WarningChip(
                 text = warning.describe() + if (warnings.size > 1) "  (+${warnings.size - 1})" else "",
@@ -957,6 +978,38 @@ private fun FocusEnhancerChip(state: FocusEnhancerState, onClick: () -> Unit) {
         )
         Spacer(Modifier.size(4.dp))
         Text(label, color = if (lit) CamColors.OnAccent else Color.White, fontSize = 12.sp)
+    }
+}
+
+/** The vendor extension's strength value (0..100); null means the phone's own default. */
+internal data class ExtensionStrength(val label: String, val value: Int?)
+
+/**
+ * Live strength for Beauty / Portrait blur / Night. The value goes to the running extension
+ * session as android.extension.strength, so the viewfinder shows the change without a rebind.
+ */
+@Composable
+private fun StrengthSlider(strength: ExtensionStrength, onChange: (Int) -> Unit) {
+    val value = strength.value ?: PresetOptions.MAX_EXTENSION_STRENGTH
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(horizontal = 32.dp)
+            .background(CamColors.Scrim, RoundedCornerShape(50))
+            .padding(horizontal = 14.dp),
+    ) {
+        Text(
+            "${strength.label} ${strength.value?.toString() ?: "auto"}",
+            color = Color.White,
+            fontSize = 12.sp,
+            modifier = Modifier.width(STRENGTH_LABEL_WIDTH),
+        )
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = 0f..PresetOptions.MAX_EXTENSION_STRENGTH.toFloat(),
+            modifier = Modifier.weight(1f).semantics { contentDescription = "${strength.label} strength" },
+        )
     }
 }
 

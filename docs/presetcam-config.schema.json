@@ -380,7 +380,10 @@
                 "TUNGSTEN_CINEMA",
                 "BLEACH_BYPASS",
                 "MONO_RED",
-                "TONED_MONO"
+                "TONED_MONO",
+                "VIVID_POP",
+                "TRUE_TONE",
+                "SOFT_GLOW"
             ]
         },
         "MonoFilter": {

@@ -277,6 +277,52 @@ object DefaultPresets {
         builtIn = true,
     )
 
+    /**
+     * Selfie with the phone's own face retouch at a light strength, and the soft, warm tone curve
+     * passed to it (the extension accepts android.tonemap.curve on this phone).
+     */
+    val SELFIE_BEAUTY: CameraPreset = CameraPreset(
+        id = "builtin.selfie_beauty",
+        name = "Selfie beauty",
+        category = PresetCategory.SELFIE,
+        facing = CameraFacing.FRONT,
+        extension = ExtensionKind.FACE_RETOUCH,
+        subject = SubjectHint.PEOPLE,
+        look = Look.SOFT_GLOW,
+        options = PresetOptions(extensionStrength = ShootingMode.DEFAULT_BEAUTY_STRENGTH),
+        builtIn = true,
+    )
+
+    /** Rear-camera portrait of a person with light face retouch: the main lens is far sharper than the front one. */
+    val BEAUTY_PORTRAIT: CameraPreset = CameraPreset(
+        id = "builtin.beauty_portrait",
+        name = "Beauty portrait",
+        category = PresetCategory.PORTRAIT,
+        extension = ExtensionKind.FACE_RETOUCH,
+        subject = SubjectHint.PEOPLE,
+        look = Look.SOFT_GLOW,
+        options = PresetOptions(extensionStrength = 30),
+        builtIn = true,
+    )
+
+    /** Everyday photo with bright, punchy colour and protected skin: the bright phone-camera look. */
+    val VIVID_EVERYDAY: CameraPreset = CameraPreset(
+        id = "builtin.vivid_everyday",
+        name = "Vivid everyday",
+        category = PresetCategory.NATURAL,
+        look = Look.VIVID_POP,
+        builtIn = true,
+    )
+
+    /** Everyday photo with natural contrast and believable, slightly warm colour. */
+    val TRUE_TONE_EVERYDAY: CameraPreset = CameraPreset(
+        id = "builtin.true_tone",
+        name = "True tone",
+        category = PresetCategory.NATURAL,
+        look = Look.TRUE_TONE,
+        builtIn = true,
+    )
+
     val SELFIE_NIGHT: CameraPreset = CameraPreset(
         id = "builtin.selfie_night",
         name = "Selfie night",
@@ -574,8 +620,8 @@ object DefaultPresets {
     val ALL: List<CameraPreset> = listOf(
         DAILY, DAYLIGHT_RAW, PORTRAIT_3X, NIGHT, TRIPOD_NIGHT_RAW, ACTION, ZOOM_5X, VIDEO_4K60,
         GOLDEN_HOUR, LANDSCAPE, ARCHITECTURE, PORTRAIT_NATURAL, FOOD, MACRO, CONCERT, KIDS_PETS, NIGHT_CITY,
-        SELFIE_NATURAL, SELFIE_BRIGHT, SELFIE_WARM, SELFIE_PORTRAIT, SELFIE_NIGHT, REELS, VLOG_SELFIE,
-        CINEMATIC_24, CINEMATIC_FLAT, CINEMATIC_NIGHT, SMOOTH_60, SLOW_MO_240, SLOW_MO_120,
+        SELFIE_NATURAL, SELFIE_BRIGHT, SELFIE_WARM, SELFIE_PORTRAIT, SELFIE_BEAUTY, SELFIE_NIGHT, REELS, VLOG_SELFIE,
+        CINEMATIC_24, CINEMATIC_FLAT, CINEMATIC_NIGHT, SMOOTH_60, SLOW_MO_240, SLOW_MO_120, BEAUTY_PORTRAIT, VIVID_EVERYDAY, TRUE_TONE_EVERYDAY,
         MONO_STREET, FILM_400, VIVID, MUTED, SELFIE_MONO, CINEMATIC_MONO, CINEMATIC_FILM,
         HDR_60, VLOG_WALK, MOON, SPORT_5X, STREET_ZONE, BACKLIT_PORTRAIT, SNOW_BEACH,
     )

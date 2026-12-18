@@ -34,6 +34,9 @@ enum class Look(val label: String, val description: String) {
     BLEACH_BYPASS("Bleach bypass", "High contrast, low saturation, silvery highlights"),
     MONO_RED("Mono red filter", "Black and white through a red filter: dark skies, bright skin"),
     TONED_MONO("Toned mono", "Black and white with warm-toned shadows"),
+    VIVID_POP("Vivid pop", "Bright, open shadows and punchy colour with skin kept natural: the bright phone-camera look"),
+    TRUE_TONE("True tone", "Natural contrast, a touch warm, rich but believable colour"),
+    SOFT_GLOW("Soft glow", "Flattering for faces: low contrast, soft highlights, warm and gentle colour"),
     ;
 
     /** True when this look has a tone curve for the ISP (Original keeps the vendor tonemap). */
@@ -81,6 +84,9 @@ object LookCurves {
         Look.NATURAL -> shaped(shoulder(0.25f))
         Look.RICH -> shaped(contrast(0.3f) then shoulder(0.15f))
         Look.BRIGHT -> shaped(brighten(0.15f) then lift(0.02f) then shoulder(0.3f))
+        Look.VIVID_POP -> shaped(brighten(0.1f) then contrast(0.15f) then shoulder(0.3f))
+        Look.TRUE_TONE -> shaped(contrast(0.15f) then shoulder(0.2f))
+        Look.SOFT_GLOW -> shaped(brighten(0.08f) then lift(0.03f) then shoulder(0.4f))
         Look.WARM_FILM -> shaped(lift(0.035f) then contrast(-0.1f) then shoulder(0.2f))
         Look.COOL -> shaped(shoulder(0.2f))
         Look.MATTE -> shaped(lift(0.07f, 0.95f) then contrast(-0.05f))
