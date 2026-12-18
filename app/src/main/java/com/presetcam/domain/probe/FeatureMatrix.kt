@@ -9,7 +9,11 @@ enum class FeatureStatus(val label: String) {
 }
 
 /** Whether PresetCam itself uses the capability: built, on the roadmap, or not planned / not possible. */
-enum class AppStatus { SHIPPED, PLANNED, NONE }
+/**
+ * What the app does with a feature. WAITS_FOR_PHONE: the app's code path exists, but this phone
+ * does not expose the feature to apps, so it never runs here (never reported as shipped).
+ */
+enum class AppStatus { SHIPPED, WAITS_FOR_PHONE, PLANNED, NONE }
 
 data class FeatureRow(
     val area: String,
@@ -98,7 +102,12 @@ object FeatureMatrix {
     private fun CameraProfile?.has(capability: String): Boolean = this?.capabilities?.contains(capability) == true
 
     private fun row(area: String, feature: String, priority: String, status: FeatureStatus, evidence: String) =
-        FeatureRow(area, feature, priority, status, evidence, appStatusOf(feature))
+        FeatureRow(
+            area, feature, priority, status, evidence,
+            appStatusOf(feature).let { app ->
+                if (app == AppStatus.SHIPPED && status == FeatureStatus.NOT_EXPOSED) AppStatus.WAITS_FOR_PHONE else app
+            },
+        )
 
     /** Features PresetCam uses today, by the start of their name. */
     private val SHIPPED: List<String> = listOf(
@@ -106,12 +115,12 @@ object FeatureMatrix {
         "Physical lens streams", "Burst capture", "Flash", "4K 30 fps", "4K 60 fps", "8K video", "10-bit HLG",
         "Video EIS", "Preview stabilization", "OIS", "Ultra HDR JPEG", "CameraX NIGHT", "CameraX HDR",
         "CameraX BOKEH", "CameraX AUTO", "CameraX FACE_RETOUCH", "Zoom range", "Macro", "Pro Video shutter angle",
+        "1080p 120 fps", "Slow motion", "Hidden full-resolution camera ids",
     )
 
     /** Features on the roadmap (v0.3 image quality, v0.4 video, later). */
     private val PLANNED: List<String> = listOf(
-        "Max-resolution capture", "RAW on each physical lens", "Long exposure", "4K 120 fps", "1080p 120 fps",
-        "Slow motion", "Log profile", "HLG + 60 fps", "Kelvin + tint", "HEIF", "10-bit HEIF", "10-bit YUV (P010)",
+        "Max-resolution capture", "RAW on each physical lens", "Long exposure", "4K 120 fps", "Log profile", "HLG + 60 fps", "Kelvin + tint", "HEIF", "10-bit HEIF", "10-bit YUV (P010)",
         "Display P3", "Concurrent front + back", "Night: own multi-frame stacking", "Expert RAW-style merged DNG",
         "HDR bracketing",
     )

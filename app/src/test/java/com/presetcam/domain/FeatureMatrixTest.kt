@@ -129,7 +129,8 @@ class FeatureMatrixTest {
     @Test
     fun `rows say whether PresetCam uses the feature`() {
         assertEquals(com.presetcam.domain.probe.AppStatus.SHIPPED, FeatureMatrix.appStatusOf("Manual ISO / shutter"))
-        assertEquals(com.presetcam.domain.probe.AppStatus.PLANNED, FeatureMatrix.appStatusOf("Slow motion (120/240 fps)"))
+        assertEquals(com.presetcam.domain.probe.AppStatus.SHIPPED, FeatureMatrix.appStatusOf("Slow motion (120/240 fps)"))
+        assertEquals(com.presetcam.domain.probe.AppStatus.PLANNED, FeatureMatrix.appStatusOf("Log profile (custom tonemap curve)"))
         assertEquals(com.presetcam.domain.probe.AppStatus.NONE, FeatureMatrix.appStatusOf("Something else"))
     }
 
