@@ -223,6 +223,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     /** Why the camera is not streaming (in use elsewhere, disabled…); null while it is fine. */
     private val _cameraIssue = MutableStateFlow<String?>(null)
     val cameraIssue: StateFlow<String?> = _cameraIssue.asStateFlow()
+    /**
+     * Configurations the camera opened but refused to stream (CameraState ERROR_STREAM_CONFIG).
+     * On the S25 Ultra, Ultra HDR JPEG with the main lens locked by physical id is refused
+     * (diagnostics 2026-12-18 10:02). Kept for the app run so the fallback is chosen up front.
+     */
+    private val failedKeys: MutableSet<BindKey> = mutableSetOf()
+    private val _configFailures = MutableStateFlow(0)
+    val configFailures: StateFlow<Int> = _configFailures.asStateFlow()
+
     /** True while another app or a policy holds the camera; rebinding cannot help then. */
     @Volatile
     var cameraHeldElsewhere: Boolean = false
@@ -237,6 +246,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             if (error != null) diagnostics.warn(TAG, line) else diagnostics.event(TAG, line)
         }
         cameraHeldElsewhere = error?.code in HELD_ELSEWHERE_ERRORS
+        val refused = boundKey
+        if (error?.code == CameraState.ERROR_STREAM_CONFIG && refused != null && failedKeys.add(refused)) {
+            diagnostics.warn(
+                TAG,
+                "Camera refused to stream lens=${refused.lockedLensId ?: "auto"} uhdr=${refused.ultraHdr} gpu=${refused.gpuFilter}; " +
+                    "switching to a configuration it accepts",
+            )
+            _configFailures.update { it + 1 }
+        }
         _cameraIssue.value = when {
             error != null -> cameraErrorText(error.code)
             state.type == CameraState.Type.OPEN -> null
@@ -436,7 +454,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         beforeRebind: () -> Unit = {},
     ): ApplyResult = sessionLock.withLock {
         val key = bindKeyFor(plan, assistant, facing, caps)
-        val needsRebind = camera == null || key != requestedKey || surfaceProvider !== boundSurfaceProvider
+        val needsRebind = camera == null || key != requestedKey || surfaceProvider !== boundSurfaceProvider ||
+            boundKey in failedKeys
         if (needsRebind) {
             if (activeRecording != null) return@withLock ApplyResult.BusyRecording
             diagnostics.event(
@@ -448,19 +467,24 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 },
             )
             beforeRebind()
-            // Try what was asked, then drop the lens lock, then the GPU filter, then both.
-            val candidates = listOf(
+            // Try what was asked, then drop the lens lock (keeping Ultra HDR), then Ultra HDR,
+            // then the GPU filter; skip anything the camera already refused to stream.
+            val all = listOf(
                 key,
                 key.copy(lockedLensId = null),
+                key.copy(ultraHdr = false),
+                key.copy(lockedLensId = null, ultraHdr = false),
                 key.copy(gpuFilter = false),
-                key.copy(lockedLensId = null, gpuFilter = false),
+                key.copy(lockedLensId = null, ultraHdr = false, gpuFilter = false),
             ).distinct()
+            val candidates = all.filter { it !in failedKeys }.ifEmpty { listOf(all.last()) }
             val bound = candidates.firstOrNull { candidate ->
                 if (candidate != key) {
                     diagnostics.warn(
                         TAG,
-                        "Retrying without" +
+                        "Using fallback without" +
                             (if (candidate.lockedLensId == null && key.lockedLensId != null) " lens lock ${key.lockedLensId}" else "") +
+                            (if (!candidate.ultraHdr && key.ultraHdr) " Ultra HDR" else "") +
                             (if (!candidate.gpuFilter && key.gpuFilter) " GPU filter" else ""),
                     )
                 }

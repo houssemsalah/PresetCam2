@@ -110,7 +110,7 @@ private data class SessionRequest(
     val plan: ExposurePlan,
     /** Changes when the GPU filter failed, forcing a rebind without it. */
     val gpuFailures: Int,
-    /** Bumped to force a rebind after the viewfinder stopped streaming. */
+    /** Bumped to force a rebind after the viewfinder stopped streaming or a stream was refused. */
     val recovery: Int,
     val facing: LensFacing,
     val assistant: AssistantSettings,
@@ -236,10 +236,10 @@ class CameraViewModel(
     suspend fun runSession(owner: LifecycleOwner, surfaceProvider: Preview.SurfaceProvider, beforeRebind: () -> Unit = {}) {
         device.first { it.ready }
         try {
-            combine(uiState, engine.gpuFailures, recoveryTick) { state, gpuFailures, recovery ->
+            combine(uiState, engine.gpuFailures, recoveryTick, engine.configFailures) { state, gpuFailures, recovery, refused ->
                 val plan = state.plan
                 val caps = state.capabilities
-                if (plan == null || caps == null) null else SessionRequest(plan, gpuFailures, recovery, state.facing, state.assistant, caps)
+                if (plan == null || caps == null) null else SessionRequest(plan, gpuFailures, recovery + refused, state.facing, state.assistant, caps)
             }
                 .distinctUntilChanged()
                 .collectLatest { request ->
