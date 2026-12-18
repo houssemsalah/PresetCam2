@@ -413,7 +413,7 @@ object Adjust {
 
     // --- Plans ----------------------------------------------------------------------------
 
-    private fun guide(analysis: RgbImage, factor: Int, radiusPx: Float, eps: Float): Guide {
+    internal fun guide(analysis: RgbImage, factor: Int, radiusPx: Float, eps: Float): Guide {
         val r = max(2, (radiusPx / factor).roundToInt())
         val n = analysis.r.size
         val log = Plane(analysis.width, analysis.height, FloatArray(n) {
@@ -442,12 +442,12 @@ object Adjust {
         return Raster.boxBlur(Plane(guide.width, guide.height, a), r) to Raster.boxBlur(Plane(guide.width, guide.height, b), r)
     }
 
-    private fun guided(guide: Plane, input: Plane, r: Int, eps: Float): Plane {
+    internal fun guided(guide: Plane, input: Plane, r: Int, eps: Float): Plane {
         val (ga, gb) = guidedCoefficients(guide, input, r, eps)
         return Plane(guide.width, guide.height, FloatArray(guide.size) { ga.values[it] * guide.values[it] + gb.values[it] })
     }
 
-    private fun haze(analysis: RgbImage, factor: Int, geometry: AdjustGeometry): Haze {
+    internal fun haze(analysis: RgbImage, factor: Int, geometry: AdjustGeometry): Haze {
         val w = analysis.width
         val h = analysis.height
         val n = w * h
@@ -557,8 +557,8 @@ object Adjust {
 
     const val EXPOSURE_STOPS: Float = 2.5f
     private const val BRIGHTNESS = 0.75f
-    private const val CONTRAST_K = 6.5f
-    private const val CONTRAST_DOWN = 0.45f
+    internal const val CONTRAST_K: Float = 6.5f
+    internal const val CONTRAST_DOWN: Float = 0.45f
     private const val WHITES_UP = 0.32f
     private const val WHITES_DOWN = 0.24f
     private const val BLACKS_DOWN = 0.6f

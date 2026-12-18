@@ -1,0 +1,779 @@
+package com.presetcam.domain.develop
+
+import com.presetcam.domain.edit.Adjust
+import com.presetcam.domain.edit.ColorMath
+import java.util.Locale
+
+/** One uniform value for a develop shader. [values] holds 1 to 4 numbers, or a whole array. */
+class GlUniform(val name: String, val kind: Kind, val floats: FloatArray = FLOATS, val ints: IntArray = INTS) {
+    enum class Kind { FLOAT, VEC2, VEC3, FLOAT_ARRAY, INT, IVEC2 }
+
+    private companion object {
+        val FLOATS = FloatArray(0)
+        val INTS = IntArray(0)
+    }
+}
+
+/**
+ * GLSL ES 3.00 sources for the GPU develop engine, and the uniform values that drive them.
+ * Every pass is a copy of the Kotlin reference ([DevelopCpu], [DevelopKernel]): same order,
+ * same constants (written in from the Kotlin ones, so they can't drift), same edge handling.
+ *
+ * Passes, all on images in pixel coordinates (row 0 is the top row of the image):
+ * 1. [NOISE_H]: horizontal edge-aware noise filter on encoded luma and colour difference.
+ * 2. [NOISE_V_DECODE] (or [DECODE] when noise reduction is off): vertical filter, blend with the
+ *    original, decode to linear light; alpha holds perceptual luminance.
+ * 3. [BLUR_H], [BLUR_V]: the texture and sharpening blurs of perceptual luminance (R and G).
+ * 4. [MAIN]: [DevelopKernel] per pixel, rounded to 8 bits with dither.
+ *
+ * Passes 1 to 3 only depend on [DevelopUniforms.detailKey], so moving a tone or colour slider
+ * only runs pass 4.
+ */
+object DevelopShaders {
+    const val VERTEX: String = """#version 300 es
+void main() {
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+"""
+
+    private fun f(v: Float): String = String.format(Locale.US, "%.9e", v)
+
+    private val HEADER = """#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+const float LR = ${f(ColorMath.LR)};
+const float LG = ${f(ColorMath.LG)};
+const float LB = ${f(ColorMath.LB)};
+const float INV_GAMMA = ${f(DevelopKernel.INV_GAMMA)};
+uniform ivec2 uSize;
+float lum(vec3 c) { return LR * c.r + LG * c.g + LB * c.b; }
+float sstep(float e0, float e1, float x) {
+    float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+float srgbToLinear(float v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
+float linearToSrgb(float v) { return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1.0 / 2.4) - 0.055; }
+ivec2 at(ivec2 p, int d, bool horizontal) {
+    return horizontal ? ivec2(clamp(p.x + d, 0, uSize.x - 1), p.y) : ivec2(p.x, clamp(p.y + d, 0, uSize.y - 1));
+}
+"""
+
+    private val NOISE_BODY = """
+uniform int uLumaOn;
+uniform int uChromaOn;
+uniform int uLumaTaps;
+uniform int uLumaStride;
+uniform int uChromaTaps;
+uniform int uChromaStride;
+uniform float uLumaW[${BlurKernel.MAX_TAPS + 1}];
+uniform float uChromaW[${BlurKernel.MAX_TAPS + 1}];
+uniform float uInvL;
+uniform float uInvC;
+vec3 bilateral(ivec2 p) {
+    vec3 c0 = ycc(p);
+    float ref = c0.x;
+    vec3 o = c0;
+    if (uLumaOn == 1) {
+        float sum = 0.0;
+        float wsum = 0.0;
+        for (int t = -uLumaTaps; t <= uLumaTaps; t++) {
+            float yy = ycc(at(p, t * uLumaStride, HORIZONTAL)).x;
+            float dy = yy - ref;
+            float w = uLumaW[abs(t)] * exp(-dy * dy * uInvL);
+            sum += w * yy;
+            wsum += w;
+        }
+        o.x = sum / wsum;
+    }
+    if (uChromaOn == 1) {
+        float sb = 0.0;
+        float sr = 0.0;
+        float wsum = 0.0;
+        for (int t = -uChromaTaps; t <= uChromaTaps; t++) {
+            vec3 q = ycc(at(p, t * uChromaStride, HORIZONTAL));
+            float dy = q.x - ref;
+            float w = uChromaW[abs(t)] * exp(-dy * dy * uInvC);
+            sb += w * q.y;
+            sr += w * q.z;
+            wsum += w;
+        }
+        o.y = sb / wsum;
+        o.z = sr / wsum;
+    }
+    return o;
+}
+"""
+
+    private val DECODE_TAIL = """
+out vec4 outColor;
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    vec3 e = texelFetch(uSrc, p, 0).rgb;
+#ifdef NOISE
+    vec3 v = bilateral(p);
+    float y0 = lum(e);
+    float cb0 = e.b - y0;
+    float cr0 = e.r - y0;
+    float yy = y0 + (v.x - y0) * uLumaBlend;
+    float cb = cb0 + (v.y - cb0) * uChromaBlend;
+    float cr = cr0 + (v.z - cr0) * uChromaBlend;
+    float r = clamp(yy + cr, 0.0, 1.0);
+    float b = clamp(yy + cb, 0.0, 1.0);
+    e = vec3(r, clamp((yy - LR * r - LB * b) / LG, 0.0, 1.0), b);
+#endif
+    vec3 lin = vec3(srgbToLinear(e.r), srgbToLinear(e.g), srgbToLinear(e.b));
+    outColor = vec4(lin, pow(max(lum(lin), 0.0), INV_GAMMA));
+}
+"""
+
+    /** Pass 1: horizontal noise filter from the sRGB source to (Y, Cb, Cr) in a float texture. */
+    val NOISE_H: String = HEADER + """
+#define HORIZONTAL true
+uniform sampler2D uSrc;
+vec3 ycc(ivec2 p) {
+    vec3 e = texelFetch(uSrc, p, 0).rgb;
+    float y = lum(e);
+    return vec3(y, e.b - y, e.r - y);
+}
+""" + NOISE_BODY + """
+out vec4 outColor;
+void main() {
+    outColor = vec4(bilateral(ivec2(gl_FragCoord.xy)), 0.0);
+}
+"""
+
+    /** Pass 2 with noise reduction: vertical filter, blend, decode. */
+    val NOISE_V_DECODE: String = HEADER + """
+#define HORIZONTAL false
+#define NOISE
+uniform sampler2D uSrc;
+uniform sampler2D uYcc;
+uniform float uLumaBlend;
+uniform float uChromaBlend;
+vec3 ycc(ivec2 p) { return texelFetch(uYcc, p, 0).rgb; }
+""" + NOISE_BODY + DECODE_TAIL
+
+    /** Pass 2 without noise reduction: decode only. */
+    val DECODE: String = HEADER + """
+uniform sampler2D uSrc;
+""" + DECODE_TAIL
+
+    private val BLUR_BODY = """
+uniform int uTexOn;
+uniform int uShOn;
+uniform int uTexTaps;
+uniform int uTexStride;
+uniform int uShTaps;
+uniform int uShStride;
+uniform float uTexW[${BlurKernel.MAX_TAPS + 1}];
+uniform float uShW[${BlurKernel.MAX_TAPS + 1}];
+out vec4 outColor;
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    float tex = valueAt(p).x;
+    float sh = valueAt(p).y;
+    if (uTexOn == 1) {
+        float sum = uTexW[0] * tex;
+        for (int t = 1; t <= uTexTaps; t++) {
+            int d = t * uTexStride;
+            sum += uTexW[t] * (valueAt(at(p, -d, HORIZONTAL)).x + valueAt(at(p, d, HORIZONTAL)).x);
+        }
+        tex = sum;
+    }
+    if (uShOn == 1) {
+        float sum = uShW[0] * sh;
+        for (int t = 1; t <= uShTaps; t++) {
+            int d = t * uShStride;
+            sum += uShW[t] * (valueAt(at(p, -d, HORIZONTAL)).y + valueAt(at(p, d, HORIZONTAL)).y);
+        }
+        sh = sum;
+    }
+    outColor = vec4(tex, sh, 0.0, 0.0);
+}
+"""
+
+    /** Pass 3a: horizontal blurs of perceptual luminance (alpha of the decoded image). */
+    val BLUR_H: String = HEADER + """
+#define HORIZONTAL true
+uniform sampler2D uLin;
+vec2 valueAt(ivec2 p) { float v = texelFetch(uLin, p, 0).a; return vec2(v, v); }
+""" + BLUR_BODY
+
+    /** Pass 3b: vertical blurs. */
+    val BLUR_V: String = HEADER + """
+#define HORIZONTAL false
+uniform sampler2D uBlurH;
+vec2 valueAt(ivec2 p) { return texelFetch(uBlurH, p, 0).rg; }
+""" + BLUR_BODY
+
+    /** Pass 4: the develop kernel. Mirrors [DevelopKernel.develop] and [DevelopKernel.quantize]. */
+    val MAIN: String = HEADER + """
+const float MIN_LUM = ${f(DevelopKernel.MIN_LUM)};
+const float MIN_P = ${f(DevelopKernel.MIN_P)};
+const float HIGHLIGHTS_DOWN = ${f(DevelopKernel.HIGHLIGHTS_DOWN)};
+const float HIGHLIGHTS_UP = ${f(DevelopUniforms.HIGHLIGHTS_UP)};
+const float SHADOWS_UP = ${f(DevelopKernel.SHADOWS_UP)};
+const float SHADOWS_DOWN = ${f(DevelopKernel.SHADOWS_DOWN)};
+const float CLARITY_UP = ${f(DevelopKernel.CLARITY_UP)};
+const float CLARITY_DOWN = ${f(DevelopKernel.CLARITY_DOWN)};
+const float CLARITY_LIMIT = ${f(DevelopKernel.CLARITY_LIMIT)};
+const float TEXTURE_UP = ${f(DevelopKernel.TEXTURE_UP)};
+const float TEXTURE_DOWN = ${f(DevelopKernel.TEXTURE_DOWN)};
+const float TEXTURE_LIMIT = ${f(DevelopKernel.TEXTURE_LIMIT)};
+const float TEXTURE_GATE = ${f(DevelopKernel.TEXTURE_GATE)};
+const float SHARPEN_GAIN = ${f(DevelopKernel.SHARPEN_GAIN)};
+const float HALO_SLACK = ${f(DevelopKernel.HALO_SLACK)};
+const float WHITES_UP = ${f(DevelopUniforms.WHITES_UP)};
+const float WHITES_DOWN = ${f(DevelopKernel.WHITES_DOWN)};
+const float BLACKS_DOWN = ${f(DevelopKernel.BLACKS_DOWN)};
+const float BLACKS_UP = ${f(DevelopKernel.BLACKS_UP)};
+const float VIGNETTE_DARK = ${f(DevelopKernel.VIGNETTE_DARK)};
+const float VIGNETTE_LIGHT = ${f(DevelopUniforms.VIGNETTE_LIGHT)};
+const float SATURATION_UP = ${f(DevelopKernel.SATURATION_UP)};
+const float VIBRANCE_UP = ${f(DevelopKernel.VIBRANCE_UP)};
+const float VIBRANCE_DOWN = ${f(DevelopKernel.VIBRANCE_DOWN)};
+const float GAMUT_KNEE = ${f(DevelopKernel.GAMUT_KNEE)};
+const int GAMUT_STEPS = ${DevelopKernel.GAMUT_STEPS};
+const float SKIN_HUE = ${f(DevelopKernel.SKIN_HUE)};
+const float MIN_TRANSMISSION = ${f(DevelopKernel.MIN_TRANSMISSION)};
+const float DEHAZE_DARKEN = ${f(DevelopKernel.DEHAZE_DARKEN)};
+const float HAZE_ADD = ${f(DevelopKernel.HAZE_ADD)};
+const float GRAIN_STRENGTH = ${f(DevelopKernel.GRAIN_STRENGTH)};
+const float DITHER = ${f(DevelopKernel.DITHER)};
+const float CLIP_HIGH = ${f(DevelopKernel.CLIP_HIGH)};
+const float CLIP_LOW = ${f(DevelopKernel.CLIP_LOW)};
+const float MID_GREY = ${f(ColorMath.MID_GREY_PERCEPTUAL)};
+const float CONTRAST_K = ${f(Adjust.CONTRAST_K)};
+const float CONTRAST_DOWN = ${f(Adjust.CONTRAST_DOWN)};
+
+uniform sampler2D uLin;
+uniform sampler2D uBlur;
+uniform sampler2D uGuide;
+uniform sampler2D uHaze;
+uniform ivec2 uOrigin;
+uniform ivec2 uCore;
+uniform float uScale;
+uniform vec2 uPhoto;
+uniform vec2 uGuideCells;
+uniform vec2 uHazeCells;
+uniform vec3 uAir;
+
+uniform int uWbOn;
+uniform vec3 uWb0;
+uniform vec3 uWb1;
+uniform vec3 uWb2;
+uniform float uEv;
+uniform float uExpGain;
+uniform float uDehaze;
+uniform float uHighlights;
+uniform float uShadows;
+uniform float uClarity;
+uniform float uTexture;
+uniform float uContrast;
+uniform float uWhites;
+uniform float uBlacks;
+uniform float uVibrance;
+uniform float uSaturation;
+uniform float uSharpen;
+uniform float uSharpenGate;
+uniform int uMaskingOn;
+uniform float uMaskLow;
+uniform float uMaskHigh;
+uniform float uVignette;
+uniform float uVigMid;
+uniform float uVigFeather;
+uniform float uVigRound;
+uniform float uVigHighlights;
+uniform float uGrain;
+uniform float uGrainRough;
+uniform float uGrainCell;
+uniform int uNeedSkin;
+uniform int uNeedTone;
+uniform int uNeedClarity;
+uniform int uNeedDetail;
+uniform int uNeedCurve;
+uniform int uNeedChroma;
+uniform int uShoulderOn;
+uniform float uKnee;
+uniform float uHeadroom;
+uniform float uShoulderPower;
+uniform int uClipping;
+
+out vec4 outColor;
+
+float hash(int x, int y) {
+    uint h = uint(x) * 374761393u + uint(y) * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    h = h ^ (h >> 16);
+    return float(h & 0xFFFFFFu) / 8388607.5 - 1.0;
+}
+
+float valueNoise(float x, float y) {
+    int x0 = int(floor(x));
+    int y0 = int(floor(y));
+    float fx = x - float(x0);
+    float fy = y - float(y0);
+    float sx = fx * fx * (3.0 - 2.0 * fx);
+    float sy = fy * fy * (3.0 - 2.0 * fy);
+    float top = hash(x0, y0) + (hash(x0 + 1, y0) - hash(x0, y0)) * sx;
+    float bottom = hash(x0, y0 + 1) + (hash(x0 + 1, y0 + 1) - hash(x0, y0 + 1)) * sx;
+    return top + (bottom - top) * sy;
+}
+
+vec4 bilinear4(sampler2D s, float gx, float gy) {
+    ivec2 size = textureSize(s, 0);
+    float x = clamp(gx, 0.0, float(size.x - 1));
+    float y = clamp(gy, 0.0, float(size.y - 1));
+    int x0 = int(floor(x));
+    int y0 = int(floor(y));
+    int x1 = min(x0 + 1, size.x - 1);
+    int y1 = min(y0 + 1, size.y - 1);
+    float fx = x - float(x0);
+    float fy = y - float(y0);
+    vec4 a = texelFetch(s, ivec2(x0, y0), 0);
+    vec4 b = texelFetch(s, ivec2(x1, y0), 0);
+    vec4 c = texelFetch(s, ivec2(x0, y1), 0);
+    vec4 d = texelFetch(s, ivec2(x1, y1), 0);
+    vec4 top = a + (b - a) * fx;
+    vec4 bottom = c + (d - c) * fx;
+    return top + (bottom - top) * fy;
+}
+
+float cbrtPos(float v) { return v <= 0.0 ? 0.0 : pow(v, 1.0 / 3.0); }
+
+vec3 toOklab(vec3 c) {
+    float l = cbrtPos(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b);
+    float m = cbrtPos(0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b);
+    float s = cbrtPos(0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b);
+    return vec3(
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s);
+}
+
+vec3 fromOklab(float lab0, float a, float b) {
+    float l = lab0 + 0.3963377774 * a + 0.2158037573 * b;
+    float m = lab0 - 0.1055613458 * a - 0.0638541728 * b;
+    float s = lab0 - 0.0894841775 * a - 1.2914855480 * b;
+    float l3 = l * l * l;
+    float m3 = m * m * m;
+    float s3 = s * s * s;
+    return vec3(
+        4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
+        -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
+        -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3);
+}
+
+float hueDistance(float a, float b) {
+    float d = mod(abs(a - b), 360.0);
+    return d > 180.0 ? 360.0 - d : d;
+}
+
+float skinWeight(vec3 c) {
+    vec3 lab = toOklab(max(c, vec3(0.0)));
+    float chroma = sqrt(lab.y * lab.y + lab.z * lab.z);
+    if (chroma < 1e-4) return 0.0;
+    float hue = degrees(atan(lab.z, lab.y));
+    float hueW = 1.0 - sstep(14.0, 34.0, hueDistance(hue, SKIN_HUE));
+    float chromaW = sstep(0.02, 0.05, chroma) * (1.0 - sstep(0.18, 0.26, chroma));
+    float lightW = sstep(0.25, 0.4, lab.x) * (1.0 - sstep(0.92, 0.99, lab.x));
+    return hueW * chromaW * lightW;
+}
+
+vec3 liftNegative(vec3 c) {
+    float low = min(c.r, min(c.g, c.b));
+    if (low >= 0.0) return c;
+    float y = max(0.0, lum(c));
+    float t = y - low > 1e-6 ? y / (y - low) : 0.0;
+    return max(vec3(0.0), y + (c - y) * t);
+}
+
+float perceptual(float logY) { return clamp(exp2(logY * INV_GAMMA), 0.0, 1.0); }
+
+float gate(float d, float floorV) { return abs(d) < floorV ? d * abs(d) / floorV : d; }
+
+float logistic(float t) { return 1.0 / (1.0 + exp(-t)); }
+
+float contrastCurve(float v, float a) {
+    float c = clamp(v, 0.0, 1.0);
+    float p = MID_GREY;
+    if (a < 0.0) return p + (c - p) * (1.0 + a * CONTRAST_DOWN);
+    float s;
+    if (c < p) {
+        float lo = logistic(-CONTRAST_K * p);
+        s = p * (logistic(CONTRAST_K * (c - p)) - lo) / (0.5 - lo);
+    } else {
+        float hi = logistic(CONTRAST_K * (1.0 - p));
+        s = p + (1.0 - p) * (logistic(CONTRAST_K * (c - p)) - 0.5) / (hi - 0.5);
+    }
+    return c + a * (s - c);
+}
+
+vec3 dehaze(float a, float t0, float skin, vec3 c) {
+    float t = clamp(t0, MIN_TRANSMISSION, 1.0);
+    float y = lum(c);
+    if (a > 0.0) {
+        float tt = max(1.0 - a * (1.0 - t), MIN_TRANSMISSION);
+        float airY = lum(uAir);
+        float yd = max(max((y - airY) / tt + airY, y * (1.0 - DEHAZE_DARKEN * a)), 0.0);
+        vec3 full = max((c - uAir) / tt + uAir, vec3(0.0));
+        float fy = lum(full);
+        float kf = fy > MIN_LUM ? yd / fy : 0.0;
+        float kl = y > MIN_LUM ? yd / y : 0.0;
+        float m = 0.5 * (1.0 - 0.8 * skin);
+        vec3 lumOnly = c * kl;
+        return lumOnly + (full * kf - lumOnly) * m;
+    }
+    float veil = -a * HAZE_ADD * (0.35 + 0.65 * (1.0 - t));
+    return c + (uAir - c) * veil;
+}
+
+float vignetteStops(float px, float py) {
+    float longSide = max(uPhoto.x, uPhoto.y);
+    float circle = max(uVigRound, 0.0);
+    float sx = 1.0 + (uPhoto.x / longSide - 1.0) * circle;
+    float sy = 1.0 + (uPhoto.y / longSide - 1.0) * circle;
+    float e = 2.0 + 6.0 * max(-uVigRound, 0.0);
+    float dx = abs((px - 0.5) * 2.0 * sx);
+    float dy = abs((py - 0.5) * 2.0 * sy);
+    float d = pow(pow(dx, e) + pow(dy, e), 1.0 / e) / pow(pow(sx, e) + pow(sy, e), 1.0 / e);
+    float start = 0.15 + 0.75 * uVigMid;
+    float width = 0.05 + 0.9 * uVigFeather;
+    float fall = sstep(start - width * 0.5, start + width * 0.5 + 0.15, d);
+    return uVignette * (uVignette < 0.0 ? VIGNETTE_DARK : VIGNETTE_LIGHT) * fall;
+}
+
+vec3 shoulder(vec3 c) {
+    float peak = max(c.r, max(c.g, c.b));
+    if (peak <= uKnee) return c;
+    float range = 1.0 - uKnee;
+    float s = clamp((peak - uKnee) / (uHeadroom - uKnee), 0.0, 1.0);
+    float compressed = uKnee + range * (1.0 - pow(1.0 - s, uShoulderPower));
+    float k = compressed / peak;
+    float whiten = clamp((peak - 1.0) / (uHeadroom - 1.0), 0.0, 1.0) * 0.6;
+    vec3 v = c * k;
+    return v + (compressed - v) * whiten;
+}
+
+bool inGamut(vec3 c) {
+    return c.r >= -1e-4 && c.r <= 1.0001 && c.g >= -1e-4 && c.g <= 1.0001 && c.b >= -1e-4 && c.b <= 1.0001;
+}
+
+vec3 chromaAdjust(float skin, vec3 c) {
+    vec3 lab = toOklab(c);
+    float chroma = sqrt(lab.y * lab.y + lab.z * lab.z);
+    if (chroma < 1e-5) return c;
+    float fac = uSaturation > 0.0 ? 1.0 + uSaturation * SATURATION_UP * (1.0 - 0.45 * skin) : 1.0 + uSaturation;
+    if (uVibrance > 0.0) {
+        float muted = 1.0 - sstep(0.02, 0.2, chroma);
+        fac *= 1.0 + uVibrance * VIBRANCE_UP * muted * (1.0 - 0.7 * skin);
+    } else {
+        fac *= 1.0 + uVibrance * VIBRANCE_DOWN;
+    }
+    float ha = lab.y / chroma;
+    float hb = lab.z / chroma;
+    float target = chroma * fac;
+    if (fac > 1.0) {
+        float lo = chroma;
+        float hi = 0.5;
+        for (int i = 0; i < GAMUT_STEPS; i++) {
+            float mid = 0.5 * (lo + hi);
+            if (inGamut(fromOklab(lab.x, ha * mid, hb * mid))) lo = mid; else hi = mid;
+        }
+        float cMax = lo;
+        float knee = min(GAMUT_KNEE * cMax, chroma);
+        if (target > knee && cMax > knee + 1e-5) {
+            target = knee + (cMax - knee) * tanh((target - knee) / (cMax - knee));
+        }
+    }
+    return clamp(fromOklab(lab.x, ha * target, hb * target), 0.0, 1.0);
+}
+
+void main() {
+    ivec2 lp = ivec2(gl_FragCoord.xy) + uCore;
+    ivec2 g = uOrigin + lp;
+    vec4 base = texelFetch(uLin, lp, 0);
+    vec2 blurs = texelFetch(uBlur, lp, 0).rg;
+    float ip = base.a;
+    float textureBlur = uTexture != 0.0 ? blurs.x : ip;
+    float sharpenBlur = uSharpen > 0.0 ? blurs.y : ip;
+    float pMin = ip;
+    float pMax = ip;
+    float gradient = 0.0;
+    if (uSharpen > 0.0) {
+        pMin = 3.402823e38;
+        pMax = -3.402823e38;
+        for (int dy = -1; dy <= 1; dy++) {
+            int yy = clamp(lp.y + dy, 0, uSize.y - 1);
+            for (int dx = -1; dx <= 1; dx++) {
+                float v = texelFetch(uLin, ivec2(clamp(lp.x + dx, 0, uSize.x - 1), yy), 0).a;
+                pMin = min(pMin, v);
+                pMax = max(pMax, v);
+            }
+        }
+        if (uMaskingOn == 1) {
+            float gx = texelFetch(uBlur, ivec2(min(lp.x + 1, uSize.x - 1), lp.y), 0).g - texelFetch(uBlur, ivec2(max(lp.x - 1, 0), lp.y), 0).g;
+            float gy = texelFetch(uBlur, ivec2(lp.x, min(lp.y + 1, uSize.y - 1)), 0).g - texelFetch(uBlur, ivec2(lp.x, max(lp.y - 1, 0)), 0).g;
+            gradient = 0.5 * sqrt(gx * gx + gy * gy);
+        }
+    }
+    float pu = (float(g.x) + 0.5) / uScale / uPhoto.x;
+    float pv = (float(g.y) + 0.5) / uScale / uPhoto.y;
+
+    vec3 c = base.rgb;
+    // 1. White balance and exposure.
+    if (uWbOn == 1) {
+        c = liftNegative(vec3(dot(uWb0, c), dot(uWb1, c), dot(uWb2, c)));
+    }
+    c *= uExpGain;
+
+    float skin = uNeedSkin == 1 ? skinWeight(c) : 0.0;
+    float y0 = lum(c);
+    float logY = log2(max(y0, MIN_LUM));
+    float toneBase = 0.0;
+    float clarityBase = 0.0;
+    if (uNeedTone == 1 || uNeedClarity == 1) {
+        vec4 gd = bilinear4(uGuide, pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
+        if (uNeedTone == 1) toneBase = gd.x * logY + gd.y + uEv * (1.0 - gd.x);
+        if (uNeedClarity == 1) clarityBase = gd.z * logY + gd.w + uEv * (1.0 - gd.z);
+    }
+
+    // 2. Dehaze.
+    if (uDehaze != 0.0) {
+        float t = bilinear4(uHaze, pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5).x;
+        c = dehaze(uDehaze, t, skin, c);
+    }
+
+    // 3. Highlights, shadows, clarity.
+    float stops = 0.0;
+    if (uNeedTone == 1) {
+        float p = perceptual(toneBase);
+        if (uHighlights < 0.0) {
+            float w = sstep(0.5, 0.95, p) * (1.0 - 0.5 * skin);
+            float detail = clamp(logY - toneBase, -1.0, 1.0);
+            stops += uHighlights * HIGHLIGHTS_DOWN * w - uHighlights * 0.25 * w * detail;
+        } else if (uHighlights > 0.0) {
+            float w = sstep(0.45, 0.85, p) * (1.0 - 0.6 * sstep(0.9, 1.0, p));
+            stops += uHighlights * HIGHLIGHTS_UP * w;
+        }
+        if (uShadows != 0.0) {
+            float w = 1.0 - sstep(0.04, 0.6, p);
+            stops += uShadows * (uShadows > 0.0 ? SHADOWS_UP : SHADOWS_DOWN) * w;
+        }
+    }
+    if (uNeedClarity == 1) {
+        float p = perceptual(clarityBase);
+        float mid = sstep(0.03, 0.25, p) * (1.0 - sstep(0.75, 0.98, p));
+        float k = uClarity > 0.0 ? CLARITY_UP : CLARITY_DOWN;
+        float boost = uClarity * k * (logY - clarityBase) * mid;
+        stops += CLARITY_LIMIT * tanh(boost / CLARITY_LIMIT);
+    }
+    if (stops != 0.0) c *= exp2(stops);
+
+    // 4. Texture and sharpening.
+    if (uNeedDetail == 1 && ip > MIN_P) {
+        float delta = 0.0;
+        if (uTexture != 0.0) {
+            float d = ip - textureBlur;
+            float gated = gate(d, TEXTURE_GATE);
+            float k = uTexture > 0.0 ? TEXTURE_UP : TEXTURE_DOWN * exp(-(d / 0.12) * (d / 0.12));
+            delta += TEXTURE_LIMIT * tanh(uTexture * k * gated / TEXTURE_LIMIT);
+        }
+        if (uSharpen > 0.0) {
+            float d = ip - sharpenBlur;
+            float mask = uMaskingOn == 1 ? sstep(uMaskLow, uMaskHigh, gradient) : 1.0;
+            float target = ip + uSharpen * SHARPEN_GAIN * gate(d, uSharpenGate) * mask;
+            float slack = HALO_SLACK * (pMax - pMin) + 0.01;
+            delta += clamp(target, pMin - slack, pMax + slack) - ip;
+        }
+        if (delta != 0.0) c *= pow(max(ip + delta, 0.0) / ip, 2.2);
+    }
+
+    // 5. Contrast, whites, blacks.
+    if (uNeedCurve == 1) {
+        float y = lum(c);
+        float v = pow(max(y, 0.0), INV_GAMMA);
+        float v2 = v;
+        if (uContrast != 0.0 && v2 <= 1.0) v2 = contrastCurve(v2, uContrast);
+        if (uWhites != 0.0) {
+            float w = sstep(0.5, 1.0, min(v2, 1.0));
+            v2 = uWhites > 0.0 ? v2 * (1.0 + uWhites * WHITES_UP * w) : v2 + uWhites * WHITES_DOWN * w * v2;
+        }
+        if (uBlacks != 0.0) {
+            float w = 1.0 - sstep(0.0, 0.45, v2);
+            v2 = uBlacks < 0.0 ? v2 * (1.0 + uBlacks * BLACKS_DOWN * w) : v2 + uBlacks * BLACKS_UP * w * (1.0 - min(v2, 1.0));
+        }
+        if (v2 != v) {
+            if (y > MIN_LUM) c *= pow(max(v2, 0.0) / v, 2.2);
+            else c += pow(max(v2, 0.0), 2.2) - y;
+        }
+    }
+
+    // 6. Vignette and shoulder.
+    if (uVignette != 0.0) {
+        float vs = vignetteStops(pu, pv);
+        if (uVignette < 0.0 && uVigHighlights > 0.0) {
+            float bright = perceptual(log2(max(lum(c), MIN_LUM)));
+            vs *= 1.0 - uVigHighlights * sstep(0.55, 1.0, bright);
+        }
+        c *= exp2(vs);
+    }
+    if (uShoulderOn == 1) c = shoulder(c);
+    c = clamp(c, 0.0, 1.0);
+
+    // 7. Vibrance and saturation.
+    if (uNeedChroma == 1) c = chromaAdjust(skin, c);
+
+    // 8. Encode and grain.
+    c = clamp(c, 0.0, 1.0);
+    vec3 e = vec3(linearToSrgb(c.r), linearToSrgb(c.g), linearToSrgb(c.b));
+    if (uGrain > 0.0) {
+        float gx = (float(g.x) + 0.5) / uGrainCell;
+        float gy = (float(g.y) + 0.5) / uGrainCell;
+        float n1 = valueNoise(gx, gy);
+        float n2 = valueNoise(gx * 2.3 + 17.3, gy * 2.3 + 5.7);
+        float n = n1 + (0.6 * n1 + 0.5 * n2 - n1) * uGrainRough;
+        float l = lum(e);
+        float d = uGrain * GRAIN_STRENGTH * (0.3 + 0.7 * clamp(4.0 * l * (1.0 - l), 0.0, 1.0)) * n;
+        e += d;
+    }
+    e = clamp(e, 0.0, 1.0);
+
+    // Quantize with dither, and the clipping warning.
+    float dt = hash(g.x + 7919, g.y + 104729) * DITHER;
+    vec3 q = clamp(e + dt, 0.0, 1.0);
+    if (uClipping == 1) {
+        float peak = max(e.r, max(e.g, e.b));
+        if (peak >= CLIP_HIGH) q = vec3(1.0, 0.15, 0.15);
+        else if (peak <= CLIP_LOW) q = vec3(0.15, 0.4, 1.0);
+    }
+    outColor = vec4(floor(q * 255.0 + 0.5) / 255.0, 1.0);
+}
+"""
+
+    // --- Uniform values -------------------------------------------------------------------
+
+    private fun fl(name: String, v: Float) = GlUniform(name, GlUniform.Kind.FLOAT, floatArrayOf(v))
+    private fun v2(name: String, a: Float, b: Float) = GlUniform(name, GlUniform.Kind.VEC2, floatArrayOf(a, b))
+    private fun v3(name: String, a: Float, b: Float, c: Float) = GlUniform(name, GlUniform.Kind.VEC3, floatArrayOf(a, b, c))
+    private fun arr(name: String, v: FloatArray) = GlUniform(name, GlUniform.Kind.FLOAT_ARRAY, v.copyOf(BlurKernel.MAX_TAPS + 1))
+    private fun i1(name: String, v: Int) = GlUniform(name, GlUniform.Kind.INT, ints = intArrayOf(v))
+    private fun i1(name: String, v: Boolean) = i1(name, if (v) 1 else 0)
+    private fun iv2(name: String, a: Int, b: Int) = GlUniform(name, GlUniform.Kind.IVEC2, ints = intArrayOf(a, b))
+
+    /** Uniforms for [NOISE_H], [NOISE_V_DECODE] and [DECODE], on a region [width]×[height]. */
+    fun noiseUniforms(u: DevelopUniforms, width: Int, height: Int): List<GlUniform> = listOf(
+        iv2("uSize", width, height),
+        i1("uLumaOn", u.lumaNoise > 0f),
+        i1("uChromaOn", u.colorNoise > 0f),
+        i1("uLumaTaps", u.lumaKernel.taps),
+        i1("uLumaStride", u.lumaKernel.stride),
+        arr("uLumaW", u.lumaKernel.weights),
+        i1("uChromaTaps", u.chromaKernel.taps),
+        i1("uChromaStride", u.chromaKernel.stride),
+        arr("uChromaW", u.chromaKernel.weights),
+        fl("uInvL", 1f / (2f * u.lumaRange * u.lumaRange)),
+        fl("uInvC", 1f / (2f * u.chromaRange * u.chromaRange)),
+        fl("uLumaBlend", u.lumaBlend),
+        fl("uChromaBlend", u.chromaBlend),
+    )
+
+    /** Uniforms for [BLUR_H] and [BLUR_V]. */
+    fun blurUniforms(u: DevelopUniforms, width: Int, height: Int): List<GlUniform> = listOf(
+        iv2("uSize", width, height),
+        i1("uTexOn", u.texture != 0f),
+        i1("uShOn", u.sharpen > 0f),
+        i1("uTexTaps", u.textureKernel.taps),
+        i1("uTexStride", u.textureKernel.stride),
+        arr("uTexW", u.textureKernel.weights),
+        i1("uShTaps", u.sharpenKernel.taps),
+        i1("uShStride", u.sharpenKernel.stride),
+        arr("uShW", u.sharpenKernel.weights),
+    )
+
+    /** Whether the blur passes have anything to do. */
+    fun needsBlur(u: DevelopUniforms): Boolean = u.texture != 0f || u.sharpen > 0f
+
+    /**
+     * Uniforms for [MAIN]. The region is [width]×[height]; its pixel (0, 0) is pixel
+     * ([originX], [originY]) of the whole developed image, and the pass writes the part that
+     * starts at ([coreLeft], [coreTop]).
+     */
+    fun mainUniforms(
+        u: DevelopUniforms,
+        a: DevelopAnalysis,
+        width: Int,
+        height: Int,
+        originX: Int,
+        originY: Int,
+        coreLeft: Int,
+        coreTop: Int,
+    ): List<GlUniform> {
+        val w = u.wb
+        return listOf(
+            iv2("uSize", width, height),
+            iv2("uOrigin", originX, originY),
+            iv2("uCore", coreLeft, coreTop),
+            fl("uScale", u.frame.scale),
+            v2("uPhoto", u.frame.photoWidth, u.frame.photoHeight),
+            v2("uGuideCells", a.guideCellsX, a.guideCellsY),
+            v2("uHazeCells", a.hazeCellsX, a.hazeCellsY),
+            v3("uAir", a.air[0], a.air[1], a.air[2]),
+            i1("uWbOn", u.wbOn),
+            v3("uWb0", w[0], w[1], w[2]),
+            v3("uWb1", w[3], w[4], w[5]),
+            v3("uWb2", w[6], w[7], w[8]),
+            fl("uEv", u.ev),
+            fl("uExpGain", u.expGain),
+            fl("uDehaze", u.dehaze),
+            fl("uHighlights", u.highlights),
+            fl("uShadows", u.shadows),
+            fl("uClarity", u.clarity),
+            fl("uTexture", u.texture),
+            fl("uContrast", u.contrast),
+            fl("uWhites", u.whites),
+            fl("uBlacks", u.blacks),
+            fl("uVibrance", u.vibrance),
+            fl("uSaturation", u.saturation),
+            fl("uSharpen", u.sharpen),
+            fl("uSharpenGate", u.sharpenGate),
+            i1("uMaskingOn", u.maskingOn),
+            fl("uMaskLow", u.maskLow),
+            fl("uMaskHigh", u.maskHigh),
+            fl("uVignette", u.vignette),
+            fl("uVigMid", u.vignetteMidpoint),
+            fl("uVigFeather", u.vignetteFeather),
+            fl("uVigRound", u.vignetteRoundness),
+            fl("uVigHighlights", u.vignetteHighlights),
+            fl("uGrain", u.grain),
+            fl("uGrainRough", u.grainRoughness),
+            fl("uGrainCell", u.grainCell),
+            i1("uNeedSkin", u.needSkin),
+            i1("uNeedTone", u.needTone),
+            i1("uNeedClarity", u.needClarity),
+            i1("uNeedDetail", u.needDetail),
+            i1("uNeedCurve", u.needCurve),
+            i1("uNeedChroma", u.needChroma),
+            i1("uShoulderOn", u.shoulderOn),
+            fl("uKnee", u.knee),
+            fl("uHeadroom", u.headroom),
+            fl("uShoulderPower", u.shoulderPower),
+            i1("uClipping", u.clipping),
+        )
+    }
+
+    /** The guide planes packed for one RGBA float texture: tone A, tone B, clarity A, clarity B. */
+    fun guideTexels(a: DevelopAnalysis): FloatArray {
+        val n = a.toneA.size
+        val out = FloatArray(n * 4)
+        for (i in 0 until n) {
+            out[i * 4] = a.toneA.values[i]
+            out[i * 4 + 1] = a.toneB.values[i]
+            out[i * 4 + 2] = a.clarityA.values[i]
+            out[i * 4 + 3] = a.clarityB.values[i]
+        }
+        return out
+    }
+}

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BlurCircular
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.Brightness1
@@ -69,6 +70,8 @@ import androidx.compose.material.icons.outlined.FaceRetouchingNatural
 import androidx.compose.material.icons.outlined.Gradient
 import androidx.compose.material.icons.outlined.Grain
 import androidx.compose.material.icons.outlined.Healing
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.ViewColumn
 import androidx.compose.material.icons.outlined.InvertColors
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Opacity
@@ -131,6 +134,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
@@ -145,6 +149,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.presetcam.domain.develop.DevelopParam
 import com.presetcam.domain.edit.BrushPoint
 import com.presetcam.ui.theme.CamColors
 import com.presetcam.domain.edit.EditTool
@@ -161,7 +166,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import com.presetcam.domain.retouch.Box as PhotoBox
 
 /** The editor uses the camera's own dark palette: black, graphite panels and the yellow accent. */
-private object EditorColors {
+internal object EditorColors {
     val Accent = CamColors.Accent
     val OnAccent = CamColors.OnAccent
     val AccentSoft = CamColors.Accent.copy(alpha = 0.16f)
@@ -173,6 +178,7 @@ private object EditorColors {
     val ChipPressed = CamColors.CardPressed
     val Track = CamColors.Divider
     val Overlay = Color.Black.copy(alpha = 0.55f)
+    val Danger = Color(0xFFFF6B6B)
 }
 
 private val EditorScheme = darkColorScheme(
@@ -217,7 +223,7 @@ fun EditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
     MaterialTheme(colorScheme = EditorScheme) {
         Surface(color = EditorColors.Panel, contentColor = EditorColors.Ink, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                TopBar(state, onBack, pick, viewModel::save)
+                TopBar(state, onBack, pick, { viewModel.showHistory(true) }, viewModel::save)
                 Box(Modifier.fillMaxWidth().weight(1f).background(EditorColors.PhotoBackground)) {
                     if (state.source == null) {
                         Intro(state.loading, pick)
@@ -228,14 +234,22 @@ fun EditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                 }
                 if (state.source != null) {
                     val session = state.session
-                    if (session == null) {
-                        ToolPicker(state, viewModel)
-                    } else {
-                        ToolPanel(state, session, viewModel)
+                    val group = state.tab.developGroup
+                    when {
+                        session != null -> ToolPanel(state, session, viewModel)
+                        group != null -> {
+                            DevelopPanel(state, group, viewModel)
+                            TabsRow(state, viewModel)
+                        }
+                        else -> {
+                            ToolPicker(state, viewModel)
+                            TabsRow(state, viewModel)
+                        }
                     }
                 }
             }
             if (state.showModels) ModelsSheet(state, viewModel)
+            if (state.showHistory) HistorySheet(state, viewModel)
         }
     }
 }
@@ -267,7 +281,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 @Composable
-private fun TopBar(state: EditorState, onBack: () -> Unit, onImport: () -> Unit, onSave: () -> Unit) {
+private fun TopBar(state: EditorState, onBack: () -> Unit, onImport: () -> Unit, onHistory: () -> Unit, onSave: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
@@ -276,10 +290,13 @@ private fun TopBar(state: EditorState, onBack: () -> Unit, onImport: () -> Unit,
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
         }
         Spacer(Modifier.weight(1f))
+        IconButton(onClick = onHistory, enabled = state.source != null && !state.saving) {
+            Icon(Icons.Outlined.History, contentDescription = "History and versions")
+        }
         IconButton(onClick = onImport, enabled = !state.saving) {
             Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Open another photo")
         }
-        val canSave = state.source != null && !state.saving && (state.history.steps.isNotEmpty() || state.session != null)
+        val canSave = state.source != null && !state.saving && (state.edited || state.session != null)
         Button(
             onClick = onSave,
             enabled = canSave,
@@ -392,9 +409,11 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
     var canvasSize by remember { mutableStateOf(Size.Zero) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    var split by remember { mutableStateOf(false) }
+    val split = state.compare == CompareMode.SPLIT
+    val sideBySide = state.compare == CompareMode.SIDE_BY_SIDE
     var splitAt by remember { mutableFloatStateOf(0.5f) }
     var holding by remember { mutableStateOf(false) }
+    var showHistogram by remember { mutableStateOf(true) }
     var cursor by remember { mutableStateOf<Offset?>(null) }
     val stroke = remember { mutableStateListOf<Offset>() }
 
@@ -430,6 +449,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
 
     val preview = remember(state.preview) { state.preview?.asImageBitmap() }
     val before = remember(state.before) { state.before?.asImageBitmap() }
+    val compared = remember(state.compareImage) { state.compareImage?.asImageBitmap() } ?: before
     val detail = state.detail
     val detailImage = remember(detail) { detail?.bitmap?.asImageBitmap() }
 
@@ -449,6 +469,31 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
                             g.manual -> GestureAction.PAINT
                             else -> GestureAction.PAN
                         }
+                        // Holding a finger still on the photo shows the original until it lifts.
+                        var preread: PointerEvent? = null
+                        if (action == GestureAction.PAN) {
+                            val slop = viewConfiguration.touchSlop
+                            preread = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                var moved = 0f
+                                var result: PointerEvent? = null
+                                while (result == null) {
+                                    val e = awaitPointerEvent()
+                                    val c = e.changes.firstOrNull { it.id == down.id }
+                                    moved += c?.positionChange()?.getDistance() ?: 0f
+                                    if (c == null || !c.pressed || e.changes.count { it.pressed } >= 2 || moved > slop) result = e
+                                }
+                                result
+                            }
+                            if (preread == null) {
+                                holding = true
+                                do {
+                                    val e = awaitPointerEvent()
+                                    e.changes.forEach { it.consume() }
+                                } while (e.changes.any { it.pressed })
+                                holding = false
+                                return@awaitEachGesture
+                            }
+                        }
                         if (action == GestureAction.PAINT) {
                             stroke.clear()
                             stroke.add(down.position)
@@ -457,7 +502,8 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
                         var z = g.zoom
                         var o = g.offset
                         do {
-                            val event = awaitPointerEvent()
+                            val event = preread ?: awaitPointerEvent()
+                            preread = null
                             val pressed = event.changes.count { it.pressed }
                             if (pressed >= 2) {
                                 // A second finger always means zoom and pan; a stroke in progress is dropped.
@@ -518,9 +564,15 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
             val rect = photoRect(size, ow, oh, zoom, offset)
             if (rect == Rect.Zero) return@Canvas
             val showBefore = holding && before != null
-            if (split && before != null && preview != null && !holding) {
+            if (sideBySide && compared != null && preview != null && !holding) {
+                val (a, b) = sideBySideRects(size, ow, oh)
+                drawPhoto(compared, a)
+                drawPhoto(preview, b)
+                return@Canvas
+            }
+            if (split && compared != null && preview != null && !holding) {
                 val lineX = rect.left + rect.width * splitAt
-                clipRect(right = lineX) { drawPhoto(before, rect) }
+                clipRect(right = lineX) { drawPhoto(compared, rect) }
                 clipRect(left = lineX) {
                     drawPhoto(preview, rect)
                     if (detail != null && detailImage != null) drawDetail(detailImage, detail.area, rect, ow, oh)
@@ -553,10 +605,18 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
         state.busy?.let { BusyPill(it, state.progress, Modifier.align(Alignment.TopCenter).padding(top = 10.dp)) }
 
         if (holding) {
-            Label("Before", Modifier.align(Alignment.TopStart).padding(12.dp))
-        } else if (split) {
-            Label("Before", Modifier.align(Alignment.TopStart).padding(12.dp))
-            Label("After", Modifier.align(Alignment.TopEnd).padding(12.dp))
+            Label("Original", Modifier.align(Alignment.TopStart).padding(12.dp))
+        } else if (split || sideBySide) {
+            Label(compareLabel(state), Modifier.align(Alignment.TopStart).padding(12.dp))
+            Label("Edited", Modifier.align(Alignment.TopEnd).padding(12.dp))
+        } else {
+            val histogram = state.histogram
+            if (showHistogram && histogram != null) {
+                HistogramView(histogram, state.showClipping, viewModel::toggleClipping, Modifier.align(Alignment.TopEnd).padding(10.dp))
+            }
+            if (state.showClipping || state.dragging == DevelopParam.WHITES || state.dragging == DevelopParam.BLACKS) {
+                Label("Clipping shown", Modifier.align(Alignment.TopStart).padding(12.dp))
+            }
         }
 
         Row(
@@ -571,14 +631,53 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             RoundButton(
-                Icons.Outlined.VerticalSplit,
-                if (split) "Hide split view" else "Show split view",
+                Icons.Outlined.BarChart,
+                if (showHistogram) "Hide histogram" else "Show histogram",
+                enabled = state.histogram != null,
+                onClick = { showHistogram = !showHistogram },
+                selected = showHistogram && state.compare == CompareMode.OFF,
+            )
+            RoundButton(
+                if (sideBySide) Icons.Outlined.ViewColumn else Icons.Outlined.VerticalSplit,
+                when (state.compare) {
+                    CompareMode.OFF -> "Compare with a split view"
+                    CompareMode.SPLIT -> "Compare side by side"
+                    CompareMode.SIDE_BY_SIDE -> "Stop comparing"
+                },
                 enabled = state.before != null,
-                onClick = { split = !split },
-                selected = split,
+                onClick = {
+                    viewModel.setCompare(
+                        when (state.compare) {
+                            CompareMode.OFF -> CompareMode.SPLIT
+                            CompareMode.SPLIT -> CompareMode.SIDE_BY_SIDE
+                            CompareMode.SIDE_BY_SIDE -> CompareMode.OFF
+                        },
+                    )
+                },
+                selected = split || sideBySide,
             )
             HoldButton(Icons.Outlined.Compare, "Hold to see the original", enabled = state.before != null) { holding = it }
         }
+    }
+}
+
+/** Two copies of the photo fitted next to each other, or one above the other on a tall screen. */
+private fun sideBySideRects(canvas: Size, photoW: Int, photoH: Int): Pair<Rect, Rect> {
+    val gap = 4f
+    val across = min((canvas.width - gap) / 2f / photoW, canvas.height / photoH)
+    val stacked = min(canvas.width / photoW, (canvas.height - gap) / 2f / photoH)
+    return if (across >= stacked) {
+        val w = photoW * across
+        val h = photoH * across
+        val top = (canvas.height - h) / 2f
+        val left = (canvas.width - 2f * w - gap) / 2f
+        Rect(left, top, left + w, top + h) to Rect(left + w + gap, top, left + 2f * w + gap, top + h)
+    } else {
+        val w = photoW * stacked
+        val h = photoH * stacked
+        val left = (canvas.width - w) / 2f
+        val top = (canvas.height - 2f * h - gap) / 2f
+        Rect(left, top, left + w, top + h) to Rect(left, top + h + gap, left + w, top + 2f * h + gap)
     }
 }
 
@@ -842,7 +941,14 @@ private fun ToolPicker(state: EditorState, viewModel: EditorViewModel) {
                 }
             }
         }
-        // Five tabs share the width equally, so none is pushed off a narrow screen.
+    }
+}
+
+/** Light, Colour, Effects and Detail hold the develop sliders; Portrait and AI hold tools. */
+@Composable
+private fun TabsRow(state: EditorState, viewModel: EditorViewModel) {
+    Column(Modifier.fillMaxWidth().background(EditorColors.Panel)) {
+        // The tabs share the width equally, so none is pushed off a narrow screen.
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 6.dp)) {
             EditorTab.entries.forEach { tab ->
                 val selected = tab == state.tab
@@ -856,7 +962,7 @@ private fun ToolPicker(state: EditorState, viewModel: EditorViewModel) {
                 ) {
                     Text(
                         tab.label,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,

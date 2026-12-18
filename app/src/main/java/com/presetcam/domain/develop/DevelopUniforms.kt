@@ -1,0 +1,175 @@
+package com.presetcam.domain.develop
+
+import com.presetcam.domain.edit.ColorMath
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+/**
+ * Where an image being developed sits in the photo: [scale] output pixels per original pixel,
+ * and the whole photo's size in original pixels. Every radius is a fraction of the photo, so
+ * an edit looks the same on the preview, on a zoomed-in crop and in the saved photo.
+ */
+data class DevelopFrame(val scale: Float, val photoWidth: Float, val photoHeight: Float) {
+    init {
+        require(scale > 0f && photoWidth > 0f && photoHeight > 0f) { "Bad develop frame" }
+    }
+
+    val photoLong: Float get() = max(photoWidth, photoHeight)
+}
+
+/**
+ * Half of a symmetric blur kernel: weights for taps 0, 1·[stride], 2·[stride] ... [taps]·[stride],
+ * normalised over both sides. Shared by the GPU shaders and the Kotlin reference.
+ */
+class BlurKernel(val taps: Int, val stride: Int, val weights: FloatArray) {
+    /** Pixels the kernel reaches on each side. */
+    val extent: Int get() = taps * stride
+
+    companion object {
+        const val MAX_TAPS: Int = 12
+
+        /** A Gaussian of [sigma] pixels, with at most [MAX_TAPS] taps a side (spread out when wide). */
+        fun gaussian(sigma: Float): BlurKernel {
+            val radius = max(1, ceil(2.5f * sigma).toInt())
+            val stride = max(1, ceil(radius / MAX_TAPS.toFloat()).toInt())
+            val taps = max(1, ceil(radius / stride.toFloat()).toInt())
+            val w = FloatArray(MAX_TAPS + 1)
+            var sum = 0f
+            for (i in 0..taps) {
+                val d = (i * stride).toFloat()
+                w[i] = exp(-d * d / (2f * sigma * sigma))
+                sum += if (i == 0) w[i] else 2f * w[i]
+            }
+            for (i in 0..taps) w[i] /= sum
+            return BlurKernel(taps, stride, w)
+        }
+    }
+}
+
+/**
+ * Every number the develop pass needs, worked out once from the sliders and the frame. The
+ * GPU gets these as uniforms and the Kotlin reference reads them directly, so both apply the
+ * same curves with the same constants.
+ */
+class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, val clipping: Boolean = false) {
+    private fun n(p: DevelopParam): Float = settings[p] / 100f
+
+    // White balance: a Bradford matrix in linear sRGB, rows r, g, b.
+    val wbOn: Boolean = settings[DevelopParam.TEMPERATURE] != 0f || settings[DevelopParam.TINT] != 0f
+    val wb: FloatArray = if (wbOn) whiteBalance(n(DevelopParam.TEMPERATURE), n(DevelopParam.TINT)) else IDENTITY
+
+    val ev: Float = settings[DevelopParam.EXPOSURE]
+    val expGain: Float = 2f.pow(ev)
+
+    val dehaze: Float = n(DevelopParam.DEHAZE)
+    val highlights: Float = n(DevelopParam.HIGHLIGHTS)
+    val shadows: Float = n(DevelopParam.SHADOWS)
+    val clarity: Float = n(DevelopParam.CLARITY)
+    val texture: Float = n(DevelopParam.TEXTURE)
+    val contrast: Float = n(DevelopParam.CONTRAST)
+    val whites: Float = n(DevelopParam.WHITES)
+    val blacks: Float = n(DevelopParam.BLACKS)
+    val vibrance: Float = n(DevelopParam.VIBRANCE)
+    val saturation: Float = n(DevelopParam.SATURATION)
+
+    /** Sharpening amount, 0..1.5. */
+    val sharpen: Float = n(DevelopParam.SHARPENING)
+
+    /** Differences in perceptual luminance below this are taken for noise and boosted less. */
+    val sharpenGate: Float = mix(0.03f, 0.003f, n(DevelopParam.SHARPEN_DETAIL))
+    val maskingOn: Boolean = settings[DevelopParam.SHARPEN_MASKING] > 0f
+    val maskLow: Float = n(DevelopParam.SHARPEN_MASKING) * 0.06f
+    val maskHigh: Float = maskLow + 0.015f
+
+    val vignette: Float = n(DevelopParam.VIGNETTE)
+    val vignetteMidpoint: Float = n(DevelopParam.VIGNETTE_MIDPOINT)
+    val vignetteFeather: Float = n(DevelopParam.VIGNETTE_FEATHER)
+    val vignetteRoundness: Float = n(DevelopParam.VIGNETTE_ROUNDNESS)
+    val vignetteHighlights: Float = n(DevelopParam.VIGNETTE_HIGHLIGHTS)
+
+    val grain: Float = n(DevelopParam.GRAIN)
+    val grainRoughness: Float = n(DevelopParam.GRAIN_ROUGHNESS)
+
+    /** Grain cell in output pixels; never under one pixel, so the preview shows it too. */
+    val grainCell: Float = max(1f, mix(1f, 4f, n(DevelopParam.GRAIN_SIZE)) * max(1f, frame.photoLong / 4000f) * frame.scale)
+
+    val lumaNoise: Float = n(DevelopParam.NOISE_REDUCTION)
+    val colorNoise: Float = n(DevelopParam.COLOR_NOISE)
+
+    /** Range of the luminance noise filter in encoded luma: wider with strength, narrower with Detail. */
+    val lumaRange: Float = 0.008f + 0.085f * lumaNoise * (1f - 0.7f * n(DevelopParam.NOISE_DETAIL))
+    val lumaBlend: Float = min(1f, lumaNoise * 1.4f)
+
+    /** How different in luma a neighbour may be and still give its colour: narrower with Detail. */
+    val chromaRange: Float = 0.03f + 0.25f * (1f - n(DevelopParam.COLOR_NOISE_DETAIL))
+    val chromaBlend: Float = min(1f, colorNoise * 1.3f)
+
+    val nrOn: Boolean = lumaNoise > 0f || colorNoise > 0f
+    val lumaKernel: BlurKernel = BlurKernel.gaussian(max(0.0006f * frame.photoLong * frame.scale, 0.7f).coerceAtMost(4f))
+    val chromaKernel: BlurKernel = BlurKernel.gaussian(max(0.0025f * frame.photoLong * frame.scale, 1.2f).coerceAtMost(24f))
+
+    val textureKernel: BlurKernel = BlurKernel.gaussian(max(TEXTURE_RADIUS * frame.photoLong * frame.scale, 0.8f).coerceAtMost(16f))
+    val sharpenKernel: BlurKernel = BlurKernel.gaussian(max(settings[DevelopParam.SHARPEN_RADIUS] * frame.scale, 0.6f))
+
+    val needSkin: Boolean = dehaze != 0f || highlights < 0f || saturation > 0f || vibrance > 0f
+    val needTone: Boolean = highlights != 0f || shadows != 0f
+    val needClarity: Boolean = clarity != 0f
+    val needDetail: Boolean = texture != 0f || sharpen > 0f
+    val needCurve: Boolean = contrast != 0f || whites != 0f || blacks != 0f
+    val needChroma: Boolean = vibrance != 0f || saturation != 0f
+
+    /**
+     * How far past white the sliders can push a colour, and the shoulder that rolls it back in
+     * smoothly. It is exactly 1 (no shoulder) at default, so an untouched photo is unchanged.
+     */
+    val headroom: Float = run {
+        var push = 1f
+        if (ev > 0f) push *= expGain
+        if (highlights > 0f) push *= 2f.pow(highlights * HIGHLIGHTS_UP)
+        if (whites > 0f) push *= (1f + WHITES_UP * whites).pow(2.2f)
+        if (dehaze > 0f) push *= 1f + 0.3f * dehaze
+        if (vignette > 0f) push *= 2f.pow(vignette * VIGNETTE_LIGHT)
+        if (push <= 1.0001f) 1f else push * (1f + 0.25f * min(1f, (push - 1f) * 4f))
+    }
+    val shoulderOn: Boolean = headroom > 1.0001f
+    val knee: Float = 1f - 0.3f * min(1f, headroom - 1f)
+    val shoulderPower: Float = if (shoulderOn) (headroom - knee) / (1f - knee) else 1f
+
+    /** Everything the detail passes depend on; when this is unchanged they need not run again. */
+    val detailKey: List<Any> = listOf(
+        frame, lumaNoise, colorNoise, lumaRange, chromaRange, settings[DevelopParam.SHARPEN_RADIUS],
+    )
+
+    /** Rows and columns of context a tile needs on each side. */
+    val pad: Int = max(lumaKernel.extent, chromaKernel.extent) + max(textureKernel.extent, sharpenKernel.extent) + 2
+
+    companion object {
+        val IDENTITY: FloatArray = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
+
+        const val TEXTURE_RADIUS: Float = 0.0012f
+        const val HIGHLIGHTS_UP: Float = 0.7f
+        const val WHITES_UP: Float = 0.25f
+        const val VIGNETTE_LIGHT: Float = 1.0f
+        private const val NEUTRAL_KELVIN = 6504f
+
+        fun mix(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+        /**
+         * Temperature moves the white point along the Planckian locus by up to 55 mired (about
+         * 4800 K to 10100 K around daylight); tint moves it off the locus. Both start gently, so
+         * small moves near zero are fine-grained.
+         */
+        fun whiteBalance(temp: Float, tint: Float): FloatArray {
+            val neutralMired = 1e6f / NEUTRAL_KELVIN
+            val mired = neutralMired + 55f * temp * (0.6f + 0.4f * abs(temp))
+            val duv = -0.02f * tint * (0.6f + 0.4f * abs(tint))
+            val from = ColorMath.whitePoint(NEUTRAL_KELVIN, 0f)
+            val to = ColorMath.whitePoint(1e6f / mired, duv)
+            return ColorMath.whiteBalanceMatrix(from, to)
+        }
+    }
+}

@@ -13,7 +13,7 @@ enum class MaskTarget(val label: String) {
 
 /** The editor's bottom tabs. */
 @Serializable
-enum class EditorTab(val label: String) { PORTRAIT("Portrait"), LIGHT("Light"), COLOR("Colour"), DETAIL("Detail"), AI("AI") }
+enum class EditorTab(val label: String) { LIGHT("Light"), COLOR("Colour"), EFFECTS("Effects"), DETAIL("Detail"), PORTRAIT("Portrait"), AI("AI") }
 
 /** How a tool changes the photo, which decides how the engine runs it. */
 @Serializable

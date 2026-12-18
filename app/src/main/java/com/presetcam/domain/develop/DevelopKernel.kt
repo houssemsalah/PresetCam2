@@ -1,0 +1,403 @@
+package com.presetcam.domain.develop
+
+import com.presetcam.domain.edit.Adjust
+import com.presetcam.domain.edit.ColorMath
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sqrt
+import kotlin.math.tanh
+
+/**
+ * The develop pass for one pixel, in Lightroom's order. This is the reference: the GPU shader
+ * (DevelopShaders.MAIN) is a line-for-line copy, the JVM tests check the curves here, and the
+ * app checks the GPU against it on start-up.
+ *
+ * 1. White balance (Bradford, in linear light) and exposure (a plain gain, so nothing clips yet).
+ * 2. Dehaze, led by luminance, with skin kept from shifting colour and a limit on darkening.
+ * 3. Highlights and shadows on an edge-aware base layer (no halos), clarity on a finer one.
+ * 4. Texture and sharpening on perceptual luminance, with a noise gate and a halo clamp.
+ * 5. Contrast, whites and blacks as curves on perceptual luminance; hue is kept.
+ * 6. Vignette, then a shoulder that rolls anything pushed past white smoothly back in, so
+ *    bright areas keep their detail instead of turning flat.
+ * 7. Vibrance and saturation on OKLab chroma, with a soft approach to the edge of the gamut
+ *    instead of a hard clip, and skin protected.
+ * 8. sRGB encoding, grain.
+ */
+object DevelopKernel {
+    /** What one pixel sees: its colour after noise reduction, and its neighbourhood. */
+    class Inputs {
+        /** Linear-light colour after noise reduction. */
+        var r: Float = 0f
+        var g: Float = 0f
+        var b: Float = 0f
+
+        /** Perceptual luminance (Y^(1/2.2)) of that colour, and blurs of it. */
+        var p: Float = 0f
+        var textureBlur: Float = 0f
+        var sharpenBlur: Float = 0f
+
+        /** Smallest and largest perceptual luminance in the 3×3 neighbourhood. */
+        var pMin: Float = 0f
+        var pMax: Float = 0f
+
+        /** Gradient size of the sharpening blur, for the masking slider. */
+        var gradient: Float = 0f
+
+        /** Position in the photo, 0..1. */
+        var u: Float = 0f
+        var v: Float = 0f
+
+        /** Output pixel, counted over the whole developed image (for grain). */
+        var x: Int = 0
+        var y: Int = 0
+    }
+
+    /** Scratch space, so no pixel allocates. */
+    class Scratch {
+        val rgb = FloatArray(3)
+        val lab = FloatArray(3)
+        val tmp = FloatArray(3)
+    }
+
+    /**
+     * Develops one pixel and writes its sRGB-encoded colour (0..1, before rounding and dither)
+     * into [out].
+     */
+    fun develop(u: DevelopUniforms, a: DevelopAnalysis, inp: Inputs, s: Scratch, out: FloatArray) {
+        val c = s.rgb
+        c[0] = inp.r
+        c[1] = inp.g
+        c[2] = inp.b
+
+        // 1. White balance and exposure.
+        if (u.wbOn) {
+            ColorMath.applyMatrix(u.wb, c)
+            ColorMath.liftNegative(c)
+        }
+        c[0] *= u.expGain
+        c[1] *= u.expGain
+        c[2] *= u.expGain
+
+        val skin = if (u.needSkin) skinWeight(c, s.lab) else 0f
+        val y0 = ColorMath.luminance(c[0], c[1], c[2])
+        val logY = log2(max(y0, MIN_LUM))
+        var toneBase = 0f
+        var clarityBase = 0f
+        if (u.needTone) {
+            val ta = a.sample(a.toneA, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
+            val tb = a.sample(a.toneB, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
+            toneBase = ta * logY + tb + u.ev * (1f - ta)
+        }
+        if (u.needClarity) {
+            val ca = a.sample(a.clarityA, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
+            val cb = a.sample(a.clarityB, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
+            clarityBase = ca * logY + cb + u.ev * (1f - ca)
+        }
+
+        // 2. Dehaze.
+        if (u.dehaze != 0f) {
+            val t = a.sample(a.haze, a.hazeCellsX, a.hazeCellsY, inp.u, inp.v)
+            dehaze(u.dehaze, t, a.air, skin, c, s.tmp)
+        }
+
+        // 3. Highlights, shadows, clarity: stops of gain from the base layers.
+        var stops = 0f
+        if (u.needTone) {
+            val p = perceptual(toneBase)
+            if (u.highlights < 0f) {
+                val w = ColorMath.smoothstep(0.5f, 0.95f, p) * (1f - 0.5f * skin)
+                // Pulling highlights down keeps some of their local contrast, so faces don't go flat.
+                val detail = (logY - toneBase).coerceIn(-1f, 1f)
+                stops += u.highlights * HIGHLIGHTS_DOWN * w - u.highlights * 0.25f * w * detail
+            } else if (u.highlights > 0f) {
+                val w = ColorMath.smoothstep(0.45f, 0.85f, p) * (1f - 0.6f * ColorMath.smoothstep(0.9f, 1f, p))
+                stops += u.highlights * DevelopUniforms.HIGHLIGHTS_UP * w
+            }
+            if (u.shadows != 0f) {
+                val w = 1f - ColorMath.smoothstep(0.04f, 0.6f, p)
+                stops += u.shadows * (if (u.shadows > 0f) SHADOWS_UP else SHADOWS_DOWN) * w
+            }
+        }
+        if (u.needClarity) {
+            val p = perceptual(clarityBase)
+            val mid = ColorMath.smoothstep(0.03f, 0.25f, p) * (1f - ColorMath.smoothstep(0.75f, 0.98f, p))
+            val k = if (u.clarity > 0f) CLARITY_UP else CLARITY_DOWN
+            val boost = u.clarity * k * (logY - clarityBase) * mid
+            stops += CLARITY_LIMIT * tanh(boost / CLARITY_LIMIT)
+        }
+        if (stops != 0f) {
+            val gain = 2f.pow(stops)
+            c[0] *= gain
+            c[1] *= gain
+            c[2] *= gain
+        }
+
+        // 4. Texture and sharpening, on perceptual luminance so dark noise isn't blown up.
+        if (u.needDetail && inp.p > MIN_P) {
+            var delta = 0f
+            if (u.texture != 0f) {
+                val d = inp.p - inp.textureBlur
+                val gated = gate(d, TEXTURE_GATE)
+                val k = if (u.texture > 0f) TEXTURE_UP else TEXTURE_DOWN * exp(-(d / 0.12f) * (d / 0.12f))
+                delta += TEXTURE_LIMIT * tanh(u.texture * k * gated / TEXTURE_LIMIT)
+            }
+            if (u.sharpen > 0f) {
+                val d = inp.p - inp.sharpenBlur
+                val mask = if (u.maskingOn) ColorMath.smoothstep(u.maskLow, u.maskHigh, inp.gradient) else 1f
+                val target = inp.p + u.sharpen * SHARPEN_GAIN * gate(d, u.sharpenGate) * mask
+                val slack = HALO_SLACK * (inp.pMax - inp.pMin) + 0.01f
+                delta += target.coerceIn(inp.pMin - slack, inp.pMax + slack) - inp.p
+            }
+            if (delta != 0f) {
+                val gain = (max(inp.p + delta, 0f) / inp.p).pow(2.2f)
+                c[0] *= gain
+                c[1] *= gain
+                c[2] *= gain
+            }
+        }
+
+        // 5. Contrast, whites and blacks on perceptual luminance, hue kept.
+        if (u.needCurve) {
+            val y = ColorMath.luminance(c[0], c[1], c[2])
+            val v = max(y, 0f).pow(INV_GAMMA)
+            var v2 = v
+            if (u.contrast != 0f && v2 <= 1f) v2 = Adjust.contrast(v2, u.contrast)
+            if (u.whites != 0f) {
+                val w = ColorMath.smoothstep(0.5f, 1f, min(v2, 1f))
+                v2 = if (u.whites > 0f) v2 * (1f + u.whites * DevelopUniforms.WHITES_UP * w) else v2 + u.whites * WHITES_DOWN * w * v2
+            }
+            if (u.blacks != 0f) {
+                val w = 1f - ColorMath.smoothstep(0f, 0.45f, v2)
+                v2 = if (u.blacks < 0f) v2 * (1f + u.blacks * BLACKS_DOWN * w) else v2 + u.blacks * BLACKS_UP * w * (1f - min(v2, 1f))
+            }
+            if (v2 != v) {
+                if (y > MIN_LUM) {
+                    val gain = (max(v2, 0f) / v).pow(2.2f)
+                    c[0] *= gain
+                    c[1] *= gain
+                    c[2] *= gain
+                } else {
+                    val add = max(v2, 0f).pow(2.2f) - y
+                    c[0] += add
+                    c[1] += add
+                    c[2] += add
+                }
+            }
+        }
+
+        // 6. Vignette, then the shoulder past white.
+        if (u.vignette != 0f) {
+            var vs = vignetteStops(u, inp.u, inp.v)
+            if (u.vignette < 0f && u.vignetteHighlights > 0f) {
+                val bright = perceptual(log2(max(ColorMath.luminance(c[0], c[1], c[2]), MIN_LUM)))
+                vs *= 1f - u.vignetteHighlights * ColorMath.smoothstep(0.55f, 1f, bright)
+            }
+            val gain = 2f.pow(vs)
+            c[0] *= gain
+            c[1] *= gain
+            c[2] *= gain
+        }
+        if (u.shoulderOn) shoulder(u, c)
+        for (i in 0..2) c[i] = c[i].coerceIn(0f, 1f)
+
+        // 7. Vibrance and saturation.
+        if (u.needChroma) chroma(u, skin, c, s)
+
+        // 8. Encode and grain.
+        for (i in 0..2) out[i] = ColorMath.linearToSrgbExact(c[i].coerceIn(0f, 1f))
+        if (u.grain > 0f) {
+            val gx = (inp.x + 0.5f) / u.grainCell
+            val gy = (inp.y + 0.5f) / u.grainCell
+            val n1 = Adjust.valueNoise(gx, gy)
+            val n2 = Adjust.valueNoise(gx * 2.3f + 17.3f, gy * 2.3f + 5.7f)
+            val n = n1 + (0.6f * n1 + 0.5f * n2 - n1) * u.grainRoughness
+            val luma = ColorMath.luminance(out[0], out[1], out[2])
+            val d = u.grain * GRAIN_STRENGTH * (0.3f + 0.7f * (4f * luma * (1f - luma)).coerceIn(0f, 1f)) * n
+            for (i in 0..2) out[i] += d
+        }
+        for (i in 0..2) out[i] = out[i].coerceIn(0f, 1f)
+    }
+
+    /** Rounds a developed colour to 8 bits, with dither below half a step to stop banding. */
+    fun quantize(e: FloatArray, x: Int, y: Int, clipping: Boolean): Int {
+        val d = hash(x + 7919, y + 104729) * DITHER
+        var r = (e[0] + d).coerceIn(0f, 1f)
+        var g = (e[1] + d).coerceIn(0f, 1f)
+        var b = (e[2] + d).coerceIn(0f, 1f)
+        if (clipping) {
+            if (max(e[0], max(e[1], e[2])) >= CLIP_HIGH) {
+                r = 1f; g = 0.15f; b = 0.15f
+            } else if (max(e[0], max(e[1], e[2])) <= CLIP_LOW) {
+                r = 0.15f; g = 0.4f; b = 1f
+            }
+        }
+        val ri = floor(r * 255f + 0.5f).toInt()
+        val gi = floor(g * 255f + 0.5f).toInt()
+        val bi = floor(b * 255f + 0.5f).toInt()
+        return (0xFF shl 24) or (ri shl 16) or (gi shl 8) or bi
+    }
+
+    // --- Parts ----------------------------------------------------------------------------
+
+    /** How much a linear colour looks like skin, 0..1: hue, colourfulness and lightness. */
+    fun skinWeight(c: FloatArray, lab: FloatArray): Float {
+        ColorMath.linearToOklab(max(c[0], 0f), max(c[1], 0f), max(c[2], 0f), lab)
+        val chroma = sqrt(lab[1] * lab[1] + lab[2] * lab[2])
+        if (chroma < 1e-4f) return 0f
+        val hue = Math.toDegrees(atan2(lab[2], lab[1]).toDouble()).toFloat()
+        val hueW = 1f - ColorMath.smoothstep(14f, 34f, ColorMath.hueDistance(hue, SKIN_HUE))
+        val chromaW = ColorMath.smoothstep(0.02f, 0.05f, chroma) * (1f - ColorMath.smoothstep(0.18f, 0.26f, chroma))
+        val lightW = ColorMath.smoothstep(0.25f, 0.4f, lab[0]) * (1f - ColorMath.smoothstep(0.92f, 0.99f, lab[0]))
+        return hueW * chromaW * lightW
+    }
+
+    private fun dehaze(a: Float, t0: Float, air: FloatArray, skin: Float, c: FloatArray, full: FloatArray) {
+        val t = t0.coerceIn(MIN_TRANSMISSION, 1f)
+        val y = ColorMath.luminance(c[0], c[1], c[2])
+        if (a > 0f) {
+            val tt = max(1f - a * (1f - t), MIN_TRANSMISSION)
+            val airY = ColorMath.luminance(air[0], air[1], air[2])
+            // Dehaze lifts contrast; it may darken a little, never turn a face murky.
+            val yd = max(max((y - airY) / tt + airY, y * (1f - DEHAZE_DARKEN * a)), 0f)
+            for (i in 0..2) full[i] = max((c[i] - air[i]) / tt + air[i], 0f)
+            val fy = ColorMath.luminance(full[0], full[1], full[2])
+            val kf = if (fy > MIN_LUM) yd / fy else 0f
+            val kl = if (y > MIN_LUM) yd / y else 0f
+            val m = 0.5f * (1f - 0.8f * skin)
+            for (i in 0..2) {
+                val lumOnly = c[i] * kl
+                c[i] = lumOnly + (full[i] * kf - lumOnly) * m
+            }
+        } else {
+            val veil = -a * HAZE_ADD * (0.35f + 0.65f * (1f - t))
+            for (i in 0..2) c[i] += (air[i] - c[i]) * veil
+        }
+    }
+
+    private fun vignetteStops(u: DevelopUniforms, px: Float, py: Float): Float {
+        // Roundness 0 follows the photo's shape; +100 is a circle, -100 a rounded rectangle.
+        val long = u.frame.photoLong
+        val circle = u.vignetteRoundness.coerceAtLeast(0f)
+        val sx = 1f + (u.frame.photoWidth / long - 1f) * circle
+        val sy = 1f + (u.frame.photoHeight / long - 1f) * circle
+        val e = 2f + 6f * (-u.vignetteRoundness).coerceAtLeast(0f)
+        val dx = abs((px - 0.5f) * 2f * sx)
+        val dy = abs((py - 0.5f) * 2f * sy)
+        val d = (dx.pow(e) + dy.pow(e)).pow(1f / e) / (sx.pow(e) + sy.pow(e)).pow(1f / e)
+        val start = 0.15f + 0.75f * u.vignetteMidpoint
+        val width = 0.05f + 0.9f * u.vignetteFeather
+        val f = ColorMath.smoothstep(start - width * 0.5f, start + width * 0.5f + 0.15f, d)
+        return u.vignette * (if (u.vignette < 0f) VIGNETTE_DARK else DevelopUniforms.VIGNETTE_LIGHT) * f
+    }
+
+    private fun shoulder(u: DevelopUniforms, c: FloatArray) {
+        val peak = max(c[0], max(c[1], c[2]))
+        if (peak <= u.knee) return
+        val range = 1f - u.knee
+        val s = ((peak - u.knee) / (u.headroom - u.knee)).coerceIn(0f, 1f)
+        val compressed = u.knee + range * (1f - (1f - s).pow(u.shoulderPower))
+        val k = compressed / peak
+        val whiten = ((peak - 1f) / (u.headroom - 1f)).coerceIn(0f, 1f) * 0.6f
+        for (i in 0..2) {
+            val v = c[i] * k
+            c[i] = v + (compressed - v) * whiten
+        }
+    }
+
+    /**
+     * Vibrance and saturation as one OKLab chroma change. Colours approach the edge of the
+     * gamut along a soft curve, so strong settings keep the differences between colours
+     * instead of flattening them into one clipped tone.
+     */
+    private fun chroma(u: DevelopUniforms, skin: Float, c: FloatArray, s: Scratch) {
+        val lab = s.lab
+        ColorMath.linearToOklab(c[0], c[1], c[2], lab)
+        val chroma = sqrt(lab[1] * lab[1] + lab[2] * lab[2])
+        if (chroma < 1e-5f) return
+        var f = if (u.saturation > 0f) 1f + u.saturation * SATURATION_UP * (1f - 0.45f * skin) else 1f + u.saturation
+        f *= if (u.vibrance > 0f) {
+            val muted = 1f - ColorMath.smoothstep(0.02f, 0.2f, chroma)
+            1f + u.vibrance * VIBRANCE_UP * muted * (1f - 0.7f * skin)
+        } else {
+            1f + u.vibrance * VIBRANCE_DOWN
+        }
+        val ha = lab[1] / chroma
+        val hb = lab[2] / chroma
+        var target = chroma * f
+        if (f > 1f) {
+            // Largest chroma at this lightness and hue that stays inside sRGB.
+            var lo = chroma
+            var hi = 0.5f
+            repeat(GAMUT_STEPS) {
+                val mid = 0.5f * (lo + hi)
+                ColorMath.oklabToLinear(lab[0], ha * mid, hb * mid, s.tmp)
+                if (inGamut(s.tmp)) lo = mid else hi = mid
+            }
+            val cMax = lo
+            val knee = min(GAMUT_KNEE * cMax, chroma)
+            if (target > knee && cMax > knee + 1e-5f) {
+                target = knee + (cMax - knee) * tanh((target - knee) / (cMax - knee))
+            }
+        }
+        ColorMath.oklabToLinear(lab[0], ha * target, hb * target, c)
+        for (i in 0..2) c[i] = c[i].coerceIn(0f, 1f)
+    }
+
+    private fun inGamut(c: FloatArray): Boolean = c[0] >= -1e-4f && c[0] <= 1.0001f && c[1] >= -1e-4f && c[1] <= 1.0001f && c[2] >= -1e-4f && c[2] <= 1.0001f
+
+    /** Differences smaller than [floor] are reduced (squared), larger ones pass. */
+    fun gate(d: Float, floor: Float): Float = if (abs(d) < floor) d * abs(d) / floor else d
+
+    /** log2 luminance to perceptual 0..1. */
+    fun perceptual(logY: Float): Float = 2f.pow(logY * INV_GAMMA).coerceIn(0f, 1f)
+
+    fun hash(x: Int, y: Int): Float {
+        var h = x * 374761393 + y * 668265263
+        h = (h xor (h ushr 13)) * 1274126177
+        h = h xor (h ushr 16)
+        return (h and 0xFFFFFF) / 8388607.5f - 1f
+    }
+
+    fun log2(v: Float): Float = ln(v) * INV_LN2
+
+    const val MIN_LUM: Float = 1e-4f
+    const val MIN_P: Float = 0.0155f
+    const val INV_GAMMA: Float = 1f / 2.2f
+    private const val INV_LN2 = 1.442695f
+
+    const val HIGHLIGHTS_DOWN: Float = 1.3f
+    const val SHADOWS_UP: Float = 2.2f
+    const val SHADOWS_DOWN: Float = 1.2f
+    const val CLARITY_UP: Float = 1.6f
+    const val CLARITY_DOWN: Float = 0.9f
+    const val CLARITY_LIMIT: Float = 0.9f
+    const val TEXTURE_UP: Float = 2.0f
+    const val TEXTURE_DOWN: Float = 0.9f
+    const val TEXTURE_LIMIT: Float = 0.2f
+    const val TEXTURE_GATE: Float = 0.02f
+    const val SHARPEN_GAIN: Float = 1.4f
+    const val HALO_SLACK: Float = 0.25f
+    const val WHITES_DOWN: Float = 0.22f
+    const val BLACKS_DOWN: Float = 0.5f
+    const val BLACKS_UP: Float = 0.1f
+    const val VIGNETTE_DARK: Float = 2.5f
+    const val SATURATION_UP: Float = 0.85f
+    const val VIBRANCE_UP: Float = 1.0f
+    const val VIBRANCE_DOWN: Float = 0.85f
+    const val GAMUT_KNEE: Float = 0.75f
+    const val GAMUT_STEPS: Int = 10
+    const val SKIN_HUE: Float = 55f
+    const val MIN_TRANSMISSION: Float = 0.25f
+    const val DEHAZE_DARKEN: Float = 0.35f
+    const val HAZE_ADD: Float = 0.5f
+    const val GRAIN_STRENGTH: Float = 0.09f
+    const val DITHER: Float = 0.4f / 255f
+    const val CLIP_HIGH: Float = 254.5f / 255f
+    const val CLIP_LOW: Float = 0.5f / 255f
+}

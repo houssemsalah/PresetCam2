@@ -1,0 +1,115 @@
+package com.presetcam.domain.develop
+
+import com.presetcam.domain.edit.ColorMath
+import kotlin.math.abs
+import kotlin.math.sin
+
+/**
+ * The start-up check that the GPU develops a photo the same way as the Kotlin reference. It
+ * uses a small synthetic image with gradients, fine detail, noise, skin and saturated colour,
+ * and settings that move almost every slider, so a driver bug in any part shows up.
+ */
+object DevelopSelfCheck {
+    const val WIDTH: Int = 96
+    const val HEIGHT: Int = 72
+
+    /** The photo is treated as a 4000 px one, so the detail kernels are their real size. */
+    val frame: DevelopFrame = DevelopFrame(WIDTH / 4000f, 4000f, 3000f)
+
+    fun pixels(): IntArray = IntArray(WIDTH * HEIGHT) { i ->
+        val x = i % WIDTH
+        val y = i / WIDTH
+        val fx = x / (WIDTH - 1f)
+        val fy = y / (HEIGHT - 1f)
+        val noise = (hash(x, y) * 0.04f)
+        val rgb = when {
+            // Skin patch.
+            x in 8..30 && y in 8..30 -> floatArrayOf(0.62f, 0.38f, 0.27f)
+            // Fine stripes for sharpening and texture.
+            x in 40..70 && y in 6..28 -> {
+                val s = if ((x / 2) % 2 == 0) 0.75f else 0.25f
+                floatArrayOf(s, s * 0.9f, s * 0.8f)
+            }
+            // Saturated colour wheel band.
+            y in 36..50 -> {
+                val h = fx * 6f
+                floatArrayOf(wave(h), wave(h + 2f), wave(h + 4f))
+            }
+            // Bright sky with a soft highlight.
+            y < 6 -> floatArrayOf(0.9f, 0.95f, 1f)
+            // Dark shadow ramp.
+            else -> floatArrayOf(fx * 0.3f, fy * 0.2f, 0.05f + 0.1f * sin(fx * 9f).coerceAtLeast(0f))
+        }
+        fun enc(v: Float) = ((v + noise).coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+        (0xFF shl 24) or (enc(rgb[0]) shl 16) or (enc(rgb[1]) shl 8) or enc(rgb[2])
+    }
+
+    /** Settings that touch every stage of the kernel at once. */
+    val settings: DevelopSettings = listOf(
+        DevelopParam.TEMPERATURE to 18f,
+        DevelopParam.TINT to -9f,
+        DevelopParam.EXPOSURE to 0.4f,
+        DevelopParam.CONTRAST to 22f,
+        DevelopParam.HIGHLIGHTS to -55f,
+        DevelopParam.SHADOWS to 40f,
+        DevelopParam.WHITES to 15f,
+        DevelopParam.BLACKS to -20f,
+        DevelopParam.TEXTURE to 30f,
+        DevelopParam.CLARITY to 25f,
+        DevelopParam.DEHAZE to 20f,
+        DevelopParam.VIBRANCE to 30f,
+        DevelopParam.SATURATION to 15f,
+        DevelopParam.SHARPENING to 60f,
+        DevelopParam.SHARPEN_MASKING to 20f,
+        DevelopParam.NOISE_REDUCTION to 30f,
+        DevelopParam.COLOR_NOISE to 40f,
+        DevelopParam.VIGNETTE to -30f,
+        DevelopParam.VIGNETTE_HIGHLIGHTS to 40f,
+        DevelopParam.GRAIN to 20f,
+    ).fold(DevelopSettings()) { s, (p, v) -> s.with(p, v) }
+
+    /** The Kotlin reference result. */
+    fun reference(analysis: DevelopAnalysis = analysis()): IntArray {
+        val out = IntArray(WIDTH * HEIGHT)
+        DevelopCpu.develop(pixels(), WIDTH, HEIGHT, 0, 0, DevelopUniforms(settings, frame), analysis, out)
+        return out
+    }
+
+    fun analysis(): DevelopAnalysis = DevelopAnalysis.of(pixels(), WIDTH, HEIGHT)
+
+    /** How a GPU result compares: the share of channels more than 2 levels off, and the worst. */
+    data class Result(val farShare: Float, val worst: Int) {
+        val passed: Boolean get() = farShare <= MAX_FAR_SHARE && worst <= MAX_WORST
+    }
+
+    fun compare(reference: IntArray, gpu: IntArray): Result {
+        require(reference.size == gpu.size) { "Size mismatch" }
+        var far = 0
+        var worst = 0
+        for (i in reference.indices) {
+            for (s in intArrayOf(16, 8, 0)) {
+                val d = abs(((reference[i] shr s) and 0xFF) - ((gpu[i] shr s) and 0xFF))
+                if (d > 2) far++
+                if (d > worst) worst = d
+            }
+        }
+        return Result(far / (reference.size * 3f), worst)
+    }
+
+    const val MAX_FAR_SHARE: Float = 0.01f
+    const val MAX_WORST: Int = 12
+
+    private fun wave(h: Float): Float {
+        val t = ((h % 6f) + 6f) % 6f
+        val v = when {
+            t < 1f -> 1f
+            t < 2f -> 2f - t
+            t < 4f -> 0f
+            t < 5f -> t - 4f
+            else -> 1f
+        }
+        return ColorMath.linearToSrgbExact(0.05f + 0.85f * v)
+    }
+
+    private fun hash(x: Int, y: Int): Float = DevelopKernel.hash(x * 31 + 7, y * 17 + 3)
+}
