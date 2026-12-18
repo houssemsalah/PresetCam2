@@ -15,6 +15,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Write access only to publish the debug APK as a pre-release (see the last steps).
+    permissions:
+      contents: write
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +39,13 @@ jobs:
 
       - name: Build debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Check the debug APK installs
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK"
+          "$BT/aapt2" dump badging "$APK" | head -3
 
       # Release signing: add these repository secrets (Settings > Secrets and variables > Actions):
       #   PRESETCAM_KEYSTORE_BASE64  base64 of the .jks file
@@ -64,6 +74,23 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      # One pre-release per branch, replaced on every push, holding the debug APK as a single file:
+      # tap it on the phone and install, no zip to extract.
+      - name: Publish the debug APK
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
+          TAG="apk-$(echo "$BRANCH" | tr '/' '-')"
+          FILE="PresetCam-$VERSION-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/$FILE"
+          gh release delete "$TAG" --cleanup-tag --yes || true
+          gh release create "$TAG" "$RUNNER_TEMP/$FILE" --prerelease --target "$GITHUB_SHA" \
+            --title "PresetCam $VERSION debug ($BRANCH)" \
+            --notes "Debug build of $BRANCH at ${GITHUB_SHA::7}. If Android refuses to install it over an older PresetCam debug build, uninstall that one first: each build is signed with a new debug key."
 
       - name: Upload test and lint reports
         if: always()
