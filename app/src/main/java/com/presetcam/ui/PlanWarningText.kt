@@ -4,6 +4,7 @@ import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.LensMap
 import com.presetcam.domain.ManualParameter
+import com.presetcam.domain.MultiFrameBlock
 import com.presetcam.domain.PlanWarning
 import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.settings.VideoStabilization
@@ -52,6 +53,11 @@ fun PlanWarning.describe(): String = when (this) {
         "${requested.label()} stabilisation isn't available on this camera, so ${applied.label().lowercase(Locale.US)} is used" +
             if (applied == VideoStabilization.OFF) ": hold the phone steady or use a gimbal" else ""
     PlanWarning.HdrVideoUnavailable -> "This camera can't record HDR (HLG) video, so it records standard video"
+    is PlanWarning.MultiFrameOff -> "${mode.label} is off: " + when (reason) {
+        MultiFrameBlock.VENDOR_PROCESSING -> "the phone's own Night or Portrait processing makes this photo"
+        MultiFrameBlock.RAW_FORMAT -> "it saves JPEG only. Switch the format to JPEG"
+        MultiFrameBlock.MANUAL_EXPOSURE -> "the bracket needs auto exposure. Clear manual ISO and shutter"
+    }
     PlanWarning.HyperfocalUnknown -> "This lens doesn't report its optics, so focus is set to infinity instead of the hyperfocal distance"
 }
 

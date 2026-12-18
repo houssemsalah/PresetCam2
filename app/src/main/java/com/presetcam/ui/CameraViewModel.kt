@@ -15,24 +15,23 @@ import com.presetcam.camera.ApplyResult
 import com.presetcam.camera.CameraEngine
 import com.presetcam.camera.CaptureOutcome
 import com.presetcam.camera.DeviceStatus
-import com.presetcam.camera.LocationTagger
-import com.presetcam.camera.PerfStats
-import com.presetcam.camera.StorageState
-import com.presetcam.camera.ThermalLevel
-import com.presetcam.domain.ExtensionKind
-import com.presetcam.domain.LensMap
-import com.presetcam.domain.planContext
-import com.presetcam.domain.settings.VolumeKeyAction
 import com.presetcam.camera.LensFacing
 import com.presetcam.camera.Live3AState
+import com.presetcam.camera.LocationTagger
+import com.presetcam.camera.PerfStats
 import com.presetcam.camera.RecordingState
+import com.presetcam.camera.StorageState
+import com.presetcam.camera.ThermalLevel
 import com.presetcam.data.AppExtractor
 import com.presetcam.data.ConfigTransfer
+import com.presetcam.data.PresetCodec
 import com.presetcam.data.PresetRepository
 import com.presetcam.data.SavedSession
 import com.presetcam.data.SessionStateRepository
 import com.presetcam.data.SettingsRepository
 import com.presetcam.data.TransferResult
+import com.presetcam.diagnostics.DiagnosticsCounts
+import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.CameraCapabilities
 import com.presetcam.domain.CameraFacing
 import com.presetcam.domain.CameraPreset
@@ -40,25 +39,26 @@ import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.ExposurePlanner
+import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.FilterSettings
 import com.presetcam.domain.FilterSupport
+import com.presetcam.domain.LensMap
 import com.presetcam.domain.Look
 import com.presetcam.domain.ShootingMode
+import com.presetcam.domain.planContext
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.settings.AssistantSettings
+import com.presetcam.domain.settings.VolumeKeyAction
+import com.presetcam.domain.stack.MultiFrame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import com.presetcam.diagnostics.DiagnosticsCounts
-import com.presetcam.diagnostics.DiagnosticsLog
-import com.presetcam.data.PresetCodec
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Editable state owned by the ViewModel; everything else in [CameraUiState] is derived. */
 private data class EditState(
@@ -232,6 +233,14 @@ class CameraViewModel(
 
     val perf: StateFlow<PerfStats> = engine.perf
     val captureProgress: StateFlow<Int?> = engine.captureProgress
+    val stackProgress: StateFlow<String?> = engine.stackProgress
+
+    /** Multi-frame merge for the working preset (the planner may still switch it off). */
+    fun setMultiFrame(value: MultiFrame) {
+        // Re-applying the mode lets Night swap between the phone's Night processing and the own stack.
+        val mode = uiState.value.mode
+        updateWorking { mode.applyTo(it.copy(multiFrame = value)) }
+    }
     val postview: StateFlow<android.graphics.Bitmap?> = engine.postview
     val thermal: StateFlow<ThermalLevel> = deviceStatus.thermal
 
@@ -747,6 +756,8 @@ class CameraViewModel(
             shutterSound = settings.shutterSound,
             retouch = plan.preset.retouch.takeIf { !it.isNoOp && plan.preset.photoFormat.includesProcessed },
             keepOriginal = settings.keepRetouchOriginal,
+            multiFrame = plan.multiFrame,
+            onTripod = plan.preset.onTripod,
         )
         return when (val outcome = engine.takePhoto(plan.preset.photoFormat, tags)) {
             is CaptureOutcome.Saved -> {

@@ -11,21 +11,21 @@ import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.domain.image.Plane
 import com.presetcam.domain.retouch.Box
 import com.presetcam.domain.retouch.FaceContours
 import com.presetcam.domain.retouch.FaceLandmarks
-import com.presetcam.domain.retouch.Plane
 import com.presetcam.domain.retouch.Pt
 import com.presetcam.domain.retouch.RetouchEngine
 import com.presetcam.domain.retouch.RetouchResult
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.retouch.RgbImage
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * Finds faces with ML Kit's bundled on-device face contour model and runs [RetouchEngine] on

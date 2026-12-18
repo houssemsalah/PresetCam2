@@ -4,6 +4,7 @@ import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.FlashSetting
 import com.presetcam.domain.settings.VideoStabilization
+import com.presetcam.domain.stack.MultiFrame
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -36,6 +37,8 @@ data class CameraPreset(
     val filter: FilterSettings = FilterSettings(),
     /** Retouch Studio: face-aware retouch applied to the full-resolution photo after capture. */
     val retouch: RetouchSettings = RetouchSettings(),
+    /** PresetCam's own multi-frame merge (Smart, Night stack, HDR merge); JPEG photos only. */
+    val multiFrame: MultiFrame = MultiFrame.OFF,
     /** Per-shot choices that belong to the preset rather than to the whole app. */
     val options: PresetOptions = PresetOptions(),
     /** Which physical lens serves the zoom. */

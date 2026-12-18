@@ -42,6 +42,7 @@ import androidx.camera.core.ExperimentalSessionConfig
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.MeteringPoint
 import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
@@ -104,8 +105,10 @@ import com.presetcam.domain.settings.NoiseReduction
 import com.presetcam.domain.settings.PhotoAspect
 import com.presetcam.domain.settings.Sharpening
 import com.presetcam.domain.settings.VideoStabilization
+import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.processing.FilterSurfaceProcessor
 import com.presetcam.processing.PhotoFilter
+import com.presetcam.processing.StackProcessor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1299,13 +1302,18 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val retouch: RetouchSettings? = null,
         /** Save the untouched photo as "<name>_original" before retouching. */
         val keepOriginal: Boolean = true,
+        /** PresetCam's own multi-frame merge for this shot (from the plan). */
+        val multiFrame: MultiFrame = MultiFrame.OFF,
+        /** A tripod allows a longer night stack. */
+        val onTripod: Boolean = false,
     )
 
     suspend fun takePhoto(format: PhotoFormat, tags: PhotoTags): CaptureOutcome {
         var filter: GradeParams? = null
-        val outcome = sessionLock.withLock {
+        var burst: List<StackProcessor.Shot>? = null
+        val stamp = timestamp()
+        val captured = sessionLock.withLock {
             val capture = imageCapture ?: return@withLock CaptureOutcome.Failed("Camera is not ready")
-            val stamp = timestamp()
             val ultraHdr = boundKey?.ultraHdr == true
             // Photos get the filter only when the viewfinder showed it.
             // The shader's skin smoothing only previews the retouch; photos get the real one below.
@@ -1317,6 +1325,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             diagnostics.event(TAG, "Capture $format uhdr=$ultraHdr gpu=${filter != null} mirror=${metadata.isReversedHorizontal}")
             // CameraX plays the sound itself where the law requires it; otherwise it follows the setting.
             if (tags.shutterSound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.SHUTTER_CLICK)
+            if (tags.multiFrame != MultiFrame.OFF && format == PhotoFormat.JPEG) {
+                val shots = captureBurst(capture, tags.multiFrame, tags.onTripod)
+                if (shots.isEmpty()) return@withLock CaptureOutcome.Failed("The burst could not be captured")
+                burst = shots
+                return@withLock CaptureOutcome.Saved(emptyList())
+            }
             when (format) {
                 PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG, metadata))
                 PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG, metadata))
@@ -1327,7 +1341,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 )
             }
         }
-        if (outcome !is CaptureOutcome.Saved) return outcome
+        if (captured !is CaptureOutcome.Saved) return captured
+        // The merge runs outside the session lock: the viewfinder keeps running while frames merge.
+        val outcome = burst?.let { shots -> mergeBurst(shots, tags, stamp) ?: return CaptureOutcome.Failed("The merged photo could not be saved") } ?: captured
         val jpegs = outcome.uris.filter { appContext.contentResolver.getType(it) == MIME_JPEG }
         val applied = filter
         val retouch = tags.retouch?.takeIf { !it.isNoOp }
@@ -1354,7 +1370,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
         }
         jpegs.forEach { tagPreset(it, tags.presetName) }
-        return outcome.copy(note = notes.firstOrNull())
+        return outcome.copy(note = notes.firstOrNull() ?: outcome.note)
     }
 
     /** Writes the preset name into the JPEG's EXIF (image description and user comment). */
@@ -1375,6 +1391,110 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             } catch (e: IllegalArgumentException) {
                 diagnostics.warn(TAG, "Preset name not written to $uri: ${e.message.orEmpty()}")
             }
+        }
+    }
+
+    private val stackProcessor: StackProcessor by lazy { StackProcessor(appContext, diagnostics) }
+    private val burstExecutor: Executor by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "PresetCamBurst") } }
+    private val _stackProgress = MutableStateFlow<String?>(null)
+
+    /** What the multi-frame capture is doing ("Hold still 3/8", "Merging 5/8"), or null. */
+    val stackProgress: StateFlow<String?> = _stackProgress.asStateFlow()
+
+    /**
+     * Captures the frames of [mode] into memory. HDR brackets the exposure with exposure
+     * compensation (each step waits for auto exposure to settle) and restores it afterwards.
+     */
+    private suspend fun captureBurst(capture: ImageCapture, mode: MultiFrame, onTripod: Boolean): List<StackProcessor.Shot> {
+        val shots = mutableListOf<StackProcessor.Shot>()
+        try {
+            if (mode == MultiFrame.HDR) {
+                val target = camera ?: return shots
+                val exposure = target.cameraInfo.exposureState
+                if (!exposure.isExposureCompensationSupported) {
+                    _stackProgress.value = "Hold still"
+                    takeInMemory(capture, 0f)?.let { shots += it }
+                    diagnostics.warn(TAG, "HDR bracket: exposure compensation unsupported, one frame")
+                    return shots
+                }
+                val base = exposure.exposureCompensationIndex
+                val step = exposure.exposureCompensationStep.toFloat()
+                val range = exposure.exposureCompensationRange
+                try {
+                    MultiFrame.HDR_BRACKET_EV.forEachIndexed { n, ev ->
+                        val index = (base + (ev / step).roundToInt()).coerceIn(range.lower, range.upper)
+                        guarded("EV bracket") { target.cameraControl.setExposureCompensationIndex(index).await() }
+                        _stackProgress.value = "Hold still ${n + 1}/${MultiFrame.HDR_BRACKET_EV.size}"
+                        val shot = takeInMemory(capture, (index - base) * step) ?: return shots
+                        shots += shot
+                    }
+                } finally {
+                    guarded("EV restore") { target.cameraControl.setExposureCompensationIndex(base).await() }
+                }
+            } else {
+                val frames = mode.frames(onTripod)
+                for (n in 0 until frames) {
+                    _stackProgress.value = "Hold still ${n + 1}/$frames"
+                    shots += takeInMemory(capture, 0f) ?: break
+                }
+            }
+            diagnostics.event(TAG, "Burst $mode: ${shots.size} frames")
+            return shots
+        } finally {
+            if (shots.isEmpty()) _stackProgress.value = null
+        }
+    }
+
+    /** One frame as JPEG bytes in memory, or null when the camera failed it. */
+    private suspend fun takeInMemory(capture: ImageCapture, ev: Float): StackProcessor.Shot? = suspendCancellableCoroutine { cont ->
+        capture.takePicture(
+            burstExecutor,
+            object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    val shot = try {
+                        if (image.planes.size == 1) {
+                            val buffer = image.planes[0].buffer
+                            val bytes = ByteArray(buffer.remaining())
+                            buffer.get(bytes)
+                            StackProcessor.Shot(bytes, image.imageInfo.rotationDegrees, ev)
+                        } else {
+                            diagnostics.warn(TAG, "Burst frame in format ${image.format} is not JPEG; skipped")
+                            null
+                        }
+                    } finally {
+                        image.close()
+                    }
+                    if (cont.isActive) cont.resume(shot)
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    diagnostics.event(TAG, "Burst frame failed (code ${exception.imageCaptureError})", exception)
+                    if (cont.isActive) cont.resume(null)
+                }
+            },
+        )
+    }
+
+    /** Merges [shots] and saves the photo; null when it could not be saved. */
+    private suspend fun mergeBurst(shots: List<StackProcessor.Shot>, tags: PhotoTags, stamp: String): CaptureOutcome.Saved? {
+        try {
+            val target = StackProcessor.Target(
+                displayName = "PC_$stamp",
+                mirror = tags.mirror && boundKey?.facing == LensFacing.FRONT,
+                location = tags.location,
+            )
+            return when (val result = stackProcessor.process(tags.multiFrame, shots, target) { _stackProgress.value = it }) {
+                is StackProcessor.Result.Saved -> {
+                    diagnostics.event(TAG, "${tags.multiFrame} saved ${result.uri} from ${result.frames} frames")
+                    CaptureOutcome.Saved(listOf(result.uri), result.note)
+                }
+                is StackProcessor.Result.Failed -> {
+                    diagnostics.warn(TAG, "${tags.multiFrame} failed: ${result.reason}")
+                    null
+                }
+            }
+        } finally {
+            _stackProgress.value = null
         }
     }
 

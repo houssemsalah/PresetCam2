@@ -1,5 +1,7 @@
 package com.presetcam.domain
 
+import com.presetcam.domain.stack.MultiFrame
+
 /**
  * The mode carousel under the viewfinder. Each mode is a transformation of the working preset,
  * so presets stay the single source of truth for what the camera does.
@@ -23,9 +25,22 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
         val auto = preset.exposure.copy(iso = null, shutterNanos = null)
         // Retouch belongs to Beauty: every other mode switches it off so it never runs unnoticed.
         val noRetouch = preset.retouch.copy(enabled = false)
+        // The night stack belongs to Night; other photo modes keep Smart / HDR merge.
+        val dayMerge = if (preset.multiFrame == MultiFrame.NIGHT) MultiFrame.OFF else preset.multiFrame
         return when (this) {
-            NIGHT -> preset.copy(mode = CaptureMode.PHOTO, extension = ExtensionKind.NIGHT, photoFormat = PhotoFormat.JPEG, exposure = auto, retouch = noRetouch)
-            PORTRAIT -> preset.copy(mode = CaptureMode.PHOTO, extension = ExtensionKind.BOKEH, photoFormat = PhotoFormat.JPEG, exposure = auto, retouch = noRetouch)
+            // Night runs either the phone's Night processing or PresetCam's own night stack.
+            NIGHT -> preset.copy(
+                mode = CaptureMode.PHOTO,
+                extension = if (preset.multiFrame == MultiFrame.NIGHT) ExtensionKind.NONE else ExtensionKind.NIGHT,
+                multiFrame = if (preset.multiFrame == MultiFrame.NIGHT) MultiFrame.NIGHT else MultiFrame.OFF,
+                photoFormat = PhotoFormat.JPEG,
+                exposure = auto,
+                retouch = noRetouch,
+            )
+            PORTRAIT -> preset.copy(
+                mode = CaptureMode.PHOTO, extension = ExtensionKind.BOKEH, photoFormat = PhotoFormat.JPEG, exposure = auto,
+                retouch = noRetouch, multiFrame = MultiFrame.OFF,
+            )
             BEAUTY -> preset.copy(
                 mode = CaptureMode.PHOTO,
                 extension = ExtensionKind.NONE,
@@ -33,9 +48,13 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
                 exposure = auto,
                 // Keeps the user's own slider values; a fresh preset starts from the Natural style.
                 retouch = preset.retouch.copy(enabled = true),
+                multiFrame = dayMerge,
             )
-            PHOTO -> preset.copy(mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto, retouch = noRetouch)
-            PRO -> preset.copy(mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, retouch = noRetouch)
+            PHOTO -> preset.copy(
+                mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto,
+                retouch = noRetouch, multiFrame = dayMerge,
+            )
+            PRO -> preset.copy(mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, retouch = noRetouch, multiFrame = dayMerge)
             VIDEO -> preset.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto, retouch = noRetouch)
             PRO_VIDEO -> preset.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, retouch = noRetouch)
         }
@@ -46,6 +65,7 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
         fun of(preset: CameraPreset): ShootingMode = when {
             preset.mode == CaptureMode.VIDEO -> if (preset.exposure.isManual || preset.focus != FocusSetting.Auto) PRO_VIDEO else VIDEO
             preset.extension == ExtensionKind.NIGHT -> NIGHT
+            preset.multiFrame == MultiFrame.NIGHT && preset.extension == ExtensionKind.NONE -> NIGHT
             preset.extension == ExtensionKind.BOKEH -> PORTRAIT
             preset.extension == ExtensionKind.FACE_RETOUCH -> BEAUTY
             preset.retouch.enabled && preset.extension == ExtensionKind.NONE -> BEAUTY

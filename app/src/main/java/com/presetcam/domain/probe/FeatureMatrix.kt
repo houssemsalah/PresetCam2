@@ -116,13 +116,14 @@ object FeatureMatrix {
         "Video EIS", "Preview stabilization", "OIS", "Ultra HDR JPEG", "CameraX NIGHT", "CameraX HDR",
         "CameraX BOKEH", "CameraX AUTO", "CameraX FACE_RETOUCH", "Zoom range", "Macro", "Pro Video shutter angle",
         "1080p 120 fps", "Slow motion", "Hidden full-resolution camera ids",
-        "Retouch Studio (own face retouch)",
+        "Retouch Studio (own face retouch)", "Smart photo (own 4-frame merge)", "Night stack (own multi-frame)",
+        "HDR merge (own exposure bracket)", "Night: own multi-frame stacking",
     )
 
     /** Features on the roadmap (v0.3 image quality, v0.4 video, later). */
     private val PLANNED: List<String> = listOf(
         "Max-resolution capture", "RAW on each physical lens", "Long exposure", "4K 120 fps", "Log profile", "HLG + 60 fps", "Kelvin + tint", "HEIF", "10-bit HEIF", "10-bit YUV (P010)",
-        "Display P3", "Concurrent front + back", "Night: own multi-frame stacking", "Expert RAW-style merged DNG",
+        "Display P3", "Concurrent front + back", "Expert RAW-style merged DNG",
         "HDR bracketing",
     )
 
@@ -341,6 +342,9 @@ object FeatureMatrix {
             ext("BOKEH"),
             ext("AUTO"),
             ext("FACE_RETOUCH"),
+            row(area, "Smart photo (own 4-frame merge)", "P0", FeatureStatus.SUPPORTED, "in-memory JPEG burst, tile alignment, motion-robust merge"),
+            row(area, "Night stack (own multi-frame)", "P0", FeatureStatus.SUPPORTED, "8 frames handheld / 16 on a tripod, aligned and merged"),
+            row(area, "HDR merge (own exposure bracket)", "P0", FeatureStatus.SUPPORTED, "-2 / 0 / +1 EV via exposure compensation, exposure fusion with ghost rejection"),
             row(
                 area, "Retouch Studio (own face retouch)", "P0", FeatureStatus.SUPPORTED,
                 "on-device face contours + full-resolution frequency separation; needs no vendor extension",

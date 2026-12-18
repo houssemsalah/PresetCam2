@@ -1,23 +1,23 @@
 package com.presetcam.domain
 
+import com.presetcam.domain.image.Plane
+import com.presetcam.domain.image.Raster
+import com.presetcam.domain.retouch.Box
 import com.presetcam.domain.retouch.FaceContours
 import com.presetcam.domain.retouch.FaceLandmarks
-import com.presetcam.domain.retouch.Plane
 import com.presetcam.domain.retouch.Pt
-import com.presetcam.domain.retouch.Raster
 import com.presetcam.domain.retouch.RetouchEngine
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.retouch.RetouchStyle
 import com.presetcam.domain.retouch.RgbImage
-import com.presetcam.domain.retouch.Box
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class RetouchEngineTest {
     private val size = 400

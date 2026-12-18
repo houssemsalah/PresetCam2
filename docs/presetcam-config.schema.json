@@ -183,6 +183,9 @@
                 "retouch": {
                     "$ref": "#/$defs/RetouchSettings"
                 },
+                "multiFrame": {
+                    "$ref": "#/$defs/MultiFrame"
+                },
                 "options": {
                     "$ref": "#/$defs/PresetOptions"
                 },
@@ -400,6 +403,15 @@
                 "ORANGE",
                 "RED",
                 "GREEN"
+            ]
+        },
+        "MultiFrame": {
+            "type": "string",
+            "enum": [
+                "OFF",
+                "SMART",
+                "NIGHT",
+                "HDR"
             ]
         },
         "NoiseReduction": {

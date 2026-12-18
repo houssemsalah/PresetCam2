@@ -122,6 +122,7 @@ import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.FlashSetting
 import com.presetcam.domain.settings.PhotoAspect
+import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.ui.components.CaptureBlink
 import com.presetcam.ui.components.CountdownBadge
 import com.presetcam.ui.components.FilterPanel
@@ -135,10 +136,13 @@ import com.presetcam.ui.components.InfoTag
 import com.presetcam.ui.components.LevelIndicator
 import com.presetcam.ui.components.Live3AOverlay
 import com.presetcam.ui.components.ModeCarousel
+import com.presetcam.ui.components.MultiFrameChips
+import com.presetcam.ui.components.MultiFrameChoice
 import com.presetcam.ui.components.PostviewBadge
 import com.presetcam.ui.components.ProPanel
 import com.presetcam.ui.components.RetouchBar
 import com.presetcam.ui.components.SafeZoneGuides
+import com.presetcam.ui.components.StackBadge
 import com.presetcam.ui.components.ShutterButton
 import com.presetcam.ui.components.StatusLine
 import com.presetcam.ui.components.ZoomPills
@@ -161,6 +165,7 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
     val storage by viewModel.storage.collectAsStateWithLifecycle()
     val progress by viewModel.captureProgress.collectAsStateWithLifecycle()
     val postview by viewModel.postview.collectAsStateWithLifecycle()
+    val stackProgress by viewModel.stackProgress.collectAsStateWithLifecycle()
     LaunchedEffect(audioGranted) { viewModel.audioGranted = audioGranted }
     DisposableEffect(Unit) {
         viewModel.cameraOnScreen = true
@@ -351,6 +356,7 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 }
             }
             PostviewBadge(postview, progress, Modifier.align(Alignment.TopEnd).padding(10.dp))
+            StackBadge(stackProgress, Modifier.align(Alignment.Center))
             if (assistant.floatingShutter && !isVideo) {
                 FloatingShutter(
                     enabled = state.cameraReady && plan != null && !state.busy,
@@ -421,6 +427,18 @@ fun CameraScreen(viewModel: CameraViewModel, audioGranted: Boolean, onOpenSettin
                 onStrength = viewModel::setExtensionStrength,
                 retouch = preset.retouch.takeIf { state.mode == ShootingMode.BEAUTY && !isRecording },
                 onRetouch = viewModel::setRetouch,
+                multiFrame = when (state.mode) {
+                    ShootingMode.PHOTO, ShootingMode.PRO, ShootingMode.BEAUTY -> MultiFrameChoice(
+                        listOf(MultiFrame.OFF to "Single", MultiFrame.SMART to "Smart", MultiFrame.HDR to "HDR merge"),
+                        preset.multiFrame,
+                    )
+                    ShootingMode.NIGHT -> MultiFrameChoice(
+                        listOf(MultiFrame.OFF to "Phone Night", MultiFrame.NIGHT to "Night stack"),
+                        preset.multiFrame,
+                    )
+                    else -> null
+                },
+                onMultiFrame = { tick(); viewModel.setMultiFrame(it) },
                 onSuggestion = { id -> tick(); viewModel.selectPreset(id) },
                 onWarnings = viewModel::openEditor,
                 onBefore = viewModel::setBeforeView,
@@ -912,6 +930,8 @@ private fun ViewfinderCluster(
     onStrength: (Int) -> Unit,
     retouch: RetouchSettings?,
     onRetouch: (RetouchSettings) -> Unit,
+    multiFrame: MultiFrameChoice?,
+    onMultiFrame: (MultiFrame) -> Unit,
     onSuggestion: (String) -> Unit,
     onWarnings: () -> Unit,
     onBefore: (Boolean) -> Unit,
@@ -926,6 +946,7 @@ private fun ViewfinderCluster(
         suggestion?.let { hint -> SuggestionChip(hint.text) { onSuggestion(hint.presetId) } }
         strength?.let { StrengthSlider(it, onStrength) }
         retouch?.let { RetouchBar(it, onRetouch) }
+        multiFrame?.let { MultiFrameChips(it, onMultiFrame) }
         warnings.firstOrNull()?.let { warning ->
             WarningChip(
                 text = warning.describe() + if (warnings.size > 1) "  (+${warnings.size - 1})" else "",

@@ -1,6 +1,7 @@
 package com.presetcam.domain
 
 import com.presetcam.domain.settings.VideoStabilization
+import com.presetcam.domain.stack.MultiFrame
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.ln
@@ -52,6 +53,8 @@ data class ExposurePlan(
     val closeUp: Boolean = false,
     /** Video runs in a constrained high-speed (slow-motion) session at the preset's fps. */
     val slowMotion: Boolean = false,
+    /** The multi-frame merge this shot really gets (OFF when the preset asks for none or cannot have one). */
+    val multiFrame: MultiFrame = MultiFrame.OFF,
 )
 
 /** Every adjustment or caution the planner reports. The UI renders each one; none is silent. */
@@ -96,7 +99,12 @@ sealed interface PlanWarning {
     data object HdrVideoUnavailable : PlanWarning
     /** The lens does not report focal length, aperture or sensor size; focus is set to infinity. */
     data object HyperfocalUnknown : PlanWarning
+    /** The preset asks for a multi-frame merge that cannot run with its other settings; one frame is taken. */
+    data class MultiFrameOff(val mode: MultiFrame, val reason: MultiFrameBlock) : PlanWarning
 }
+
+/** Why a multi-frame merge was switched off for a shot. */
+enum class MultiFrameBlock { VENDOR_PROCESSING, RAW_FORMAT, MANUAL_EXPOSURE }
 
 enum class ManualParameter { ISO, SHUTTER }
 
@@ -159,7 +167,9 @@ object ExposurePlanner {
         val isPhoto = resolved.mode == CaptureMode.PHOTO
         val hdrVideo = !slowMotion && resolveHdrVideo(resolved, caps, context, warnings)
         val gpu = !slowMotion && FilterSupport.active(resolved, hlgVideo = hdrVideo, protectSkin = context.protectSkin)
-        val ultraHdrPossible = isPhoto && resolved.extension == ExtensionKind.NONE && context.ultraHdrWanted &&
+        val multiFrame = resolveMultiFrame(resolved, warnings)
+        // Merged photos are encoded by PresetCam as standard JPEG, so Ultra HDR is off for them.
+        val ultraHdrPossible = multiFrame == MultiFrame.OFF && isPhoto && resolved.extension == ExtensionKind.NONE && context.ultraHdrWanted &&
             resolved.photoFormat == PhotoFormat.JPEG && caps.supportsUltraHdr && !gpu
         val lens = if (slowMotion) null else resolveLens(resolved, caps, context, ultraHdrPossible, warnings)
         val ultraHdr = ultraHdrPossible && (lens == null || lens.supportsUltraHdr)
@@ -191,7 +201,25 @@ object ExposurePlanner {
             stabilization = if (slowMotion) VideoStabilization.OFF else resolveStabilization(resolved, caps, context, warnings),
             closeUp = context.closeUp && lens == null,
             slowMotion = slowMotion,
+            multiFrame = multiFrame,
         )
+    }
+
+    /** The preset's multi-frame merge when it can run: photo, no vendor processing, JPEG, auto exposure for HDR. */
+    private fun resolveMultiFrame(preset: CameraPreset, warnings: MutableList<PlanWarning>): MultiFrame {
+        val wanted = preset.multiFrame
+        if (wanted == MultiFrame.OFF || preset.mode != CaptureMode.PHOTO) return MultiFrame.OFF
+        val block = when {
+            preset.extension != ExtensionKind.NONE -> MultiFrameBlock.VENDOR_PROCESSING
+            preset.photoFormat != PhotoFormat.JPEG -> MultiFrameBlock.RAW_FORMAT
+            wanted == MultiFrame.HDR && preset.exposure.isManual -> MultiFrameBlock.MANUAL_EXPOSURE
+            else -> null
+        }
+        if (block != null) {
+            warnings += PlanWarning.MultiFrameOff(wanted, block)
+            return MultiFrame.OFF
+        }
+        return wanted
     }
 
     /** Slowest handheld shutter for a 35 mm-equivalent focal length: exposure time <= 1 / (2 x f). */

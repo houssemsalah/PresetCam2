@@ -1,5 +1,7 @@
 package com.presetcam.domain.retouch
 
+import com.presetcam.domain.image.Plane
+import com.presetcam.domain.image.Raster
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil

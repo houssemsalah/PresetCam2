@@ -4,6 +4,7 @@ import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.retouch.RetouchStyle
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.VideoStabilization
+import com.presetcam.domain.stack.MultiFrame
 
 /**
  * Built-in presets. The first eight are the agreed v1 set; the rest follow published guidance
@@ -614,6 +615,35 @@ object DefaultPresets {
         builtIn = true,
     )
 
+    /** Smart photo: 4 frames aligned and merged on every shot for cleaner detail, with the camera's own look. */
+    val SMART_PHOTO: CameraPreset = CameraPreset(
+        id = "builtin.smart_photo",
+        name = "Smart photo",
+        category = PresetCategory.NATURAL,
+        multiFrame = MultiFrame.SMART,
+        builtIn = true,
+    )
+
+    /** PresetCam's own handheld night stack (8 frames; 16 with the tripod flag), shadows lifted after the merge. */
+    val NIGHT_STACK: CameraPreset = CameraPreset(
+        id = "builtin.night_stack",
+        name = "Night stack",
+        category = PresetCategory.NIGHT,
+        multiFrame = MultiFrame.NIGHT,
+        subject = SubjectHint.STATIC,
+        builtIn = true,
+    )
+
+    /** High-contrast scenes: a -2 / 0 / +1 EV bracket fused, so bright sky and dark foreground both keep detail. */
+    val HDR_MERGE: CameraPreset = CameraPreset(
+        id = "builtin.hdr_merge",
+        name = "HDR merge",
+        category = PresetCategory.HDR,
+        multiFrame = MultiFrame.HDR,
+        subject = SubjectHint.STATIC,
+        builtIn = true,
+    )
+
     val ALL: List<CameraPreset> = listOf(
         DAILY, DAYLIGHT_RAW, PORTRAIT_3X, NIGHT, TRIPOD_NIGHT_RAW, ACTION, ZOOM_5X, VIDEO_4K60,
         GOLDEN_HOUR, LANDSCAPE, ARCHITECTURE, PORTRAIT_NATURAL, FOOD, MACRO, CONCERT, KIDS_PETS, NIGHT_CITY,
@@ -621,5 +651,6 @@ object DefaultPresets {
         CINEMATIC_24, CINEMATIC_FLAT, CINEMATIC_NIGHT, SMOOTH_60, SLOW_MO_240, SLOW_MO_120, BEAUTY_PORTRAIT, VIVID_EVERYDAY, TRUE_TONE_EVERYDAY,
         MONO_STREET, FILM_400, VIVID, MUTED, SELFIE_MONO, CINEMATIC_MONO, CINEMATIC_FILM,
         HDR_60, VLOG_WALK, MOON, SPORT_5X, STREET_ZONE, BACKLIT_PORTRAIT, SNOW_BEACH,
+        SMART_PHOTO, NIGHT_STACK, HDR_MERGE,
     )
 }
