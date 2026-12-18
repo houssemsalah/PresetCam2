@@ -10,6 +10,8 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.hardware.camera2.params.StreamConfigurationMap
+import android.media.MediaRecorder
 import android.provider.MediaStore
 import android.util.Log
 import android.util.Range
@@ -191,16 +193,24 @@ class CameraEngine(private val appContext: Context) {
                 .toSet()
         }.orEmpty()
 
-        // CameraX reports supported frame-rate ranges per camera, not per quality. Fixed rates
-        // are offered for every quality; the 60 -> 30 fallback in bind() covers combinations
-        // the HAL rejects. The Step 1 probe replaces this with per-size stream-config data.
+        // CameraX reports frame-rate ranges per camera, not per quality, so each quality is
+        // capped with the Camera2 stream configuration map: the fastest MediaRecorder-compatible
+        // size of that quality's height. On the S25 Ultra this makes UHD 30-only and FHD 60.
         val fixedRates = info.supportedFrameRateRanges
             .filter { it.lower == it.upper && it.upper in SUPPORTED_FIXED_FPS }
             .map { it.upper }
             .toSet()
-            .ifEmpty { setOf(30) }
+            .ifEmpty { setOf(FALLBACK_FPS) }
+        val streamMap = c2.getCameraCharacteristic(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val qualities = Recorder.getVideoCapabilities(info).getSupportedQualities(androidx.camera.core.DynamicRange.SDR)
-        val videoFps = qualities.mapNotNull { it.toDomain() }.associateWith { fixedRates }
+        val videoFps: Map<VideoQuality, Set<Int>> = qualities.mapNotNull { it.toDomain() }.associateWith { quality ->
+            val maxFps = streamMap?.let { maxRecorderFps(it, quality) }
+            if (maxFps == null) {
+                fixedRates
+            } else {
+                fixedRates.filter { it <= maxFps }.toSet().ifEmpty { setOf(minOf(FALLBACK_FPS, maxFps)) }
+            }
+        }
 
         return CameraCapabilities(
             isoRange = if (manualSensor && isoRange != null) isoRange.lower..isoRange.upper else null,
@@ -217,6 +227,21 @@ class CameraEngine(private val appContext: Context) {
             extensions = extensions,
             videoFps = videoFps,
         )
+    }
+
+    /** Highest fps any MediaRecorder output size with [quality]'s height can stream at, or null if none is listed. */
+    private fun maxRecorderFps(map: StreamConfigurationMap, quality: VideoQuality): Int? {
+        val height = when (quality) {
+            VideoQuality.UHD -> UHD_HEIGHT
+            VideoQuality.FHD -> FHD_HEIGHT
+            VideoQuality.HD -> HD_HEIGHT
+            VideoQuality.SD -> SD_HEIGHT
+        }
+        val sizes = map.getOutputSizes(MediaRecorder::class.java).orEmpty().filter { it.height == height && it.width > it.height }
+        return sizes.mapNotNull { size ->
+            val minFrameNs = map.getOutputMinFrameDuration(MediaRecorder::class.java, size)
+            if (minFrameNs > 0L) (NANOS_PER_SECOND / minFrameNs).toInt() else null
+        }.maxOrNull()
     }
 
     /**
@@ -580,6 +605,11 @@ class CameraEngine(private val appContext: Context) {
         private const val LIVE_STATE_EVERY_N_FRAMES = 6
         private const val MIN_FRAME_DURATION_NANOS = 33_333_333L
         private val SUPPORTED_FIXED_FPS = setOf(24, 30, 60)
+        private const val NANOS_PER_SECOND = 1_000_000_000L
+        private const val UHD_HEIGHT = 2160
+        private const val FHD_HEIGHT = 1080
+        private const val HD_HEIGHT = 720
+        private const val SD_HEIGHT = 480
     }
 }
 

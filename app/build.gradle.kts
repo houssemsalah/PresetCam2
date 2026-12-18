@@ -85,6 +85,13 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = false
     }
+
+    sourceSets {
+        // Real Camera Lab exports double as regression fixtures for the feature matrix.
+        getByName("test") {
+            resources.srcDir(rootProject.file("device-profiles"))
+        }
+    }
 }
 
 kotlin {

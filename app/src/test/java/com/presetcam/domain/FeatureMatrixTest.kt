@@ -93,7 +93,7 @@ class FeatureMatrixTest {
     fun `grades colour, extension and concurrency features`() {
         assertEquals(FeatureStatus.SUPPORTED, status("Kelvin + tint white balance"))
         assertEquals(FeatureStatus.SUPPORTED, status("Ultra HDR JPEG (gain map)"))
-        assertEquals(FeatureStatus.NOT_EXPOSED, status("HEIF"))
+        assertEquals(FeatureStatus.PARTIAL, status("HEIF"))
         assertEquals(FeatureStatus.SUPPORTED, status("CameraX NIGHT extension"))
         assertEquals(FeatureStatus.PARTIAL, status("CameraX HDR extension"))
         assertEquals(FeatureStatus.NOT_EXPOSED, status("CameraX BOKEH extension"))

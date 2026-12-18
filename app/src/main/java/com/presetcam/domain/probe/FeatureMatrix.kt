@@ -23,6 +23,10 @@ data class FeatureRow(
  */
 object FeatureMatrix {
 
+    private const val NANOS_PER_MS: Long = 1_000_000L
+    private const val ONE_SECOND_NS: Long = 1_000_000_000L
+    private const val SPACE_ZOOM_RATIO: Float = 30f
+
     fun build(profile: DeviceProfile): List<FeatureRow> {
         val ctx = Context(profile)
         return buildList {
@@ -111,6 +115,13 @@ object FeatureMatrix {
             .filter { it.has("RAW") }
         val logicalMulti = back.has("LOGICAL_MULTI_CAMERA") && back?.physicalIds?.isNotEmpty() == true
         val focus = back?.minFocusDistanceDiopters ?: 0f
+        val longestPhysical = ctx.backFamily.filter { it.id != back?.id }.maxByOrNull { it.exposureMaxNs ?: 0L }
+        val nativeLong = ctx.backFamily.any { (it.exposureMaxNs ?: 0L) >= ONE_SECOND_NS }
+        val longExposureStatus = when {
+            (back?.exposureMaxNs ?: 0L) >= ONE_SECOND_NS -> FeatureStatus.SUPPORTED
+            nativeLong || (back.has("MANUAL_SENSOR") && back.has("BURST_CAPTURE")) -> FeatureStatus.PARTIAL
+            else -> FeatureStatus.NOT_EXPOSED
+        }
         return listOf(
             row(
                 area, "Max-resolution capture (50 / 200 MP)", "P0", maxResStatus,
@@ -139,9 +150,10 @@ object FeatureMatrix {
             ),
             row(area, "Burst capture (multi-frame merge, Burst mode)", "P1", yes(back.has("BURST_CAPTURE")), "BURST_CAPTURE capability"),
             row(
-                area, "Long exposure ≥ 1 s (tripod night, light trails)", "P1",
-                yes((back?.exposureMaxNs ?: 0L) >= 1_000_000_000L),
-                "max exposure ${(back?.exposureMaxNs ?: 0L) / 1_000_000} ms",
+                area, "Long exposure ≥ 1 s (tripod night, light trails)", "P1", longExposureStatus,
+                "native max ${(back?.exposureMaxNs ?: 0L) / NANOS_PER_MS} ms on logical ${back?.id}" +
+                    (longestPhysical?.let { "; longest physical ${it.id}: ${(it.exposureMaxNs ?: 0L) / NANOS_PER_MS} ms" } ?: "") +
+                    if (longExposureStatus == FeatureStatus.PARTIAL) "; ≥ 1 s only by stacking frames (MANUAL_SENSOR + BURST_CAPTURE)" else "",
             ),
             row(
                 area, "Stream use cases (still/video/preview hints)", "P2", yes(back.has("STREAM_USE_CASE")),
@@ -161,6 +173,16 @@ object FeatureMatrix {
         val profiles = back?.dynamicRangeProfiles.orEmpty()
         val eis = back?.videoStabilization.orEmpty()
         val featureGroups = ctx.cameraXBack?.featureGroups.orEmpty()
+        val oisLogical = "ON" in back?.opticalStabilization.orEmpty()
+        val oisPhysical = ctx.backFamily.filter { it.id != back?.id && "ON" in it.opticalStabilization }
+        val oisStatus = when {
+            oisLogical -> FeatureStatus.SUPPORTED
+            oisPhysical.isNotEmpty() -> FeatureStatus.PARTIAL
+            else -> FeatureStatus.NOT_EXPOSED
+        }
+        val oisEvidence = "logical ${back?.id}: ${back?.opticalStabilization?.joinToString().orEmpty().ifEmpty { "none" }}; " +
+            "physical with OIS ON: ${oisPhysical.joinToString { it.id }.ifEmpty { "none" }}" +
+            if (oisStatus == FeatureStatus.PARTIAL) " (lens OIS exists but can only be requested on physical streams; the HAL drives it on the logical stream)" else ""
         val combo = featureGroups.firstOrNull { it.features.size > 1 && "HDR_HLG10" in it.features && "FPS_60" in it.features }
         return listOf(
             row(area, "4K 30 fps", "P0", yes(fpsAt(3840, 2160) >= 30), "3840x2160 max ${fpsAt(3840, 2160)} fps"),
@@ -179,10 +201,7 @@ object FeatureMatrix {
             row(area, "10-bit HDR10+", "P1", yes("HDR10_PLUS" in profiles), profiles.joinToString().ifEmpty { "no 10-bit profiles" }),
             row(area, "Video EIS", "P0", yes("ON" in eis), "modes ${eis.joinToString().ifEmpty { "none" }}"),
             row(area, "Preview stabilization (Super Steady base)", "P1", yes("PREVIEW_STABILIZATION" in eis), "modes ${eis.joinToString().ifEmpty { "none" }}"),
-            row(
-                area, "OIS", "P0", yes("ON" in back?.opticalStabilization.orEmpty()),
-                "modes ${back?.opticalStabilization?.joinToString().orEmpty().ifEmpty { "none" }}",
-            ),
+            row(area, "OIS", "P0", oisStatus, oisEvidence),
             row(
                 area, "Log profile (custom tonemap curve)", "P1", yes("CONTRAST_CURVE" in back?.tonemapModes.orEmpty()),
                 "tonemap modes ${back?.tonemapModes?.joinToString().orEmpty().ifEmpty { "none" }}; a flat curve is our own Log, not Samsung Log",
@@ -223,7 +242,15 @@ object FeatureMatrix {
                 },
             ),
             row(area, "Ultra HDR JPEG (gain map)", "P0", yes("JPEG_R" in formats), "JPEG_R output ${if ("JPEG_R" in formats) "listed" else "absent"}"),
-            row(area, "HEIF", "P0", yes("HEIC" in formats), "HEIC output ${if ("HEIC" in formats) "listed" else "absent"}"),
+            row(
+                area, "HEIF", "P0",
+                when {
+                    "HEIC" in formats -> FeatureStatus.SUPPORTED
+                    "YUV_420_888" in formats -> FeatureStatus.PARTIAL
+                    else -> FeatureStatus.NOT_EXPOSED
+                },
+                if ("HEIC" in formats) "HEIC output listed" else "HAL HEIC output absent; app-side HEIF via HeifWriter (HEVC encoder) from YUV frames",
+            ),
             row(area, "10-bit HEIF / Ultra HDR HEIF", "P1", yes("HEIC_ULTRAHDR" in formats), "HEIC_ULTRAHDR output ${if ("HEIC_ULTRAHDR" in formats) "listed" else "absent"}"),
             row(area, "10-bit YUV (P010) for GPU pipeline", "P1", yes("YCBCR_P010" in formats), "YCBCR_P010 output"),
             row(area, "Display P3 capture colour space", "P1", yes(back?.colorSpaces.orEmpty().any { "P3" in it }), back?.colorSpaces?.joinToString().orEmpty().ifEmpty { "none" }),
@@ -259,7 +286,8 @@ object FeatureMatrix {
             row(
                 area, "Zoom range", "P0",
                 if (maxZoom >= 10f) FeatureStatus.SUPPORTED else FeatureStatus.PARTIAL,
-                String.format(Locale.US, "CONTROL_ZOOM_RATIO_RANGE %.1f–%.1fx", ctx.back?.zoomRatioMin ?: 0f, maxZoom),
+                String.format(Locale.US, "CONTROL_ZOOM_RATIO_RANGE %.1f–%.1fx", ctx.back?.zoomRatioMin ?: 0f, maxZoom) +
+                    if (maxZoom < SPACE_ZOOM_RATIO) String.format(Locale.US, "; beyond %.0fx only as our own crop + upscale", maxZoom) else "",
             ),
             row(area, "Samsung 100x Space Zoom AI upscaling", "—", FeatureStatus.NOT_EXPOSED, "vendor ISP/AI path, never exposed to third-party apps"),
             row(area, "Samsung internal ISP/AI pipeline", "—", FeatureStatus.NOT_EXPOSED, "only reachable through the extensions above"),
