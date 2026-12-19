@@ -23,6 +23,7 @@ import com.presetcam.camera.LocationTagger
 import com.presetcam.camera.PerfStats
 import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.capture.CaptureQueue
+import com.presetcam.camera.RecorderSpec
 import com.presetcam.camera.RecordingState
 import com.presetcam.camera.SceneSensors
 import com.presetcam.camera.StorageState
@@ -171,6 +172,8 @@ private data class SessionRequest(
     val assistant: AssistantSettings,
     val capabilities: CameraCapabilities,
     val beforeView: Boolean,
+    /** Pro video's recorder settings; a change rebinds the video session when idle. */
+    val recorder: RecorderSpec = RecorderSpec.DEFAULT,
 )
 
 class CameraViewModel(
@@ -464,13 +467,13 @@ class CameraViewModel(
         deviceStatus.start()
         refreshStorage()
         try {
-            combine(uiState, engine.gpuFailures, recoveryTick, engine.configFailures) { state, gpuFailures, recovery, refused ->
+            combine(uiState, engine.gpuFailures, recoveryTick, engine.configFailures, engine.recorderSpec) { state, gpuFailures, recovery, refused, recorder ->
                 val plan = state.plan
                 val caps = state.capabilities
                 if (plan == null || caps == null) {
                     null
                 } else {
-                    SessionRequest(plan, gpuFailures, recovery + refused, state.facing, state.assistant, caps, state.beforeView)
+                    SessionRequest(plan, gpuFailures, recovery + refused, state.facing, state.assistant, caps, state.beforeView, recorder)
                 }
             }
                 .distinctUntilChanged()
