@@ -16,6 +16,9 @@ import com.presetcam.domain.stack.MergeReport
 import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.domain.stack.StackPipeline
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -67,7 +70,9 @@ class StackProcessor(
             )
             withContext(Dispatchers.IO) { mergeLog.write(report) }
             progress("Saving")
+            val saveStarted = System.currentTimeMillis()
             val uri = save(merged, reference, target) ?: return Result.Failed("The photo could not be saved")
+            diagnostics.event(TAG, "$mode timings: merge ${report.durationMs} ms, encode and save ${System.currentTimeMillis() - saveStarted} ms")
             Result.Saved(uri, shots.size, note)
         } catch (e: OutOfMemoryError) {
             diagnostics.event(TAG, "Merge out of memory", e)
@@ -85,7 +90,10 @@ class StackProcessor(
 
     private suspend fun stack(mode: MultiFrame, shots: List<Shot>, progress: (String) -> Unit): Merged {
         // The sharpest of the first frames is the reference: it decides the moment and the detail.
-        val referenceIndex = StackPipeline.referenceIndex(shots.take(StackPipeline.REFERENCE_CANDIDATES).map(::sharpness))
+        val sharpness = coroutineScope {
+            shots.take(StackPipeline.REFERENCE_CANDIDATES).map { async(Dispatchers.Default) { sharpness(it) } }.awaitAll()
+        }
+        val referenceIndex = StackPipeline.referenceIndex(sharpness)
         val out = StackPipeline.stack(mode, shots.size, referenceIndex, THREADS, progress) { decode(shots[it]) }
         diagnostics.event(TAG, "$mode merged ${out.framesMerged} frames, reference #$referenceIndex, used ${(out.acceptance * 100).toInt()}%")
         return Merged(out.frame, shots[referenceIndex], out.note, out)
@@ -93,7 +101,11 @@ class StackProcessor(
 
     private suspend fun fuse(shots: List<Shot>, progress: (String) -> Unit): Merged {
         progress("Merging ${shots.size} exposures")
-        val out = StackPipeline.fuse(shots.map { ExposureFusion.Exposure(decode(it), it.ev) })
+        // The exposures decode side by side; the bracket is only three frames.
+        val exposures = coroutineScope {
+            shots.map { shot -> async(Dispatchers.Default) { ExposureFusion.Exposure(decode(shot), shot.ev) } }.awaitAll()
+        }
+        val out = StackPipeline.fuse(exposures)
         diagnostics.event(TAG, "HDR fused ${shots.size} exposures ${shots.map { it.ev }}")
         return Merged(out.frame, shots[out.referenceIndex], null, out)
     }

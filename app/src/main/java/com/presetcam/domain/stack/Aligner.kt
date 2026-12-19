@@ -262,16 +262,46 @@ object Aligner {
     }
 
     /** Median threshold bitmap with an exclusion band around the median (noise is ignored). */
-    private class Mtb(val width: Int, val height: Int, val bits: BooleanArray, val valid: BooleanArray) {
+    internal class Mtb(val width: Int, val height: Int, val bits: BooleanArray, val valid: BooleanArray) {
         companion object {
             private const val EXCLUSION = 4f / 255f
 
             fun of(plane: Plane): Mtb {
-                val sorted = plane.values.copyOf().also { it.sort() }
-                val median = sorted[sorted.size / 2]
+                val median = select(plane.values.copyOf(), plane.size / 2)
                 val bits = BooleanArray(plane.size) { plane.values[it] > median }
                 val valid = BooleanArray(plane.size) { abs(plane.values[it] - median) > EXCLUSION }
                 return Mtb(plane.width, plane.height, bits, valid)
+            }
+
+            /**
+             * The [k]-th smallest value of [values] (reordered in place): the same value a full sort
+             * would put at index [k], found in linear time (quickselect, middle pivot).
+             */
+            fun select(values: FloatArray, k: Int): Float {
+                var lo = 0
+                var hi = values.size - 1
+                while (lo < hi) {
+                    val pivot = values[(lo + hi) ushr 1]
+                    var i = lo
+                    var j = hi
+                    while (i <= j) {
+                        while (values[i] < pivot) i++
+                        while (values[j] > pivot) j--
+                        if (i <= j) {
+                            val t = values[i]
+                            values[i] = values[j]
+                            values[j] = t
+                            i++
+                            j--
+                        }
+                    }
+                    when {
+                        k <= j -> hi = j
+                        k >= i -> lo = i
+                        else -> return values[k]
+                    }
+                }
+                return values[k]
             }
 
             fun difference(a: Mtb, b: Mtb, ox: Int, oy: Int): Int {
