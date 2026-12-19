@@ -8,6 +8,8 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Routing the pro audio input to a Bluetooth mic (communication device / SCO). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Only to download the optional AI editing models (checked by SHA-256). Photos never leave the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Asked only when the user turns on Location tags. -->

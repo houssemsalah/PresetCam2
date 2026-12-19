@@ -81,12 +81,14 @@ class PresetCompatibilityTest {
     }
 
     @Test
-    fun `moon explains its dark sky, its shutter and its crop before the shot`() {
+    fun `moon explains its dark sky and its crop before the shot`() {
+        // At 1/640 s the Moon preset is faster than the 10x handheld limit, so no tripod caveat.
         val caveats = PresetCaveats.of(DefaultPresets.MOON, caps)
-        assertEquals(3, caveats.size)
+        assertEquals(2, caveats.size)
         assertTrue(caveats[0].contains("sunlit moon"))
-        assertTrue(caveats[1].contains("1/250 s") && caveats[1].contains("tripod"))
-        assertTrue(caveats[2].contains("crop"))
+        assertTrue(caveats[1].contains("crop"))
+        val slow = DefaultPresets.MOON.copy(exposure = DefaultPresets.MOON.exposure.copy(shutterNanos = 4_000_000L))
+        assertTrue(PresetCaveats.of(slow, caps).any { it.contains("1/250 s") && it.contains("tripod") })
         assertTrue(PresetCaveats.of(DefaultPresets.DAILY, caps).isEmpty())
     }
 

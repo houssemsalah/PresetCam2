@@ -72,7 +72,7 @@ class StackTest {
             val f = frame(noise = 0.03f, seed = k, shiftX = (k % 3).toFloat(), shiftY = -(k % 2).toFloat())
             val prepared = merger.prepare(f)
             merger.accumulate(f, prepared, 0, h)
-            merger.frameDone()
+            merger.frameDone(prepared)
         }
         val merged = merger.result(StackTone.NONE)
         val before = noiseOf(reference, clean)
@@ -89,7 +89,7 @@ class StackTest {
             val f = frame(noise = 0.01f, seed = k + 2, block = true)
             val prepared = merger.prepare(f)
             merger.accumulate(f, prepared, 0, h)
-            merger.frameDone()
+            merger.frameDone(prepared)
         }
         val merged = merger.result(StackTone.NONE)
         // Inside the block that appeared only in the other frames, the reference must win.

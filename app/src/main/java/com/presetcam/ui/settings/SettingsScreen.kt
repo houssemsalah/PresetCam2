@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.BuildConfig
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.DefaultPresets
+import com.presetcam.domain.settings.AntiBanding
 import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.GridStyle
@@ -246,6 +247,28 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         settings.protectSkinTones,
                     ) { v -> update { it.copy(protectSkinTones = v) } }
                     SettingsDivider()
+                    ChoiceRow(
+                        title = "Anti-flicker",
+                        options = AntiBanding.entries,
+                        selected = settings.antiBanding,
+                        label = {
+                            when (it) {
+                                AntiBanding.AUTO -> "Auto"
+                                AntiBanding.HZ_50 -> "50 Hz"
+                                AntiBanding.HZ_60 -> "60 Hz"
+                                AntiBanding.OFF -> "Off"
+                            }
+                        },
+                        description = {
+                            when (it) {
+                                AntiBanding.AUTO -> "The camera detects flickering lights and avoids the dark bands they cause"
+                                AntiBanding.HZ_50 -> "For 50 Hz mains (Tunisia, Europe, Africa, most of Asia): auto exposure keeps to 1/50, 1/100 and other safe speeds"
+                                AntiBanding.HZ_60 -> "For 60 Hz mains (the Americas, parts of Japan): auto exposure keeps to 1/60, 1/120 and other safe speeds"
+                                AntiBanding.OFF -> "Auto exposure may use any shutter speed; LED and fluorescent lights can band"
+                            }
+                        },
+                    ) { v -> update { it.copy(antiBanding = v) } }
+                    SettingsDivider()
                     SwitchRow(
                         "Focus enhancer",
                         "When the subject is closer than the locked lens can focus, the lock is released so the camera can use a lens that focuses closer. The Close-up chip does it by hand",
@@ -281,6 +304,14 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     SettingsDivider()
                     SwitchRow("Hold shutter for burst", "Photos keep coming while you hold the shutter (up to 50)", settings.burstOnHold) { v ->
                         update { it.copy(burstOnHold = v) }
+                    }
+                    SettingsDivider()
+                    SwitchRow("Quick shutter", "The photo is taken the moment you touch the shutter, not when you lift your finger", settings.quickShutter) { v ->
+                        update { it.copy(quickShutter = v) }
+                    }
+                    SettingsDivider()
+                    SwitchRow("Focus before each photo", "Waits up to a second for focus to lock on the centre. Slower, but fewer soft photos", settings.focusFirst) { v ->
+                        update { it.copy(focusFirst = v) }
                     }
                     SettingsDivider()
                     val forcedSound = androidx.camera.core.CameraInfo.mustPlayShutterSound()
