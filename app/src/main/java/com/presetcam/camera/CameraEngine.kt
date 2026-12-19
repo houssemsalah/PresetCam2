@@ -107,6 +107,7 @@ import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.processing.FilterSurfaceProcessor
 import com.presetcam.processing.PhotoFilter
 import com.presetcam.processing.StackProcessor
+import com.presetcam.processing.UltraHdr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1307,6 +1308,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val multiFrame: MultiFrame = MultiFrame.OFF,
         /** A tripod allows a longer night stack. */
         val onTripod: Boolean = false,
+        /**
+         * Ultra HDR is switched on: photos the camera can't save as Ultra HDR itself (merges,
+         * telephoto, Smart Auto) get PresetCam's highlight gain map.
+         */
+        val ultraHdr: Boolean = false,
     )
 
     /**
@@ -1389,6 +1395,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // A RAW night stack keeps the first frame's DNG next to the merged JPEG.
         val outcome = merged?.let { saved -> keptRaw?.let { saved.copy(uris = listOf(it) + saved.uris) } ?: saved } ?: captured
         val jpegs = outcome.uris.filter { appContext.contentResolver.getType(it) == MIME_JPEG }
+        // Single photos the camera saved without Ultra HDR (telephoto, Smart Auto) get the gain map
+        // here, before the look, which keeps it. Vendor modes (Night, Portrait) stay as the phone made them.
+        if (tags.ultraHdr && burst == null && boundKey?.ultraHdr != true && boundKey?.session?.extension == ExtensionKind.NONE) {
+            jpegs.forEach { uri ->
+                if (UltraHdr.addIfMissing(appContext, uri, diagnostics)) diagnostics.event(TAG, "Ultra HDR gain map added to $uri")
+            }
+        }
         val applied = filter
         val retouch = tags.retouch?.takeIf { !it.isNoOp }
         // Retouching, filtering and tagging run outside the session lock so the viewfinder keeps responding.
@@ -1638,6 +1651,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 displayName = "PC_$stamp",
                 mirror = tags.mirror && boundKey?.facing == LensFacing.FRONT,
                 location = tags.location,
+                ultraHdr = tags.ultraHdr,
             )
             // A newer photo being captured owns the badge ("Hold still"); merge progress waits for it.
             return when (val result = stackProcessor.process(tags.multiFrame, shots, target) { if (!sessionLock.isLocked) _stackProgress.value = it }) {

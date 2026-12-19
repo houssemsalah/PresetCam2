@@ -21,6 +21,7 @@ import com.presetcam.camera.LensFacing
 import com.presetcam.camera.Live3AState
 import com.presetcam.camera.LocationTagger
 import com.presetcam.camera.PerfStats
+import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.capture.CaptureQueue
 import com.presetcam.camera.RecordingState
 import com.presetcam.camera.SceneSensors
@@ -904,6 +905,7 @@ class CameraViewModel(
             keepOriginal = settings.keepRetouchOriginal,
             multiFrame = plan.multiFrame,
             onTripod = plan.preset.onTripod,
+            ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
         )
         val format = plan.preset.photoFormat
         return captureQueue.submit({ captured ->
