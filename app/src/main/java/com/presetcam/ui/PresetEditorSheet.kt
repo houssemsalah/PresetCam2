@@ -60,7 +60,6 @@ import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.PresetOptions
 import com.presetcam.domain.SubjectHint
 import com.presetcam.domain.VideoQuality
-import com.presetcam.domain.WbIlluminant
 import com.presetcam.domain.WhiteBalance
 import com.presetcam.domain.retouch.RetouchStyle
 import com.presetcam.domain.settings.CapturePriority
@@ -206,7 +205,7 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
             }
 
             ExposureSection(preset, caps, update)
-            WhiteBalanceSection(preset, update)
+            WhiteBalanceSection(preset, caps, update)
             FocusSection(preset, caps, update)
 
             Section("Zoom ${formatZoom(preset.zoomRatio)}") {
@@ -555,8 +554,11 @@ private fun ExposureSection(preset: CameraPreset, caps: CameraCapabilities?, upd
 }
 
 @Composable
-private fun WhiteBalanceSection(preset: CameraPreset, update: ((CameraPreset) -> CameraPreset) -> Unit) {
-    val options: List<WhiteBalance> = listOf(WhiteBalance.Auto, WhiteBalance.Locked) + WbIlluminant.entries.map { WhiteBalance.Preset(it) }
+private fun WhiteBalanceSection(preset: CameraPreset, caps: CameraCapabilities?, update: ((CameraPreset) -> CameraPreset) -> Unit) {
+    // Only the presets this camera lists; a saved preset keeps its choice on screen even if this camera lacks it.
+    val listed = ExposurePlanner.whiteBalanceChoices(caps).map { WhiteBalance.Preset(it) }
+    val current = (preset.whiteBalance as? WhiteBalance.Preset)?.takeIf { it !in listed }
+    val options: List<WhiteBalance> = listOf(WhiteBalance.Auto, WhiteBalance.Locked) + listed + listOfNotNull(current)
     Section("White balance") {
         ChoiceRow(
             options = options,
@@ -571,8 +573,7 @@ private fun WhiteBalanceSection(preset: CameraPreset, update: ((CameraPreset) ->
             },
         ) { wb -> update { it.copy(whiteBalance = wb) } }
         Text(
-            "Kelvin + tint arrives with the capability probe (COLOR_CORRECTION_MODE_CCT on Android 16, " +
-                "or gains + colour matrix from sensor calibration).",
+            "Only the white balance presets this camera offers are listed.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -17,6 +17,7 @@ import com.presetcam.camera.ApplyResult
 import com.presetcam.camera.CameraEngine
 import com.presetcam.camera.CaptureOutcome
 import com.presetcam.camera.DeviceStatus
+import com.presetcam.camera.HighSpeedPreview
 import com.presetcam.camera.LensFacing
 import com.presetcam.camera.Live3AState
 import com.presetcam.camera.LocationTagger
@@ -201,6 +202,12 @@ class CameraViewModel(
 
     val live3A: StateFlow<Live3AState> = engine.live3A
     val recording: StateFlow<RecordingState> = engine.recording
+
+    /** Set while slow motion runs on the Camera2 high-speed path, which needs its own preview surface. */
+    val highSpeedPreview: StateFlow<HighSpeedPreview?> = engine.highSpeedPreview
+    val highSpeedStreaming: StateFlow<Boolean> = engine.highSpeedStreaming
+
+    fun attachHighSpeedTexture(texture: android.graphics.SurfaceTexture?) = engine.attachHighSpeedTexture(texture)
 
     private val forcedCloseUp = MutableStateFlow(false)
     private val beforeView = MutableStateFlow(false)

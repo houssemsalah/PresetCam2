@@ -35,6 +35,7 @@ import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.ExposurePlan
+import com.presetcam.domain.ExposurePlanner
 import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.WbIlluminant
 import com.presetcam.domain.WhiteBalance
@@ -157,32 +158,32 @@ fun ProPanel(
                 val near = caps.minFocusDistanceDiopters
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AutoChip(preset.focus == FocusSetting.Auto, enabled) { onChange { it.copy(focus = FocusSetting.Auto) } }
+                    // Square-root scale: the left half of the slider covers infinity down to a
+                    // quarter of the close limit, where a linear dioptre scale gave almost no travel.
+                    val diopters = when (val f = preset.focus) {
+                        is FocusSetting.Manual -> f.diopters
+                        FocusSetting.Infinity, FocusSetting.Auto, FocusSetting.Hyperfocal -> far
+                    }
                     ThinSlider(
-                        value = when (val f = preset.focus) {
-                            is FocusSetting.Manual -> f.diopters
-                            FocusSetting.Infinity -> far
-                            FocusSetting.Auto, FocusSetting.Hyperfocal -> far
+                        value = if (near > 0f) kotlin.math.sqrt((diopters / near).coerceIn(0f, 1f)) else 0f,
+                        onValueChange = { p ->
+                            val d = near * p * p
+                            onChange { it.copy(focus = if (d <= 0.01f) FocusSetting.Infinity else FocusSetting.Manual(d)) }
                         },
-                        onValueChange = { d -> onChange { it.copy(focus = if (d <= 0.01f) FocusSetting.Infinity else FocusSetting.Manual(d)) } },
-                        valueRange = far..near,
+                        valueRange = 0f..1f,
                         enabled = enabled,
-                        modifier = Modifier.weight(1f).semantics { stateDescription = "Focus distance" },
+                        modifier = Modifier.weight(1f).semantics { stateDescription = "Focus distance ${distance(diopters)}" },
                     )
+                    SmallChip("Peak", selected = preset.options.focusPeaking, enabled = enabled) {
+                        onChange { it.copy(options = it.options.copy(focusPeaking = !it.options.focusPeaking)) }
+                    }
                 }
             }
             ProParam.WB -> {
                 val choices: List<Pair<String, WhiteBalance>> = listOf(
                     "AWB" to WhiteBalance.Auto,
                     "Lock" to WhiteBalance.Locked,
-                ) + listOf(
-                    WbIlluminant.DAYLIGHT,
-                    WbIlluminant.CLOUDY_DAYLIGHT,
-                    WbIlluminant.SHADE,
-                    WbIlluminant.TWILIGHT,
-                    WbIlluminant.INCANDESCENT,
-                    WbIlluminant.FLUORESCENT,
-                    WbIlluminant.WARM_FLUORESCENT,
-                ).map { it.short() to WhiteBalance.Preset(it) }
+                ) + ExposurePlanner.whiteBalanceChoices(caps).map { it.short() to WhiteBalance.Preset(it) }
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -67,6 +67,12 @@ data class AssistantSettings(
      * the rest of the frame (skin mask in the GPU colour stage).
      */
     val protectSkinTones: Boolean = true,
+    /**
+     * CaptureRequest.CONTROL_AE_ANTIBANDING_MODE: auto exposure picks shutter speeds that don't
+     * band under lights pulsing at twice the mains frequency (50 Hz in Tunisia and Europe, 60 Hz
+     * in the Americas). AUTO lets the camera detect it.
+     */
+    val antiBanding: AntiBanding = AntiBanding.AUTO,
     /** Haptic tick on shutter, zoom stops and dials. */
     val haptics: Boolean = true,
     /** Photo aspect: 4:3 and 16:9 are sensor streams; 1:1 and 3:2 are exact crops (CameraX ViewPort). */
@@ -105,6 +111,10 @@ data class AssistantSettings(
 
 @Serializable
 enum class Sharpening { OFF, LIGHT, FULL }
+
+/** Mains flicker the auto exposure avoids; [OFF] lets it use any shutter speed. */
+@Serializable
+enum class AntiBanding(val mainsHz: Int?) { AUTO(null), HZ_50(50), HZ_60(60), OFF(null) }
 
 @Serializable
 enum class NoiseReduction { ADAPTIVE, MINIMAL, FAST, HIGH_QUALITY }

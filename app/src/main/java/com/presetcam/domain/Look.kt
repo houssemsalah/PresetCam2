@@ -67,6 +67,23 @@ object LookCurves {
     private fun shoulder(amount: Float): (Float) -> Float = { y -> y - amount * y * y * y * (1f - y) }
     private fun brighten(amount: Float): (Float) -> Float = { y -> y + amount * y * (1f - y) }
 
+    /**
+     * Film-style shoulder: eases the top 30% down a little (about 0.03 at 0.9 with 0.6) while
+     * pure white stays white, so bright skin, white shirts and skies keep their shading instead
+     * of reading as blown out. Monotonic for [amount] up to 3.
+     */
+    private fun rollOff(amount: Float): (Float) -> Float = { y ->
+        if (y <= ROLL_OFF_START) {
+            y
+        } else {
+            val t = (y - ROLL_OFF_START) / (1f - ROLL_OFF_START)
+            y - amount * t * t * (1f - y)
+        }
+    }
+
+    private const val ROLL_OFF_START: Float = 0.7f
+    private const val ROLL_OFF: Float = 0.6f
+
     private infix fun ((Float) -> Float).then(next: (Float) -> Float): (Float) -> Float = { next(this(it)) }
 
     /** Tone curve of [look]; [intensity] blends it with the plain gamma curve (0 = no look). */
@@ -83,9 +100,20 @@ object LookCurves {
      * and highlight handling of Samsung's camera), so these are gentle: a look nudges the
      * picture, it never replaces the camera's tone.
      */
-    private fun shape(look: Look): (Float) -> Float = when (look) {
+    private fun shape(look: Look): (Float) -> Float {
+        val core = coreShape(look)
+        // Every graded look protects highlights the same way. Original and Natural stay exactly
+        // the phone's tone (no GPU stage, so Ultra HDR stays on); flat, bleach and matte already
+        // have soft whites of their own.
+        return when (look) {
+            Look.NONE, Look.NATURAL, Look.FLAT_LOG, Look.BLEACH_BYPASS, Look.MATTE -> core
+            else -> core then rollOff(ROLL_OFF)
+        }
+    }
+
+    private fun coreShape(look: Look): (Float) -> Float = when (look) {
         Look.NONE, Look.NATURAL, Look.COOL -> { y -> y }
-        Look.RICH -> contrast(0.18f)
+        Look.RICH -> contrast(0.14f)
         Look.BRIGHT -> brighten(0.08f) then lift(0.01f)
         Look.VIVID_POP -> brighten(0.05f) then contrast(0.1f)
         Look.TRUE_TONE -> contrast(0.08f)
@@ -97,7 +125,7 @@ object LookCurves {
         Look.GOLDEN -> brighten(0.03f)
         // Black at 0.12 and white at 0.95: low contrast without wasting the top of the range.
         Look.FLAT_LOG -> contrast(-0.45f) then lift(0.12f, 0.95f)
-        Look.FRESH_FOOD -> contrast(0.18f)
+        Look.FRESH_FOOD -> contrast(0.14f)
         Look.SOFT_PASTEL -> brighten(0.05f) then lift(0.04f) then contrast(-0.1f)
         Look.TUNGSTEN_CINEMA -> contrast(0.08f) then lift(0.03f)
         Look.BLEACH_BYPASS -> contrast(0.35f) then shoulder(0.1f)

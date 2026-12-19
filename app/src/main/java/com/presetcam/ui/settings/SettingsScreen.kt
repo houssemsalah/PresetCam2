@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.BuildConfig
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.DefaultPresets
+import com.presetcam.domain.settings.AntiBanding
 import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.GridStyle
@@ -245,6 +246,28 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         "Looks that shift colours (warm, cool, teal and orange) keep faces the colour the camera saw. Neutral and black-and-white looks are not affected",
                         settings.protectSkinTones,
                     ) { v -> update { it.copy(protectSkinTones = v) } }
+                    SettingsDivider()
+                    ChoiceRow(
+                        title = "Anti-flicker",
+                        options = AntiBanding.entries,
+                        selected = settings.antiBanding,
+                        label = {
+                            when (it) {
+                                AntiBanding.AUTO -> "Auto"
+                                AntiBanding.HZ_50 -> "50 Hz"
+                                AntiBanding.HZ_60 -> "60 Hz"
+                                AntiBanding.OFF -> "Off"
+                            }
+                        },
+                        description = {
+                            when (it) {
+                                AntiBanding.AUTO -> "The camera detects flickering lights and avoids the dark bands they cause"
+                                AntiBanding.HZ_50 -> "For 50 Hz mains (Tunisia, Europe, Africa, most of Asia): auto exposure keeps to 1/50, 1/100 and other safe speeds"
+                                AntiBanding.HZ_60 -> "For 60 Hz mains (the Americas, parts of Japan): auto exposure keeps to 1/60, 1/120 and other safe speeds"
+                                AntiBanding.OFF -> "Auto exposure may use any shutter speed; LED and fluorescent lights can band"
+                            }
+                        },
+                    ) { v -> update { it.copy(antiBanding = v) } }
                     SettingsDivider()
                     SwitchRow(
                         "Focus enhancer",

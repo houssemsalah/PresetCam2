@@ -138,6 +138,8 @@ import com.presetcam.ui.components.FocusReticle
 import com.presetcam.ui.components.GalleryThumbnail
 import com.presetcam.ui.components.ExposureMonitorLayer
 import com.presetcam.ui.components.GridOverlay
+import com.presetcam.ui.components.HighSpeedViewfinder
+import com.presetcam.ui.components.PeakingOverlay
 import com.presetcam.ui.components.HistogramView
 import com.presetcam.ui.components.HoldChip
 import com.presetcam.ui.components.InfoTag
@@ -196,6 +198,9 @@ fun CameraScreen(
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
     var focusKey by remember { mutableLongStateOf(0L) }
 
+    val highSpeedPreview by viewModel.highSpeedPreview.collectAsStateWithLifecycle()
+    val highSpeedStreaming by viewModel.highSpeedStreaming.collectAsStateWithLifecycle()
+
     val previewView = remember {
         PreviewView(context).apply {
             implementationMode = PreviewView.ImplementationMode.PERFORMANCE
@@ -222,8 +227,12 @@ fun CameraScreen(
     }
 
     // Watchdog: if the viewfinder stays dark while the screen is in front, rebind the camera.
-    LaunchedEffect(streaming, lifecycleOwner) {
-        if (streaming) return@LaunchedEffect
+    LaunchedEffect(highSpeedStreaming) {
+        if (highSpeedStreaming) frozenFrame = null
+    }
+    LaunchedEffect(streaming, highSpeedPreview, lifecycleOwner) {
+        // The slow-motion viewfinder is not a PreviewView, so it has its own error path.
+        if (streaming || highSpeedPreview != null) return@LaunchedEffect
         val started = android.os.SystemClock.elapsedRealtime()
         while (true) {
             delay(STALL_CHECK_MS)
@@ -365,6 +374,10 @@ fun CameraScreen(
                 factory = { previewView },
                 modifier = Modifier.fillMaxSize().semantics { contentDescription = "Camera viewfinder. Tap to focus, pinch to zoom, swipe to change mode" },
             )
+            // Slow motion at 120/240 fps runs on its own Camera2 session, so it gets its own surface.
+            if (highSpeedPreview != null) {
+                HighSpeedViewfinder(onTexture = viewModel::attachHighSpeedTexture)
+            }
             frozenFrame?.let { frame ->
                 Image(
                     bitmap = frame,
@@ -374,7 +387,7 @@ fun CameraScreen(
                 )
             }
             val issue = cameraIssue
-            if (issue != null && !streaming) {
+            if (issue != null && !streaming && !highSpeedStreaming) {
                 Text(
                     issue,
                     color = Color.White,
@@ -383,6 +396,11 @@ fun CameraScreen(
                     modifier = Modifier.align(Alignment.Center).padding(32.dp),
                 )
             }
+            // Peaking is drawn by the GPU look stage when it runs; otherwise from sampled viewfinder frames.
+            PeakingOverlay(
+                active = preset.options.focusPeaking && streaming && highSpeedPreview == null && plan?.gpuGrade != true,
+                frame = { previewView.bitmap },
+            )
             ExposureMonitorLayer(
                 settings = proSettings,
                 active = state.mode.isPro && streaming,
