@@ -181,6 +181,7 @@ fun CameraScreen(
     val progress by viewModel.captureProgress.collectAsStateWithLifecycle()
     val postview by viewModel.postview.collectAsStateWithLifecycle()
     val stackProgress by viewModel.stackProgress.collectAsStateWithLifecycle()
+    val finishing by viewModel.finishing.collectAsStateWithLifecycle()
     LaunchedEffect(audioGranted) { viewModel.audioGranted = audioGranted }
     DisposableEffect(Unit) {
         viewModel.cameraOnScreen = true
@@ -616,6 +617,7 @@ fun CameraScreen(
                         uri = last,
                         onLongClick = if (last != null) openInGallery else null,
                         showEditBadge = lastIsPhoto,
+                        finishing = finishing,
                     ) {
                         when {
                             last == null -> onOpenEditor(null)

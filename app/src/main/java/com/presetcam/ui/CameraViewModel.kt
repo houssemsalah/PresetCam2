@@ -22,6 +22,8 @@ import com.presetcam.camera.Live3AState
 import com.presetcam.camera.LocationTagger
 import com.presetcam.camera.PerfStats
 import com.presetcam.camera.RecorderSpec
+import com.presetcam.domain.PhotoFormat
+import com.presetcam.domain.capture.CaptureQueue
 import com.presetcam.camera.RecordingState
 import com.presetcam.camera.SceneSensors
 import com.presetcam.camera.StorageState
@@ -885,7 +887,17 @@ class CameraViewModel(
         }
     }
 
-    /** One photo with the preset's name, location (when on) and mirroring; returns true when saved. */
+    /** Photos whose frames are captured and that still finish (merge, look, tags) behind the shutter. */
+    private val captureQueue = CaptureQueue(viewModelScope)
+
+    /** How many photos are still finishing; the gallery thumbnail shows a ring while any are. */
+    val finishing: StateFlow<Int> = captureQueue.pending
+
+    /**
+     * One photo with the preset's name, location (when on) and mirroring. Returns as soon as the
+     * camera has the frames (true) so the next photo can be taken; the photo finishes in the
+     * background and updates the thumbnail when saved. False when nothing was captured.
+     */
     private suspend fun capture(plan: ExposurePlan, settings: AssistantSettings): Boolean {
         val tags = CameraEngine.PhotoTags(
             presetName = plan.preset.name,
@@ -896,22 +908,22 @@ class CameraViewModel(
             keepOriginal = settings.keepRetouchOriginal,
             multiFrame = plan.multiFrame,
             onTripod = plan.preset.onTripod,
+            ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
         )
-        return when (val outcome = engine.takePhoto(plan.preset.photoFormat, tags)) {
-            is CaptureOutcome.Saved -> {
-                edit.update {
-                    it.copy(
-                        lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture,
-                        captureFlash = System.nanoTime(),
-                        message = outcome.note ?: it.message,
-                    )
+        val format = plan.preset.photoFormat
+        return captureQueue.submit({ captured ->
+            engine.takePhoto(format, tags) {
+                edit.update { it.copy(captureFlash = System.nanoTime()) }
+                captured()
+            }
+        }) { outcome ->
+            when (outcome) {
+                is CaptureOutcome.Saved -> edit.update {
+                    it.copy(lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture, message = outcome.note ?: it.message)
                 }
-                true
+                is CaptureOutcome.Failed -> fail("Capture", outcome.message)
             }
-            is CaptureOutcome.Failed -> {
-                fail("Capture", outcome.message)
-                false
-            }
+            refreshStorage()
         }
     }
 
