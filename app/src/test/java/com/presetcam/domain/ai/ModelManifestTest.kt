@@ -70,7 +70,7 @@ class ModelManifestTest {
 
     @Test
     fun aNewerSchemaOrBrokenJsonIsRefusedWhole() {
-        assertTrue(ModelManifestReader.check(ModelManifest(2, listOf(good))).accepted.isEmpty())
+        assertTrue(ModelManifestReader.check(ModelManifest(ModelManifestReader.SCHEMA + 1, listOf(good))).accepted.isEmpty())
         assertTrue(ModelManifestReader.parse("{not json").accepted.isEmpty())
         val parsed = ModelManifestReader.parse(
             """{"schema":1,"models":[{"id":"nafnet-sidd","task":"denoise","name":"NAFNet","version":"1",

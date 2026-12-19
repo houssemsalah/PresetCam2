@@ -50,6 +50,8 @@ enum class EditTool(
     val bipolar: Boolean = false,
     /** The Adjust tab a light, colour or detail tool sits in. */
     val group: EditorTab? = null,
+    /** Works only where the user paints: there is nothing for an Auto mode to pick. */
+    val brushOnly: Boolean = false,
 ) {
     // Portrait
     SKIN_SMOOTH("Smooth", ToolKind.PORTRAIT, "Evens skin and keeps pores and texture", true, defaultIntensity = 55),
@@ -92,9 +94,15 @@ enum class EditTool(
     // AI
     AI_DENOISE("AI denoise", ToolKind.AI, "Removes noise with an on-device model and keeps fine detail", false, ModelTask.DENOISE, 80),
     AI_UPSCALE_2X("AI 2x detail", ToolKind.AI, "Doubles width and height with an on-device model", false, ModelTask.SUPER_RESOLUTION_2X, 100),
+    AI_ERASE("AI eraser", ToolKind.AI, "Paint over people, objects or marks and they're filled from what's around them", true, ModelTask.INPAINT, 100, brushOnly = true),
     ;
 
-    val modes: List<ToolMode> get() = if (manual) listOf(ToolMode.AUTO, ToolMode.MANUAL) else listOf(ToolMode.AUTO)
+    val modes: List<ToolMode>
+        get() = when {
+            brushOnly -> listOf(ToolMode.MANUAL)
+            manual -> listOf(ToolMode.AUTO, ToolMode.MANUAL)
+            else -> listOf(ToolMode.AUTO)
+        }
 
     val tab: EditorTab
         get() = when (kind) {
@@ -106,7 +114,7 @@ enum class EditTool(
     val minIntensity: Int get() = if (bipolar) -EditStep.MAX else 0
 
     /** Masks an AI tool offers. The other tools use their own face masks or the painted area. */
-    val masks: List<MaskTarget> get() = if (kind == ToolKind.AI) MaskTarget.entries else emptyList()
+    val masks: List<MaskTarget> get() = if (kind == ToolKind.AI && !brushOnly) MaskTarget.entries else emptyList()
 }
 
 /** A point in the original photo's pixels. */
@@ -146,7 +154,7 @@ data class EditStep(
     companion object {
         const val MAX: Int = 100
 
-        fun of(tool: EditTool, mode: ToolMode = ToolMode.AUTO): EditStep {
+        fun of(tool: EditTool, mode: ToolMode = tool.modes.first()): EditStep {
             require(mode in tool.modes) { "${tool.label} has no ${mode.label} mode" }
             return EditStep(tool, tool.defaultIntensity, mode = mode)
         }

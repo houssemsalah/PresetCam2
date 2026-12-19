@@ -153,6 +153,8 @@ data class EditorState(
     val progress: Float? = null,
     /** Why the open tool changed nothing, shown in its panel. */
     val toolNote: String? = null,
+    /** The open tool couldn't run (model failed, not downloaded, blocked), so Apply is off. */
+    val toolFailed: Boolean = false,
     val detail: DetailPatch? = null,
     val message: String? = null,
     val library: Library = Library.Loading,
@@ -757,10 +759,40 @@ class EditorViewModel(
             return
         }
         // With no face to work from, face tools start in Manual so they still do something.
-        val mode = if (tool.manual && s.faces == 0 && tool.kind != ToolKind.ADJUST) ToolMode.MANUAL else ToolMode.AUTO
+        val mode = when {
+            ToolMode.AUTO !in tool.modes -> ToolMode.MANUAL
+            tool.manual && s.faces == 0 && tool.kind != ToolKind.ADJUST -> ToolMode.MANUAL
+            else -> ToolMode.AUTO
+        }
         val session = ToolSession(EditStep.of(tool, mode))
-        _state.update { it.copy(session = session, eraser = false, toolNote = null) }
-        rerender(0)
+        toolInfo = null
+        _state.update { it.copy(session = session, eraser = false, toolNote = null, toolFailed = false) }
+        if (tool == EditTool.AI_DENOISE) startDenoiseAtMeasuredNoise() else rerender(0)
+    }
+
+    /**
+     * AI denoise starts at the strength the photo's own noise calls for, measured on the
+     * full-resolution original, and says so: gentle on a clean daylight shot, full at night.
+     */
+    /** A line about the open tool that a render keeps showing unless the render has a problem to report. */
+    private var toolInfo: String? = null
+
+    private fun startDenoiseAtMeasuredNoise() {
+        val photo = original
+        if (photo == null) {
+            rerender(0)
+            return
+        }
+        viewModelScope.launch {
+            val reading = runCatching { editor.measureNoise(photo) }.getOrNull()
+            val session = _state.value.session
+            if (reading != null && session != null && session.step.tool == EditTool.AI_DENOISE) {
+                diagnostics.event(TAG, "Noise luma %.4f chroma %.4f -> AI denoise %d".format(reading.luma, reading.chroma, reading.suggestedDenoise))
+                toolInfo = reading.summary
+                _state.update { it.copy(session = session.withIntensity(reading.suggestedDenoise), toolNote = reading.summary) }
+            }
+            rerender(0)
+        }
     }
 
     fun setIntensity(value: Int) = updateSession(SLIDER_DEBOUNCE_MS) { it.withIntensity(value) }
@@ -803,6 +835,10 @@ class EditorViewModel(
         if (step.isNoOp) {
             _state.update { it.copy(session = null, toolNote = null) }
             rerender(0)
+            return
+        }
+        if (s.toolFailed) {
+            _state.update { it.copy(message = s.toolNote ?: "${step.tool.label} couldn't run on this photo") }
             return
         }
         val reason = s.history.refusal(step.tool)
@@ -876,15 +912,18 @@ class EditorViewModel(
                     _state.update { it.copy(busy = "Rendering", progress = null) }
                     val done = committedRender(base, committedSteps)
                     var note: String? = null
+                    var failed = false
                     val pixels = if (pending == null) {
                         done
                     } else {
                         val r = editor.render(done.bitmap, done.frame, done.faces, listOf(pending), s.installed, checkIdentity = false, progress = ::onProgress)
-                        note = r.reports.firstOrNull()?.takeIf { !it.applied }?.note
+                        val report = r.reports.firstOrNull()
+                        failed = report != null && !report.applied
+                        note = report?.takeIf { !it.applied }?.note
                         r
                     }
                     pixelBase = steps to pixels
-                    _state.update { it.copy(toolNote = note) }
+                    _state.update { it.copy(toolNote = note ?: toolInfo, toolFailed = failed) }
                 }
                 _state.update { it.copy(before = base.bitmap, busy = null, progress = null) }
                 developRequests.trySend(Unit)

@@ -10,7 +10,11 @@ import androidx.exifinterface.media.ExifInterface
 import com.presetcam.ai.BitmapSink
 import com.presetcam.ai.BitmapSource
 import com.presetcam.ai.DeviceProfiler
+import com.presetcam.ai.Eraser
+import com.presetcam.ai.LiteRtInpaintModel
+import com.presetcam.ai.LiteRtSession
 import com.presetcam.ai.LiteRtTileModel
+import com.presetcam.ai.NoiseProbe
 import com.presetcam.ai.ModelStore
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.ai.AcceptedModel
@@ -21,6 +25,9 @@ import com.presetcam.domain.ai.ModelTask
 import com.presetcam.domain.upscale.BlendTilePlan
 import com.presetcam.domain.upscale.CancelledUpscale
 import com.presetcam.domain.upscale.SeamBlendRunner
+import com.presetcam.domain.ai.NoiseReading
+import com.presetcam.domain.ai.TilePlan
+import com.presetcam.domain.ai.TiledRunner
 import com.presetcam.domain.edit.Adjust
 import com.presetcam.domain.edit.AdjustGeometry
 import com.presetcam.domain.edit.GridAverager
@@ -92,6 +99,10 @@ class PhotoEditor(
     private val aiExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "presetcam-ai") }
     private val aiThread = aiExecutor.asCoroutineDispatcher()
     private val openModels = mutableMapOf<String, LiteRtTileModel>()
+    private val openErasers = mutableMapOf<String, LiteRtInpaintModel>()
+
+    /** Compiled GPU programs, so a model's second open skips the slow shader build. */
+    private val gpuCache = File(context.noBackupFilesDir, "gpu-cache")
     private val faceFinder = FaceFinder()
 
     /** The photo at [uri], upright (EXIF rotation applied), as a mutable ARGB_8888 bitmap. */
@@ -151,6 +162,11 @@ class PhotoEditor(
                 val model = models[task]
                 if (model == null) {
                     reports += StepReport(step.tool.name, step.intensity, false, "Model not downloaded")
+                    return@forEachIndexed
+                }
+                if (task == ModelTask.INPAINT) {
+                    progress(label, 0f)
+                    reports += applyErase(current, currentFrame, step, model)
                     return@forEachIndexed
                 }
                 val outcome = applyModel(current, currentFaces, step, model, checkIdentity) { f -> progress(label, f) }
@@ -332,6 +348,40 @@ class PhotoEditor(
 
     private class ModelOutcome(val bitmap: Bitmap?, val faces: List<FaceLandmarks>, val report: StepReport)
 
+    private fun cacheKey(model: AcceptedModel): String = LiteRtSession.cacheKeyOf(model.spec.id, model.spec.version, model.spec.sha256)
+
+    /** How noisy [bitmap] is at full size, for AI denoise's starting strength. */
+    suspend fun measureNoise(bitmap: Bitmap): NoiseReading = withContext(Dispatchers.Default) { NoiseProbe.read(bitmap) }
+
+    /**
+     * The object eraser: fills only what the step painted, in place in [bitmap], from a crop
+     * around it. Nothing outside the painted area (grown by a few pixels) changes.
+     */
+    private suspend fun applyErase(bitmap: Bitmap, frame: Frame, step: EditStep, model: AcceptedModel): StepReport {
+        fun skipped(note: String) = StepReport(step.tool.name, step.intensity, false, note)
+        if (!store.isInstalled(model)) return skipped("Model not downloaded")
+        val decision = DeviceGate.decide(model, profiler.profile(), bitmap.width, bitmap.height)
+        val backend = when (decision) {
+            is GateDecision.Blocked -> return skipped(decision.reason)
+            is GateDecision.Allowed -> decision.backend
+        }
+        val started = System.currentTimeMillis()
+        return try {
+            withContext(aiThread) {
+                val eraser = openErasers.getOrPut(model.spec.id) { LiteRtInpaintModel(store.file(model), backend, gpuCache, cacheKey(model)) }
+                val outcome = Eraser.erase(bitmap, frame, step, eraser)
+                val millis = System.currentTimeMillis() - started
+                diagnostics.event(TAG, "${model.spec.id} on ${eraser.backend.label}: ${if (outcome.applied) "filled" else outcome.note} in $millis ms")
+                StepReport(step.tool.name, step.intensity, outcome.applied, outcome.note, backend = eraser.backend.label, millis = millis, tiles = 1)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            diagnostics.warn(TAG, "${model.spec.id} failed: ${e.message}")
+            skipped("The eraser failed on this phone: ${e.message}")
+        }
+    }
+
     private suspend fun applyModel(
         bitmap: Bitmap,
         faces: List<FaceLandmarks>,
@@ -360,7 +410,7 @@ class PhotoEditor(
         val (fidelity, backend) = try {
             withContext(aiThread) {
                 val runner = openModels.getOrPut(model.spec.id) {
-                    LiteRtTileModel(store.file(model), model.spec.tile, scale, allowed.backend)
+                    LiteRtTileModel(store.file(model), model.spec.tile, scale, allowed.backend, model.spec.range, gpuCache, cacheKey(model))
                 }
                 val report = SeamBlendRunner.run(
                     BitmapSource(bitmap), BitmapSink(output), runner, plan, weight,
@@ -456,6 +506,8 @@ class PhotoEditor(
         aiExecutor.execute {
             openModels.values.forEach { runCatching { it.close() } }
             openModels.clear()
+            openErasers.values.forEach { runCatching { it.close() } }
+            openErasers.clear()
         }
         aiExecutor.shutdown()
         faceFinder.close()
@@ -466,6 +518,8 @@ class PhotoEditor(
         aiExecutor.execute {
             openModels.values.forEach { runCatching { it.close() } }
             openModels.clear()
+            openErasers.values.forEach { runCatching { it.close() } }
+            openErasers.clear()
         }
     }
 
