@@ -11,10 +11,12 @@ import android.os.SystemClock
 import com.presetcam.data.ProVideoRepository
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.VideoQuality
+import com.presetcam.domain.video.AudioChannels
 import com.presetcam.domain.video.AudioLevel
 import com.presetcam.domain.video.AudioMath
 import com.presetcam.domain.video.EncoderSupport
 import com.presetcam.domain.video.MicChoice
+import com.presetcam.domain.video.MicProcessing
 import com.presetcam.domain.video.ProVideoSettings
 import com.presetcam.domain.video.RecorderPlan
 import com.presetcam.domain.video.VideoBitrate
@@ -43,6 +45,8 @@ data class ProVideoContext(
     val slowMotion: Boolean = false,
     val audioGranted: Boolean = false,
     val recordAudio: Boolean = true,
+    /** Plain Video mode (not Pro video): only the wind filter and voice isolation apply there. */
+    val plainVideo: Boolean = false,
 )
 
 /**
@@ -129,26 +133,34 @@ class ProVideoController(
         _mics.value = MicDevices.available(context)
     }
 
+    /** True when PresetCam's own audio path records the video's sound: pro audio, or wind filter / voice isolation. */
+    private fun ownAudio(s: ProVideoSettings, c: ProVideoContext): Boolean =
+        !c.slowMotion && ((c.video && s.proAudio) || ((c.video || c.plainVideo) && s.audioCleanup))
+
     private fun apply(s: ProVideoSettings, c: ProVideoContext, p: RecorderPlan) {
         engine.setRecorderSpec(
             if (c.video && !c.slowMotion) RecorderSpec.from(p, sdrMonitor = c.hlg && s.rec709Monitor) else RecorderSpec.DEFAULT,
         )
-        val wantInput = c.onScreen && c.video && !c.slowMotion && c.audioGranted && c.recordAudio &&
-            (s.proAudio || s.audioMeters) && !(recording && !proTake)
+        val meters = c.video && !c.slowMotion && s.audioMeters
+        val wantInput = c.onScreen && c.audioGranted && c.recordAudio && (ownAudio(s, c) || meters) && !(recording && !proTake)
         if (wantInput) {
             if (recording) return // keep the running take's input as it is
+            val pro = c.video && s.proAudio
             val started = audio.start(
                 ProAudioConfig(
-                    channels = s.audioChannels.count,
-                    gainDb = if (s.proAudio) s.gainDb.toFloat() else 0f,
-                    lowCut = s.proAudio && s.lowCut,
-                    limiter = s.proAudio && s.limiter,
-                    microphone = if (s.proAudio) s.microphone else MicChoice.PHONE,
-                    processing = s.micProcessing,
+                    channels = if (pro) s.audioChannels.count else AudioChannels.STEREO.count,
+                    gainDb = if (pro) s.gainDb.toFloat() else 0f,
+                    lowCut = pro && s.lowCut,
+                    // Plain video keeps a safety limiter like the phone's own recorder.
+                    limiter = if (pro) s.limiter else true,
+                    microphone = if (pro) s.microphone else if (c.plainVideo) MicChoice.AUTO else MicChoice.PHONE,
+                    processing = if (c.video) s.micProcessing else MicProcessing.PHONE,
                     aacBitrate = s.audioBitrateKbps * 1000,
+                    windFilter = s.windFilter,
+                    voiceIsolation = s.voiceIsolation,
                 ),
             )
-            if (!started) diagnostics.warn(TAG, "Audio input for meters could not start")
+            if (!started) diagnostics.warn(TAG, "Audio input could not start")
         } else if (!(recording && proTake)) {
             audio.stop()
         }
@@ -159,7 +171,7 @@ class ProVideoController(
     override fun beginProTake(cacheDir: File, withAudio: Boolean): File? {
         val s = settings.value
         val c = screen.value
-        if (!withAudio || !s.proAudio || c.slowMotion) {
+        if (!withAudio || !ownAudio(s, c)) {
             // The camera records its own audio; the meter input would compete with it.
             recording = true
             proTake = false

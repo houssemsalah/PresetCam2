@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.presetcam.camera.CameraEngine
+import com.presetcam.camera.CameraExtrasController
 import com.presetcam.camera.DeviceStatus
 import com.presetcam.camera.LocationTagger
 import com.presetcam.camera.ProVideoController
@@ -37,6 +38,8 @@ class AppContainer(context: Context) {
     val appExtractor: AppExtractor = AppExtractor(context.applicationContext, settingsRepository, diagnostics)
     val proVideoRepository: ProVideoRepository = ProVideoRepository(context.proVideoStore)
     val proVideo: ProVideoController = ProVideoController(context.applicationContext, proVideoRepository, cameraEngine, diagnostics)
+    val cameraExtras: CameraExtrasController =
+        CameraExtrasController(context.applicationContext, proVideoRepository, cameraEngine, locationTagger, diagnostics)
 }
 
 class PresetCamApp : Application() {

@@ -2,6 +2,15 @@ package com.presetcam.ui
 
 import com.presetcam.PresetCamApp
 import com.presetcam.camera.ProVideoContext
+import com.presetcam.camera.ExtrasContext
+import com.presetcam.domain.extras.HoldShutter
+import com.presetcam.ui.components.ModeOrderDialog
+import com.presetcam.ui.components.MultiExposureBar
+import com.presetcam.ui.components.MultiExposureGhost
+import com.presetcam.ui.components.SnapshotButton
+import com.presetcam.ui.components.VideoKindChips
+import com.presetcam.ui.components.arrangedModes
+import com.presetcam.ui.components.shelfPresets
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -257,7 +266,15 @@ fun CameraScreen(
     val tick: () -> Unit = { if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
 
     val currentZoom by rememberUpdatedState(preset.zoomRatio)
-    val currentModes by rememberUpdatedState(state.availableModes)
+    // Camera extras: preset shelf, mode order, hold to record, time-lapse, dual, multiple exposure.
+    val extrasCtl = remember(context) { (context.applicationContext as PresetCamApp).container.cameraExtras }
+    val extras by extrasCtl.extras.collectAsStateWithLifecycle()
+    val quickTake by extrasCtl.quickTake.collectAsStateWithLifecycle()
+    val multi by extrasCtl.multi.collectAsStateWithLifecycle()
+    val extrasWorking by extrasCtl.processing.collectAsStateWithLifecycle()
+    var showModeOrder by rememberSaveable { mutableStateOf(false) }
+    val arranged = remember(state.availableModes, extras, state.mode) { arrangedModes(state.availableModes, extras, state.mode) }
+    val currentModes by rememberUpdatedState(arranged)
     val currentMode by rememberUpdatedState(state.mode)
     val swipeThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
     val tapSlopPx = with(LocalDensity.current) { 12.dp.toPx() }
@@ -307,8 +324,19 @@ fun CameraScreen(
         slowMotion = plan?.slowMotion == true,
         audioGranted = audioGranted,
         recordAudio = preset.video.audio,
+        plainVideo = state.mode == ShootingMode.VIDEO && isVideo,
     )
     LaunchedEffect(proContext) { proVideo.setContext(proContext) }
+    val extrasContext = ExtrasContext(
+        videoKinds = state.mode == ShootingMode.VIDEO && isVideo && plan?.slowMotion != true,
+        photo = !isVideo,
+    )
+    LaunchedEffect(extrasContext) { extrasCtl.setContext(extrasContext) }
+    DisposableEffect(extrasCtl) { onDispose { extrasCtl.setContext(ExtrasContext()) } }
+    LaunchedEffect(extrasCtl) { extrasCtl.messages.collect { viewModel.showMessage(it) } }
+    LaunchedEffect(extrasCtl) { extrasCtl.savedUris.collect { viewModel.noteSaved(it) } }
+    LaunchedEffect(multi != null) { if (multi != null) extrasCtl.armMultiExposure(state.lastCapture) }
+    LaunchedEffect(state.lastCapture) { state.lastCapture?.let { if (multi != null) extrasCtl.offerExposure(it) } }
     DisposableEffect(proVideo) { onDispose { proVideo.setContext(ProVideoContext()) } }
 
     // Smart Auto samples the viewfinder (histogram, subject motion, scene label) about three times a second.
@@ -421,8 +449,26 @@ fun CameraScreen(
                     onClick = { viewModel.shutter(withAudio = audioGranted) },
                 )
             }
+            if (!isVideo) MultiExposureGhost(multi?.preview, Modifier.fillMaxSize())
             if (isRecording) {
                 RecordingTimer((recording as RecordingState.Recording).elapsedNanos, Modifier.align(Alignment.TopCenter).padding(top = 10.dp))
+            }
+            extrasWorking?.let { InfoTag(it, Modifier.align(Alignment.Center), highlight = true) }
+            multi?.let { m ->
+                if (!isVideo) {
+                    MultiExposureBar(
+                        state = m,
+                        onSave = extrasCtl::finishMultiExposure,
+                        onDiscard = extrasCtl::discardMultiExposure,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+                    )
+                }
+            }
+            if (isRecording && state.active?.videoSnapshots == true && !quickTake) {
+                SnapshotButton(
+                    onClick = { tick(); extrasCtl.takeSnapshot(assistant.locationTags, assistant.shutterSound) },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp),
+                )
             }
             if (isVideo && !audioGranted) {
                 InfoTag("Mic off", Modifier.align(Alignment.TopEnd).padding(10.dp))
@@ -583,17 +629,27 @@ fun CameraScreen(
                     )
                 } else {
                     PresetStrip(
-                        state = state,
+                        state = state.copy(visiblePresets = shelfPresets(state.visiblePresets, extras, state.selectedPresetId)),
                         enabled = !isRecording,
                         onSelect = { tick(); viewModel.selectPreset(it) },
                         onToggleFavourite = { tick(); viewModel.toggleFavourite(it) },
                     )
                 }
+                if (extrasContext.videoKinds && !isRecording) {
+                    VideoKindChips(
+                        selected = extras.videoKind,
+                        enabled = !isRecording,
+                        dualAvailable = true,
+                        onSelect = { kind -> tick(); extrasCtl.update { it.copy(videoKind = kind) } },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
                 ModeCarousel(
-                    modes = state.availableModes,
+                    modes = arranged,
                     current = state.mode,
                     enabled = !isRecording,
                     onSelect = { tick(); viewModel.setShootingMode(it) },
+                    onArrange = { showModeOrder = true },
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 14.dp),
@@ -625,22 +681,45 @@ fun CameraScreen(
                             else -> openInGallery()
                         }
                     }
+                    val holdRecords = !isVideo && extras.holdShutter == HoldShutter.RECORD_VIDEO && preset.options.timerSeconds == 0
+                    val holdBursts = !isVideo && extras.holdShutter == HoldShutter.BURST && assistant.burstOnHold && preset.options.timerSeconds == 0
                     ShutterButton(
-                        isVideo = isVideo,
+                        isVideo = isVideo || quickTake,
                         isRecording = isRecording,
                         busy = state.busy,
                         enabled = state.cameraReady && plan != null && (!state.busy || state.countdown != null),
                         progress = progress,
                         onClick = {
                             if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            viewModel.shutter(withAudio = audioGranted)
+                            if (quickTake) {
+                                extrasCtl.stopQuickTake(assistant.shutterSound)
+                            } else {
+                                viewModel.shutter(withAudio = audioGranted)
+                            }
                         },
-                        onHoldStart = if (!isVideo && assistant.burstOnHold && preset.options.timerSeconds == 0) {
-                            { viewModel.startBurst() }
+                        onHoldStart = when {
+                            holdRecords -> {
+                                {
+                                    if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    extrasCtl.startQuickTake(audioGranted, assistant.locationTags, assistant.shutterSound)
+                                }
+                            }
+                            holdBursts -> {
+                                { viewModel.startBurst() }
+                            }
+                            else -> null
+                        },
+                        onHoldEnd = if (holdRecords) {
+                            { extrasCtl.stopQuickTake(assistant.shutterSound) }
+                        } else {
+                            viewModel::stopBurst
+                        },
+                        holdHint = if (holdRecords) "Hold to record a video, slide left to keep recording" else "Hold for burst",
+                        onHoldLock = if (holdRecords) {
+                            { if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                         } else {
                             null
                         },
-                        onHoldEnd = viewModel::stopBurst,
                     )
                     IconButton(
                         onClick = { tick(); viewModel.switchFacing() },
@@ -677,6 +756,9 @@ fun CameraScreen(
 
     if (state.editorOpen) {
         PresetEditorSheet(state = state, viewModel = viewModel, isRecording = isRecording)
+    }
+    if (showModeOrder) {
+        ModeOrderDialog(extras = extras, onChange = extrasCtl::update, onDismiss = { showModeOrder = false })
     }
 }
 

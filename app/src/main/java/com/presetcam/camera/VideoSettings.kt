@@ -4,6 +4,7 @@ import android.location.Location
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import com.presetcam.domain.extras.DualLayout
 import com.presetcam.domain.video.EncoderSupport
 import com.presetcam.domain.video.RecorderPlan
 import com.presetcam.domain.video.VideoCodec
@@ -22,9 +23,11 @@ data class RecorderSpec(
      * viewfinder when the camera refuses the mix.
      */
     val sdrMonitor: Boolean = false,
+    /** Camera extras for the recording: time-lapse, dual cameras, selfie stabilisation, auto frame rate, photos. */
+    val extras: VideoExtrasSpec = VideoExtrasSpec(),
 ) {
     /** The spec without anything a camera may refuse, used as the bind fallback. */
-    fun safe(): RecorderSpec = copy(sdrMonitor = false)
+    fun safe(): RecorderSpec = copy(sdrMonitor = false, extras = extras.safe())
 
     companion object {
         val DEFAULT: RecorderSpec = RecorderSpec()
@@ -92,4 +95,38 @@ interface RecordingHook {
     fun onAudioAmplitude(amplitude: Double)
     /** [video] is the cache file when [beginProTake] gave one, else null. */
     fun finishProTake(video: File?, displayName: String, location: Location?)
+}
+
+/**
+ * The camera extras that change how the video session is built (CameraExtrasController sets them).
+ * Part of [RecorderSpec], so of the bind key: a change rebinds a video session that isn't recording.
+ */
+data class VideoExtrasSpec(
+    /** Record for a time-lapse: no sound, a lower capture rate, sped up after it stops. */
+    val timeLapse: Boolean = false,
+    /** Back and front cameras composed into one video; null for a normal recording. */
+    val dual: DualSpec? = null,
+    /** Turn on video stabilisation for the front camera when the camera offers it. */
+    val steadySelfie: Boolean = false,
+    /**
+     * Let auto exposure halve the frame rate in low light (30 -> 15, 60 -> 30), as the stock
+     * cameras' Auto FPS does: brighter, cleaner video in the dark, full rate in good light.
+     */
+    val autoFrameRate: Boolean = false,
+    /** Add a photo stream beside the recording, for photos while recording. */
+    val snapshots: Boolean = false,
+) {
+    /** Without the parts a camera may refuse, for the bind fallback. */
+    fun safe(): VideoExtrasSpec = copy(dual = null, snapshots = false, steadySelfie = false)
+}
+
+data class DualSpec(val layout: DualLayout, val frontMain: Boolean)
+
+/**
+ * The camera extras' part in a recording (CameraExtrasController), called on the main thread.
+ * [finishTimeLapse] gets the full-speed cache file once it is finalized and turns it into the
+ * time-lapse in the gallery.
+ */
+interface VideoExtrasHook {
+    fun finishTimeLapse(video: File, displayName: String, location: Location?)
 }
