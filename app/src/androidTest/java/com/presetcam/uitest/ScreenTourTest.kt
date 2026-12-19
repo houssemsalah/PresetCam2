@@ -295,7 +295,7 @@ class ScreenTourTest {
                 val parent = children.first().parent!!
                 editor().let { vm -> onMain { vm.setSlider(parent, parent.default + (parent.max - parent.default) * 0.5f) } }
                 waitRendered()
-                val shown = children.count { c -> labelRow(c.label, below = labelRow(parent.label)?.visibleBounds?.top) != null }
+                val shown = children.count { c -> labelRow(c.label, below = labelRow(parent.label)?.top) != null }
                 shot("editor-${group.name.lowercase()}-children")
                 Gallery.note(section, "- ${parent.label} used: ${shown} of ${children.size} sub-sliders show (${children.joinToString { it.label }})")
                 if (parent !in keep) editor().let { vm -> onMain { vm.setSlider(parent, parent.default) } }
@@ -306,7 +306,7 @@ class ScreenTourTest {
             tabTo("Light")
             val label = labelRow("Exposure") ?: error("No Exposure slider")
             val value = device.findObjects(By.text(Pattern.compile("[+-]?[0-9.]+ EV")))
-                .minByOrNull { abs(it.visibleCenter.y - label.visibleCenter.y) } ?: error("No Exposure value")
+                .minByOrNull { abs(it.visibleCenter.y - label.centerY()) } ?: error("No Exposure value")
             value.click()
             val field = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000) ?: error("No typing box")
             shot("editor-type-value")
@@ -435,8 +435,8 @@ class ScreenTourTest {
             pinch(center.x, center.y, 40, area.width() / 3)
             // The app renders a full-size patch only when the zoom goes past 1.3x the preview's own resolution.
             waitFor("editor idle after zoom", 30_000) { editor().state.value.busy == null }
-            pause(2_500)
-            Gallery.note(section, "- Detail patch while zoomed in: ${editor().state.value.detail != null}")
+            val gotDetail = runCatching { waitFor("full-size detail patch", 30_000) { editor().state.value.detail != null }; true }.getOrDefault(false)
+            Gallery.note(section, "- Detail patch while zoomed in: $gotDetail")
             pause(800)
             shot("editor-zoomed-detail")
             pinch(center.x, center.y, area.width() / 3, 30)
@@ -570,23 +570,29 @@ class ScreenTourTest {
         pause(600)
     }
 
-    /** The label of slider [label] in the develop panel, scrolled into view; [below] skips labels above that y. */
-    private fun labelRow(label: String, below: Int? = null): UiObject2? {
+    /** Bounds of the label of slider [label] in the develop panel, scrolled into view; [below] skips labels above that y. */
+    private fun labelRow(label: String, below: Int? = null): android.graphics.Rect? {
         val dp = Gallery.target.resources.displayMetrics.density
         repeat(6) { attempt ->
-            val tabsTop = device.findObject(By.text("AI"))?.visibleBounds?.top ?: return null
-            val reset = device.findObject(By.text("Reset"))?.visibleBounds?.bottom ?: 0
-            val hits = device.findObjects(By.text(label)).filter { o ->
-                val b = o.visibleBounds
-                b.top > reset && b.bottom < tabsTop && (below == null || b.top > below)
+            // The panel recomposes while it settles, so a found label can go stale: read bounds at once and retry.
+            val found = runCatching {
+                val tabsTop = device.findObject(By.text("AI"))?.visibleBounds?.top ?: return null
+                // Reset's touch area reaches down over the first label, so its centre marks the panel top.
+                val reset = device.findObject(By.text("Reset"))?.visibleBounds?.centerY() ?: 0
+                val hits = device.findObjects(By.text(label)).map { it.visibleBounds }.filter { b ->
+                    b.centerY() > reset && b.bottom < tabsTop && (below == null || b.top > below)
+                }
+                val full = hits.firstOrNull { it.height() >= 12 * dp && it.bottom + 30 * dp <= tabsTop }
+                Triple(full, reset, tabsTop)
+            }.getOrNull()
+            if (found?.first != null) return found.first
+            if (found != null) {
+                // Scroll the panel: down the list first, then back up.
+                val x = device.displayWidth / 2
+                val top = found.second + (24 * dp).toInt()
+                val bottom = found.third - (20 * dp).toInt()
+                if (attempt < 3) device.swipe(x, bottom, x, top, 20) else device.swipe(x, top, x, bottom, 20)
             }
-            val full = hits.firstOrNull { it.visibleBounds.height() >= 12 * dp && it.visibleBounds.bottom + 30 * dp <= tabsTop }
-            if (full != null) return full
-            // Scroll the panel: down the list first, then back up.
-            val x = device.displayWidth / 2
-            val top = reset + (20 * dp).toInt()
-            val bottom = tabsTop - (20 * dp).toInt()
-            if (attempt < 3) device.swipe(x, bottom, x, top, 20) else device.swipe(x, top, x, bottom, 20)
             pause(500)
         }
         return null
@@ -598,32 +604,39 @@ class ScreenTourTest {
      */
     private fun tryDevelopSlider(p: DevelopParam, keepAt: Float?) {
         val dp = Gallery.target.resources.displayMetrics.density
-        val label = labelRow(p.label) ?: error("No ${p.label} slider in the panel")
-        val y = label.visibleBounds.bottom + (15 * dp).toInt()
+        // The panel can scroll or grow child rows between gestures, so find the slider's row again each time.
+        fun rowY(): Int = (labelRow(p.label) ?: error("No ${p.label} slider in the panel")).bottom + (15 * dp).toInt()
         val left = (16 * dp).toInt()
         val right = device.displayWidth - (16 * dp).toInt()
         val mid = (left + right) / 2
         val ends = if (p.bipolar) listOf(p.max to (mid to device.displayWidth - 2), p.min to (mid to 2)) else listOf(p.max to (left + 4 to device.displayWidth - 2))
-        val got = ends.map { (end, path) ->
+        val got = ends.mapIndexed { i, (end, path) ->
+            // The drag is relative to the current value, so start each end from the default.
+            if (i > 0) { doubleTap(mid, rowY()); waitRendered() }
+            val y = rowY()
             device.drag(path.first, y, path.second, y, 25)
             waitRendered()
             val v = editor().state.value.settings[p]
-            if (end == ends.first().first) shot("editor-slider-${p.name.lowercase()}-end")
+            if (i == 0) shot("editor-slider-${p.name.lowercase()}-end")
             "${p.format(end)} -> ${p.format(v)}"
         }
         // A slow drag should move in fine steps: 0.2x the finger's travel.
-        doubleTap(mid, y)
+        doubleTap(mid, rowY())
         waitRendered()
         val reset = editor().state.value.settings[p]
-        device.drag(if (p.bipolar) mid else left + 4, y, (if (p.bipolar) mid else left + 4) + (60 * dp).toInt(), y, 400)
+        val start = if (p.bipolar) mid else left + 4
+        val y2 = rowY()
+        device.drag(start, y2, start + (60 * dp).toInt(), y2, 400)
         waitRendered()
         val fine = editor().state.value.settings[p]
-        doubleTap(mid, y)
+        doubleTap(mid, rowY())
         waitRendered()
         val after = editor().state.value.settings[p]
+        val failed = after != p.default || reset != p.default
+        if (failed) shot("editor-slider-${p.name.lowercase()}-reset-failed")
         if (keepAt != null) editor().let { vm -> onMain { vm.setSlider(p, keepAt) } }
         waitRendered()
-        Gallery.note(section, "- ${p.group.label} / ${p.label}: drag to the ends ${got.joinToString()}; double tap reset to ${p.format(reset)}; slow 60 dp drag gave ${p.format(fine)}; reset again ${p.format(after)}${if (after != p.default || reset != p.default) " (FAIL double tap didn't reset)" else ""}")
+        Gallery.note(section, "- ${p.group.label} / ${p.label}: drag to the ends ${got.joinToString()}; double tap reset to ${p.format(reset)}; slow 60 dp drag gave ${p.format(fine)}; reset again ${p.format(after)}${if (failed) " (FAIL double tap didn't reset)" else ""}")
     }
 
     private fun doubleTap(x: Int, y: Int) {
