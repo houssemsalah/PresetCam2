@@ -200,7 +200,9 @@ def convert(model_id: str, net: nn.Module, scale: int) -> tuple[Path, dict]:
     except ImportError:
         from tensorflow.lite import Interpreter
 
-    model = Clamped(net).eval()
+    # No clamp in the graph: LiteRT's RELU_0_TO_1 has no GPU kernel and forced a GPU-to-CPU hop
+    # on the last node. The app clamps every result to 0..1 itself.
+    model = net.eval()
     sample = (torch.rand(1, 3, TILE, TILE),)
     nhwc = ChannelsLast(model).eval()
     edge = litert_torch.convert(nhwc, (sample[0].permute(0, 2, 3, 1).contiguous(),))
@@ -230,8 +232,8 @@ def convert(model_id: str, net: nn.Module, scale: int) -> tuple[Path, dict]:
 MODELS = [
     dict(id="realesr-general-2x", task="super_resolution_2x", name="Real-ESRGAN general 2x", scale=2,
          licence="BSD-3-Clause", source="https://github.com/xinntao/Real-ESRGAN", build=lambda: realesr_general(2)),
-    dict(id="scunet-real-denoise", task="denoise", name="SCUNet real-photo denoise", scale=1,
-         licence="Apache-2.0", source="https://github.com/cszn/SCUNet", build=scunet),
+    # SCUNet removed: its export pads a bool attention mask (PAD version 5), which LiteRT 1.4.0
+    # cannot load. NAFNet (MIT) is the denoiser now.
     # Only used if SCUNet fails to convert: one model per task keeps the choice simple.
     dict(id="drunet-gentle-denoise", task="denoise", name="DRUNet gentle denoise", scale=1,
          licence="MIT", source="https://github.com/cszn/KAIR", build=drunet),
