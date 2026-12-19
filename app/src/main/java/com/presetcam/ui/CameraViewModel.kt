@@ -916,6 +916,7 @@ class CameraViewModel(
             multiFrame = plan.multiFrame,
             onTripod = plan.preset.onTripod,
             ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
+            focusFirst = settings.focusFirst,
         )
         val format = plan.preset.photoFormat
         return captureQueue.submit({ captured ->

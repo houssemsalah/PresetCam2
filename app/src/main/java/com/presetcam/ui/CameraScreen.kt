@@ -659,6 +659,7 @@ fun CameraScreen(
                             null
                         },
                         onHoldEnd = viewModel::stopBurst,
+                        fireOnPress = !isVideo && assistant.quickShutter && preset.options.timerSeconds == 0 && state.countdown == null,
                     )
                     IconButton(
                         onClick = { tick(); viewModel.switchFacing() },

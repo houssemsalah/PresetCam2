@@ -51,6 +51,8 @@ object SettingsCatalog {
         ),
         "volumeKeys" to Spec(names<VolumeKeyAction>(), "Volume keys on the camera screen: shutter, zoom or system volume"),
         "burstOnHold" to Spec(BOOL, "Hold the photo shutter: sequential ImageCapture.takePicture at minimum latency"),
+        "quickShutter" to Spec(BOOL, "Photo shutter fires on touch-down (zero-shutter-lag frame) instead of on release"),
+        "focusFirst" to Spec(BOOL, "Before each photo: centre FocusMeteringAction (AF) and wait up to 1.2 s for the lock"),
         "shutterSound" to Spec(BOOL, "MediaActionSound on photo and recording; forced on where MediaActionSound.mustPlayShutterSound()"),
         "mirrorSelfies" to Spec(BOOL, "Front camera: ImageCapture.Metadata.isReversedHorizontal and VideoCapture mirror mode"),
         "keepRetouchOriginal" to Spec(BOOL, "Retouch Studio also saves the untouched JPEG as <name>_original.jpg in Pictures/PresetCam"),

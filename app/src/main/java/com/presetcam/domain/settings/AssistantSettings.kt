@@ -86,6 +86,10 @@ data class AssistantSettings(
     val volumeKeys: VolumeKeyAction = VolumeKeyAction.SHUTTER,
     /** Hold the photo shutter for continuous shots (sequential ImageCapture.takePicture). */
     val burstOnHold: Boolean = true,
+    /** Take the photo the moment the shutter is touched, not when the finger lifts. */
+    val quickShutter: Boolean = true,
+    /** Wait for autofocus to lock on the centre before each photo (slower, but no soft shots). */
+    val focusFirst: Boolean = false,
     /** MediaActionSound on photo and recording; off by default, forced on where CameraInfo.mustPlayShutterSound(). */
     val shutterSound: Boolean = false,
     /** Save front-camera photos and videos as previewed (mirrored): ImageCapture.Metadata / VideoCapture mirror mode. */

@@ -306,6 +306,14 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         update { it.copy(burstOnHold = v) }
                     }
                     SettingsDivider()
+                    SwitchRow("Quick shutter", "The photo is taken the moment you touch the shutter, not when you lift your finger", settings.quickShutter) { v ->
+                        update { it.copy(quickShutter = v) }
+                    }
+                    SettingsDivider()
+                    SwitchRow("Focus before each photo", "Waits up to a second for focus to lock on the centre. Slower, but fewer soft photos", settings.focusFirst) { v ->
+                        update { it.copy(focusFirst = v) }
+                    }
+                    SettingsDivider()
                     val forcedSound = androidx.camera.core.CameraInfo.mustPlayShutterSound()
                     SwitchRow(
                         "Shutter sound",
