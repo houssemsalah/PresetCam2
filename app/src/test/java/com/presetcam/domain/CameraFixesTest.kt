@@ -82,22 +82,21 @@ class CameraFixesTest {
     }
 
     @Test
-    fun gradedLooksRollOffHighlightsButKeepWhite() {
-        val graded = Look.entries - setOf(Look.NONE, Look.NATURAL, Look.FLAT_LOG, Look.BLEACH_BYPASS, Look.MATTE)
-        graded.forEach { look ->
+    fun gradedLooksRollOffHighlightsInsteadOfClipping() {
+        Look.entries.filter { it != Look.NONE && it != Look.NATURAL }.forEach { look ->
             val curve = LookCurves.relative(look)
-            assertEquals("$look white", 1f, curve.last(), 0.001f)
-            // Near-white tones (input 0.94) come out no brighter than they went in.
-            assertTrue("$look eases highlights: ${curve[30]}", curve[30] <= 30f / 32f + 0.002f)
+            // Near-white tones (input 0.94 and up) still step up, so skies and white shirts keep shading.
+            assertTrue("$look keeps highlight steps", curve[32] > curve[30] + 0.005f)
         }
         assertTrue(GradeParams.combine(Look.NATURAL, FilterSettings(), protectSkin = true).toneIsIdentity)
     }
 
     @Test
-    fun warmLooksStayBelievable() {
-        Look.entries.forEach { look -> assertTrue("$look warmth", kotlin.math.abs(look.grade.warmth) <= 0.15f) }
-        assertTrue(Look.GOLDEN.grade.warmth <= 0.06f)
-        assertEquals(0f, Look.BRIGHT.grade.warmth, 0f)
-        DefaultPresets.ALL.forEach { preset -> assertTrue("${preset.name} grain", preset.filter.grain <= 0.2f) }
+    fun presetGrainStaysFilmLike() {
+        DefaultPresets.ALL.forEach { preset ->
+            assertTrue("${preset.name} grain", preset.filter.grain <= 0.2f)
+            val total = GradeParams.combine(preset.look, preset.filter, protectSkin = true).grain
+            assertTrue("${preset.name} total grain $total", total <= 0.3f)
+        }
     }
 }

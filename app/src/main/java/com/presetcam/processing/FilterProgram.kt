@@ -3,6 +3,8 @@ package com.presetcam.processing
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import com.presetcam.domain.GradeParams
+import com.presetcam.domain.Look
+import com.presetcam.domain.look.LookLuts
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -34,6 +36,31 @@ internal class FilterProgram(external: Boolean) {
     private val uTone: Int = GLES20.glGetUniformLocation(program, "uTone")
     private val toneValues: FloatArray = FloatArray(com.presetcam.domain.LookCurves.TONE_POINTS)
     private val uTexture: Int = GLES20.glGetUniformLocation(program, "sTexture")
+    private val uLut: Int = GLES20.glGetUniformLocation(program, "sLut")
+    private val uLutStrength: Int = GLES20.glGetUniformLocation(program, "uLutStrength")
+    private val uLutSize: Int = GLES20.glGetUniformLocation(program, "uLutSize")
+
+    /** One GPU texture per look LUT used in this context, uploaded on first use. */
+    private val lutTextures: MutableMap<Look, Int> = mutableMapOf()
+
+    private fun lutTexture(look: Look): Int? {
+        lutTextures[look]?.let { return it }
+        val atlas = LookLuts.atlas(look) ?: return null
+        val n = LookLuts.SIZE
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+        val buffer = ByteBuffer.allocateDirect(atlas.size).order(ByteOrder.nativeOrder()).put(atlas).apply { position(0) }
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, n * n, n, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer)
+        checkGl("lutTexture")
+        lutTextures[look] = ids[0]
+        return ids[0]
+    }
 
     fun createTexture(): Int {
         val ids = IntArray(1)
@@ -85,6 +112,19 @@ internal class FilterProgram(external: Boolean) {
             GLES20.glUniform1fv(uTone, toneValues.size, toneValues, 0)
         }
 
+        // sLut always reads unit 1, so it never shares unit 0 with the camera's external sampler.
+        GLES20.glUniform1i(uLut, 1)
+        val lutTex = grade.lut?.takeIf { grade.lutOn }?.let { lutTexture(it) }
+        if (lutTex != null) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTex)
+            GLES20.glUniform1f(uLutSize, LookLuts.SIZE.toFloat())
+            GLES20.glUniform1f(uLutStrength, grade.lutStrength)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        } else {
+            GLES20.glUniform1f(uLutStrength, 0f)
+        }
+
         GLES20.glUniform1f(uSmooth, grade.skinSmooth)
         val smoothStep = FilterShaders.SMOOTH_STEP_SHORT_SIDE * minOf(width, height)
         GLES20.glUniform2f(uSmoothTexel, smoothStep / width.coerceAtLeast(1), smoothStep / height.coerceAtLeast(1))
@@ -100,6 +140,10 @@ internal class FilterProgram(external: Boolean) {
     }
 
     fun release() {
+        if (lutTextures.isNotEmpty()) {
+            GLES20.glDeleteTextures(lutTextures.size, lutTextures.values.toIntArray(), 0)
+            lutTextures.clear()
+        }
         GLES20.glDeleteProgram(program)
     }
 

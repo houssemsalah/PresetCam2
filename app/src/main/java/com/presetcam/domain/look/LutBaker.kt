@@ -1,0 +1,284 @@
+package com.presetcam.domain.look
+
+import kotlin.math.cbrt
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.sin
+
+/**
+ * Turns a [LookRecipe] into a 3D LUT: for every point of an N×N×N grid of display colours it
+ * runs the full grade (white balance in linear light, tone curve, HSL bands, saturation and
+ * vibrance, split toning, skin protection, gamut mapping, RGB curves) and stores the result.
+ * The GPU then grades any pixel with one trilinear lookup, so preview, video and photos all
+ * get the same, rich maths for the cost of two texture reads.
+ *
+ * LUT layout: index ((b * n + g) * n + r) * 3, values in 0..1.
+ */
+object LutBaker {
+    const val SIZE: Int = 33
+
+    /** OKLCh hue (degrees) at the centre of each HSL band: red, orange, yellow, green, aqua, blue, purple, magenta. */
+    val BAND_HUES: DoubleArray = doubleArrayOf(20.0, 55.0, 105.0, 145.0, 195.0, 255.0, 300.0, 345.0)
+
+    /** Most a look may turn skin's hue, in degrees, and the range of its colour amount. */
+    const val SKIN_MAX_HUE: Double = 5.0
+    const val SKIN_CHROMA_MIN: Double = 0.85
+    const val SKIN_CHROMA_MAX: Double = 1.18
+
+    private const val R_W = 0.2126
+    private const val G_W = 0.7152
+    private const val B_W = 0.0722
+
+    /** A recipe prepared for many evaluations (curves built once). */
+    class Prepared(val recipe: LookRecipe) {
+        internal val curve = MonotoneCurve(recipe.curve)
+        internal val rgb = recipe.rgb?.let { (r, g, b) -> Triple(MonotoneCurve(r), MonotoneCurve(g), MonotoneCurve(b)) }
+        internal val gains: DoubleArray = run {
+            val r = 1.0 + 0.3 * recipe.temp
+            val g = 1.0 - 0.12 * recipe.tint
+            val b = 1.0 - 0.3 * recipe.temp
+            val y = r * R_W + g * G_W + b * B_W
+            doubleArrayOf(r / y, g / y, b / y)
+        }
+        internal val lab = DoubleArray(3)
+        internal val tmp = DoubleArray(3)
+        internal val weights = DoubleArray(LookRecipe.BANDS)
+    }
+
+    /** How much of skin's colour range a source colour is in, 0..1 (OKLab L, chroma, hue). */
+    fun skinWeight(lL: Double, c: Double, h: Double): Double {
+        val hw = LookColor.smoothstep(25.0, 40.0, h) * (1.0 - LookColor.smoothstep(78.0, 95.0, h))
+        val cw = LookColor.smoothstep(0.018, 0.035, c) * (1.0 - LookColor.smoothstep(0.16, 0.2, c))
+        val lw = LookColor.smoothstep(0.3, 0.42, lL) * (1.0 - LookColor.smoothstep(0.93, 0.98, lL))
+        return hw * cw * lw
+    }
+
+    /** Weights of the 8 bands for hue [h] (degrees), smooth between neighbours, summing to 1. */
+    internal fun bandWeights(h: Double, out: DoubleArray) {
+        out.fill(0.0)
+        val n = BAND_HUES.size
+        val hh = ((h % 360.0) + 360.0) % 360.0
+        for (i in 0 until n) {
+            val a = BAND_HUES[i]
+            val b = BAND_HUES[(i + 1) % n]
+            val span = ((b - a) % 360.0 + 360.0) % 360.0
+            val t = (((hh - a) % 360.0) + 360.0) % 360.0 / span
+            if (t <= 1.0) {
+                val s = t * t * (3.0 - 2.0 * t)
+                out[i] += 1.0 - s
+                out[(i + 1) % n] += s
+            }
+        }
+    }
+
+    /** Grades one display sRGB colour (0..1) and writes the result into [out]. */
+    fun apply(p: Prepared, r: Double, g: Double, b: Double, out: DoubleArray) {
+        val rec = p.recipe
+        val lab = p.lab
+        val tmp = p.tmp
+        var lr = LookColor.srgbDecode(r)
+        var lg = LookColor.srgbDecode(g)
+        var lb = LookColor.srgbDecode(b)
+        LookColor.linearToOklab(lr, lg, lb, lab)
+        val srcL = lab[0]
+        val srcC = hypot(lab[1], lab[2])
+        val srcH = LookColor.hueDegrees(lab[1], lab[2])
+
+        lr *= p.gains[0]
+        lg *= p.gains[1]
+        lb *= p.gains[2]
+        val mono = rec.mono
+        if (mono != null) {
+            val grey = lr * mono[0] + lg * mono[1] + lb * mono[2]
+            lr = grey
+            lg = grey
+            lb = grey
+        }
+        LookColor.linearToOklab(maxOf(lr, 0.0), maxOf(lg, 0.0), maxOf(lb, 0.0), lab)
+        var lL = lab[0]
+        var c = hypot(lab[1], lab[2])
+        var h = LookColor.hueDegrees(lab[1], lab[2])
+
+        // Tone curve on display brightness; hue kept, colour follows the brightness change.
+        val yLin = lL.coerceIn(0.0, 1.2).let { it * it * it }
+        val yDisplay = LookColor.srgbEncode(yLin).coerceIn(0.0, 1.0)
+        val newL = cbrt(LookColor.srgbDecode(p.curve(yDisplay).coerceIn(0.0, 1.0)))
+        val ratio = if (lL > 1e-4) newL / maxOf(lL, 1e-4) else 1.0
+        c *= 1.0 + rec.chromaFollow * (ratio.coerceIn(0.5, 2.0) - 1.0)
+        lL = newL
+
+        // HSL panel: hue, colour amount and lightness per band (neutral greys left alone).
+        bandWeights(h, p.weights)
+        val chromaWeight = LookColor.smoothstep(0.0, 0.05, c)
+        var dh = 0.0
+        var ds = 0.0
+        var dl = 0.0
+        for (i in 0 until LookRecipe.BANDS) {
+            val w = p.weights[i]
+            dh += w * rec.hue[i]
+            ds += w * rec.bandSaturation[i]
+            dl += w * rec.bandLuminance[i]
+        }
+        h += dh * chromaWeight
+        c *= 1.0 + ds
+        lL += dl * chromaWeight
+
+        // Saturation, then vibrance (more on muted colours).
+        c *= rec.saturation
+        c *= 1.0 + rec.vibrance * (1.0 - (c / 0.16).coerceIn(0.0, 1.0))
+        var a = c * cos(Math.toRadians(h))
+        var bb = c * sin(Math.toRadians(h))
+
+        // Split toning; true black and white stay neutral.
+        val bal = rec.balance * 0.15
+        val ws = (1.0 - LookColor.smoothstep(0.3 + bal, 0.7 + bal, lL)) * LookColor.smoothstep(0.08, 0.34, lL)
+        val wh = LookColor.smoothstep(0.5 + bal, 0.9 + bal, lL) * (1.0 - LookColor.smoothstep(0.96, 1.0, lL))
+        a += rec.shadowAmount * ws * cos(Math.toRadians(rec.shadowHue.toDouble())) + rec.highlightAmount * wh * cos(Math.toRadians(rec.highlightHue.toDouble()))
+        bb += rec.shadowAmount * ws * sin(Math.toRadians(rec.shadowHue.toDouble())) + rec.highlightAmount * wh * sin(Math.toRadians(rec.highlightHue.toDouble()))
+        c = hypot(a, bb)
+        h = LookColor.hueDegrees(a, bb)
+
+        // Skin protection measured on the source colour: skin may turn at most SKIN_MAX_HUE degrees
+        // and keeps most of its own colour amount, so no look makes faces orange, grey or green.
+        if (mono == null && rec.skin > 0f) {
+            val sw = skinWeight(srcL, srcC, srcH) * rec.skin
+            if (sw > 0.0) {
+                val d = ((h - srcH + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+                val target = d.coerceIn(-SKIN_MAX_HUE, SKIN_MAX_HUE)
+                h -= sw * (d - target)
+                val cr = if (srcC > 1e-4) c / maxOf(srcC, 1e-4) else 1.0
+                val crc = cr.coerceIn(SKIN_CHROMA_MIN, SKIN_CHROMA_MAX)
+                c *= 1.0 - sw + sw * crc / maxOf(cr, 1e-6)
+                a = c * cos(Math.toRadians(h))
+                bb = c * sin(Math.toRadians(h))
+            }
+        }
+
+        // Back to RGB; out-of-gamut colours lose chroma (never hue or lightness).
+        LookColor.oklabToLinear(lL, a, bb, tmp)
+        if (!inGamut(tmp)) {
+            var lo = 0.0
+            var hi = 1.0
+            repeat(GAMUT_STEPS) {
+                val mid = (lo + hi) / 2.0
+                LookColor.oklabToLinear(lL, a * mid, bb * mid, tmp)
+                if (inGamut(tmp)) lo = mid else hi = mid
+            }
+            LookColor.oklabToLinear(lL, a * lo, bb * lo, tmp)
+        }
+        var outR = LookColor.srgbEncode(tmp[0].coerceIn(0.0, 1.0))
+        var outG = LookColor.srgbEncode(tmp[1].coerceIn(0.0, 1.0))
+        var outB = LookColor.srgbEncode(tmp[2].coerceIn(0.0, 1.0))
+        p.rgb?.let { (cr, cg, cb) ->
+            outR = cr(outR)
+            outG = cg(outG)
+            outB = cb(outB)
+        }
+        out[0] = outR.coerceIn(0.0, 1.0)
+        out[1] = outG.coerceIn(0.0, 1.0)
+        out[2] = outB.coerceIn(0.0, 1.0)
+    }
+
+    private const val GAMUT_STEPS = 12
+    private const val GAMUT_EPS = 1e-4
+
+    private fun inGamut(c: DoubleArray): Boolean =
+        c[0] >= -GAMUT_EPS && c[1] >= -GAMUT_EPS && c[2] >= -GAMUT_EPS && c[0] <= 1 + GAMUT_EPS && c[1] <= 1 + GAMUT_EPS && c[2] <= 1 + GAMUT_EPS
+
+    /** Bakes [recipe] into an [n]³ LUT (see class doc for the layout). */
+    fun bake(recipe: LookRecipe, n: Int = SIZE): FloatArray {
+        val p = Prepared(recipe)
+        val lut = FloatArray(n * n * n * 3)
+        val out = DoubleArray(3)
+        val step = 1.0 / (n - 1)
+        var i = 0
+        for (bi in 0 until n) for (gi in 0 until n) for (ri in 0 until n) {
+            apply(p, ri * step, gi * step, bi * step, out)
+            lut[i++] = out[0].toFloat()
+            lut[i++] = out[1].toFloat()
+            lut[i++] = out[2].toFloat()
+        }
+        return lut
+    }
+
+    /**
+     * Skin weight ([skinWeight], 0..1) of every grid colour, layout (b * n + g) * n + r. The GPU
+     * reads it from the atlas's alpha channel, so above 100% strength skin is held at the
+     * designed look with the same skin model the baker uses.
+     */
+    fun skinGrid(n: Int = SIZE): FloatArray {
+        val grid = FloatArray(n * n * n)
+        val lab = DoubleArray(3)
+        val step = 1.0 / (n - 1)
+        var i = 0
+        for (bi in 0 until n) for (gi in 0 until n) for (ri in 0 until n) {
+            LookColor.linearToOklab(LookColor.srgbDecode(ri * step), LookColor.srgbDecode(gi * step), LookColor.srgbDecode(bi * step), lab)
+            grid[i++] = skinWeight(lab[0], hypot(lab[1], lab[2]), LookColor.hueDegrees(lab[1], lab[2])).toFloat()
+        }
+        return grid
+    }
+
+    /**
+     * The LUT as an RGBA8 image for the GPU: [n] blue slices side by side, so width n·n and
+     * height n; pixel (b·n + r, g) holds the output for input (r, g, b) in RGB and the input's
+     * skin weight in alpha.
+     */
+    fun atlas(lut: FloatArray, n: Int = SIZE, skin: FloatArray = skinGrid(n)): ByteArray {
+        val bytes = ByteArray(n * n * n * 4)
+        val width = n * n
+        for (bi in 0 until n) for (gi in 0 until n) for (ri in 0 until n) {
+            val cell = (bi * n + gi) * n + ri
+            val dst = (gi * width + bi * n + ri) * 4
+            for (ch in 0 until 3) bytes[dst + ch] = toByte(lut[cell * 3 + ch])
+            bytes[dst + 3] = toByte(skin[cell])
+        }
+        return bytes
+    }
+
+    private fun toByte(v: Float): Byte = (v * 255f + 0.5f).toInt().coerceIn(0, 255).toByte()
+
+    /** Trilinear lookup of a one-value-per-cell [grid] (such as [skinGrid]) at display colour (r, g, b). */
+    fun sampleScalar(grid: FloatArray, n: Int, r: Float, g: Float, b: Float): Float {
+        val pr = r.coerceIn(0f, 1f) * (n - 1)
+        val pg = g.coerceIn(0f, 1f) * (n - 1)
+        val pb = b.coerceIn(0f, 1f) * (n - 1)
+        val r0 = floor(pr).toInt().coerceIn(0, n - 2)
+        val g0 = floor(pg).toInt().coerceIn(0, n - 2)
+        val b0 = floor(pb).toInt().coerceIn(0, n - 2)
+        val fr = pr - r0
+        val fg = pg - g0
+        val fb = pb - b0
+        fun at(db: Int, dg: Int, dr: Int): Float = grid[((b0 + db) * n + g0 + dg) * n + r0 + dr]
+        val c00 = at(0, 0, 0) + (at(0, 0, 1) - at(0, 0, 0)) * fr
+        val c01 = at(0, 1, 0) + (at(0, 1, 1) - at(0, 1, 0)) * fr
+        val c10 = at(1, 0, 0) + (at(1, 0, 1) - at(1, 0, 0)) * fr
+        val c11 = at(1, 1, 0) + (at(1, 1, 1) - at(1, 1, 0)) * fr
+        val c0 = c00 + (c01 - c00) * fg
+        val c1 = c10 + (c11 - c10) * fg
+        return c0 + (c1 - c0) * fb
+    }
+
+    /** Trilinear lookup of display colour (r, g, b) in [lut], as the shader does it; writes [out]. */
+    fun sample(lut: FloatArray, n: Int, r: Float, g: Float, b: Float, out: FloatArray) {
+        val pr = r.coerceIn(0f, 1f) * (n - 1)
+        val pg = g.coerceIn(0f, 1f) * (n - 1)
+        val pb = b.coerceIn(0f, 1f) * (n - 1)
+        val r0 = floor(pr).toInt().coerceIn(0, n - 2)
+        val g0 = floor(pg).toInt().coerceIn(0, n - 2)
+        val b0 = floor(pb).toInt().coerceIn(0, n - 2)
+        val fr = pr - r0
+        val fg = pg - g0
+        val fb = pb - b0
+        for (ch in 0 until 3) {
+            fun at(db: Int, dg: Int, dr: Int): Float = lut[(((b0 + db) * n + g0 + dg) * n + r0 + dr) * 3 + ch]
+            val c00 = at(0, 0, 0) + (at(0, 0, 1) - at(0, 0, 0)) * fr
+            val c01 = at(0, 1, 0) + (at(0, 1, 1) - at(0, 1, 0)) * fr
+            val c10 = at(1, 0, 0) + (at(1, 0, 1) - at(1, 0, 0)) * fr
+            val c11 = at(1, 1, 0) + (at(1, 1, 1) - at(1, 1, 0)) * fr
+            val c0 = c00 + (c01 - c00) * fg
+            val c1 = c10 + (c11 - c10) * fg
+            out[ch] = c0 + (c1 - c0) * fb
+        }
+    }
+}

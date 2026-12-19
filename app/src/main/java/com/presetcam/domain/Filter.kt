@@ -14,7 +14,8 @@ import kotlin.math.abs
  * @property warmth -1 (cooler) .. 1 (warmer), added to the look's own warmth.
  * @property tint -1 (green) .. 1 (magenta).
  * @property vibrance -1..1, raises muted colours more than saturated ones.
- * @property intensity 0..1, scales the whole look and filter (0 = the camera's own image).
+ * @property intensity 0..1.5, the look's strength: 0 = the camera's own image, 1 = the look as
+ *   designed, 1.5 = pushed further (skin is never pushed past the designed look).
  */
 @Serializable
 data class FilterSettings(
@@ -38,7 +39,7 @@ data class FilterSettings(
         warmth = warmth.coerceIn(-1f, 1f),
         tint = tint.coerceIn(-1f, 1f),
         vibrance = vibrance.coerceIn(-1f, 1f),
-        intensity = intensity.coerceIn(0f, 1f),
+        intensity = intensity.coerceIn(0f, MAX_INTENSITY),
     )
 
     companion object {
@@ -46,6 +47,8 @@ data class FilterSettings(
         const val MIN_SATURATION: Float = 0f
         const val MAX_SATURATION: Float = 2f
         const val MAX_GRAIN: Float = 1f
+        /** Top of the strength slider: 150%. */
+        const val MAX_INTENSITY: Float = 1.5f
         private const val EPSILON: Float = 0.01f
     }
 }

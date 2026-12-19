@@ -37,7 +37,7 @@ private enum class FilterParam(
     val write: (FilterSettings, Float) -> FilterSettings,
     val format: (Float) -> String,
 ) {
-    INTENSITY("Intensity", 0f, 1f, 1f, { it.intensity }, { f, v -> f.copy(intensity = v) }, ::percent),
+    INTENSITY("Intensity", 0f, FilterSettings.MAX_INTENSITY, 1f, { it.intensity }, { f, v -> f.copy(intensity = v) }, ::percent),
     WARMTH("Warmth", -1f, 1f, 0f, { it.warmth }, { f, v -> f.copy(warmth = v) }, ::signed),
     TINT("Tint", -1f, 1f, 0f, { it.tint }, { f, v -> f.copy(tint = v) }, ::signed),
     SATURATION(
