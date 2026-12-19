@@ -56,6 +56,7 @@ import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.ExperimentalHighSpeedVideo
 import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.HighSpeedVideoSessionConfig
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Quality
@@ -216,6 +217,8 @@ private data class BindKey(
     val mirror: Boolean,
     /** Photo size picked from the camera's list; null = CameraX's default (the largest normal size). */
     val photoSize: PhotoSize?,
+    /** Pro video recorder settings (bitrate, Rec.709 monitoring of HLG); default outside video. */
+    val recorder: RecorderSpec = RecorderSpec.DEFAULT,
 )
 
 /**
@@ -292,6 +295,17 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * (diagnostics 2026-12-18 10:02). Kept for the app run so the fallback is chosen up front.
      */
     private val failedKeys: MutableSet<BindKey> = mutableSetOf()
+    private val _recorderSpec = MutableStateFlow(RecorderSpec.DEFAULT)
+    /** Pro video's recorder settings; a change rebinds a video session that isn't recording. */
+    val recorderSpec: StateFlow<RecorderSpec> = _recorderSpec.asStateFlow()
+
+    fun setRecorderSpec(spec: RecorderSpec) {
+        _recorderSpec.value = spec
+    }
+
+    /** Pro video's part in each recording (pro audio takes, live level); see ProVideoController. */
+    @Volatile var recordingHook: RecordingHook? = null
+
     private val _configFailures = MutableStateFlow(0)
     val configFailures: StateFlow<Int> = _configFailures.asStateFlow()
 
@@ -659,6 +673,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             // then the GPU filter; skip anything the camera already refused to stream.
             val all = listOf(
                 key,
+                key.copy(recorder = key.recorder.safe()),
                 key.copy(lockedLensId = null),
                 key.copy(ultraHdr = false),
                 key.copy(lockedLensId = null, ultraHdr = false),
@@ -737,6 +752,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             } else {
                 null
             },
+            recorder = if (isPhoto || plan.slowMotion) {
+                RecorderSpec.DEFAULT
+            } else {
+                // The Rec.709 monitor view only applies to HLG, and not beside a GPU filter that feeds both streams.
+                _recorderSpec.value.let { if (plan.hdrVideo && !gpu) it else it.copy(sdrMonitor = false) }
+            },
         )
     }
 
@@ -798,7 +819,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             key.lockedLensId?.let { interop.setPhysicalCameraId(it) }
         }
         if (key.stabilization == VideoStabilization.SUPER_STEADY) previewBuilder.setPreviewStabilizationEnabled(true)
-        if (key.hlgVideo) previewBuilder.setDynamicRange(DynamicRange.HLG_10_BIT)
+        if (key.hlgVideo) previewBuilder.setDynamicRange(if (key.recorder.sdrMonitor) DynamicRange.SDR else DynamicRange.HLG_10_BIT)
         val preview = previewBuilder.build().also { it.surfaceProvider = surfaceProvider }
         val effect: CameraEffect? = if (key.gpuFilter) {
             val targets = if (key.session.mode == CaptureMode.VIDEO) {
@@ -909,9 +930,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val candidates = if (requested > FALLBACK_FPS) listOf(requested, FALLBACK_FPS) else listOf(requested)
         for (fps in candidates) {
             cameraProvider.unbindAll()
-            val recorder = Recorder.Builder()
+            val recorderBuilder = Recorder.Builder()
                 .setQualitySelector(QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality)))
-                .build()
+            if (key.recorder.videoBitrate > 0) recorderBuilder.setTargetVideoEncodingBitRate(key.recorder.videoBitrate)
+            val recorder = recorderBuilder.build()
             val builder = VideoCapture.Builder(recorder).setTargetFrameRate(Range(fps, fps))
             builder.setMirrorMode(if (key.mirror) MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else MirrorMode.MIRROR_MODE_OFF)
             if (key.stabilization == VideoStabilization.STANDARD) builder.setVideoStabilizationEnabled(true)
@@ -1692,24 +1714,37 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     fun startRecording(withAudio: Boolean, location: Location?, sound: Boolean): Boolean {
         val capture = videoCapture ?: return false
         if (activeRecording != null) return false
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "PC_${timestamp()}")
-            put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/PresetCam")
-        }
-        val output = MediaStoreOutputOptions.Builder(appContext.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
-            .setContentValues(values)
-            .apply { location?.let { setLocation(it) } }
-            .build()
-        if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.START_VIDEO_RECORDING)
-        var pending = capture.output.prepareRecording(appContext, output)
+        val displayName = "PC_${timestamp()}"
         val audioGranted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
+        val hook = recordingHook
+        // Pro audio: the video goes to a cache file with the camera's audio as a sync reference,
+        // and the pro take is mixed in after it stops (ProVideoController / VideoRemuxer).
+        val proFile = hook?.beginProTake(appContext.cacheDir, withAudio && audioGranted)
+        val pendingBase = if (proFile != null) {
+            capture.output.prepareRecording(appContext, FileOutputOptions.Builder(proFile).build())
+        } else {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/PresetCam")
+            }
+            val output = MediaStoreOutputOptions.Builder(appContext.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+                .setContentValues(values)
+                .apply { location?.let { setLocation(it) } }
+                .build()
+            capture.output.prepareRecording(appContext, output)
+        }
+        if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.START_VIDEO_RECORDING)
+        var pending = pendingBase
         if (withAudio && audioGranted) pending = pending.withAudioEnabled()
         activeRecording = pending.start(mainExecutor) { event ->
             when (event) {
-                is VideoRecordEvent.Status ->
+                is VideoRecordEvent.Start -> hook?.onStarted()
+                is VideoRecordEvent.Status -> {
                     _recording.value = RecordingState.Recording(event.recordingStats.recordedDurationNanos)
+                    hook?.onAudioAmplitude(event.recordingStats.audioStats.audioAmplitude)
+                }
                 is VideoRecordEvent.Finalize -> {
                     if (event.hasError()) {
                         diagnostics.error(TAG, "Recording finalized with error ${event.error}", event.cause)
@@ -1718,12 +1753,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     }
                     activeRecording = null
                     _recording.value = RecordingState.Idle
+                    hook?.finishProTake(proFile, displayName, location)
                 }
                 else -> Unit
             }
         }
         _recording.value = RecordingState.Recording(0L)
-        diagnostics.event(TAG, "Recording started audio=${withAudio && audioGranted}")
+        diagnostics.event(TAG, "Recording started audio=${withAudio && audioGranted} proAudio=${proFile != null}")
         return true
     }
 

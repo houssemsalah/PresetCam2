@@ -1,5 +1,7 @@
 package com.presetcam.ui
 
+import com.presetcam.PresetCamApp
+import com.presetcam.camera.ProVideoContext
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -134,6 +136,7 @@ import com.presetcam.ui.components.FilterPanel
 import com.presetcam.ui.components.FloatingShutter
 import com.presetcam.ui.components.FocusReticle
 import com.presetcam.ui.components.GalleryThumbnail
+import com.presetcam.ui.components.ExposureMonitorLayer
 import com.presetcam.ui.components.GridOverlay
 import com.presetcam.ui.components.HistogramView
 import com.presetcam.ui.components.HoldChip
@@ -150,6 +153,8 @@ import com.presetcam.ui.components.SafeZoneGuides
 import com.presetcam.ui.components.ShutterButton
 import com.presetcam.ui.components.StackBadge
 import com.presetcam.ui.components.StatusLine
+import com.presetcam.ui.components.ProMonitorToggles
+import com.presetcam.ui.components.ProVideoSheet
 import com.presetcam.ui.components.ZoomPills
 import com.presetcam.ui.components.rememberRollDegrees
 import com.presetcam.ui.theme.CamColors
@@ -282,6 +287,29 @@ fun CameraScreen(
         }
     }
 
+    // Pro video and exposure monitoring (zebras, false colour, scopes, frame lines, pro audio).
+    val proVideo = remember(context) { (context.applicationContext as PresetCamApp).container.proVideo }
+    val proSettings by proVideo.settings.collectAsStateWithLifecycle()
+    val proPlan by proVideo.plan.collectAsStateWithLifecycle()
+    val proLevels by proVideo.levels.collectAsStateWithLifecycle()
+    val proInput by proVideo.input.collectAsStateWithLifecycle()
+    val proSaving by proVideo.saving.collectAsStateWithLifecycle()
+    val proMics by proVideo.microphones.collectAsStateWithLifecycle()
+    var showProSheet by rememberSaveable { mutableStateOf(false) }
+    val proVideoMode = state.mode == ShootingMode.PRO_VIDEO
+    val proContext = ProVideoContext(
+        onScreen = true,
+        video = proVideoMode && isVideo,
+        quality = preset.video.quality,
+        fps = preset.video.fps,
+        hlg = plan?.hdrVideo == true,
+        slowMotion = plan?.slowMotion == true,
+        audioGranted = audioGranted,
+        recordAudio = preset.video.audio,
+    )
+    LaunchedEffect(proContext) { proVideo.setContext(proContext) }
+    DisposableEffect(proVideo) { onDispose { proVideo.setContext(ProVideoContext()) } }
+
     // Smart Auto samples the viewfinder (histogram, subject motion, scene label) about three times a second.
     val autoActive by viewModel.autoActive.collectAsStateWithLifecycle()
     LaunchedEffect(autoActive, streaming) {
@@ -354,6 +382,15 @@ fun CameraScreen(
                     modifier = Modifier.align(Alignment.Center).padding(32.dp),
                 )
             }
+            ExposureMonitorLayer(
+                settings = proSettings,
+                active = state.mode.isPro && streaming,
+                video = proVideoMode,
+                sample = { previewView.bitmap },
+                levels = proLevels,
+                audioInput = proInput,
+                status = if (proSaving) "Mixing pro audio" else null,
+            )
             GridOverlay(assistant.grid)
             if (preset.options.socialGuides && isVideo) SafeZoneGuides()
             if (showLevel) LevelIndicator(roll)
@@ -483,6 +520,25 @@ fun CameraScreen(
                         enabled = true,
                         onChange = { change -> tick(); viewModel.updateWorking(change) },
                     )
+                    ProMonitorToggles(
+                        settings = proSettings,
+                        video = proVideoMode,
+                        plan = proPlan,
+                        onChange = { change -> tick(); proVideo.update(change) },
+                        onOpenSettings = { showProSheet = true },
+                    )
+                    if (showProSheet) {
+                        ProVideoSheet(
+                            settings = proSettings,
+                            plan = proPlan,
+                            video = proVideoMode,
+                            hlg = plan?.hdrVideo == true,
+                            microphones = proMics,
+                            audioGranted = audioGranted,
+                            onChange = { change -> proVideo.update(change) },
+                            onDismiss = { showProSheet = false },
+                        )
+                    }
                     if (caps.zoomStops.size > 1) {
                         ZoomPills(
                             stops = caps.zoomStops,
