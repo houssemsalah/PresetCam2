@@ -13,8 +13,6 @@ import com.presetcam.ai.ModelStore
 import com.presetcam.data.EditStore
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.ai.AcceptedModel
-import com.presetcam.domain.ai.AiEditLabel
-import com.presetcam.domain.ai.AiStep
 import com.presetcam.domain.ai.DeviceGate
 import com.presetcam.domain.ai.GateDecision
 import com.presetcam.domain.ai.ModelTask
@@ -842,17 +840,6 @@ class EditorViewModel(
         }
     }
 
-    /** What the saved copy says about AI: which AI steps changed it, and with which model. */
-    private fun aiLabelOf(applied: List<StepReport>): AiEditLabel {
-        val installed = _state.value.installed
-        val steps = applied.mapNotNull { r ->
-            val tool = runCatching { EditTool.valueOf(r.tool) }.getOrNull() ?: return@mapNotNull null
-            val task = tool.modelTask?.takeIf { tool.kind == ToolKind.AI } ?: return@mapNotNull null
-            AiStep(task, tool.label, installed[task]?.spec?.name)
-        }
-        return AiEditLabel.of(steps, "PresetCam editor")
-    }
-
     /** Renders the full photo, saves it as a new picture and writes the edit report. */
     fun save() {
         val photo = original ?: return
@@ -894,9 +881,8 @@ class EditorViewModel(
                     engine.develop(result.bitmap, settings, a, result.bitmap.width, result.bitmap.height, tile = SAVE_TILE)
                 }
                 val parts = applied.map { "${EditTool.valueOf(it.tool).label} ${it.intensity}" } + listOfNotNull(settings.summary().takeIf { it.isNotEmpty() })
-                val label = aiLabelOf(applied)
-                val summary = "PresetCam edits: " + parts.joinToString(", ") + ". " + label.summary
-                val saved = editor.saveCopy(developed, uri, summary, label)
+                val summary = "PresetCam edits: " + parts.joinToString(", ")
+                val saved = editor.saveCopy(developed, uri, summary)
                 writeReport(uri, saved, photo, developed, history, result.reports, settings)
                 val skipped = result.reports.filter { !it.applied }
                 val note = if (skipped.isEmpty()) "" else " Skipped: " + skipped.joinToString("; ") { "${EditTool.valueOf(it.tool).label} (${it.note})" }
