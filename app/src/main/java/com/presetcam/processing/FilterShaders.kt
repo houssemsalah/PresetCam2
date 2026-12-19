@@ -85,7 +85,9 @@ void main() {
     // Retouch preview (viewfinder only): edge-aware smoothing inside the skin mask. Neighbours
     // on 12 directions at 2 distances, weighted by luminance similarity, so edges stay sharp.
     if (uSmooth > 0.0) {
-        float sm = skinMask(src);
+        // Dark, low-chroma pixels inside the skin range are usually beard, stubble, brows or hair
+        // edges: they are left alone so facial hair keeps its texture.
+        float sm = skinMask(src) * smoothstep(0.2, 0.32, dot(src, LUMA));
         if (sm > 0.0) {
             vec3 acc = src;
             float wsum = 1.0;
@@ -95,15 +97,16 @@ void main() {
                 for (int j = 1; j <= 2; j++) {
                     vec3 c = texture2D(sTexture, vTexCoord + dir * float(j)).rgb;
                     float d = dot(c - src, LUMA);
-                    float wgt = exp(-d * d * 400.0);
+                    float wgt = exp(-d * d * 900.0) * skinMask(c);
                     acc += c * wgt;
                     wsum += wgt;
                 }
             }
-            // Keep half of the fine texture, like the photo's frequency-separation retouch, so the
-            // viewfinder never shows plastic skin the saved photo won't have.
+            // Keep 60% of the fine texture, like the photo's frequency-separation retouch, so the
+            // viewfinder never shows plastic skin the saved photo won't have. Neighbours outside
+            // the skin mask (hair, shirt, background) never bleed in, so edges get no halo.
             vec3 base = acc / wsum;
-            src = mix(src, base + 0.5 * (src - base), sm * uSmooth);
+            src = mix(src, base + 0.6 * (src - base), sm * uSmooth);
         }
     }
     // Look tone on top of the phone's own tone map: scale RGB by the luminance change so hue and
@@ -117,19 +120,27 @@ void main() {
     }
     float srcLuma = dot(src, LUMA);
 
-    // White balance (warmth / tint) as channel gains.
-    vec3 rgb = src * uGains;
+    // White balance (warmth / tint) as channel gains, easing back to neutral in the highlights so
+    // white shirts, walls and clouds stay white instead of turning cream or blue.
+    vec3 gains = mix(uGains, vec3(1.0), 0.75 * smoothstep(0.7, 0.98, srcLuma));
+    vec3 rgb = src * gains;
 
     // Split toning on colour: tint shadows and highlights separately. In black and white the
     // same tints are applied after the conversion instead (toned mono).
     float l = dot(rgb, LUMA);
     float preSplit = uSplit * (1.0 - uMono);
-    rgb += preSplit * (uShadowTint * (1.0 - smoothstep(0.05, 0.55, l)) + uHighlightTint * smoothstep(0.45, 0.95, l));
+    // Highlight toning fades out above 0.88 and shadow toning below 0.03: true white and black stay neutral.
+    float highTone = smoothstep(0.45, 0.95, l) * (1.0 - smoothstep(0.88, 1.0, l));
+    float lowTone = (1.0 - smoothstep(0.05, 0.55, l)) * smoothstep(0.0, 0.03, l);
+    rgb += preSplit * (uShadowTint * lowTone + uHighlightTint * highTone);
 
-    // Saturation, then vibrance (stronger on muted colours).
+    // Saturation, then vibrance (stronger on muted colours). Extra colour fades out near white
+    // and black, where it would only tint clipped areas and noise.
     l = dot(rgb, LUMA);
     float chroma = max(max(rgb.r, rgb.g), rgb.b) - min(min(rgb.r, rgb.g), rgb.b);
     float amount = uSaturation + uVibrance * (1.0 - clamp(chroma * 1.6, 0.0, 1.0));
+    float extremes = smoothstep(0.88, 1.0, l) + 1.0 - smoothstep(0.0, 0.06, l);
+    if (amount > 1.0) amount = mix(amount, 1.0, clamp(extremes, 0.0, 1.0));
     rgb = mix(vec3(l), rgb, max(amount, 0.0));
 
     // Skin protection: keep the source hue and saturation, accept only the new brightness.
@@ -149,7 +160,8 @@ void main() {
         float noise = hash(cell + uSeed) + hash(cell * 1.7 + uSeed + 19.19) - 1.0;
         float midtones = 1.0 - pow(abs(2.0 * luma - 1.0), 2.0);
         // Same value on R, G and B: grain changes luminance only, never colour.
-        rgb += noise * uGrain * 0.22 * (0.35 + 0.65 * midtones);
+        // Film grain is strongest in the midtones and barely there in deep shadow and highlight.
+        rgb += noise * uGrain * 0.16 * (0.25 + 0.75 * midtones);
     }
 
     // Focus peaking (viewfinder only): Sobel edge strength of the source luminance.

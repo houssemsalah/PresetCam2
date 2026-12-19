@@ -463,7 +463,7 @@ object DefaultPresets {
         category = PresetCategory.FILM,
         exposure = ExposureSettings(evThirds = -1),
         look = Look.RICH,
-        filter = FilterSettings(monochrome = true, monoFilter = MonoFilter.YELLOW, grain = 0.35f),
+        filter = FilterSettings(monochrome = true, monoFilter = MonoFilter.YELLOW, grain = 0.18f),
         builtIn = true,
     )
 
@@ -473,17 +473,17 @@ object DefaultPresets {
         name = "Film 400",
         category = PresetCategory.FILM,
         look = Look.WARM_FILM,
-        filter = FilterSettings(saturation = 0.9f, grain = 0.25f),
+        filter = FilterSettings(saturation = 0.92f, grain = 0.12f),
         builtIn = true,
     )
 
-    /** Punchy feed photos: rich contrast with a little extra colour (1.12x in total over the camera's own). */
+    /** Punchy feed photos: rich contrast with a little extra colour (about 1.07x over the camera's own). */
     val VIVID: CameraPreset = CameraPreset(
         id = "builtin.vivid",
         name = "Vivid",
         category = PresetCategory.SOCIAL,
         look = Look.RICH,
-        filter = FilterSettings(saturation = 1.06f),
+        filter = FilterSettings(saturation = 1.04f),
         builtIn = true,
     )
 
@@ -506,7 +506,7 @@ object DefaultPresets {
         exposure = ExposureSettings(evThirds = 0),
         subject = SubjectHint.PEOPLE,
         look = Look.RICH,
-        filter = FilterSettings(monochrome = true, monoFilter = MonoFilter.ORANGE, grain = 0.15f),
+        filter = FilterSettings(monochrome = true, monoFilter = MonoFilter.ORANGE, grain = 0.08f),
         builtIn = true,
     )
 
@@ -519,7 +519,7 @@ object DefaultPresets {
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 48),
         whiteBalance = WhiteBalance.Locked,
         look = Look.RICH,
-        filter = FilterSettings(monochrome = true, grain = 0.3f),
+        filter = FilterSettings(monochrome = true, grain = 0.15f),
         video = VideoSettings(quality = VideoQuality.UHD, fps = 24, audio = true),
         builtIn = true,
     )
@@ -533,7 +533,7 @@ object DefaultPresets {
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 48),
         whiteBalance = WhiteBalance.Locked,
         look = Look.TEAL_ORANGE,
-        filter = FilterSettings(saturation = 1.1f, grain = 0.2f),
+        filter = FilterSettings(saturation = 1.05f, grain = 0.1f),
         video = VideoSettings(quality = VideoQuality.UHD, fps = 24, audio = true),
         builtIn = true,
     )

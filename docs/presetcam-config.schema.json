@@ -45,6 +45,15 @@
         "appVersion"
     ],
     "$defs": {
+        "AntiBanding": {
+            "type": "string",
+            "enum": [
+                "AUTO",
+                "HZ_50",
+                "HZ_60",
+                "OFF"
+            ]
+        },
         "AssistantSettings": {
             "type": "object",
             "properties": {
@@ -86,6 +95,9 @@
                 },
                 "protectSkinTones": {
                     "type": "boolean"
+                },
+                "antiBanding": {
+                    "$ref": "#/$defs/AntiBanding"
                 },
                 "haptics": {
                     "type": "boolean"
