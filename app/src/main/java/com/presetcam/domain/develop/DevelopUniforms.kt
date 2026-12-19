@@ -221,10 +221,19 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
          * 4800 K to 10100 K around daylight); tint moves it off the locus. Both start gently, so
          * small moves near zero are fine-grained.
          */
+        /** Mired shift at Temp -100: enough to correct an indoor photo the camera left orange. */
+        const val WB_MIRED_COOL: Float = 110f
+
+        /** Mired shift at Temp +100: a strong warm look that stays natural. */
+        const val WB_MIRED_WARM: Float = 70f
+        const val WB_DUV: Float = 0.03f
+
         fun whiteBalance(temp: Float, tint: Float): FloatArray {
             val neutralMired = 1e6f / NEUTRAL_KELVIN
-            val mired = neutralMired + 55f * temp * (0.6f + 0.4f * abs(temp))
-            val duv = -0.02f * tint * (0.6f + 0.4f * abs(tint))
+            // Gentle near the middle for fine moves, strong at the ends so the eyedropper and
+            // Auto can still correct an indoor photo the camera left orange.
+            val mired = neutralMired + (if (temp < 0f) WB_MIRED_COOL else WB_MIRED_WARM) * temp * (0.35f + 0.65f * abs(temp))
+            val duv = -WB_DUV * tint * (0.35f + 0.65f * abs(tint))
             val from = ColorMath.whitePoint(NEUTRAL_KELVIN, 0f)
             val to = ColorMath.whitePoint(1e6f / mired, duv)
             return ColorMath.whiteBalanceMatrix(from, to)
