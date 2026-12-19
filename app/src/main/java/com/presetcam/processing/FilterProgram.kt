@@ -30,6 +30,9 @@ internal class FilterProgram(external: Boolean) {
     private val uTexel: Int = GLES20.glGetUniformLocation(program, "uTexel")
     private val uSmooth: Int = GLES20.glGetUniformLocation(program, "uSmooth")
     private val uSmoothTexel: Int = GLES20.glGetUniformLocation(program, "uSmoothTexel")
+    private val uToneOn: Int = GLES20.glGetUniformLocation(program, "uToneOn")
+    private val uTone: Int = GLES20.glGetUniformLocation(program, "uTone")
+    private val toneValues: FloatArray = FloatArray(com.presetcam.domain.LookCurves.TONE_POINTS)
     private val uTexture: Int = GLES20.glGetUniformLocation(program, "sTexture")
 
     fun createTexture(): Int {
@@ -74,6 +77,13 @@ internal class FilterProgram(external: Boolean) {
         GLES20.glUniform3f(uMonoWeights, grade.monoWeights.r, grade.monoWeights.g, grade.monoWeights.b)
         GLES20.glUniform1f(uPeaking, if (peaking) 1f else 0f)
         GLES20.glUniform2f(uTexel, PEAKING_RADIUS / width.coerceAtLeast(1), PEAKING_RADIUS / height.coerceAtLeast(1))
+
+        val toneOn = !grade.toneIsIdentity
+        GLES20.glUniform1f(uToneOn, if (toneOn) 1f else 0f)
+        if (toneOn) {
+            grade.tone.forEachIndexed { i, v -> toneValues[i] = v }
+            GLES20.glUniform1fv(uTone, toneValues.size, toneValues, 0)
+        }
 
         GLES20.glUniform1f(uSmooth, grade.skinSmooth)
         val smoothStep = FilterShaders.SMOOTH_STEP_SHORT_SIDE * minOf(width, height)

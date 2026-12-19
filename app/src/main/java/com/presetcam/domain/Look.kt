@@ -4,12 +4,12 @@ import kotlinx.serialization.Serializable
 import kotlin.math.pow
 
 /**
- * A look is two real processing stages, never a label:
- *  1. a luminance tone curve (contrast, black lift, highlight roll-off) applied by the camera's
- *     ISP through Camera2 TONEMAP_MODE_CONTRAST_CURVE, identical on R, G and B so it cannot
- *     shift skin hue;
- *  2. a [ColorGrade] (white-balance gains, saturation, vibrance, split toning) applied by the
- *     GPU shader, with skin tones protected by a chroma mask.
+ * A look is two real processing stages, never a label, both on the GPU after the phone's own
+ * tone mapping (which always stays on, so Samsung's local contrast and highlight handling are
+ * kept):
+ *  1. a gentle luminance tone change ([LookCurves.relative]), hue-preserving;
+ *  2. a [ColorGrade] (white-balance gains, saturation, vibrance, split toning) with skin tones
+ *     protected by a chroma mask.
  * Both stages reach the preview, the video file and the saved photo.
  *
  * Names describe the look; they do not use film or brand trademarks.
@@ -77,31 +77,54 @@ object LookCurves {
         return same(blended)
     }
 
-    private fun tone(look: Look): List<Pair<Float, Float>> = when (look) {
-        // Original never reaches the ISP as a curve (the engine requests the vendor tonemap);
-        // its entry is the plain gamma so intensity blends stay defined.
-        Look.NONE -> base
-        Look.NATURAL -> shaped(shoulder(0.25f))
-        Look.RICH -> shaped(contrast(0.3f) then shoulder(0.15f))
-        Look.BRIGHT -> shaped(brighten(0.15f) then lift(0.02f) then shoulder(0.3f))
-        Look.VIVID_POP -> shaped(brighten(0.1f) then contrast(0.15f) then shoulder(0.3f))
-        Look.TRUE_TONE -> shaped(contrast(0.15f) then shoulder(0.2f))
-        Look.SOFT_GLOW -> shaped(brighten(0.08f) then lift(0.03f) then shoulder(0.4f))
-        Look.WARM_FILM -> shaped(lift(0.035f) then contrast(-0.1f) then shoulder(0.2f))
-        Look.COOL -> shaped(shoulder(0.2f))
-        Look.MATTE -> shaped(lift(0.07f, 0.95f) then contrast(-0.05f))
-        Look.TEAL_ORANGE -> shaped(contrast(0.15f) then shoulder(0.2f))
-        Look.NIGHT_TUNGSTEN -> shaped(lift(0.03f) then shoulder(0.3f))
-        Look.GOLDEN -> shaped(brighten(0.05f) then shoulder(0.3f))
+    /**
+     * The look's tone as a change on top of the phone's own tone mapping, in display space.
+     * The phone's tone map stays on for every look (it holds the local contrast, face exposure
+     * and highlight handling of Samsung's camera), so these are gentle: a look nudges the
+     * picture, it never replaces the camera's tone.
+     */
+    private fun shape(look: Look): (Float) -> Float = when (look) {
+        Look.NONE, Look.NATURAL, Look.COOL -> { y -> y }
+        Look.RICH -> contrast(0.18f)
+        Look.BRIGHT -> brighten(0.08f) then lift(0.01f)
+        Look.VIVID_POP -> brighten(0.05f) then contrast(0.1f)
+        Look.TRUE_TONE -> contrast(0.08f)
+        Look.SOFT_GLOW -> brighten(0.04f) then lift(0.015f) then contrast(-0.08f)
+        Look.WARM_FILM -> lift(0.03f) then contrast(-0.1f)
+        Look.MATTE -> lift(0.06f, 0.96f) then contrast(-0.05f)
+        Look.TEAL_ORANGE -> contrast(0.12f)
+        Look.NIGHT_TUNGSTEN -> lift(0.02f)
+        Look.GOLDEN -> brighten(0.03f)
         // Black at 0.12 and white at 0.95: low contrast without wasting the top of the range.
-        Look.FLAT_LOG -> shaped(contrast(-0.45f) then lift(0.12f, 0.95f))
-        Look.FRESH_FOOD -> shaped(contrast(0.3f) then shoulder(0.15f))
-        Look.SOFT_PASTEL -> shaped(brighten(0.08f) then lift(0.05f) then shoulder(0.45f))
-        Look.TUNGSTEN_CINEMA -> shaped(contrast(0.1f) then lift(0.04f) then shoulder(0.2f))
-        Look.BLEACH_BYPASS -> shaped(contrast(0.45f) then shoulder(0.1f))
-        Look.MONO_RED -> shaped(contrast(0.2f) then shoulder(0.15f))
-        Look.TONED_MONO -> shaped(contrast(0.1f) then lift(0.02f) then shoulder(0.2f))
+        Look.FLAT_LOG -> contrast(-0.45f) then lift(0.12f, 0.95f)
+        Look.FRESH_FOOD -> contrast(0.18f)
+        Look.SOFT_PASTEL -> brighten(0.05f) then lift(0.04f) then contrast(-0.1f)
+        Look.TUNGSTEN_CINEMA -> contrast(0.08f) then lift(0.03f)
+        Look.BLEACH_BYPASS -> contrast(0.35f) then shoulder(0.1f)
+        Look.MONO_RED -> contrast(0.15f)
+        Look.TONED_MONO -> contrast(0.08f) then lift(0.02f)
     }
+
+    /** Full ISP-form curve (base gamma, then the look), for the extract and for reference. */
+    private fun tone(look: Look): List<Pair<Float, Float>> = if (look == Look.NONE) base else shaped(shape(look))
+
+    /**
+     * The look's tone as the GPU applies it: [count] outputs for inputs evenly spaced over
+     * 0..1 in display space, blended with "no change" by [intensity]. Monotonic.
+     */
+    fun relative(look: Look, intensity: Float = 1f, count: Int = TONE_POINTS): FloatArray {
+        val f = shape(look)
+        val k = intensity.coerceIn(0f, 1f)
+        val out = FloatArray(count) { i ->
+            val x = i / (count - 1f)
+            (x + (f(x).coerceIn(0f, 1f) - x) * k).coerceIn(0f, 1f)
+        }
+        for (i in 1 until count) if (out[i] < out[i - 1]) out[i] = out[i - 1]
+        return out
+    }
+
+    /** Points of the GPU tone curve; the shader's uTone array has this size. */
+    const val TONE_POINTS: Int = 33
 
     private fun same(points: List<Pair<Float, Float>>) = ChannelCurves(points, points, points)
 

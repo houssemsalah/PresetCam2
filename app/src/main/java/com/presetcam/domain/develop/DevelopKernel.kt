@@ -4,12 +4,14 @@ import com.presetcam.domain.edit.Adjust
 import com.presetcam.domain.edit.ColorMath
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tanh
 
@@ -25,8 +27,9 @@ import kotlin.math.tanh
  * 5. Contrast, whites and blacks as curves on perceptual luminance; hue is kept.
  * 6. Vignette, then a shoulder that rolls anything pushed past white smoothly back in, so
  *    bright areas keep their detail instead of turning flat.
- * 7. Vibrance and saturation on OKLab chroma, with a soft approach to the edge of the gamut
- *    instead of a hard clip, and skin protected.
+ * 7. Colour in OKLab: black and white with its mixer, or the eight-colour mixer, then
+ *    vibrance and saturation on chroma with skin protected, all with a soft approach to the edge
+ *    of the gamut instead of a hard clip; then colour grading by tonal range.
  * 8. sRGB encoding, grain.
  */
 object DevelopKernel {
@@ -63,6 +66,7 @@ object DevelopKernel {
         val rgb = FloatArray(3)
         val lab = FloatArray(3)
         val tmp = FloatArray(3)
+        val band = IntArray(1)
     }
 
     /**
@@ -206,8 +210,9 @@ object DevelopKernel {
         if (u.shoulderOn) shoulder(u, c)
         for (i in 0..2) c[i] = c[i].coerceIn(0f, 1f)
 
-        // 7. Vibrance and saturation.
-        if (u.needChroma) chroma(u, skin, c, s)
+        // 7. Colour: black and white or the colour mixer, vibrance and saturation, then grading.
+        if (u.needChroma) colour(u, skin, c, s)
+        if (u.gradeOn) DevelopColour.grade(u, c, s.lab, s.tmp)
 
         // 8. Encode and grain.
         for (i in 0..2) out[i] = ColorMath.linearToSrgbExact(c[i].coerceIn(0f, 1f))
@@ -311,45 +316,58 @@ object DevelopKernel {
     }
 
     /**
-     * Vibrance and saturation as one OKLab chroma change. Colours approach the edge of the
-     * gamut along a soft curve, so strong settings keep the differences between colours
-     * instead of flattening them into one clipped tone.
+     * The colour step, in OKLab: black and white (with its mixer), or the colour mixer and then
+     * vibrance and saturation as one chroma change. Colours approach the edge of the gamut along
+     * a soft curve, so strong settings keep the differences between colours instead of
+     * flattening them into one clipped tone.
      */
-    private fun chroma(u: DevelopUniforms, skin: Float, c: FloatArray, s: Scratch) {
+    private fun colour(u: DevelopUniforms, skin: Float, c: FloatArray, s: Scratch) {
         val lab = s.lab
         ColorMath.linearToOklab(c[0], c[1], c[2], lab)
         val chroma = sqrt(lab[1] * lab[1] + lab[2] * lab[2])
+        if (u.mono) {
+            var y = ColorMath.luminance(c[0], c[1], c[2])
+            if (u.monoMixOn && chroma > 1e-5f) {
+                val hue = Math.toDegrees(atan2(lab[2], lab[1]).toDouble()).toFloat()
+                val t = DevelopColour.band(hue, s.band)
+                val stops = DevelopColour.blend(u.monoMix, s.band[0], t) * ColorMath.smoothstep(0.02f, 0.15f, chroma)
+                y *= 2f.pow(stops)
+            }
+            val g = y.coerceIn(0f, 1f)
+            c[0] = g
+            c[1] = g
+            c[2] = g
+            return
+        }
         if (chroma < 1e-5f) return
-        var f = if (u.saturation > 0f) 1f + u.saturation * SATURATION_UP * (1f - 0.45f * skin) else 1f + u.saturation
+        var l = lab[0]
+        var ha = lab[1] / chroma
+        var hb = lab[2] / chroma
+        var f = 1f
+        if (u.mixOn) {
+            val hue = Math.toDegrees(atan2(lab[2], lab[1]).toDouble()).toFloat()
+            val t = DevelopColour.band(hue, s.band)
+            val i = s.band[0]
+            val colourful = ColorMath.smoothstep(0.01f, 0.06f, chroma)
+            val shifted = Math.toRadians((hue + DevelopColour.blend(u.mixHue, i, t) * colourful).toDouble())
+            ha = cos(shifted).toFloat()
+            hb = sin(shifted).toFloat()
+            f = 1f + DevelopColour.blend(u.mixSaturation, i, t)
+            l = (l * 2f.pow(DevelopColour.blend(u.mixLuminance, i, t) * colourful / 3f)).coerceIn(0f, 1f)
+        }
+        f *= if (u.saturation > 0f) 1f + u.saturation * SATURATION_UP * (1f - 0.45f * skin) else 1f + u.saturation
         f *= if (u.vibrance > 0f) {
             val muted = 1f - ColorMath.smoothstep(0.02f, 0.2f, chroma)
             1f + u.vibrance * VIBRANCE_UP * muted * (1f - 0.7f * skin)
         } else {
             1f + u.vibrance * VIBRANCE_DOWN
         }
-        val ha = lab[1] / chroma
-        val hb = lab[2] / chroma
         var target = chroma * f
-        if (f > 1f) {
-            // Largest chroma at this lightness and hue that stays inside sRGB.
-            var lo = chroma
-            var hi = 0.5f
-            repeat(GAMUT_STEPS) {
-                val mid = 0.5f * (lo + hi)
-                ColorMath.oklabToLinear(lab[0], ha * mid, hb * mid, s.tmp)
-                if (inGamut(s.tmp)) lo = mid else hi = mid
-            }
-            val cMax = lo
-            val knee = min(GAMUT_KNEE * cMax, chroma)
-            if (target > knee && cMax > knee + 1e-5f) {
-                target = knee + (cMax - knee) * tanh((target - knee) / (cMax - knee))
-            }
-        }
-        ColorMath.oklabToLinear(lab[0], ha * target, hb * target, c)
+        if (f > 1f || u.mixOn) target = DevelopColour.fit(l, ha, hb, target, chroma, s.tmp)
+        ColorMath.oklabToLinear(l, ha * target, hb * target, c)
         for (i in 0..2) c[i] = c[i].coerceIn(0f, 1f)
     }
 
-    private fun inGamut(c: FloatArray): Boolean = c[0] >= -1e-4f && c[0] <= 1.0001f && c[1] >= -1e-4f && c[1] <= 1.0001f && c[2] >= -1e-4f && c[2] <= 1.0001f
 
     /** Differences smaller than [floor] are reduced (squared), larger ones pass. */
     fun gate(d: Float, floor: Float): Float = if (abs(d) < floor) d * abs(d) / floor else d

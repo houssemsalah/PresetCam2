@@ -42,6 +42,8 @@ uniform float uPeaking;
 uniform vec2 uTexel;
 uniform float uSmooth;
 uniform vec2 uSmoothTexel;
+uniform float uToneOn;
+uniform float uTone[33];
 varying vec2 vTexCoord;
 varying vec2 vPos;
 
@@ -62,6 +64,19 @@ float skinMask(vec3 c) {
     float inCb = smoothstep(-0.20, -0.15, cb) * (1.0 - smoothstep(-0.01, 0.02, cb));
     float inY = smoothstep(0.08, 0.18, y) * (1.0 - smoothstep(0.92, 0.98, y));
     return inCr * inCb * inY;
+}
+
+// The look's tone change: 33 points over 0..1, linear between them.
+float toneCurve(float x) {
+    float t = clamp(x, 0.0, 1.0) * 32.0;
+    float v = uTone[32];
+    for (int i = 0; i < 32; i++) {
+        if (t <= float(i + 1)) {
+            v = mix(uTone[i], uTone[i + 1], t - float(i));
+            break;
+        }
+    }
+    return v;
 }
 
 void main() {
@@ -85,8 +100,20 @@ void main() {
                     wsum += wgt;
                 }
             }
-            src = mix(src, acc / wsum, sm * uSmooth);
+            // Keep half of the fine texture, like the photo's frequency-separation retouch, so the
+            // viewfinder never shows plastic skin the saved photo won't have.
+            vec3 base = acc / wsum;
+            src = mix(src, base + 0.5 * (src - base), sm * uSmooth);
         }
+    }
+    // Look tone on top of the phone's own tone map: scale RGB by the luminance change so hue and
+    // saturation stay; near black and near clipping the curve runs per channel instead.
+    if (uToneOn > 0.5) {
+        float y0 = dot(src, LUMA);
+        vec3 scaled = src * (toneCurve(y0) / max(y0, 0.0001));
+        vec3 perChannel = vec3(toneCurve(src.r), toneCurve(src.g), toneCurve(src.b));
+        float edge = max(1.0 - smoothstep(0.0, 0.03, y0), smoothstep(0.9, 1.05, max(max(scaled.r, scaled.g), scaled.b)));
+        src = mix(scaled, perChannel, edge);
     }
     float srcLuma = dot(src, LUMA);
 

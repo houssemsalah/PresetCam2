@@ -149,6 +149,64 @@ class RetouchEngineTest {
         assertTrue("jaw edge $before -> ${edge(image)}", edge(image) > before)
     }
 
+    @Test
+    fun slimBendsStraightLinesSmoothlyWithoutSteps() {
+        val image = portrait(noise = 0f)
+        // A vertical door edge in the background beside the jaw: dark left of x = 62, bright right.
+        image.channels.forEach { ch -> for (y in 0 until size) for (x in 0 until size) if (!inOval(x, y)) ch.values[y * size + x] = if (x < 62) 0.1f else 0.9f }
+        RetouchEngine.retouch(image, face(), RetouchSettings(enabled = true, smoothing = 0, blemishes = 0, evenTone = 0, underEye = 0, eyes = 0, teeth = 0, slimFace = 100))
+        fun edgeAt(y: Int): Float {
+            for (x in 1 until 140) {
+                val a = image.g[x - 1, y]
+                val b = image.g[x, y]
+                if (a < 0.5f && b >= 0.5f) return x - 1 + (0.5f - a) / (b - a)
+            }
+            return Float.NaN
+        }
+        val edges = (150 until 390).map { edgeAt(it) }
+        assertTrue("edge lost", edges.none { it.isNaN() })
+        val maxJump = edges.zipWithNext { a, b -> abs(b - a) }.max()
+        assertTrue("door edge jumps $maxJump px between rows", maxJump < 0.6f)
+        val curvature = edges.windowed(3) { (a, b, c) -> abs(a - 2 * b + c) }.max()
+        assertTrue("door edge kinks by $curvature px", curvature < 0.25f)
+    }
+
+    @Test
+    fun blemishesLeaveShadingAndPoresAlone() {
+        val image = portrait(noise = 0.02f)
+        // Broad shading down the left cheek: darker by 0.15 over 60 px. Not a spot.
+        for (y in 0 until size) for (x in 0 until size) {
+            val shade = 0.15f * (1f - Raster.smoothstep(80f, 140f, x.toFloat()))
+            image.channels.forEach { it.values[y * size + x] -= shade }
+        }
+        val before = RgbImage(image.r.copy(), image.g.copy(), image.b.copy())
+        RetouchEngine.retouch(image, face(), RetouchSettings(enabled = true, smoothing = 0, blemishes = 100, evenTone = 0, underEye = 0, eyes = 0, teeth = 0))
+        assertEquals("shading kept", mean(before.g, 95, 220, 110, 260), mean(image.g, 95, 220, 110, 260), 0.01f)
+        val poresBefore = stdDev(before.g, 160, 220, 200, 260)
+        val poresAfter = stdDev(image.g, 160, 220, 200, 260)
+        assertTrue("pore texture $poresBefore -> $poresAfter", poresAfter > poresBefore * 0.85f)
+    }
+
+    @Test
+    fun eyeClarityNeverHalosOrGlows() {
+        val image = portrait(noise = 0f)
+        // Right half of each eye is a bright white, left half a dark iris: a hard edge.
+        for (y in 0 until size) for (x in 0 until size) {
+            val inLeft = abs(x - 150f) < 22f && abs(y - 170f) < 8f
+            val inRight = abs(x - 250f) < 22f && abs(y - 170f) < 8f
+            if (inLeft || inRight) {
+                val v = if ((inLeft && x >= 150) || (inRight && x >= 250)) 0.75f else 0.15f
+                image.channels.forEach { it.values[y * size + x] = v }
+            }
+        }
+        RetouchEngine.retouch(image, face(), RetouchSettings(enabled = true, smoothing = 0, blemishes = 0, evenTone = 0, underEye = 0, eyes = 0, teeth = 0).copy(eyes = 100))
+        val row = (130 until 170).map { image.g[it, 170] }
+        assertTrue("white glows to ${row.max()}", row.max() < 0.83f)
+        assertTrue("iris crushed to ${row.min()}", row.min() > 0.11f)
+        val pupil = (124 until 129).map { image.g[it, 170] }
+        assertTrue("dark edge crushed to ${pupil.min()}", pupil.min() > 0.065f)
+    }
+
     private fun inOval(x: Int, y: Int): Boolean {
         val dx = (x + 0.5f - 200f) / 130f
         val dy = (y + 0.5f - 210f) / 170f

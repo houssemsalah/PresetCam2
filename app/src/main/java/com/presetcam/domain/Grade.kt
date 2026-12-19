@@ -61,15 +61,15 @@ object ColorGrades {
         Look.NONE, Look.NATURAL -> ColorGrade()
         Look.RICH -> ColorGrade(saturation = 1.06f, vibrance = 0.12f, skinProtect = 0.8f)
         Look.BRIGHT -> ColorGrade(warmth = 0.03f, vibrance = 0.06f, skinProtect = 0.8f)
-        Look.VIVID_POP -> ColorGrade(saturation = 1.1f, vibrance = 0.2f, skinProtect = 0.85f)
+        Look.VIVID_POP -> ColorGrade(saturation = 1.06f, vibrance = 0.15f, skinProtect = 0.85f)
         Look.TRUE_TONE -> ColorGrade(warmth = 0.04f, vibrance = 0.08f, skinProtect = 0.9f)
-        Look.SOFT_GLOW -> ColorGrade(warmth = 0.05f, saturation = 0.97f, vibrance = 0.05f, skinProtect = 0.9f)
+        Look.SOFT_GLOW -> ColorGrade(warmth = 0.03f, saturation = 0.98f, vibrance = 0.04f, skinProtect = 0.9f)
         Look.WARM_FILM -> ColorGrade(warmth = 0.12f, saturation = 0.92f, highlightTint = AMBER, split = 0.04f, skinProtect = 0.7f)
         Look.COOL -> ColorGrade(warmth = -0.12f, skinProtect = 0.8f)
         Look.MATTE -> ColorGrade(saturation = 0.85f, skinProtect = 0.5f)
         Look.TEAL_ORANGE -> ColorGrade(saturation = 1.04f, shadowTint = TEAL, highlightTint = ORANGE, split = 0.1f, skinProtect = 0.9f)
         Look.NIGHT_TUNGSTEN -> ColorGrade(warmth = -0.05f, shadowTint = BLUE_NIGHT, highlightTint = AMBER, split = 0.07f, skinProtect = 0.7f)
-        Look.GOLDEN -> ColorGrade(warmth = 0.14f, vibrance = 0.08f, highlightTint = AMBER, split = 0.05f, skinProtect = 0.85f)
+        Look.GOLDEN -> ColorGrade(warmth = 0.09f, vibrance = 0.06f, highlightTint = AMBER, split = 0.03f, skinProtect = 0.85f)
         // A flat base must stay neutral: nothing to protect.
         Look.FLAT_LOG -> ColorGrade(saturation = 0.8f)
         Look.FRESH_FOOD -> ColorGrade(warmth = 0.06f, vibrance = 0.15f, skinProtect = 0.8f)
@@ -105,14 +105,22 @@ data class GradeParams(
      * resolution with face outlines instead (see RetouchEngine).
      */
     val skinSmooth: Float = 0f,
+    /** The look's tone change, [LookCurves.TONE_POINTS] display-space outputs; identity = none. */
+    val tone: List<Float> = IDENTITY_TONE,
 ) {
+    /** True when [tone] changes nothing. */
+    val toneIsIdentity: Boolean
+        get() = tone.size != LookCurves.TONE_POINTS || tone.indices.all { i -> abs(tone[i] - i / (tone.size - 1f)) < TONE_EPS }
+
     /** True when the shader would leave every pixel unchanged, so it need not run. */
     val isIdentity: Boolean
         get() = !monochrome && grain < EPS && split < EPS && abs(saturation - 1f) < EPS && abs(vibrance) < EPS &&
-            abs(gains.r - 1f) < EPS && abs(gains.g - 1f) < EPS && abs(gains.b - 1f) < EPS && skinSmooth < EPS
+            abs(gains.r - 1f) < EPS && abs(gains.g - 1f) < EPS && abs(gains.b - 1f) < EPS && skinSmooth < EPS && toneIsIdentity
 
     companion object {
         private const val EPS: Float = 0.005f
+        private const val TONE_EPS: Float = 0.002f
+        val IDENTITY_TONE: List<Float> = List(LookCurves.TONE_POINTS) { i -> i / (LookCurves.TONE_POINTS - 1f) }
         private const val WARMTH_GAIN: Float = 0.10f
         private const val TINT_GAIN: Float = 0.06f
         /**
@@ -157,6 +165,7 @@ data class GradeParams(
                 grain = f.grain * k,
                 monoWeights = monoFilter.weights,
                 skinSmooth = skinSmooth.coerceIn(0f, 1f),
+                tone = LookCurves.relative(look, k).toList(),
             )
         }
     }

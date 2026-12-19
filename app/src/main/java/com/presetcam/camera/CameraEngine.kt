@@ -15,7 +15,6 @@ import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.StreamConfigurationMap
-import android.hardware.camera2.params.TonemapCurve
 import android.location.Location
 import android.media.MediaActionSound
 import android.media.MediaRecorder
@@ -84,7 +83,6 @@ import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.GradeParams
 import com.presetcam.domain.LensMap
 import com.presetcam.domain.Look
-import com.presetcam.domain.LookCurves
 import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.PhotoResolutions
 import com.presetcam.domain.PhotoSize
@@ -1133,30 +1131,16 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /**
-     * Luminance runs in the ISP: the look's curve, or the vendor's high-quality tone map for
-     * Original and while "before" is held. HLG video keeps the vendor HLG curve: a contrast curve
-     * written for SDR would clip the 10-bit signal.
+     * The phone's own high-quality tone map stays on for every look: it carries Samsung's local
+     * contrast, face exposure and highlight handling. A look's tone runs on the GPU on top of it
+     * (see LookCurves.relative). Replacing it with a fixed curve flattened faces and blew whites.
      */
+    @Suppress("UNUSED_PARAMETER")
     private fun applyTone(builder: CaptureRequestOptions.Builder, c2: Camera2CameraInfo, preset: CameraPreset, vendorCurve: Boolean) {
         val toneModes = c2.getCameraCharacteristic(CameraCharacteristics.TONEMAP_AVAILABLE_TONE_MAP_MODES) ?: IntArray(0)
-        val maxPoints = c2.getCameraCharacteristic(CameraCharacteristics.TONEMAP_MAX_CURVE_POINTS) ?: 0
-        val look = preset.look
-        if (!vendorCurve && look.hasCurve && CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE in toneModes && maxPoints >= MIN_CURVE_POINTS) {
-            builder.setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE)
-            builder.setCaptureRequestOption(CaptureRequest.TONEMAP_CURVE, curveFor(preset, minOf(maxPoints, CURVE_POINTS)))
-        } else if (CaptureRequest.TONEMAP_MODE_HIGH_QUALITY in toneModes) {
+        if (CaptureRequest.TONEMAP_MODE_HIGH_QUALITY in toneModes) {
             builder.setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_HIGH_QUALITY)
         }
-    }
-
-    private fun curveFor(preset: CameraPreset, points: Int): TonemapCurve {
-        // Only luminance runs in the ISP; colour is graded on the GPU with skin protection.
-        val curves = LookCurves.of(preset.look, preset.filter.normalized().intensity)
-        return TonemapCurve(
-            LookCurves.sample(curves.red, points),
-            LookCurves.sample(curves.green, points),
-            LookCurves.sample(curves.blue, points),
-        )
     }
 
     /**
@@ -1199,7 +1183,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
-    /** Extension strength and, when the vendor extension lists the keys, the look's tone curve. */
+    /** Extension strength. The vendor's own tone stays: Night and Portrait keep Samsung's processing. */
     private suspend fun applyExtensionControls(target: Camera, preset: CameraPreset, beforeView: Boolean) {
         val session = _active.value ?: return
         val strength = preset.options.extensionStrength
@@ -1207,13 +1191,6 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             guarded("Extension strength") {
                 extensionsManager?.getCameraExtensionsControl(target.cameraControl)?.setExtensionStrength(strength)
             }
-        }
-        if (session.extensionToneCurve && preset.look.hasCurve && !beforeView) {
-            val options = CaptureRequestOptions.Builder()
-                .setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE)
-                .setCaptureRequestOption(CaptureRequest.TONEMAP_CURVE, curveFor(preset, CURVE_POINTS))
-                .build()
-            guarded("Extension tone curve") { Camera2CameraControl.from(target.cameraControl).setCaptureRequestOptions(options).await() }
         }
     }
 

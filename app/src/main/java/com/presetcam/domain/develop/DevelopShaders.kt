@@ -236,6 +236,7 @@ const float VIBRANCE_UP = ${f(DevelopKernel.VIBRANCE_UP)};
 const float VIBRANCE_DOWN = ${f(DevelopKernel.VIBRANCE_DOWN)};
 const float GAMUT_KNEE = ${f(DevelopKernel.GAMUT_KNEE)};
 const int GAMUT_STEPS = ${DevelopKernel.GAMUT_STEPS};
+const float MIX_C[8] = float[8](${DevelopColour.CENTRES.joinToString(", ") { f(it) }});
 const float SKIN_HUE = ${f(DevelopKernel.SKIN_HUE)};
 const float MIN_TRANSMISSION = ${f(DevelopKernel.MIN_TRANSMISSION)};
 const float DEHAZE_DARKEN = ${f(DevelopKernel.DEHAZE_DARKEN)};
@@ -300,6 +301,19 @@ uniform float uKnee;
 uniform float uHeadroom;
 uniform float uShoulderPower;
 uniform int uClipping;
+uniform int uMono;
+uniform int uMonoMixOn;
+uniform float uMonoMix[8];
+uniform int uMixOn;
+uniform float uMixHue[8];
+uniform float uMixSat[8];
+uniform float uMixLum[8];
+uniform int uGradeOn;
+uniform vec3 uGradeS;
+uniform vec3 uGradeM;
+uniform vec3 uGradeH;
+uniform vec3 uGradeG;
+uniform vec3 uGradeZones;
 
 out vec4 outColor;
 
@@ -461,34 +475,111 @@ bool inGamut(vec3 c) {
     return c.r >= -1e-4 && c.r <= 1.0001 && c.g >= -1e-4 && c.g <= 1.0001 && c.b >= -1e-4 && c.b <= 1.0001;
 }
 
-vec3 chromaAdjust(float skin, vec3 c) {
+int bandIndex;
+
+float band(float hue) {
+    float h = mod(hue, 360.0);
+    if (h < 0.0) h += 360.0;
+    if (h < MIX_C[0]) h += 360.0;
+    int i = 7;
+    for (int k = 0; k < 7; k++) {
+        if (h >= MIX_C[k] && h < MIX_C[k + 1]) i = k;
+    }
+    float c0 = MIX_C[i];
+    float c1 = i == 7 ? MIX_C[0] + 360.0 : MIX_C[i + 1];
+    float t = clamp((h - c0) / (c1 - c0), 0.0, 1.0);
+    bandIndex = i;
+    return t * t * (3.0 - 2.0 * t);
+}
+
+float blendMono(int i, float s) { return uMonoMix[i] + (uMonoMix[(i + 1) % 8] - uMonoMix[i]) * s; }
+float blendHue(int i, float s) { return uMixHue[i] + (uMixHue[(i + 1) % 8] - uMixHue[i]) * s; }
+float blendSat(int i, float s) { return uMixSat[i] + (uMixSat[(i + 1) % 8] - uMixSat[i]) * s; }
+float blendLum(int i, float s) { return uMixLum[i] + (uMixLum[(i + 1) % 8] - uMixLum[i]) * s; }
+
+float fitChroma(float l, float ha, float hb, float target, float base) {
+    float lo = 0.0;
+    float hi = 0.5;
+    for (int i = 0; i < GAMUT_STEPS + 2; i++) {
+        float mid = 0.5 * (lo + hi);
+        if (inGamut(fromOklab(l, ha * mid, hb * mid))) lo = mid; else hi = mid;
+    }
+    float cMax = lo;
+    float knee = min(GAMUT_KNEE * cMax, base);
+    if (target > knee && cMax > knee + 1e-5) {
+        return knee + (cMax - knee) * tanh((target - knee) / (cMax - knee));
+    }
+    return target;
+}
+
+vec3 colourAdjust(float skin, vec3 c) {
     vec3 lab = toOklab(c);
     float chroma = sqrt(lab.y * lab.y + lab.z * lab.z);
+    if (uMono == 1) {
+        float y = lum(c);
+        if (uMonoMixOn == 1 && chroma > 1e-5) {
+            float hue = degrees(atan(lab.z, lab.y));
+            float t = band(hue);
+            float stops = blendMono(bandIndex, t) * sstep(0.02, 0.15, chroma);
+            y *= exp2(stops);
+        }
+        return vec3(clamp(y, 0.0, 1.0));
+    }
     if (chroma < 1e-5) return c;
-    float fac = uSaturation > 0.0 ? 1.0 + uSaturation * SATURATION_UP * (1.0 - 0.45 * skin) : 1.0 + uSaturation;
+    float l = lab.x;
+    float ha = lab.y / chroma;
+    float hb = lab.z / chroma;
+    float fac = 1.0;
+    if (uMixOn == 1) {
+        float hue = degrees(atan(lab.z, lab.y));
+        float t = band(hue);
+        int i = bandIndex;
+        float colourful = sstep(0.01, 0.06, chroma);
+        float shifted = radians(hue + blendHue(i, t) * colourful);
+        ha = cos(shifted);
+        hb = sin(shifted);
+        fac = 1.0 + blendSat(i, t);
+        l = clamp(l * exp2(blendLum(i, t) * colourful / 3.0), 0.0, 1.0);
+    }
+    fac *= uSaturation > 0.0 ? 1.0 + uSaturation * SATURATION_UP * (1.0 - 0.45 * skin) : 1.0 + uSaturation;
     if (uVibrance > 0.0) {
         float muted = 1.0 - sstep(0.02, 0.2, chroma);
         fac *= 1.0 + uVibrance * VIBRANCE_UP * muted * (1.0 - 0.7 * skin);
     } else {
         fac *= 1.0 + uVibrance * VIBRANCE_DOWN;
     }
-    float ha = lab.y / chroma;
-    float hb = lab.z / chroma;
     float target = chroma * fac;
-    if (fac > 1.0) {
-        float lo = chroma;
-        float hi = 0.5;
-        for (int i = 0; i < GAMUT_STEPS; i++) {
-            float mid = 0.5 * (lo + hi);
-            if (inGamut(fromOklab(lab.x, ha * mid, hb * mid))) lo = mid; else hi = mid;
-        }
-        float cMax = lo;
-        float knee = min(GAMUT_KNEE * cMax, chroma);
-        if (target > knee && cMax > knee + 1e-5) {
-            target = knee + (cMax - knee) * tanh((target - knee) / (cMax - knee));
-        }
+    if (fac > 1.0 || uMixOn == 1) target = fitChroma(l, ha, hb, target, chroma);
+    return clamp(fromOklab(l, ha * target, hb * target), 0.0, 1.0);
+}
+
+vec3 grade(vec3 c) {
+    float y = lum(c);
+    float p = pow(max(y, 0.0), INV_GAMMA);
+    float w = uGradeZones.z;
+    float sW = 1.0 - sstep(uGradeZones.x - w, uGradeZones.x + w, p);
+    float hW = sstep(uGradeZones.y - w, uGradeZones.y + w, p);
+    float mW = max(0.0, 1.0 - sW - hW);
+    float total = sW + mW + hW;
+    vec3 d = (sW * uGradeS + mW * uGradeM + hW * uGradeH) / total + uGradeG;
+    vec3 lab = toOklab(c);
+    float l0 = lab.x;
+    float chroma0 = sqrt(lab.y * lab.y + lab.z * lab.z);
+    float fade = sstep(0.0, 0.25, l0) * (1.0 - 0.6 * sstep(0.85, 1.0, l0));
+    float a = lab.y + d.x * fade;
+    float b = lab.z + d.y * fade;
+    float l = clamp(l0 + d.z * 4.0 * l0 * (1.0 - l0), 0.0, 1.0);
+    float chroma = sqrt(a * a + b * b);
+    vec3 outC;
+    if (chroma > 1e-5) {
+        float ha = a / chroma;
+        float hb = b / chroma;
+        float target = fitChroma(l, ha, hb, chroma, min(chroma, chroma0));
+        outC = fromOklab(l, ha * target, hb * target);
+    } else {
+        outC = fromOklab(l, 0.0, 0.0);
     }
-    return clamp(fromOklab(lab.x, ha * target, hb * target), 0.0, 1.0);
+    return clamp(outC, 0.0, 1.0);
 }
 
 void main() {
@@ -623,8 +714,9 @@ void main() {
     if (uShoulderOn == 1) c = shoulder(c);
     c = clamp(c, 0.0, 1.0);
 
-    // 7. Vibrance and saturation.
-    if (uNeedChroma == 1) c = chromaAdjust(skin, c);
+    // 7. Colour: black and white or the colour mixer, vibrance and saturation, then grading.
+    if (uNeedChroma == 1) c = colourAdjust(skin, c);
+    if (uGradeOn == 1) c = grade(c);
 
     // 8. Encode and grain.
     c = clamp(c, 0.0, 1.0);
@@ -659,6 +751,7 @@ void main() {
     private fun v2(name: String, a: Float, b: Float) = GlUniform(name, GlUniform.Kind.VEC2, floatArrayOf(a, b))
     private fun v3(name: String, a: Float, b: Float, c: Float) = GlUniform(name, GlUniform.Kind.VEC3, floatArrayOf(a, b, c))
     private fun arr(name: String, v: FloatArray) = GlUniform(name, GlUniform.Kind.FLOAT_ARRAY, v.copyOf(BlurKernel.MAX_TAPS + 1))
+    private fun eight(name: String, v: FloatArray) = GlUniform(name, GlUniform.Kind.FLOAT_ARRAY, v.copyOf(8))
     private fun i1(name: String, v: Int) = GlUniform(name, GlUniform.Kind.INT, ints = intArrayOf(v))
     private fun i1(name: String, v: Boolean) = i1(name, if (v) 1 else 0)
     private fun iv2(name: String, a: Int, b: Int) = GlUniform(name, GlUniform.Kind.IVEC2, ints = intArrayOf(a, b))
@@ -761,6 +854,19 @@ void main() {
             fl("uHeadroom", u.headroom),
             fl("uShoulderPower", u.shoulderPower),
             i1("uClipping", u.clipping),
+            i1("uMono", u.mono),
+            i1("uMonoMixOn", u.monoMixOn),
+            eight("uMonoMix", u.monoMix),
+            i1("uMixOn", u.mixOn),
+            eight("uMixHue", u.mixHue),
+            eight("uMixSat", u.mixSaturation),
+            eight("uMixLum", u.mixLuminance),
+            i1("uGradeOn", u.gradeOn),
+            v3("uGradeS", u.gradeShadows[0], u.gradeShadows[1], u.gradeShadows[2]),
+            v3("uGradeM", u.gradeMidtones[0], u.gradeMidtones[1], u.gradeMidtones[2]),
+            v3("uGradeH", u.gradeHighlights[0], u.gradeHighlights[1], u.gradeHighlights[2]),
+            v3("uGradeG", u.gradeGlobal[0], u.gradeGlobal[1], u.gradeGlobal[2]),
+            v3("uGradeZones", u.gradeLow, u.gradeHigh, u.gradeWidth),
         )
     }
 

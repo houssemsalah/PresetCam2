@@ -83,4 +83,41 @@ class LookTest {
         val ids: List<String> = DefaultPresets.ALL.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
     }
+    @Test
+    fun naturalLooksKeepThePhonesOwnTones() {
+        listOf(Look.NONE, Look.NATURAL).forEach { look ->
+            val params = GradeParams.combine(look, FilterSettings(), protectSkin = false)
+            assertTrue("$look tone is identity", params.toneIsIdentity)
+        }
+    }
+
+    @Test
+    fun relativeToneCurvesAreGentleAndMonotonic() {
+        Look.entries.forEach { look ->
+            val curve: FloatArray = LookCurves.relative(look)
+            assertEquals(LookCurves.TONE_POINTS, curve.size)
+            for (i in 1 until curve.size) assertTrue("$look rises at $i", curve[i] >= curve[i - 1])
+            assertTrue("$look keeps black near black", curve.first() <= 0.13f)
+            assertTrue("$look keeps white near white", curve.last() >= 0.94f)
+            if (look != Look.FLAT_LOG && look != Look.MATTE && look != Look.BLEACH_BYPASS) {
+                for (i in curve.indices) {
+                    val x = i / (curve.size - 1f)
+                    assertTrue("$look moves mid tones gently at $i", kotlin.math.abs(curve[i] - x) < 0.09f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun zeroIntensityToneIsIdentity() {
+        val curve: FloatArray = LookCurves.relative(Look.RICH, intensity = 0f)
+        for (i in curve.indices) assertEquals(i / (curve.size - 1f), curve[i], 0.002f)
+    }
+
+    @Test
+    fun contrastLooksActuallyShapeTone() {
+        listOf(Look.RICH, Look.VIVID_POP, Look.FRESH_FOOD).forEach { look ->
+            assertTrue("$look tone", !GradeParams.combine(look, FilterSettings(), protectSkin = false).toneIsIdentity)
+        }
+    }
 }

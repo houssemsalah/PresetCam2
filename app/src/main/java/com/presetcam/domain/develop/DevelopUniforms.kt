@@ -76,6 +76,41 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     val vibrance: Float = n(DevelopParam.VIBRANCE)
     val saturation: Float = n(DevelopParam.SATURATION)
 
+    // Black and white, with its mixer: stops of brightness for each of the eight colours.
+    val mono: Boolean = settings[DevelopParam.BW] >= 0.5f
+    val monoMix: FloatArray = FloatArray(8) { n(MixColour.entries[it].monoParam) * MONO_STOPS }
+    val monoMixOn: Boolean = mono && monoMix.any { it != 0f }
+
+    // Colour mixer: hue shift in degrees, chroma change and stops of lightness for each colour.
+    val mixHue: FloatArray = FloatArray(8) { i ->
+        val v = n(MixColour.entries[i].hueParam)
+        val c = DevelopColour.CENTRES
+        val toNext = (if (i == 7) c[0] + 360f else c[i + 1]) - c[i]
+        val toPrevious = c[i] - (if (i == 0) c[7] - 360f else c[i - 1])
+        v * MIX_HUE_SPAN * (if (v > 0f) toNext else toPrevious)
+    }
+    val mixSaturation: FloatArray = FloatArray(8) { i ->
+        val v = n(MixColour.entries[i].saturationParam)
+        if (v > 0f) v * MIX_SATURATION_UP else v
+    }
+    val mixLuminance: FloatArray = FloatArray(8) { n(MixColour.entries[it].luminanceParam) * MIX_LUMINANCE_STOPS }
+    val mixOn: Boolean = !mono && (mixHue.any { it != 0f } || mixSaturation.any { it != 0f } || mixLuminance.any { it != 0f })
+
+    // Colour grading: for each range an OKLab a/b offset and a lightness change.
+    val gradeShadows: FloatArray = gradeZone(GradeZone.SHADOWS)
+    val gradeMidtones: FloatArray = gradeZone(GradeZone.MIDTONES)
+    val gradeHighlights: FloatArray = gradeZone(GradeZone.HIGHLIGHTS)
+    val gradeGlobal: FloatArray = gradeZone(GradeZone.GLOBAL)
+    val gradeOn: Boolean = listOf(gradeShadows, gradeMidtones, gradeHighlights, gradeGlobal).any { z -> z.any { it != 0f } }
+    private val balance: Float = n(DevelopParam.GRADE_BALANCE)
+
+    /** Where shadows meet midtones and midtones meet highlights, in perceptual brightness; Balance moves both. */
+    val gradeLow: Float = 0.33f - 0.15f * balance
+    val gradeHigh: Float = 0.66f - 0.15f * balance
+
+    /** Half the width of each join: Blending widens it. */
+    val gradeWidth: Float = 0.04f + 0.2f * n(DevelopParam.GRADE_BLENDING)
+
     /** Sharpening amount, 0..1.5. */
     val sharpen: Float = n(DevelopParam.SHARPENING)
 
@@ -120,7 +155,7 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     val needClarity: Boolean = clarity != 0f
     val needDetail: Boolean = texture != 0f || sharpen > 0f
     val needCurve: Boolean = contrast != 0f || whites != 0f || blacks != 0f
-    val needChroma: Boolean = vibrance != 0f || saturation != 0f
+    val needChroma: Boolean = vibrance != 0f || saturation != 0f || mixOn || mono
 
     /**
      * How far past white the sliders can push a colour, and the shoulder that rolls it back in
@@ -147,7 +182,30 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     /** Rows and columns of context a tile needs on each side. */
     val pad: Int = max(lumaKernel.extent, chromaKernel.extent) + max(textureKernel.extent, sharpenKernel.extent) + 2
 
+    private fun gradeZone(z: GradeZone): FloatArray {
+        val sat = n(z.saturationParam)
+        val chroma = GRADE_CHROMA * sat * (0.4f + 0.6f * sat)
+        val angle = Math.toRadians(settings[z.hueParam].toDouble())
+        return floatArrayOf(
+            (chroma * kotlin.math.cos(angle)).toFloat(),
+            (chroma * kotlin.math.sin(angle)).toFloat(),
+            n(z.luminanceParam) * GRADE_LIGHTNESS,
+        )
+    }
+
     companion object {
+        /** Black and white mixer: stops of brightness at ±100 for a fully saturated colour. */
+        const val MONO_STOPS: Float = 1.2f
+
+        /** Colour mixer hue: the share of the way to the neighbouring colour at ±100. */
+        const val MIX_HUE_SPAN: Float = 0.6f
+        const val MIX_SATURATION_UP: Float = 0.9f
+        const val MIX_LUMINANCE_STOPS: Float = 1.0f
+
+        /** OKLab chroma a grading wheel adds at full saturation, and lightness at ±100. */
+        const val GRADE_CHROMA: Float = 0.08f
+        const val GRADE_LIGHTNESS: Float = 0.1f
+
         val IDENTITY: FloatArray = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
 
         const val TEXTURE_RADIUS: Float = 0.0012f

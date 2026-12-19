@@ -124,13 +124,14 @@ object RetouchEngine {
             val b = face.bounds
             Raster.fillPolygon(geometry, FaceContours.ellipse(b.center, b.width * 0.46f, b.height * 0.56f, 0f), 1f)
         }
+        val soft = Raster.softBlur(geometry, max(1, (faceWidth * GEOMETRY_FEATHER).roundToInt()))
         val gateRadius = max(1, (faceWidth / 120f).roundToInt())
         val lr = Raster.boxBlur(image.r, gateRadius)
         val lg = Raster.boxBlur(image.g, gateRadius)
         val lb = Raster.boxBlur(image.b, gateRadius)
         val mask = Plane(image.width, image.height)
         for (i in 0 until mask.size) {
-            val gm = geometry.values[i]
+            val gm = soft.values[i]
             if (gm > 0f) mask.values[i] = gm * skinLikelihood(lr.values[i], lg.values[i], lb.values[i])
         }
         return Raster.softBlur(mask, max(1, (faceWidth * FEATHER).roundToInt()))
@@ -138,32 +139,56 @@ object RetouchEngine {
 
     // --- Skin -------------------------------------------------------------------------------
 
-    /** Fills spots that are darker or redder than their surroundings from the neighbourhood. */
+    /**
+     * Heals small spots the way a retoucher's healing brush does. The photo is split into three
+     * layers: fine texture (pores, hair), a blemish layer (spot-sized detail) and the broad tone.
+     * Only the blemish layer changes, and only where a spot is found: it is replaced by the same
+     * layer taken from the clean skin around the spot. Pores stay, and nothing from hair, beard,
+     * eyes or background is pulled into the skin because the surround is sampled from skin only.
+     * Shading such as the side of the nose or a jaw shadow is not a spot: a dark area that fills
+     * much of its own neighbourhood is left alone.
+     */
     fun removeBlemishes(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float) {
-        val detect = max(2, (faceWidth / 70f).roundToInt())
-        val fineR = max(1, (faceWidth / 350f).roundToInt())
+        if (amount <= 0f) return
+        val pore = max(1, (faceWidth / 250f).roundToInt())
+        val spotR = max(2, (faceWidth / 45f).roundToInt())
+        val core = Plane(image.width, image.height, FloatArray(skin.size) { i -> Raster.smoothstep(0.35f, 0.85f, skin.values[i]) })
         val ycc = Ycc.of(image)
-        val yFine = Raster.boxBlur(ycc.y, fineR)
-        val yLow = Raster.softBlur(ycc.y, detect)
-        val crFine = Raster.boxBlur(ycc.cr, fineR)
-        val crLow = Raster.softBlur(ycc.cr, detect)
-        val spot = Plane(image.width, image.height)
-        for (i in 0 until spot.size) {
-            val sk = skin.values[i]
-            if (sk <= 0f) continue
-            val dark = Raster.smoothstep(0.012f, 0.045f, yLow.values[i] - yFine.values[i])
-            val red = Raster.smoothstep(0.012f, 0.04f, crFine.values[i] - crLow.values[i])
-            spot.values[i] = max(dark, red) * sk
+        val ySmall = Raster.boxBlur(ycc.y, pore)
+        val yRef = maskedBlur(ycc.y, core, spotR * 2)
+        val crSmall = Raster.boxBlur(ycc.cr, pore)
+        val crRef = maskedBlur(ycc.cr, core, spotR * 2)
+        val raw = Plane(image.width, image.height)
+        for (i in 0 until raw.size) {
+            val c = core.values[i]
+            if (c <= 0f) continue
+            val dark = Raster.smoothstep(0.012f, 0.05f, yRef.values[i] - ySmall.values[i])
+            val red = Raster.smoothstep(0.010f, 0.04f, crSmall.values[i] - crRef.values[i])
+            raw.values[i] = max(dark, red) * c
         }
-        val spread = Raster.softBlur(spot, max(1, detect / 3))
+        val coverage = Raster.softBlur(raw, spotR * 2)
+        for (i in 0 until raw.size) raw.values[i] *= 1f - Raster.smoothstep(SPOT_MAX_COVER * 0.6f, SPOT_MAX_COVER, coverage.values[i])
+        val spots = Raster.softBlur(raw, max(1, pore * 2))
+        val clean = Plane(image.width, image.height, FloatArray(core.size) { i -> core.values[i] * (1f - min(1f, raw.values[i] * 2f)) })
         for (ch in image.channels) {
-            val fine = Raster.boxBlur(ch, fineR)
-            val fill = Raster.softBlur(ch, detect * 2)
+            val small = Raster.boxBlur(ch, pore)
+            val ref = maskedBlur(ch, clean, spotR * 2)
             for (i in 0 until ch.size) {
-                val m = min(1f, spread.values[i] * SPOT_GAIN) * amount
-                if (m > 0f) ch.values[i] += m * (fill.values[i] - fine.values[i])
+                val m = min(1f, spots.values[i] * SPOT_GAIN) * amount
+                if (m > 0f) ch.values[i] += m * (ref.values[i] - small.values[i])
             }
         }
+    }
+
+    /** Blur of [plane] that only averages where [weight] is high; elsewhere the plane is kept. */
+    internal fun maskedBlur(plane: Plane, weight: Plane, radius: Int): Plane {
+        val weighted = Plane(plane.width, plane.height, FloatArray(plane.size) { i -> plane.values[i] * weight.values[i] })
+        val num = Raster.softBlur(weighted, radius)
+        val den = Raster.softBlur(weight, radius)
+        return Plane(plane.width, plane.height, FloatArray(plane.size) { i ->
+            val d = den.values[i]
+            if (d > 1e-3f) num.values[i] / d else plane.values[i]
+        })
     }
 
     /**
@@ -256,29 +281,51 @@ object RetouchEngine {
         ycc.writeTo(image)
     }
 
-    /** Clarity (unsharp mask) and a slight brightness lift inside the eye outlines. */
+    /**
+     * Clearer eyes without the over-sharpened look: the eye opening only (lashes and lids stay
+     * as they are), detail at iris scale rather than single pixels, and the whites cleaned of
+     * redness and yellow instead of being pushed brighter.
+     */
     fun brightenEyes(image: RgbImage, c: FaceContours, amount: Float) {
         val frames = eyeFrames(c)
         val eyeWidth = frames.maxOf { it.width }
         val mask = Plane(image.width, image.height)
-        Raster.fillPolygon(mask, FaceContours.scaled(c.leftEyePolygon(), 1.1f), 1f)
-        Raster.fillPolygon(mask, FaceContours.scaled(c.rightEyePolygon(), 1.1f), 1f)
-        val feathered = Raster.softBlur(mask, max(1, (eyeWidth * 0.04f).roundToInt()))
+        Raster.fillPolygon(mask, FaceContours.scaled(c.leftEyePolygon(), EYE_OPENING), 1f)
+        Raster.fillPolygon(mask, FaceContours.scaled(c.rightEyePolygon(), EYE_OPENING), 1f)
+        val feathered = Raster.softBlur(mask, max(1, (eyeWidth * 0.06f).roundToInt()))
         clarify(image, feathered, eyeWidth, amount)
     }
 
-    /** Clarity and a slight lift inside [feathered] (a painted area); [eyeWidth] sets the detail scale. */
+    /**
+     * Eye clarity inside [feathered] (an eye mask or a painted area); [eyeWidth] sets the detail
+     * scale. Luma only, so no colour fringes; the added detail is soft-limited so dark lashes
+     * next to bright whites never get a halo; whites lose their cast and lift only a little.
+     */
     fun clarify(image: RgbImage, feathered: Plane, eyeWidth: Float, amount: Float) {
-        val blurR = max(1, (eyeWidth / 45f).roundToInt())
-        for (ch in image.channels) {
-            val blur = Raster.boxBlur(ch, blurR)
-            for (i in 0 until ch.size) {
-                val m = feathered.values[i] * amount
-                if (m <= 0f) continue
-                val v = ch.values[i]
-                ch.values[i] = v + m * 1.2f * (v - blur.values[i]) + m * 0.05f * (1f - v)
-            }
+        if (amount <= 0f) return
+        val ycc = Ycc.of(image)
+        val blurR = max(1, (eyeWidth / 16f).roundToInt())
+        val yBlur = Raster.softBlur(ycc.y, blurR)
+        for (i in 0 until feathered.size) {
+            val m = feathered.values[i] * amount
+            if (m <= 0f) continue
+            val y = ycc.y.values[i]
+            val cb = ycc.cb.values[i]
+            val cr = ycc.cr.values[i]
+            val chroma = sqrt(cb * cb + cr * cr)
+            val white = Raster.smoothstep(0.38f, 0.6f, yBlur.values[i]) * (1f - Raster.smoothstep(0.07f, 0.14f, chroma))
+            val detail = y - yBlur.values[i]
+            // Darks take less added contrast, so lashes and pupils keep their depth instead of crushing.
+            val limit = EYE_DETAIL_LIMIT * min(1f, (y + 0.05f) / 0.35f)
+            val limited = limit * kotlin.math.tanh(detail / limit)
+            var out = y + m * EYE_CLARITY * limited * (1f - 0.7f * white)
+            out += m * EYE_LIFT * out * (1f - out) * (1f - white)
+            out += m * WHITE_LIFT * (1f - out) * white
+            ycc.y.values[i] = out
+            ycc.cb.values[i] = cb * (1f - m * WHITE_CLEAN * white)
+            ycc.cr.values[i] = cr * (1f - m * WHITE_CLEAN * white)
         }
+        ycc.writeTo(image)
     }
 
     /** Whitens bright, low-saturation pixels inside the mouth (teeth), never lips or gums. */
@@ -357,37 +404,33 @@ object RetouchEngine {
                 val below = rel.x * down.x + rel.y * down.y
                 below > 0.05f * faceWidth && abs(side) > 0.18f * faceWidth
             }
-            if (jaw.isNotEmpty()) {
-                val radius = 0.2f * faceWidth
-                val total = slim * 0.05f * faceWidth
-                val spacing = c.oval.zipWithNext { a, b -> (b - a).length() }.average().toFloat().coerceAtLeast(1f)
-                val overlap = max(1f, 2f * radius / spacing)
-                val r2 = radius * radius
-                jaw.forEach { p ->
+            val radius = SLIM_RADIUS * faceWidth
+            val total = slim * SLIM_STRENGTH * faceWidth
+            val spacing = max(1f, radius / 8f)
+            val norm = radius / spacing * KERNEL_LINE_INTEGRAL
+            var moved = false
+            sides(jaw, eyesMid, axis).forEach { arc ->
+                val path = resample(arc, spacing)
+                if (path.size < 2) return@forEach
+                path.forEachIndexed { k, p ->
+                    val t = k / (path.size - 1f)
+                    val taper = Raster.smoothstep(0f, 0.3f, t) * Raster.smoothstep(0f, 0.3f, 1f - t)
+                    if (taper <= 0f) return@forEachIndexed
                     val rel = p - eyesMid
                     val side = rel.x * axis.x + rel.y * axis.y
-                    val move = axis * (if (side > 0f) -total / overlap else total / overlap)
-                    val m2 = move.x * move.x + move.y * move.y
+                    val move = axis * ((if (side > 0f) -total else total) * taper / norm)
                     forEachInCircle(w, h, p, radius) { x, y, i ->
                         val qx = x - p.x
                         val qy = y - p.y
-                        val d2 = qx * qx + qy * qy
-                        val k = (r2 - d2) / (r2 - d2 + m2)
-                        val wgt = k * k
+                        val u = 1f - (qx * qx + qy * qy) / (radius * radius)
+                        val wgt = u * u * u
                         dx[i] -= wgt * move.x
                         dy[i] -= wgt * move.y
                     }
+                    moved = true
                 }
-                val cap = total * 1.2f
-                for (i in dx.indices) {
-                    val len = sqrt(dx[i] * dx[i] + dy[i] * dy[i])
-                    if (len > cap && len > 0f) {
-                        dx[i] *= cap / len
-                        dy[i] *= cap / len
-                    }
-                }
-                touched = true
             }
+            touched = touched || moved
         }
         if (!touched) return
         val margin = max(2f, 0.05f * min(w, h))
@@ -403,6 +446,52 @@ object RetouchEngine {
                 image.channels.forEachIndexed { ci, ch -> ch.values[i] = sources[ci].sample(sx, sy) }
             }
         }
+    }
+
+    /** The jaw points split into the two sides of the face, each in order along the outline. */
+    private fun sides(jaw: List<Pt>, mid: Pt, axis: Pt): List<List<Pt>> {
+        val left = mutableListOf<Pt>()
+        val right = mutableListOf<Pt>()
+        jaw.forEach { p ->
+            val rel = p - mid
+            if (rel.x * axis.x + rel.y * axis.y > 0f) right += p else left += p
+        }
+        return listOf(left, right).filter { it.size >= 2 }.map { arc -> orderAlong(arc) }
+    }
+
+    /** Orders points into a chain by nearest neighbour, starting from an end of the chain. */
+    private fun orderAlong(points: List<Pt>): List<Pt> {
+        val rest = points.toMutableList()
+        val start = rest.maxBy { p -> rest.sumOf { ((it - p).length()).toDouble() } }
+        val out = mutableListOf(start)
+        rest.remove(start)
+        while (rest.isNotEmpty()) {
+            val last = out.last()
+            val next = rest.minBy { (it - last).length() }
+            out += next
+            rest.remove(next)
+        }
+        return out
+    }
+
+    /** Points every [step] pixels along the polyline [path]. */
+    private fun resample(path: List<Pt>, step: Float): List<Pt> {
+        val out = mutableListOf(path.first())
+        var carry = 0f
+        for (k in 0 until path.size - 1) {
+            val a = path[k]
+            val b = path[k + 1]
+            val len = (b - a).length()
+            if (len <= 0f) continue
+            var d = step - carry
+            while (d <= len) {
+                out += a + (b - a) * (d / len)
+                d += step
+            }
+            carry = len - (d - step)
+        }
+        if ((out.last() - path.last()).length() > step * 0.25f) out += path.last()
+        return out
     }
 
     private inline fun forEachInCircle(w: Int, h: Int, center: Pt, radius: Float, action: (x: Float, y: Float, index: Int) -> Unit) {
@@ -464,6 +553,19 @@ object RetouchEngine {
     private const val EYE_CUTOUT: Float = 1.45f
     private const val BROW_CUTOUT: Float = 1.25f
     private const val LIP_CUTOUT: Float = 1.12f
-    private const val FEATHER: Float = 0.02f
-    private const val SPOT_GAIN: Float = 1.5f
+    private const val FEATHER: Float = 0.015f
+    private const val GEOMETRY_FEATHER: Float = 0.025f
+    private const val SPOT_GAIN: Float = 1.4f
+    private const val SPOT_MAX_COVER: Float = 0.45f
+    private const val EYE_OPENING: Float = 0.92f
+    private const val EYE_DETAIL_LIMIT: Float = 0.05f
+    private const val EYE_CLARITY: Float = 0.6f
+    private const val EYE_LIFT: Float = 0.12f
+    private const val WHITE_LIFT: Float = 0.06f
+    private const val WHITE_CLEAN: Float = 0.5f
+    private const val SLIM_RADIUS: Float = 0.26f
+    private const val SLIM_STRENGTH: Float = 0.055f
+
+    /** Sum of (1 - d²/r²)³ over points spaced 1 apart along a line through the pixel, in units of r: 32/35. */
+    private const val KERNEL_LINE_INTEGRAL: Float = 32f / 35f
 }
