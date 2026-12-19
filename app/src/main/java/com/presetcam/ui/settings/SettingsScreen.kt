@@ -55,6 +55,7 @@ import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.GridStyle
 import com.presetcam.domain.settings.NoiseReduction
+import com.presetcam.domain.settings.SettingsCatalog
 import com.presetcam.domain.settings.Sharpening
 import com.presetcam.domain.settings.UltraHdrPriority
 import com.presetcam.domain.settings.VideoStabilization
@@ -313,6 +314,36 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     SwitchRow("Focus before each photo", "Waits up to a second for focus to lock on the centre. Slower, but fewer soft photos", settings.focusFirst) { v ->
                         update { it.copy(focusFirst = v) }
                     }
+                    SettingsDivider()
+                    ChoiceRow(
+                        title = "Auto ISO limit",
+                        options = SettingsCatalog.AUTO_ISO_MAX_OPTIONS,
+                        selected = settings.autoIsoMax,
+                        label = { if (it == 0) "Camera decides" else "Up to ISO $it" },
+                        enabled = caps?.supportsManualSensor == true,
+                        description = {
+                            if (it == 0) {
+                                "Auto exposure picks the ISO"
+                            } else {
+                                "Single photos stay at ISO $it or below; the shutter slows down to make up, and past the slowest shutter the photo is darker rather than noisier"
+                            }
+                        },
+                    ) { v -> update { it.copy(autoIsoMax = v) } }
+                    SettingsDivider()
+                    ChoiceRow(
+                        title = "Slowest auto shutter",
+                        options = SettingsCatalog.AUTO_SLOWEST_SHUTTER_OPTIONS,
+                        selected = settings.autoSlowestShutter,
+                        label = { if (it == 0) "Camera decides" else "1/$it s" },
+                        enabled = caps?.supportsManualSensor == true,
+                        description = {
+                            if (it == 0) {
+                                "Auto exposure picks the shutter"
+                            } else {
+                                "Single photos are never slower than 1/$it s: ISO rises instead, up to the Auto ISO limit. Faster keeps moving people and pets sharp"
+                            }
+                        },
+                    ) { v -> update { it.copy(autoSlowestShutter = v) } }
                     SettingsDivider()
                     val forcedSound = androidx.camera.core.CameraInfo.mustPlayShutterSound()
                     SwitchRow(

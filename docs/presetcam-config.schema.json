@@ -120,6 +120,12 @@
                 "focusFirst": {
                     "type": "boolean"
                 },
+                "autoIsoMax": {
+                    "type": "integer"
+                },
+                "autoSlowestShutter": {
+                    "type": "integer"
+                },
                 "shutterSound": {
                     "type": "boolean"
                 },
@@ -441,7 +447,14 @@
                 "OFF",
                 "SMART",
                 "NIGHT",
-                "HDR"
+                "HDR",
+                "AEB_3",
+                "AEB_5",
+                "AEB_7",
+                "FOCUS_STACK",
+                "LONG_EXPOSURE",
+                "LIGHT_TRAILS",
+                "ASTRO"
             ]
         },
         "NoiseReduction": {

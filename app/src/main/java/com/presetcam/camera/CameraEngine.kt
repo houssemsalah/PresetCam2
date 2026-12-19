@@ -90,6 +90,12 @@ import com.presetcam.domain.PhotoResolutions
 import com.presetcam.domain.PhotoSize
 import com.presetcam.domain.PhysicalLens
 import com.presetcam.domain.SceneMetering
+import com.presetcam.domain.ManualExposure
+import com.presetcam.domain.capture.BracketPlanner
+import com.presetcam.domain.capture.ExposureLimits
+import com.presetcam.domain.capture.stopsFrom
+import com.presetcam.domain.raw.RawMerge
+import com.presetcam.domain.stack.FocusSweep
 import com.presetcam.domain.SessionKey
 import com.presetcam.domain.SubjectHint
 import com.presetcam.domain.VideoQuality
@@ -120,6 +126,7 @@ import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withTimeoutOrNull
@@ -385,6 +392,18 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private var lastAutoMetering: SceneMetering? = null
     @Volatile
     private var aeIsAuto: Boolean = true
+
+    /** ISO and shutter of the newest frame, whoever set them (brackets and stacks start from it). */
+    @Volatile private var lastFrameExposure: ManualExposure? = null
+
+    /** Focus distance of the newest frame in diopters. */
+    @Volatile private var lastFocusDiopters: Float? = null
+
+    /** ISO and exposure-time range of the bound camera, or of its locked lens; null without manual sensor control. */
+    @Volatile private var sensorLimits: Pair<IntRange, LongRange>? = null
+
+    /** Closest focus of the bound camera or locked lens in diopters; 0 when focus is fixed. */
+    @Volatile private var minFocusDiopters: Float = 0f
     /** Autofocus runs (no manual or infinity focus): focus-first can wait for it before a photo. */
     @Volatile
     private var afIsAuto: Boolean = true
@@ -593,12 +612,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 lenses.joinToString {
                     String.format(
                         Locale.US,
-                        "%s=%.3fx/%.0fmm f/%.1f min=%.0fcm iso=%s exp=%s ois=%b uhdr=%b",
+                        "%s=%.3fx/%.0fmm f/%.1f min=%.0fcm iso=%s exp=%s ois=%b uhdr=%b raw=%b",
                         it.id, it.zoomBase, it.equivalentFocalMm, it.aperture,
                         if (it.minFocusDiopters > 0f) 100f / it.minFocusDiopters else 0f,
                         it.isoRange?.let { r -> "${r.first}-${r.last}" } ?: "-",
                         it.exposureTimeRangeNs?.let { r -> "${r.last / 1_000_000}ms" } ?: "-",
-                        it.hasOis, it.supportsUltraHdr,
+                        it.hasOis, it.supportsUltraHdr, it.supportsRaw,
                     )
                 }.ifEmpty { "none" },
         )
@@ -633,6 +652,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             exposureTimeRangeNs = if (manual && exposure != null) exposure.lower..exposure.upper else null,
             hasOis = CameraCharacteristics.LENS_OPTICAL_STABILIZATION_MODE_ON in ois,
             supportsUltraHdr = jpegR,
+            supportsRaw = CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW in capabilities,
         )
     }
 
@@ -1090,6 +1110,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         filterProcessor.setGrade(activeGrade)
         filterProcessor.peaking = preset.options.focusPeaking && !beforeView
         watchFocus(plan, assistant, caps)
+        val isoRange = plan.lens?.isoRange ?: caps.isoRange
+        val timeRange = plan.lens?.exposureTimeRangeNs ?: caps.exposureTimeRangeNs
+        sensorLimits = if (caps.supportsManualSensor && isoRange != null && timeRange != null) isoRange to timeRange else null
+        minFocusDiopters = plan.lens?.minFocusDiopters?.takeIf { it > 0f } ?: caps.minFocusDistanceDiopters
 
         // The planner snapped nominal zooms to the lens ("3x" is 2.74x), so a locked lens runs at its own base.
         val zoom = (plan.lens?.zoomBase ?: preset.zoomRatio).coerceIn(caps.minZoom, caps.maxZoom)
@@ -1522,6 +1546,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val ultraHdr: Boolean = false,
         /** Wait for autofocus to lock on the centre before the photo (setting "Focus before each photo"). */
         val focusFirst: Boolean = false,
+        /** Auto ISO limit for a single photo in auto exposure; 0 = none. */
+        val autoIsoMax: Int = 0,
+        /** Slowest shutter auto exposure may use for a single photo, in ns; 0 = none. */
+        val autoSlowestNanos: Long = 0L,
     )
 
     /**
@@ -1535,6 +1563,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         var filter: GradeParams? = null
         var burst: List<StackProcessor.Shot>? = null
         var keptRaw: android.net.Uri? = null
+        var rawFrames: List<java.io.File> = emptyList()
         val stamp = timestamp()
         val captured = sessionLock.withLock {
             val capture = imageCapture ?: return@withLock CaptureOutcome.Failed("Camera is not ready")
@@ -1549,29 +1578,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 tags.location?.let { location = it }
             }
             diagnostics.event(TAG, "Capture $format uhdr=$ultraHdr gpu=${filter != null} mirror=${metadata.isReversedHorizontal}")
-            // CameraX plays the sound itself where the law requires it; otherwise it follows the setting.
-            if (tags.shutterSound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.SHUTTER_CLICK)
-            if (tags.multiFrame != MultiFrame.OFF && format == PhotoFormat.JPEG) {
-                val shots = captureBurst(capture, tags.multiFrame, tags.onTripod)
-                if (shots.isEmpty()) return@withLock CaptureOutcome.Failed("The burst could not be captured")
-                burst = shots
-                return@withLock CaptureOutcome.Saved(emptyList())
-            }
-            if (tags.multiFrame != MultiFrame.OFF && ExposurePlanner.rawStackAllowed(tags.multiFrame, format)) {
-                val raw = captureRawBurst(capture, tags.multiFrame, tags.onTripod, photoOptions("PC_$stamp", MIME_DNG, metadata))
-                    ?: return@withLock CaptureOutcome.Failed("The burst could not be captured")
-                burst = raw.shots
-                keptRaw = raw.dng
-                return@withLock CaptureOutcome.Saved(emptyList())
-            }
-            when (format) {
-                PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG, metadata))
-                PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG, metadata))
-                PhotoFormat.RAW_JPEG -> saveRawPlusJpeg(
-                    capture,
-                    photoOptions("PC_$stamp", MIME_DNG, metadata),
-                    photoOptions("PC_$stamp", MIME_JPEG, metadata),
-                )
+            shoot(capture, format, tags, metadata, stamp, { burst = it }) { uri, frames ->
+                keptRaw = uri
+                rawFrames = frames
             }
         }
         if (captured !is CaptureOutcome.Saved) return captured
@@ -1587,7 +1596,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // The stage timings are cleared and read under the lock, so each photo's line has its own numbers.
         return processingLock.withLock {
             _perf.update { it.copy(processingMs = null, mergeMs = null, saveMs = null, lookMs = null) }
-            val finished = finish(captured, burst, keptRaw, filter, tags, stamp)
+            val finished = finish(captured, burst, keptRaw, rawFrames, filter, tags, stamp)
             val processing = SystemClock.elapsedRealtime() - capturedAt
             val stats = _perf.updateAndGet { it.copy(processingMs = processing) }
             val stages = listOfNotNull(
@@ -1602,22 +1611,103 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
+    /** The capture itself, inside the session lock; burst frames and a kept DNG go to [onBurst] / [onRaw]. */
+    private suspend fun shoot(
+        capture: ImageCapture,
+        format: PhotoFormat,
+        tags: PhotoTags,
+        metadata: ImageCapture.Metadata,
+        stamp: String,
+        onBurst: (List<StackProcessor.Shot>) -> Unit,
+        onRaw: (android.net.Uri?, List<java.io.File>) -> Unit,
+    ): CaptureOutcome {
+        // CameraX plays the sound itself where the law requires it; otherwise it follows the setting.
+        if (tags.shutterSound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.SHUTTER_CLICK)
+        if (tags.multiFrame.savesEachFrame) return captureAeb(capture, tags.multiFrame, format, metadata, stamp)
+        if (tags.multiFrame != MultiFrame.OFF && format == PhotoFormat.JPEG) {
+            val shots = captureBurst(capture, tags.multiFrame, tags.onTripod)
+            if (shots.isEmpty()) return CaptureOutcome.Failed("The burst could not be captured")
+            onBurst(shots)
+            return CaptureOutcome.Saved(emptyList())
+        }
+        if (tags.multiFrame != MultiFrame.OFF && ExposurePlanner.rawStackAllowed(tags.multiFrame, format)) {
+            val raw = captureRawBurst(capture, tags.multiFrame, tags.onTripod, photoOptions("PC_$stamp", MIME_DNG, metadata))
+                ?: return CaptureOutcome.Failed("The burst could not be captured")
+            onBurst(raw.shots)
+            onRaw(raw.dng, raw.extraDngs)
+            return CaptureOutcome.Saved(emptyList())
+        }
+        val limited = if (tags.multiFrame == MultiFrame.OFF) autoIsoLimited(tags) else null
+        if (limited != null) {
+            val (exposure, darker) = limited
+            var outcome: CaptureOutcome = CaptureOutcome.Failed("The photo could not be captured")
+            withRequestOverrides { control ->
+                setExposure(control, exposure)
+                outcome = saveFormat(capture, format, metadata, stamp)
+            }
+            val saved = outcome
+            return if (saved is CaptureOutcome.Saved && darker >= AUTO_ISO_NOTE_STOPS) {
+                saved.copy(note = saved.note ?: "Auto ISO limit: ${String.format(Locale.US, "%.1f", darker)} stops darker than metered")
+            } else {
+                saved
+            }
+        }
+        return saveFormat(capture, format, metadata, stamp)
+    }
+
+    /**
+     * The exposure for a single photo under the Auto ISO limits, with how many stops darker than
+     * metered it comes out; null when auto exposure's choice already fits (or exposure is manual).
+     */
+    private fun autoIsoLimited(tags: PhotoTags): Pair<ManualExposure, Float>? {
+        if (!aeIsAuto || (tags.autoIsoMax <= 0 && tags.autoSlowestNanos <= 0L)) return null
+        val metered = meteredExposure() ?: return null
+        val slowest = if (tags.autoSlowestNanos > 0L) tags.autoSlowestNanos else maxOf(metered.shutterNanos, BracketPlanner.HANDHELD_SLOWEST_NANOS)
+        val limits = exposureLimits(slowest) ?: return null
+        val exposure = BracketPlanner.limitAutoIso(metered, tags.autoIsoMax.takeIf { it > 0 }, limits) ?: return null
+        val darker = -exposure.stopsFrom(metered)
+        diagnostics.event(TAG, "Auto ISO limit: $metered -> $exposure (${String.format(Locale.US, "%+.2f", -darker)} EV)")
+        return exposure to darker
+    }
+
+    private suspend fun saveFormat(capture: ImageCapture, format: PhotoFormat, metadata: ImageCapture.Metadata, stamp: String): CaptureOutcome {
+        return when (format) {
+            PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG, metadata))
+            PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG, metadata))
+            PhotoFormat.RAW_JPEG -> saveRawPlusJpeg(
+                capture,
+                photoOptions("PC_$stamp", MIME_DNG, metadata),
+                photoOptions("PC_$stamp", MIME_JPEG, metadata),
+            )
+        }
+    }
+
     /** Merge, look, retouch and tags of a captured photo. */
     private suspend fun finish(
         captured: CaptureOutcome.Saved,
         burst: List<StackProcessor.Shot>?,
         keptRaw: android.net.Uri?,
+        rawFrames: List<java.io.File>,
         filter: GradeParams?,
         tags: PhotoTags,
         stamp: String,
     ): CaptureOutcome {
+        // A RAW night stack merges its DNGs into the kept one first, so the gallery's DNG is the clean one.
+        val rawNote = if (keptRaw != null) {
+            mergeRawFrames(keptRaw, rawFrames)
+        } else {
+            discardRawFrames(rawFrames)
+            null
+        }
         // The merge runs outside the session lock: the viewfinder keeps running while frames merge.
         val merged = burst?.let { shots ->
             mergeBurst(shots, tags, stamp) ?: return keptRaw?.let { CaptureOutcome.Saved(listOf(it), "The merge failed, so only the RAW was saved") }
                 ?: CaptureOutcome.Failed("The merged photo could not be saved")
         }
-        // A RAW night stack keeps the first frame's DNG next to the merged JPEG.
-        val outcome = merged?.let { saved -> keptRaw?.let { saved.copy(uris = listOf(it) + saved.uris) } ?: saved } ?: captured
+        // A RAW night stack keeps its merged DNG next to the merged JPEG.
+        val outcome = merged?.let { saved ->
+            keptRaw?.let { saved.copy(uris = listOf(it) + saved.uris, note = saved.note ?: rawNote) } ?: saved
+        } ?: captured
         val jpegs = outcome.uris.filter { appContext.contentResolver.getType(it) == MIME_JPEG }
         // Single photos the camera saved without Ultra HDR (telephoto, Smart Auto) get the gain map
         // here, from the photo as captured, so the look keeps it. Vendor modes (Night, Portrait)
@@ -1690,53 +1780,23 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     val stackProgress: StateFlow<String?> = _stackProgress.asStateFlow()
 
     /**
-     * Captures the frames of [mode] into memory. HDR brackets the exposure with exposure
-     * compensation (each step waits for auto exposure to settle) and restores it afterwards.
+     * Captures the frames of [mode]. HDR sets each exposure of the bracket by hand from the
+     * metered one (no waiting for auto exposure to settle); focus stacks step the lens from near
+     * to far; time stacks queue every frame at once and keep them in cache files, so a long
+     * stack does not fill the memory. The session's own settings come back afterwards.
      */
     private suspend fun captureBurst(capture: ImageCapture, mode: MultiFrame, onTripod: Boolean): List<StackProcessor.Shot> {
         val shots = mutableListOf<StackProcessor.Shot>()
         try {
-            if (mode == MultiFrame.HDR) {
-                val target = camera ?: return shots
-                val exposure = target.cameraInfo.exposureState
-                if (!exposure.isExposureCompensationSupported) {
-                    _stackProgress.value = "Hold still"
-                    takeInMemory(capture, 0f)?.let { shots += it }
-                    diagnostics.warn(TAG, "HDR bracket: exposure compensation unsupported, one frame")
-                    return shots
+            when {
+                mode == MultiFrame.HDR -> captureHdrBracket(capture, shots)
+                mode == MultiFrame.FOCUS_STACK -> captureFocusSweep(capture, mode.frames(onTripod), shots)
+                mode.isTimeStack -> captureTimeStack(capture, mode, onTripod, shots)
+                else -> {
+                    // Every request is queued at once: the camera starts the next frame as soon as the
+                    // sensor is free instead of waiting for each JPEG to come back first.
+                    shots += takeQueued(capture, mode.frames(onTripod), 0f, spillDir = null)
                 }
-                val base = exposure.exposureCompensationIndex
-                val step = exposure.exposureCompensationStep.toFloat()
-                val range = exposure.exposureCompensationRange
-                try {
-                    MultiFrame.HDR_BRACKET_EV.forEachIndexed { n, ev ->
-                        val index = (base + (ev / step).roundToInt()).coerceIn(range.lower, range.upper)
-                        guarded("EV bracket") { target.cameraControl.setExposureCompensationIndex(index).await() }
-                        _stackProgress.value = "Hold still ${n + 1}/${MultiFrame.HDR_BRACKET_EV.size}"
-                        val shot = takeInMemory(capture, (index - base) * step) ?: return shots
-                        shots += shot
-                    }
-                } finally {
-                    guarded("EV restore") { target.cameraControl.setExposureCompensationIndex(base).await() }
-                }
-            } else {
-                // Every request is queued at once: the camera starts the next frame as soon as the
-                // sensor is free instead of waiting for each JPEG to come back first.
-                val frames = mode.frames(onTripod)
-                _stackProgress.value = "Hold still 1/$frames"
-                val done = java.util.concurrent.atomic.AtomicInteger(0)
-                val results = kotlinx.coroutines.coroutineScope {
-                    (0 until frames).map { n ->
-                        async {
-                            takeInMemory(capture, 0f, measureLag = n == 0).also {
-                                val received = done.incrementAndGet()
-                                if (received < frames) _stackProgress.value = "Hold still ${received + 1}/$frames"
-                            }
-                        }
-                    }.awaitAll()
-                }
-                // Keep frames up to the first the camera failed, as one after another did before.
-                for (shot in results) shots += shot ?: break
             }
             diagnostics.event(TAG, "Burst $mode: ${shots.size} frames")
             return shots
@@ -1745,13 +1805,263 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
+    /** Takes [frames] frames queued at once; frames after the first the camera failed are dropped. */
+    private suspend fun takeQueued(capture: ImageCapture, frames: Int, ev: Float, spillDir: java.io.File?): List<StackProcessor.Shot> {
+        _stackProgress.value = "Hold still 1/$frames"
+        val done = java.util.concurrent.atomic.AtomicInteger(0)
+        val results = kotlinx.coroutines.coroutineScope {
+            (0 until frames).map { n ->
+                async {
+                    takeInMemory(capture, ev, measureLag = n == 0, spillTo = spillDir?.let { java.io.File(it, "frame_$n.jpg") }).also {
+                        val received = done.incrementAndGet()
+                        if (received < frames) _stackProgress.value = "Hold still ${received + 1}/$frames"
+                    }
+                }
+            }.awaitAll()
+        }
+        val kept = mutableListOf<StackProcessor.Shot>()
+        for (shot in results) kept += shot ?: break
+        results.drop(kept.size).forEach { it?.discard() }
+        return kept
+    }
+
+    /** HDR bracket: each exposure set by hand when the sensor allows it, else by exposure compensation. */
+    private suspend fun captureHdrBracket(capture: ImageCapture, shots: MutableList<StackProcessor.Shot>) {
+        val metered = meteredExposure()
+        val limits = exposureLimits(BracketPlanner.HANDHELD_SLOWEST_NANOS)
+        if (metered != null && limits != null) {
+            val plan = BracketPlanner.plan(metered, MultiFrame.HDR_BRACKET_EV, limits)
+            val started = SystemClock.elapsedRealtime()
+            withRequestOverrides { control ->
+                plan.forEachIndexed { n, frame ->
+                    setExposure(control, frame.exposure)
+                    _stackProgress.value = "Hold still ${n + 1}/${plan.size}"
+                    shots += takeInMemory(capture, frame.ev) ?: return@withRequestOverrides
+                }
+            }
+            diagnostics.event(TAG, "HDR bracket set by hand ${plan.map { it.ev }} from $metered in ${SystemClock.elapsedRealtime() - started} ms")
+            return
+        }
+        val target = camera ?: return
+        val exposure = target.cameraInfo.exposureState
+        if (!exposure.isExposureCompensationSupported) {
+            _stackProgress.value = "Hold still"
+            takeInMemory(capture, 0f)?.let { shots += it }
+            diagnostics.warn(TAG, "HDR bracket: exposure compensation unsupported, one frame")
+            return
+        }
+        val base = exposure.exposureCompensationIndex
+        val step = exposure.exposureCompensationStep.toFloat()
+        val range = exposure.exposureCompensationRange
+        try {
+            MultiFrame.HDR_BRACKET_EV.forEachIndexed { n, ev ->
+                val index = (base + (ev / step).roundToInt()).coerceIn(range.lower, range.upper)
+                guarded("EV bracket") { target.cameraControl.setExposureCompensationIndex(index).await() }
+                _stackProgress.value = "Hold still ${n + 1}/${MultiFrame.HDR_BRACKET_EV.size}"
+                shots += takeInMemory(capture, (index - base) * step) ?: return
+            }
+        } finally {
+            guarded("EV restore") { target.cameraControl.setExposureCompensationIndex(base).await() }
+        }
+    }
+
+    /**
+     * Focus stack: the lens steps from the closest useful distance to infinity with exposure and
+     * white balance held, so every frame matches but for what is sharp.
+     */
+    private suspend fun captureFocusSweep(capture: ImageCapture, frames: Int, shots: MutableList<StackProcessor.Shot>) {
+        val distances = FocusSweep.distances(lastFocusDiopters, minFocusDiopters, frames)
+        if (distances.size < 2) {
+            diagnostics.warn(TAG, "Focus stack: the lens has fixed focus, one frame")
+            _stackProgress.value = "Hold still"
+            takeInMemory(capture, 0f)?.let { shots += it }
+            return
+        }
+        withRequestOverrides { control ->
+            val hold = CaptureRequestOptions.Builder()
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
+                .build()
+            guarded("Focus stack hold") { control.addCaptureRequestOptions(hold).await() }
+            distances.forEachIndexed { n, diopters ->
+                _stackProgress.value = "Hold still ${n + 1}/${distances.size}"
+                setFocus(control, diopters)
+                shots += takeInMemory(capture, 0f, measureLag = n == 0) ?: return@withRequestOverrides
+            }
+        }
+        diagnostics.event(TAG, "Focus stack swept ${distances.joinToString { "%.2f".format(Locale.US, it) }} D")
+    }
+
+    /**
+     * Long exposure, light trails and astro. Each frame is made as long as the mode allows
+     * without changing the brightness (the ISO drops instead), so moving lights leave unbroken
+     * streaks and the stack averages fewer, cleaner frames. Exposure the user set by hand stays.
+     */
+    private suspend fun captureTimeStack(capture: ImageCapture, mode: MultiFrame, onTripod: Boolean, shots: MutableList<StackProcessor.Shot>) {
+        val frames = mode.frames(onTripod)
+        val dir = timeStackDir()
+        val metered = meteredExposure()
+        val longest = if (onTripod) BracketPlanner.TRIPOD_SLOWEST_NANOS else BracketPlanner.LONG_HANDHELD_NANOS
+        val limits = exposureLimits(longest)
+        val frame = when {
+            !aeIsAuto || metered == null || limits == null -> null
+            mode == MultiFrame.ASTRO -> BracketPlanner.astro(
+                metered,
+                limits.copy(exposureNanosRange = limits.exposureNanosRange.first..minOf(limits.exposureNanosRange.last, longest)),
+            )
+            else -> BracketPlanner.stretch(metered, longest, limits)
+        }
+        if (frame == null || metered == null) {
+            shots += takeQueued(capture, frames, 0f, dir)
+            diagnostics.event(TAG, "$mode with the session's exposure (manual=${!aeIsAuto})")
+            return
+        }
+        val ev = frame.stopsFrom(metered)
+        withRequestOverrides { control ->
+            setExposure(control, frame)
+            shots += takeQueued(capture, frames, ev, dir)
+        }
+        diagnostics.event(TAG, "$mode frames $frame (metered $metered, ${"%+.2f".format(Locale.US, ev)} EV)")
+    }
+
+    /** A fresh cache folder for one time stack; folders left by an earlier crash are removed. */
+    private fun timeStackDir(): java.io.File {
+        val root = java.io.File(appContext.cacheDir, "time_stack")
+        root.listFiles()?.forEach { it.deleteRecursively() }
+        return java.io.File(root, SystemClock.elapsedRealtimeNanos().toString()).apply { mkdirs() }
+    }
+
+    /**
+     * AEB: the bracket's frames each saved as their own photo in the preset's format (named with
+     * their exposure, like PC_20261219_101500_000_-1.0EV), for merging later in Lightroom or
+     * another editor.
+     */
+    private suspend fun captureAeb(
+        capture: ImageCapture,
+        mode: MultiFrame,
+        format: PhotoFormat,
+        metadata: ImageCapture.Metadata,
+        stamp: String,
+    ): CaptureOutcome {
+        val stops = BracketPlanner.aebStops(mode.frames(false))
+        val metered = meteredExposure()
+        val limits = exposureLimits(BracketPlanner.HANDHELD_SLOWEST_NANOS)
+        if (metered == null || limits == null) {
+            return CaptureOutcome.Failed("Exposure bracketing needs manual exposure control on this lens")
+        }
+        val plan = BracketPlanner.plan(metered, stops, limits)
+        val uris = mutableListOf<android.net.Uri>()
+        var savedFrames = 0
+        var failure: String? = null
+        try {
+            withRequestOverrides { control ->
+                plan.forEachIndexed { n, frame ->
+                    setExposure(control, frame.exposure)
+                    _stackProgress.value = "Hold still ${n + 1}/${plan.size}"
+                    val name = "PC_${stamp}_${String.format(Locale.US, "%+.1fEV", frame.ev)}"
+                    val outcome = when (format) {
+                        PhotoFormat.JPEG -> saveSingle(capture, photoOptions(name, MIME_JPEG, metadata))
+                        PhotoFormat.RAW -> saveSingle(capture, photoOptions(name, MIME_DNG, metadata))
+                        PhotoFormat.RAW_JPEG -> saveRawPlusJpeg(capture, photoOptions(name, MIME_DNG, metadata), photoOptions(name, MIME_JPEG, metadata))
+                    }
+                    when (val saved = outcome) {
+                        is CaptureOutcome.Saved -> {
+                            uris += saved.uris
+                            savedFrames += 1
+                        }
+                        is CaptureOutcome.Failed -> {
+                            failure = saved.message
+                            return@withRequestOverrides
+                        }
+                    }
+                }
+            }
+        } finally {
+            _stackProgress.value = null
+        }
+        diagnostics.event(TAG, "AEB ${plan.map { it.ev }} from $metered: $savedFrames frames, ${uris.size} files")
+        return when {
+            uris.isEmpty() -> CaptureOutcome.Failed(failure ?: "The bracket could not be captured")
+            savedFrames < plan.size -> CaptureOutcome.Saved(uris, "$savedFrames of ${plan.size} bracket frames were saved")
+            plan.zip(stops).any { (frame, wanted) -> kotlin.math.abs(frame.ev - wanted) > AEB_TOLERANCE_EV } ->
+                CaptureOutcome.Saved(uris, "The sensor's limits narrowed the bracket to ${String.format(Locale.US, "%+.1f", plan.minOf { it.ev })} to ${String.format(Locale.US, "%+.1f", plan.maxOf { it.ev })} EV")
+            else -> CaptureOutcome.Saved(uris)
+        }
+    }
+
+    /** The exposure brackets and stacks start from: the auto metering, or the user's manual exposure. */
+    private fun meteredExposure(): ManualExposure? =
+        if (aeIsAuto) lastAutoMetering?.let { ManualExposure(it.iso, it.shutterNanos) } else lastFrameExposure
+
+    private fun exposureLimits(slowestNanos: Long): ExposureLimits? =
+        sensorLimits?.let { (iso, time) -> ExposureLimits(iso, time, slowestNanos) }
+
+    /**
+     * Runs [block] with Camera2 options it adds on top of the session's, then puts the session's
+     * options back, also when the capture fails or is cancelled.
+     */
+    private suspend fun withRequestOverrides(block: suspend (Camera2CameraControl) -> Unit) {
+        val target = camera ?: return
+        val control = Camera2CameraControl.from(target.cameraControl)
+        val saved = control.captureRequestOptions
+        try {
+            block(control)
+        } finally {
+            kotlinx.coroutines.withContext(NonCancellable) {
+                guarded("Restore session options") { control.setCaptureRequestOptions(saved).await() }
+            }
+            // Adaptive detail added its noise and edge modes to the options; it adds them again.
+            adaptiveDetail?.applied = null
+        }
+    }
+
+    /** Sets a manual exposure and waits until the preview frames show it (so a captured frame has it). */
+    private suspend fun setExposure(control: Camera2CameraControl, exposure: ManualExposure) {
+        val options = CaptureRequestOptions.Builder()
+            .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+            .setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, exposure.iso)
+            .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, exposure.shutterNanos)
+            .setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(exposure.shutterNanos, MIN_FRAME_DURATION_NANOS))
+            .build()
+        guarded("Manual exposure") { control.addCaptureRequestOptions(options).await() }
+        val timeout = SETTLE_BASE_MS + SETTLE_FRAMES * maxOf(exposure.shutterNanos, MIN_FRAME_DURATION_NANOS) / NANOS_PER_MS
+        val reached = awaitFrame(timeout) {
+            val now = lastFrameExposure
+            now != null && near(now.iso.toFloat(), exposure.iso.toFloat()) && near(now.shutterNanos.toFloat(), exposure.shutterNanos.toFloat())
+        }
+        if (!reached) diagnostics.warn(TAG, "Exposure $exposure not seen within $timeout ms (now $lastFrameExposure)")
+    }
+
+    /** Moves the lens to [diopters] and waits until the frames report it there. */
+    private suspend fun setFocus(control: Camera2CameraControl, diopters: Float) {
+        val options = CaptureRequestOptions.Builder()
+            .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            .setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, diopters)
+            .build()
+        guarded("Focus step") { control.addCaptureRequestOptions(options).await() }
+        val reached = awaitFrame(FOCUS_SETTLE_MS) {
+            val now = lastFocusDiopters
+            now != null && kotlin.math.abs(now - diopters) <= FOCUS_TOLERANCE_DIOPTERS + diopters * SETTLE_TOLERANCE
+        }
+        if (!reached) diagnostics.warn(TAG, "Focus $diopters D not seen within $FOCUS_SETTLE_MS ms (now $lastFocusDiopters)")
+    }
+
+    private suspend fun awaitFrame(timeoutMs: Long, reached: () -> Boolean): Boolean =
+        withTimeoutOrNull(timeoutMs) {
+            while (!reached()) delay(SETTLE_POLL_MS)
+            true
+        } ?: false
+
+    private fun near(actual: Float, wanted: Float): Boolean = kotlin.math.abs(actual - wanted) <= wanted * SETTLE_TOLERANCE
+
     /** A RAW+JPEG burst: the DNG kept from the first frame and every frame's JPEG for the merge. */
-    private class RawBurst(val dng: android.net.Uri?, val shots: List<StackProcessor.Shot>)
+    private class RawBurst(val dng: android.net.Uri?, val shots: List<StackProcessor.Shot>, val extraDngs: List<java.io.File>)
 
     /**
      * Captures a night stack while the camera is set up for RAW+JPEG. The first frame's DNG goes
      * to [rawOptions] (the gallery); every frame's JPEG goes to a cache file, is read back for the
-     * merge and deleted, and the other frames' DNGs are discarded. Null when no frame was captured.
+     * merge and deleted, and the other frames' DNGs stay in the cache for [mergeRawFrames]. Null
+     * when no frame was captured.
      */
     private suspend fun captureRawBurst(
         capture: ImageCapture,
@@ -1760,8 +2070,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         rawOptions: ImageCapture.OutputFileOptions,
     ): RawBurst? {
         val frames = mode.frames(onTripod)
-        val dir = java.io.File(appContext.cacheDir, "raw_stack").apply { mkdirs() }
+        val dir = java.io.File(java.io.File(appContext.cacheDir, "raw_stack"), SystemClock.elapsedRealtimeNanos().toString()).apply { mkdirs() }
         val shots = mutableListOf<StackProcessor.Shot>()
+        val extraDngs = mutableListOf<java.io.File>()
         var dng: android.net.Uri? = null
         try {
             for (n in 0 until frames) {
@@ -1771,16 +2082,62 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 val raw = if (n == 0) rawOptions else ImageCapture.OutputFileOptions.Builder(rawFile).build()
                 val saved = saveRawJpegFrame(capture, raw, ImageCapture.OutputFileOptions.Builder(jpegFile).build()) ?: break
                 if (n == 0) dng = saved.takeIf { it != android.net.Uri.EMPTY }
-                rawFile.delete()
+                if (n > 0 && rawFile.length() > 0L) extraDngs += rawFile
                 shots += readFrame(jpegFile) ?: break
                 jpegFile.delete()
             }
-            diagnostics.event(TAG, "RAW burst $mode: ${shots.size} frames, dng=${dng != null}")
-            return if (shots.isEmpty()) null else RawBurst(dng, shots)
+            diagnostics.event(TAG, "RAW burst $mode: ${shots.size} frames, dng=${dng != null}, ${extraDngs.size} DNGs to merge")
+            return if (shots.isEmpty()) null else RawBurst(dng, shots, if (dng != null) extraDngs.toList() else emptyList())
         } finally {
-            dir.listFiles()?.forEach { it.delete() }
+            dir.listFiles()?.filter { it.extension == "jpg" }?.forEach { it.delete() }
+            if (shots.isEmpty() || dng == null) discardRawFrames(dir.listFiles()?.toList().orEmpty())
             if (shots.isEmpty()) _stackProgress.value = null
         }
+    }
+
+    /**
+     * Merges a night burst's other DNGs into the gallery's DNG at [uri] (see [RawMerge]) and
+     * deletes them. Returns a note for the photo when the DNG stays a single frame, else null.
+     */
+    private suspend fun mergeRawFrames(uri: android.net.Uri, frames: List<java.io.File>): String? {
+        if (frames.isEmpty()) return null
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val started = SystemClock.elapsedRealtime()
+            try {
+                _stackProgress.value = "Merging RAW"
+                val resolver = appContext.contentResolver
+                val reference = resolver.openInputStream(uri)?.use { it.readBytes() }
+                val result = reference?.let { bytes -> RawMerge.merge(bytes, frames.map { file -> { file.takeIf { it.exists() }?.readBytes() } }) }
+                if (result == null) {
+                    diagnostics.warn(TAG, "RAW merge skipped: the DNGs were not plain Bayer files")
+                    return@withContext RAW_MERGE_FAILED_NOTE
+                }
+                val written = resolver.openOutputStream(uri, "wt")?.use { it.write(result.bytes) } != null
+                diagnostics.event(
+                    TAG,
+                    "RAW merge: ${result.frames} frames, weight ${String.format(Locale.US, "%.2f", result.meanWeight)}, x${result.scale} " +
+                        "in ${SystemClock.elapsedRealtime() - started} ms, written=$written",
+                )
+                if (written) null else RAW_MERGE_FAILED_NOTE
+            } catch (e: java.io.IOException) {
+                diagnostics.warn(TAG, "RAW merge failed: ${e.message.orEmpty()}")
+                RAW_MERGE_FAILED_NOTE
+            } catch (e: SecurityException) {
+                diagnostics.warn(TAG, "RAW merge not allowed: ${e.message.orEmpty()}")
+                RAW_MERGE_FAILED_NOTE
+            } catch (e: OutOfMemoryError) {
+                // A full-size Bayer frame is large; when memory runs out the single-frame DNG stays.
+                diagnostics.warn(TAG, "RAW merge ran out of memory")
+                RAW_MERGE_FAILED_NOTE
+            } finally {
+                discardRawFrames(frames)
+            }
+        }
+    }
+
+    private fun discardRawFrames(frames: List<java.io.File>) {
+        frames.forEach { it.delete() }
+        frames.mapNotNull { it.parentFile }.distinct().forEach { dir -> if (dir.list().isNullOrEmpty()) dir.delete() }
     }
 
     /**
@@ -1825,8 +2182,16 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
         }
 
-    /** One frame as JPEG bytes in memory, or null when the camera failed it. */
-    private suspend fun takeInMemory(capture: ImageCapture, ev: Float, measureLag: Boolean = true): StackProcessor.Shot? = suspendCancellableCoroutine { cont ->
+    /**
+     * One frame as JPEG bytes in memory, or in [spillTo] when given (long stacks), or null when the
+     * camera failed it.
+     */
+    private suspend fun takeInMemory(
+        capture: ImageCapture,
+        ev: Float,
+        measureLag: Boolean = true,
+        spillTo: java.io.File? = null,
+    ): StackProcessor.Shot? = suspendCancellableCoroutine { cont ->
         capture.takePicture(
             burstExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
@@ -1852,7 +2217,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                             val buffer = image.planes[0].buffer
                             val bytes = ByteArray(buffer.remaining())
                             buffer.get(bytes)
-                            StackProcessor.Shot(bytes, image.imageInfo.rotationDegrees, ev)
+                            if (spillTo == null) {
+                                StackProcessor.Shot(bytes, image.imageInfo.rotationDegrees, ev)
+                            } else {
+                                spill(bytes, spillTo, image.imageInfo.rotationDegrees, ev)
+                            }
                         } else {
                             diagnostics.warn(TAG, "Burst frame in format ${image.format} is not JPEG; skipped")
                             null
@@ -1870,6 +2239,16 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             },
         )
     }
+
+    /** Writes a stack frame to [file]; null (frame dropped) when the cache is full. */
+    private fun spill(bytes: ByteArray, file: java.io.File, rotation: Int, ev: Float): StackProcessor.Shot? =
+        try {
+            file.writeBytes(bytes)
+            StackProcessor.Shot.inFile(file, rotation, ev)
+        } catch (e: java.io.IOException) {
+            diagnostics.warn(TAG, "Stack frame not written to the cache: ${e.message.orEmpty()}")
+            null
+        }
 
     /** Merges [shots] and saves the photo; null when it could not be saved. */
     private suspend fun mergeBurst(shots: List<StackProcessor.Shot>, tags: PhotoTags, stamp: String): CaptureOutcome.Saved? {
@@ -2122,7 +2501,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val iso = result.get(CaptureResult.SENSOR_SENSITIVITY)
             val exposure = result.get(CaptureResult.SENSOR_EXPOSURE_TIME)
             val aperture = result.get(CaptureResult.LENS_APERTURE)
-            if (aeIsAuto && iso != null && exposure != null && exposure > 0) {
+            if (iso != null && exposure != null && exposure > 0) lastFrameExposure = ManualExposure(iso, exposure)
+            // A bracket or stack sets the exposure by hand for a moment: those frames are not metering.
+            val aeRan = result.get(CaptureResult.CONTROL_AE_MODE) != CaptureResult.CONTROL_AE_MODE_OFF
+            if (aeIsAuto && aeRan && iso != null && exposure != null && exposure > 0) {
                 lastAutoMetering = SceneMetering(iso, exposure, aperture ?: 0f)
             }
             val faceCount = result.get(CaptureResult.STATISTICS_FACES)?.size ?: 0
@@ -2130,6 +2512,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val activeLens = boundKey?.lockedLensId ?: result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
             val afState = result.get(CaptureResult.CONTROL_AF_STATE)
             val focus = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
+            lastFocusDiopters = focus
             watchCloseUp(activeLens, afState, focus)
             frameCounter = (frameCounter + 1) % LIVE_STATE_EVERY_N_FRAMES
             if (frameCounter != 0) return
@@ -2270,6 +2653,18 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private const val LIVE_STATE_EVERY_N_FRAMES = 6
         private const val MIN_FRAME_DURATION_NANOS = 33_333_333L
         private const val FOCUS_HOLD_SECONDS = 5L
+        /** A manual exposure counts as reached within this share of the wanted value. */
+        private const val SETTLE_TOLERANCE = 0.03f
+        private const val SETTLE_POLL_MS = 8L
+        private const val SETTLE_BASE_MS = 250L
+        private const val SETTLE_FRAMES = 4L
+        private const val NANOS_PER_MS = 1_000_000L
+        private const val FOCUS_SETTLE_MS = 700L
+        private const val AEB_TOLERANCE_EV = 0.15f
+        /** Photos the Auto ISO limit leaves darker than this (stops) say so. */
+        private const val AUTO_ISO_NOTE_STOPS = 0.3f
+        private const val RAW_MERGE_FAILED_NOTE = "The RAW is a single frame: its burst could not be merged"
+        private const val FOCUS_TOLERANCE_DIOPTERS = 0.05f
         /** Longest focus-first wait before the photo is taken anyway. */
         private const val FOCUS_FIRST_TIMEOUT_MS = 1_200L
         private const val CURVE_POINTS = 64

@@ -28,6 +28,8 @@ data class PhysicalLens(
     val hasOis: Boolean = false,
     /** JPEG_R (Ultra HDR) is in this lens's own stream configuration map. */
     val supportsUltraHdr: Boolean = false,
+    /** REQUEST_AVAILABLE_CAPABILITIES_RAW in this lens's own characteristics: it saves its own DNG. */
+    val supportsRaw: Boolean = false,
 )
 
 /** A zoom pill: a lens's own field of view, or an in-sensor crop of a lens. */

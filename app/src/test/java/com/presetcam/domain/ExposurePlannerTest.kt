@@ -215,6 +215,18 @@ class ExposurePlannerTest {
     }
 
     @Test
+    fun `RAW locks the lens of the zoom so each lens saves its own DNG`() {
+        val rawLenses = caps.copy(lenses = caps.lenses.map { it.copy(supportsRaw = true) })
+        val raw = DefaultPresets.ZOOM_5X.copy(photoFormat = PhotoFormat.RAW)
+        val switching = PlanContext(autoLensSwitching = true)
+        assertEquals("7", ExposurePlanner.plan(raw, rawLenses, context = switching).lens?.id)
+        // A lens without RAW of its own, or a preset that asks for automatic switching, stays unlocked.
+        assertNull(ExposurePlanner.plan(raw, caps, context = switching).lens)
+        assertNull(ExposurePlanner.plan(raw.copy(lens = LensChoice.AUTO), rawLenses, context = switching).lens)
+        assertNull(ExposurePlanner.plan(DefaultPresets.ZOOM_5X, rawLenses, context = switching).lens)
+    }
+
+    @Test
     fun `60 fps falls back to 30 when the quality cannot do 60`() {
         val preset = DefaultPresets.VIDEO_4K30.copy(video = VideoSettings(VideoQuality.HD, 60))
         val plan = ExposurePlanner.plan(preset, caps)

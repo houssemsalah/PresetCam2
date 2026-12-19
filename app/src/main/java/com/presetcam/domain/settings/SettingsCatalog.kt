@@ -12,6 +12,12 @@ object SettingsCatalog {
 
     private val BOOL: List<String> = listOf("true", "false")
 
+    /** Choices for [AssistantSettings.autoIsoMax]; 0 = no limit. */
+    val AUTO_ISO_MAX_OPTIONS: List<Int> = listOf(0, 200, 400, 800, 1600, 3200)
+
+    /** Choices for [AssistantSettings.autoSlowestShutter] as 1/N s; 0 = no limit. */
+    val AUTO_SLOWEST_SHUTTER_OPTIONS: List<Int> = listOf(0, 15, 30, 60, 125, 250)
+
     private inline fun <reified E : Enum<E>> names(): List<String> = enumValues<E>().map { it.name }
 
     val specs: Map<String, Spec> = mapOf(
@@ -53,6 +59,14 @@ object SettingsCatalog {
         "burstOnHold" to Spec(BOOL, "Hold the photo shutter: sequential ImageCapture.takePicture at minimum latency"),
         "quickShutter" to Spec(BOOL, "Photo shutter fires on touch-down (zero-shutter-lag frame) instead of on release"),
         "focusFirst" to Spec(BOOL, "Before each photo: centre FocusMeteringAction (AF) and wait up to 1.2 s for the lock"),
+        "autoIsoMax" to Spec(
+            AUTO_ISO_MAX_OPTIONS.map { it.toString() },
+            "0 = off. Above it, the shot is taken with CONTROL_AE_MODE_OFF at this SENSOR_SENSITIVITY and a slower SENSOR_EXPOSURE_TIME (darker rather than noisier past the slowest shutter)",
+        ),
+        "autoSlowestShutter" to Spec(
+            AUTO_SLOWEST_SHUTTER_OPTIONS.map { it.toString() },
+            "0 = off; else 1/N s. When auto exposure picks a slower shutter, the shot is taken at 1/N s with SENSOR_SENSITIVITY raised (up to autoIsoMax)",
+        ),
         "shutterSound" to Spec(BOOL, "MediaActionSound on photo and recording; forced on where MediaActionSound.mustPlayShutterSound()"),
         "mirrorSelfies" to Spec(BOOL, "Front camera: ImageCapture.Metadata.isReversedHorizontal and VideoCapture mirror mode"),
         "keepRetouchOriginal" to Spec(BOOL, "Retouch Studio also saves the untouched JPEG as <name>_original.jpg in Pictures/PresetCam"),

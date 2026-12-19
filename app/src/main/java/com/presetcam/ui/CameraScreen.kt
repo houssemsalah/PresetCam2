@@ -146,6 +146,8 @@ import com.presetcam.ui.components.InfoTag
 import com.presetcam.ui.components.LevelIndicator
 import com.presetcam.ui.components.Live3AOverlay
 import com.presetcam.ui.components.ModeCarousel
+import com.presetcam.ui.components.CustomSlots
+import com.presetcam.ui.components.CustomSlotsState
 import com.presetcam.ui.components.MultiFrameChips
 import com.presetcam.ui.components.MultiFrameChoice
 import com.presetcam.ui.components.PostviewBadge
@@ -506,7 +508,13 @@ fun CameraScreen(
                 retouch = preset.retouch.takeIf { state.mode == ShootingMode.BEAUTY && !isRecording },
                 onRetouch = viewModel::setRetouch,
                 multiFrame = when (state.mode) {
-                    ShootingMode.PHOTO, ShootingMode.PRO, ShootingMode.BEAUTY -> MultiFrameChoice(
+                    // Pro adds the brackets and stacks a photographer sets up on purpose.
+                    ShootingMode.PRO -> MultiFrameChoice(
+                        listOf(MultiFrame.OFF, MultiFrame.SMART, MultiFrame.HDR).map { it to it.label } +
+                            MultiFrame.entries.filter { it.proOnly }.map { it to it.label },
+                        preset.multiFrame,
+                    )
+                    ShootingMode.PHOTO, ShootingMode.BEAUTY -> MultiFrameChoice(
                         listOf(MultiFrame.OFF to "Single", MultiFrame.SMART to "Smart", MultiFrame.HDR to "HDR merge"),
                         preset.multiFrame,
                     )
@@ -517,6 +525,16 @@ fun CameraScreen(
                     else -> null
                 },
                 onMultiFrame = { tick(); viewModel.setMultiFrame(it) },
+                slots = if (state.mode == ShootingMode.PRO && !isRecording) {
+                    CustomSlotsState(
+                        filled = (1..CameraViewModel.CUSTOM_SLOTS).map { n -> state.presets.any { it.id == CameraViewModel.customSlotId(n) } },
+                        active = (1..CameraViewModel.CUSTOM_SLOTS).firstOrNull { CameraViewModel.customSlotId(it) == state.selectedPresetId } ?: 0,
+                    )
+                } else {
+                    null
+                },
+                onSlotRecall = { tick(); viewModel.recallCustomSlot(it) },
+                onSlotSave = { tick(); viewModel.saveCustomSlot(it) },
                 auto = state.autoDecision.takeIf { state.mode == ShootingMode.AUTO && !isRecording },
                 onAutoKeep = { tick(); viewModel.lockAutoChoices() },
                 onSuggestion = { id -> tick(); viewModel.selectPreset(id) },
@@ -1058,6 +1076,9 @@ private fun ViewfinderCluster(
     onRetouch: (RetouchSettings) -> Unit,
     multiFrame: MultiFrameChoice?,
     onMultiFrame: (MultiFrame) -> Unit,
+    slots: CustomSlotsState?,
+    onSlotRecall: (Int) -> Unit,
+    onSlotSave: (Int) -> Unit,
     auto: AutoDecision?,
     onAutoKeep: () -> Unit,
     onSuggestion: (String) -> Unit,
@@ -1075,6 +1096,7 @@ private fun ViewfinderCluster(
         strength?.let { StrengthSlider(it, onStrength) }
         retouch?.let { RetouchBar(it, onRetouch) }
         multiFrame?.let { MultiFrameChips(it, onMultiFrame) }
+        slots?.let { CustomSlots(it, onSlotRecall, onSlotSave) }
         auto?.let { AutoChip(it, onAutoKeep) }
         // Limits that change how the photo looks are listed in full, never folded behind "+N".
         val risks = warnings.filter { it.isResultRisk }

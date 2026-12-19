@@ -90,6 +90,10 @@ data class AssistantSettings(
     val quickShutter: Boolean = true,
     /** Wait for autofocus to lock on the centre before each photo (slower, but no soft shots). */
     val focusFirst: Boolean = false,
+    /** Auto ISO limit for single photos in auto exposure: highest ISO, 0 = no limit (the camera decides). */
+    val autoIsoMax: Int = 0,
+    /** Slowest shutter auto exposure may use for single photos, as 1/N s; 0 = the camera decides. */
+    val autoSlowestShutter: Int = 0,
     /** MediaActionSound on photo and recording; off by default, forced on where CameraInfo.mustPlayShutterSound(). */
     val shutterSound: Boolean = false,
     /** Save front-camera photos and videos as previewed (mirrored): ImageCapture.Metadata / VideoCapture mirror mode. */
