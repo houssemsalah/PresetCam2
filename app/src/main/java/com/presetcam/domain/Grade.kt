@@ -1,5 +1,7 @@
 package com.presetcam.domain
 
+import com.presetcam.domain.look.LookLuts
+import com.presetcam.domain.look.LookRecipes
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
 
@@ -50,34 +52,18 @@ data class ColorGrade(
 )
 
 object ColorGrades {
-    private val TEAL = Rgb(-0.55f, 0.1f, 0.5f)
-    private val ORANGE = Rgb(0.5f, 0.12f, -0.5f)
-    private val AMBER = Rgb(0.45f, 0.2f, -0.45f)
-    private val BLUE_NIGHT = Rgb(-0.35f, -0.05f, 0.55f)
     private val SEPIA = Rgb(0.35f, 0.12f, -0.3f)
-    private val SILVER = Rgb(-0.05f, 0f, 0.08f)
 
+    /**
+     * Every look's colour now lives in its baked 3D LUT ([com.presetcam.domain.look.LookRecipes]),
+     * so this shader stage stays neutral for looks. Only the black-and-white looks keep two
+     * things here: the monochrome flag (so the Ultra HDR gain map turns luminance-only) and the
+     * toning of the grey, which the shader applies after the conversion.
+     */
     fun of(look: Look): ColorGrade = when (look) {
-        Look.NONE, Look.NATURAL -> ColorGrade()
-        Look.RICH -> ColorGrade(saturation = 1.03f, vibrance = 0.1f, skinProtect = 0.85f)
-        Look.BRIGHT -> ColorGrade(vibrance = 0.05f, skinProtect = 0.85f)
-        Look.VIVID_POP -> ColorGrade(saturation = 1.04f, vibrance = 0.12f, skinProtect = 0.9f)
-        Look.TRUE_TONE -> ColorGrade(warmth = 0.02f, vibrance = 0.07f, skinProtect = 0.9f)
-        Look.SOFT_GLOW -> ColorGrade(warmth = 0.015f, saturation = 0.98f, vibrance = 0.03f, skinProtect = 0.9f)
-        Look.WARM_FILM -> ColorGrade(warmth = 0.08f, saturation = 0.93f, highlightTint = AMBER, split = 0.03f, skinProtect = 0.8f)
-        Look.COOL -> ColorGrade(warmth = -0.08f, skinProtect = 0.85f)
-        Look.MATTE -> ColorGrade(saturation = 0.85f, skinProtect = 0.5f)
-        Look.TEAL_ORANGE -> ColorGrade(saturation = 1.02f, shadowTint = TEAL, highlightTint = ORANGE, split = 0.08f, skinProtect = 0.9f)
-        Look.NIGHT_TUNGSTEN -> ColorGrade(warmth = -0.05f, shadowTint = BLUE_NIGHT, highlightTint = AMBER, split = 0.07f, skinProtect = 0.7f)
-        Look.GOLDEN -> ColorGrade(warmth = 0.05f, vibrance = 0.05f, highlightTint = AMBER, split = 0.02f, skinProtect = 0.9f)
-        // A flat base must stay neutral: nothing to protect.
-        Look.FLAT_LOG -> ColorGrade(saturation = 0.8f)
-        Look.FRESH_FOOD -> ColorGrade(warmth = 0.03f, vibrance = 0.12f, skinProtect = 0.8f)
-        Look.SOFT_PASTEL -> ColorGrade(saturation = 0.85f, highlightTint = AMBER, split = 0.03f, skinProtect = 0.8f)
-        Look.TUNGSTEN_CINEMA -> ColorGrade(warmth = -0.15f, highlightTint = AMBER, split = 0.08f, skinProtect = 0.8f)
-        Look.BLEACH_BYPASS -> ColorGrade(saturation = 0.6f, highlightTint = SILVER, split = 0.04f)
         Look.MONO_RED -> ColorGrade(mono = MonoFilter.RED)
         Look.TONED_MONO -> ColorGrade(mono = MonoFilter.NEUTRAL, shadowTint = SEPIA, split = 0.12f)
+        else -> ColorGrade()
     }
 }
 
@@ -105,9 +91,17 @@ data class GradeParams(
      * resolution with face outlines instead (see RetouchEngine).
      */
     val skinSmooth: Float = 0f,
-    /** The look's tone change, [LookCurves.TONE_POINTS] display-space outputs; identity = none. */
+    /** A tone change on top of the phone's tone map, [LookCurves.TONE_POINTS] display-space outputs; identity = none. Looks bake their tone into [lut]. */
     val tone: List<Float> = IDENTITY_TONE,
+    /** The look whose baked 3D LUT runs first (tone, colour, split toning, skin handling); null = none. */
+    val lut: Look? = null,
+    /** Strength of [lut], 0..[LookLuts.MAX_STRENGTH]: 1 is the designed look; skin never gets more than 1. */
+    val lutStrength: Float = 0f,
 ) {
+    /** True when a look LUT runs. */
+    val lutOn: Boolean
+        get() = lut != null && lutStrength >= EPS
+
     /** True when [tone] changes nothing. */
     val toneIsIdentity: Boolean
         get() = tone.size != LookCurves.TONE_POINTS || tone.indices.all { i -> abs(tone[i] - i / (tone.size - 1f)) < TONE_EPS }
@@ -115,7 +109,7 @@ data class GradeParams(
     /** True when the shader would leave every pixel unchanged, so it need not run. */
     val isIdentity: Boolean
         get() = !monochrome && grain < EPS && split < EPS && abs(saturation - 1f) < EPS && abs(vibrance) < EPS &&
-            abs(gains.r - 1f) < EPS && abs(gains.g - 1f) < EPS && abs(gains.b - 1f) < EPS && skinSmooth < EPS && toneIsIdentity
+            abs(gains.r - 1f) < EPS && abs(gains.g - 1f) < EPS && abs(gains.b - 1f) < EPS && skinSmooth < EPS && toneIsIdentity && !lutOn
 
     companion object {
         private const val EPS: Float = 0.005f
@@ -132,9 +126,15 @@ data class GradeParams(
 
         val IDENTITY: GradeParams = combine(Look.NONE, FilterSettings(), protectSkin = false)
 
+        /**
+         * The shader parameters of [look] with [filter] on top. Intensity (0..1.5) is the per-look
+         * strength: 1 is the look as designed, above 1 pushes it further (skin excepted, see
+         * [LookLuts.effectiveStrength]); the filter's own controls scale with it too.
+         */
         fun combine(look: Look, filter: FilterSettings, protectSkin: Boolean, skinSmooth: Float = 0f): GradeParams {
             val f = filter.normalized()
             val grade = look.grade
+            val recipe = LookRecipes.of(look)
             val k = f.intensity
             val warmth = (grade.warmth + f.warmth) * k
             val tint = (grade.tint + f.tint) * k
@@ -153,8 +153,13 @@ data class GradeParams(
                 shiftsHue -> maxOf(grade.skinProtect, SKIN_PROTECT_DEFAULT)
                 else -> grade.skinProtect * k
             }
+            val wb = 1f + 0.25f * FilterSettings.MAX_INTENSITY
             return GradeParams(
-                gains = Rgb(1f + warmth * WARMTH_GAIN, 1f - tint * TINT_GAIN, 1f - warmth * WARMTH_GAIN),
+                gains = Rgb(
+                    (1f + warmth * WARMTH_GAIN).coerceIn(1f / wb, wb),
+                    (1f - tint * TINT_GAIN).coerceIn(1f / wb, wb),
+                    (1f - warmth * WARMTH_GAIN).coerceIn(1f / wb, wb),
+                ),
                 saturation = saturation.coerceIn(0f, FilterSettings.MAX_SATURATION),
                 vibrance = vibrance.coerceIn(-1f, 1f),
                 shadowTint = grade.shadowTint,
@@ -162,10 +167,12 @@ data class GradeParams(
                 split = split,
                 skinProtect = skin,
                 monochrome = mono,
-                grain = f.grain * k,
+                grain = (((recipe?.grain ?: 0f) + f.grain) * k).coerceIn(0f, FilterSettings.MAX_GRAIN),
                 monoWeights = monoFilter.weights,
                 skinSmooth = skinSmooth.coerceIn(0f, 1f),
-                tone = LookCurves.relative(look, k).toList(),
+                tone = IDENTITY_TONE,
+                lut = look.takeIf { recipe != null && k > 0f },
+                lutStrength = if (recipe != null) k else 0f,
             )
         }
     }

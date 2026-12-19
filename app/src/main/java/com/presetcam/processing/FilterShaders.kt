@@ -1,7 +1,10 @@
 package com.presetcam.processing
 
 /**
- * GLSL ES 1.00 sources for the GPU colour stage (look grade + filter). One fragment body serves the camera stream
+ * GLSL ES 1.00 sources for the GPU colour stage (look LUT + filter). The look itself is a baked
+ * 33-point 3D LUT ([com.presetcam.domain.look.LutBaker]) stored as a 2D atlas on texture unit 1
+ * and read with manual trilinear filtering (two bilinear reads blended across blue slices),
+ * which works on every GLES 2.0 GPU and for both the camera's external texture and photos. One fragment body serves the camera stream
  * (external OES texture) and still photos (2D texture), so preview, video and the saved
  * photo get identical maths.
  *
@@ -9,7 +12,7 @@ package com.presetcam.processing
  * grain looks the same on a 1080p preview and a 12 MP photo.
  */
 object FilterShaders {
-    const val GRAIN_CELLS_SHORT_SIDE: Float = 1000f
+    const val GRAIN_CELLS_SHORT_SIDE: Float = 900f
 
     const val VERTEX: String = """
 attribute vec4 aPosition;
@@ -44,6 +47,9 @@ uniform float uSmooth;
 uniform vec2 uSmoothTexel;
 uniform float uToneOn;
 uniform float uTone[33];
+uniform sampler2D sLut;
+uniform float uLutStrength;
+uniform float uLutSize;
 varying vec2 vTexCoord;
 varying vec2 vPos;
 
@@ -79,6 +85,33 @@ float toneCurve(float x) {
     return v;
 }
 
+// The look's 3D LUT: n blue slices of n x n side by side in an (n*n) x n atlas. RGB is the
+// graded colour, alpha how much the input colour is skin.
+vec4 lookLut(vec3 c) {
+    float n = uLutSize;
+    vec3 s = clamp(c, 0.0, 1.0) * (n - 1.0);
+    float b0 = floor(s.b);
+    float b1 = min(b0 + 1.0, n - 1.0);
+    float x = (s.r + 0.5) / (n * n);
+    float y = (s.g + 0.5) / n;
+    vec4 c0 = texture2D(sLut, vec2(x + b0 / n, y));
+    vec4 c1 = texture2D(sLut, vec2(x + b1 / n, y));
+    return mix(c0, c1, s.b - b0);
+}
+
+// Film-like grain: smooth value noise at the grain size plus a finer octave, so it clumps like
+// silver grain instead of the square, per-pixel speckle of digital noise.
+float valueNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash(i);
+    float b = hash(i + vec2(1.0, 0.0));
+    float c = hash(i + vec2(0.0, 1.0));
+    float d = hash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
 void main() {
     vec3 src = texture2D(sTexture, vTexCoord).rgb;
 
@@ -109,6 +142,15 @@ void main() {
             src = mix(src, base + 0.6 * (src - base), sm * uSmooth);
         }
     }
+    // The look: tone, white balance, HSL, split toning and skin handling, all baked in the LUT.
+    // Strength above 100% pushes the look further, except on skin, which never gets more than
+    // the designed look.
+    if (uLutStrength > 0.0) {
+        vec4 graded = lookLut(src);
+        float k = mix(uLutStrength, min(uLutStrength, 1.0), graded.a);
+        src = clamp(src + k * (graded.rgb - src), 0.0, 1.0);
+    }
+
     // Look tone on top of the phone's own tone map: scale RGB by the luminance change so hue and
     // saturation stay; near black and near clipping the curve runs per channel instead.
     if (uToneOn > 0.5) {
@@ -156,12 +198,12 @@ void main() {
 
     if (uGrain > 0.0) {
         float luma = dot(rgb, LUMA);
-        vec2 cell = floor(vPos * uGrainCells);
-        float noise = hash(cell + uSeed) + hash(cell * 1.7 + uSeed + 19.19) - 1.0;
+        vec2 p = vPos * uGrainCells + vec2(uSeed * 37.0, uSeed * 59.0);
+        float noise = (valueNoise(p) - 0.5) * 1.4 + (hash(floor(p * 2.3) + uSeed) - 0.5) * 0.6;
         float midtones = 1.0 - pow(abs(2.0 * luma - 1.0), 2.0);
         // Same value on R, G and B: grain changes luminance only, never colour.
         // Film grain is strongest in the midtones and barely there in deep shadow and highlight.
-        rgb += noise * uGrain * 0.16 * (0.25 + 0.75 * midtones);
+        rgb += noise * uGrain * 0.2 * (0.25 + 0.75 * midtones);
     }
 
     // Focus peaking (viewfinder only): Sobel edge strength of the source luminance.

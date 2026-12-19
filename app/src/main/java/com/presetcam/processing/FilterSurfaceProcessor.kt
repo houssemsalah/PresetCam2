@@ -12,6 +12,7 @@ import androidx.camera.core.SurfaceProcessor
 import androidx.camera.core.SurfaceRequest
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.GradeParams
+import com.presetcam.domain.look.LookLuts
 import java.util.concurrent.Executor
 
 /**
@@ -48,6 +49,7 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
     }
 
     fun setGrade(params: GradeParams) {
+        LookLuts.prewarm(params.lut)
         grade = params
     }
 

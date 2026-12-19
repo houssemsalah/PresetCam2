@@ -169,7 +169,7 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                             label = { it.label },
                         ) { f -> update { it.copy(filter = it.filter.copy(monoFilter = f)) } }
                     }
-                    EditorSlider("Intensity", "${(preset.filter.intensity * 100f).roundToInt()}%", preset.filter.intensity, 0f..1f) { v ->
+                    EditorSlider("Intensity", "${(preset.filter.intensity * 100f).roundToInt()}%", preset.filter.intensity, 0f..FilterSettings.MAX_INTENSITY) { v ->
                         update { it.copy(filter = it.filter.copy(intensity = v).normalized()) }
                     }
                     EditorSlider("Warmth", signedText(preset.filter.warmth), preset.filter.warmth, -1f..1f) { v ->

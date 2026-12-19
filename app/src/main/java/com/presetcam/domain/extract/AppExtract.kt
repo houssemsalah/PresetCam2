@@ -353,7 +353,7 @@ object AppExtractBuilder {
 
     private fun look(look: Look): LookEntry {
         val curve = LookCurves.of(look)
-        val sampled = if (look.hasCurve) LookCurves.sample(curve.green, CURVE_SAMPLES) else FloatArray(0)
+        val sampled = if (look != Look.NONE) LookCurves.sample(curve.green, CURVE_SAMPLES) else FloatArray(0)
         return LookEntry(
             id = look.name,
             label = look.label,
@@ -364,7 +364,7 @@ object AppExtractBuilder {
     }
 
     private fun filterControls(): List<ControlRange> = listOf(
-        ControlRange("intensity", 0f, 1f, 1f, "scales every uniform"),
+        ControlRange("intensity", 0f, FilterSettings.MAX_INTENSITY, 1f, "look LUT strength (uLutStrength, skin capped at 1) and scales every uniform"),
         ControlRange("warmth", -1f, 1f, 0f, "uGains (red up, blue down)"),
         ControlRange("tint", -1f, 1f, 0f, "uGains (green)"),
         ControlRange("saturation", FilterSettings.MIN_SATURATION, FilterSettings.MAX_SATURATION, FilterSettings.NEUTRAL_SATURATION, "uSaturation"),

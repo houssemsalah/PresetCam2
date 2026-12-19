@@ -127,7 +127,6 @@ object DefaultPresets {
         whiteBalance = WhiteBalance.Preset(WbIlluminant.DAYLIGHT),
         subject = SubjectHint.STATIC,
         look = Look.GOLDEN,
-        filter = FilterSettings(intensity = 0.6f),
         builtIn = true,
     )
 
@@ -473,7 +472,6 @@ object DefaultPresets {
         name = "Film 400",
         category = PresetCategory.FILM,
         look = Look.WARM_FILM,
-        filter = FilterSettings(saturation = 0.92f, grain = 0.12f),
         builtIn = true,
     )
 
@@ -483,7 +481,6 @@ object DefaultPresets {
         name = "Vivid",
         category = PresetCategory.SOCIAL,
         look = Look.RICH,
-        filter = FilterSettings(saturation = 1.04f),
         builtIn = true,
     )
 
@@ -493,7 +490,6 @@ object DefaultPresets {
         name = "Muted fade",
         category = PresetCategory.SOCIAL,
         look = Look.MATTE,
-        filter = FilterSettings(saturation = 0.75f),
         builtIn = true,
     )
 
@@ -533,7 +529,7 @@ object DefaultPresets {
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 48),
         whiteBalance = WhiteBalance.Locked,
         look = Look.TEAL_ORANGE,
-        filter = FilterSettings(saturation = 1.05f, grain = 0.1f),
+        filter = FilterSettings(grain = 0.08f),
         video = VideoSettings(quality = VideoQuality.UHD, fps = 24, audio = true),
         builtIn = true,
     )

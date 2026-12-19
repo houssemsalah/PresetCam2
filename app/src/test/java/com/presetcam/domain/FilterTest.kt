@@ -34,7 +34,7 @@ class FilterTest {
     @Test
     fun normalizedClampsToShaderRanges() {
         val clamped = FilterSettings(saturation = 5f, grain = -1f, intensity = 3f).normalized()
-        assertEquals(1f, clamped.intensity, 0f)
+        assertEquals(FilterSettings.MAX_INTENSITY, clamped.intensity, 0f)
         assertEquals(FilterSettings.MAX_SATURATION, clamped.saturation, 0f)
         assertEquals(0f, clamped.grain, 0f)
     }

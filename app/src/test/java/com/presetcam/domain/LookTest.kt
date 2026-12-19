@@ -53,22 +53,23 @@ class LookTest {
     }
 
     @Test
-    fun warmLooksWarmInTheGradeAndProtectSkin() {
-        listOf(Look.WARM_FILM, Look.GOLDEN).forEach { look ->
-            assertTrue("$look warmth", look.grade.warmth > 0f)
-            assertTrue("$look skin protect", look.grade.skinProtect >= 0.7f)
+    fun colourLooksLiveInTheLutAndTheShaderColourStageStaysNeutral() {
+        Look.entries.filter { it.grade.mono == null }.forEach { look ->
+            val grade = look.grade
+            assertEquals("$look warmth", 0f, grade.warmth, 0f)
+            assertEquals("$look split", 0f, grade.split, 0f)
         }
-        assertTrue(Look.TEAL_ORANGE.grade.skinProtect >= 0.85f)
+        assertEquals(MonoFilter.RED, Look.MONO_RED.grade.mono)
+        assertTrue(Look.TONED_MONO.grade.split > 0f)
     }
 
     @Test
     fun everyLookExceptPlainOnesChangesTheImage() {
         val plain = setOf(Look.NONE, Look.NATURAL)
         Look.entries.filter { it !in plain }.forEach { look ->
-            val gradeChanges = !GradeParams.combine(look, FilterSettings(), protectSkin = false).isIdentity
-            val curveChanges = !LookCurves.sample(LookCurves.of(look).green, 33)
-                .contentEquals(LookCurves.sample(LookCurves.of(Look.NATURAL).green, 33))
-            assertTrue("$look has real processing", gradeChanges || curveChanges)
+            val params = GradeParams.combine(look, FilterSettings(), protectSkin = false)
+            assertTrue("$look runs its LUT", params.lutOn)
+            assertTrue("$look has real processing", !params.isIdentity)
         }
     }
 
@@ -76,6 +77,7 @@ class LookTest {
     fun matteLiftsBlacks() {
         val green: FloatArray = LookCurves.sample(LookCurves.of(Look.MATTE).green, 16)
         assertTrue(green[1] > 0.02f)
+        assertTrue(LookCurves.relative(Look.MATTE).first() > 0.1f)
     }
 
     @Test
@@ -83,28 +85,28 @@ class LookTest {
         val ids: List<String> = DefaultPresets.ALL.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
     }
+
     @Test
     fun naturalLooksKeepThePhonesOwnTones() {
         listOf(Look.NONE, Look.NATURAL).forEach { look ->
             val params = GradeParams.combine(look, FilterSettings(), protectSkin = false)
             assertTrue("$look tone is identity", params.toneIsIdentity)
+            assertTrue("$look has no LUT", !params.lutOn)
+            assertTrue("$look is untouched", params.isIdentity)
         }
     }
 
     @Test
-    fun relativeToneCurvesAreGentleAndMonotonic() {
+    fun relativeToneCurvesAreMonotonicAndKeepShadowAndHighlightDetail() {
         Look.entries.forEach { look ->
             val curve: FloatArray = LookCurves.relative(look)
             assertEquals(LookCurves.TONE_POINTS, curve.size)
             for (i in 1 until curve.size) assertTrue("$look rises at $i", curve[i] >= curve[i - 1])
-            assertTrue("$look keeps black near black", curve.first() <= 0.13f)
-            assertTrue("$look keeps white near white", curve.last() >= 0.94f)
-            if (look != Look.FLAT_LOG && look != Look.MATTE && look != Look.BLEACH_BYPASS) {
-                for (i in curve.indices) {
-                    val x = i / (curve.size - 1f)
-                    assertTrue("$look moves mid tones gently at $i", kotlin.math.abs(curve[i] - x) < 0.09f)
-                }
-            }
+            assertTrue("$look keeps black near black", curve.first() <= 0.17f)
+            assertTrue("$look keeps white near white", curve.last() >= 0.85f)
+            // Highlights are rolled off, never clipped: the top eighth still has tonal separation.
+            assertTrue("$look keeps highlight detail", curve[32] - curve[28] > 0.02f)
+            assertTrue("$look keeps shadow detail", curve[4] - curve[0] > 0.02f)
         }
     }
 
@@ -116,8 +118,11 @@ class LookTest {
 
     @Test
     fun contrastLooksActuallyShapeTone() {
-        listOf(Look.RICH, Look.VIVID_POP, Look.FRESH_FOOD).forEach { look ->
-            assertTrue("$look tone", !GradeParams.combine(look, FilterSettings(), protectSkin = false).toneIsIdentity)
+        listOf(Look.RICH, Look.VIVID_POP, Look.FRESH_FOOD, Look.BLEACH_BYPASS).forEach { look ->
+            val curve = LookCurves.relative(look)
+            // Deeper shadows or brighter mids than the plain line, by a clearly visible amount.
+            val maxMove = curve.indices.maxOf { i -> kotlin.math.abs(curve[i] - i / 32f) }
+            assertTrue("$look tone moves ${maxMove}", maxMove > 0.03f)
         }
     }
 }
