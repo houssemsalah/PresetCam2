@@ -94,14 +94,16 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       # Keep the created emulator and its booted snapshot between runs, so later runs skip the cold boot.
+      # Restore only here and save right after the snapshot is made, so the cached emulator never
+      # carries an earlier run's app data or results.
       - name: Restore the emulator
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         id: avd-cache
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-34-google_apis-x86_64-pixel_6-8192-virtualscene-v1
+          key: avd-34-google_apis-x86_64-pixel_6-8192-virtualscene-v2
 
       - name: Create the emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
@@ -119,6 +121,15 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene -camera-front emulated
           script: echo "Emulator snapshot created"
+
+      - name: Save the clean emulator
+        if: steps.avd-cache.outputs.cache-hit != 'true' && matrix.group == 'tour'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-34-google_apis-x86_64-pixel_6-8192-virtualscene-v2
 
       - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2

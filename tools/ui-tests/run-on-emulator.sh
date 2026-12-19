@@ -18,6 +18,10 @@ adb shell settings put global hide_error_dialogs 1 || true
 adb shell getprop ro.build.version.release > "$OUT/emulator-android-version.txt"
 adb shell wm size >> "$OUT/emulator-android-version.txt"
 
+# Start from a clean app: no data, models or results left from an earlier run.
+adb uninstall "$APP" >/dev/null 2>&1 || true
+adb uninstall "$APP.test" >/dev/null 2>&1 || true
+adb shell rm -rf "/sdcard/Android/data/$APP" || true
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
@@ -31,6 +35,8 @@ run_class() {
   [ "${PIPESTATUS[0]}" = 124 ] && echo "TIMED OUT after $2 s" | tee -a "$OUT/$class.txt" && status=1
   adb logcat -d > "$OUT/$class-logcat.txt"
   # Pull after every class, so a later hang or timeout still leaves these images.
+  adb shell sync
+  sleep 2
   adb pull "/sdcard/Android/data/$APP/files/ui-gallery" "$OUT/" >/dev/null || echo "::warning::Nothing to pull after $class"
   echo "::endgroup::"
   # am instrument exits 0 even when tests fail; read its report instead.
