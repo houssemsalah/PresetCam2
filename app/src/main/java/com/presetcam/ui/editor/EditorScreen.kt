@@ -86,6 +86,15 @@ import androidx.compose.material.icons.outlined.VerticalSplit
 import androidx.compose.material.icons.outlined.Vignette
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.AutoFixNormal
+import androidx.compose.material.icons.outlined.Face
+import androidx.compose.material.icons.outlined.FilterCenterFocus
+import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.SentimentVerySatisfied
+import androidx.compose.material.icons.outlined.UnfoldLess
+import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -890,6 +899,16 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.SLIM -> Icons.Outlined.Compress
     EditTool.FACE_LIGHT -> Icons.Outlined.LightMode
     EditTool.CONTOUR -> Icons.Outlined.Gradient
+    EditTool.RETOUCH -> Icons.Outlined.AutoFixNormal
+    EditTool.MAKEUP -> Icons.Outlined.Brush
+    EditTool.TEETH_FIX -> Icons.Outlined.SentimentVerySatisfied
+    EditTool.HAIR -> Icons.Outlined.Face
+    EditTool.FIRM -> Icons.Outlined.ArrowUpward
+    EditTool.DOUBLE_CHIN -> Icons.Outlined.UnfoldLess
+    EditTool.NOSE -> Icons.Outlined.FilterCenterFocus
+    EditTool.FACE_VOLUME -> Icons.Outlined.OpenInFull
+    EditTool.HEAD_SIZE -> Icons.Outlined.ZoomOutMap
+    EditTool.BODY_SLIM -> Icons.Outlined.Accessibility
     EditTool.EXPOSURE -> Icons.Outlined.Exposure
     EditTool.BRIGHTNESS -> Icons.Outlined.BrightnessMedium
     EditTool.CONTRAST -> Icons.Outlined.Contrast
@@ -926,6 +945,7 @@ private fun EditTool.paintHint(): String = when (this) {
     EditTool.FACE_LIGHT -> "Paint where you want more light"
     EditTool.SLIM -> "Drag from an edge inward to slim it"
     EditTool.AI_ERASE -> "Paint over what to remove, with its shadow and a little margin"
+    EditTool.BODY_SLIM -> "Paint over the waist, arm or leg to slim it"
     else -> "Paint where you want the change"
 }
 

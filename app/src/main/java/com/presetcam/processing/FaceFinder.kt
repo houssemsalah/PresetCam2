@@ -113,6 +113,8 @@ class FaceFinder : Closeable {
             upperLipBottom = points(FaceContour.UPPER_LIP_BOTTOM),
             lowerLipTop = points(FaceContour.LOWER_LIP_TOP),
             lowerLipBottom = points(FaceContour.LOWER_LIP_BOTTOM),
+            noseBridge = points(FaceContour.NOSE_BRIDGE),
+            noseBottom = points(FaceContour.NOSE_BOTTOM),
         )
         return FaceLandmarks(Box(b.left * k, b.top * k, b.right * k, b.bottom * k), contours.takeIf { it.isComplete })
     }
@@ -135,6 +137,7 @@ class FaceFinder : Closeable {
                     FaceContours(
                         s(it.oval), s(it.leftEye), s(it.rightEye), s(it.leftBrowTop), s(it.leftBrowBottom), s(it.rightBrowTop),
                         s(it.rightBrowBottom), s(it.upperLipTop), s(it.upperLipBottom), s(it.lowerLipTop), s(it.lowerLipBottom),
+                        noseBridge = s(it.noseBridge), noseBottom = s(it.noseBottom),
                     )
                 },
             )

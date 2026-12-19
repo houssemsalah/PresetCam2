@@ -122,7 +122,9 @@ class PortraitToolsTest {
     @Test
     fun noPortraitToolMovesAFeature() {
         val reference = eyeCentroid(portrait())
-        EditTool.entries.filter { it.kind == ToolKind.PORTRAIT }.forEach { tool ->
+        // Teeth fix and hair need teeth or hair in the photo, and body slim needs paint, so they're tested on their own.
+        val needsMore = setOf(EditTool.TEETH_FIX, EditTool.HAIR, EditTool.BODY_SLIM)
+        EditTool.entries.filter { it.kind == ToolKind.PORTRAIT && it !in needsMore }.forEach { tool ->
             val image = portrait()
             assertTrue(tool.name, PortraitTools.apply(image, face, EditStep(tool, 100)).applied)
             val moved = (eyeCentroid(image) - reference).length()

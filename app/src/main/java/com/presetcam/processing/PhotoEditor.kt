@@ -240,8 +240,9 @@ class PhotoEditor(
         var detail: String? = null
         faces.forEach { face ->
             val b = face.bounds
-            val mx = b.width * CROP_MARGIN
-            val my = b.height * CROP_MARGIN
+            val margin = if (step.tool.name in WIDE_CROP) WIDE_MARGIN else CROP_MARGIN
+            val mx = b.width * margin
+            val my = b.height * margin
             val left = max(0, (b.left - mx).roundToInt())
             val top = max(0, (b.top - my).roundToInt())
             val right = min(bitmap.width, (b.right + mx).roundToInt())
@@ -526,6 +527,9 @@ class PhotoEditor(
     companion object {
         private const val TAG = "Editor"
         private const val CROP_MARGIN = 0.35f
+        /** Head size and hair reach well past the face box. */
+        private const val WIDE_MARGIN = 0.8f
+        private val WIDE_CROP = setOf("HEAD_SIZE", "HAIR")
         private const val INV_255 = 1f / 255f
         private const val BAND_ROWS = 256
         /** Extra pixels around a painted area so the tools' filters see real surroundings. */

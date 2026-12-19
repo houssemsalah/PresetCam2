@@ -65,6 +65,16 @@ enum class EditTool(
     SLIM("Slim", ToolKind.RESHAPE, "Auto slims the jaw; Manual pushes what you drag", true, defaultIntensity = 35),
     FACE_LIGHT("Face light", ToolKind.PORTRAIT, "Soft fill light on the face", true, defaultIntensity = 40),
     CONTOUR("Contour", ToolKind.PORTRAIT, "Subtle light and shade on cheeks and jaw", false, defaultIntensity = 35),
+    RETOUCH("Retouch", ToolKind.PORTRAIT, "One tap: reads the face and applies just the fixes it needs", false, defaultIntensity = 70),
+    MAKEUP("Makeup", ToolKind.PORTRAIT, "Natural lip colour, blush, fuller brows and lash line", false, defaultIntensity = 45),
+    TEETH_FIX("Teeth fix", ToolKind.PORTRAIT, "Evens stains and softens small gaps", false, defaultIntensity = 50),
+    HAIR("Hair", ToolKind.PORTRAIT, "Shinier, more defined hair", false, defaultIntensity = 50),
+    FIRM("Firm", ToolKind.RESHAPE, "Lifts the jawline and softens folds", false, defaultIntensity = 40),
+    DOUBLE_CHIN("Chin", ToolKind.RESHAPE, "Tightens a double chin; the background stays put", false, defaultIntensity = 45),
+    NOSE("Nose", ToolKind.RESHAPE, "Slimmer nose wings and bridge", false, defaultIntensity = 35),
+    FACE_VOLUME("Volume", ToolKind.RESHAPE, "Fuller or more sculpted cheeks", false, defaultIntensity = 0, bipolar = true),
+    HEAD_SIZE("Head", ToolKind.RESHAPE, "Head a little smaller or larger", false, defaultIntensity = 0, bipolar = true),
+    BODY_SLIM("Body", ToolKind.PORTRAIT, "Paint a waist, arm or leg to slim it; walls stay straight", true, defaultIntensity = 40),
 
     // Light
     EXPOSURE("Exposure", ToolKind.ADJUST, "The whole photo brighter or darker, in stops", true, defaultIntensity = 0, bipolar = true, group = EditorTab.LIGHT),
