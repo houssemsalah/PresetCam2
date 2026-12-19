@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.presetcam.domain.develop.DevelopGroup
 import com.presetcam.domain.develop.DevelopParam
+import com.presetcam.domain.develop.DevelopSection
 import com.presetcam.domain.develop.DevelopSettings
 import com.presetcam.domain.develop.Histogram
 import kotlin.math.abs
@@ -60,43 +62,63 @@ import kotlin.math.sign
  * The sliders of one develop group, Lightroom style: the value is shown as you drag, a slow
  * drag moves in fine steps, a double tap resets the slider and a tap on the value lets you
  * type it. Sliders under a parent (vignette midpoint, sharpening radius ...) appear once the
- * parent is used.
+ * parent is used. Light has Auto and Enhance; Colour has white balance presets and its own
+ * screens for the colour mix, grading and black and white.
  */
 @Composable
 internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: EditorViewModel) {
     var typing by remember { mutableStateOf<DevelopParam?>(null) }
+    val section = if (group == DevelopGroup.COLOR) state.colourSection else DevelopSection.BASIC
+    val colourBasics = DevelopParam.inGroup(DevelopGroup.COLOR)
+    val resetEnabled = when {
+        group == DevelopGroup.COLOR && section == DevelopSection.BASIC -> colourBasics.any { state.settings[it] != it.default }
+        group == DevelopGroup.COLOR -> !state.settings.isDefault(section)
+        else -> !state.settings.isDefault(group)
+    }
     Column(Modifier.fillMaxWidth().background(EditorColors.Panel)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(group.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { viewModel.resetGroup(group) }, enabled = !state.settings.isDefault(group) && !state.saving) {
+            Text(
+                if (section == DevelopSection.BASIC) group.label else section.label,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = {
+                    when {
+                        group == DevelopGroup.COLOR && section == DevelopSection.BASIC ->
+                            viewModel.applySettings("Reset Colour", colourBasics.associateWith { it.default })
+                        group == DevelopGroup.COLOR -> viewModel.resetSection(section)
+                        else -> viewModel.resetGroup(group)
+                    }
+                },
+                enabled = resetEnabled && !state.saving,
+            ) {
                 Text("Reset", fontSize = 13.sp)
             }
         }
+        if (group == DevelopGroup.COLOR) ColourSectionTabs(state, viewModel)
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = 250.dp)
+                .heightIn(max = if (section == DevelopSection.GRADING) 300.dp else 250.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 4.dp),
         ) {
-            DevelopParam.inGroup(group).forEach { p ->
-                val parent = p.parent
-                if (parent != null && state.settings[parent] == parent.default && state.dragging != parent) return@forEach
-                DevelopSlider(
-                    param = p,
-                    value = state.settings[p],
-                    active = state.dragging == p,
-                    enabled = !state.saving,
-                    onStart = { viewModel.startSlider(p) },
-                    onMove = { viewModel.moveSlider(p, it) },
-                    onEnd = { viewModel.endSlider(p) },
-                    onReset = { viewModel.setSlider(p, p.default) },
-                    onType = { typing = p },
-                )
+            val onType: (DevelopParam) -> Unit = { typing = it }
+            when (section) {
+                DevelopSection.MIX -> ColourMixPanel(state, viewModel, onType)
+                DevelopSection.GRADING -> GradingPanel(state, viewModel, onType)
+                DevelopSection.MONO -> MonoPanel(state, viewModel, onType)
+                DevelopSection.BASIC -> {
+                    if (group == DevelopGroup.LIGHT) AutoRow(state, viewModel)
+                    if (group == DevelopGroup.COLOR) WhiteBalanceRow(state, viewModel)
+                    ParamSliders(DevelopParam.inGroup(group), state, viewModel, onType)
+                }
             }
         }
     }
@@ -108,22 +130,81 @@ internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: Ed
     }
 }
 
-/** Below this speed (dp per second) a drag moves the value in fine steps. */
+/** [params] as sliders, each child slider shown only once its parent is used. */
+@Composable
+internal fun ParamSliders(params: List<DevelopParam>, state: EditorState, viewModel: EditorViewModel, onType: (DevelopParam) -> Unit) {
+    params.forEach { p ->
+        val parent = p.parent
+        if (parent != null && state.settings[parent] == parent.default && state.dragging != parent) return@forEach
+        ParamSlider(p, state, viewModel, onType)
+    }
+}
+
+/** One develop setting's slider, wired to the editor; [track] colours the track (Temp, Tint, the mixers). */
+@Composable
+internal fun ParamSlider(
+    p: DevelopParam,
+    state: EditorState,
+    viewModel: EditorViewModel,
+    onType: (DevelopParam) -> Unit,
+    label: String = p.label,
+    track: List<Color>? = trackFor(p),
+    indent: Boolean = p.parent != null,
+) {
+    ValueSlider(
+        label = label,
+        valueText = p.format(state.settings[p]) + p.unit,
+        value = state.settings[p],
+        low = p.min,
+        high = p.max,
+        default = p.default,
+        snap = p::snap,
+        active = state.dragging == p,
+        enabled = !state.saving,
+        indent = indent,
+        track = track,
+        onStart = { viewModel.startSlider(p) },
+        onMove = { viewModel.moveSlider(p, it) },
+        onEnd = { viewModel.endSlider(p) },
+        onReset = { viewModel.setSlider(p, p.default) },
+        onType = { onType(p) },
+    )
+}
+
+/** Below this speed (dp per second), measured over the last part of the drag, a drag moves the value in fine steps. */
 private const val SLOW_DRAG_DP_S = 120f
 private const val FINE_FACTOR = 0.2f
 private const val DOUBLE_TAP_MS = 300L
 
+/** The drag speed is judged over this much of the latest movement, so a drag that starts slowly can still speed up. */
+private const val SPEED_WINDOW_MS = 100L
+
+/** A finger this close to either end of the track (dp) takes the slider all the way there. */
+private const val END_SNAP_DP = 6f
+
+/**
+ * A Lightroom-style slider: [value] in [min]..[max], filled from [default]. A slow drag moves
+ * in fine steps, a fast one follows the finger, and reaching the end of the track reaches the
+ * end of the range. Double tap resets; a tap on the value lets you type it.
+ */
 @Composable
-private fun DevelopSlider(
-    param: DevelopParam,
+internal fun ValueSlider(
+    label: String,
+    valueText: String,
     value: Float,
+    low: Float,
+    high: Float,
+    default: Float,
+    snap: (Float) -> Float,
     active: Boolean,
     enabled: Boolean,
     onStart: () -> Unit,
     onMove: (Float) -> Unit,
     onEnd: () -> Unit,
     onReset: () -> Unit,
-    onType: () -> Unit,
+    onType: (() -> Unit)?,
+    indent: Boolean = false,
+    track: List<Color>? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val current by rememberUpdatedState(value)
@@ -133,14 +214,13 @@ private fun DevelopSlider(
     val reset by rememberUpdatedState(onReset)
     var lastTap by remember { mutableLongStateOf(0L) }
     var fine by remember { mutableStateOf(false) }
-    val changed = value != param.default
-    val child = param.parent != null
+    val changed = snap(value) != default
 
-    Column(Modifier.fillMaxWidth().padding(start = if (child) 32.dp else 16.dp, end = 16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = if (indent) 32.dp else 16.dp, end = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(22.dp)) {
             Text(
-                param.label,
-                fontSize = if (child) 12.sp else 13.sp,
+                label,
+                fontSize = if (indent) 12.sp else 13.sp,
                 color = if (changed || active) EditorColors.Ink else EditorColors.Muted,
                 modifier = Modifier.weight(1f),
             )
@@ -148,13 +228,13 @@ private fun DevelopSlider(
                 Text("Fine", fontSize = 10.sp, color = EditorColors.Accent, modifier = Modifier.padding(end = 8.dp))
             }
             Text(
-                param.format(value) + param.unit,
+                valueText,
                 fontSize = 13.sp,
                 fontWeight = if (changed) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (changed || active) EditorColors.Accent else EditorColors.Muted,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = enabled, onClick = onType)
+                    .clickable(enabled = enabled && onType != null) { onType?.invoke() }
                     .padding(horizontal = 6.dp, vertical = 1.dp),
             )
         }
@@ -162,18 +242,22 @@ private fun DevelopSlider(
             Modifier
                 .fillMaxWidth()
                 .height(30.dp)
-                .pointerInput(param, enabled) {
+                .pointerInput(low, high, default, enabled) {
                     if (!enabled) return@pointerInput
                     val slop = viewConfiguration.touchSlop
                     val slowPx = SLOW_DRAG_DP_S * density
+                    val endPx = END_SNAP_DP * density
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         var dragging = false
                         var travelled = 0f
                         var v = current
-                        var lastSide = sign(v - param.default)
-                        val range = param.max - param.min
+                        var lastSide = sign(snap(v) - default)
+                        val range = high - low
                         val width = max(1f, size.width.toFloat())
+                        // Recent movement, to judge speed over the last moment rather than the whole drag.
+                        val times = ArrayDeque<Long>()
+                        val moves = ArrayDeque<Float>()
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -188,12 +272,23 @@ private fun DevelopSlider(
                                 }
                             }
                             if (dragging) {
-                                val dt = max(1L, change.uptimeMillis - change.previousUptimeMillis)
-                                val speed = abs(dx) / dt * 1000f
+                                val now = change.uptimeMillis
+                                times.addLast(now)
+                                moves.addLast(dx)
+                                while (times.size > 1 && now - times.first() > SPEED_WINDOW_MS) {
+                                    times.removeFirst()
+                                    moves.removeFirst()
+                                }
+                                val span = max(16L, now - times.first() + max(1L, change.uptimeMillis - change.previousUptimeMillis))
+                                val speed = abs(moves.sum()) / span * 1000f
                                 fine = speed < slowPx
                                 val factor = if (fine) FINE_FACTOR else 1f
-                                v = (v + dx / width * range * factor).coerceIn(param.min, param.max)
-                                val side = sign(param.snap(v) - param.default)
+                                v = (v + dx / width * range * factor).coerceIn(low, high)
+                                // A finger that reaches an end of the track reaches that end of the range.
+                                val x = change.position.x
+                                if (!fine && x >= width - endPx && dx > 0f) v = high
+                                if (!fine && x <= endPx && dx < 0f) v = low
+                                val side = sign(snap(v) - default)
                                 if (side != lastSide) {
                                     // A tick when the slider passes its default.
                                     if (lastSide != 0f || side == 0f) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -219,28 +314,34 @@ private fun DevelopSlider(
                     }
                 },
         ) {
-            drawTrack(param, value, active)
+            drawTrack(low, high, default, value, active, changed, track)
         }
     }
 }
 
-private fun DrawScope.drawTrack(param: DevelopParam, value: Float, active: Boolean) {
+private fun DrawScope.drawTrack(low: Float, high: Float, default: Float, value: Float, active: Boolean, changed: Boolean, track: List<Color>?) {
     val cy = size.height / 2f
-    val h = 3.dp.toPx()
-    val range = param.max - param.min
-    fun x(v: Float) = (v - param.min) / range * size.width
-    drawRoundRect(EditorColors.Track, topLeft = Offset(0f, cy - h / 2f), size = Size(size.width, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h))
-    val from = x(param.default)
+    val h = (if (track != null) 4.dp else 3.dp).toPx()
+    val range = high - low
+    fun x(v: Float) = (v - low) / range * size.width
+    val corner = androidx.compose.ui.geometry.CornerRadius(h)
+    if (track != null) {
+        drawRoundRect(Brush.horizontalGradient(track), topLeft = Offset(0f, cy - h / 2f), size = Size(size.width, h), cornerRadius = corner)
+    } else {
+        drawRoundRect(EditorColors.Track, topLeft = Offset(0f, cy - h / 2f), size = Size(size.width, h), cornerRadius = corner)
+    }
+    val from = x(default)
     val to = x(value)
-    if (abs(to - from) > 0.5f) {
+    if (track == null && abs(to - from) > 0.5f) {
         drawRect(EditorColors.Accent, topLeft = Offset(minOf(from, to), cy - h / 2f), size = Size(abs(to - from), h))
     }
-    if (param.bipolar || param.default != param.min) {
+    if (low < 0f || default != low) {
         drawLine(EditorColors.Muted, Offset(from, cy - 6.dp.toPx()), Offset(from, cy + 6.dp.toPx()), strokeWidth = 1.dp.toPx())
     }
     val r = (if (active) 10.dp else 8.dp).toPx()
     drawCircle(Color.Black.copy(alpha = 0.3f), radius = r + 1.5f, center = Offset(to, cy + 1f))
-    drawCircle(if (value != param.default || active) EditorColors.Accent else EditorColors.Ink, radius = r, center = Offset(to, cy))
+    drawCircle(if (changed || active) EditorColors.Accent else EditorColors.Ink, radius = r, center = Offset(to, cy))
+    if (track != null) drawCircle(Color.White, radius = r, center = Offset(to, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
 }
 
 @Composable

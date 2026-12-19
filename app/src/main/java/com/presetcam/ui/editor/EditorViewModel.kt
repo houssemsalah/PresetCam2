@@ -31,6 +31,14 @@ import com.presetcam.domain.edit.EditStep
 import com.presetcam.domain.edit.EditTool
 import com.presetcam.domain.edit.EditorTab
 import com.presetcam.domain.edit.Frame
+import com.presetcam.domain.develop.DevelopAuto
+import com.presetcam.domain.develop.DevelopSection
+import com.presetcam.domain.develop.GradeZone
+import com.presetcam.domain.develop.MixColour
+import com.presetcam.domain.develop.MonoFilter
+import com.presetcam.domain.develop.WhiteBalance
+import com.presetcam.domain.develop.WhiteBalancePreset
+import com.presetcam.domain.edit.ColorMath
 import com.presetcam.domain.edit.MaskTarget
 import com.presetcam.domain.edit.Stroke
 import com.presetcam.domain.edit.ToolKind
@@ -93,6 +101,18 @@ val EditorTab.developGroup: DevelopGroup?
         EditorTab.PORTRAIT, EditorTab.AI -> null
     }
 
+/** What a tap on the photo picks while [EditorState.picking] is set. */
+enum class PickTarget(val hint: String) {
+    WHITE_BALANCE("Tap something white or grey"),
+    MIX_COLOUR("Tap a colour to adjust it"),
+}
+
+/** One-tap tone and colour: Auto (light and colour) and Enhance (adds white balance and a little more depth). */
+enum class AutoKind(val label: String) { AUTO("Auto"), ENHANCE("Enhance") }
+
+/** An Auto or Enhance result: [full] is its settings at 100%, scaled from [base] by [amount] percent. */
+data class AutoAmount(val kind: AutoKind, val base: DevelopSettings, val full: Map<DevelopParam, Float>, val amount: Float = 100f)
+
 data class EditorState(
     val source: Uri? = null,
     val loading: Boolean = false,
@@ -141,6 +161,20 @@ data class EditorState(
     val usedMb: Int = 0,
     val saving: Boolean = false,
     val showModels: Boolean = false,
+    /** Which of the Colour panel's screens is open: the main sliders, Colour mix, Grading or Black & white. */
+    val colourSection: DevelopSection = DevelopSection.BASIC,
+    /** The colour the Colour mix sliders work on. */
+    val mixColour: MixColour = MixColour.RED,
+    /** The grading wheel shown. */
+    val gradeZone: GradeZone = GradeZone.MIDTONES,
+    /** Set while the next tap on the photo picks a colour (white balance or a mixer colour). */
+    val picking: PickTarget? = null,
+    /** The last Auto or Enhance, while its Strength slider can still scale it. */
+    val auto: AutoAmount? = null,
+    /** Temp and Tint that Auto white balance found for this photo, once worked out. */
+    val autoWhiteBalance: Pair<Float, Float>? = null,
+    /** True while Auto, Enhance or Auto white balance are working out their settings. */
+    val autoBusy: Boolean = false,
 ) {
     /** The pixel steps (retouch and AI) of the current state, as the tools see them. */
     val history: EditHistory get() = EditHistory(document.current.steps)
@@ -210,6 +244,7 @@ class EditorViewModel(
     /** The preview after the pixel steps, which the develop settings run on, and its steps. */
     private var pixelBase: Pair<List<EditStep>, RenderResult>? = null
     private var analysis: Pair<Bitmap, DevelopAnalysis>? = null
+    private var autoWork: Pair<Bitmap, DevelopAuto.Work>? = null
     private var compareAnalysis: Pair<Bitmap, DevelopAnalysis>? = null
     private var compareKey: List<Any?>? = null
     private val developRequests = Channel<Unit>(Channel.CONFLATED)
@@ -299,6 +334,7 @@ class EditorViewModel(
         aiPrefix = null
         pixelBase = null
         analysis = null
+        autoWork = null
         compareAnalysis = null
         compareKey = null
         detailArea = null
@@ -332,7 +368,7 @@ class EditorViewModel(
 
     fun selectTab(tab: EditorTab) {
         if (_state.value.tab == tab) return
-        _state.update { it.copy(tab = tab) }
+        _state.update { it.copy(tab = tab, picking = null) }
         refreshCompare()
     }
 
@@ -383,6 +419,197 @@ class EditorViewModel(
         developRequests.trySend(Unit)
     }
 
+    // --- Several sliders at once: wheels, Auto, presets, the eyedropper --------------------
+
+    /** A finger went down on a control that moves several settings, led by [lead] (a wheel's hue). */
+    fun startGesture(lead: DevelopParam) = startSlider(lead)
+
+    /** The control moved: every setting in [changes] follows live. */
+    fun moveGesture(lead: DevelopParam, changes: Map<DevelopParam, Float>) {
+        val s = _state.value
+        val next = s.settings.with(changes)
+        if (next == s.settings && s.dragging == lead) return
+        _state.update { it.copy(settings = next, dragging = lead) }
+        developRequests.trySend(Unit)
+    }
+
+    /** The finger lifted: the gesture becomes one history step called [label]. */
+    fun endGesture(label: String) {
+        val s = _state.value
+        _state.update { it.copy(dragging = null) }
+        commitDocument(s.document.commit(label, s.document.current.copy(settings = s.settings), now()))
+    }
+
+    /** Sets several settings in one step called [label]. */
+    fun applySettings(label: String, changes: Map<DevelopParam, Float>) {
+        val s = _state.value
+        commitDocument(s.document.commit(label, s.document.current.copy(settings = s.settings.with(changes)), now()))
+    }
+
+    /** Every setting of [section] back to its default, as one step. */
+    fun resetSection(section: DevelopSection) {
+        val s = _state.value
+        if (s.settings.isDefault(section)) return
+        commitDocument(s.document.commit("Reset ${section.label}", s.document.current.copy(settings = s.settings.reset(section)), now()))
+    }
+
+    fun selectColourSection(section: DevelopSection) = _state.update { it.copy(colourSection = section, picking = null) }
+
+    fun selectMixColour(colour: MixColour) = _state.update { it.copy(mixColour = colour) }
+
+    fun selectGradeZone(zone: GradeZone) = _state.update { it.copy(gradeZone = zone) }
+
+    /** Works out Auto or Enhance for the photo as it is now and applies it at full strength. */
+    fun runAuto(kind: AutoKind) {
+        val s = _state.value
+        if (s.autoBusy) return
+        // Running it again from an Auto result starts from what was there before it.
+        val base = s.auto?.base ?: s.settings
+        withWork { work ->
+            val full = withContext(Dispatchers.Default) {
+                if (kind == AutoKind.AUTO) DevelopAuto.auto(work, base) else DevelopAuto.enhance(work, base)
+            }
+            val amount = AutoAmount(kind, base, full)
+            val now = _state.value
+            _state.update { it.copy(auto = amount) }
+            val settings = DevelopAuto.scaled(base, full, amount.amount)
+            commitDocument(now.document.commit(kind.label, now.document.current.copy(settings = settings), now()), keepAuto = true)
+        }
+    }
+
+    /** Auto or Enhance's Strength slider moved to [amount] percent (0..150); live while dragging. */
+    fun moveAutoAmount(amount: Float) {
+        val a = _state.value.auto ?: return
+        val next = a.copy(amount = amount.coerceIn(0f, AUTO_MAX))
+        _state.update { it.copy(auto = next, settings = DevelopAuto.scaled(next.base, next.full, next.amount), dragging = DevelopParam.EXPOSURE) }
+        developRequests.trySend(Unit)
+    }
+
+    /** The Strength slider was let go: the scaled result becomes one step. */
+    fun endAutoAmount() {
+        val s = _state.value
+        val a = s.auto ?: return
+        _state.update { it.copy(dragging = null) }
+        val label = "${a.kind.label} ${a.amount.roundToInt()}%"
+        commitDocument(s.document.commit(label, s.document.current.copy(settings = s.settings), now()), keepAuto = true)
+    }
+
+    /** Applies a white balance preset; Auto works out the scene's light first. */
+    fun applyWhiteBalance(preset: WhiteBalancePreset) {
+        if (preset != WhiteBalancePreset.AUTO) {
+            applySettings("White balance: ${preset.label}", mapOf(DevelopParam.TEMPERATURE to preset.temp, DevelopParam.TINT to preset.tint))
+            return
+        }
+        val known = _state.value.autoWhiteBalance
+        if (known != null) {
+            applySettings("White balance: Auto", mapOf(DevelopParam.TEMPERATURE to known.first, DevelopParam.TINT to known.second))
+            return
+        }
+        withWork { work ->
+            val (t, n) = withContext(Dispatchers.Default) { DevelopAuto.whiteBalance(work) }
+            _state.update { it.copy(autoWhiteBalance = t to n) }
+            applySettings("White balance: Auto", mapOf(DevelopParam.TEMPERATURE to t, DevelopParam.TINT to n))
+        }
+    }
+
+    /** Turns black and white on with a mix worked out for this photo, so colours keep apart. */
+    fun autoMono() {
+        withWork { work ->
+            val mix = withContext(Dispatchers.Default) { DevelopAuto.monoMix(work) }
+            applySettings("Black & white: Auto", mix + (DevelopParam.BW to 1f))
+        }
+    }
+
+    /** Black and white with a classic film filter's mix. */
+    fun applyMonoFilter(filter: MonoFilter) {
+        applySettings("Black & white: ${filter.label} filter", filter.settings() + (DevelopParam.BW to 1f))
+    }
+
+    /** The next tap on the photo picks for [target]; null stops picking. */
+    fun startPick(target: PickTarget?) = _state.update { it.copy(picking = target) }
+
+    /**
+     * A tap on the photo while picking, at ([fx], [fy]) as fractions of its width and height.
+     * White balance makes that spot grey (from the photo before any develop setting, as the
+     * engine applies white balance first); a mixer pick selects the colour seen there.
+     */
+    fun pickAt(fx: Float, fy: Float) {
+        val s = _state.value
+        val target = s.picking ?: return
+        _state.update { it.copy(picking = null) }
+        if (fx !in 0f..1f || fy !in 0f..1f) return
+        when (target) {
+            PickTarget.WHITE_BALANCE -> {
+                val bitmap = pixelBase?.second?.bitmap ?: return
+                viewModelScope.launch {
+                    val neutral = withContext(Dispatchers.Default) {
+                        val w = bitmap.width
+                        val h = bitmap.height
+                        val px = IntArray(w * h)
+                        bitmap.getPixels(px, 0, w, 0, 0, w, h)
+                        val radius = max(1, (max(w, h) * PICK_RADIUS).roundToInt())
+                        val c = WhiteBalance.sample(px, w, h, (fx * (w - 1)).roundToInt(), (fy * (h - 1)).roundToInt(), radius)
+                        if (ColorMath.luminance(c[0], c[1], c[2]) < PICK_DARKEST) null else WhiteBalance.neutralise(c)
+                    }
+                    if (neutral == null) {
+                        _state.update { it.copy(message = "That spot is too dark to judge. Tap something white or light grey.") }
+                        return@launch
+                    }
+                    applySettings("White balance picker", mapOf(DevelopParam.TEMPERATURE to neutral.temp, DevelopParam.TINT to neutral.tint))
+                    if (neutral.outOfRange) {
+                        _state.update { it.copy(message = "That spot is quite colourful, so it may not be grey in real life. Tap something white or grey for the best result.") }
+                    }
+                }
+            }
+            PickTarget.MIX_COLOUR -> {
+                val bitmap = s.preview ?: return
+                val x = (fx * (bitmap.width - 1)).roundToInt()
+                val y = (fy * (bitmap.height - 1)).roundToInt()
+                val c = bitmap.getPixel(x, y)
+                val lab = FloatArray(3)
+                ColorMath.linearToOklab(
+                    ColorMath.srgbToLinearExact(((c shr 16) and 0xFF) / 255f),
+                    ColorMath.srgbToLinearExact(((c shr 8) and 0xFF) / 255f),
+                    ColorMath.srgbToLinearExact((c and 0xFF) / 255f),
+                    lab,
+                )
+                val chroma = kotlin.math.sqrt(lab[1] * lab[1] + lab[2] * lab[2])
+                if (chroma < PICK_GREY) {
+                    _state.update { it.copy(message = "That spot is nearly grey. Tap a colour to adjust it.") }
+                    return
+                }
+                val hue = (Math.toDegrees(kotlin.math.atan2(lab[2], lab[1]).toDouble()).toFloat() + 360f) % 360f
+                val colour = MixColour.entries.minBy { m -> kotlin.math.abs(((m.hue - hue + 540f) % 360f) - 180f) }
+                _state.update { it.copy(mixColour = colour, message = "${colour.label} selected") }
+            }
+        }
+    }
+
+    /** Runs [block] with the photo as it is now, made small for Auto, keeping the result while it is the same photo. */
+    private fun withWork(block: suspend (DevelopAuto.Work) -> Unit) {
+        val bitmap = pixelBase?.second?.bitmap ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(autoBusy = true) }
+            try {
+                val work = autoWork?.takeIf { it.first === bitmap }?.second ?: withContext(Dispatchers.Default) {
+                    val w = bitmap.width
+                    val h = bitmap.height
+                    val px = IntArray(w * h)
+                    bitmap.getPixels(px, 0, w, 0, 0, w, h)
+                    DevelopAuto.work(px, w, h)
+                }.also { autoWork = bitmap to it }
+                block(work)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                diagnostics.warn(TAG, "Auto failed: ${e.message}")
+                _state.update { it.copy(message = "Could not work out the settings: ${e.message}") }
+            } finally {
+                _state.update { it.copy(autoBusy = false) }
+            }
+        }
+    }
+
     private fun commitSettings(param: DevelopParam, settings: DevelopSettings) {
         val s = _state.value
         val state = s.document.current.copy(settings = settings)
@@ -390,9 +617,11 @@ class EditorViewModel(
     }
 
     /** Makes [document] current, keeps it, and draws what changed. */
-    private fun commitDocument(document: PhotoDocument) {
+    private fun commitDocument(document: PhotoDocument, keepAuto: Boolean = false) {
         val before = _state.value.document.current
-        _state.update { it.copy(document = document, settings = document.current.settings, dragging = null) }
+        _state.update {
+            it.copy(document = document, settings = document.current.settings, dragging = null, auto = if (keepAuto) it.auto else null)
+        }
         saveRequests.trySend(Unit)
         if (document.current.steps != before.steps) rerender(0) else afterSettingsChange()
     }
@@ -921,6 +1150,14 @@ class EditorViewModel(
         private const val SAVE_TILE = 1024
         /** Sliders that show clipping on the photo while they are dragged, as in Lightroom. */
         private val CLIPPING_WHILE_DRAGGING = setOf(DevelopParam.WHITES, DevelopParam.BLACKS)
+
+        /** Auto and Enhance's Strength slider goes this far past 100%. */
+        const val AUTO_MAX: Float = 150f
+
+        /** The eyedropper averages a spot this wide (share of the photo's long side), so grain doesn't decide. */
+        const val PICK_RADIUS = 0.006f
+        private const val PICK_DARKEST = 0.01f
+        private const val PICK_GREY = 0.02f
         private const val MAX_REPORTS = 50
         private val JSON = Json { prettyPrint = true; encodeDefaults = true }
 

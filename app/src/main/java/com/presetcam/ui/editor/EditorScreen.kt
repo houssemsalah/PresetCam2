@@ -658,6 +658,17 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
             )
             HoldButton(Icons.Outlined.Compare, "Hold to compare", enabled = state.before != null) { holding = it }
         }
+
+        // The white balance and colour mix eyedroppers: tap the photo to pick.
+        state.picking?.let { target ->
+            PickOverlay(
+                target = target,
+                image = preview,
+                photo = photoRect(canvasSize, ow, oh, zoom, offset),
+                onPick = viewModel::pickAt,
+                onCancel = { viewModel.startPick(null) },
+            )
+        }
     }
 }
 
