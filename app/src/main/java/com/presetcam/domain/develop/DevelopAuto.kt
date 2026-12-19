@@ -1,0 +1,532 @@
+package com.presetcam.domain.develop
+
+import com.presetcam.domain.edit.ColorMath
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * One-tap settings worked out from the photo itself:
+ *
+ * - **Auto** sets Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance and
+ *   Saturation, as Lightroom's Auto does. It doesn't guess from the first look alone: each
+ *   step is tried on a small copy of the photo with the real develop engine and measured, so
+ *   the result fits this engine's curves and never clips more than the photo already does.
+ * - **Auto white balance** finds the colour of the light from the near-grey parts of the photo
+ *   (skin, strong colours and clipped areas left out), and keeps a little of a warm cast and
+ *   most of a sunset's glow, so faces don't go cold.
+ * - **Enhance** is Auto plus white balance, colour and presence (texture, clarity, dehaze when
+ *   the photo is hazy), with an amount, like the magic wand on iPhone or Samsung's auto adjust.
+ *
+ * Everything here is plain Kotlin on ARGB pixels, so it is tested on the JVM and runs on any
+ * thread.
+ */
+object DevelopAuto {
+    /** Long side of the copy Auto measures on. */
+    const val WORK_SIZE: Int = 224
+
+    /** Settings Auto writes; the rest of the photo's settings are kept. */
+    val TONE_PARAMS: List<DevelopParam> = listOf(
+        DevelopParam.EXPOSURE, DevelopParam.CONTRAST, DevelopParam.HIGHLIGHTS, DevelopParam.SHADOWS,
+        DevelopParam.WHITES, DevelopParam.BLACKS, DevelopParam.VIBRANCE, DevelopParam.SATURATION,
+    )
+
+    /** Settings Enhance writes on top of Auto's. */
+    val ENHANCE_PARAMS: List<DevelopParam> = TONE_PARAMS + listOf(
+        DevelopParam.TEMPERATURE, DevelopParam.TINT, DevelopParam.TEXTURE, DevelopParam.CLARITY, DevelopParam.DEHAZE,
+    )
+
+    /** A small copy of a photo, its analysis, and what it measures as now. */
+    class Work(val pixels: IntArray, val width: Int, val height: Int) {
+        val analysis: DevelopAnalysis = DevelopAnalysis.of(pixels, width, height)
+        val frame: DevelopFrame = DevelopFrame(1f, width.toFloat(), height.toFloat())
+        private val out = IntArray(width * height)
+
+        /** The small copy developed with [settings]. */
+        fun develop(settings: DevelopSettings): IntArray {
+            DevelopCpu.develop(pixels, width, height, 0, 0, DevelopUniforms(settings, frame), analysis, out)
+            return out
+        }
+
+        fun measure(settings: DevelopSettings): Tones = Tones.of(develop(settings))
+    }
+
+    /** Brightness statistics of developed pixels, in perceptual brightness (0..1). */
+    class Tones(private val sorted: FloatArray, val clippedHigh: Float, val clippedLow: Float, val meanLog: Float) {
+        fun at(q: Float): Float = sorted[((sorted.size - 1) * q).roundToInt().coerceIn(0, sorted.size - 1)]
+        val median: Float get() = at(0.5f)
+
+        /** Share of pixels brighter (or darker) than [p]. */
+        fun above(p: Float): Float = 1f - rank(p)
+        fun below(p: Float): Float = rank(p)
+
+        private fun rank(p: Float): Float {
+            var lo = 0
+            var hi = sorted.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (sorted[mid] < p) lo = mid + 1 else hi = mid
+            }
+            return lo / sorted.size.toFloat()
+        }
+
+        /** Spread of brightness: the distance between the 10th and 90th percentiles. */
+        val spread: Float get() = at(0.9f) - at(0.1f)
+
+        companion object {
+            fun of(pixels: IntArray): Tones {
+                val p = FloatArray(pixels.size)
+                var high = 0
+                var low = 0
+                var logSum = 0.0
+                for (i in pixels.indices) {
+                    val c = pixels[i]
+                    val r = (c shr 16) and 0xFF
+                    val g = (c shr 8) and 0xFF
+                    val b = c and 0xFF
+                    if (r >= 254 || g >= 254 || b >= 254) high++
+                    if (r <= 1 && g <= 1 && b <= 1) low++
+                    val y = ColorMath.luminance(LIN[r], LIN[g], LIN[b])
+                    p[i] = max(y, 0f).pow(DevelopKernel.INV_GAMMA)
+                    logSum += ln(max(y, 1e-4f).toDouble())
+                }
+                p.sort()
+                return Tones(p, high / pixels.size.toFloat(), low / pixels.size.toFloat(), (logSum / pixels.size).toFloat())
+            }
+
+            private val LIN = FloatArray(256) { ColorMath.srgbToLinearExact(it / 255f) }
+        }
+    }
+
+    /** A copy of [pixels] no longer than [WORK_SIZE] on its long side, box-averaged. */
+    fun work(pixels: IntArray, width: Int, height: Int, size: Int = WORK_SIZE): Work {
+        val factor = max(1, (max(width, height) + size - 1) / size)
+        if (factor == 1) return Work(pixels.copyOf(), width, height)
+        val w = max(1, width / factor)
+        val h = max(1, height / factor)
+        val out = IntArray(w * h)
+        val lin = FloatArray(256) { ColorMath.srgbToLinearExact(it / 255f) }
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                var r = 0f
+                var g = 0f
+                var b = 0f
+                for (dy in 0 until factor) {
+                    val row = (y * factor + dy) * width
+                    for (dx in 0 until factor) {
+                        val c = pixels[row + x * factor + dx]
+                        r += lin[(c shr 16) and 0xFF]
+                        g += lin[(c shr 8) and 0xFF]
+                        b += lin[c and 0xFF]
+                    }
+                }
+                val n = (factor * factor).toFloat()
+                out[y * w + x] = (0xFF shl 24) or (enc(r / n) shl 16) or (enc(g / n) shl 8) or enc(b / n)
+            }
+        }
+        return Work(out, w, h)
+    }
+
+    private fun enc(v: Float): Int = (ColorMath.linearToSrgbExact(v.coerceIn(0f, 1f)) * 255f + 0.5f).toInt()
+
+    // --- Auto -----------------------------------------------------------------------------
+
+    /**
+     * Lightroom-style Auto for the photo in [work], starting from [base] (the photo's other
+     * settings, such as white balance, stay and are taken into account). Returns the values of
+     * [TONE_PARAMS].
+     */
+    fun auto(work: Work, base: DevelopSettings = DevelopSettings.DEFAULT): Map<DevelopParam, Float> {
+        val start = base.with(TONE_PARAMS.associateWith { it.default })
+        val before = work.measure(start)
+
+        // 1. Recover highlights and open shadows in proportion to how much of the photo needs it.
+        val brightShare = before.above(0.82f)
+        val clipped = before.clippedHigh
+        val highlights = -(when {
+            clipped > 0.002f || brightShare > 0.04f -> 12f + 260f * brightShare + 3000f * clipped
+            else -> 120f * brightShare
+        }).coerceIn(0f, 70f)
+        val darkShare = before.below(0.18f)
+        val shadows = (220f * darkShare * (1f - darkShare)).coerceIn(0f, 55f)
+        var s = start.with(mapOf(DevelopParam.HIGHLIGHTS to highlights, DevelopParam.SHADOWS to shadows))
+
+        // 2. Exposure: bring the photo's key toward mid-grey, but keep a low-key scene low-key.
+        val now = work.measure(s)
+        val key = keyOf(now)
+        val nightLike = key < 0.16f && now.at(0.99f) > 0.75f
+        val wanted = if (nightLike) min(0.3f, key + 0.08f) else KEY + (key - KEY) * 0.25f
+        val ev = solve(-2.5f, 2.5f, maxEv(nightLike)) { e -> keyOf(work.measure(s.with(DevelopParam.EXPOSURE, e))) - wanted }
+        s = s.with(DevelopParam.EXPOSURE, ev)
+
+        // 3. Whites: the brightest detail just below white, never more clipping than before.
+        val clipBefore = max(before.clippedHigh, 0.0005f)
+        val whites = solve(-60f, 50f) { w ->
+            val t = work.measure(s.with(DevelopParam.WHITES, w))
+            if (t.clippedHigh > clipBefore * 1.5f + 0.0005f) 1f else t.at(0.995f) - 0.955f
+        }
+        s = s.with(DevelopParam.WHITES, whites)
+
+        // 4. Blacks: the darkest detail near black, keeping some depth in the shadows.
+        val tones = work.measure(s)
+        val low = tones.at(0.005f)
+        val blacks = if (low > 0.04f || low < 0.012f) {
+            solve(BLACKS_FLOOR - BLACKS_HAZE * ColorMath.smoothstep(0.22f, 0.4f, low), 30f) { b -> work.measure(s.with(DevelopParam.BLACKS, b)).at(0.005f) - 0.025f }
+        } else {
+            0f
+        }
+        s = s.with(DevelopParam.BLACKS, blacks)
+
+        // 5. Contrast for a flat photo, a little less for a harsh one.
+        val spread = work.measure(s).spread
+        val contrast = when {
+            spread < 0.35f -> (0.35f - spread) * 110f
+            spread > 0.62f -> -(spread - 0.62f) * 60f
+            else -> 0f
+        }.coerceIn(-12f, 22f)
+        s = s.with(DevelopParam.CONTRAST, contrast)
+
+        // 6. Colour: lift muted photos, leave colourful ones alone.
+        val chroma = medianChroma(work.develop(s))
+        val vibrance = (28f - 220f * chroma).coerceIn(4f, 25f)
+        val saturation = (6f - 40f * chroma).coerceIn(0f, 5f)
+        s = s.with(mapOf(DevelopParam.VIBRANCE to vibrance, DevelopParam.SATURATION to saturation))
+        return TONE_PARAMS.associateWith { s[it] }
+    }
+
+    /** Blacks reaches this far, and [BLACKS_HAZE] further on a hazy photo whose darkest parts are lifted grey. */
+    private const val BLACKS_FLOOR = -50f
+    private const val BLACKS_HAZE = 45f
+
+    /** Mid-grey key in perceptual brightness: the log-average a well-exposed photo sits at. */
+    private const val KEY = 0.43f
+
+    private fun maxEv(night: Boolean): Float = if (night) 1.0f else 2.5f
+
+    /**
+     * The photo's key: a log-average of brightness (so a few bright lamps don't decide it),
+     * mixed with the median.
+     */
+    private fun keyOf(t: Tones): Float {
+        val logAvg = kotlin.math.exp(t.meanLog.toDouble()).toFloat().pow(DevelopKernel.INV_GAMMA)
+        return 0.5f * logAvg + 0.5f * t.median
+    }
+
+    /**
+     * The value in [lo]..[hi] where [f] crosses zero, assuming it rises with the value; ends of
+     * the range when it doesn't cross. [cap] limits the answer from above.
+     */
+    private fun solve(lo: Float, hi: Float, cap: Float = hi, f: (Float) -> Float): Float {
+        var a = lo
+        var b = min(hi, cap)
+        val fa = f(a)
+        val fb = f(b)
+        if (fa >= 0f) return a
+        if (fb <= 0f) return b
+        repeat(SOLVE_STEPS) {
+            val m = 0.5f * (a + b)
+            if (f(m) < 0f) a = m else b = m
+        }
+        return 0.5f * (a + b)
+    }
+
+    private const val SOLVE_STEPS = 7
+
+    private fun medianChroma(pixels: IntArray): Float {
+        val lab = FloatArray(3)
+        val values = FloatArray(pixels.size)
+        var n = 0
+        for (i in pixels.indices step 2) {
+            val c = pixels[i]
+            ColorMath.linearToOklab(
+                ColorMath.srgbToLinearExact(((c shr 16) and 0xFF) / 255f),
+                ColorMath.srgbToLinearExact(((c shr 8) and 0xFF) / 255f),
+                ColorMath.srgbToLinearExact((c and 0xFF) / 255f),
+                lab,
+            )
+            values[n++] = sqrt(lab[1] * lab[1] + lab[2] * lab[2])
+        }
+        val v = values.copyOf(n)
+        v.sort()
+        return if (n == 0) 0f else v[n / 2]
+    }
+
+    // --- White balance ----------------------------------------------------------------------
+
+    /**
+     * Auto white balance: the Temp and Tint that neutralise the light found in the near-grey
+     * parts of [work]. A warm cast keeps a little warmth, and a strong warm cast over a bright
+     * (a sunset, candles) keeps a little more, because that light is often the point of the
+     * photo.
+     */
+    fun whiteBalance(work: Work): Pair<Float, Float> {
+        val light = light(work) ?: return 0f to 0f
+        val full = WhiteBalance.neutralise(light)
+        var temp = full.temp
+        if (temp < 0f) {
+            // Removing warmth: keep 15% of it, and a little more of a very warm light (a sunset,
+            // candles), which is usually why the photo was taken.
+            temp *= 0.85f * (1f - 0.25f * ColorMath.smoothstep(-40f, -80f, temp))
+        } else {
+            // Removing coolness (shade, blue hour): keep some of the mood, and much more of it
+            // in a dim scene, where a blue light is the look rather than a mistake.
+            val key = keyOf(work.measure(DevelopSettings.DEFAULT))
+            temp = soft(temp * COOL_KEEP * (1f - 0.55f * ColorMath.smoothstep(0.34f, 0.16f, key)), TEMP_LIMIT)
+        }
+        // Real light varies mostly along warm-cool; a strong green or magenta reading is more
+        // often a coloured object taken for grey, so Tint moves less and never to an extreme.
+        val tint = soft(full.tint * TINT_SHARE, TINT_LIMIT)
+        return kotlin.math.round(temp) to kotlin.math.round(tint)
+    }
+
+    /** [x] eased toward ±[limit]: unchanged when small, never past the limit. */
+    private fun soft(x: Float, limit: Float): Float = limit * kotlin.math.tanh(x / limit)
+
+    private const val COOL_KEEP = 0.75f
+    private const val TINT_SHARE = 0.9f
+    private const val TINT_LIMIT = 50f
+    private const val TEMP_LIMIT = 75f
+
+    /**
+     * The colour of the light in [work] (linear RGB, unit luminance), or null when the photo
+     * has no part that could be grey (a photo of one strong colour).
+     *
+     * A colour cast moves every colour in the photo the same way, so the photo's near-grey
+     * surfaces (walls, roads, clouds, clothes) gather into one cluster off the grey point. The
+     * densest cluster close to grey wins, so a big blue sky or green lawn, which sit further
+     * out, doesn't pull the answer; skin, clipped and very dark pixels are left out.
+     */
+    fun light(work: Work): FloatArray? {
+        val n = work.pixels.size
+        val lab = FloatArray(3)
+        val c = FloatArray(3)
+        val pa = FloatArray(n)
+        val pb = FloatArray(n)
+        val weight = FloatArray(n)
+        val hist = FloatArray(BINS * BINS)
+        var total = 0f
+        for (i in 0 until n) {
+            val p = work.pixels[i]
+            val r = (p shr 16) and 0xFF
+            val g = (p shr 8) and 0xFF
+            val b = p and 0xFF
+            if (max(r, max(g, b)) >= 250) continue
+            c[0] = ColorMath.srgbToLinearExact(r / 255f)
+            c[1] = ColorMath.srgbToLinearExact(g / 255f)
+            c[2] = ColorMath.srgbToLinearExact(b / 255f)
+            if (ColorMath.luminance(c[0], c[1], c[2]) < 0.012f) continue
+            if (DevelopKernel.skinWeight(c, lab) > 0.4f) continue
+            // skinWeight left the colour's OKLab in lab.
+            val chroma = sqrt(lab[1] * lab[1] + lab[2] * lab[2])
+            if (chroma > RANGE) continue
+            val w = lab[0]
+            pa[i] = lab[1]
+            pb[i] = lab[2]
+            weight[i] = w
+            total += w
+            hist[bin(lab[1]) * BINS + bin(lab[2])] += w
+        }
+        if (total <= 0f) return null
+        // Grey world: averaged over a whole scene, colours tend to grey, so the average leans
+        // the way of the light. It breaks ties between clusters (a grey wall under warm light
+        // or a blue sky that the warmth turned grey).
+        var worldA = 0f
+        var worldB = 0f
+        for (i in 0 until n) {
+            worldA += pa[i] * weight[i]
+            worldB += pb[i] * weight[i]
+        }
+        worldA /= total
+        worldB /= total
+        // Densest cluster, smoothed over neighbouring bins, preferring ones near grey.
+        var best = -1
+        var bestScore = 0f
+        for (ia in 0 until BINS) {
+            for (ib in 0 until BINS) {
+                var mass = 0f
+                for (da in -1..1) for (db in -1..1) {
+                    val ja = ia + da
+                    val jb = ib + db
+                    if (ja in 0 until BINS && jb in 0 until BINS) mass += hist[ja * BINS + jb] * if (da == 0 && db == 0) 1f else 0.5f
+                }
+                val ca = centre(ia)
+                val cb = centre(ib)
+                val wa = ca - worldA
+                val wb = cb - worldB
+                val score = mass * kotlin.math.exp(-(ca * ca + cb * cb) / (2f * NEAR * NEAR) - (wa * wa + wb * wb) / (2f * WORLD * WORLD))
+                if (score > bestScore) {
+                    bestScore = score
+                    best = ia * BINS + ib
+                }
+            }
+        }
+        if (best < 0) return null
+        // The light is the average colour of the pixels in that cluster.
+        val peakA = centre(best / BINS)
+        val peakB = centre(best % BINS)
+        val sum = DoubleArray(3)
+        var count = 0f
+        for (i in 0 until n) {
+            if (weight[i] <= 0f) continue
+            val da = pa[i] - peakA
+            val db = pb[i] - peakB
+            if (da * da + db * db > CLUSTER * CLUSTER) continue
+            val p = work.pixels[i]
+            val w = weight[i]
+            sum[0] += ColorMath.srgbToLinearExact(((p shr 16) and 0xFF) / 255f) * w
+            sum[1] += ColorMath.srgbToLinearExact(((p shr 8) and 0xFF) / 255f) * w
+            sum[2] += ColorMath.srgbToLinearExact((p and 0xFF) / 255f) * w
+            count += w
+        }
+        // Too small a cluster to trust: no grey in the photo.
+        if (count < total * 0.04f) return null
+        return unit(FloatArray(3) { (sum[it] / count).toFloat() })
+    }
+
+    private const val RANGE = 0.15f
+    private const val BINS = 25
+    private const val NEAR = 0.07f
+    private const val WORLD = 0.04f
+    private const val CLUSTER = 0.018f
+
+    private fun bin(v: Float): Int = (((v + RANGE) / (2f * RANGE)) * BINS).toInt().coerceIn(0, BINS - 1)
+
+    private fun centre(i: Int): Float = -RANGE + (i + 0.5f) * 2f * RANGE / BINS
+
+    private fun unit(c: FloatArray): FloatArray {
+        val y = ColorMath.luminance(c[0], c[1], c[2])
+        return FloatArray(3) { max(c[it], 1e-4f) / max(y, 1e-4f) }
+    }
+
+    // --- Enhance ----------------------------------------------------------------------------
+
+    /**
+     * Enhance at full strength: Auto (measured after the white balance it picks), white
+     * balance, a touch more colour, and presence where the photo can take it. Returns the values
+     * of [ENHANCE_PARAMS].
+     */
+    fun enhance(work: Work, base: DevelopSettings = DevelopSettings.DEFAULT): Map<DevelopParam, Float> {
+        val (temp, tint) = whiteBalance(work)
+        val balanced = base.with(mapOf(DevelopParam.TEMPERATURE to temp, DevelopParam.TINT to tint))
+        val tone = auto(work, balanced)
+        var s = balanced.with(tone)
+        val tones = work.measure(s)
+        val hazy = haze(work)
+        val flat = ColorMath.smoothstep(0.55f, 0.3f, tones.spread)
+        val changes = mapOf(
+            DevelopParam.VIBRANCE to (s[DevelopParam.VIBRANCE] + 8f).coerceAtMost(32f),
+            DevelopParam.TEXTURE to 10f,
+            DevelopParam.CLARITY to 6f + 8f * flat,
+            DevelopParam.DEHAZE to 25f * hazy,
+            DevelopParam.SHADOWS to (s[DevelopParam.SHADOWS] + 6f).coerceAtMost(60f),
+        )
+        s = s.with(changes)
+        return ENHANCE_PARAMS.associateWith { s[it] }
+    }
+
+    /**
+     * How hazy the photo is, 0..1. Haze is a veil over the whole photo: even its darkest parts
+     * are lifted, and the dehaze map shows low transmission across most of it. A grey wall can
+     * look hazy to the dehaze map alone, so both have to agree.
+     */
+    fun haze(work: Work): Float {
+        val t = work.analysis.haze.values
+        if (t.isEmpty()) return 0f
+        val sorted = t.copyOf()
+        sorted.sort()
+        val transmission = sorted[sorted.size / 2]
+        val darkest = FloatArray(work.pixels.size) { i ->
+            val c = work.pixels[i]
+            min((c shr 16) and 0xFF, min((c shr 8) and 0xFF, c and 0xFF)) / 255f
+        }
+        darkest.sort()
+        val floor = darkest[(darkest.size * 0.03f).toInt()]
+        return ColorMath.smoothstep(0.18f, 0.38f, floor) * ColorMath.smoothstep(0.8f, 0.5f, transmission)
+    }
+
+    /**
+     * [full] (Enhance or Auto at 100%) scaled to [amount] percent of the change from [base]:
+     * 0 gives back [base], 150 goes half as far again, each value kept inside its slider.
+     */
+    fun scaled(base: DevelopSettings, full: Map<DevelopParam, Float>, amount: Float): DevelopSettings {
+        val k = amount / 100f
+        return base.with(full.mapValues { (p, v) -> base[p] + (v - base[p]) * k })
+    }
+
+    // --- Black and white --------------------------------------------------------------------
+
+    /**
+     * A black and white mix for [work]: a natural base (skin a little lighter, sky a little
+     * darker, as panchromatic film renders them), then colours that would come out as the same
+     * grey are pushed apart, so the photo keeps its separation instead of turning to mush.
+     */
+    fun monoMix(work: Work): Map<DevelopParam, Float> {
+        val weight = FloatArray(8)
+        val lightness = FloatArray(8)
+        val lab = FloatArray(3)
+        val band = IntArray(1)
+        var total = 0f
+        var lSum = 0f
+        for (c in work.pixels) {
+            val r = ColorMath.srgbToLinearExact(((c shr 16) and 0xFF) / 255f)
+            val g = ColorMath.srgbToLinearExact(((c shr 8) and 0xFF) / 255f)
+            val b = ColorMath.srgbToLinearExact((c and 0xFF) / 255f)
+            ColorMath.linearToOklab(r, g, b, lab)
+            val chroma = sqrt(lab[1] * lab[1] + lab[2] * lab[2])
+            lSum += lab[0]
+            if (chroma < 0.03f) continue
+            val hue = Math.toDegrees(kotlin.math.atan2(lab[2], lab[1]).toDouble()).toFloat()
+            val t = DevelopColour.band(hue, band)
+            val i = band[0]
+            val j = (i + 1) % 8
+            weight[i] += chroma * (1f - t)
+            weight[j] += chroma * t
+            lightness[i] += lab[0] * chroma * (1f - t)
+            lightness[j] += lab[0] * chroma * t
+            total += chroma
+        }
+        val mean = lSum / work.pixels.size
+        val mix = NATURAL_MONO.copyOf()
+        if (total > 0f) {
+            for (i in 0 until 8) {
+                val share = weight[i] / total
+                if (share < 0.06f) continue
+                val l = lightness[i] / weight[i]
+                // Colours near the photo's mean grey move away from it, in the direction they lean.
+                val near = 1f - ColorMath.smoothstep(0.04f, 0.15f, abs(l - mean))
+                val dir = if (l >= mean) 1f else -1f
+                mix[i] += dir * near * 30f * min(1f, share * 3f)
+            }
+        }
+        return MixColour.entries.associate { it.monoParam to mix[it.ordinal].roundToInt().toFloat().coerceIn(-100f, 100f) }
+    }
+
+    /** Red, orange, yellow, green, aqua, blue, purple, magenta: a natural black and white. */
+    private val NATURAL_MONO = floatArrayOf(0f, 12f, 6f, -6f, -10f, -15f, -6f, 0f)
+}
+
+/**
+ * The classic colour filters of black and white film, as mixer settings: a yellow filter
+ * darkens a blue sky a little, red darkens it a lot and lightens skin, green lightens foliage
+ * and darkens skin, blue does the opposite of red.
+ */
+enum class MonoFilter(val label: String, val mix: FloatArray) {
+    NONE("None", floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
+    YELLOW("Yellow", floatArrayOf(6f, 14f, 22f, 6f, -14f, -30f, -18f, -4f)),
+    ORANGE("Orange", floatArrayOf(16f, 26f, 14f, -6f, -24f, -42f, -24f, 0f)),
+    RED("Red", floatArrayOf(36f, 28f, 8f, -22f, -36f, -52f, -26f, 14f)),
+    GREEN("Green", floatArrayOf(-22f, -10f, 16f, 30f, 10f, -10f, -14f, -18f)),
+    BLUE("Blue", floatArrayOf(-28f, -22f, -14f, -6f, 22f, 32f, 18f, 0f)),
+    ;
+
+    fun settings(): Map<DevelopParam, Float> = MixColour.entries.associate { it.monoParam to mix[it.ordinal] }
+
+    companion object {
+        fun matching(settings: DevelopSettings): MonoFilter? =
+            entries.firstOrNull { f -> MixColour.entries.all { settings[it.monoParam] == f.mix[it.ordinal] } }
+    }
+}

@@ -213,12 +213,17 @@ vec2 valueAt(ivec2 p) { return texelFetch(uBlurH, p, 0).rg; }
 const float MIN_LUM = ${f(DevelopKernel.MIN_LUM)};
 const float MIN_P = ${f(DevelopKernel.MIN_P)};
 const float HIGHLIGHTS_DOWN = ${f(DevelopKernel.HIGHLIGHTS_DOWN)};
+const float HIGHLIGHTS_TOP = ${f(DevelopKernel.HIGHLIGHTS_TOP)};
 const float HIGHLIGHTS_UP = ${f(DevelopUniforms.HIGHLIGHTS_UP)};
 const float SHADOWS_UP = ${f(DevelopKernel.SHADOWS_UP)};
 const float SHADOWS_DOWN = ${f(DevelopKernel.SHADOWS_DOWN)};
 const float CLARITY_UP = ${f(DevelopKernel.CLARITY_UP)};
 const float CLARITY_DOWN = ${f(DevelopKernel.CLARITY_DOWN)};
 const float CLARITY_LIMIT = ${f(DevelopKernel.CLARITY_LIMIT)};
+const float EDGE_CALM = ${f(DevelopKernel.EDGE_CALM)};
+const float EDGE_CALM_FROM = ${f(DevelopKernel.EDGE_CALM_FROM)};
+const float EDGE_CALM_TO = ${f(DevelopKernel.EDGE_CALM_TO)};
+const float TONE_EDGE = ${f(DevelopKernel.TONE_EDGE)};
 const float TEXTURE_UP = ${f(DevelopKernel.TEXTURE_UP)};
 const float TEXTURE_DOWN = ${f(DevelopKernel.TEXTURE_DOWN)};
 const float TEXTURE_LIMIT = ${f(DevelopKernel.TEXTURE_LIMIT)};
@@ -241,8 +246,14 @@ const float SKIN_HUE = ${f(DevelopKernel.SKIN_HUE)};
 const float MIN_TRANSMISSION = ${f(DevelopKernel.MIN_TRANSMISSION)};
 const float DEHAZE_DARKEN = ${f(DevelopKernel.DEHAZE_DARKEN)};
 const float HAZE_ADD = ${f(DevelopKernel.HAZE_ADD)};
+const float DEHAZE_COLOUR = ${f(DevelopKernel.DEHAZE_COLOUR)};
+const float DEHAZE_KNEE = ${f(DevelopKernel.DEHAZE_KNEE)};
+const float DEHAZE_MAX = ${f(DevelopKernel.DEHAZE_MAX)};
 const float GRAIN_STRENGTH = ${f(DevelopKernel.GRAIN_STRENGTH)};
 const float DITHER = ${f(DevelopKernel.DITHER)};
+const float WHITES_LIFT = ${f(DevelopKernel.WHITES_LIFT)};
+const float WHITES_REF_MIN = ${f(DevelopKernel.WHITES_REF_MIN)};
+const float HIGHLIGHT_REF_MIN = ${f(DevelopKernel.HIGHLIGHT_REF_MIN)};
 const float CLIP_HIGH = ${f(DevelopKernel.CLIP_HIGH)};
 const float CLIP_LOW = ${f(DevelopKernel.CLIP_LOW)};
 const float MID_GREY = ${f(ColorMath.MID_GREY_PERCEPTUAL)};
@@ -260,6 +271,7 @@ uniform vec2 uPhoto;
 uniform vec2 uGuideCells;
 uniform vec2 uHazeCells;
 uniform vec3 uAir;
+uniform float uTopNow;
 
 uniform int uWbOn;
 uniform vec3 uWb0;
@@ -425,20 +437,29 @@ float contrastCurve(float v, float a) {
     return c + a * (s - c);
 }
 
+float hazeTransmission(float d) {
+    if (d <= DEHAZE_KNEE) return 1.0 - d;
+    float room = DEHAZE_MAX - DEHAZE_KNEE;
+    return 1.0 - (DEHAZE_KNEE + room * (1.0 - exp(-(d - DEHAZE_KNEE) / room)));
+}
+
+float softMax(float a, float b, float k) { return 0.5 * (a + b + sqrt((a - b) * (a - b) + k * k)); }
+
 vec3 dehaze(float a, float t0, float skin, vec3 c) {
     float t = clamp(t0, MIN_TRANSMISSION, 1.0);
     float y = lum(c);
     if (a > 0.0) {
-        float tt = max(1.0 - a * (1.0 - t), MIN_TRANSMISSION);
+        float tt = hazeTransmission(a * (1.0 - t));
         float airY = lum(uAir);
-        float yd = max(max((y - airY) / tt + airY, y * (1.0 - DEHAZE_DARKEN * a)), 0.0);
+        float yd = max(softMax((y - airY) / tt + airY, y * (1.0 - DEHAZE_DARKEN * a), 0.05 * y), 0.0);
         vec3 full = max((c - uAir) / tt + uAir, vec3(0.0));
         float fy = lum(full);
         float kf = fy > MIN_LUM ? yd / fy : 0.0;
         float kl = y > MIN_LUM ? yd / y : 0.0;
         float m = 0.5 * (1.0 - 0.8 * skin);
         vec3 lumOnly = c * kl;
-        return lumOnly + (full * kf - lumOnly) * m;
+        vec3 o = lumOnly + (full * kf - lumOnly) * m;
+        return clamp(o, lumOnly * (1.0 - DEHAZE_COLOUR), lumOnly * (1.0 + DEHAZE_COLOUR));
     }
     float veil = -a * HAZE_ADD * (0.35 + 0.65 * (1.0 - t));
     return c + (uAir - c) * veil;
@@ -625,10 +646,17 @@ void main() {
     float logY = log2(max(y0, MIN_LUM));
     float toneBase = 0.0;
     float clarityBase = 0.0;
+    float clarityEdge = 0.0;
     if (uNeedTone == 1 || uNeedClarity == 1) {
         vec4 gd = bilinear4(uGuide, pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
-        if (uNeedTone == 1) toneBase = gd.x * logY + gd.y + uEv * (1.0 - gd.x);
-        if (uNeedClarity == 1) clarityBase = gd.z * logY + gd.w + uEv * (1.0 - gd.z);
+        if (uNeedTone == 1) {
+            toneBase = gd.x * logY + gd.y + uEv * (1.0 - gd.x);
+            toneBase += (logY - toneBase) * TONE_EDGE * sstep(EDGE_CALM_FROM, EDGE_CALM_TO, gd.x);
+        }
+        if (uNeedClarity == 1) {
+            clarityBase = gd.z * logY + gd.w + uEv * (1.0 - gd.z);
+            clarityEdge = gd.z;
+        }
     }
 
     // 2. Dehaze.
@@ -640,9 +668,9 @@ void main() {
     // 3. Highlights, shadows, clarity.
     float stops = 0.0;
     if (uNeedTone == 1) {
-        float p = perceptual(toneBase);
+        float p = perceptual(toneBase) / clamp(uTopNow, HIGHLIGHT_REF_MIN, 1.0);
         if (uHighlights < 0.0) {
-            float w = sstep(0.5, 0.95, p) * (1.0 - 0.5 * skin);
+            float w = sstep(0.55, 0.97, p) * (1.0 - HIGHLIGHTS_TOP * sstep(0.9, 1.0, p));
             float detail = clamp(logY - toneBase, -1.0, 1.0);
             stops += uHighlights * HIGHLIGHTS_DOWN * w - uHighlights * 0.25 * w * detail;
         } else if (uHighlights > 0.0) {
@@ -656,9 +684,10 @@ void main() {
     }
     if (uNeedClarity == 1) {
         float p = perceptual(clarityBase);
-        float mid = sstep(0.03, 0.25, p) * (1.0 - sstep(0.75, 0.98, p));
+        float mid = sstep(0.02, 0.2, p) * (1.0 - sstep(0.8, 0.98, p));
         float k = uClarity > 0.0 ? CLARITY_UP : CLARITY_DOWN;
-        float boost = uClarity * k * (logY - clarityBase) * mid;
+        float boost = uClarity * k * (logY - clarityBase) * mid
+            * (1.0 - EDGE_CALM * sstep(EDGE_CALM_FROM, EDGE_CALM_TO, clarityEdge));
         stops += CLARITY_LIMIT * tanh(boost / CLARITY_LIMIT);
     }
     if (stops != 0.0) c *= exp2(stops);
@@ -689,8 +718,11 @@ void main() {
         float v2 = v;
         if (uContrast != 0.0 && v2 <= 1.0) v2 = contrastCurve(v2, uContrast);
         if (uWhites != 0.0) {
-            float w = sstep(0.5, 1.0, min(v2, 1.0));
-            v2 = uWhites > 0.0 ? v2 * (1.0 + uWhites * WHITES_UP * w) : v2 + uWhites * WHITES_DOWN * w * v2;
+            float ref = clamp(uTopNow, WHITES_REF_MIN, 1.0);
+            float w = sstep(0.5, 1.0, min(v2 / ref, 1.0));
+            v2 = uWhites > 0.0
+                ? v2 * (1.0 + uWhites * WHITES_UP * w) + uWhites * WHITES_LIFT * (1.0 - ref) * w * max(1.0 - v2, 0.0)
+                : v2 + uWhites * WHITES_DOWN * w * v2;
         }
         if (uBlacks != 0.0) {
             float w = 1.0 - sstep(0.0, 0.45, v2);
@@ -739,7 +771,7 @@ void main() {
     if (uClipping == 1) {
         float peak = max(e.r, max(e.g, e.b));
         if (peak >= CLIP_HIGH) q = vec3(1.0, 0.15, 0.15);
-        else if (peak <= CLIP_LOW) q = vec3(0.15, 0.4, 1.0);
+        else if (min(e.r, min(e.g, e.b)) <= CLIP_LOW) q = vec3(0.15, 0.4, 1.0);
     }
     outColor = vec4(floor(q * 255.0 + 0.5) / 255.0, 1.0);
 }
@@ -814,6 +846,7 @@ void main() {
             v2("uGuideCells", a.guideCellsX, a.guideCellsY),
             v2("uHazeCells", a.hazeCellsX, a.hazeCellsY),
             v3("uAir", a.air[0], a.air[1], a.air[2]),
+            fl("uTopNow", a.top * u.expGainP),
             i1("uWbOn", u.wbOn),
             v3("uWb0", w[0], w[1], w[2]),
             v3("uWb1", w[3], w[4], w[5]),

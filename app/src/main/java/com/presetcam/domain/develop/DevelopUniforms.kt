@@ -74,7 +74,12 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     val whites: Float = n(DevelopParam.WHITES)
     val blacks: Float = n(DevelopParam.BLACKS)
     val vibrance: Float = n(DevelopParam.VIBRANCE)
-    val saturation: Float = n(DevelopParam.SATURATION)
+    /**
+     * Saturation up eases in, so the slider's change is spread evenly along its travel: the
+     * gamut fit already compresses the top, and a straight scale put most of the visible change
+     * in the first half.
+     */
+    val saturation: Float = n(DevelopParam.SATURATION).let { if (it > 0f) it * (0.6f + 0.4f * it) else it }
 
     // Black and white, with its mixer: stops of brightness for each of the eight colours.
     val mono: Boolean = settings[DevelopParam.BW] >= 0.5f
@@ -111,8 +116,8 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     /** Half the width of each join: Blending widens it. */
     val gradeWidth: Float = 0.04f + 0.2f * n(DevelopParam.GRADE_BLENDING)
 
-    /** Sharpening amount, 0..1.5. */
-    val sharpen: Float = n(DevelopParam.SHARPENING)
+    /** Sharpening amount, 0..1.5, easing in for the same reason as saturation (the halo limit compresses the top). */
+    val sharpen: Float = n(DevelopParam.SHARPENING).let { it * (0.6f + 0.4f * it / 1.5f) }
 
     /** Differences in perceptual luminance below this are taken for noise and boosted less. */
     val sharpenGate: Float = mix(0.03f, 0.003f, n(DevelopParam.SHARPEN_DETAIL))
@@ -149,6 +154,9 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
 
     val textureKernel: BlurKernel = BlurKernel.gaussian(max(TEXTURE_RADIUS * frame.photoLong * frame.scale, 0.8f).coerceAtMost(16f))
     val sharpenKernel: BlurKernel = BlurKernel.gaussian(max(settings[DevelopParam.SHARPEN_RADIUS] * frame.scale, 0.6f))
+
+    /** Exposure's gain on perceptual brightness, to move the photo's own white level with it. */
+    val expGainP: Float = expGain.pow(DevelopKernel.INV_GAMMA)
 
     val needSkin: Boolean = dehaze != 0f || highlights < 0f || saturation > 0f || vibrance > 0f
     val needTone: Boolean = highlights != 0f || shadows != 0f
@@ -221,10 +229,19 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
          * 4800 K to 10100 K around daylight); tint moves it off the locus. Both start gently, so
          * small moves near zero are fine-grained.
          */
+        /** Mired shift at Temp -100: enough to correct an indoor photo the camera left orange. */
+        const val WB_MIRED_COOL: Float = 110f
+
+        /** Mired shift at Temp +100: a strong warm look that stays natural. */
+        const val WB_MIRED_WARM: Float = 70f
+        const val WB_DUV: Float = 0.014f
+
         fun whiteBalance(temp: Float, tint: Float): FloatArray {
             val neutralMired = 1e6f / NEUTRAL_KELVIN
-            val mired = neutralMired + 55f * temp * (0.6f + 0.4f * abs(temp))
-            val duv = -0.02f * tint * (0.6f + 0.4f * abs(tint))
+            // Gentle near the middle for fine moves, strong at the ends so the eyedropper and
+            // Auto can still correct an indoor photo the camera left orange.
+            val mired = neutralMired + (if (temp < 0f) WB_MIRED_COOL else WB_MIRED_WARM) * temp * (0.35f + 0.65f * abs(temp))
+            val duv = -WB_DUV * tint * (0.35f + 0.65f * abs(tint))
             val from = ColorMath.whitePoint(NEUTRAL_KELVIN, 0f)
             val to = ColorMath.whitePoint(1e6f / mired, duv)
             return ColorMath.whiteBalanceMatrix(from, to)

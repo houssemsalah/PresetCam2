@@ -93,15 +93,17 @@ object DevelopKernel {
         val logY = log2(max(y0, MIN_LUM))
         var toneBase = 0f
         var clarityBase = 0f
+        var clarityEdge = 0f
         if (u.needTone) {
             val ta = a.sample(a.toneA, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
             val tb = a.sample(a.toneB, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
-            toneBase = ta * logY + tb + u.ev * (1f - ta)
+            toneBase = toneAtEdge(ta * logY + tb + u.ev * (1f - ta), logY, ta)
         }
         if (u.needClarity) {
             val ca = a.sample(a.clarityA, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
             val cb = a.sample(a.clarityB, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
             clarityBase = ca * logY + cb + u.ev * (1f - ca)
+            clarityEdge = ca
         }
 
         // 2. Dehaze.
@@ -113,9 +115,14 @@ object DevelopKernel {
         // 3. Highlights, shadows, clarity: stops of gain from the base layers.
         var stops = 0f
         if (u.needTone) {
-            val p = perceptual(toneBase)
+            // Measured against this photo's own brightest areas, so a dark photo's highlights
+            // respond too, not just pixels near pure white.
+            val p = perceptual(toneBase) / highlightRef(a.top, u.expGainP)
             if (u.highlights < 0f) {
-                val w = ColorMath.smoothstep(0.5f, 0.95f, p) * (1f - 0.5f * skin)
+                // Led by the local base only, never by the pixel, so a shine on a cheek moves
+                // with the skin around it instead of turning grey. The very top eases off, so a
+                // white shirt stays white rather than going dull grey.
+                val w = ColorMath.smoothstep(0.55f, 0.97f, p) * (1f - HIGHLIGHTS_TOP * ColorMath.smoothstep(0.9f, 1f, p))
                 // Pulling highlights down keeps some of their local contrast, so faces don't go flat.
                 val detail = (logY - toneBase).coerceIn(-1f, 1f)
                 stops += u.highlights * HIGHLIGHTS_DOWN * w - u.highlights * 0.25f * w * detail
@@ -130,9 +137,9 @@ object DevelopKernel {
         }
         if (u.needClarity) {
             val p = perceptual(clarityBase)
-            val mid = ColorMath.smoothstep(0.03f, 0.25f, p) * (1f - ColorMath.smoothstep(0.75f, 0.98f, p))
+            val mid = ColorMath.smoothstep(0.02f, 0.2f, p) * (1f - ColorMath.smoothstep(0.8f, 0.98f, p))
             val k = if (u.clarity > 0f) CLARITY_UP else CLARITY_DOWN
-            val boost = u.clarity * k * (logY - clarityBase) * mid
+            val boost = u.clarity * k * (logY - clarityBase) * mid * edgeCalm(clarityEdge)
             stops += CLARITY_LIMIT * tanh(boost / CLARITY_LIMIT)
         }
         if (stops != 0f) {
@@ -173,8 +180,17 @@ object DevelopKernel {
             var v2 = v
             if (u.contrast != 0f && v2 <= 1f) v2 = Adjust.contrast(v2, u.contrast)
             if (u.whites != 0f) {
-                val w = ColorMath.smoothstep(0.5f, 1f, min(v2, 1f))
-                v2 = if (u.whites > 0f) v2 * (1f + u.whites * DevelopUniforms.WHITES_UP * w) else v2 + u.whites * WHITES_DOWN * w * v2
+                // The photo's own white point, so a dark photo's brightest parts move too.
+                val ref = whitesRef(a.top, u.expGainP)
+                val w = ColorMath.smoothstep(0.5f, 1f, min(v2 / ref, 1f))
+                v2 = if (u.whites > 0f) {
+                    // Past the usual gain, lift what is below the photo's white towards white,
+                    // by up to WHITES_LIFT of the gap; it never crosses 1 by itself.
+                    val lift = WHITES_LIFT * (1f - ref)
+                    v2 * (1f + u.whites * DevelopUniforms.WHITES_UP * w) + u.whites * lift * w * max(1f - v2, 0f)
+                } else {
+                    v2 + u.whites * WHITES_DOWN * w * v2
+                }
             }
             if (u.blacks != 0f) {
                 val w = 1f - ColorMath.smoothstep(0f, 0.45f, v2)
@@ -229,6 +245,12 @@ object DevelopKernel {
         for (i in 0..2) out[i] = out[i].coerceIn(0f, 1f)
     }
 
+    /** The highlights mask's reference: the photo's brightest areas after exposure, never below half. */
+    fun highlightRef(top: Float, expGainP: Float): Float = (top * expGainP).coerceIn(HIGHLIGHT_REF_MIN, 1f)
+
+    /** The whites curve's reference white, after exposure. */
+    fun whitesRef(top: Float, expGainP: Float): Float = (top * expGainP).coerceIn(WHITES_REF_MIN, 1f)
+
     /** Rounds a developed colour to 8 bits, with dither below half a step to stop banding. */
     fun quantize(e: FloatArray, x: Int, y: Int, clipping: Boolean): Int {
         val d = hash(x + 7919, y + 104729) * DITHER
@@ -238,7 +260,8 @@ object DevelopKernel {
         if (clipping) {
             if (max(e[0], max(e[1], e[2])) >= CLIP_HIGH) {
                 r = 1f; g = 0.15f; b = 0.15f
-            } else if (max(e[0], max(e[1], e[2])) <= CLIP_LOW) {
+            } else if (min(e[0], min(e[1], e[2])) <= CLIP_LOW) {
+                // Any channel at 0, the same rule Histogram counts shadow clipping by.
                 r = 0.15f; g = 0.4f; b = 1f
             }
         }
@@ -266,10 +289,11 @@ object DevelopKernel {
         val t = t0.coerceIn(MIN_TRANSMISSION, 1f)
         val y = ColorMath.luminance(c[0], c[1], c[2])
         if (a > 0f) {
-            val tt = max(1f - a * (1f - t), MIN_TRANSMISSION)
+            val tt = transmission(a * (1f - t))
             val airY = ColorMath.luminance(air[0], air[1], air[2])
-            // Dehaze lifts contrast; it may darken a little, never turn a face murky.
-            val yd = max(max((y - airY) / tt + airY, y * (1f - DEHAZE_DARKEN * a)), 0f)
+            // Dehaze lifts contrast; it may darken a little, never turn a face murky. The floor
+            // is joined smoothly, so a soft backdrop doesn't break into contours.
+            val yd = max(softMax((y - airY) / tt + airY, y * (1f - DEHAZE_DARKEN * a), 0.05f * y), 0f)
             for (i in 0..2) full[i] = max((c[i] - air[i]) / tt + air[i], 0f)
             val fy = ColorMath.luminance(full[0], full[1], full[2])
             val kf = if (fy > MIN_LUM) yd / fy else 0f
@@ -277,13 +301,31 @@ object DevelopKernel {
             val m = 0.5f * (1f - 0.8f * skin)
             for (i in 0..2) {
                 val lumOnly = c[i] * kl
-                c[i] = lumOnly + (full[i] * kf - lumOnly) * m
+                // Colour may follow the haze model only so far: a coloured light in the frame
+                // (street lamps at night) would otherwise paint the sky around it.
+                val v = lumOnly + (full[i] * kf - lumOnly) * m
+                c[i] = v.coerceIn(lumOnly * (1f - DEHAZE_COLOUR), lumOnly * (1f + DEHAZE_COLOUR))
             }
         } else {
             val veil = -a * HAZE_ADD * (0.35f + 0.65f * (1f - t))
             for (i in 0..2) c[i] += (air[i] - c[i]) * veil
         }
     }
+
+    /**
+     * The transmission dehaze divides by for a haze depth [d] (strength times one minus the
+     * map's transmission): one minus [d] for light haze, then easing toward [DEHAZE_MAX], so
+     * +100 on a bright backdrop that the map reads as thick haze lifts contrast about twice,
+     * not four times, and doesn't break the backdrop into blotches.
+     */
+    fun transmission(d: Float): Float {
+        if (d <= DEHAZE_KNEE) return 1f - d
+        val room = DEHAZE_MAX - DEHAZE_KNEE
+        return 1f - (DEHAZE_KNEE + room * (1f - exp(-(d - DEHAZE_KNEE) / room)))
+    }
+
+    /** max([a], [b]) with the corner rounded over [k]. */
+    fun softMax(a: Float, b: Float, k: Float): Float = 0.5f * (a + b + sqrt((a - b) * (a - b) + k * k))
 
     private fun vignetteStops(u: DevelopUniforms, px: Float, py: Float): Float {
         // Roundness 0 follows the photo's shape; +100 is a circle, -100 a rounded rectangle.
@@ -389,12 +431,39 @@ object DevelopKernel {
     const val INV_GAMMA: Float = 1f / 2.2f
     private const val INV_LN2 = 1.442695f
 
-    const val HIGHLIGHTS_DOWN: Float = 1.3f
+    const val HIGHLIGHTS_DOWN: Float = 1.25f
+
+    /** Share of the highlights pull the very brightest tones are spared. */
+    const val HIGHLIGHTS_TOP: Float = 0.4f
     const val SHADOWS_UP: Float = 2.2f
     const val SHADOWS_DOWN: Float = 1.2f
-    const val CLARITY_UP: Float = 1.6f
-    const val CLARITY_DOWN: Float = 0.9f
-    const val CLARITY_LIMIT: Float = 0.9f
+    const val CLARITY_UP: Float = 2.3f
+    const val CLARITY_DOWN: Float = 1.1f
+    const val CLARITY_LIMIT: Float = 1.4f
+
+    /**
+     * Clarity near a strong edge (dark hair against a light wall). The guided filter's slope
+     * there is close to 1, and its averaging smears that across the edge, so the base drifts
+     * from the wall's own level and local contrast would paint a bright or dark rim along the
+     * outline. Easing clarity off where the slope says "big edge" keeps texture punchy and
+     * outlines clean, the way Lightroom's Clarity behaves.
+     */
+    fun edgeCalm(slope: Float): Float = 1f - EDGE_CALM * ColorMath.smoothstep(EDGE_CALM_FROM, EDGE_CALM_TO, slope)
+
+    const val EDGE_CALM: Float = 0.95f
+    const val EDGE_CALM_FROM: Float = 0.08f
+    const val EDGE_CALM_TO: Float = 0.45f
+
+    /**
+     * Highlights and Shadows pick their strength from the smoothed base. Next to a strong edge
+     * that base leans toward the other side, so a bright wall beside dark hair would be pulled
+     * down less than the rest of the wall and glow as a light rim. Leaning the base back to
+     * the pixel's own level where the slope says "big edge" keeps the wall even.
+     */
+    fun toneAtEdge(base: Float, logY: Float, slope: Float): Float =
+        base + (logY - base) * TONE_EDGE * ColorMath.smoothstep(EDGE_CALM_FROM, EDGE_CALM_TO, slope)
+
+    const val TONE_EDGE: Float = 0.9f
     const val TEXTURE_UP: Float = 2.0f
     const val TEXTURE_DOWN: Float = 0.9f
     const val TEXTURE_LIMIT: Float = 0.2f
@@ -402,6 +471,9 @@ object DevelopKernel {
     const val SHARPEN_GAIN: Float = 1.4f
     const val HALO_SLACK: Float = 0.25f
     const val WHITES_DOWN: Float = 0.22f
+    const val WHITES_LIFT: Float = 0.9f
+    const val WHITES_REF_MIN: Float = 0.4f
+    const val HIGHLIGHT_REF_MIN: Float = 0.5f
     const val BLACKS_DOWN: Float = 0.5f
     const val BLACKS_UP: Float = 0.1f
     const val VIGNETTE_DARK: Float = 2.5f
@@ -414,6 +486,15 @@ object DevelopKernel {
     const val MIN_TRANSMISSION: Float = 0.25f
     const val DEHAZE_DARKEN: Float = 0.35f
     const val HAZE_ADD: Float = 0.5f
+
+    /** Haze depth up to which dehaze follows the haze model exactly. */
+    const val DEHAZE_KNEE: Float = 0.3f
+
+    /** The most haze depth dehaze ever removes. */
+    const val DEHAZE_MAX: Float = 0.55f
+
+    /** How far dehaze may move a channel from the luminance-only result, as a share of it. */
+    const val DEHAZE_COLOUR: Float = 0.2f
     const val GRAIN_STRENGTH: Float = 0.09f
     const val DITHER: Float = 0.4f / 255f
     const val CLIP_HIGH: Float = 254.5f / 255f

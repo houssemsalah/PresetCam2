@@ -11,6 +11,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /**
  * What the local tools need to know about the whole photo, worked out once when it opens (or
@@ -36,6 +37,12 @@ class DevelopAnalysis(
     val hazeCellsY: Float,
     /** The haze's colour in linear light. */
     val air: FloatArray,
+    /**
+     * Where this photo's own whites are: the perceptual brightness of its brightest areas
+     * (99.5th percentile of the analysis grid), so Highlights and Whites reach a dark photo's
+     * brightest parts too instead of only the top of the absolute scale.
+     */
+    val top: Float = 1f,
 ) {
     /** Bilinear read of [plane] at photo position ([u], [v]) with [cellsX]×[cellsY] cells per unit. */
     fun sample(plane: Plane, cellsX: Float, cellsY: Float, u: Float, v: Float): Float =
@@ -43,9 +50,12 @@ class DevelopAnalysis(
 
     companion object {
         const val TONE_RADIUS: Float = 0.025f
-        const val CLARITY_RADIUS: Float = 0.015f
+        const val CLARITY_RADIUS: Float = 0.03f
+
+        /** Grid cell size, from the finest radius, so the base layers stay smooth. */
+        private const val GRID_RADIUS: Float = 0.015f
         private const val TONE_EPS = 0.12f
-        private const val CLARITY_EPS = 0.05f
+        private const val CLARITY_EPS = 0.25f
         private const val GUIDE_CELLS = 8f
         private const val MAX_GRID = 1024
         private const val HAZE_GRID = 360
@@ -70,7 +80,7 @@ class DevelopAnalysis(
         fun of(pixels: IntArray, width: Int, height: Int): DevelopAnalysis {
             val long = max(width, height)
             val minFactor = max(1, ceil(long / MAX_GRID.toFloat()).toInt())
-            val guideFactor = max(minFactor, (CLARITY_RADIUS * long / GUIDE_CELLS).toInt())
+            val guideFactor = max(minFactor, (GRID_RADIUS * long / GUIDE_CELLS).toInt())
             val hazeFactor = max(1, ceil(long / HAZE_GRID.toFloat()).toInt())
             val guideGrid = GridAverager(width, height, guideFactor)
             val hazeGrid = GridAverager(width, height, hazeFactor)
@@ -103,9 +113,33 @@ class DevelopAnalysis(
                 haze = haze.transmission,
                 hazeCellsX = width / hazeFactor.toFloat(),
                 hazeCellsY = height / hazeFactor.toFloat(),
-                air = FloatArray(3) { ColorMath.srgbToLinearExact(haze.air[it]) },
+                air = neutralAir(FloatArray(3) { ColorMath.srgbToLinearExact(haze.air[it]) }),
+                top = topOf(guideLinear),
             )
         }
+
+        /** The 99.5th percentile of perceptual brightness over [grid] (linear RGB). */
+        internal fun topOf(grid: RgbImage): Float {
+            val n = grid.r.size
+            if (n == 0) return 1f
+            val p = FloatArray(n) {
+                ColorMath.luminance(grid.r.values[it], grid.g.values[it], grid.b.values[it]).coerceAtLeast(0f).pow(DevelopKernel.INV_GAMMA)
+            }
+            p.sort()
+            return p[min(n - 1, (n * 0.995f).toInt())].coerceIn(0.05f, 1f)
+        }
+
+        /**
+         * The haze colour, mostly grey: the brightest hazy part of a photo is often a light,
+         * a lamp or a sunset rather than the haze itself, and its colour would tint everything
+         * dehaze touches. Real haze is close to grey anyway.
+         */
+        internal fun neutralAir(air: FloatArray): FloatArray {
+            val y = ColorMath.luminance(air[0], air[1], air[2])
+            return FloatArray(3) { y + (air[it] - y) * AIR_COLOUR }
+        }
+
+        private const val AIR_COLOUR = 0.3f
 
         /** A flat analysis for an image with nothing local to find (tests, tiny images). */
         fun flat(): DevelopAnalysis {
