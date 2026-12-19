@@ -49,6 +49,8 @@ data class LensCalibration(
     val focalMm: Float = 0f,
     /** Focus distance in metres; 0 means unknown or infinity. */
     val focusDistanceM: Float = 0f,
+    /** f-number this calibration was measured at; 0 means any (vignetting depends on it most). */
+    val aperture: Float = 0f,
     val normalization: LensNormalization = LensNormalization.FOCAL,
     /** Focal lengths and optical centre in reference pixels (only fx/fy matter for [LensNormalization.FOCAL]). */
     val fx: Double,
@@ -77,6 +79,7 @@ data class LensCalibration(
         return LensCalibration(
             focalMm = (focalMm + (o.focalMm - focalMm) * t).toFloat(),
             focusDistanceM = (focusDistanceM + (o.focusDistanceM - focusDistanceM) * t).toFloat(),
+            aperture = (aperture + (o.aperture - aperture) * t).toFloat(),
             normalization = normalization,
             fx = l(fx, o.fx), fy = l(fy, o.fy), cx = l(cx, o.cx), cy = l(cy, o.cy),
             k0 = l(k0, o.k0), k1 = l(k1, o.k1), k2 = l(k2, o.k2), k3 = l(k3, o.k3), p1 = l(p1, o.p1), p2 = l(p2, o.p2),
@@ -112,24 +115,39 @@ data class LensProfile(
         require(referenceWidth > 0 && referenceHeight > 0) { "Reference size must be positive" }
     }
 
-    /** The calibration for [focalMm], interpolated between the two nearest measured focal lengths. */
-    fun calibrationFor(focalMm: Float?, focusDistanceM: Float? = null): LensCalibration {
-        val sorted = calibrations.sortedWith(compareBy({ it.focalMm }, { it.focusDistanceM }))
-        if (sorted.size == 1 || focalMm == null || focalMm <= 0f) return pickFocus(sorted, sorted.first().focalMm, focusDistanceM)
-        val focals = sorted.map { it.focalMm }.distinct()
-        if (focalMm <= focals.first()) return pickFocus(sorted, focals.first(), focusDistanceM)
-        if (focalMm >= focals.last()) return pickFocus(sorted, focals.last(), focusDistanceM)
+    /**
+     * The calibration for [focalMm], interpolated between the two nearest measured focal lengths;
+     * at each of those the entry nearest [focusDistanceM] and then [aperture] is used.
+     */
+    fun calibrationFor(focalMm: Float?, focusDistanceM: Float? = null, aperture: Float? = null): LensCalibration {
+        val focals = calibrations.map { it.focalMm }.distinct().sorted()
+        fun at(f: Float) = pick(f, focusDistanceM, aperture)
+        if (focals.size == 1 || focalMm == null || focalMm <= 0f) return at(focals.first())
+        if (focalMm <= focals.first()) return at(focals.first())
+        if (focalMm >= focals.last()) return at(focals.last())
         val hi = focals.first { it >= focalMm }
         val lo = focals.last { it <= focalMm }
-        if (hi == lo) return pickFocus(sorted, lo, focusDistanceM)
+        if (hi == lo) return at(lo)
         val t = ((focalMm - lo) / (hi - lo)).toDouble()
-        return pickFocus(sorted, lo, focusDistanceM).lerp(pickFocus(sorted, hi, focusDistanceM), t)
+        return at(lo).lerp(at(hi), t)
     }
 
-    private fun pickFocus(sorted: List<LensCalibration>, focal: Float, focus: Float?): LensCalibration {
-        val atFocal = sorted.filter { it.focalMm == focal }
-        if (focus == null || atFocal.size == 1) return atFocal.maxBy { it.focusDistanceM.let { d -> if (d <= 0f) Float.MAX_VALUE else d } }
-        return atFocal.minBy { abs((if (it.focusDistanceM <= 0f) 1000f else it.focusDistanceM) - focus) }
+    private fun pick(focal: Float, focus: Float?, aperture: Float?): LensCalibration {
+        var set = calibrations.filter { it.focalMm == focal }
+        if (set.size > 1) {
+            // Compare focus in dioptres (1 / metres), so 100 m and infinity count as near each other.
+            // Unknown focus means infinity, where most photos are focused.
+            fun dioptre(d: Float?) = if (d == null || d <= 0f) 0.0 else 1.0 / d
+            val want = dioptre(focus)
+            val best = set.minOf { abs(dioptre(it.focusDistanceM) - want) }
+            set = set.filter { abs(dioptre(it.focusDistanceM) - want) == best }
+        }
+        if (set.size > 1) {
+            // Unknown aperture: f/5.6, a typical middle stop.
+            val want = aperture?.takeIf { it > 0f } ?: 5.6f
+            set = listOf(set.minBy { abs((if (it.aperture <= 0f) want else it.aperture) - want) })
+        }
+        return set.first()
     }
 
     fun toJson(): String = JSON.encodeToString(serializer(), this)
@@ -268,6 +286,21 @@ class LensModel private constructor(
     val redScale: Double = (if (caEnabled && cal != null) cal.caRedScale else 1.0) * (1 + manualCaRed)
     val blueScale: Double = (if (caEnabled && cal != null) cal.caBlueScale else 1.0) * (1 + manualCaBlue)
 
+    /** Flat parameters for the GPU shader (see [GeometryShaders]). */
+    internal fun params(): LensParams {
+        val c = cal
+        return LensParams(
+            centerX = centerX, centerY = centerY, scaleX = sx, scaleY = sy,
+            k0 = c?.k0 ?: 1.0, k1 = c?.k1 ?: 0.0, k2 = c?.k2 ?: 0.0, k3 = c?.k3 ?: 0.0, p1 = c?.p1 ?: 0.0, p2 = c?.p2 ?: 0.0,
+            distortionAmount = if (hasProfileWarp) distortionAmount else 0.0,
+            manualK1 = manualK1, width = width, height = height, halfDiag = halfDiag,
+            redScale = redScale, blueScale = blueScale,
+            v1 = c?.v1 ?: 0.0, v2 = c?.v2 ?: 0.0, v3 = c?.v3 ?: 0.0,
+            vignetteAmount = if (c != null && c.hasVignetting) vignetteAmount else 0.0,
+            manualVignette = manualVignette, manualMidpoint = manualMidpoint,
+        )
+    }
+
     /**
      * Where the lens put the ideal (corrected) point [ux], [uy]: the source pixel a corrected
      * output pixel reads from. Cheap; this direction is what rendering needs.
@@ -356,9 +389,17 @@ class LensModel private constructor(
          * [profile] (null when none is known; manual sliders still apply). [focalMm] picks the
          * calibration of a zoom lens.
          */
-        fun of(width: Int, height: Int, lens: LensCorrection, profile: LensProfile?, focalMm: Float? = null): LensModel {
+        fun of(
+            width: Int,
+            height: Int,
+            lens: LensCorrection,
+            profile: LensProfile?,
+            focalMm: Float? = null,
+            focusDistanceM: Float? = null,
+            aperture: Float? = null,
+        ): LensModel {
             val useProfile = lens.profileEnabled && profile != null
-            val cal = if (useProfile) profile!!.calibrationFor(focalMm) else null
+            val cal = if (useProfile) profile!!.calibrationFor(focalMm, focusDistanceM, aperture) else null
             var scale = 1.0
             var offX = 0.0
             var offY = 0.0
@@ -389,3 +430,14 @@ class LensModel private constructor(
         const val MANUAL_CA_SCALE = 0.003
     }
 }
+
+/** [LensModel] flattened for uniforms; mirrors the shader's math one to one. */
+internal data class LensParams(
+    val centerX: Double, val centerY: Double, val scaleX: Double, val scaleY: Double,
+    val k0: Double, val k1: Double, val k2: Double, val k3: Double, val p1: Double, val p2: Double,
+    val distortionAmount: Double,
+    val manualK1: Double, val width: Int, val height: Int, val halfDiag: Double,
+    val redScale: Double, val blueScale: Double,
+    val v1: Double, val v2: Double, val v3: Double, val vignetteAmount: Double,
+    val manualVignette: Double, val manualMidpoint: Double,
+)
