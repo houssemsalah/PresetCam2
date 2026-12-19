@@ -64,6 +64,7 @@ import com.presetcam.domain.settings.VolumeKeyAction
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import com.presetcam.PresetCamApp
 import com.presetcam.ui.CameraViewModel
 import com.presetcam.ui.theme.CamColors
 import java.text.SimpleDateFormat
@@ -95,6 +96,8 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
     val counts by viewModel.diagnosticsCounts.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val smartCamera = remember(context) { (context.applicationContext as PresetCamApp).container.smartCamera }
+    val smartSettings by smartCamera.settings.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
     var confirmResetPresets by remember { mutableStateOf(false) }
@@ -453,6 +456,21 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     SettingsDivider()
                     SwitchRow("Haptic feedback", "Ticks on zoom stops, dials and the shutter", settings.haptics) { v ->
                         update { it.copy(haptics = v) }
+                    }
+                }
+            }
+            item {
+                SettingsGroup("Smart camera") {
+                    SwitchRow("Tap to track", "Tap a person, pet or object and focus and exposure follow it as it moves. Tap the box to stop", smartSettings.tapToTrack) { v ->
+                        smartCamera.updateSettings { it.copy(tapToTrack = v) }
+                    }
+                    SettingsDivider()
+                    SwitchRow("Scene suggestions", "Recognises food, sunsets, pets, stages and more on the phone, and offers a matching preset. It never switches by itself", smartSettings.sceneSuggestions) { v ->
+                        smartCamera.updateSettings { it.copy(sceneSuggestions = v) }
+                    }
+                    SettingsDivider()
+                    SwitchRow("Group portraits", "With several faces in the frame, focus and exposure cover all of them, not just the nearest", smartSettings.groupPortrait) { v ->
+                        smartCamera.updateSettings { it.copy(groupPortrait = v) }
                     }
                 }
             }

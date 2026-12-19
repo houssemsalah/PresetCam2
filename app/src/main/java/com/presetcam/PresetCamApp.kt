@@ -11,6 +11,8 @@ import com.presetcam.camera.DeviceStatus
 import com.presetcam.camera.LocationTagger
 import com.presetcam.camera.ProVideoController
 import com.presetcam.camera.SceneSensors
+import com.presetcam.camera.SmartCameraController
+import com.presetcam.camera.SmartCameraStore
 import com.presetcam.data.AppExtractor
 import com.presetcam.data.ConfigTransfer
 import com.presetcam.data.PresetRepository
@@ -34,6 +36,7 @@ private val Context.sessionStore: DataStore<Preferences> by preferencesDataStore
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 private val Context.proVideoStore: DataStore<Preferences> by preferencesDataStore(name = "pro_video")
 private val Context.careStore: DataStore<Preferences> by preferencesDataStore(name = "care")
+private val Context.smartCameraStore: DataStore<Preferences> by preferencesDataStore(name = "smart_camera")
 
 /** Manual dependency container. Replace with Hilt once there are several feature modules. */
 class AppContainer(context: Context) {
@@ -57,6 +60,7 @@ class AppContainer(context: Context) {
         context.applicationContext, context.contentResolver, presetRepository, settingsRepository, proVideoRepository, carePreferences, diagnostics,
     )
     val powerManager: CameraPowerManager = CameraPowerManager(context.applicationContext, diagnostics)
+    val smartCamera: SmartCameraController = SmartCameraController(SmartCameraStore(context.smartCameraStore), cameraEngine, diagnostics)
 
     /** Battery care follows its switch; the kept backup is refreshed once per app start if something changed. */
     fun startBackgroundCare() {

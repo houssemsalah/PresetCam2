@@ -1,5 +1,7 @@
 package com.presetcam.ui
 
+import android.annotation.SuppressLint
+import android.graphics.PointF
 import com.presetcam.PresetCamApp
 import com.presetcam.camera.ProVideoContext
 import android.content.ActivityNotFoundException
@@ -67,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -101,6 +104,7 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.camera.LensFacing
+import com.presetcam.camera.SmartContext
 import com.presetcam.camera.Live3AState
 import com.presetcam.camera.RecordingState
 import com.presetcam.camera.ThermalLevel
@@ -109,6 +113,7 @@ import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.ExtensionKind
+import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.Histogram
 import com.presetcam.domain.LensMap
@@ -138,6 +143,9 @@ import com.presetcam.ui.components.FocusReticle
 import com.presetcam.ui.components.GalleryThumbnail
 import com.presetcam.ui.components.ExposureMonitorLayer
 import com.presetcam.ui.components.GridOverlay
+import com.presetcam.ui.components.GroupChip
+import com.presetcam.ui.components.SceneChip
+import com.presetcam.ui.components.TrackingOverlay
 import com.presetcam.ui.components.HighSpeedViewfinder
 import com.presetcam.ui.components.PeakingOverlay
 import com.presetcam.ui.components.HistogramView
@@ -167,6 +175,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -333,6 +342,50 @@ fun CameraScreen(
         }
     }
 
+    // Smart camera: tap to track, scene suggestions and group portraits (SmartCameraController).
+    val smart = remember(context) { (context.applicationContext as PresetCamApp).container.smartCamera }
+    val smartSettings by smart.settings.collectAsStateWithLifecycle()
+    val smartTracking by smart.tracking.collectAsStateWithLifecycle()
+    val smartGroup by smart.group.collectAsStateWithLifecycle()
+    val smartScene by smart.scene.collectAsStateWithLifecycle()
+    val smartScope = rememberCoroutineScope()
+    val smartContext = SmartContext(
+        onScreen = streaming && highSpeedPreview == null,
+        photo = !isVideo,
+        video = isVideo,
+        recording = isRecording,
+        pro = state.mode.isPro,
+        smartAuto = autoActive,
+        backCamera = state.facing == LensFacing.BACK,
+        presetId = state.selectedPresetId,
+        focusAuto = preset.focus == FocusSetting.Auto,
+        restrictedSession = preset.extension != ExtensionKind.NONE || plan?.slowMotion == true,
+        busy = state.busy || state.countdown != null,
+        presetIds = remember(state.presets) { state.presets.map { it.id }.toSet() },
+    )
+    LaunchedEffect(smartContext) { smart.setContext(smartContext) }
+    DisposableEffect(smart) { onDispose { smart.setContext(SmartContext()) } }
+    // PreviewView's metering point factory maps view pixels to the preview buffer (main thread only).
+    val toBuffer: (Float, Float) -> PointF? = { x, y -> previewView.toBufferPoint(x, y) }
+    // While a subject is tracked, follow it about ten times a second.
+    LaunchedEffect(smartTracking != null, streaming) {
+        if (smartTracking == null || !streaming) return@LaunchedEffect
+        while (true) {
+            val frame = previewView.bitmap
+            if (frame != null) smart.onTrackingFrame(frame, previewView.width, previewView.height, toBuffer)
+            delay(SMART_TRACK_INTERVAL_MS)
+        }
+    }
+    // Scene recognition runs about once a second, only where a suggestion could be shown.
+    val sceneSampling = smartSettings.sceneSuggestions && smart.canSuggest(smartContext)
+    LaunchedEffect(sceneSampling) {
+        if (!sceneSampling) return@LaunchedEffect
+        while (true) {
+            delay(SMART_SCENE_INTERVAL_MS)
+            previewView.bitmap?.let { frame -> smart.onSceneFrame(frame) }
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Layer 1: viewfinder. 3:4 sits under the quick bar like the stock camera; 9:16 is centred full-bleed.
         Box(
@@ -365,9 +418,22 @@ fun CameraScreen(
                                 val next = currentModes.getOrNull(if (drag.x < 0) index + 1 else index - 1)
                                 if (next != null) viewModel.setShootingMode(next)
                             } else if (drag.getDistance() < tapSlopPx) {
-                                focusPoint = down.position
-                                focusKey = System.nanoTime()
-                                viewModel.focusAt(previewView.meteringPointFactory.createPoint(down.position.x, down.position.y))
+                                val tap = down.position
+                                val plainFocus = {
+                                    focusPoint = tap
+                                    focusKey = System.nanoTime()
+                                    viewModel.focusAt(previewView.meteringPointFactory.createPoint(tap.x, tap.y))
+                                }
+                                if (smart.wantsTaps) {
+                                    // Tap to track: follow what was tapped; a flat area falls back to tap focus.
+                                    smartScope.launch {
+                                        val handled = smart.onTap(previewView.bitmap, tap.x, tap.y, previewView.width, previewView.height, toBuffer)
+                                        if (!handled) plainFocus()
+                                    }
+                                } else {
+                                    smart.noteManualFocus()
+                                    plainFocus()
+                                }
                             }
                         }
                     }
@@ -417,6 +483,7 @@ fun CameraScreen(
             if (preset.options.socialGuides && isVideo) SafeZoneGuides()
             if (showLevel) LevelIndicator(roll)
             FocusReticle(focusPoint, focusKey)
+            TrackingOverlay(smartTracking)
             CaptureBlink(state.captureFlash)
             CountdownBadge(state.countdown)
 
@@ -540,6 +607,24 @@ fun CameraScreen(
                 auto = state.autoDecision.takeIf { state.mode == ShootingMode.AUTO && !isRecording },
                 onAutoKeep = { tick(); viewModel.lockAutoChoices() },
                 onSuggestion = { id -> tick(); viewModel.selectPreset(id) },
+                smartChip = {
+                    val scene = smartScene
+                    val name = scene?.let { s -> state.presets.firstOrNull { it.id == s.presetId }?.name }
+                    if (scene != null && name != null) {
+                        SceneChip(
+                            scene = scene,
+                            presetName = name,
+                            onUse = {
+                                tick()
+                                smart.acceptScene()
+                                viewModel.selectPreset(scene.presetId)
+                            },
+                            onDismiss = smart::dismissScene,
+                        )
+                    } else {
+                        smartGroup?.let { GroupChip(it) }
+                    }
+                },
                 onWarnings = viewModel::openEditor,
                 onBefore = viewModel::setBeforeView,
                 onFocusEnhancer = { tick(); viewModel.cycleFocusEnhancer() },
@@ -728,6 +813,18 @@ private const val HISTOGRAM_SAMPLE_W = 72
 private const val HISTOGRAM_SAMPLE_H = 96
 private const val HISTOGRAM_INTERVAL_MS = 500L
 private const val AUTO_SAMPLE_INTERVAL_MS = 330L
+
+/**
+ * A viewfinder pixel as a point normalised to the preview buffer (sensor orientation, with
+ * PreviewView's crop, rotation and selfie mirror already applied), for the smart camera's metering
+ * regions. MeteringPoint's coordinates are library-group API in CameraX, but they have been the
+ * same since 1.0 and reading them avoids redoing PreviewView's transform by hand.
+ */
+@SuppressLint("RestrictedApi")
+private fun PreviewView.toBufferPoint(x: Float, y: Float): PointF =
+    meteringPointFactory.createPoint(x, y).let { PointF(it.x, it.y) }
+private const val SMART_TRACK_INTERVAL_MS = 100L
+private const val SMART_SCENE_INTERVAL_MS = 1200L
 private const val BYTES_PER_GB = 1024f * 1024f * 1024f
 private const val FULL_CIRCLE_DEGREES = 360f
 
@@ -1085,6 +1182,7 @@ private fun ViewfinderCluster(
     onAutoKeep: () -> Unit,
     onSuggestion: (String) -> Unit,
     onWarnings: () -> Unit,
+    smartChip: (@Composable () -> Unit)? = null,
     onBefore: (Boolean) -> Unit,
     onFocusEnhancer: () -> Unit,
     onZoom: (Float) -> Unit,
@@ -1095,6 +1193,8 @@ private fun ViewfinderCluster(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         suggestion?.let { hint -> SuggestionChip(hint.text) { onSuggestion(hint.presetId) } }
+        // The smart camera's chip (scene suggestion or group focus) never stacks on a light-based hint.
+        if (suggestion == null) smartChip?.invoke()
         strength?.let { StrengthSlider(it, onStrength) }
         retouch?.let { RetouchBar(it, onRetouch) }
         multiFrame?.let { MultiFrameChips(it, onMultiFrame) }
