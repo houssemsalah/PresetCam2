@@ -10,6 +10,8 @@ import com.presetcam.camera.DeviceStatus
 import com.presetcam.camera.LocationTagger
 import com.presetcam.camera.ProVideoController
 import com.presetcam.camera.SceneSensors
+import com.presetcam.camera.SmartCameraController
+import com.presetcam.camera.SmartCameraStore
 import com.presetcam.data.AppExtractor
 import com.presetcam.data.ConfigTransfer
 import com.presetcam.data.PresetRepository
@@ -22,6 +24,7 @@ private val Context.presetStore: DataStore<Preferences> by preferencesDataStore(
 private val Context.sessionStore: DataStore<Preferences> by preferencesDataStore(name = "session")
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 private val Context.proVideoStore: DataStore<Preferences> by preferencesDataStore(name = "pro_video")
+private val Context.smartCameraStore: DataStore<Preferences> by preferencesDataStore(name = "smart_camera")
 
 /** Manual dependency container. Replace with Hilt once there are several feature modules. */
 class AppContainer(context: Context) {
@@ -37,6 +40,7 @@ class AppContainer(context: Context) {
     val appExtractor: AppExtractor = AppExtractor(context.applicationContext, settingsRepository, diagnostics)
     val proVideoRepository: ProVideoRepository = ProVideoRepository(context.proVideoStore)
     val proVideo: ProVideoController = ProVideoController(context.applicationContext, proVideoRepository, cameraEngine, diagnostics)
+    val smartCamera: SmartCameraController = SmartCameraController(SmartCameraStore(context.smartCameraStore), cameraEngine, diagnostics)
 }
 
 class PresetCamApp : Application() {

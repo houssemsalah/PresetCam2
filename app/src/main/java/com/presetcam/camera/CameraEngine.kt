@@ -96,6 +96,8 @@ import com.presetcam.domain.WbIlluminant
 import com.presetcam.domain.WhiteBalance
 import com.presetcam.domain.ZoomStop
 import com.presetcam.domain.retouch.RetouchSettings
+import com.presetcam.domain.scene.LensGeometry
+import com.presetcam.domain.scene.SensorRect
 import com.presetcam.domain.sessionKey
 import com.presetcam.domain.settings.AntiBanding
 import com.presetcam.domain.settings.AssistantSettings
@@ -298,6 +300,19 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     private val _live3A = MutableStateFlow(Live3AState())
     val live3A: StateFlow<Live3AState> = _live3A.asStateFlow()
+
+    // Smart camera (ledger 7.13): metering regions steered by SmartCameraController.
+    @Volatile private var meteringOverride: MeteringOverride? = null
+    /** The Camera2 options applyLive last set; restored when an override ends. */
+    private var liveOptions: CaptureRequestOptions? = null
+    @Volatile private var meteringAllowed: Boolean = false
+    private var previewUseCase: Preview? = null
+    private val _meteringEpoch = MutableStateFlow(0)
+    /** Bumps whenever a session change dropped the metering override. */
+    val meteringEpoch: StateFlow<Int> = _meteringEpoch.asStateFlow()
+    private val _sensorFrame = MutableStateFlow<SensorFrame?>(null)
+    /** Crop, zoom, faces and focus from the capture results, a few times a second. */
+    val sensorFrame: StateFlow<SensorFrame?> = _sensorFrame.asStateFlow()
 
     private val _recording = MutableStateFlow<RecordingState>(RecordingState.Idle)
     val recording: StateFlow<RecordingState> = _recording.asStateFlow()
@@ -830,6 +845,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         camera?.let { clearOverrides(it) }
         cameraProvider.unbindAll()
         camera = null
+        dropMetering(newSession = true)
+        _sensorFrame.value = null
         adaptiveDetail = null
         imageCapture = null
         videoCapture = null
@@ -865,6 +882,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         if (key.stabilization == VideoStabilization.SUPER_STEADY) previewBuilder.setPreviewStabilizationEnabled(true)
         if (key.hlgVideo) previewBuilder.setDynamicRange(if (key.recorder.sdrMonitor) DynamicRange.SDR else DynamicRange.HLG_10_BIT)
         val preview = previewBuilder.build().also { it.surfaceProvider = surfaceProvider }
+        previewUseCase = preview
         val effect: CameraEffect? = if (key.gpuFilter) {
             val targets = if (key.session.mode == CaptureMode.VIDEO) {
                 CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE
@@ -1098,6 +1116,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         if (preset.extension != ExtensionKind.NONE) {
             aeIsAuto = true
             adaptiveDetail = null
+            dropMetering()
             applyExtensionControls(boundCamera, preset, beforeView)
             return
         }
@@ -1105,6 +1124,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         if (key?.slowMotion == true) {
             aeIsAuto = true
             adaptiveDetail = null
+            dropMetering()
             return
         }
 
@@ -1142,6 +1162,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
         applyProcessing(builder, boundCamera, assistant, preset, plan.hdrVideo, beforeView)
         applyOptics(builder, boundCamera, preset, manual == null)
+        // Smart camera: the camera's own face detector feeds group portraits and scene suggestions.
+        faceDetectMode(boundCamera)?.let { builder.setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, it) }
 
         val control = Camera2CameraControl.from(boundCamera.cameraControl)
         guarded("Camera2 options") {
@@ -1153,6 +1175,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 control.setCaptureRequestOptions(builder.build()).await()
             }
             lastAppliedWb = wb
+        }
+        liveOptions = builder.build()
+        meteringAllowed = preset.focus == FocusSetting.Auto || preset.focus == FocusSetting.Hyperfocal
+        // The options above replaced everything: put the smart camera's regions back on top.
+        val override = meteringOverride
+        if (override != null) {
+            if (meteringAllowed) guarded("Smart metering") { control.addCaptureRequestOptions(meteringOptions(override)).await() } else dropMetering()
         }
     }
 
@@ -1434,6 +1463,140 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         var focused = false
         guarded("Focus") { focused = target.cameraControl.startFocusAndMetering(action).await().isFocusSuccessful }
         focused
+    }
+
+    /**
+     * Forgets the smart camera's override (the session it was set on is gone or can't take it).
+     * A [newSession] always bumps the epoch, so the smart camera also re-reads the camera's facts.
+     */
+    private fun dropMetering(newSession: Boolean = false) {
+        meteringAllowed = false
+        liveOptions = null
+        if (meteringOverride != null || newSession) {
+            meteringOverride = null
+            _meteringEpoch.update { it + 1 }
+        }
+    }
+
+    /** Aspect ratio (long side over short) of the preview buffer, for mapping viewfinder points. */
+    fun previewBufferAspect(): Float? {
+        val size = previewUseCase?.resolutionInfo?.resolution ?: return null
+        if (size.width <= 0 || size.height <= 0) return null
+        return maxOf(size.width, size.height).toFloat() / minOf(size.width, size.height)
+    }
+
+    /** Metering limits and lens geometry of the bound camera, or null when none is bound. */
+    /** The cheapest face detection mode the camera offers (SIMPLE gives boxes and scores), or null. */
+    private fun faceDetectMode(target: Camera): Int? {
+        val modes = Camera2CameraInfo.from(target.cameraInfo)
+            .getCameraCharacteristic(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES) ?: return null
+        return when {
+            CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE in modes -> CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE
+            CaptureRequest.STATISTICS_FACE_DETECT_MODE_FULL in modes -> CaptureRequest.STATISTICS_FACE_DETECT_MODE_FULL
+            else -> null
+        }
+    }
+
+    fun smartMeteringCaps(): SmartMeteringCaps? {
+        val info = camera?.cameraInfo ?: return null
+        val c2 = Camera2CameraInfo.from(info)
+        val array = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return null
+        val sensor = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+        val focal = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+        val calibration = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION)
+        val sceneModes = c2.getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES) ?: IntArray(0)
+        val sensorWidth = sensor?.width ?: 0f
+        return SmartMeteringCaps(
+            activeArray = SensorRect(0, 0, array.width(), array.height()),
+            maxAfRegions = c2.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0,
+            maxAeRegions = c2.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0,
+            facePriority = CaptureRequest.CONTROL_SCENE_MODE_FACE_PRIORITY in sceneModes,
+            lens = LensGeometry(
+                activeWidth = array.width(),
+                sensorWidthMm = sensorWidth,
+                focalMm = focal,
+                equivalentFocalMm = (if (sensor != null && focal > 0f) equivalentFocal(focal, sensor) else null) ?: DEFAULT_EQUIVALENT_FOCAL_MM,
+                focusCalibrated = calibration != null &&
+                    calibration != CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED,
+                minFocusDiopters = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
+            ),
+        )
+    }
+
+    /**
+     * Steers focus and exposure to [override] (null hands them back to the camera). [epoch] must
+     * still be [meteringEpoch]'s value, so an update computed for a session that has since
+     * changed is refused. With [waitForLock] false the call gives up at once when another camera
+     * call is running (tracking just tries again with the next frame). Returns true when applied.
+     */
+    suspend fun setMeteringOverride(override: MeteringOverride?, epoch: Int, waitForLock: Boolean): Boolean {
+        if (waitForLock) sessionLock.lock() else if (!sessionLock.tryLock()) return false
+        try {
+            if (epoch != _meteringEpoch.value) return false
+            val target = camera ?: return false
+            if (override != null && !meteringAllowed) return false
+            val control = Camera2CameraControl.from(target.cameraControl)
+            var applied = false
+            guarded("Smart metering") {
+                if (override == null) {
+                    val base = liveOptions
+                    if (base != null) control.setCaptureRequestOptions(base).await() else control.clearCaptureRequestOptions().await()
+                } else {
+                    // A tap focus still holding its lock would fight the regions.
+                    if (meteringOverride == null) target.cameraControl.cancelFocusAndMetering().await()
+                    control.addCaptureRequestOptions(meteringOptions(override)).await()
+                }
+                applied = true
+            }
+            if (applied) meteringOverride = override
+            return applied
+        } finally {
+            sessionLock.unlock()
+        }
+    }
+
+    /**
+     * Camera2 options for [override]. Every override sets the same keys (mode, AF mode, regions),
+     * so adding one over another never leaves a stale value behind.
+     */
+    private fun meteringOptions(override: MeteringOverride): CaptureRequestOptions {
+        val builder = CaptureRequestOptions.Builder()
+        val continuous = if (boundKey?.session?.mode == CaptureMode.VIDEO) {
+            CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+        } else {
+            CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+        }
+        fun regions(rects: List<SensorRect>) = rects.map {
+            android.hardware.camera2.params.MeteringRectangle(it.left, it.top, it.width, it.height, android.hardware.camera2.params.MeteringRectangle.METERING_WEIGHT_MAX)
+        }.toTypedArray()
+        when (override) {
+            is MeteringOverride.Track -> {
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, continuous)
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_REGIONS, regions(listOf(override.region)))
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_REGIONS, regions(listOf(override.region)))
+            }
+            is MeteringOverride.Group -> {
+                if (override.facePriority) {
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_USE_SCENE_MODE)
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_FACE_PRIORITY)
+                } else {
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                }
+                val pin = override.pinDiopters
+                if (pin != null) {
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                    builder.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, pin)
+                } else {
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, continuous)
+                }
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_REGIONS, regions(listOf(override.afRegion)))
+                if (override.aeRegions.isNotEmpty()) {
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_REGIONS, regions(override.aeRegions))
+                }
+            }
+        }
+        return builder.build()
     }
 
     private fun clearOverrides(target: Camera) {
@@ -2070,6 +2233,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             frameCounter = (frameCounter + 1) % LIVE_STATE_EVERY_N_FRAMES
             if (frameCounter != 0) return
             trackOis(result, activeLens)
+            _sensorFrame.value = SensorFrame.from(result)
             _live3A.value = Live3AState(
                 iso = iso,
                 exposureNanos = exposure,
