@@ -1,5 +1,6 @@
 package com.presetcam.ui
 
+import android.annotation.SuppressLint
 import android.graphics.PointF
 import com.presetcam.PresetCamApp
 import com.presetcam.camera.ProVideoContext
@@ -362,9 +363,7 @@ fun CameraScreen(
     LaunchedEffect(smartContext) { smart.setContext(smartContext) }
     DisposableEffect(smart) { onDispose { smart.setContext(SmartContext()) } }
     // PreviewView's metering point factory maps view pixels to the preview buffer (main thread only).
-    val toBuffer: (Float, Float) -> PointF? = { x, y ->
-        previewView.meteringPointFactory.createPoint(x, y).let { PointF(it.x, it.y) }
-    }
+    val toBuffer: (Float, Float) -> PointF? = { x, y -> previewView.toBufferPoint(x, y) }
     // While a subject is tracked, follow it about ten times a second.
     LaunchedEffect(smartTracking != null, streaming) {
         if (smartTracking == null || !streaming) return@LaunchedEffect
@@ -793,6 +792,16 @@ private const val HISTOGRAM_SAMPLE_W = 72
 private const val HISTOGRAM_SAMPLE_H = 96
 private const val HISTOGRAM_INTERVAL_MS = 500L
 private const val AUTO_SAMPLE_INTERVAL_MS = 330L
+
+/**
+ * A viewfinder pixel as a point normalised to the preview buffer (sensor orientation, with
+ * PreviewView's crop, rotation and selfie mirror already applied), for the smart camera's metering
+ * regions. MeteringPoint's coordinates are library-group API in CameraX, but they have been the
+ * same since 1.0 and reading them avoids redoing PreviewView's transform by hand.
+ */
+@SuppressLint("RestrictedApi")
+private fun PreviewView.toBufferPoint(x: Float, y: Float): PointF =
+    meteringPointFactory.createPoint(x, y).let { PointF(it.x, it.y) }
 private const val SMART_TRACK_INTERVAL_MS = 100L
 private const val SMART_SCENE_INTERVAL_MS = 1200L
 private const val BYTES_PER_GB = 1024f * 1024f * 1024f
