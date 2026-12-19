@@ -175,7 +175,7 @@ object DevelopAuto {
         val tones = work.measure(s)
         val low = tones.at(0.005f)
         val blacks = if (low > 0.04f || low < 0.012f) {
-            solve(-50f, 30f) { b -> work.measure(s.with(DevelopParam.BLACKS, b)).at(0.005f) - 0.025f }
+            solve(BLACKS_FLOOR - BLACKS_HAZE * ColorMath.smoothstep(0.22f, 0.4f, low), 30f) { b -> work.measure(s.with(DevelopParam.BLACKS, b)).at(0.005f) - 0.025f }
         } else {
             0f
         }
@@ -197,6 +197,10 @@ object DevelopAuto {
         s = s.with(mapOf(DevelopParam.VIBRANCE to vibrance, DevelopParam.SATURATION to saturation))
         return TONE_PARAMS.associateWith { s[it] }
     }
+
+    /** Blacks reaches this far, and [BLACKS_HAZE] further on a hazy photo whose darkest parts are lifted grey. */
+    private const val BLACKS_FLOOR = -50f
+    private const val BLACKS_HAZE = 45f
 
     /** Mid-grey key in perceptual brightness: the log-average a well-exposed photo sits at. */
     private const val KEY = 0.43f
@@ -263,14 +267,29 @@ object DevelopAuto {
         val light = light(work) ?: return 0f to 0f
         val full = WhiteBalance.neutralise(light)
         var temp = full.temp
-        val tint = full.tint
         if (temp < 0f) {
             // Removing warmth: keep 15% of it, and a little more of a very warm light (a sunset,
             // candles), which is usually why the photo was taken.
             temp *= 0.85f * (1f - 0.25f * ColorMath.smoothstep(-40f, -80f, temp))
+        } else {
+            // Removing coolness (shade, blue hour): keep some of the mood, and much more of it
+            // in a dim scene, where a blue light is the look rather than a mistake.
+            val key = keyOf(work.measure(DevelopSettings.DEFAULT))
+            temp = soft(temp * COOL_KEEP * (1f - 0.55f * ColorMath.smoothstep(0.34f, 0.16f, key)), TEMP_LIMIT)
         }
-        return kotlin.math.round(temp) to kotlin.math.round(tint * 0.9f)
+        // Real light varies mostly along warm-cool; a strong green or magenta reading is more
+        // often a coloured object taken for grey, so Tint moves less and never to an extreme.
+        val tint = soft(full.tint * TINT_SHARE, TINT_LIMIT)
+        return kotlin.math.round(temp) to kotlin.math.round(tint)
     }
+
+    /** [x] eased toward ±[limit]: unchanged when small, never past the limit. */
+    private fun soft(x: Float, limit: Float): Float = limit * kotlin.math.tanh(x / limit)
+
+    private const val COOL_KEEP = 0.75f
+    private const val TINT_SHARE = 0.9f
+    private const val TINT_LIMIT = 50f
+    private const val TEMP_LIMIT = 75f
 
     /**
      * The colour of the light in [work] (linear RGB, unit luminance), or null when the photo
