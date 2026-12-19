@@ -102,6 +102,12 @@
                 "burstOnHold": {
                     "type": "boolean"
                 },
+                "quickShutter": {
+                    "type": "boolean"
+                },
+                "focusFirst": {
+                    "type": "boolean"
+                },
                 "shutterSound": {
                     "type": "boolean"
                 },
