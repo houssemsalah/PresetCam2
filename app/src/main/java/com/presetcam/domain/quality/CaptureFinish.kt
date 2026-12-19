@@ -1,0 +1,340 @@
+package com.presetcam.domain.quality
+
+import com.presetcam.domain.settings.Sharpening
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * What the capture finishing pass may do to a photo, from the camera settings.
+ *
+ * @property detail sharpening ceiling, 0 = off ([LIGHT_DETAIL] or [FULL_DETAIL] from the
+ *   Sharpening setting); the photo's own noise lowers it further.
+ * @property skinTone balance skin tones on the faces found (Protect skin tones, auto white balance).
+ * @property highlightRolloff near-white highlights fade to clean white instead of a coloured band.
+ */
+data class FinishSettings(
+    val detail: Float = 0f,
+    val skinTone: Boolean = false,
+    val highlightRolloff: Boolean = true,
+) {
+    val isNoOp: Boolean get() = detail <= 0f && !skinTone && !highlightRolloff
+
+    /** Worth reading and rewriting a photo for on its own (the highlight step only rides along). */
+    val worthAPass: Boolean get() = detail > 0f || skinTone
+
+    companion object {
+        const val LIGHT_DETAIL: Float = 0.3f
+        const val FULL_DETAIL: Float = 0.5f
+
+        val NONE: FinishSettings = FinishSettings(detail = 0f, skinTone = false, highlightRolloff = false)
+
+        /**
+         * Settings for one capture. Original ([original]) stays exactly the phone's photo, and so
+         * do the phone's own Night, Portrait and other vendor modes ([vendorMode]). Black and white
+         * looks ([mono]) skip the skin step; a white balance the user chose ([autoWhiteBalance]
+         * false) is their colour, so skin is left alone too. A merged photo ([merged]: Night,
+         * Smart Auto stacks) was already sharpened to its frame count by the merge, so it only
+         * gets the colour steps.
+         *
+         * The amounts are deliberately gentler than Lightroom's defaults: the phone's own edge
+         * enhancement (EDGE_MODE from the same setting) already lifts the finest edges, so this
+         * pass mainly brings back the texture that noise reduction flattens.
+         */
+        fun forCapture(
+            original: Boolean,
+            mono: Boolean,
+            sharpening: Sharpening,
+            protectSkinTones: Boolean,
+            autoWhiteBalance: Boolean,
+            vendorMode: Boolean,
+            merged: Boolean = false,
+        ): FinishSettings {
+            if (original || vendorMode) return NONE
+            return FinishSettings(
+                detail = if (merged) 0f else when (sharpening) {
+                    Sharpening.OFF -> 0f
+                    Sharpening.LIGHT -> LIGHT_DETAIL
+                    Sharpening.FULL -> FULL_DETAIL
+                },
+                skinTone = protectSkinTones && autoWhiteBalance && !mono,
+                highlightRolloff = true,
+            )
+        }
+    }
+}
+
+/** The finishing pass measured for one photo. */
+data class FinishPlan(
+    /** Sharpening amount after the noise gate. */
+    val detail: Float,
+    /** Detail smaller than this (8-bit luma levels) is treated as noise and left alone. */
+    val coring: Float,
+    /** Measured noise, 8-bit luma levels. */
+    val noise: Float,
+    val skin: SkinCorrection?,
+    val highlight: Boolean,
+) {
+    val isNoOp: Boolean get() = detail <= 0f && skin == null && !highlight
+}
+
+/**
+ * The finishing pass every photo gets after capture (ledger 6.6), before the look:
+ *
+ * 1. **Detail**: luma-only two-band sharpening (fine detail at radius about 1 px, texture at
+ *    about 2 px) in the style of Lightroom's capture sharpening, never on colour, so no colour
+ *    fringes. Detail under the photo's measured noise level is cored out, so noise is not
+ *    sharpened; the amount drops as noise rises; skin gets 40% (pores stay, no crunch); deep
+ *    shadows and near-white highlights get less. Every result is held within the 3×3
+ *    neighbourhood's range plus [OVERSHOOT] levels, so edges get crisper without halos.
+ * 2. **Skin tones**: [SkinToneBalance] when the faces' skin is outside the natural band.
+ * 3. **Highlight roll-off**: where a bright, pale colour approaches white (sunlit skin shine,
+ *    sky by the sun, a white shirt in warm light), clipping of one channel makes a yellow,
+ *    cyan or pink band at the edge of the white. Those colours fade smoothly into white, as
+ *    film's shoulder does; saturated bright colours (a yellow flower, a red sign) keep theirs.
+ *
+ * Works strip by strip, so memory stays small at 50 MP and strips can run in parallel.
+ */
+object CaptureFinish {
+    /** Noise level (8-bit) at which sharpening is halved. */
+    const val NOISE_HALF: Float = 3f
+    const val OVERSHOOT: Float = 2.5f
+    const val SKIN_DETAIL: Float = 0.4f
+    const val TEXTURE_BAND: Float = 0.8f
+    const val ROLLOFF: Float = 0.5f
+    const val STRIP_ROWS: Int = 96
+
+    private const val SIGMA_FINE: Double = 0.9
+    private const val SIGMA_TEXTURE: Double = 2.2
+    private val KERNEL_FINE: FloatArray = gaussian(SIGMA_FINE)
+    private val KERNEL_TEXTURE: FloatArray = gaussian(SIGMA_TEXTURE)
+
+    /** Rows above and below a strip needed by the widest blur plus the 3×3 range. */
+    val MARGIN: Int = KERNEL_TEXTURE.size / 2 + 1
+
+    /**
+     * Bytes [apply] needs on top of the photo itself with [threads] strips in flight: the boundary
+     * snapshot plus each strip's pixels and its luma, blurs and output.
+     */
+    fun workingBytes(width: Int, height: Int, threads: Int, stripRows: Int = STRIP_ROWS): Long {
+        val strips = (height + stripRows - 1) / stripRows
+        val snapshot = (strips - 1).coerceAtLeast(0).toLong() * 2 * MARGIN * width * 4
+        val stripPixels = (stripRows + 2L * MARGIN) * width
+        // ext + own ints, luma + two blur results + one blur scratch floats, and headroom.
+        val perStrip = stripPixels * 4 * 7
+        return snapshot + perStrip * threads.coerceAtLeast(1)
+    }
+
+    /** Measures [source] and decides what to do; [faces] are photo pixel boxes (may be empty). */
+    fun plan(source: PixelRows, settings: FinishSettings, faces: List<Region>): FinishPlan {
+        val noise = if (settings.detail > 0f) NoiseEstimate.sigma(source) else 0f
+        val gate = 1f / (1f + (noise / NOISE_HALF) * (noise / NOISE_HALF))
+        val skin = if (settings.skinTone && faces.isNotEmpty()) SkinToneBalance.measure(source, faces) else null
+        return FinishPlan(
+            detail = settings.detail * gate,
+            coring = max(0.8f, 2f * noise),
+            noise = noise,
+            skin = skin,
+            highlight = settings.highlightRolloff,
+        )
+    }
+
+    /**
+     * Applies [plan] to [target] in place. [parallel] runs `task(i)` for i in 0 until count, in any
+     * order and on any threads (default: one after another). Reads and writes of [target] are
+     * serialised, so it need not be thread-safe.
+     */
+    fun apply(
+        target: PixelRows,
+        plan: FinishPlan,
+        stripRows: Int = STRIP_ROWS,
+        parallel: (count: Int, task: (Int) -> Unit) -> Unit = { n, task -> for (i in 0 until n) task(i) },
+    ) {
+        if (plan.isNoOp) return
+        val w = target.width
+        val h = target.height
+        val strips = (h + stripRows - 1) / stripRows
+        val m = MARGIN
+        // Rows next to a strip boundary as captured, so a strip never reads a neighbour's output.
+        val boundary = HashMap<Int, IntArray>()
+        for (s in 1 until strips) {
+            val y = s * stripRows
+            for (yy in max(0, y - m) until min(h, y + m)) {
+                if (yy !in boundary) boundary[yy] = IntArray(w).also { target.read(yy, 1, it) }
+            }
+        }
+        val lock = Any()
+        parallel(strips) { s ->
+            val y0 = s * stripRows
+            val y1 = min(h, y0 + stripRows)
+            val e0 = max(0, y0 - m)
+            val e1 = min(h, y1 + m)
+            val ext = IntArray((e1 - e0) * w)
+            // Own rows from the target, margin rows from the snapshot.
+            val own = IntArray((y1 - y0) * w)
+            synchronized(lock) { target.read(y0, y1 - y0, own) }
+            for (yy in e0 until e1) {
+                val dst = (yy - e0) * w
+                if (yy in y0 until y1) {
+                    System.arraycopy(own, (yy - y0) * w, ext, dst, w)
+                } else {
+                    System.arraycopy(boundary.getValue(yy), 0, ext, dst, w)
+                }
+            }
+            processStrip(ext, w, e0, e1, y0, y1, plan, own)
+            synchronized(lock) { target.write(y0, y1 - y0, own) }
+        }
+    }
+
+    /** Finishes rows [y0, y1) into [out], reading [ext] (rows [e0, e1)). */
+    private fun processStrip(ext: IntArray, w: Int, e0: Int, e1: Int, y0: Int, y1: Int, plan: FinishPlan, out: IntArray) {
+        val rows = e1 - e0
+        val sharpen = plan.detail > 0f
+        val luma = FloatArray(rows * w)
+        for (i in luma.indices) luma[i] = NoiseEstimate.luma(ext[i])
+        var fine: FloatArray? = null
+        var texture: FloatArray? = null
+        if (sharpen) {
+            fine = blur(luma, w, rows, KERNEL_FINE, y0 - e0, y1 - e0)
+            texture = blur(luma, w, rows, KERNEL_TEXTURE, y0 - e0, y1 - e0)
+        }
+        val lab = FloatArray(3)
+        val ab = FloatArray(2)
+        val rgb = FloatArray(3)
+        val amount = plan.detail
+        val t4Fine = pow4(plan.coring)
+        val t4Texture = pow4(plan.coring * 0.7f)
+        val skin = plan.skin
+        for (y in y0 until y1) {
+            val ry = y - e0
+            for (x in 0 until w) {
+                val i = ry * w + x
+                val p = ext[i]
+                var r = ((p shr 16) and 0xFF).toFloat()
+                var g = ((p shr 8) and 0xFF).toFloat()
+                var b = (p and 0xFF).toFloat()
+
+                var skinW = 0f
+                if (skin != null && r >= b && r >= g * 0.95f) {
+                    FastOklab.fromArgb(p, lab)
+                    skinW = SkinToneBalance.weight(skin, lab[0], lab[1], lab[2])
+                    if (skinW > 0.01f) {
+                        SkinToneBalance.shift(skin, skinW, lab[1], lab[2], ab)
+                        FastOklab.toSrgb(lab[0], ab[0], ab[1], rgb)
+                        r = rgb[0]
+                        g = rgb[1]
+                        b = rgb[2]
+                    }
+                }
+
+                if (sharpen) {
+                    val yv = luma[i]
+                    val d1 = yv - fine!![i]
+                    val d2 = fine[i] - texture!![i]
+                    // Soft coring with a steep knee: detail well above the noise passes whole,
+                    // detail at the noise level is mostly dropped.
+                    val q1 = pow4(d1)
+                    val q2 = pow4(d2)
+                    val c1 = d1 * q1 / (q1 + t4Fine)
+                    val c2 = d2 * q2 / (q2 + t4Texture)
+                    val skinMask = if (skin != null) max(skinW, quickSkin(p)) else quickSkin(p)
+                    val mask = SkinToneBalance.smoothstep(4f, 30f, yv) * (1f - SkinToneBalance.smoothstep(215f, 252f, yv)) *
+                        (1f - (1f - SKIN_DETAIL) * skinMask)
+                    val delta = amount * (c1 + TEXTURE_BAND * c2) * mask
+                    if (delta != 0f) {
+                        var lo = yv
+                        var hi = yv
+                        for (dy in -1..1) {
+                            val row = (ry + dy).coerceIn(0, rows - 1) * w
+                            for (dx in -1..1) {
+                                val v = luma[row + (x + dx).coerceIn(0, w - 1)]
+                                if (v < lo) lo = v
+                                if (v > hi) hi = v
+                            }
+                        }
+                        val ny = (yv + delta).coerceIn(lo - OVERSHOOT, hi + OVERSHOOT)
+                        val dyv = ny - yv
+                        r += dyv
+                        g += dyv
+                        b += dyv
+                    }
+                }
+
+                if (plan.highlight) {
+                    val mx = max(r, max(g, b))
+                    if (mx > HIGHLIGHT_START) {
+                        val mn = min(r, min(g, b))
+                        val k = ROLLOFF * SkinToneBalance.smoothstep(HIGHLIGHT_START, 255f, mx) *
+                            SkinToneBalance.smoothstep(0.45f, 0.8f, mn / mx)
+                        r += (mx - r) * k
+                        g += (mx - g) * k
+                        b += (mx - b) * k
+                    }
+                }
+
+                out[(y - y0) * w + x] = (p and ALPHA) or (to8(r) shl 16) or (to8(g) shl 8) or to8(b)
+            }
+        }
+    }
+
+    /** Max channel above which pale colours start fading to white. */
+    const val HIGHLIGHT_START: Float = 229f
+
+    private const val ALPHA: Int = -0x1000000
+
+    private fun pow4(v: Float): Float {
+        val s = v * v
+        return s * s
+    }
+
+    private fun to8(v: Float): Int = (v + 0.5f).toInt().coerceIn(0, 255)
+
+    /**
+     * Rough skin likelihood from YCbCr (Chai and Ngan's skin cluster), 0..1, cheap enough for
+     * every pixel. Only used to soften sharpening on skin.
+     */
+    fun quickSkin(p: Int): Float {
+        val r = ((p shr 16) and 0xFF).toFloat()
+        val g = ((p shr 8) and 0xFF).toFloat()
+        val b = (p and 0xFF).toFloat()
+        val cb = 128f - 0.168736f * r - 0.331264f * g + 0.5f * b
+        val cr = 128f + 0.5f * r - 0.418688f * g - 0.081312f * b
+        val inCb = SkinToneBalance.smoothstep(72f, 80f, cb) * (1f - SkinToneBalance.smoothstep(124f, 132f, cb))
+        val inCr = SkinToneBalance.smoothstep(130f, 138f, cr) * (1f - SkinToneBalance.smoothstep(170f, 178f, cr))
+        return inCb * inCr
+    }
+
+    /**
+     * Separable Gaussian of [src] ([w]×[rows]); the vertical pass only fills rows [r0, r1)
+     * (the rest of the result is unused). Edges repeat the border pixel.
+     */
+    private fun blur(src: FloatArray, w: Int, rows: Int, k: FloatArray, r0: Int, r1: Int): FloatArray {
+        val radius = k.size / 2
+        val tmp = FloatArray(src.size)
+        for (y in 0 until rows) {
+            val row = y * w
+            for (x in 0 until w) {
+                var s = 0f
+                for (j in k.indices) s += k[j] * src[row + (x + j - radius).coerceIn(0, w - 1)]
+                tmp[row + x] = s
+            }
+        }
+        val out = FloatArray(src.size)
+        for (y in r0 until r1) {
+            for (x in 0 until w) {
+                var s = 0f
+                for (j in k.indices) s += k[j] * tmp[(y + j - radius).coerceIn(0, rows - 1) * w + x]
+                out[y * w + x] = s
+            }
+        }
+        return out
+    }
+
+    private fun gaussian(sigma: Double): FloatArray {
+        val radius = kotlin.math.ceil(sigma * 3.0).toInt()
+        val k = FloatArray(radius * 2 + 1) { i -> exp(-((i - radius) * (i - radius)) / (2.0 * sigma * sigma)).toFloat() }
+        val sum = k.sum()
+        for (i in k.indices) k[i] /= sum
+        return k
+    }
+}

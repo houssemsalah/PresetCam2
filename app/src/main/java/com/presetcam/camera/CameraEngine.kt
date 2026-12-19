@@ -95,6 +95,7 @@ import com.presetcam.domain.ManualExposure
 import com.presetcam.domain.capture.BracketPlanner
 import com.presetcam.domain.capture.ExposureLimits
 import com.presetcam.domain.capture.stopsFrom
+import com.presetcam.domain.quality.FinishSettings
 import com.presetcam.domain.raw.RawMerge
 import com.presetcam.domain.stack.FocusSweep
 import com.presetcam.domain.SessionKey
@@ -312,6 +313,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private var activeGrade: GradeParams = GradeParams.IDENTITY
     /** The plan grades photos after capture (Night/Portrait, or Ultra HDR kept with a look). */
     private var gradeAfterCapture: Boolean = false
+    /** Capture finishing (detail, natural skin, highlight roll-off) for the bound look and settings. */
+    @Volatile
+    private var activeFinish: FinishSettings = FinishSettings.NONE
 
     /** Adaptive noise reduction state; touched only on the camera callback thread after setup. */
     private class AdaptiveDetail(
@@ -1353,6 +1357,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val key = boundKey
         activeGrade = if (beforeView) GradeParams.IDENTITY else FilterSupport.grade(preset, assistant.protectSkinTones)
         gradeAfterCapture = plan.afterCaptureGrade != null
+        activeFinish = FinishSettings.forCapture(
+            original = beforeView || preset.look == Look.NONE,
+            mono = activeGrade.monochrome,
+            sharpening = assistant.sharpening,
+            protectSkinTones = assistant.protectSkinTones,
+            // Locked holds what auto white balance chose, so it is still the camera's colour.
+            autoWhiteBalance = preset.whiteBalance == WhiteBalance.Auto || preset.whiteBalance == WhiteBalance.Locked,
+            vendorMode = key?.session?.extension?.let { it != ExtensionKind.NONE } ?: false,
+        )
         filterProcessor.setGrade(activeGrade)
         filterProcessor.peaking = preset.options.focusPeaking && !beforeView
         watchFocus(plan, assistant, caps)
@@ -1952,6 +1965,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val pressedAt = SystemClock.elapsedRealtime()
         if (!tags.focusFirst) _perf.update { it.copy(focusWaitMs = null) }
         var filter: GradeParams? = null
+        var finishing = FinishSettings.NONE
         var burst: List<StackProcessor.Shot>? = null
         var keptRaw: android.net.Uri? = null
         var rawFrames: List<java.io.File> = emptyList()
@@ -1964,6 +1978,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             // to the saved photo (Night/Portrait, or Ultra HDR kept with a look).
             // The shader's skin smoothing only previews the retouch; photos get the real one below.
             filter = activeGrade.copy(skinSmooth = 0f).takeIf { (boundKey?.gpuFilter == true || gradeAfterCapture) && !it.isIdentity }
+            // The skin step looks for faces only when the camera saw some at the shutter press.
+            finishing = activeFinish.let { it.copy(skinTone = it.skinTone && _live3A.value.faces > 0) }
             val metadata = ImageCapture.Metadata().apply {
                 isReversedHorizontal = tags.mirror && boundKey?.facing == LensFacing.FRONT
                 tags.location?.let { location = it }
@@ -1987,7 +2003,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // The stage timings are cleared and read under the lock, so each photo's line has its own numbers.
         return processingLock.withLock {
             _perf.update { it.copy(processingMs = null, mergeMs = null, saveMs = null, lookMs = null) }
-            val finished = finish(captured, burst, keptRaw, rawFrames, filter, tags, stamp)
+            val finished = finish(captured, burst, keptRaw, rawFrames, filter, finishing, tags, stamp)
             val processing = SystemClock.elapsedRealtime() - capturedAt
             val stats = _perf.updateAndGet { it.copy(processingMs = processing) }
             val stages = listOfNotNull(
@@ -2080,6 +2096,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         keptRaw: android.net.Uri?,
         rawFrames: List<java.io.File>,
         filter: GradeParams?,
+        finishing: FinishSettings,
         tags: PhotoTags,
         stamp: String,
     ): CaptureOutcome {
@@ -2106,11 +2123,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val addGainmap = tags.ultraHdr && burst == null && boundKey?.ultraHdr != true && boundKey?.session?.extension == ExtensionKind.NONE
         val applied = filter
         val retouch = tags.retouch?.takeIf { !it.isNoOp }
+        // A merge already sharpened to its frame count, so merged photos only get the colour steps.
+        val finish = if (burst != null) finishing.copy(detail = 0f) else finishing
         // Gain map, look, retouch and preset name happen in one read, decode, encode and write per
         // photo, outside the session lock so the viewfinder keeps responding.
         val lookStarted = SystemClock.elapsedRealtime()
         val notes = jpegs.mapNotNull { uri ->
-            if (applied == null && retouch == null && !addGainmap) {
+            if (applied == null && retouch == null && !addGainmap && !finish.worthAPass) {
                 tagPreset(uri, tags.presetName)
                 return@mapNotNull null
             }
@@ -2120,11 +2139,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 null
             }
             val filterStarted = SystemClock.elapsedRealtime()
-            when (val result = photoFilter.apply(uri, applied, retouch, save, addGainmap = addGainmap, presetName = tags.presetName)) {
+            when (val result = photoFilter.apply(uri, applied, retouch, save, addGainmap = addGainmap, presetName = tags.presetName, finish = finish)) {
                 is PhotoFilter.Result.Processed -> {
                     diagnostics.event(
                         TAG,
-                        "Photo processed $uri retouch=${retouch != null} gpu=${applied != null} gainmap=$addGainmap " +
+                        "Photo processed $uri retouch=${retouch != null} gpu=${applied != null} gainmap=$addGainmap finish=$finish " +
                             "in ${SystemClock.elapsedRealtime() - filterStarted} ms",
                     )
                     if (!result.rewritten) tagPreset(uri, tags.presetName)
@@ -2138,7 +2157,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 }
             }
         }
-        if (applied != null || retouch != null || addGainmap) _perf.update { it.copy(lookMs = SystemClock.elapsedRealtime() - lookStarted) }
+        if (applied != null || retouch != null || addGainmap || finish.worthAPass) _perf.update { it.copy(lookMs = SystemClock.elapsedRealtime() - lookStarted) }
         return outcome.copy(note = notes.firstOrNull() ?: outcome.note)
     }
 
