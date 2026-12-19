@@ -43,6 +43,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.MeteringPoint
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
@@ -88,6 +89,7 @@ import com.presetcam.domain.PhotoResolutions
 import com.presetcam.domain.PhotoSize
 import com.presetcam.domain.PhysicalLens
 import com.presetcam.domain.SceneMetering
+import com.presetcam.domain.capture.FocusFirst
 import com.presetcam.domain.SessionKey
 import com.presetcam.domain.SubjectHint
 import com.presetcam.domain.VideoQuality
@@ -127,6 +129,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class LensFacing { BACK, FRONT }
 
@@ -369,6 +372,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     @Volatile
     private var focusWatch: FocusWatch? = null
+
+    /** CONTROL_AF_STATE of the newest preview frame (every frame, unlike [live3A]), for focus first. */
+    @Volatile private var lastAfState: Int? = null
+
+    /** The last tap-to-focus point and when it was set, so focus first refocuses where the user tapped. */
+    @Volatile private var lastFocusTap: Pair<MeteringPoint, Long>? = null
 
     /** Vendor extension processing progress 0..100 while a photo processes; null otherwise. */
     private val _captureProgress = MutableStateFlow<Int?>(null)
@@ -1267,6 +1276,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             .setAutoCancelDuration(FOCUS_HOLD_SECONDS, TimeUnit.SECONDS)
             .build()
         if (!target.cameraInfo.isFocusMeteringSupported(action)) return@withLock false
+        lastFocusTap = point to SystemClock.elapsedRealtime()
         var focused = false
         guarded("Focus") { focused = target.cameraControl.startFocusAndMetering(action).await().isFocusSuccessful }
         focused
@@ -1313,6 +1323,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
          * telephoto, Smart Auto) get PresetCam's highlight gain map.
          */
         val ultraHdr: Boolean = false,
+        /** Focus first: wait for autofocus to lock before the photo when it is still searching (autofocus only). */
+        val focusFirst: Boolean = false,
     )
 
     /**
@@ -1338,29 +1350,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 tags.location?.let { location = it }
             }
             diagnostics.event(TAG, "Capture $format uhdr=$ultraHdr gpu=${filter != null} mirror=${metadata.isReversedHorizontal}")
-            // CameraX plays the sound itself where the law requires it; otherwise it follows the setting.
-            if (tags.shutterSound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.SHUTTER_CLICK)
-            if (tags.multiFrame != MultiFrame.OFF && format == PhotoFormat.JPEG) {
-                val shots = captureBurst(capture, tags.multiFrame, tags.onTripod)
-                if (shots.isEmpty()) return@withLock CaptureOutcome.Failed("The burst could not be captured")
-                burst = shots
-                return@withLock CaptureOutcome.Saved(emptyList())
-            }
-            if (tags.multiFrame != MultiFrame.OFF && ExposurePlanner.rawStackAllowed(tags.multiFrame, format)) {
-                val raw = captureRawBurst(capture, tags.multiFrame, tags.onTripod, photoOptions("PC_$stamp", MIME_DNG, metadata))
-                    ?: return@withLock CaptureOutcome.Failed("The burst could not be captured")
-                burst = raw.shots
-                keptRaw = raw.dng
-                return@withLock CaptureOutcome.Saved(emptyList())
-            }
-            when (format) {
-                PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG, metadata))
-                PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG, metadata))
-                PhotoFormat.RAW_JPEG -> saveRawPlusJpeg(
-                    capture,
-                    photoOptions("PC_$stamp", MIME_DNG, metadata),
-                    photoOptions("PC_$stamp", MIME_JPEG, metadata),
-                )
+            val focusedFirst = tags.focusFirst && focusBeforeShot()
+            try {
+                shoot(capture, format, tags, metadata, stamp, { burst = it }, { keptRaw = it })
+            } finally {
+                // Our focus lock ends with the shot: continuous autofocus takes over again.
+                if (focusedFirst) camera?.cameraControl?.cancelFocusAndMetering()
             }
         }
         if (captured !is CaptureOutcome.Saved) return captured
@@ -1376,6 +1371,66 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         _perf.update { it.copy(processingMs = processing) }
         diagnostics.event(TAG, "Photo $kind: frames in ${capturedAt - pressedAt} ms, finished in $processing ms")
         return finished
+    }
+
+    /**
+     * Focus first: when the lens is still searching, runs one autofocus pass (at the last tap
+     * point if it is recent, else the centre) and waits for it, capped at [FocusFirst.MAX_WAIT_MS].
+     * Returns true when it started a focus lock that the caller must release after the shot.
+     */
+    private suspend fun focusBeforeShot(): Boolean {
+        val target = camera ?: return false
+        val state = lastAfState
+        if (!FocusFirst.needsFocus(enabled = true, afState = state, manualFocus = false, hasAutofocus = true)) return false
+        val now = SystemClock.elapsedRealtime()
+        val point = lastFocusTap?.takeIf { now - it.second < TimeUnit.SECONDS.toMillis(FOCUS_HOLD_SECONDS) }?.first
+            ?: SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f)
+        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF).disableAutoCancel().build()
+        if (!target.cameraInfo.isFocusMeteringSupported(action)) return false
+        var locked: Boolean? = null
+        guarded("Focus first") {
+            locked = withTimeoutOrNull(FocusFirst.MAX_WAIT_MS) {
+                target.cameraControl.startFocusAndMetering(action).await().isFocusSuccessful
+            }
+        }
+        diagnostics.event(TAG, "Focus first from AF state $state: ${locked ?: "timed out"} in ${SystemClock.elapsedRealtime() - now} ms")
+        return true
+    }
+
+    /** The capture itself, inside the session lock; burst frames and a kept DNG go to [onBurst] / [onRaw]. */
+    private suspend fun shoot(
+        capture: ImageCapture,
+        format: PhotoFormat,
+        tags: PhotoTags,
+        metadata: ImageCapture.Metadata,
+        stamp: String,
+        onBurst: (List<StackProcessor.Shot>) -> Unit,
+        onRaw: (android.net.Uri?) -> Unit,
+    ): CaptureOutcome {
+        // CameraX plays the sound itself where the law requires it; otherwise it follows the setting.
+        if (tags.shutterSound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.SHUTTER_CLICK)
+        if (tags.multiFrame != MultiFrame.OFF && format == PhotoFormat.JPEG) {
+            val shots = captureBurst(capture, tags.multiFrame, tags.onTripod)
+            if (shots.isEmpty()) return CaptureOutcome.Failed("The burst could not be captured")
+            onBurst(shots)
+            return CaptureOutcome.Saved(emptyList())
+        }
+        if (tags.multiFrame != MultiFrame.OFF && ExposurePlanner.rawStackAllowed(tags.multiFrame, format)) {
+            val raw = captureRawBurst(capture, tags.multiFrame, tags.onTripod, photoOptions("PC_$stamp", MIME_DNG, metadata))
+                ?: return CaptureOutcome.Failed("The burst could not be captured")
+            onBurst(raw.shots)
+            onRaw(raw.dng)
+            return CaptureOutcome.Saved(emptyList())
+        }
+        return when (format) {
+            PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG, metadata))
+            PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG, metadata))
+            PhotoFormat.RAW_JPEG -> saveRawPlusJpeg(
+                capture,
+                photoOptions("PC_$stamp", MIME_DNG, metadata),
+                photoOptions("PC_$stamp", MIME_JPEG, metadata),
+            )
+        }
     }
 
     /** Merge, look, retouch and tags of a captured photo. */
@@ -1869,6 +1924,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val activeLens = boundKey?.lockedLensId ?: result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
             val afState = result.get(CaptureResult.CONTROL_AF_STATE)
             val focus = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
+            lastAfState = afState
             watchCloseUp(activeLens, afState, focus)
             frameCounter = (frameCounter + 1) % LIVE_STATE_EVERY_N_FRAMES
             if (frameCounter != 0) return

@@ -43,6 +43,7 @@ import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ExposurePlan
+import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.ExposurePlanner
 import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.FilterSettings
@@ -906,6 +907,8 @@ class CameraViewModel(
             multiFrame = plan.multiFrame,
             onTripod = plan.preset.onTripod,
             ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
+            focusFirst = settings.focusFirst && plan.preset.focus == FocusSetting.Auto &&
+                device.value.capabilities?.supportsManualFocus == true,
         )
         val format = plan.preset.photoFormat
         return captureQueue.submit({ captured ->
@@ -933,10 +936,14 @@ class CameraViewModel(
     fun startBurst() {
         val state = uiState.value
         val plan = state.plan ?: return
-        if (!state.assistant.burstOnHold || plan.preset.mode != CaptureMode.PHOTO || state.busy || burstJob != null) return
+        // Quick tap took a photo as the finger landed; the burst follows it rather than being refused.
+        val firstShot = timerJob?.takeIf { it.isActive && state.countdown == null }
+        if (!state.assistant.burstOnHold || plan.preset.mode != CaptureMode.PHOTO || burstJob != null) return
+        if (state.busy && firstShot == null) return
         burstJob = viewModelScope.launch {
+            firstShot?.join()
             edit.update { it.copy(busy = true) }
-            burst.value = 0
+            burst.value = if (firstShot != null) 1 else 0
             try {
                 while (burst.value < BURST_MAX) {
                     val current = uiState.value.plan ?: break

@@ -70,6 +70,8 @@ import kotlin.math.roundToInt
 /**
  * The shutter. Tap takes a photo (or starts/stops video); holding it fires [onHoldStart] and
  * [onHoldEnd] on release (burst). [progress] (0..100) draws the vendor processing ring.
+ * With [quickTap] the photo is taken the moment the finger lands, not when it lifts; holding
+ * still starts the burst after the long-press time.
  */
 @Composable
 fun ShutterButton(
@@ -83,6 +85,7 @@ fun ShutterButton(
     onHoldStart: (() -> Unit)? = null,
     onHoldEnd: () -> Unit = {},
     size: androidx.compose.ui.unit.Dp = 80.dp,
+    quickTap: Boolean = false,
 ) {
     val inner by animateColorAsState(
         when {
@@ -107,11 +110,25 @@ fun ShutterButton(
             .size(size)
             .border(3.5.dp * scale, Color.White, CircleShape)
             .clip(CircleShape)
-            .pointerInput(enabled) {
+            .pointerInput(enabled, quickTap) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
                     awaitFirstDown()
                     val hold = currentHoldStart
+                    if (quickTap) {
+                        currentClick()
+                        if (hold == null) {
+                            waitForUpOrCancellation()
+                            return@awaitEachGesture
+                        }
+                        val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
+                        if (up == null) {
+                            hold()
+                            waitForUpOrCancellation()
+                            currentHoldEnd()
+                        }
+                        return@awaitEachGesture
+                    }
                     if (hold == null) {
                         if (waitForUpOrCancellation() != null) currentClick()
                         return@awaitEachGesture
