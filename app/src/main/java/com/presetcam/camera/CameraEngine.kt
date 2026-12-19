@@ -2394,12 +2394,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private suspend fun withRequestOverrides(block: suspend (Camera2CameraControl) -> Unit) {
         val target = camera ?: return
         val control = Camera2CameraControl.from(target.cameraControl)
-        val saved = control.captureRequestOptions
+        // CameraX 1.7 no longer reads the options back, so restore the ones this engine last set.
+        val saved = liveOptions
         try {
             block(control)
         } finally {
             kotlinx.coroutines.withContext(NonCancellable) {
-                guarded("Restore session options") { control.setCaptureRequestOptions(saved).await() }
+                guarded("Restore session options") {
+                    if (saved != null) control.setCaptureRequestOptions(saved).await() else control.clearCaptureRequestOptions().await()
+                }
             }
             // Adaptive detail added its noise and edge modes to the options; it adds them again.
             adaptiveDetail?.applied = null
