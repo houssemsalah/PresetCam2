@@ -8,6 +8,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.presetcam.camera.CameraEngine
 import com.presetcam.camera.CameraPowerManager
 import com.presetcam.camera.CaptureExtras
+import com.presetcam.camera.CameraExtrasController
 import com.presetcam.camera.DeviceStatus
 import com.presetcam.camera.LocationTagger
 import com.presetcam.camera.ProVideoController
@@ -63,6 +64,8 @@ class AppContainer(context: Context) {
     val powerManager: CameraPowerManager = CameraPowerManager(context.applicationContext, diagnostics)
     val captureExtras: CaptureExtras = CaptureExtras(context, cameraEngine, diagnostics)
     val smartCamera: SmartCameraController = SmartCameraController(SmartCameraStore(context.smartCameraStore), cameraEngine, diagnostics)
+    val cameraExtras: CameraExtrasController =
+        CameraExtrasController(context.applicationContext, proVideoRepository, cameraEngine, locationTagger, diagnostics)
 
     /** Battery care follows its switch; the kept backup is refreshed once per app start if something changed. */
     fun startBackgroundCare() {

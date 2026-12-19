@@ -85,6 +85,10 @@ fun ShutterButton(
     size: androidx.compose.ui.unit.Dp = 80.dp,
     /** Quick shutter: click fires on touch-down; holding past the long-press time still starts a burst. */
     fireOnPress: Boolean = false,
+    /** Read out after the label when holding does something ("Hold for burst"). */
+    holdHint: String = "Hold for burst",
+    /** Sliding left while holding: the hold keeps going after release (hold-to-record lock); [onHoldEnd] is then not called. */
+    onHoldLock: (() -> Unit)? = null,
 ) {
     val inner by animateColorAsState(
         when {
@@ -106,6 +110,7 @@ fun ShutterButton(
     val currentHoldEnd by androidx.compose.runtime.rememberUpdatedState(onHoldEnd)
     val currentEnabled by androidx.compose.runtime.rememberUpdatedState(enabled)
     val currentFireOnPress by androidx.compose.runtime.rememberUpdatedState(fireOnPress)
+    val currentHoldLock by androidx.compose.runtime.rememberUpdatedState(onHoldLock)
     Box(
         modifier = modifier
             .size(size)
@@ -115,7 +120,7 @@ fun ShutterButton(
             // there would drop the gesture, so the burst would never hear the finger lift.
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown()
+                    val down = awaitFirstDown()
                     if (!currentEnabled) return@awaitEachGesture
                     val hold = currentHoldStart
                     if (currentFireOnPress) {
@@ -142,13 +147,28 @@ fun ShutterButton(
                         currentClick()
                     } else {
                         hold()
-                        waitForUpOrCancellation()
-                        currentHoldEnd()
+                        val lock = currentHoldLock
+                        if (lock == null) {
+                            waitForUpOrCancellation()
+                            currentHoldEnd()
+                        } else {
+                            val lockDistance = HOLD_LOCK_DISTANCE.toPx()
+                            var locked = false
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                if (!locked && down.position.x - change.position.x > lockDistance) {
+                                    locked = true
+                                    lock()
+                                }
+                            }
+                            if (!locked) currentHoldEnd()
+                        }
                     }
                 }
             }
             .semantics {
-                contentDescription = label + if (onHoldStart != null) ". Hold for burst" else ""
+                contentDescription = label + if (onHoldStart != null) ". $holdHint" else ""
                 role = Role.Button
                 onClick(label) {
                     if (enabled) currentClick()
@@ -352,3 +372,6 @@ private fun awbName(state: Int?): String = when (state) {
     CaptureResult.CONTROL_AWB_STATE_LOCKED -> "locked"
     else -> state.toString()
 }
+
+/** How far left to slide a held shutter to lock hold-to-record. */
+private val HOLD_LOCK_DISTANCE = 56.dp

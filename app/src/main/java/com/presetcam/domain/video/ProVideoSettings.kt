@@ -35,6 +35,10 @@ data class ProVideoSettings(
     val limiter: Boolean = true,
     /** Manual audio delay correction in ms (+ = audio later), for external Bluetooth mics. */
     val audioOffsetMs: Int = 0,
+    /** Wind noise reduction (see WindFilter), in Video and Pro video. Idle when there is no wind. */
+    val windFilter: Boolean = false,
+    /** Voice isolation: steady background noise lowered so voices stand out (see VoiceIsolator). */
+    val voiceIsolation: Boolean = false,
 
     // --- Monitoring ---------------------------------------------------------------------------
     /** Striped overlay on areas at or above [zebraIre]. */
@@ -73,6 +77,10 @@ data class ProVideoSettings(
     /** True when the recording needs the own audio path rather than CameraX's. */
     val needsProAudio: Boolean
         get() = proAudio
+
+    /** Wind filter or voice isolation is on: the video's audio is recorded by PresetCam's own audio path. */
+    val audioCleanup: Boolean
+        get() = windFilter || voiceIsolation
 
     /** Any overlay that reads viewfinder pixels is on. */
     val anyScope: Boolean

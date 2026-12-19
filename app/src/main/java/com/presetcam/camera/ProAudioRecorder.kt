@@ -22,6 +22,8 @@ import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.video.AudioLevel
 import com.presetcam.domain.video.AudioMeter
 import com.presetcam.domain.video.AudioProcessor
+import com.presetcam.domain.video.VoiceIsolator
+import com.presetcam.domain.video.WindFilter
 import com.presetcam.domain.video.AvSync
 import com.presetcam.domain.video.MicChoice
 import com.presetcam.domain.video.MicProcessing
@@ -41,6 +43,10 @@ data class ProAudioConfig(
     val microphone: MicChoice,
     val processing: MicProcessing,
     val aacBitrate: Int,
+    /** Wind noise reduction after the gain stage. */
+    val windFilter: Boolean = false,
+    /** Voice isolation (steady background lowered); adds [VoiceIsolator.LATENCY_FRAMES] of delay, taken off the take's start time. */
+    val voiceIsolation: Boolean = false,
 )
 
 /** One finished pro audio take, ready to be mixed into the video (see [VideoRemuxer]). */
@@ -269,6 +275,10 @@ class ProAudioRecorder(private val context: Context, private val diagnostics: Di
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val channels = config.channels
         val processor = AudioProcessor(channels, SAMPLE_RATE, config.gainDb, config.lowCut, config.limiter)
+        val wind = if (config.windFilter) WindFilter(channels, SAMPLE_RATE) else null
+        val voice = if (config.voiceIsolation) VoiceIsolator(channels, SAMPLE_RATE) else null
+        // The raw copy (used to line the take up with the camera's audio) is delayed by as much as the voice path.
+        val rawDelay = if (voice != null) SampleDelay(VoiceIsolator.LATENCY_FRAMES * channels) else null
         val meter = AudioMeter(channels, SAMPLE_RATE)
         val buffer = ShortArray(SAMPLE_RATE / READS_PER_SECOND * channels)
         val raw = ShortArray(buffer.size)
@@ -287,7 +297,10 @@ class ProAudioRecorder(private val context: Context, private val diagnostics: Di
                     continue
                 }
                 System.arraycopy(buffer, 0, raw, 0, count)
+                rawDelay?.process(raw, count)
                 processor.process(buffer, count)
+                wind?.process(buffer, count)
+                voice?.process(buffer, count)
                 meter.feed(buffer, count)
                 val now = SystemClock.elapsedRealtimeNanos()
                 if (now - lastMeterNanos >= METER_INTERVAL_NANOS) {
@@ -303,7 +316,8 @@ class ProAudioRecorder(private val context: Context, private val diagnostics: Di
                         synchronized(lock) { pendingTake = null }
                     } else {
                         encoderActive = true
-                        take.startBootNanos = startOf(record, timestamp, framesRead, now, count / channels)
+                        take.startBootNanos = startOf(record, timestamp, framesRead, now, count / channels) -
+                            if (voice != null) VoiceIsolator.LATENCY_FRAMES * NANOS_PER_SECOND / SAMPLE_RATE else 0L
                         take.inputLabel = _input.value ?: "Phone mic"
                     }
                 }
@@ -533,5 +547,22 @@ class ProAudioRecorder(private val context: Context, private val diagnostics: Di
         private const val JOIN_TIMEOUT_MS = 1_500L
         private const val END_TAKE_TIMEOUT_MS = 2_000L
         private const val POLL_MS = 10L
+    }
+}
+
+/** A fixed delay line for interleaved samples, in place. */
+private class SampleDelay(length: Int) {
+    private val ring = ShortArray(length)
+    private var pos = 0
+
+    fun process(samples: ShortArray, count: Int) {
+        if (ring.isEmpty()) return
+        for (i in 0 until count) {
+            val out = ring[pos]
+            ring[pos] = samples[i]
+            samples[i] = out
+            pos++
+            if (pos == ring.size) pos = 0
+        }
     }
 }

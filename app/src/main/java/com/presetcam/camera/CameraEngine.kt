@@ -36,8 +36,9 @@ import androidx.camera.core.CameraEffect
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
+import androidx.camera.core.CompositionSettings
+import androidx.camera.core.ConcurrentCamera
 import androidx.camera.core.DynamicRange
-import androidx.camera.core.ExperimentalSessionConfig
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.ImageAnalysis
@@ -56,7 +57,6 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.ExperimentalHighSpeedVideo
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.HighSpeedVideoSessionConfig
@@ -123,6 +123,7 @@ import com.presetcam.processing.UltraHdr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.lang.ref.WeakReference
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -130,6 +131,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withTimeoutOrNull
@@ -142,6 +144,7 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class LensFacing { BACK, FRONT }
 
@@ -226,6 +229,12 @@ data class ActiveSession(
     val photoSize: PhotoSize? = null,
     /** The viewfinder frame stream bound beside the photo stream (panorama, motion photos); null when none. */
     val frameTap: FrameTap? = null,
+    /** A photo stream runs beside the video stream, so photos can be taken while recording. */
+    val videoSnapshots: Boolean = false,
+    /** Back and front cameras are composed into one video. */
+    val dualVideo: Boolean = false,
+    /** The session records for a time-lapse. */
+    val timeLapse: Boolean = false,
 )
 
 sealed interface ApplyResult {
@@ -378,8 +387,33 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     val recorderSpec: StateFlow<RecorderSpec> = _recorderSpec.asStateFlow()
 
     fun setRecorderSpec(spec: RecorderSpec) {
-        _recorderSpec.value = spec
+        // Pro video owns bitrate and monitoring; the camera extras keep their own part.
+        _recorderSpec.update { spec.copy(extras = it.extras) }
     }
+
+    /** The camera extras' part of the recorder (CameraExtrasController); rebinds a video session that isn't recording. */
+    fun setVideoExtras(extras: VideoExtrasSpec) {
+        _recorderSpec.update { it.copy(extras = extras) }
+    }
+
+    /** The camera extras' part in each recording (time-lapse); see CameraExtrasController. */
+    @Volatile var extrasHook: VideoExtrasHook? = null
+
+    /** The photo stream bound beside the video stream, for photos while recording. */
+    private var snapshotCapture: ImageCapture? = null
+
+    /** The last [apply] call, so hold-to-record can rebind the same session around its recording. */
+    private class LastApply(
+        val owner: WeakReference<LifecycleOwner>,
+        val plan: ExposurePlan,
+        val assistant: AssistantSettings,
+        val caps: CameraCapabilities,
+    )
+    private var lastApply: LastApply? = null
+    private var recordingFinished: CompletableDeferred<Unit>? = null
+    private val _quickTake = MutableStateFlow(false)
+    /** True while a hold-the-shutter video is recording from photo mode. */
+    val quickTake: StateFlow<Boolean> = _quickTake.asStateFlow()
 
     /** Pro video's part in each recording (pro audio takes, live level); see ProVideoController. */
     @Volatile var recordingHook: RecordingHook? = null
@@ -700,7 +734,6 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * quality's 16:9 size in the Camera2 high-speed list. CameraX runs it when its Recorder
      * lists the quality; otherwise HighSpeedRecorder runs it through Camera2.
      */
-    @OptIn(ExperimentalHighSpeedVideo::class)
     private fun highSpeedFpsOf(info: CameraInfo, map: StreamConfigurationMap?): Map<VideoQuality, Set<Int>> {
         if (map == null) return emptyMap()
         val recorderQualities = try {
@@ -756,6 +789,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         frameTap: FrameTap? = null,
         beforeRebind: () -> Unit = {},
     ): ApplyResult = sessionLock.withLock {
+        lastApply = LastApply(WeakReference(lifecycleOwner), plan, assistant, caps)
         val key = bindKeyFor(plan, assistant, facing, caps, frameTap)
         val highSpeedRunning = highSpeedConfig != null && key == requestedKey
         val needsRebind = (camera == null && !highSpeedRunning) || key != requestedKey || surfaceProvider !== boundSurfaceProvider ||
@@ -858,15 +892,29 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     ): BindKey {
         val preset = plan.preset
         val isPhoto = preset.mode == CaptureMode.PHOTO
-        val gpu = _gpuFailures.value == 0 && plan.gpuGrade
+        val extras = if (isPhoto || plan.slowMotion) {
+            VideoExtrasSpec()
+        } else {
+            _recorderSpec.value.extras.let { e ->
+                e.copy(
+                    steadySelfie = e.steadySelfie && facing == LensFacing.FRONT,
+                    // Only under auto exposure, and never for 24 fps, whose cadence is the point.
+                    autoFrameRate = e.autoFrameRate && !e.timeLapse && plan.manual == null && preset.video.fps in AUTO_FPS_RATES,
+                )
+            }
+        }
+        // Dual cameras compose two streams on the GPU in SDR; a time-lapse is re-encoded in SDR.
+        val plainVideo = extras.dual != null || extras.timeLapse
+        val gpu = _gpuFailures.value == 0 && plan.gpuGrade && extras.dual == null
+        val hlg = plan.hdrVideo && !plainVideo
         return BindKey(
             session = preset.sessionKey(),
             facing = facing,
-            lockedLensId = plan.lens?.id,
+            lockedLensId = if (extras.dual != null) null else plan.lens?.id,
             ultraHdr = plan.ultraHdr,
             capturePriority = if (isPhoto) preset.options.capturePriority ?: assistant.capturePriority else CapturePriority.QUALITY,
             stabilization = plan.stabilization,
-            hlgVideo = plan.hdrVideo,
+            hlgVideo = hlg,
             slowMotion = plan.slowMotion,
             aspect = if (isPhoto) assistant.photoAspect else PhotoAspect.RATIO_16_9,
             gpuFilter = gpu,
@@ -881,7 +929,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 RecorderSpec.DEFAULT
             } else {
                 // The Rec.709 monitor view only applies to HLG, and not beside a GPU filter that feeds both streams.
-                _recorderSpec.value.let { if (plan.hdrVideo && !gpu) it else it.copy(sdrMonitor = false) }
+                _recorderSpec.value.copy(extras = extras).let { if (hlg && !gpu) it else it.copy(sdrMonitor = false) }
             },
             frameTap = frameTap.takeIf { isPhoto && preset.extension == ExtensionKind.NONE },
         )
@@ -927,6 +975,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         adaptiveDetail = null
         imageCapture = null
         videoCapture = null
+        snapshotCapture = null
         lastAppliedWb = null
         _active.value = null
         // Values from the previous session must not be shown for the new one (extension and
@@ -957,7 +1006,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             key.lockedLensId?.let { interop.setPhysicalCameraId(it) }
         }
         key.previewFpsCap?.let { cap -> previewRangeAtMost(cameraProvider, baseSelector, cap)?.let(previewBuilder::setTargetFrameRate) }
-        if (key.stabilization == VideoStabilization.SUPER_STEADY) previewBuilder.setPreviewStabilizationEnabled(true)
+        // Steadier selfie video: the front camera gets the stronger preview stabilisation when it has it.
+        val superSteady = key.stabilization == VideoStabilization.SUPER_STEADY ||
+            (key.recorder.extras.steadySelfie && key.stabilization == VideoStabilization.STANDARD && previewStabilizes(cameraProvider, baseSelector))
+        if (superSteady) previewBuilder.setPreviewStabilizationEnabled(true)
         if (key.hlgVideo) previewBuilder.setDynamicRange(if (key.recorder.sdrMonitor) DynamicRange.SDR else DynamicRange.HLG_10_BIT)
         val preview = previewBuilder.build().also { it.surfaceProvider = surfaceProvider }
         previewUseCase = preview
@@ -1013,7 +1065,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             CaptureMode.VIDEO if key.slowMotion -> bindSlowMotion(cameraProvider, lifecycleOwner, selector, surfaceProvider, key)?.also {
                 boundFps = key.session.fps
             }
-            CaptureMode.VIDEO -> bindVideo(cameraProvider, lifecycleOwner, selector, preview, key, effect)?.also { (_, fps) ->
+            CaptureMode.VIDEO if key.recorder.extras.dual != null ->
+                bindDual(cameraProvider, lifecycleOwner, surfaceProvider, key, key.recorder.extras.dual)?.also { (_, fps) ->
+                    boundFps = fps
+                }?.first
+            CaptureMode.VIDEO -> bindVideo(cameraProvider, lifecycleOwner, selector, preview, key, effect, superSteady)?.also { (_, fps) ->
                 boundFps = fps
             }?.first
         }
@@ -1032,7 +1088,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             lockedLensId = key.lockedLensId,
             ultraHdr = key.ultraHdr,
             hlgVideo = key.hlgVideo,
-            stabilization = key.stabilization,
+            stabilization = if (superSteady && key.session.mode == CaptureMode.VIDEO && key.recorder.extras.dual == null) {
+                VideoStabilization.SUPER_STEADY
+            } else {
+                key.stabilization
+            },
             fps = boundFps,
             gpuFilter = key.gpuFilter,
             mirrored = key.mirror,
@@ -1042,6 +1102,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             extensionToneCurve = extension != ExtensionKind.NONE && extensionAcceptsToneCurve(key.facing, extension),
             photoSize = imageCapture?.resolutionInfo?.resolution?.let { PhotoSize(it.width, it.height, key.photoSize?.highResolution == true) },
             frameTap = key.frameTap,
+            videoSnapshots = snapshotCapture != null,
+            dualVideo = key.recorder.extras.dual != null && key.session.mode == CaptureMode.VIDEO,
+            timeLapse = key.recorder.extras.timeLapse && key.session.mode == CaptureMode.VIDEO,
         )
         diagnostics.event(
             TAG,
@@ -1073,29 +1136,134 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         preview: Preview,
         key: BindKey,
         effect: CameraEffect?,
+        superSteady: Boolean,
     ): Pair<Camera, Int>? {
         val quality = key.session.videoQuality.toCameraXQuality()
+        val extras = key.recorder.extras
         val requested = key.session.fps
-        val candidates = if (requested > FALLBACK_FPS) listOf(requested, FALLBACK_FPS) else listOf(requested)
+        val candidates = when {
+            // Every kept time-lapse frame is at least two capture frames apart, so 15 fps loses
+            // nothing and halves the temporary file.
+            extras.timeLapse -> listOf(TIME_LAPSE_FPS, requested.coerceAtMost(FALLBACK_FPS)).distinct()
+            requested > FALLBACK_FPS -> listOf(requested, FALLBACK_FPS)
+            else -> listOf(requested)
+        }
+        // Photos while recording: try with a photo stream first, then without it.
+        val withStills = if (extras.snapshots) listOf(true, false) else listOf(false)
         for (fps in candidates) {
-            cameraProvider.unbindAll()
-            val recorderBuilder = Recorder.Builder()
-                .setQualitySelector(QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality)))
-            if (key.recorder.videoBitrate > 0) recorderBuilder.setTargetVideoEncodingBitRate(key.recorder.videoBitrate)
-            val recorder = recorderBuilder.build()
-            val builder = VideoCapture.Builder(recorder).setTargetFrameRate(Range(fps, fps))
-            builder.setMirrorMode(if (key.mirror) MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else MirrorMode.MIRROR_MODE_OFF)
-            if (key.stabilization == VideoStabilization.STANDARD) builder.setVideoStabilizationEnabled(true)
-            if (key.hlgVideo) builder.setDynamicRange(DynamicRange.HLG_10_BIT)
-            val capture = builder.build()
-            val result = tryBind(cameraProvider, lifecycleOwner, selector, listOf(preview, capture), effect, null)
-            if (result != null) {
-                if (fps != requested) diagnostics.warn(TAG, "Video fell back from $requested to $fps fps")
-                videoCapture = capture
-                return result to fps
+            for (stills in withStills) {
+                cameraProvider.unbindAll()
+                val recorderBuilder = Recorder.Builder()
+                    .setQualitySelector(QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality)))
+                if (key.recorder.videoBitrate > 0) recorderBuilder.setTargetVideoEncodingBitRate(key.recorder.videoBitrate)
+                // H.264 or HEVC chosen in Pro video (checked against the phone's encoders); null keeps CameraX's choice.
+                key.recorder.videoMime?.let { recorderBuilder.setVideoMimeType(it) }
+                val recorder = recorderBuilder.build()
+                // Auto frame rate: auto exposure may stretch frames down to half the rate in low light.
+                val range = if (extras.autoFrameRate) Range(fps / 2, fps) else Range(fps, fps)
+                val builder = VideoCapture.Builder(recorder).setTargetFrameRate(range)
+                builder.setMirrorMode(if (key.mirror) MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else MirrorMode.MIRROR_MODE_OFF)
+                // Preview stabilisation (super steady) already stabilises the recording too.
+                if (key.stabilization == VideoStabilization.STANDARD && !superSteady) builder.setVideoStabilizationEnabled(true)
+                if (key.hlgVideo) builder.setDynamicRange(DynamicRange.HLG_10_BIT)
+                val capture = builder.build()
+                val still = if (stills) {
+                    ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .setResolutionSelector(
+                            ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY).build(),
+                        )
+                        .build()
+                } else {
+                    null
+                }
+                val useCases = listOfNotNull(preview, capture, still)
+                val result = tryBind(cameraProvider, lifecycleOwner, selector, useCases, effect, null)
+                if (result != null) {
+                    if (fps != requested && !extras.timeLapse) diagnostics.warn(TAG, "Video fell back from $requested to $fps fps")
+                    if (extras.snapshots && still == null) diagnostics.event(TAG, "Photos while recording unavailable with this video setup")
+                    videoCapture = capture
+                    snapshotCapture = still
+                    return result to fps
+                }
             }
         }
         return null
+    }
+
+    private fun previewStabilizes(cameraProvider: ProcessCameraProvider, selector: CameraSelector): Boolean = try {
+        Preview.getPreviewCapabilities(cameraProvider.getCameraInfo(selector)).isStabilizationSupported
+    } catch (e: IllegalArgumentException) {
+        false
+    }
+
+    /**
+     * Dual recording: the back and front cameras run together and CameraX composes them into one
+     * stream (CompositionSettings), so the viewfinder and the file show the same picture. The
+     * second camera sits as an inset in a corner. Concurrent cameras run at up to 1080p, in SDR,
+     * without GPU looks or lens locks.
+     */
+    private fun bindDual(
+        cameraProvider: ProcessCameraProvider,
+        lifecycleOwner: LifecycleOwner,
+        surfaceProvider: Preview.SurfaceProvider,
+        key: BindKey,
+        dual: DualSpec,
+    ): Pair<Camera, Int>? {
+        val pair = cameraProvider.availableConcurrentCameraInfos.firstNotNullOfOrNull { infos ->
+            val back = infos.firstOrNull { it.lensFacing == CameraSelector.LENS_FACING_BACK }
+            val front = infos.firstOrNull { it.lensFacing == CameraSelector.LENS_FACING_FRONT }
+            if (back != null && front != null) back to front else null
+        }
+        if (pair == null) {
+            diagnostics.warn(TAG, "Dual recording: this phone lists no back and front cameras that run together")
+            return null
+        }
+        val (back, front) = pair
+        val (mainInfo, insetInfo) = if (dual.frontMain) front to back else back to front
+        val fps = key.session.fps.coerceAtMost(FALLBACK_FPS)
+        val quality = if (key.session.videoQuality == VideoQuality.UHD) Quality.FHD else key.session.videoQuality.toCameraXQuality()
+        val recorder = Recorder.Builder()
+            .setQualitySelector(QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
+            .build()
+        val capture = VideoCapture.Builder(recorder).setTargetFrameRate(Range(fps, fps)).build()
+        val preview = Preview.Builder()
+            .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY).build())
+            .build()
+            .also { it.surfaceProvider = surfaceProvider }
+        val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(capture).build()
+        val scale = dual.layout.scale
+        // Offsets are in the output's normalised coordinates (-1..1); keep a small margin from the edges.
+        val inset = 1f - scale - DUAL_MARGIN
+        val main = ConcurrentCamera.SingleCameraConfig(
+            mainInfo.cameraSelector,
+            group,
+            CompositionSettings.Builder().setAlpha(1f).setOffset(0f, 0f).setScale(1f, 1f).build(),
+            lifecycleOwner,
+        )
+        val second = ConcurrentCamera.SingleCameraConfig(
+            insetInfo.cameraSelector,
+            group,
+            CompositionSettings.Builder().setAlpha(1f).setOffset(inset, inset).setScale(scale, scale).build(),
+            lifecycleOwner,
+        )
+        return try {
+            cameraProvider.unbindAll()
+            val concurrent = cameraProvider.bindToLifecycle(listOf(main, second))
+            val primary = concurrent.cameras.firstOrNull() ?: return null
+            videoCapture = capture
+            diagnostics.event(TAG, "Dual recording bound: main ${if (dual.frontMain) "front" else "back"}, inset ${dual.layout}")
+            primary to fps
+        } catch (e: IllegalArgumentException) {
+            diagnostics.event(TAG, "Dual recording rejected", e)
+            null
+        } catch (e: IllegalStateException) {
+            diagnostics.event(TAG, "Dual recording bind failed", e)
+            null
+        } catch (e: UnsupportedOperationException) {
+            diagnostics.event(TAG, "Dual recording unsupported", e)
+            null
+        }
     }
 
     /**
@@ -1104,7 +1272,6 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * playback (setSlowMotionEnabled), so 240 fps plays back 8x slower at 30 fps. Effects, HDR,
      * stabilisation and lens locks are not allowed in such a session (the planner dropped them).
      */
-    @OptIn(ExperimentalHighSpeedVideo::class, ExperimentalSessionConfig::class)
     private fun bindSlowMotion(
         cameraProvider: ProcessCameraProvider,
         lifecycleOwner: LifecycleOwner,
@@ -2632,11 +2799,20 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val displayName = "PC_${timestamp()}"
         val audioGranted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        val hook = recordingHook
+        // A time-lapse records silently to a cache file at full speed; CameraExtrasController
+        // speeds it up into the gallery after it stops.
+        val timeLapseFile = if (boundKey?.recorder?.extras?.timeLapse == true && boundKey?.session?.mode == CaptureMode.VIDEO) {
+            java.io.File(appContext.cacheDir, "timelapse_${System.currentTimeMillis()}.mp4")
+        } else {
+            null
+        }
+        val hook = if (timeLapseFile != null) null else recordingHook
         // Pro audio: the video goes to a cache file with the camera's audio as a sync reference,
         // and the pro take is mixed in after it stops (ProVideoController / VideoRemuxer).
         val proFile = hook?.beginProTake(appContext.cacheDir, withAudio && audioGranted)
-        val pendingBase = if (proFile != null) {
+        val pendingBase = if (timeLapseFile != null) {
+            capture.output.prepareRecording(appContext, FileOutputOptions.Builder(timeLapseFile).build())
+        } else if (proFile != null) {
             capture.output.prepareRecording(appContext, FileOutputOptions.Builder(proFile).build())
         } else {
             val values = ContentValues().apply {
@@ -2652,7 +2828,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
         if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.START_VIDEO_RECORDING)
         var pending = pendingBase
-        if (withAudio && audioGranted) pending = pending.withAudioEnabled()
+        if (withAudio && audioGranted && timeLapseFile == null) pending = pending.withAudioEnabled()
+        val finished = CompletableDeferred<Unit>()
+        recordingFinished = finished
         activeRecording = pending.start(mainExecutor) { event ->
             when (event) {
                 is VideoRecordEvent.Start -> hook?.onStarted()
@@ -2668,14 +2846,158 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     }
                     activeRecording = null
                     _recording.value = RecordingState.Idle
-                    hook?.finishProTake(proFile, displayName, location)
+                    if (timeLapseFile != null) {
+                        val extras = extrasHook
+                        if (!event.hasError() || timeLapseFile.length() > 0L) {
+                            extras?.finishTimeLapse(timeLapseFile, displayName, location) ?: timeLapseFile.delete()
+                        } else {
+                            timeLapseFile.delete()
+                        }
+                    } else {
+                        hook?.finishProTake(proFile, displayName, location)
+                    }
+                    finished.complete(Unit)
                 }
                 else -> Unit
             }
         }
         _recording.value = RecordingState.Recording(0L)
-        diagnostics.event(TAG, "Recording started audio=${withAudio && audioGranted} proAudio=${proFile != null}")
+        diagnostics.event(
+            TAG,
+            "Recording started audio=${withAudio && audioGranted && timeLapseFile == null} proAudio=${proFile != null} " +
+                "timeLapse=${timeLapseFile != null} quickTake=${_quickTake.value}",
+        )
         return true
+    }
+
+    /**
+     * Hold the shutter in photo mode: switches the session to a 1080p video (same lens side, look
+     * and aspect family, stabilised when the camera can) and starts recording. [stopQuickTake]
+     * goes back to the photo session. Main thread.
+     */
+    suspend fun startQuickTake(withAudio: Boolean, location: Location?, sound: Boolean): Boolean {
+        val started = sessionLock.withLock {
+            val last = lastApply ?: return@withLock false
+            val owner = last.owner.get() ?: return@withLock false
+            val surface = boundSurfaceProvider ?: return@withLock false
+            val key = boundKey ?: return@withLock false
+            val cameraProvider = provider ?: return@withLock false
+            if (activeRecording != null || key.session.mode != CaptureMode.PHOTO) return@withLock false
+            camera?.let { clearOverrides(it) }
+            cameraProvider.unbindAll()
+            imageCapture = null
+            val ratio = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(
+                    if (key.aspect == PhotoAspect.RATIO_16_9) {
+                        AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
+                    } else {
+                        AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
+                    },
+                )
+                .build()
+            val preview = Preview.Builder().setResolutionSelector(ratio).build().also { it.surfaceProvider = surface }
+            val recorder = Recorder.Builder()
+                .setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
+                .setAspectRatio(if (key.aspect == PhotoAspect.RATIO_16_9) androidx.camera.core.AspectRatio.RATIO_16_9 else androidx.camera.core.AspectRatio.RATIO_4_3)
+                .build()
+            val selector = selectorFor(key.facing)
+            val stabilize = try {
+                Recorder.getVideoCapabilities(cameraProvider.getCameraInfo(selector)).isStabilizationSupported
+            } catch (e: IllegalArgumentException) {
+                false
+            }
+            val builder = VideoCapture.Builder(recorder)
+                .setTargetFrameRate(Range(FALLBACK_FPS, FALLBACK_FPS))
+                .setMirrorMode(if (key.mirror) MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else MirrorMode.MIRROR_MODE_OFF)
+            if (stabilize) builder.setVideoStabilizationEnabled(true)
+            val capture = builder.build()
+            val effect: CameraEffect? = if (key.gpuFilter) {
+                FilterEffect(CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE, filterProcessor) { error ->
+                    diagnostics.error(TAG, "GPU filter failed in a hold-to-record video", error)
+                }
+            } else {
+                null
+            }
+            val bound = tryBind(cameraProvider, owner, selector, listOf(preview, capture), effect, null)
+                ?: tryBind(cameraProvider, owner, selector, listOf(preview, capture), null, null)
+            if (bound == null) {
+                diagnostics.warn(TAG, "Hold-to-record: the video session could not be bound; back to photos")
+                rebindPhotoLocked(owner, surface, last)
+                return@withLock false
+            }
+            camera = bound
+            videoCapture = capture
+            _quickTake.value = true
+            guarded("Zoom") { bound.cameraControl.setZoomRatio(last.plan.preset.zoomRatio.coerceIn(last.caps.minZoom, last.caps.maxZoom)).await() }
+            true
+        }
+        if (!started) return false
+        if (!startRecording(withAudio, location, sound)) {
+            stopQuickTake(sound = false)
+            return false
+        }
+        return true
+    }
+
+    /** Ends a hold-to-record video and goes back to the photo session once the file is saved. */
+    suspend fun stopQuickTake(sound: Boolean) {
+        if (!_quickTake.value) return
+        stopRecording(sound)
+        withTimeoutOrNull(QUICK_TAKE_FINISH_MS) { recordingFinished?.await() }
+        sessionLock.withLock {
+            if (!_quickTake.value) return@withLock
+            val last = lastApply
+            val owner = last?.owner?.get()
+            val surface = boundSurfaceProvider
+            if (last != null && owner != null && surface != null) {
+                rebindPhotoLocked(owner, surface, last)
+            } else {
+                requestedKey = null
+            }
+            _quickTake.value = false
+        }
+    }
+
+    /** Rebinds the photo session after a hold-to-record video. Caller holds [sessionLock]. */
+    private suspend fun rebindPhotoLocked(owner: LifecycleOwner, surface: Preview.SurfaceProvider, last: LastApply) {
+        val key = boundKey
+        videoCapture = null
+        if (key == null || !bind(owner, surface, last.plan, key)) {
+            requestedKey = null
+            diagnostics.warn(TAG, "Photo session not restored after hold-to-record; the next update rebinds it")
+            return
+        }
+        applyLive(last.plan, last.assistant, last.caps, beforeView = false)
+    }
+
+    /**
+     * A photo while recording, from the photo stream bound beside the video stream. Saved as a
+     * plain JPEG named after the video's time, with the location when given.
+     */
+    suspend fun takeVideoSnapshot(location: Location?, sound: Boolean): CaptureOutcome {
+        val still = snapshotCapture ?: return CaptureOutcome.Failed("Photos while recording aren't available with this video setup")
+        val metadata = ImageCapture.Metadata().apply {
+            this.location = location
+            isReversedHorizontal = boundKey?.mirror == true
+        }
+        if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.SHUTTER_CLICK)
+        return suspendCancellableCoroutine { cont ->
+            still.takePicture(
+                photoOptions("PC_${timestamp()}_still", MIME_JPEG, metadata),
+                mainExecutor,
+                object : ImageCapture.OnImageSavedCallback {
+                    override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                        diagnostics.event(TAG, "Photo while recording saved ${output.savedUri}")
+                        if (cont.isActive) cont.resume(CaptureOutcome.Saved(listOfNotNull(output.savedUri)))
+                    }
+
+                    override fun onError(exception: ImageCaptureException) {
+                        diagnostics.event(TAG, "Photo while recording failed (code ${exception.imageCaptureError})", exception)
+                        if (cont.isActive) cont.resume(CaptureOutcome.Failed(exception.message ?: "Photo failed"))
+                    }
+                },
+            )
+        }
     }
 
     fun stopRecording(sound: Boolean) {
@@ -2701,6 +3023,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         adaptiveDetail = null
         imageCapture = null
         videoCapture = null
+        snapshotCapture = null
+        _quickTake.value = false
         boundKey = null
         requestedKey = null
         boundSurfaceProvider = null
@@ -2874,6 +3198,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         /** Captures further apart than this are separate shots, not a sequence. */
         private const val SHOT_TO_SHOT_WINDOW_MS = 3_000L
         private const val FALLBACK_FPS = 30
+        /** Capture rate of a time-lapse recording (see bindVideo). */
+        private const val TIME_LAPSE_FPS = 15
+        /** Frame rates auto frame rate may halve in low light. */
+        private val AUTO_FPS_RATES = setOf(30, 60)
+        /** Gap between a dual recording's inset and the frame edges, in normalised units. */
+        private const val DUAL_MARGIN = 0.04f
+        /** Hold-to-record videos: how long to wait for the file to finish before going back to photos. */
+        private const val QUICK_TAKE_FINISH_MS = 4_000L
         private const val AWB_CONVERGE_MS = 600L
         private const val LIVE_STATE_EVERY_N_FRAMES = 6
         private const val MIN_FRAME_DURATION_NANOS = 33_333_333L

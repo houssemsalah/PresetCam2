@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.presetcam.ui.components.CameraExtrasShootingRows
+import com.presetcam.ui.components.CameraExtrasVideoRows
 import com.presetcam.BuildConfig
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.DefaultPresets
@@ -320,9 +322,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         },
                     ) { v -> update { it.copy(volumeKeys = v) } }
                     SettingsDivider()
-                    SwitchRow("Hold shutter for burst", "Photos keep coming while you hold the shutter (up to 50)", settings.burstOnHold) { v ->
-                        update { it.copy(burstOnHold = v) }
-                    }
+                    CameraExtrasShootingRows(presets, settings.burstOnHold) { v -> update { it.copy(burstOnHold = v) } }
                     SettingsDivider()
                     SwitchRow("Quick shutter", "The photo is taken the moment you touch the shutter, not when you lift your finger", settings.quickShutter) { v ->
                         update { it.copy(quickShutter = v) }
@@ -424,6 +424,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         settings.hdrVideo,
                         enabled = caps?.supportsHlgVideo == true,
                     ) { v -> update { it.copy(hdrVideo = v) } }
+                    CameraExtrasVideoRows()
                 }
             }
             item {

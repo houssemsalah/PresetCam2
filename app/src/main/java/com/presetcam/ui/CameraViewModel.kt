@@ -752,6 +752,9 @@ class CameraViewModel(
 
     fun showMessage(text: String) = edit.update { it.copy(message = text) }
 
+    /** A file saved outside the normal capture path (time-lapse, multiple exposure, a still while recording). */
+    fun noteSaved(uri: Uri) = edit.update { it.copy(lastCapture = uri) }
+
     /** Keeps the diagnostics report's "Current state" section in step with the session. */
     private fun recordState(request: SessionRequest) {
         val json = PresetCodec.json
