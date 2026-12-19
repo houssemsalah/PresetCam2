@@ -17,6 +17,8 @@ import com.presetcam.domain.ai.DeviceGate
 import com.presetcam.domain.ai.GateDecision
 import com.presetcam.domain.ai.ModelTask
 import com.presetcam.domain.ai.RejectedModel
+import com.presetcam.domain.develop.CurveChannel
+import com.presetcam.domain.develop.CurvePoint
 import com.presetcam.domain.develop.DevelopAnalysis
 import com.presetcam.domain.develop.DevelopFrame
 import com.presetcam.domain.develop.DevelopGroup
@@ -25,6 +27,7 @@ import com.presetcam.domain.develop.DevelopSettings
 import com.presetcam.domain.develop.DevelopUniforms
 import com.presetcam.domain.develop.Histogram
 import com.presetcam.domain.develop.PhotoDocument
+import com.presetcam.domain.develop.Profile
 import com.presetcam.domain.edit.BrushPoint
 import com.presetcam.domain.edit.EditHistory
 import com.presetcam.domain.edit.EditStep
@@ -163,6 +166,12 @@ data class EditorState(
     val showModels: Boolean = false,
     /** Which of the Colour panel's screens is open: the main sliders, Colour mix, Grading or Black & white. */
     val colourSection: DevelopSection = DevelopSection.BASIC,
+    /** Which of the Light panel's screens is open: the main sliders or the tone curve. */
+    val lightSection: DevelopSection = DevelopSection.BASIC,
+    /** The curve the tone curve editor works on; null is the parametric curve. */
+    val curveChannel: CurveChannel? = CurveChannel.MASTER,
+    /** True while a finger moves a point of the tone curve. */
+    val curveDragging: Boolean = false,
     /** The colour the Colour mix sliders work on. */
     val mixColour: MixColour = MixColour.RED,
     /** The grading wheel shown. */
@@ -454,6 +463,56 @@ class EditorViewModel(
     }
 
     fun selectColourSection(section: DevelopSection) = _state.update { it.copy(colourSection = section, picking = null) }
+
+    fun selectLightSection(section: DevelopSection) = _state.update { it.copy(lightSection = section, picking = null) }
+
+    /** The section open in [group]'s panel. */
+    fun sectionOf(group: DevelopGroup): DevelopSection = when (group) {
+        DevelopGroup.COLOR -> _state.value.colourSection
+        DevelopGroup.LIGHT -> _state.value.lightSection
+        else -> DevelopSection.BASIC
+    }
+
+    fun selectSection(group: DevelopGroup, section: DevelopSection) = when (group) {
+        DevelopGroup.LIGHT -> selectLightSection(section)
+        else -> selectColourSection(section)
+    }
+
+    // --- Tone curve and profile ----------------------------------------------------------
+
+    fun selectCurveChannel(channel: CurveChannel?) = _state.update { it.copy(curveChannel = channel) }
+
+    /** A point of [channel]'s curve is moving: the photo follows live. */
+    fun moveCurve(channel: CurveChannel, points: List<CurvePoint>) {
+        detailJob?.cancel()
+        val s = _state.value
+        val next = s.settings.with(s.settings.curve.with(channel, points))
+        if (next == s.settings && s.curveDragging) return
+        _state.update { it.copy(settings = next, curveDragging = true, detail = null) }
+        developRequests.trySend(Unit)
+    }
+
+    /** The finger lifted from the curve: the change becomes one history step. */
+    fun endCurve() {
+        val s = _state.value
+        _state.update { it.copy(curveDragging = false) }
+        if (s.settings == s.document.current.settings) return
+        commitDocument(s.document.commit(s.settings.describeChange(s.document.current.settings), s.document.current.copy(settings = s.settings), now()))
+    }
+
+    /** [channel]'s curve back to a straight line. */
+    fun resetCurve(channel: CurveChannel) {
+        val s = _state.value
+        if (s.settings.curve.isDefault(channel)) return
+        val next = s.settings.with(s.settings.curve.with(channel, emptyList()))
+        commitDocument(s.document.commit("Reset ${channel.label.lowercase()} curve", s.document.current.copy(settings = next), now()))
+    }
+
+    fun setProfile(profile: Profile) {
+        val s = _state.value
+        if (s.settings.profile == profile) return
+        commitDocument(s.document.commit("Profile ${profile.label}", s.document.current.copy(settings = s.settings.with(profile)), now()))
+    }
 
     fun selectMixColour(colour: MixColour) = _state.update { it.copy(mixColour = colour) }
 
@@ -979,7 +1038,7 @@ class EditorViewModel(
         detailJob = viewModelScope.launch {
             if (delayMs > 0) delay(delayMs)
             val s = _state.value
-            if (s.dragging != null) return@launch
+            if (s.dragging != null || s.curveDragging) return@launch
             val left = area.left.roundToInt().coerceIn(0, photo.width - 1)
             val top = area.top.roundToInt().coerceIn(0, photo.height - 1)
             val right = area.right.roundToInt().coerceIn(left + 1, photo.width)

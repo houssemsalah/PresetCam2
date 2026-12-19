@@ -73,25 +73,25 @@ import kotlin.math.sin
 
 // --- The Colour panel's screens --------------------------------------------------------------
 
-/** Basic, Colour mix, Grading and Black & white, as tabs under the Colour panel's title; a dot marks a screen with changes. */
+/** The screens of a panel (Basic, Profile, Mix ... or Basic and Curve) as tabs under its title; a dot marks a screen with changes. */
 @Composable
-internal fun ColourSectionTabs(state: EditorState, viewModel: EditorViewModel) {
+internal fun SectionTabs(group: com.presetcam.domain.develop.DevelopGroup, current: DevelopSection, state: EditorState, viewModel: EditorViewModel) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        DevelopSection.entries.forEach { section ->
+        DevelopSection.of(group).forEach { section ->
             val changed = if (section == DevelopSection.BASIC) {
-                DevelopParam.inGroup(com.presetcam.domain.develop.DevelopGroup.COLOR).any { state.settings[it] != it.default }
+                DevelopParam.inGroup(group).any { state.settings[it] != it.default }
             } else {
                 !state.settings.isDefault(section)
             }
             PanelChip(
                 text = SECTION_TABS.getValue(section),
-                selected = state.colourSection == section,
+                selected = current == section,
                 marked = changed,
                 modifier = Modifier.weight(1f),
-                onClick = { viewModel.selectColourSection(section) },
+                onClick = { viewModel.selectSection(group, section) },
             )
         }
     }
@@ -99,6 +99,8 @@ internal fun ColourSectionTabs(state: EditorState, viewModel: EditorViewModel) {
 
 private val SECTION_TABS = mapOf(
     DevelopSection.BASIC to "Basic",
+    DevelopSection.CURVE to "Curve",
+    DevelopSection.PROFILE to "Profile",
     DevelopSection.MIX to "Mix",
     DevelopSection.GRADING to "Grading",
     DevelopSection.MONO to "B&W",

@@ -68,11 +68,16 @@ import kotlin.math.sign
 @Composable
 internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: EditorViewModel) {
     var typing by remember { mutableStateOf<DevelopParam?>(null) }
-    val section = if (group == DevelopGroup.COLOR) state.colourSection else DevelopSection.BASIC
-    val colourBasics = DevelopParam.inGroup(DevelopGroup.COLOR)
+    val section = when (group) {
+        DevelopGroup.COLOR -> state.colourSection
+        DevelopGroup.LIGHT -> state.lightSection
+        else -> DevelopSection.BASIC
+    }
+    val sections = DevelopSection.of(group)
+    val basics = DevelopParam.inGroup(group)
     val resetEnabled = when {
-        group == DevelopGroup.COLOR && section == DevelopSection.BASIC -> colourBasics.any { state.settings[it] != it.default }
-        group == DevelopGroup.COLOR -> !state.settings.isDefault(section)
+        sections.size > 1 && section == DevelopSection.BASIC -> basics.any { state.settings[it] != it.default }
+        sections.size > 1 -> !state.settings.isDefault(section)
         else -> !state.settings.isDefault(group)
     }
     Column(Modifier.fillMaxWidth().background(EditorColors.Panel)) {
@@ -90,9 +95,9 @@ internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: Ed
             TextButton(
                 onClick = {
                     when {
-                        group == DevelopGroup.COLOR && section == DevelopSection.BASIC ->
-                            viewModel.applySettings("Reset Colour", colourBasics.associateWith { it.default })
-                        group == DevelopGroup.COLOR -> viewModel.resetSection(section)
+                        sections.size > 1 && section == DevelopSection.BASIC ->
+                            viewModel.applySettings("Reset ${group.label}", basics.associateWith { it.default })
+                        sections.size > 1 -> viewModel.resetSection(section)
                         else -> viewModel.resetGroup(group)
                     }
                 },
@@ -101,11 +106,11 @@ internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: Ed
                 Text("Reset", fontSize = 13.sp)
             }
         }
-        if (group == DevelopGroup.COLOR) ColourSectionTabs(state, viewModel)
+        if (sections.size > 1) SectionTabs(group, section, state, viewModel)
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = if (section == DevelopSection.GRADING) 300.dp else 250.dp)
+                .heightIn(max = if (section == DevelopSection.GRADING || section == DevelopSection.CURVE) 330.dp else 250.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 4.dp),
         ) {
@@ -114,6 +119,8 @@ internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: Ed
                 DevelopSection.MIX -> ColourMixPanel(state, viewModel, onType)
                 DevelopSection.GRADING -> GradingPanel(state, viewModel, onType)
                 DevelopSection.MONO -> MonoPanel(state, viewModel, onType)
+                DevelopSection.CURVE -> CurvePanel(state, viewModel, onType)
+                DevelopSection.PROFILE -> ProfilePanel(state, viewModel, onType)
                 DevelopSection.BASIC -> {
                     if (group == DevelopGroup.LIGHT) AutoRow(state, viewModel)
                     if (group == DevelopGroup.COLOR) WhiteBalanceRow(state, viewModel)
