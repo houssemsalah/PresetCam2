@@ -54,6 +54,10 @@ data class FaceContours(
     val upperLipBottom: List<Pt>,
     val lowerLipTop: List<Pt>,
     val lowerLipBottom: List<Pt>,
+    /** Nose bridge, top to tip, when the detector gives it; reshaping estimates it otherwise. */
+    val noseBridge: List<Pt> = emptyList(),
+    /** Nose base: left wing, bottom centre, right wing (order not relied on). */
+    val noseBottom: List<Pt> = emptyList(),
 ) {
     val isComplete: Boolean
         get() = oval.size >= MIN_LOOP && leftEye.size >= MIN_LOOP && rightEye.size >= MIN_LOOP &&
@@ -91,6 +95,7 @@ data class FaceContours(
         return FaceContours(
             oval.t(), leftEye.t(), rightEye.t(), leftBrowTop.t(), leftBrowBottom.t(), rightBrowTop.t(),
             rightBrowBottom.t(), upperLipTop.t(), upperLipBottom.t(), lowerLipTop.t(), lowerLipBottom.t(),
+            noseBridge.t(), noseBottom.t(),
         )
     }
 
