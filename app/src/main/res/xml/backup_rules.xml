@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android's own backup: presets and every settings store (Backup, sharing and battery adds a full backup file with photo edits). -->
 <full-backup-content>
     <include domain="file" path="datastore/presets.preferences_pb" />
+    <include domain="file" path="datastore/settings.preferences_pb" />
+    <include domain="file" path="datastore/pro_video.preferences_pb" />
+    <include domain="file" path="datastore/session.preferences_pb" />
+    <include domain="file" path="datastore/care.preferences_pb" />
 </full-backup-content>

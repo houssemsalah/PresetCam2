@@ -15,6 +15,7 @@ import com.presetcam.AppContainer
 import com.presetcam.camera.ActiveSession
 import com.presetcam.camera.ApplyResult
 import com.presetcam.camera.CameraEngine
+import com.presetcam.camera.CameraPowerManager
 import com.presetcam.camera.CaptureOutcome
 import com.presetcam.camera.DeviceStatus
 import com.presetcam.camera.HighSpeedPreview
@@ -22,6 +23,7 @@ import com.presetcam.camera.LensFacing
 import com.presetcam.camera.Live3AState
 import com.presetcam.camera.LocationTagger
 import com.presetcam.camera.PerfStats
+import com.presetcam.camera.PowerPlan
 import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.capture.CaptureQueue
 import com.presetcam.camera.RecorderSpec
@@ -189,6 +191,8 @@ class CameraViewModel(
     private val deviceStatus: DeviceStatus,
     private val locationTagger: LocationTagger,
     private val sceneSensors: SceneSensors,
+    /** Battery and heat care (Backup, sharing and battery task); null in tests. */
+    private val power: CameraPowerManager? = null,
 ) : ViewModel() {
 
     private val edit = MutableStateFlow(EditState(DefaultPresets.DAILY.id, DefaultPresets.DAILY, ShootingMode.PHOTO))
@@ -326,7 +330,9 @@ class CameraViewModel(
             return
         }
         val state = viewfinder.value
-        val runLabel = state.samples % LABEL_EVERY_N_SAMPLES == 0
+        // Battery and heat care checks the scene less often, or not at all, when the phone runs hot.
+        val labelEvery = powerPlan.value.sceneLabelEvery
+        val runLabel = labelEvery > 0 && state.samples % labelEvery == 0
         val (sample, labelInput) = withContext(Dispatchers.Default) {
             val small = frame.scale(ViewfinderSample.WIDTH, ViewfinderSample.HEIGHT, filter = true)
             val pixels = IntArray(ViewfinderSample.WIDTH * ViewfinderSample.HEIGHT)
@@ -365,6 +371,9 @@ class CameraViewModel(
 
     val postview: StateFlow<android.graphics.Bitmap?> = engine.postview
     val thermal: StateFlow<ThermalLevel> = deviceStatus.thermal
+
+    /** What battery and heat care asks of the viewfinder now (rate, sampling, warning). */
+    val powerPlan: StateFlow<PowerPlan> = power?.plan ?: MutableStateFlow(PowerPlan()).asStateFlow()
 
     private val _storage = MutableStateFlow<StorageState?>(null)
     val storage: StateFlow<StorageState?> = _storage.asStateFlow()
@@ -474,6 +483,7 @@ class CameraViewModel(
         device.first { it.ready }
         deviceStatus.start()
         refreshStorage()
+        val careJob = startPowerCare()
         try {
             combine(uiState, engine.gpuFailures, recoveryTick, engine.configFailures, engine.recorderSpec) { state, gpuFailures, recovery, refused, recorder ->
                 val plan = state.plan
@@ -498,8 +508,28 @@ class CameraViewModel(
                     }
                 }
         } finally {
+            careJob?.cancel()
+            power?.stop()
             deviceStatus.stop()
             engine.release()
+        }
+    }
+
+    /**
+     * Battery and heat care for this camera session: tells it when a video records and passes
+     * its viewfinder rate cap to the engine, which applies it at the next bind (photo mode only).
+     */
+    private fun startPowerCare(): Job? {
+        val care = power ?: return null
+        care.start(viewModelScope)
+        return viewModelScope.launch {
+            launch { recording.collect { care.recording = it != RecordingState.Idle } }
+            care.plan.map { it.previewFpsCap }.distinctUntilChanged().collect { cap ->
+                if (engine.previewFpsCap != cap) {
+                    engine.previewFpsCap = cap
+                    recoveryTick.update { it + 1 }
+                }
+            }
         }
     }
 
@@ -1027,8 +1057,6 @@ class CameraViewModel(
         private const val RECOVERY_MIN_INTERVAL_MS = 4_000L
         private const val MAX_NOTE_LINES = 2
         private const val BURST_MAX = 50
-        /** The scene labeller runs on every third viewfinder sample (about once a second). */
-        private const val LABEL_EVERY_N_SAMPLES = 3
         private const val LABEL_SIDE = 320
         private const val ZOOM_STEP_MARGIN = 1.02f
         private const val DARK_ISO = 1600
@@ -1047,6 +1075,7 @@ class CameraViewModel(
                     container.deviceStatus,
                     container.locationTagger,
                     container.sceneSensors,
+                    container.powerManager,
                 )
             }
         }

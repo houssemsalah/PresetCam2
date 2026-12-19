@@ -148,6 +148,7 @@ dependencies {
     implementation(libs.tflite.gpu)
     implementation(libs.tflite.gpu.api)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.zxing.core)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

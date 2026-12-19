@@ -2,4 +2,6 @@
 <paths>
     <external-files-path name="probe_ext" path="probe/" />
     <files-path name="probe_int" path="probe/" />
+    <!-- Presets and QR code pictures handed to the share sheet (Backup, sharing and battery). -->
+    <cache-path name="share" path="share/" />
 </paths>
