@@ -413,13 +413,16 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** Smooth motion / 2.5x slow-down in a 24 fps edit: 1080p 60 at 180° (1/120 s). */
+    /**
+     * Smooth motion / 2.5x slow-down in a 24 fps edit: 1080p 60 at 1/100 s (216°), which doesn't
+     * band under 50 Hz lighting the way 1/120 does and looks the same in motion.
+     */
     val SMOOTH_60: CameraPreset = CameraPreset(
         id = "builtin.smooth_60",
         name = "Smooth 60",
         category = PresetCategory.CINEMATIC,
         mode = CaptureMode.VIDEO,
-        exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 120),
+        exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 100),
         whiteBalance = WhiteBalance.Locked,
         look = Look.NATURAL,
         video = VideoSettings(quality = VideoQuality.FHD, fps = 60, audio = true),
@@ -460,7 +463,7 @@ object DefaultPresets {
         category = PresetCategory.FILM,
         exposure = ExposureSettings(evThirds = -1),
         look = Look.RICH,
-        filter = FilterSettings(monochrome = true, monoFilter = MonoFilter.YELLOW, grain = 0.35f),
+        filter = FilterSettings(monochrome = true, monoFilter = MonoFilter.YELLOW, grain = 0.18f),
         builtIn = true,
     )
 
@@ -470,17 +473,17 @@ object DefaultPresets {
         name = "Film 400",
         category = PresetCategory.FILM,
         look = Look.WARM_FILM,
-        filter = FilterSettings(saturation = 0.9f, grain = 0.25f),
+        filter = FilterSettings(saturation = 0.92f, grain = 0.12f),
         builtIn = true,
     )
 
-    /** Punchy feed photos: rich contrast with a little extra colour (1.12x in total over the camera's own). */
+    /** Punchy feed photos: rich contrast with a little extra colour (about 1.07x over the camera's own). */
     val VIVID: CameraPreset = CameraPreset(
         id = "builtin.vivid",
         name = "Vivid",
         category = PresetCategory.SOCIAL,
         look = Look.RICH,
-        filter = FilterSettings(saturation = 1.06f),
+        filter = FilterSettings(saturation = 1.04f),
         builtIn = true,
     )
 
@@ -503,7 +506,7 @@ object DefaultPresets {
         exposure = ExposureSettings(evThirds = 0),
         subject = SubjectHint.PEOPLE,
         look = Look.RICH,
-        filter = FilterSettings(monochrome = true, monoFilter = MonoFilter.ORANGE, grain = 0.15f),
+        filter = FilterSettings(monochrome = true, monoFilter = MonoFilter.ORANGE, grain = 0.08f),
         builtIn = true,
     )
 
@@ -516,7 +519,7 @@ object DefaultPresets {
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 48),
         whiteBalance = WhiteBalance.Locked,
         look = Look.RICH,
-        filter = FilterSettings(monochrome = true, grain = 0.3f),
+        filter = FilterSettings(monochrome = true, grain = 0.15f),
         video = VideoSettings(quality = VideoQuality.UHD, fps = 24, audio = true),
         builtIn = true,
     )
@@ -530,7 +533,7 @@ object DefaultPresets {
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 48),
         whiteBalance = WhiteBalance.Locked,
         look = Look.TEAL_ORANGE,
-        filter = FilterSettings(saturation = 1.1f, grain = 0.2f),
+        filter = FilterSettings(saturation = 1.05f, grain = 0.1f),
         video = VideoSettings(quality = VideoQuality.UHD, fps = 24, audio = true),
         builtIn = true,
     )
@@ -561,13 +564,17 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** The moon is sunlit: auto exposure overexposes it. 10x (crop of the 5x), ISO 50, 1/250 s, focus at infinity. */
+    /**
+     * The moon is sunlit: auto exposure overexposes it. 10x (crop of the 5x), ISO 50, 1/640 s,
+     * focus at infinity. The sunlit rule (f/11 at 1/ISO) gives about 1/500 at f/3.4, so 1/640 keeps
+     * the bright craters from clipping and is fast enough for the 10x handheld.
+     */
     val MOON: CameraPreset = CameraPreset(
         id = "builtin.moon",
         name = "Moon",
         category = PresetCategory.NIGHT,
         zoomRatio = 10f,
-        exposure = ExposureSettings(iso = 50, shutterNanos = NANOS_PER_SECOND / 250),
+        exposure = ExposureSettings(iso = 50, shutterNanos = NANOS_PER_SECOND / 640),
         focus = FocusSetting.Infinity,
         subject = SubjectHint.STATIC,
         look = Look.NATURAL,

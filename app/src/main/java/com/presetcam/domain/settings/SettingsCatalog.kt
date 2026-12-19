@@ -48,6 +48,7 @@ object SettingsCatalog {
         "grid" to Spec(names<GridStyle>(), "Viewfinder composition grid (UI only)"),
         "flash" to Spec(names<FlashSetting>(), "ImageCapture flash mode (screen flash on the front camera); ON lights the torch in video", perPreset = true),
         "protectSkinTones" to Spec(BOOL, "GPU colour stage keeps skin hue and saturation when a grade shifts hues (at least 80%)"),
+        "antiBanding" to Spec(names<AntiBanding>(), "CaptureRequest.CONTROL_AE_ANTIBANDING_MODE (AUTO / 50HZ / 60HZ / OFF) when the camera lists the mode"),
         "haptics" to Spec(BOOL, "Haptic tick on shutter, zoom stops and dials"),
         "photoAspect" to Spec(names<PhotoAspect>(), "4:3 / 16:9 sensor streams; 1:1 and 3:2 exact crops via CameraX ViewPort"),
         "photoMegapixels" to Spec(
@@ -56,11 +57,8 @@ object SettingsCatalog {
         ),
         "volumeKeys" to Spec(names<VolumeKeyAction>(), "Volume keys on the camera screen: shutter, zoom or system volume"),
         "burstOnHold" to Spec(BOOL, "Hold the photo shutter: sequential ImageCapture.takePicture at minimum latency"),
-        "quickTapShutter" to Spec(BOOL, "ImageCapture.takePicture on pointer down instead of pointer up; holding still starts the burst"),
-        "focusFirst" to Spec(
-            BOOL,
-            "Before takePicture, when CONTROL_AF_STATE is not focused and focus is auto: startFocusAndMetering (FLAG_AF) and wait for the lock, capped at 1 s",
-        ),
+        "quickShutter" to Spec(BOOL, "Photo shutter fires on touch-down (zero-shutter-lag frame) instead of on release"),
+        "focusFirst" to Spec(BOOL, "Before each photo: centre FocusMeteringAction (AF) and wait up to 1.2 s for the lock"),
         "autoIsoMax" to Spec(
             AUTO_ISO_MAX_OPTIONS.map { it.toString() },
             "0 = off. Above it, the shot is taken with CONTROL_AE_MODE_OFF at this SENSOR_SENSITIVITY and a slower SENSOR_EXPOSURE_TIME (darker rather than noisier past the slowest shutter)",

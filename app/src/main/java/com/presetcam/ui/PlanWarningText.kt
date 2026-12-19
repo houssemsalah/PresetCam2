@@ -42,7 +42,12 @@ fun PlanWarning.describe(): String = when (this) {
     is PlanWarning.ShutterAdapted ->
         "For this light the shutter is ${ExposureFormat.shutter(appliedNanos)} instead of ${ExposureFormat.shutter(requestedNanos)}, to keep the picture clean"
     is PlanWarning.IsoAdapted -> "ISO goes up from $requested to $applied so the shutter stays fast enough to hold"
-    is PlanWarning.WhiteBalanceUnavailable -> "This camera has no ${illuminant.short()} white balance, so it is automatic"
+    is PlanWarning.WhiteBalanceUnavailable ->
+        if (instead != null) {
+            "This camera has no ${illuminant.short()} white balance, so it uses ${instead.short()}"
+        } else {
+            "This camera has no ${illuminant.short()} white balance, so it is automatic"
+        }
     is PlanWarning.Underexposed ->
         "Too dark for these settings: the photo will be about ${stops(stops)} dark. Use a tripod preset or Night"
     is PlanWarning.Overexposed ->

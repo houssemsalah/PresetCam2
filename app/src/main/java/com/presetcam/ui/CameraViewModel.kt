@@ -17,12 +17,14 @@ import com.presetcam.camera.ApplyResult
 import com.presetcam.camera.CameraEngine
 import com.presetcam.camera.CaptureOutcome
 import com.presetcam.camera.DeviceStatus
+import com.presetcam.camera.HighSpeedPreview
 import com.presetcam.camera.LensFacing
 import com.presetcam.camera.Live3AState
 import com.presetcam.camera.LocationTagger
 import com.presetcam.camera.PerfStats
 import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.capture.CaptureQueue
+import com.presetcam.camera.RecorderSpec
 import com.presetcam.camera.RecordingState
 import com.presetcam.camera.SceneSensors
 import com.presetcam.camera.StorageState
@@ -172,6 +174,8 @@ private data class SessionRequest(
     val assistant: AssistantSettings,
     val capabilities: CameraCapabilities,
     val beforeView: Boolean,
+    /** Pro video's recorder settings; a change rebinds the video session when idle. */
+    val recorder: RecorderSpec = RecorderSpec.DEFAULT,
 )
 
 class CameraViewModel(
@@ -199,6 +203,12 @@ class CameraViewModel(
 
     val live3A: StateFlow<Live3AState> = engine.live3A
     val recording: StateFlow<RecordingState> = engine.recording
+
+    /** Set while slow motion runs on the Camera2 high-speed path, which needs its own preview surface. */
+    val highSpeedPreview: StateFlow<HighSpeedPreview?> = engine.highSpeedPreview
+    val highSpeedStreaming: StateFlow<Boolean> = engine.highSpeedStreaming
+
+    fun attachHighSpeedTexture(texture: android.graphics.SurfaceTexture?) = engine.attachHighSpeedTexture(texture)
 
     private val forcedCloseUp = MutableStateFlow(false)
     private val beforeView = MutableStateFlow(false)
@@ -465,13 +475,13 @@ class CameraViewModel(
         deviceStatus.start()
         refreshStorage()
         try {
-            combine(uiState, engine.gpuFailures, recoveryTick, engine.configFailures) { state, gpuFailures, recovery, refused ->
+            combine(uiState, engine.gpuFailures, recoveryTick, engine.configFailures, engine.recorderSpec) { state, gpuFailures, recovery, refused, recorder ->
                 val plan = state.plan
                 val caps = state.capabilities
                 if (plan == null || caps == null) {
                     null
                 } else {
-                    SessionRequest(plan, gpuFailures, recovery + refused, state.facing, state.assistant, caps, state.beforeView)
+                    SessionRequest(plan, gpuFailures, recovery + refused, state.facing, state.assistant, caps, state.beforeView, recorder)
                 }
             }
                 .distinctUntilChanged()
@@ -935,8 +945,7 @@ class CameraViewModel(
             multiFrame = plan.multiFrame,
             onTripod = plan.preset.onTripod,
             ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
-            focusFirst = settings.focusFirst && plan.preset.focus == FocusSetting.Auto &&
-                device.value.capabilities?.supportsManualFocus == true,
+            focusFirst = settings.focusFirst,
             autoIsoMax = settings.autoIsoMax,
             autoSlowestNanos = if (settings.autoSlowestShutter > 0) 1_000_000_000L / settings.autoSlowestShutter else 0L,
         )

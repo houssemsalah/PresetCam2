@@ -9,3 +9,4 @@ keystore.properties
 *.iml
 captures/
 .kotlin/
+app/src/androidTest/assets/samples/extra/

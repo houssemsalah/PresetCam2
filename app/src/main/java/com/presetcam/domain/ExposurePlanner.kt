@@ -105,8 +105,11 @@ sealed interface PlanWarning {
     data class ShutterAdapted(val requestedNanos: Long, val appliedNanos: Long) : PlanWarning
     /** ISO priority: ISO raised so the shutter stays within the hardware or handheld limit. */
     data class IsoAdapted(val requested: Int, val applied: Int) : PlanWarning
-    /** The camera does not list this white-balance preset; auto white balance is used. */
-    data class WhiteBalanceUnavailable(val illuminant: WbIlluminant) : PlanWarning
+    /**
+     * The camera does not list this white-balance preset; the closest one it lists is used
+     * ([instead]), or auto white balance when none is close.
+     */
+    data class WhiteBalanceUnavailable(val illuminant: WbIlluminant, val instead: WbIlluminant? = null) : PlanWarning
     /** ISO is at its ceiling and the shutter at its limit: the photo will be this many stops dark. */
     data class Underexposed(val stops: Float) : PlanWarning
     /** Even the lowest ISO overexposes at this shutter: an ND filter of about [stops] is needed. */
@@ -473,8 +476,46 @@ object ExposurePlanner {
         val wb = preset.whiteBalance
         val available = caps.awbPresets ?: return preset
         if (wb !is WhiteBalance.Preset || wb.illuminant in available) return preset
-        warnings += PlanWarning.WhiteBalanceUnavailable(wb.illuminant)
-        return preset.copy(whiteBalance = WhiteBalance.Auto)
+        val instead = closestWhiteBalance(wb.illuminant, available)
+        warnings += PlanWarning.WhiteBalanceUnavailable(wb.illuminant, instead)
+        return preset.copy(whiteBalance = instead?.let { WhiteBalance.Preset(it) } ?: WhiteBalance.Auto)
+    }
+
+    /** White-balance presets in the order a pro body lists them, warm light first. */
+    private val WB_ORDER: List<WbIlluminant> = listOf(
+        WbIlluminant.INCANDESCENT,
+        WbIlluminant.WARM_FLUORESCENT,
+        WbIlluminant.FLUORESCENT,
+        WbIlluminant.DAYLIGHT,
+        WbIlluminant.CLOUDY_DAYLIGHT,
+        WbIlluminant.SHADE,
+        WbIlluminant.TWILIGHT,
+    )
+
+    /**
+     * The white-balance presets to offer: only those the camera lists in
+     * CONTROL_AWB_AVAILABLE_MODES (all of them when that list couldn't be read).
+     */
+    fun whiteBalanceChoices(caps: CameraCapabilities?): List<WbIlluminant> {
+        val available = caps?.awbPresets ?: return WB_ORDER
+        return WB_ORDER.filter { it in available }
+    }
+
+    /**
+     * The listed preset nearest in colour temperature: Shade (about 7500 K) falls back to Cloudy
+     * (6500 K) and Warm fluorescent (about 3000 K) to Tungsten (2850 K). Twilight has no close
+     * neighbour, so it goes to auto white balance.
+     */
+    fun closestWhiteBalance(wanted: WbIlluminant, available: Set<WbIlluminant>): WbIlluminant? {
+        if (wanted in available) return wanted
+        val neighbours = when (wanted) {
+            WbIlluminant.SHADE -> listOf(WbIlluminant.CLOUDY_DAYLIGHT)
+            WbIlluminant.CLOUDY_DAYLIGHT -> listOf(WbIlluminant.SHADE)
+            WbIlluminant.WARM_FLUORESCENT -> listOf(WbIlluminant.INCANDESCENT)
+            WbIlluminant.INCANDESCENT -> listOf(WbIlluminant.WARM_FLUORESCENT)
+            WbIlluminant.FLUORESCENT, WbIlluminant.DAYLIGHT, WbIlluminant.TWILIGHT -> emptyList()
+        }
+        return neighbours.firstOrNull { it in available }
     }
 
     private fun resolveVideo(

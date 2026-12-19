@@ -70,8 +70,6 @@ import kotlin.math.roundToInt
 /**
  * The shutter. Tap takes a photo (or starts/stops video); holding it fires [onHoldStart] and
  * [onHoldEnd] on release (burst). [progress] (0..100) draws the vendor processing ring.
- * With [quickTap] the photo is taken the moment the finger lands, not when it lifts; holding
- * still starts the burst after the long-press time.
  */
 @Composable
 fun ShutterButton(
@@ -85,7 +83,8 @@ fun ShutterButton(
     onHoldStart: (() -> Unit)? = null,
     onHoldEnd: () -> Unit = {},
     size: androidx.compose.ui.unit.Dp = 80.dp,
-    quickTap: Boolean = false,
+    /** Quick shutter: click fires on touch-down; holding past the long-press time still starts a burst. */
+    fireOnPress: Boolean = false,
 ) {
     val inner by animateColorAsState(
         when {
@@ -105,22 +104,27 @@ fun ShutterButton(
     val currentClick by androidx.compose.runtime.rememberUpdatedState(onClick)
     val currentHoldStart by androidx.compose.runtime.rememberUpdatedState(onHoldStart)
     val currentHoldEnd by androidx.compose.runtime.rememberUpdatedState(onHoldEnd)
+    val currentEnabled by androidx.compose.runtime.rememberUpdatedState(enabled)
+    val currentFireOnPress by androidx.compose.runtime.rememberUpdatedState(fireOnPress)
     Box(
         modifier = modifier
             .size(size)
             .border(3.5.dp * scale, Color.White, CircleShape)
             .clip(CircleShape)
-            .pointerInput(enabled, quickTap) {
-                if (!enabled) return@pointerInput
+            // Not keyed on enabled: the shot itself makes the button busy, and restarting the input
+            // there would drop the gesture, so the burst would never hear the finger lift.
+            .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown()
+                    if (!currentEnabled) return@awaitEachGesture
                     val hold = currentHoldStart
-                    if (quickTap) {
+                    if (currentFireOnPress) {
                         currentClick()
                         if (hold == null) {
                             waitForUpOrCancellation()
                             return@awaitEachGesture
                         }
+                        // The first photo is already taken; a long hold carries on as a burst.
                         val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
                         if (up == null) {
                             hold()
