@@ -18,8 +18,9 @@ import com.presetcam.domain.ai.DeviceGate
 import com.presetcam.domain.ai.FidelityReport
 import com.presetcam.domain.ai.GateDecision
 import com.presetcam.domain.ai.ModelTask
-import com.presetcam.domain.ai.TilePlan
-import com.presetcam.domain.ai.TiledRunner
+import com.presetcam.domain.upscale.BlendTilePlan
+import com.presetcam.domain.upscale.CancelledUpscale
+import com.presetcam.domain.upscale.SeamBlendRunner
 import com.presetcam.domain.edit.Adjust
 import com.presetcam.domain.edit.AdjustGeometry
 import com.presetcam.domain.edit.GridAverager
@@ -341,6 +342,8 @@ class PhotoEditor(
     ): ModelOutcome {
         fun skipped(note: String) = ModelOutcome(null, faces, StepReport(step.tool.name, step.intensity, false, note))
         if (!store.isInstalled(model)) return skipped("Model not downloaded")
+        val compatibility = runCatching { store.compatibility(model) }.getOrElse { return skipped(it.message ?: "Model file is damaged") }
+        if (!compatibility.loads) return skipped(compatibility.summary)
         val decision = DeviceGate.decide(model, profiler.profile(), bitmap.width, bitmap.height)
         val allowed = when (decision) {
             is GateDecision.Blocked -> return skipped(decision.reason)
@@ -349,7 +352,9 @@ class PhotoEditor(
         val scale = model.scale
         val output = Bitmap.createBitmap(bitmap.width * scale, bitmap.height * scale, Bitmap.Config.ARGB_8888)
         val started = System.currentTimeMillis()
-        val plan = TilePlan.of(bitmap.width, bitmap.height, model.spec.tile, model.spec.pad)
+        // Overlapping windows cross-faded at the seams: NAFNet's channel attention and GAN
+        // upscalers give each window slightly different colours, which butted tiles show as lines.
+        val plan = BlendTilePlan(bitmap.width, bitmap.height, model.spec.tile, model.spec.pad, BlendTilePlan.defaultOverlap(model.spec.tile, model.spec.pad))
         val weight = RegionMask(faces.map { it.bounds }, step.mask).weight(step.amount)
         val context = currentCoroutineContext()
         val (fidelity, backend) = try {
@@ -357,14 +362,14 @@ class PhotoEditor(
                 val runner = openModels.getOrPut(model.spec.id) {
                     LiteRtTileModel(store.file(model), model.spec.tile, scale, allowed.backend)
                 }
-                val report = TiledRunner.run(
+                val report = SeamBlendRunner.run(
                     BitmapSource(bitmap), BitmapSink(output), runner, plan, weight,
                     progress = { done, total -> progress(done.toFloat() / total) },
                     cancelled = { !context.isActive },
                 )
                 report to runner.backend
             }
-        } catch (e: TiledRunner.CancelledRun) {
+        } catch (e: CancelledUpscale) {
             output.recycle()
             throw CancellationException("Render cancelled")
         } catch (e: CancellationException) {
@@ -376,8 +381,8 @@ class PhotoEditor(
             return skipped("The model failed on this phone: ${e.message}")
         }
         val millis = System.currentTimeMillis() - started
-        val base = StepReport(step.tool.name, step.intensity, true, backend = backend.label, millis = millis, tiles = plan.tiles.size, fidelity = fidelity.summary)
-        diagnostics.event(TAG, "${model.spec.id} on ${backend.label}: ${plan.tiles.size} tiles in $millis ms, ${fidelity.summary}")
+        val base = StepReport(step.tool.name, step.intensity, true, backend = backend.label, millis = millis, tiles = plan.tiles, fidelity = fidelity.summary)
+        diagnostics.event(TAG, "${model.spec.id} on ${backend.label}: ${plan.tiles} tiles in $millis ms, ${fidelity.summary}")
         if (!fidelity.passed) {
             output.recycle()
             return ModelOutcome(null, faces, base.copy(applied = false, note = "Kept the photo: the model changed colours or shapes too much"))

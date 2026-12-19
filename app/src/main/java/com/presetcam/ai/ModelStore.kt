@@ -5,9 +5,17 @@ import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.ai.AcceptedModel
 import com.presetcam.domain.ai.ManifestCheck
 import com.presetcam.domain.ai.ModelManifestReader
+import com.presetcam.domain.upscale.CompatibilityReport
+import com.presetcam.domain.upscale.MalformedModel
+import com.presetcam.domain.upscale.ModelBytes
+import com.presetcam.domain.upscale.OpCompatibility
+import com.presetcam.domain.upscale.TfliteModelScanner
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
+import java.nio.MappedByteBuffer
+import java.nio.channels.FileChannel
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -45,6 +53,22 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
     }
 
     fun file(model: AcceptedModel): File = File(dir, "${model.spec.id}-${model.spec.version}.tflite")
+
+    /** Where an installed model will run, read from the file without loading it. */
+    fun compatibility(model: AcceptedModel): CompatibilityReport = compatibility(file(model))
+
+    private fun compatibility(file: File): CompatibilityReport = try {
+        RandomAccessFile(file, "r").use { raf ->
+            val map: MappedByteBuffer = raf.channel.map(FileChannel.MapMode.READ_ONLY, 0, raf.length())
+            OpCompatibility.check(TfliteModelScanner.scan(object : ModelBytes {
+                override val size: Int = map.capacity()
+
+                override fun u8(position: Int): Int = map.get(position).toInt() and 0xFF
+            }))
+        }
+    } catch (e: MalformedModel) {
+        throw IOException("Not a valid model file: ${e.message}")
+    }
 
     fun isInstalled(model: AcceptedModel): Boolean = file(model).let { it.exists() && it.length() == model.spec.sizeBytes }
 
@@ -94,6 +118,14 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
         if (digest != model.spec.sha256) {
             temp.delete()
             throw IOException("Checksum does not match the manifest; the file was deleted")
+        }
+        // Refuse a model this LiteRT cannot load before it is installed, with the reason, rather
+        // than failing later with "Didn't find op for builtin opcode".
+        val report = compatibility(temp)
+        if (!report.loads) {
+            temp.delete()
+            diagnostics.warn(TAG, "${model.spec.id}: ${report.summary}")
+            throw IOException("This model doesn't run on this version of the AI runtime: ${report.summary}")
         }
         if (!temp.renameTo(target)) throw IOException("Could not store the model")
         diagnostics.event(TAG, "Installed ${model.spec.id} ${model.spec.version} (${model.spec.sizeBytes} bytes, ${model.licence.spdx})")
