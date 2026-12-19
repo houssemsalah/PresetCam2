@@ -39,7 +39,6 @@ import androidx.camera.core.CameraState
 import androidx.camera.core.CompositionSettings
 import androidx.camera.core.ConcurrentCamera
 import androidx.camera.core.DynamicRange
-import androidx.camera.core.ExperimentalSessionConfig
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -56,7 +55,6 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.ExperimentalHighSpeedVideo
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.HighSpeedVideoSessionConfig
@@ -651,7 +649,6 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * quality's 16:9 size in the Camera2 high-speed list, kept only for qualities CameraX's
      * high-speed Recorder supports.
      */
-    @OptIn(ExperimentalHighSpeedVideo::class)
     private fun highSpeedFpsOf(info: CameraInfo, map: StreamConfigurationMap?): Map<VideoQuality, Set<Int>> {
         if (map == null) return emptyMap()
         val recorderQualities = try {
@@ -1029,6 +1026,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 val recorderBuilder = Recorder.Builder()
                     .setQualitySelector(QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality)))
                 if (key.recorder.videoBitrate > 0) recorderBuilder.setTargetVideoEncodingBitRate(key.recorder.videoBitrate)
+                // H.264 or HEVC chosen in Pro video (checked against the phone's encoders); null keeps CameraX's choice.
+                key.recorder.videoMime?.let { recorderBuilder.setVideoMimeType(it) }
                 val recorder = recorderBuilder.build()
                 // Auto frame rate: auto exposure may stretch frames down to half the rate in low light.
                 val range = if (extras.autoFrameRate) Range(fps / 2, fps) else Range(fps, fps)
@@ -1143,7 +1142,6 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * playback (setSlowMotionEnabled), so 240 fps plays back 8x slower at 30 fps. Effects, HDR,
      * stabilisation and lens locks are not allowed in such a session (the planner dropped them).
      */
-    @OptIn(ExperimentalHighSpeedVideo::class, ExperimentalSessionConfig::class)
     private fun bindSlowMotion(
         cameraProvider: ProcessCameraProvider,
         lifecycleOwner: LifecycleOwner,

@@ -38,6 +38,7 @@ import com.presetcam.domain.video.MicProcessing
 import com.presetcam.domain.video.ProVideoSettings
 import com.presetcam.domain.video.RecorderPlan
 import com.presetcam.domain.video.VideoBitrate
+import com.presetcam.domain.video.VideoCodec
 import com.presetcam.domain.video.WaveformMode
 import com.presetcam.ui.theme.CamColors
 import kotlin.math.roundToInt
@@ -140,12 +141,13 @@ fun ProVideoSheet(
                 Section("Recording")
                 Note(
                     buildString {
-                        append(if (hlg) "HEVC 10-bit HLG" else "Codec: H.264 (HEVC is used for HLG)")
+                        append(if (hlg) "HEVC 10-bit HLG" else "Codec: ${if (plan.videoMime == null) "H.264 (the phone's default)" else plan.codecLabel}")
                         append(" · ")
                         append(if (plan.videoBitrate > 0) VideoBitrate.label(plan.videoBitrate) else "the phone's own bitrate")
                         if (plan.videoBitrate > 0) append(" · about ${VideoBitrate.megabytesPerMinute(plan.videoBitrate, plan.audioBitrate)} MB per minute")
                     },
                 )
+                Choices("Codec", VideoCodec.entries, settings.codec, { it.label }) { codec -> onChange { it.copy(codec = codec) } }
                 Choices("Bitrate", BitrateLevel.entries, settings.bitrate, { it.label }) { level -> onChange { it.copy(bitrate = level) } }
                 if (hlg) {
                     Toggle(

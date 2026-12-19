@@ -17,6 +17,8 @@ import java.io.File
 data class RecorderSpec(
     /** Target video bitrate in bit/s; 0 = CameraX's own choice for the quality. */
     val videoBitrate: Int = 0,
+    /** Video MIME type (video/avc or video/hevc), or null for CameraX's choice (H.264 for SDR, HEVC for HLG). */
+    val videoMime: String? = null,
     /**
      * When recording HLG, show the viewfinder as standard Rec.709 (a monitoring LUT done by the
      * camera's own tone mapper) while the file stays HLG. The engine falls back to an HLG
@@ -27,13 +29,13 @@ data class RecorderSpec(
     val extras: VideoExtrasSpec = VideoExtrasSpec(),
 ) {
     /** The spec without anything a camera may refuse, used as the bind fallback. */
-    fun safe(): RecorderSpec = copy(sdrMonitor = false, extras = extras.safe())
+    fun safe(): RecorderSpec = copy(sdrMonitor = false, videoMime = null, extras = extras.safe())
 
     companion object {
         val DEFAULT: RecorderSpec = RecorderSpec()
 
         fun from(plan: RecorderPlan, sdrMonitor: Boolean): RecorderSpec =
-            RecorderSpec(videoBitrate = plan.videoBitrate, sdrMonitor = sdrMonitor)
+            RecorderSpec(videoBitrate = plan.videoBitrate, videoMime = plan.videoMime, sdrMonitor = sdrMonitor)
     }
 }
 

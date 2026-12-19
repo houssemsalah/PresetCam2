@@ -17,7 +17,6 @@ import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.DynamicRange
-import androidx.camera.core.ExperimentalSessionConfig
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.Preview
 import androidx.camera.core.SessionConfig
@@ -315,7 +314,6 @@ class DeviceProbe(private val context: Context) {
     }
 
     /** CameraX 1.5 feature-group queries (the Android 15+ feature-combination query underneath). */
-    @OptIn(ExperimentalSessionConfig::class)
     private fun featureGroups(info: CameraInfo): List<FeatureGroupResult> {
         val groups: List<Pair<List<String>, List<GroupableFeature>>> = listOf(
             listOf("HDR_HLG10") to listOf(GroupableFeature.HDR_HLG10),
@@ -336,7 +334,6 @@ class DeviceProbe(private val context: Context) {
         return video + ultraHdr
     }
 
-    @OptIn(ExperimentalSessionConfig::class)
     private fun query(
         info: CameraInfo,
         names: List<String>,

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <lint>
-    <!-- The toolchain is pinned on purpose (Kotlin 2.2 / AGP 8.11 / CameraX 1.5.1, see README).
+    <!-- The toolchain is pinned on purpose (Kotlin 2.2 / AGP 8.11 / CameraX 1.7.0, see README).
          Upgrades are deliberate decisions, not lint failures. -->
     <issue id="GradleDependency" severity="ignore" />
     <issue id="NewerVersionAvailable" severity="ignore" />
