@@ -66,7 +66,11 @@ object DevelopSelfCheck {
         DevelopParam.VIGNETTE to -30f,
         DevelopParam.VIGNETTE_HIGHLIGHTS to 40f,
         DevelopParam.GRAIN to 20f,
+        DevelopParam.CURVE_DARKS to 25f,
+        DevelopParam.CURVE_HIGHLIGHTS to -20f,
     ).fold(DevelopSettings()) { s, (p, v) -> s.with(p, v) }
+        .with(PointCurves.NONE.with(CurveChannel.RED, listOf(CurvePoint(0f, 0.03f), CurvePoint(0.5f, 0.54f), CurvePoint(1f, 1f))))
+        .with(Profile.LANDSCAPE)
 
     /** The Kotlin reference result. */
     fun reference(analysis: DevelopAnalysis = analysis()): IntArray {

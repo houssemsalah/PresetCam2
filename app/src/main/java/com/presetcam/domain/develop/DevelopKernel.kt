@@ -226,6 +226,15 @@ object DevelopKernel {
         if (u.shoulderOn) shoulder(u, c)
         for (i in 0..2) c[i] = c[i].coerceIn(0f, 1f)
 
+        // 6b. Tone curves, on sRGB brightness where they are drawn.
+        val lut = u.curveLut
+        if (lut != null) {
+            for (i in 0..2) {
+                val e = ToneCurves.sample(lut, i, ColorMath.linearToSrgbExact(c[i]))
+                c[i] = ColorMath.srgbToLinearExact(e)
+            }
+        }
+
         // 7. Colour: black and white or the colour mixer, vibrance and saturation, then grading.
         if (u.needChroma) colour(u, skin, c, s)
         if (u.gradeOn) DevelopColour.grade(u, c, s.lab, s.tmp)

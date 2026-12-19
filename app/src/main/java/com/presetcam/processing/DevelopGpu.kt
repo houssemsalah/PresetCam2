@@ -13,6 +13,7 @@ import com.presetcam.domain.develop.DevelopSelfCheck
 import com.presetcam.domain.develop.DevelopShaders
 import com.presetcam.domain.develop.DevelopUniforms
 import com.presetcam.domain.develop.GlUniform
+import com.presetcam.domain.develop.ToneCurves
 import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -60,6 +61,8 @@ internal class DevelopGpu private constructor(
     private var outH = 0
     private var guideTex = 0
     private var hazeTex = 0
+    private var curveTex = 0
+    private var curveKey: FloatArray? = null
 
     private var srcKey: Any? = null
     private var detailKey: Any? = null
@@ -141,6 +144,14 @@ internal class DevelopGpu private constructor(
             analysisKey = analysis
         }
 
+        val lut = u.curveLut ?: ToneCurves.IDENTITY
+        if (curveTex == 0 || !lut.contentEquals(curveKey)) {
+            deleteTextures(curveTex)
+            curveTex = texture(GLES30.GL_RGBA32F, GLES30.GL_RGBA, GLES30.GL_FLOAT, ToneCurves.SIZE, 1, floats(ToneCurves.texels(lut)))
+            curveKey = lut.copyOf()
+            check("upload curve")
+        }
+
         // Pass 4: the kernel.
         attach(outTex)
         GLES30.glViewport(0, 0, coreWidth, coreHeight)
@@ -149,6 +160,7 @@ internal class DevelopGpu private constructor(
         bind(main, "uBlur", 1, blurTex)
         bind(main, "uGuide", 2, guideTex)
         bind(main, "uHaze", 3, hazeTex)
+        bind(main, "uCurve", 4, curveTex)
         set(main, DevelopShaders.mainUniforms(u, analysis, w, h, originX, originY, coreLeft, coreTop))
         draw()
 
@@ -401,7 +413,7 @@ internal class DevelopGpu private constructor(
     private fun releaseGl() {
         if (display == EGL14.EGL_NO_DISPLAY) return
         runCatching {
-            deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, outTex, guideTex, hazeTex)
+            deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, outTex, guideTex, hazeTex, curveTex)
             listOf(noiseH, noiseV, decode, blurH, blurV, main).filter { it != 0 }.forEach { GLES30.glDeleteProgram(it) }
             if (fbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
             if (vao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
