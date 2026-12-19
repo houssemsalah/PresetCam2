@@ -93,15 +93,17 @@ object DevelopKernel {
         val logY = log2(max(y0, MIN_LUM))
         var toneBase = 0f
         var clarityBase = 0f
+        var clarityEdge = 0f
         if (u.needTone) {
             val ta = a.sample(a.toneA, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
             val tb = a.sample(a.toneB, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
-            toneBase = ta * logY + tb + u.ev * (1f - ta)
+            toneBase = toneAtEdge(ta * logY + tb + u.ev * (1f - ta), logY, ta)
         }
         if (u.needClarity) {
             val ca = a.sample(a.clarityA, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
             val cb = a.sample(a.clarityB, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
             clarityBase = ca * logY + cb + u.ev * (1f - ca)
+            clarityEdge = ca
         }
 
         // 2. Dehaze.
@@ -137,7 +139,7 @@ object DevelopKernel {
             val p = perceptual(clarityBase)
             val mid = ColorMath.smoothstep(0.02f, 0.2f, p) * (1f - ColorMath.smoothstep(0.8f, 0.98f, p))
             val k = if (u.clarity > 0f) CLARITY_UP else CLARITY_DOWN
-            val boost = u.clarity * k * (logY - clarityBase) * mid
+            val boost = u.clarity * k * (logY - clarityBase) * mid * edgeCalm(clarityEdge)
             stops += CLARITY_LIMIT * tanh(boost / CLARITY_LIMIT)
         }
         if (stops != 0f) {
@@ -438,6 +440,30 @@ object DevelopKernel {
     const val CLARITY_UP: Float = 2.3f
     const val CLARITY_DOWN: Float = 1.1f
     const val CLARITY_LIMIT: Float = 1.4f
+
+    /**
+     * Clarity near a strong edge (dark hair against a light wall). The guided filter's slope
+     * there is close to 1, and its averaging smears that across the edge, so the base drifts
+     * from the wall's own level and local contrast would paint a bright or dark rim along the
+     * outline. Easing clarity off where the slope says "big edge" keeps texture punchy and
+     * outlines clean, the way Lightroom's Clarity behaves.
+     */
+    fun edgeCalm(slope: Float): Float = 1f - EDGE_CALM * ColorMath.smoothstep(EDGE_CALM_FROM, EDGE_CALM_TO, slope)
+
+    const val EDGE_CALM: Float = 0.95f
+    const val EDGE_CALM_FROM: Float = 0.08f
+    const val EDGE_CALM_TO: Float = 0.45f
+
+    /**
+     * Highlights and Shadows pick their strength from the smoothed base. Next to a strong edge
+     * that base leans toward the other side, so a bright wall beside dark hair would be pulled
+     * down less than the rest of the wall and glow as a light rim. Leaning the base back to
+     * the pixel's own level where the slope says "big edge" keeps the wall even.
+     */
+    fun toneAtEdge(base: Float, logY: Float, slope: Float): Float =
+        base + (logY - base) * TONE_EDGE * ColorMath.smoothstep(EDGE_CALM_FROM, EDGE_CALM_TO, slope)
+
+    const val TONE_EDGE: Float = 0.9f
     const val TEXTURE_UP: Float = 2.0f
     const val TEXTURE_DOWN: Float = 0.9f
     const val TEXTURE_LIMIT: Float = 0.2f

@@ -220,6 +220,10 @@ const float SHADOWS_DOWN = ${f(DevelopKernel.SHADOWS_DOWN)};
 const float CLARITY_UP = ${f(DevelopKernel.CLARITY_UP)};
 const float CLARITY_DOWN = ${f(DevelopKernel.CLARITY_DOWN)};
 const float CLARITY_LIMIT = ${f(DevelopKernel.CLARITY_LIMIT)};
+const float EDGE_CALM = ${f(DevelopKernel.EDGE_CALM)};
+const float EDGE_CALM_FROM = ${f(DevelopKernel.EDGE_CALM_FROM)};
+const float EDGE_CALM_TO = ${f(DevelopKernel.EDGE_CALM_TO)};
+const float TONE_EDGE = ${f(DevelopKernel.TONE_EDGE)};
 const float TEXTURE_UP = ${f(DevelopKernel.TEXTURE_UP)};
 const float TEXTURE_DOWN = ${f(DevelopKernel.TEXTURE_DOWN)};
 const float TEXTURE_LIMIT = ${f(DevelopKernel.TEXTURE_LIMIT)};
@@ -642,10 +646,17 @@ void main() {
     float logY = log2(max(y0, MIN_LUM));
     float toneBase = 0.0;
     float clarityBase = 0.0;
+    float clarityEdge = 0.0;
     if (uNeedTone == 1 || uNeedClarity == 1) {
         vec4 gd = bilinear4(uGuide, pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
-        if (uNeedTone == 1) toneBase = gd.x * logY + gd.y + uEv * (1.0 - gd.x);
-        if (uNeedClarity == 1) clarityBase = gd.z * logY + gd.w + uEv * (1.0 - gd.z);
+        if (uNeedTone == 1) {
+            toneBase = gd.x * logY + gd.y + uEv * (1.0 - gd.x);
+            toneBase += (logY - toneBase) * TONE_EDGE * sstep(EDGE_CALM_FROM, EDGE_CALM_TO, gd.x);
+        }
+        if (uNeedClarity == 1) {
+            clarityBase = gd.z * logY + gd.w + uEv * (1.0 - gd.z);
+            clarityEdge = gd.z;
+        }
     }
 
     // 2. Dehaze.
@@ -675,7 +686,8 @@ void main() {
         float p = perceptual(clarityBase);
         float mid = sstep(0.02, 0.2, p) * (1.0 - sstep(0.8, 0.98, p));
         float k = uClarity > 0.0 ? CLARITY_UP : CLARITY_DOWN;
-        float boost = uClarity * k * (logY - clarityBase) * mid;
+        float boost = uClarity * k * (logY - clarityBase) * mid
+            * (1.0 - EDGE_CALM * sstep(EDGE_CALM_FROM, EDGE_CALM_TO, clarityEdge));
         stops += CLARITY_LIMIT * tanh(boost / CLARITY_LIMIT);
     }
     if (stops != 0.0) c *= exp2(stops);
