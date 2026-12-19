@@ -741,6 +741,34 @@ class CameraViewModel(
         }
     }
 
+    /**
+     * Saves the current set-up (everything the preset holds, manual values included) as custom
+     * slot C[slot], replacing what was there, and keeps working in it.
+     */
+    fun saveCustomSlot(slot: Int) {
+        if (slot !in 1..CUSTOM_SLOTS) return
+        val working = edit.value.working
+        val id = customSlotId(slot)
+        val name = "C$slot · ${working.name.replace(SLOT_NAME_PREFIX, "")}"
+        viewModelScope.launch {
+            presetRepository.save(working.copy(id = id, name = name, builtIn = false, createdAt = System.currentTimeMillis()))
+            presets.first { list -> list.any { it.id == id } }
+            edit.update { it.copy(selectedPresetId = id, working = it.working.copy(id = id, name = name), message = "Saved as C$slot") }
+        }
+    }
+
+    /** Switches to custom slot C[slot]; a slot with nothing saved does nothing. */
+    fun recallCustomSlot(slot: Int) {
+        if (slot !in 1..CUSTOM_SLOTS) return
+        val id = customSlotId(slot)
+        if (presets.value.none { it.id == id }) return
+        selectPreset(id)
+        // Slots belong to Pro mode: a set-up on auto exposure stays in Pro (with its C1 to C3 row).
+        if (edit.value.selectedPresetId == id && edit.value.mode != ShootingMode.PRO && edit.value.working.mode == CaptureMode.PHOTO) {
+            edit.update { it.copy(mode = ShootingMode.PRO) }
+        }
+    }
+
     fun saveWorkingAsNew(name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
@@ -909,6 +937,8 @@ class CameraViewModel(
             ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
             focusFirst = settings.focusFirst && plan.preset.focus == FocusSetting.Auto &&
                 device.value.capabilities?.supportsManualFocus == true,
+            autoIsoMax = settings.autoIsoMax,
+            autoSlowestNanos = if (settings.autoSlowestShutter > 0) 1_000_000_000L / settings.autoSlowestShutter else 0L,
         )
         val format = plan.preset.photoFormat
         return captureQueue.submit({ captured ->
@@ -976,6 +1006,13 @@ class CameraViewModel(
     }
 
     companion object {
+        /** Pro mode's custom slots C1 to C3. */
+        const val CUSTOM_SLOTS: Int = 3
+        private val SLOT_NAME_PREFIX = Regex("^C[1-3] · ")
+
+        /** The preset id a custom slot is saved under (a user preset, so it is listed and exported too). */
+        fun customSlotId(slot: Int): String = "${PresetRepository.USER_PREFIX}slot_c$slot"
+
         private const val PERSIST_DEBOUNCE_MS = 500L
         private const val ONE_SECOND_MS = 1_000L
         private const val RECOVERY_MIN_INTERVAL_MS = 4_000L

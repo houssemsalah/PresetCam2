@@ -1347,6 +1347,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val ultraHdr: Boolean = false,
         /** Focus first: wait for autofocus to lock before the photo when it is still searching (autofocus only). */
         val focusFirst: Boolean = false,
+        /** Auto ISO limit for a single photo in auto exposure; 0 = none. */
+        val autoIsoMax: Int = 0,
+        /** Slowest shutter auto exposure may use for a single photo, in ns; 0 = none. */
+        val autoSlowestNanos: Long = 0L,
     )
 
     /**
@@ -1445,6 +1449,40 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             onRaw(raw.dng)
             return CaptureOutcome.Saved(emptyList())
         }
+        val limited = if (tags.multiFrame == MultiFrame.OFF) autoIsoLimited(tags) else null
+        if (limited != null) {
+            val (exposure, darker) = limited
+            var outcome: CaptureOutcome = CaptureOutcome.Failed("The photo could not be captured")
+            withRequestOverrides { control ->
+                setExposure(control, exposure)
+                outcome = saveFormat(capture, format, metadata, stamp)
+            }
+            val saved = outcome
+            return if (saved is CaptureOutcome.Saved && darker >= AUTO_ISO_NOTE_STOPS) {
+                saved.copy(note = saved.note ?: "Auto ISO limit: ${String.format(Locale.US, "%.1f", darker)} stops darker than metered")
+            } else {
+                saved
+            }
+        }
+        return saveFormat(capture, format, metadata, stamp)
+    }
+
+    /**
+     * The exposure for a single photo under the Auto ISO limits, with how many stops darker than
+     * metered it comes out; null when auto exposure's choice already fits (or exposure is manual).
+     */
+    private fun autoIsoLimited(tags: PhotoTags): Pair<ManualExposure, Float>? {
+        if (!aeIsAuto || (tags.autoIsoMax <= 0 && tags.autoSlowestNanos <= 0L)) return null
+        val metered = meteredExposure() ?: return null
+        val slowest = if (tags.autoSlowestNanos > 0L) tags.autoSlowestNanos else maxOf(metered.shutterNanos, BracketPlanner.HANDHELD_SLOWEST_NANOS)
+        val limits = exposureLimits(slowest) ?: return null
+        val exposure = BracketPlanner.limitAutoIso(metered, tags.autoIsoMax.takeIf { it > 0 }, limits) ?: return null
+        val darker = -exposure.stopsFrom(metered)
+        diagnostics.event(TAG, "Auto ISO limit: $metered -> $exposure (${String.format(Locale.US, "%+.2f", -darker)} EV)")
+        return exposure to darker
+    }
+
+    private suspend fun saveFormat(capture: ImageCapture, format: PhotoFormat, metadata: ImageCapture.Metadata, stamp: String): CaptureOutcome {
         return when (format) {
             PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG, metadata))
             PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG, metadata))
@@ -2341,6 +2379,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private const val NANOS_PER_MS = 1_000_000L
         private const val FOCUS_SETTLE_MS = 700L
         private const val AEB_TOLERANCE_EV = 0.15f
+        /** Photos the Auto ISO limit leaves darker than this (stops) say so. */
+        private const val AUTO_ISO_NOTE_STOPS = 0.3f
         private const val FOCUS_TOLERANCE_DIOPTERS = 0.05f
         private const val CURVE_POINTS = 64
         private val HELD_ELSEWHERE_ERRORS: Set<Int> = setOf(
