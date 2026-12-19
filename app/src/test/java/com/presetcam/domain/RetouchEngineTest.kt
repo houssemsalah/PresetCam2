@@ -326,4 +326,17 @@ class RetouchEngineTest {
         assertTrue("teeth ${before} -> ${image.g[200, 307]}", image.g[200, 307] > before + 0.02f)
     }
 
+
+    @Test
+    fun glamStyleKeepsTheSkinsColour() {
+        val image = portrait()
+        fun saturation(img: RgbImage): Float {
+            val r = mean(img.r, 110, 200, 150, 240); val g = mean(img.g, 110, 200, 150, 240); val b = mean(img.b, 110, 200, 150, 240)
+            return (maxOf(r, g, b) - minOf(r, g, b)) / maxOf(r, g, b)
+        }
+        val before = saturation(image)
+        RetouchEngine.retouch(image, face(), RetouchSettings.of(RetouchStyle.GLAM))
+        assertEquals("skin saturation", before, saturation(image), 0.03f)
+    }
+
 }
