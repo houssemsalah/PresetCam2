@@ -403,8 +403,13 @@ object ExposurePlanner {
             LensChoice.LOCK -> true
             LensChoice.AUTO -> false
         }
-        if (!wanted) return null
+        // RAW is the sensor's own data: a DNG from the logical camera can come from whichever lens
+        // it is using. Locking the lens of the chosen zoom makes the 0.6x, 3x and 5x DNGs really
+        // come from those lenses, unless the preset asks for automatic lens switching.
+        val rawFromLens = preset.photoFormat.includesRaw && preset.lens != LensChoice.AUTO
+        if (!wanted && !rawFromLens) return null
         val lens = LensMap.lensAt(preset.zoomRatio, caps.lenses) ?: return null
+        if (!wanted) return lens.takeIf { it.supportsRaw }
         if (ultraHdrPossible && !lens.supportsUltraHdr) {
             // The zoom ratio is never changed here: releasing the lock only lets the logical camera
             // pick the sensor that serves the same framing with Ultra HDR.
