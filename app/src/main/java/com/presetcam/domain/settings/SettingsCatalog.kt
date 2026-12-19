@@ -42,6 +42,7 @@ object SettingsCatalog {
         "grid" to Spec(names<GridStyle>(), "Viewfinder composition grid (UI only)"),
         "flash" to Spec(names<FlashSetting>(), "ImageCapture flash mode (screen flash on the front camera); ON lights the torch in video", perPreset = true),
         "protectSkinTones" to Spec(BOOL, "GPU colour stage keeps skin hue and saturation when a grade shifts hues (at least 80%)"),
+        "antiBanding" to Spec(names<AntiBanding>(), "CaptureRequest.CONTROL_AE_ANTIBANDING_MODE (AUTO / 50HZ / 60HZ / OFF) when the camera lists the mode"),
         "haptics" to Spec(BOOL, "Haptic tick on shutter, zoom stops and dials"),
         "photoAspect" to Spec(names<PhotoAspect>(), "4:3 / 16:9 sensor streams; 1:1 and 3:2 exact crops via CameraX ViewPort"),
         "photoMegapixels" to Spec(

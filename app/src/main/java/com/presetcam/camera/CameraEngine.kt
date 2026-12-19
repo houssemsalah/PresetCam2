@@ -96,6 +96,7 @@ import com.presetcam.domain.WhiteBalance
 import com.presetcam.domain.ZoomStop
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.sessionKey
+import com.presetcam.domain.settings.AntiBanding
 import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.CapturePriority
 import com.presetcam.domain.settings.FlashSetting
@@ -168,6 +169,9 @@ sealed interface CaptureOutcome {
     data class Saved(val uris: List<android.net.Uri>, val note: String? = null) : CaptureOutcome
     data class Failed(val message: String) : CaptureOutcome
 }
+
+/** Size and rate of the Camera2 slow-motion viewfinder (landscape sensor size, e.g. 1920x1080). */
+data class HighSpeedPreview(val width: Int, val height: Int, val fps: Int)
 
 /** What the engine really bound, so the UI can show it rather than what was asked for. */
 data class ActiveSession(
@@ -282,6 +286,18 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     private val _recording = MutableStateFlow<RecordingState>(RecordingState.Idle)
     val recording: StateFlow<RecordingState> = _recording.asStateFlow()
+
+    /** Camera2 slow motion, used when CameraX can't run the camera's high-speed session. */
+    private val highSpeed: HighSpeedRecorder by lazy { HighSpeedRecorder(appContext, diagnostics) }
+    private var highSpeedConfig: HighSpeedRecorder.Config? = null
+    private val _highSpeedPreview = MutableStateFlow<HighSpeedPreview?>(null)
+    /**
+     * Non-null while slow motion runs through Camera2: the viewfinder must then show a
+     * TextureView of this size and hand its texture to [attachHighSpeedTexture].
+     */
+    val highSpeedPreview: StateFlow<HighSpeedPreview?> = _highSpeedPreview.asStateFlow()
+    private val _highSpeedStreaming = MutableStateFlow(false)
+    val highSpeedStreaming: StateFlow<Boolean> = _highSpeedStreaming.asStateFlow()
 
     /** Why the camera is not streaming (in use elsewhere, disabled…); null while it is fine. */
     private val _cameraIssue = MutableStateFlow<String?>(null)
@@ -586,8 +602,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     /** Highest fps any MediaRecorder output size with [quality]'s height can stream at, or null if none is listed. */
     /**
      * Slow-motion rates per quality: fixed high-speed ranges (lower == upper, above 60 fps) of the
-     * quality's 16:9 size in the Camera2 high-speed list, kept only for qualities CameraX's
-     * high-speed Recorder supports.
+     * quality's 16:9 size in the Camera2 high-speed list. CameraX runs it when its Recorder
+     * lists the quality; otherwise HighSpeedRecorder runs it through Camera2.
      */
     @OptIn(ExperimentalHighSpeedVideo::class)
     private fun highSpeedFpsOf(info: CameraInfo, map: StreamConfigurationMap?): Map<VideoQuality, Set<Int>> {
@@ -599,8 +615,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             diagnostics.event(TAG, "High-speed video capabilities unavailable", e)
             emptySet()
         }
+        // CameraX's recorder lists nothing on the S25 Ultra (no high-speed recording profiles), but
+        // the camera's own constrained high-speed list is what matters: HighSpeedRecorder runs it
+        // through Camera2 when CameraX can't.
+        if (recorderQualities.isEmpty()) diagnostics.event(TAG, "CameraX lists no high-speed qualities; slow motion uses Camera2")
         return listOf(VideoQuality.FHD to FHD_HEIGHT, VideoQuality.HD to HD_HEIGHT)
-            .filter { (quality, _) -> quality in recorderQualities }
             .mapNotNull { (quality, height) ->
                 val size = map.highSpeedVideoSizes.orEmpty().firstOrNull { it.height == height && it.width * 9 == it.height * 16 }
                     ?: return@mapNotNull null
@@ -642,7 +661,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         beforeRebind: () -> Unit = {},
     ): ApplyResult = sessionLock.withLock {
         val key = bindKeyFor(plan, assistant, facing, caps)
-        val needsRebind = camera == null || key != requestedKey || surfaceProvider !== boundSurfaceProvider ||
+        val highSpeedRunning = highSpeedConfig != null && key == requestedKey
+        val needsRebind = (camera == null && !highSpeedRunning) || key != requestedKey || surfaceProvider !== boundSurfaceProvider ||
             boundKey in failedKeys
         if (needsRebind) {
             if (activeRecording != null) return@withLock ApplyResult.BusyRecording
@@ -678,12 +698,23 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 }
                 bind(lifecycleOwner, surfaceProvider, plan, candidate)
             }
+            if (bound == null && key.slowMotion && startHighSpeed(key, plan, caps, assistant)) {
+                requestedKey = key
+                boundSurfaceProvider = surfaceProvider
+                return@withLock ApplyResult.Applied
+            }
             if (bound == null) {
                 diagnostics.error(TAG, "No configuration could be bound: $key")
                 requestedKey = null
                 return@withLock ApplyResult.Rejected("This camera cannot run that configuration")
             }
             requestedKey = key
+        }
+        if (highSpeedConfig != null) {
+            val (zoom, ev, torch) = highSpeedControls(plan, assistant, caps)
+            highSpeedConfig = highSpeedConfig?.copy(zoomRatio = zoom, evThirds = ev, torch = torch)
+            highSpeed.updateControls(zoom, ev, torch)
+            return@withLock ApplyResult.Applied
         }
         applyLive(plan, assistant, caps, beforeView)
         ApplyResult.Applied
@@ -762,6 +793,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         key: BindKey,
     ): Boolean {
         val cameraProvider = provider ?: return false
+        stopHighSpeed()
         camera?.let { clearOverrides(it) }
         cameraProvider.unbindAll()
         camera = null
@@ -1051,6 +1083,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
             is WhiteBalance.Preset -> builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, wb.illuminant.toAwbMode())
         }
+        applyAntiBanding(builder, boundCamera, assistant.antiBanding)
 
         when (val focus = preset.focus) {
             FocusSetting.Auto -> Unit
@@ -1080,6 +1113,115 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
             lastAppliedWb = wb
         }
+    }
+
+    /**
+     * Slow motion through Camera2 when CameraX refused it: frees CameraX, finds the camera with
+     * the high-speed size, and asks the viewfinder for a TextureView ([highSpeedPreview]). The
+     * camera opens once [attachHighSpeedTexture] hands over the texture.
+     */
+    private fun startHighSpeed(key: BindKey, plan: ExposurePlan, caps: CameraCapabilities, assistant: AssistantSettings): Boolean {
+        val manager = appContext.getSystemService(android.hardware.camera2.CameraManager::class.java) ?: return false
+        val height = if (key.session.videoQuality == VideoQuality.HD) HD_HEIGHT else FHD_HEIGHT
+        val fps = key.session.fps
+        val (cameraId, size) = HighSpeedRecorder.find(manager, key.facing, height, fps) ?: run {
+            diagnostics.warn(TAG, "No camera lists ${height}p at $fps fps for slow motion")
+            return false
+        }
+        provider?.unbindAll()
+        camera = null
+        imageCapture = null
+        videoCapture = null
+        boundKey = key
+        val (zoom, ev, torch) = highSpeedControls(plan, assistant, caps)
+        highSpeedConfig = HighSpeedRecorder.Config(
+            cameraId = cameraId,
+            size = android.util.Size(size.width, size.height),
+            fps = fps,
+            orientationHint = HighSpeedRecorder.orientationHint(manager, cameraId),
+            zoomRatio = zoom,
+            evThirds = ev,
+            torch = torch,
+        )
+        _live3A.value = Live3AState()
+        _active.value = ActiveSession(
+            facing = key.facing,
+            lockedLensId = null,
+            ultraHdr = false,
+            hlgVideo = false,
+            stabilization = VideoStabilization.OFF,
+            fps = fps,
+            gpuFilter = false,
+            mirrored = false,
+        )
+        _highSpeedPreview.value = HighSpeedPreview(size.width, size.height, fps)
+        diagnostics.event(TAG, "Slow motion through Camera2: camera $cameraId ${size.width}x${size.height}@$fps")
+        return true
+    }
+
+    /** Zoom, EV (in thirds) and torch for the Camera2 slow-motion session. */
+    private fun highSpeedControls(plan: ExposurePlan, assistant: AssistantSettings, caps: CameraCapabilities): Triple<Float, Int, Boolean> {
+        val preset = plan.preset
+        val zoom = preset.zoomRatio.coerceIn(caps.minZoom, caps.maxZoom)
+        val ev = preset.exposure.evThirds
+        val torch = caps.hasFlash && (preset.options.flash ?: assistant.flash) == FlashSetting.ON
+        return Triple(zoom, ev, torch)
+    }
+
+    /**
+     * The viewfinder's TextureView is ready (or gone, when null). Opens the Camera2 slow-motion
+     * session on it.
+     */
+    fun attachHighSpeedTexture(texture: android.graphics.SurfaceTexture?) {
+        val config = highSpeedConfig ?: return
+        if (texture == null) {
+            highSpeed.close()
+            return
+        }
+        highSpeed.open(
+            config,
+            texture,
+            object : HighSpeedRecorder.Listener {
+                override fun onStreaming(streaming: Boolean) {
+                    _highSpeedStreaming.value = streaming
+                }
+
+                override fun onRecording(durationNanos: Long?) {
+                    _recording.value = durationNanos?.let { RecordingState.Recording(it) } ?: RecordingState.Idle
+                }
+
+                override fun onSaved(uri: android.net.Uri?) {
+                    if (uri == null) diagnostics.warn(TAG, "Slow motion clip was not saved") else diagnostics.event(TAG, "Slow motion saved $uri")
+                }
+
+                override fun onError(message: String, error: Throwable?) {
+                    diagnostics.error(TAG, message, error)
+                    _cameraIssue.value = message
+                }
+            },
+        )
+    }
+
+    private fun stopHighSpeed() {
+        if (highSpeedConfig == null) return
+        highSpeed.close()
+        highSpeedConfig = null
+        _highSpeedPreview.value = null
+        _highSpeedStreaming.value = false
+        if (_recording.value != RecordingState.Idle && activeRecording == null) _recording.value = RecordingState.Idle
+    }
+
+    /** CONTROL_AE_ANTIBANDING_MODE from the Anti-flicker setting, only when the camera lists that mode. */
+    private fun applyAntiBanding(builder: CaptureRequestOptions.Builder, target: Camera, setting: AntiBanding) {
+        val modes = Camera2CameraInfo.from(target.cameraInfo)
+            .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_ANTIBANDING_MODES) ?: return
+        val mode = when (setting) {
+            AntiBanding.AUTO -> CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO
+            AntiBanding.HZ_50 -> CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_50HZ
+            AntiBanding.HZ_60 -> CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_60HZ
+            AntiBanding.OFF -> CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_OFF
+        }
+        if (mode in modes) builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, mode)
     }
 
     /** Camera Assistant processing controls, each only when the HAL lists the mode. */
@@ -1690,6 +1832,18 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     @SuppressLint("MissingPermission") // RECORD_AUDIO is checked right before withAudioEnabled().
     fun startRecording(withAudio: Boolean, location: Location?, sound: Boolean): Boolean {
+        if (highSpeedConfig != null) {
+            if (!_highSpeedStreaming.value || _recording.value != RecordingState.Idle) return false
+            if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.START_VIDEO_RECORDING)
+            _recording.value = RecordingState.Recording(0L)
+            highSpeed.start { started ->
+                if (!started) {
+                    _recording.value = RecordingState.Idle
+                    diagnostics.warn(TAG, "Slow motion recording did not start")
+                }
+            }
+            return true
+        }
         val capture = videoCapture ?: return false
         if (activeRecording != null) return false
         val values = ContentValues().apply {
@@ -1728,6 +1882,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     fun stopRecording(sound: Boolean) {
+        if (highSpeedConfig != null) {
+            if (_recording.value == RecordingState.Idle) return
+            highSpeed.stop()
+            if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.STOP_VIDEO_RECORDING)
+            return
+        }
         val recording = activeRecording ?: return
         recording.stop()
         if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.STOP_VIDEO_RECORDING)
@@ -1735,6 +1895,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     /** Stops recording and frees the camera, e.g. when the viewfinder leaves the screen. */
     fun release() {
+        stopHighSpeed()
         activeRecording?.stop()
         activeRecording = null
         camera?.let { clearOverrides(it) }

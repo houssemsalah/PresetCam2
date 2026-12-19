@@ -32,11 +32,25 @@ object ExposureFormat {
         }
     }
 
-    /** Standard shutter stops offered by the Pro dial, in nanoseconds (fast to slow). */
+    /**
+     * Shutter stops offered by the Pro dial, in nanoseconds (fast to slow): third stops as on a
+     * pro body, plus 1/50 and 1/100, the flicker-safe speeds under 50 Hz mains lighting (LEDs and
+     * fluorescents pulse at 100 Hz there), and 1/60 and 1/120 for 60 Hz countries.
+     */
     val SHUTTER_STOPS_NANOS: List<Long> = listOf(
-        8000, 4000, 2000, 1000, 500, 250, 125, 60, 30, 15, 8, 4, 2,
-    ).map { (NANOS_PER_SECOND / it).roundToLong() } + listOf(0.5, 1.0, 2.0, 4.0, 8.0, 15.0, 30.0)
-        .map { (it * NANOS_PER_SECOND).roundToLong() }
+        8000, 6400, 5000, 4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500, 400, 320, 250, 200,
+        160, 125, 120, 100, 80, 60, 50, 40, 30, 25, 20, 15, 13, 10, 8, 6, 5, 4, 3,
+    ).map { (NANOS_PER_SECOND / it).roundToLong() } +
+        listOf(0.4, 0.5, 0.6, 0.8, 1.0, 1.3, 1.6, 2.0, 2.5, 3.2, 4.0, 5.0, 6.0, 8.0, 10.0, 13.0, 15.0, 20.0, 25.0, 30.0)
+            .map { (it * NANOS_PER_SECOND).roundToLong() }
+
+    /** Speeds that don't band under lights pulsing at twice the mains frequency (100 or 120 Hz). */
+    fun isFlickerSafe(nanos: Long, mainsHz: Int): Boolean {
+        if (mainsHz <= 0) return false
+        val period = NANOS_PER_SECOND.toDouble() / (2 * mainsHz)
+        val cycles = nanos / period
+        return cycles >= 0.98 && kotlin.math.abs(cycles - kotlin.math.round(cycles)) < 0.02
+    }
 
     val ISO_STOPS: List<Int> = listOf(50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200)
 }

@@ -413,13 +413,16 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** Smooth motion / 2.5x slow-down in a 24 fps edit: 1080p 60 at 180° (1/120 s). */
+    /**
+     * Smooth motion / 2.5x slow-down in a 24 fps edit: 1080p 60 at 1/100 s (216°), which doesn't
+     * band under 50 Hz lighting the way 1/120 does and looks the same in motion.
+     */
     val SMOOTH_60: CameraPreset = CameraPreset(
         id = "builtin.smooth_60",
         name = "Smooth 60",
         category = PresetCategory.CINEMATIC,
         mode = CaptureMode.VIDEO,
-        exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 120),
+        exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 100),
         whiteBalance = WhiteBalance.Locked,
         look = Look.NATURAL,
         video = VideoSettings(quality = VideoQuality.FHD, fps = 60, audio = true),
@@ -561,13 +564,17 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** The moon is sunlit: auto exposure overexposes it. 10x (crop of the 5x), ISO 50, 1/250 s, focus at infinity. */
+    /**
+     * The moon is sunlit: auto exposure overexposes it. 10x (crop of the 5x), ISO 50, 1/640 s,
+     * focus at infinity. The sunlit rule (f/11 at 1/ISO) gives about 1/500 at f/3.4, so 1/640 keeps
+     * the bright craters from clipping and is fast enough for the 10x handheld.
+     */
     val MOON: CameraPreset = CameraPreset(
         id = "builtin.moon",
         name = "Moon",
         category = PresetCategory.NIGHT,
         zoomRatio = 10f,
-        exposure = ExposureSettings(iso = 50, shutterNanos = NANOS_PER_SECOND / 250),
+        exposure = ExposureSettings(iso = 50, shutterNanos = NANOS_PER_SECOND / 640),
         focus = FocusSetting.Infinity,
         subject = SubjectHint.STATIC,
         look = Look.NATURAL,

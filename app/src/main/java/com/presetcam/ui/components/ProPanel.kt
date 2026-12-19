@@ -35,6 +35,7 @@ import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.ExposurePlan
+import com.presetcam.domain.ExposurePlanner
 import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.WbIlluminant
 import com.presetcam.domain.WhiteBalance
@@ -174,15 +175,7 @@ fun ProPanel(
                 val choices: List<Pair<String, WhiteBalance>> = listOf(
                     "AWB" to WhiteBalance.Auto,
                     "Lock" to WhiteBalance.Locked,
-                ) + listOf(
-                    WbIlluminant.DAYLIGHT,
-                    WbIlluminant.CLOUDY_DAYLIGHT,
-                    WbIlluminant.SHADE,
-                    WbIlluminant.TWILIGHT,
-                    WbIlluminant.INCANDESCENT,
-                    WbIlluminant.FLUORESCENT,
-                    WbIlluminant.WARM_FLUORESCENT,
-                ).map { it.short() to WhiteBalance.Preset(it) }
+                ) + ExposurePlanner.whiteBalanceChoices(caps).map { it.short() to WhiteBalance.Preset(it) }
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
