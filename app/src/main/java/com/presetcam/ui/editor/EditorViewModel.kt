@@ -133,6 +133,8 @@ data class EditorState(
     val progress: Float? = null,
     /** Why the open tool changed nothing, shown in its panel. */
     val toolNote: String? = null,
+    /** The open tool couldn't run (model failed, not downloaded, blocked), so Apply is off. */
+    val toolFailed: Boolean = false,
     val detail: DetailPatch? = null,
     val message: String? = null,
     val library: Library = Library.Loading,
@@ -535,7 +537,7 @@ class EditorViewModel(
         }
         val session = ToolSession(EditStep.of(tool, mode))
         toolInfo = null
-        _state.update { it.copy(session = session, eraser = false, toolNote = null) }
+        _state.update { it.copy(session = session, eraser = false, toolNote = null, toolFailed = false) }
         if (tool == EditTool.AI_DENOISE) startDenoiseAtMeasuredNoise() else rerender(0)
     }
 
@@ -604,6 +606,10 @@ class EditorViewModel(
         if (step.isNoOp) {
             _state.update { it.copy(session = null, toolNote = null) }
             rerender(0)
+            return
+        }
+        if (s.toolFailed) {
+            _state.update { it.copy(message = s.toolNote ?: "${step.tool.label} couldn't run on this photo") }
             return
         }
         val reason = s.history.refusal(step.tool)
@@ -677,15 +683,18 @@ class EditorViewModel(
                     _state.update { it.copy(busy = "Rendering", progress = null) }
                     val done = committedRender(base, committedSteps)
                     var note: String? = null
+                    var failed = false
                     val pixels = if (pending == null) {
                         done
                     } else {
                         val r = editor.render(done.bitmap, done.frame, done.faces, listOf(pending), s.installed, checkIdentity = false, progress = ::onProgress)
-                        note = r.reports.firstOrNull()?.takeIf { !it.applied }?.note
+                        val report = r.reports.firstOrNull()
+                        failed = report != null && !report.applied
+                        note = report?.takeIf { !it.applied }?.note
                         r
                     }
                     pixelBase = steps to pixels
-                    _state.update { it.copy(toolNote = note ?: toolInfo) }
+                    _state.update { it.copy(toolNote = note ?: toolInfo, toolFailed = failed) }
                 }
                 _state.update { it.copy(before = base.bitmap, busy = null, progress = null) }
                 developRequests.trySend(Unit)

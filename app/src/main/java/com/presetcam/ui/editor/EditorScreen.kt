@@ -1084,7 +1084,7 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = viewModel::applyTool, enabled = !state.saving) {
+            IconButton(onClick = viewModel::applyTool, enabled = !state.saving && !state.toolFailed) {
                 Icon(Icons.Outlined.Check, contentDescription = "Apply ${tool.label}", tint = EditorColors.Accent)
             }
         }
@@ -1311,7 +1311,7 @@ private fun ModelRowView(row: ModelRow, viewModel: EditorViewModel) {
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = EditorColors.Accent, contentColor = EditorColors.OnAccent),
                 ) {
-                    Text("Download")
+                    Text(if (row.error != null) "Resume" else "Download")
                 }
             }
         }

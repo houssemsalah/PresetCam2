@@ -12,6 +12,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
@@ -25,7 +26,8 @@ import kotlin.coroutines.coroutineContext
  */
 class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
     private val dir: File = File(context.noBackupFilesDir, "models").apply { mkdirs() }
-    private val manifestCache: File = File(dir, "manifest.json")
+    /** Cached copy of the model list. Not "manifest.json": 0.13 cached the old list there, with a model this runtime can't load. */
+    private val manifestCache: File = File(dir, "model-list-v2.json")
 
     /** The latest manifest, or the copy from the last successful fetch when offline. */
     suspend fun manifest(refresh: Boolean): ManifestResult = withContext(Dispatchers.IO) {
@@ -33,7 +35,10 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
         val text = fetched?.getOrNull()?.also { manifestCache.writeText(it) } ?: manifestCache.takeIf { it.exists() }?.readText()
         when {
             text != null -> runCatching { ModelManifestReader.parse(text) }.fold(
-                onSuccess = { ManifestResult.Ready(it, fromCache = fetched?.isSuccess != true) },
+                onSuccess = { check ->
+                    if (fetched?.isSuccess == true && check.accepted.isNotEmpty()) removeUnlisted(check)
+                    ManifestResult.Ready(check, fromCache = fetched?.isSuccess != true)
+                },
                 onFailure = {
                     diagnostics.warn(TAG, "Unreadable model list: ${it.message}")
                     ManifestResult.Offline("the model list could not be read")
@@ -42,6 +47,18 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
             fetched?.exceptionOrNull() is NotPublishedError -> ManifestResult.NotPublished
             else -> ManifestResult.Offline(fetched?.exceptionOrNull()?.message ?: "No connection")
         }
+    }
+
+    /**
+     * Deletes downloaded models the current list no longer offers (such as 0.13's SCUNet denoise,
+     * which this runtime can't load), so they don't keep using storage.
+     */
+    private fun removeUnlisted(check: ManifestCheck) {
+        val keep = check.accepted.flatMap { listOf(file(it).name, partial(it).name) }.toSet()
+        dir.listFiles()?.filter { (it.extension == "tflite" || it.extension == "part") && it.name !in keep }?.forEach { old ->
+            if (old.delete()) diagnostics.event(TAG, "Removed ${old.name}: no longer in the model list")
+        }
+        File(dir, "manifest.json").delete()
     }
 
     fun file(model: AcceptedModel): File = File(dir, "${model.spec.id}-${model.spec.version}.tflite")
@@ -56,15 +73,53 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
     /** Bytes used by downloaded models. */
     fun usedBytes(): Long = dir.listFiles()?.filter { it.extension == "tflite" }?.sumOf { it.length() } ?: 0L
 
+    /**
+     * Downloads [model] into place. A dropped connection (common on mobile data with a 60 MB file)
+     * is retried with a short wait, resuming from the bytes already written; a file that fails its
+     * checksum is fetched once more from the start before giving up.
+     */
     suspend fun download(model: AcceptedModel, progress: (Long, Long) -> Unit) = withContext(Dispatchers.IO) {
         val target = file(model)
         if (isInstalled(model)) return@withContext
         val temp = partial(model)
+        var attempt = 0
+        var freshTries = 0
+        while (true) {
+            try {
+                if (!temp.exists() || temp.length() < model.spec.sizeBytes) fetchInto(model, temp, progress)
+                if (temp.length() != model.spec.sizeBytes) throw IOException("Download incomplete: ${temp.length()} of ${model.spec.sizeBytes} bytes")
+                val digest = sha256(temp)
+                if (digest != model.spec.sha256) {
+                    temp.delete()
+                    if (freshTries++ < 1) {
+                        diagnostics.warn(TAG, "${model.spec.id}: checksum mismatch, downloading again from the start")
+                        continue
+                    }
+                    throw PermanentDownloadError("Checksum does not match the manifest; the file was deleted")
+                }
+                break
+            } catch (e: PermanentDownloadError) {
+                throw e
+            } catch (e: IOException) {
+                coroutineContext.ensureActive()
+                if (++attempt >= MAX_ATTEMPTS) {
+                    throw IOException("Download stopped (${e.message}). Tap Resume to carry on from ${temp.length() / MB_BYTES} MB")
+                }
+                diagnostics.warn(TAG, "${model.spec.id}: attempt $attempt failed (${e.message}), resuming at ${temp.length()} bytes")
+                delay(BACKOFF_MS[attempt - 1])
+            }
+        }
+        if (!temp.renameTo(target)) throw IOException("Could not store the model")
+        diagnostics.event(TAG, "Installed ${model.spec.id} ${model.spec.version} (${model.spec.sizeBytes} bytes, ${model.licence.spdx})")
+    }
+
+    /** One request for the rest of [model]'s file, appended to [temp] when the server resumes. */
+    private suspend fun fetchInto(model: AcceptedModel, temp: File, progress: (Long, Long) -> Unit) {
         var redirects = 0
         var url = model.spec.url
         while (true) {
             val host = ModelManifestReader.hostOf(url)
-            if (host == null || host !in ModelManifestReader.allowedHosts) throw IOException("Refused download from $host")
+            if (host == null || host !in ModelManifestReader.allowedHosts) throw PermanentDownloadError("Refused download from $host")
             val offset = if (temp.exists()) temp.length() else 0L
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
@@ -79,24 +134,27 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
                     if (++redirects > MAX_REDIRECTS) throw IOException("Too many redirects")
                     continue
                 }
+                if (code == HTTP_RANGE_NOT_SATISFIABLE) {
+                    // The partial file doesn't fit the server's copy: start over.
+                    temp.delete()
+                    throw IOException("Resume refused by the server")
+                }
+                if (code in 400..499 && code != HttpURLConnection.HTTP_CLIENT_TIMEOUT && code != HTTP_TOO_MANY_REQUESTS) {
+                    throw PermanentDownloadError("Download failed: HTTP $code")
+                }
                 val append = code == HttpURLConnection.HTTP_PARTIAL
                 if (!append && code != HttpURLConnection.HTTP_OK) throw IOException("Download failed: HTTP $code")
                 val start = if (append) offset else 0L
-                if (start + connection.contentLengthLong.coerceAtLeast(0) > model.spec.sizeBytes) throw IOException("File is larger than the manifest says")
+                if (start + connection.contentLengthLong.coerceAtLeast(0) > model.spec.sizeBytes) {
+                    temp.delete()
+                    throw PermanentDownloadError("File is larger than the manifest says")
+                }
                 connection.inputStream.use { input -> copy(input, temp, append, start, model.spec.sizeBytes, progress) }
-                break
+                return
             } finally {
                 connection.disconnect()
             }
         }
-        if (temp.length() != model.spec.sizeBytes) throw IOException("Download incomplete: ${temp.length()} of ${model.spec.sizeBytes} bytes")
-        val digest = sha256(temp)
-        if (digest != model.spec.sha256) {
-            temp.delete()
-            throw IOException("Checksum does not match the manifest; the file was deleted")
-        }
-        if (!temp.renameTo(target)) throw IOException("Could not store the model")
-        diagnostics.event(TAG, "Installed ${model.spec.id} ${model.spec.version} (${model.spec.sizeBytes} bytes, ${model.licence.spdx})")
     }
 
     private suspend fun copy(input: InputStream, temp: File, append: Boolean, start: Long, total: Long, progress: (Long, Long) -> Unit) {
@@ -108,7 +166,11 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
                 val n = input.read(buffer)
                 if (n < 0) break
                 written += n
-                if (written > total) throw IOException("File is larger than the manifest says")
+                if (written > total) {
+                    out.close()
+                    temp.delete()
+                    throw PermanentDownloadError("File is larger than the manifest says")
+                }
                 out.write(buffer, 0, n)
                 progress(written, total)
             }
@@ -165,6 +227,9 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
 
     private class NotPublishedError : IOException("Not published yet")
 
+    /** A failure that another try can't fix (refused host, wrong file), so it isn't retried. */
+    private class PermanentDownloadError(message: String) : IOException(message)
+
     sealed interface ManifestResult {
         data class Ready(val check: ManifestCheck, val fromCache: Boolean) : ManifestResult
         data object NotPublished : ManifestResult
@@ -185,6 +250,11 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
         private const val MAX_REDIRECTS = 5
         private const val BUFFER = 64 * 1024
         private const val MAX_MANIFEST_BYTES = 256 * 1024
+        private const val MAX_ATTEMPTS = 4
+        private val BACKOFF_MS = longArrayOf(2_000, 5_000, 10_000)
+        private const val MB_BYTES = 1024L * 1024
+        private const val HTTP_RANGE_NOT_SATISFIABLE = 416
+        private const val HTTP_TOO_MANY_REQUESTS = 429
 
         fun sha256(file: File): String {
             val md = MessageDigest.getInstance("SHA-256")
