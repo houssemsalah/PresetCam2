@@ -15,6 +15,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -215,7 +216,7 @@ fun formatZoom(zoom: Float): String = if (abs(zoom - zoom.roundToInt()) < 0.05f)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun GalleryThumbnail(uri: Uri?, onLongClick: (() -> Unit)? = null, showEditBadge: Boolean = false, onClick: () -> Unit) {
+fun GalleryThumbnail(uri: Uri?, onLongClick: (() -> Unit)? = null, showEditBadge: Boolean = false, finishing: Int = 0, onClick: () -> Unit) {
     val context = LocalContext.current
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(uri) {
@@ -247,6 +248,17 @@ fun GalleryThumbnail(uri: Uri?, onLongClick: (() -> Unit)? = null, showEditBadge
             } else {
                 Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
             }
+        }
+        if (finishing > 0) {
+            // Photos still merging or getting their look behind the shutter.
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .size(56.dp)
+                    .align(Alignment.Center)
+                    .semantics { contentDescription = if (finishing == 1) "Finishing 1 photo" else "Finishing $finishing photos" },
+                color = CamColors.Accent,
+                strokeWidth = 2.dp,
+            )
         }
         if (showEditBadge) {
             Box(

@@ -5,11 +5,14 @@ import com.presetcam.domain.image.Raster
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /** An RGB image (or a crop of one) as three planes of 0..1 values. */
 class RgbImage(val r: Plane, val g: Plane, val b: Plane) {
@@ -192,50 +195,67 @@ object RetouchEngine {
     }
 
     /**
-     * Frequency separation: the low-pass layer is smoothed by an edge-preserving guided filter,
-     * then [texture] of the original fine detail is added back.
+     * Smooths skin the way a retoucher does with frequency separation: only the blotchy middle
+     * band is evened out, pores stay (softened a little only when [texture] is low) and the
+     * light on the face is kept by an edge-preserving base.
      */
     fun smooth(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float, texture: Float) {
-        val radius = max(2, (faceWidth * 0.025f).roundToInt())
-        val epsRoot = 0.010f + 0.045f * amount
-        val eps = epsRoot * epsRoot
-        val factor = (radius / 6).coerceIn(1, 4)
-        val fineR = max(1, (faceWidth / 350f).roundToInt())
-        val keep = 0.3f + 0.7f * texture
-        val blend = min(1f, 0.35f + 0.65f * amount)
-        for (ch in image.channels) {
-            val fine = Raster.boxBlur(ch, fineR)
-            val base = Raster.guidedFilter(fine, radius, eps, factor)
-            for (i in 0 until ch.size) {
-                val m = skin.values[i] * blend
-                if (m <= 0f) continue
-                val original = ch.values[i]
-                val retouched = base.values[i] + keep * (original - fine.values[i])
-                ch.values[i] = original + m * (retouched - original)
-            }
+        if (amount <= 0f) return
+        // Three bands of brightness: pores (finer than poreR), unevenness (between poreR and
+        // the base scale) and the face's light (the edge-aware base). Only the middle band is
+        // taken out, so pores and the shape of the light stay and the skin never turns to wax.
+        val ycc = Ycc.of(image)
+        val poreR = max(1, (faceWidth * SMOOTH_PORE).roundToInt())
+        val baseR = max(poreR + 1, (faceWidth * SMOOTH_BASE).roundToInt())
+        val noPores = Raster.softBlur(ycc.y, poreR)
+        val base = Raster.guidedFilter(noPores, baseR, SMOOTH_EDGE * SMOOTH_EDGE, (baseR / 6).coerceIn(1, 4))
+        val chromaR = max(1, baseR / 2)
+        val cbSoft = maskedBlur(ycc.cb, skin, chromaR)
+        val crSoft = maskedBlur(ycc.cr, skin, chromaR)
+        val evenOut = SMOOTH_MID * amount
+        // When the face is small in the frame, pores are finer than a pixel and the finest band
+        // is sensor noise, so more of it goes; on a close portrait real pores stay.
+        val poreScale = faceWidth * SMOOTH_PORE
+        val soften = SMOOTH_PORE_SOFTEN + (1f - SMOOTH_PORE_SOFTEN) * 0.75f * (1f - Raster.smoothstep(1.5f, 4f, poreScale))
+        val poreGain = 1f - soften * (1f - texture.coerceIn(0f, 1f))
+        val colour = SMOOTH_CHROMA * amount
+        for (i in 0 until skin.size) {
+            val m = skin.values[i]
+            if (m <= 0f) continue
+            val y = ycc.y.values[i]
+            val pores = y - noPores.values[i]
+            val uneven = noPores.values[i] - base.values[i]
+            ycc.y.values[i] = y - m * (evenOut * uneven + (1f - poreGain) * pores)
+            ycc.cb.values[i] += m * colour * (cbSoft.values[i] - ycc.cb.values[i])
+            ycc.cr.values[i] += m * colour * (crSoft.values[i] - ycc.cr.values[i])
         }
+        ycc.writeTo(image, skin)
     }
 
     /** Pulls patchy skin colour (and a little patchy brightness) toward the face's own average. */
     fun evenTone(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float) {
-        val r = max(2, (faceWidth / 15f).roundToInt())
+        if (amount <= 0f) return
+        // Blotches are colour that differs from the skin a little way around it. Only that
+        // difference is pulled in, soft-limited, so the face keeps its natural rosy and warm
+        // zones and its light instead of turning one flat colour.
+        val near = max(2, (faceWidth * EVEN_NEAR).roundToInt())
+        val far = max(near + 1, (faceWidth * EVEN_FAR).roundToInt())
         val ycc = Ycc.of(image)
-        val cbLow = Raster.softBlur(ycc.cb, r)
-        val crLow = Raster.softBlur(ycc.cr, r)
-        val yLow = Raster.softBlur(ycc.y, r)
-        val yWide = Raster.softBlur(ycc.y, r * 3)
-        val meanCb = Raster.weightedMean(cbLow, skin, 0f)
-        val meanCr = Raster.weightedMean(crLow, skin, 0f)
-        val k = amount * 0.7f
+        val cbNear = Raster.softBlur(ycc.cb, near)
+        val crNear = Raster.softBlur(ycc.cr, near)
+        val cbFar = maskedBlur(ycc.cb, skin, far)
+        val crFar = maskedBlur(ycc.cr, skin, far)
+        val k = amount * EVEN_PULL
         for (i in 0 until skin.size) {
             val m = skin.values[i] * k
             if (m <= 0f) continue
-            ycc.cb.values[i] -= m * (cbLow.values[i] - meanCb)
-            ycc.cr.values[i] -= m * (crLow.values[i] - meanCr)
-            ycc.y.values[i] -= m * 0.25f * (yLow.values[i] - yWide.values[i])
+            ycc.cb.values[i] -= m * softLimit(cbNear.values[i] - cbFar.values[i], EVEN_LIMIT)
+            ycc.cr.values[i] -= m * softLimit(crNear.values[i] - crFar.values[i], EVEN_LIMIT)
         }
-        ycc.writeTo(image)
+        ycc.writeTo(image, skin)
     }
+
+    private fun softLimit(v: Float, limit: Float): Float = limit * tanh(v / limit)
 
     // --- Eyes and mouth ---------------------------------------------------------------------
 
@@ -257,28 +277,43 @@ object RetouchEngine {
 
     /** Lifts dark circles toward the brightness of the surrounding skin and removes their colour cast. */
     fun liftUnderEyes(image: RgbImage, skin: Plane, c: FaceContours, amount: Float) {
+        if (amount <= 0f) return
         val frames = eyeFrames(c)
         val eyeWidth = frames.maxOf { it.width }
-        val mask = Plane(image.width, image.height)
+        val w = image.width
+        val h = image.height
+        // The hollow under each eye, and the cheek just below it as the reference: the shadow
+        // is lifted to the cheek's own brightness and colour, never to the forehead's.
+        val hollow = Plane(w, h)
+        val cheek = Plane(w, h)
+        val eyes = Plane(w, h)
         frames.forEach { f ->
-            val center = f.center + f.down * (0.45f * f.width)
-            Raster.fillPolygon(mask, FaceContours.ellipse(center, 0.55f * f.width, 0.3f * f.width, f.angle), 1f)
+            Raster.fillPolygon(hollow, FaceContours.ellipse(f.center + f.down * (0.48f * f.width), 0.6f * f.width, 0.3f * f.width, f.angle), 1f)
+            Raster.fillPolygon(cheek, FaceContours.ellipse(f.center + f.down * (1.1f * f.width), 0.55f * f.width, 0.25f * f.width, f.angle), 1f)
         }
-        val feathered = Raster.softBlur(mask, max(1, (eyeWidth * 0.12f).roundToInt()))
+        Raster.fillPolygon(eyes, FaceContours.scaled(c.leftEyePolygon(), 1.15f), 1f)
+        Raster.fillPolygon(eyes, FaceContours.scaled(c.rightEyePolygon(), 1.15f), 1f)
+        val feather = max(1, (eyeWidth * 0.16f).roundToInt())
+        val hollowSoft = Raster.softBlur(hollow, feather)
+        val eyesSoft = Raster.softBlur(eyes, max(1, (eyeWidth * 0.05f).roundToInt()))
+        val cheekSkin = Plane(w, h, FloatArray(w * h) { i -> cheek.values[i] * skin.values[i] })
         val ycc = Ycc.of(image)
-        val yLow = Raster.softBlur(ycc.y, max(1, (eyeWidth * 0.15f).roundToInt()))
-        val reference = Raster.weightedMean(yLow, skin, Raster.weightedMean(ycc.y, feathered, 0.5f))
-        val meanCb = Raster.weightedMean(ycc.cb, skin, 0f)
-        val meanCr = Raster.weightedMean(ycc.cr, skin, 0f)
-        for (i in 0 until mask.size) {
-            val m = feathered.values[i] * min(1f, skin.values[i] * 2f)
+        val yLow = Raster.softBlur(ycc.y, max(1, (eyeWidth * 0.12f).roundToInt()))
+        val fallback = Raster.weightedMean(yLow, skin, 0.5f)
+        val reference = Raster.weightedMean(yLow, cheekSkin, fallback)
+        val cbRef = Raster.weightedMean(ycc.cb, cheekSkin, Raster.weightedMean(ycc.cb, skin, 0f))
+        val crRef = Raster.weightedMean(ycc.cr, cheekSkin, Raster.weightedMean(ycc.cr, skin, 0f))
+        for (i in 0 until w * h) {
+            val m = hollowSoft.values[i] * min(1f, skin.values[i] * 2f) * (1f - eyesSoft.values[i])
             if (m <= 0f) continue
-            val lift = max(0f, reference - yLow.values[i]) * amount * 0.85f * m
-            ycc.y.values[i] += lift
-            ycc.cb.values[i] += (meanCb - ycc.cb.values[i]) * amount * 0.5f * m
-            ycc.cr.values[i] += (meanCr - ycc.cr.values[i]) * amount * 0.5f * m
+            val k = m * amount
+            // The low-frequency lift leaves pores and fine lines exactly as they were.
+            val lift = min(DARK_MAX_LIFT, max(0f, reference - yLow.values[i]))
+            ycc.y.values[i] += k * DARK_LIFT * lift
+            ycc.cb.values[i] += k * DARK_COLOUR * (cbRef - ycc.cb.values[i])
+            ycc.cr.values[i] += k * DARK_COLOUR * (crRef - ycc.cr.values[i])
         }
-        ycc.writeTo(image)
+        ycc.writeTo(image, hollowSoft)
     }
 
     /**
@@ -344,6 +379,7 @@ object RetouchEngine {
      * gums and skin under a careless brush stay as they are.
      */
     fun whiten(image: RgbImage, mask: Plane, amount: Float) {
+        if (amount <= 0f) return
         val ycc = Ycc.of(image)
         for (i in 0 until mask.size) {
             val area = mask.values[i]
@@ -352,15 +388,18 @@ object RetouchEngine {
             val cb = ycc.cb.values[i]
             val cr = ycc.cr.values[i]
             val chroma = sqrt(cb * cb + cr * cr)
-            val gate = Raster.smoothstep(0.25f, 0.38f, y) * (1f - Raster.smoothstep(0.13f, 0.2f, chroma)) *
-                (1f - Raster.smoothstep(0.05f, 0.08f, cr))
+            // Teeth: fairly bright, low colour, not red. Lips, gums and tongue fail the red gate.
+            val gate = Raster.smoothstep(0.22f, 0.36f, y) * (1f - Raster.smoothstep(0.14f, 0.22f, chroma)) *
+                (1f - Raster.smoothstep(0.045f, 0.085f, cr))
             val m = area * gate * amount
             if (m <= 0f) continue
-            ycc.y.values[i] = y + m * 0.10f * (1f - y)
-            ycc.cb.values[i] = cb + m * 0.7f * max(0f, -cb)
-            ycc.cr.values[i] = cr * (1f - 0.4f * m)
+            // Yellow is negative Cb: most of it goes, red tint is halved, and brightness rises a
+            // little in proportion, so shading between teeth stays and nothing turns paper white.
+            ycc.y.values[i] = y + m * TEETH_LIFT * y * (1f - y)
+            ycc.cb.values[i] = cb + m * TEETH_YELLOW * max(0f, -cb)
+            ycc.cr.values[i] = cr * (1f - TEETH_RED * m)
         }
-        ycc.writeTo(image)
+        ycc.writeTo(image, mask)
     }
 
     // --- Shape ------------------------------------------------------------------------------
@@ -378,15 +417,22 @@ object RetouchEngine {
         var touched = false
         if (enlarge > 0f) {
             eyeFrames(c).forEach { f ->
-                val radius = f.width * 1.2f
-                val a = enlarge * 0.22f
-                forEachInCircle(w, h, f.center, radius) { x, y, i ->
+                // An ellipse along the eye, so the brows above stay put; magnification fades to
+                // nothing at its edge with zero slope, so no ring or bend shows around the eye.
+                val rx = f.width * EYE_ZONE_WIDE
+                val ry = f.width * EYE_ZONE_TALL
+                val along = Pt(cos(f.angle), sin(f.angle))
+                val a = enlarge * EYE_GROW
+                forEachInCircle(w, h, f.center, rx) { x, y, i ->
                     val px = x - f.center.x
                     val py = y - f.center.y
-                    val d = sqrt(px * px + py * py) / radius
-                    val scale = 1f - (d - 1f) * (d - 1f) * a
-                    dx[i] += px * scale - px
-                    dy[i] += py * scale - py
+                    val u = (px * along.x + py * along.y) / rx
+                    val v = (-px * along.y + py * along.x) / ry
+                    val d2 = u * u + v * v
+                    if (d2 >= 1f) return@forEachInCircle
+                    val fall = (1f - d2) * (1f - d2)
+                    dx[i] -= px * a * fall
+                    dy[i] -= py * a * fall
                 }
             }
             touched = true
@@ -514,14 +560,21 @@ object RetouchEngine {
     /** BT.601 full-range Y'CbCr planes of an [RgbImage]. */
     class Ycc(val y: Plane, val cb: Plane, val cr: Plane) {
         fun writeTo(image: RgbImage) {
-            for (i in 0 until y.size) {
-                val yy = y.values[i]
-                val cbv = cb.values[i]
-                val crv = cr.values[i]
-                image.r.values[i] = yy + 1.402f * crv
-                image.g.values[i] = yy - 0.344136f * cbv - 0.714136f * crv
-                image.b.values[i] = yy + 1.772f * cbv
-            }
+            for (i in 0 until y.size) write(image, i)
+        }
+
+        /** Writes back only where [mask] is above zero, so pixels outside it stay bit-exact. */
+        fun writeTo(image: RgbImage, mask: Plane) {
+            for (i in 0 until y.size) if (mask.values[i] > 0f) write(image, i)
+        }
+
+        private fun write(image: RgbImage, i: Int) {
+            val yy = y.values[i]
+            val cbv = cb.values[i]
+            val crv = cr.values[i]
+            image.r.values[i] = yy + 1.402f * crv
+            image.g.values[i] = yy - 0.344136f * cbv - 0.714136f * crv
+            image.b.values[i] = yy + 1.772f * cbv
         }
 
         companion object {
@@ -565,6 +618,25 @@ object RetouchEngine {
     private const val WHITE_CLEAN: Float = 0.5f
     private const val SLIM_RADIUS: Float = 0.26f
     private const val SLIM_STRENGTH: Float = 0.055f
+    private const val SMOOTH_PORE: Float = 1f / 220f
+    private const val SMOOTH_BASE: Float = 1f / 30f
+    private const val SMOOTH_EDGE: Float = 0.035f
+    private const val SMOOTH_MID: Float = 0.9f
+    private const val SMOOTH_PORE_SOFTEN: Float = 0.25f
+    private const val SMOOTH_CHROMA: Float = 0.5f
+    private const val EVEN_NEAR: Float = 1f / 45f
+    private const val EVEN_FAR: Float = 1f / 8f
+    private const val EVEN_PULL: Float = 0.8f
+    private const val EVEN_LIMIT: Float = 0.04f
+    private const val DARK_LIFT: Float = 0.85f
+    private const val DARK_MAX_LIFT: Float = 0.12f
+    private const val DARK_COLOUR: Float = 0.6f
+    private const val TEETH_LIFT: Float = 0.35f
+    private const val TEETH_YELLOW: Float = 0.85f
+    private const val TEETH_RED: Float = 0.5f
+    private const val EYE_ZONE_WIDE: Float = 1.0f
+    private const val EYE_ZONE_TALL: Float = 0.45f
+    private const val EYE_GROW: Float = 0.13f
 
     /** Sum of (1 - d²/r²)³ over points spaced 1 apart along a line through the pixel, in units of r: 32/35. */
     private const val KERNEL_LINE_INTEGRAL: Float = 32f / 35f

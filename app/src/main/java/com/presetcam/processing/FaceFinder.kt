@@ -12,6 +12,7 @@ import com.presetcam.domain.retouch.FaceContours
 import com.presetcam.domain.retouch.FaceLandmarks
 import com.presetcam.domain.retouch.Pt
 import java.io.Closeable
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.max
@@ -42,7 +43,51 @@ class FaceFinder : Closeable {
             if (small !== bitmap) small.recycle()
         }
         val inv = 1f / scale
-        return faces.map { toLandmarks(it, inv) }.sortedByDescending { it.bounds.width * it.bounds.height }.take(MAX_FACES)
+        val found = faces.map { toLandmarks(it, inv) }.sortedByDescending { it.bounds.width * it.bounds.height }.take(MAX_FACES)
+        // ML Kit draws outlines for only the most prominent face in a photo, so in a group photo
+        // the other faces had no eyes, mouth or jaw line and the outline tools did nothing to
+        // them. Each such face is looked at again on its own, cropped and enlarged.
+        return found.map { face -> if (face.contours != null) face else outlineAlone(bitmap, face) ?: face }
+    }
+
+    /** Detects [face] again in a crop around it, sized so the face is about [OUTLINE_FACE_PX] wide. */
+    private suspend fun outlineAlone(bitmap: Bitmap, face: FaceLandmarks): FaceLandmarks? {
+        val b = face.bounds
+        val side = max(b.width, b.height) * CROP_MARGIN
+        val left = (b.center.x - side / 2f).toInt().coerceIn(0, bitmap.width - 1)
+        val top = (b.center.y - side / 2f).toInt().coerceIn(0, bitmap.height - 1)
+        val right = (b.center.x + side / 2f).toInt().coerceIn(left + 1, bitmap.width)
+        val bottom = (b.center.y + side / 2f).toInt().coerceIn(top + 1, bitmap.height)
+        val zoom = (OUTLINE_FACE_PX / b.width).coerceIn(0.25f, 4f)
+        val w = max(1, ((right - left) * zoom).toInt())
+        val h = max(1, ((bottom - top) * zoom).toInt())
+        val crop = Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+        val sized = if (w != crop.width || h != crop.height) Bitmap.createScaledBitmap(crop, w, h, true) else crop
+        val again = try {
+            detect(sized)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        } finally {
+            if (sized !== crop) sized.recycle()
+            if (crop !== bitmap) crop.recycle()
+        }
+        val inv = 1f / zoom
+        val centre = Pt(w / 2f, h / 2f)
+        val best = again.minByOrNull { f ->
+            val c = f.boundingBox
+            val dx = c.exactCenterX() - centre.x
+            val dy = c.exactCenterY() - centre.y
+            dx * dx + dy * dy
+        } ?: return null
+        val local = toLandmarks(best, inv)
+        val contours = local.contours ?: return null
+        // The face found again must be the same face: its centre within a third of a face width.
+        val dx = local.bounds.center.x + left - b.center.x
+        val dy = local.bounds.center.y + top - b.center.y
+        if (dx * dx + dy * dy > (b.width / 3f) * (b.width / 3f)) return null
+        return FaceLandmarks(b, FaceLandmarks(local.bounds, contours).translated(left.toFloat(), top.toFloat()).contours)
     }
 
     override fun close() = detector.close()
@@ -76,6 +121,8 @@ class FaceFinder : Closeable {
         private const val MIN_FACE_FRACTION = 0.05f
         private const val MAX_FACES = 6
         private const val DETECT_LONG_SIDE = 1600f
+        private const val CROP_MARGIN = 1.8f
+        private const val OUTLINE_FACE_PX = 480f
 
         /** [face] with every coordinate multiplied by [k], for a photo that was resized. */
         fun scaled(face: FaceLandmarks, k: Float): FaceLandmarks {

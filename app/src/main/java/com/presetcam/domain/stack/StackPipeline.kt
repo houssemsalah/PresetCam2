@@ -1,5 +1,6 @@
 package com.presetcam.domain.stack
 
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -20,6 +21,9 @@ object StackPipeline {
 
     /** Below this share of accepted tiles the photo note says that moving parts come from one frame. */
     const val LOW_ACCEPTANCE: Float = 0.6f
+
+    /** Frames up to this size (16.8 MP) are decoded and aligned one ahead of the merge. */
+    const val PREFETCH_MAX_PIXELS: Long = 16_800_000L
 
     data class Output(
         val frame: ArgbFrame,
@@ -43,8 +47,10 @@ object StackPipeline {
     fun sharpness(frame: ArgbFrame): Float = FrameStats.gradient(frame.luma(1)).values.average().toFloat()
 
     /**
-     * Stacks [count] frames for SMART or NIGHT. [frame] decodes one on demand, so only the
-     * reference and the current frame are in memory. Rows are merged on [threads] workers.
+     * Stacks [count] frames for SMART or NIGHT. [frame] decodes one on demand and may be called from
+     * a background thread. While one frame is added on [threads] workers, the next one is already
+     * decoded and aligned, so decoding and alignment no longer wait for the merge; frames above
+     * [PREFETCH_MAX_PIXELS] go one at a time to keep memory down.
      */
     suspend fun stack(
         mode: MultiFrame,
@@ -60,28 +66,51 @@ object StackPipeline {
         val merger = StackMerger(reference)
         val others = (0 until count).filter { it != referenceIndex }
         val records = mutableListOf<FrameRecord>()
-        others.forEachIndexed { n, index ->
-            progress("Merging ${n + 2}/$count")
+        val prefetch = reference.width.toLong() * reference.height <= PREFETCH_MAX_PIXELS
+        val workers = max(1, threads)
+
+        fun load(index: Int): Loaded {
             val next = frame(index)
-            if (next.width != reference.width || next.height != reference.height) {
-                records += FrameRecord(index, 0f, 0f, 0f, skipped = true)
-                return@forEachIndexed
+            if (next.width != reference.width || next.height != reference.height) return Loaded(index, next, null)
+            return Loaded(index, next, merger.prepare(next))
+        }
+
+        coroutineScope {
+            var pending: Deferred<Loaded>? = others.firstOrNull()?.let { first -> async { load(first) } }
+            others.forEachIndexed { n, _ ->
+                progress("Merging ${n + 2}/$count")
+                val current = pending!!.await()
+                pending = null
+                val nextIndex = others.getOrNull(n + 1)
+                // Prefetch the next frame while this one is merged, unless frames are very large.
+                if (nextIndex != null && prefetch) pending = async { load(nextIndex) }
+                add(current, merger, records, workers)
+                if (nextIndex != null && !prefetch) pending = async { load(nextIndex) }
             }
-            val prepared = merger.prepare(next)
-            val (shift, maxShift) = MergeReport.shift(prepared.field)
-            records += FrameRecord(index, shift, maxShift, prepared.accepted)
-            val workers = max(1, threads)
-            val rows = (next.height + workers - 1) / workers
-            coroutineScope {
-                (0 until workers).map { t ->
-                    async { merger.accumulate(next, prepared, t * rows, min(next.height, (t + 1) * rows)) }
-                }.awaitAll()
-            }
-            merger.frameDone()
         }
         val tone = if (mode == MultiFrame.NIGHT) StackTone.night(merger.frames) else StackTone.smart()
         val note = if (merger.acceptance < LOW_ACCEPTANCE) "Lots of movement: moving parts come from one frame" else null
         Output(merger.result(tone), referenceIndex, merger.frames, merger.acceptance, note, records)
+    }
+
+    private class Loaded(val index: Int, val frame: ArgbFrame, val prepared: StackMerger.Prepared?)
+
+    private suspend fun add(loaded: Loaded, merger: StackMerger, records: MutableList<FrameRecord>, workers: Int) {
+        val prepared = loaded.prepared
+        if (prepared == null) {
+            records += FrameRecord(loaded.index, 0f, 0f, 0f, skipped = true)
+            return
+        }
+        val next = loaded.frame
+        val (shift, maxShift) = MergeReport.shift(prepared.field)
+        records += FrameRecord(loaded.index, shift, maxShift, prepared.accepted)
+        val rows = (next.height + workers - 1) / workers
+        coroutineScope {
+            (0 until workers).map { t ->
+                async { merger.accumulate(next, prepared, t * rows, min(next.height, (t + 1) * rows)) }
+            }.awaitAll()
+        }
+        merger.frameDone(prepared)
     }
 
     /** Fuses an exposure bracket (HDR merge) around the exposure closest to 0 EV. */

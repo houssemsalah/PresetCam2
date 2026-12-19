@@ -56,6 +56,7 @@ import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.ExperimentalHighSpeedVideo
 import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.HighSpeedVideoSessionConfig
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Quality
@@ -108,6 +109,7 @@ import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.processing.FilterSurfaceProcessor
 import com.presetcam.processing.PhotoFilter
 import com.presetcam.processing.StackProcessor
+import com.presetcam.processing.UltraHdr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -117,6 +119,8 @@ import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -158,6 +162,12 @@ data class PerfStats(
     val bindToFirstFrameMs: Long? = null,
     /** Preview frames per second over the last second of capture results. */
     val previewFps: Float? = null,
+    /** Shutter press to every frame of the last photo being in hand (the shutter is free again). */
+    val framesCapturedMs: Long? = null,
+    /** Merge, look, retouch and tags of the last photo, done in the background. */
+    val processingMs: Long? = null,
+    /** Which capture the two timings above describe ("SMART 4 frames", "JPEG"). */
+    val lastCaptureKind: String? = null,
 )
 
 sealed interface RecordingState {
@@ -220,6 +230,8 @@ private data class BindKey(
     val mirror: Boolean,
     /** Photo size picked from the camera's list; null = CameraX's default (the largest normal size). */
     val photoSize: PhotoSize?,
+    /** Pro video recorder settings (bitrate, Rec.709 monitoring of HLG); default outside video. */
+    val recorder: RecorderSpec = RecorderSpec.DEFAULT,
 )
 
 /**
@@ -242,6 +254,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     private val mainExecutor: Executor = ContextCompat.getMainExecutor(appContext)
     private val sessionLock = Mutex()
+
+    /** Photos finish (merge, look, tags) one at a time while the camera is already free. */
+    private val processingLock = Mutex()
     private var provider: ProcessCameraProvider? = null
     private var extensionsManager: ExtensionsManager? = null
 
@@ -308,6 +323,17 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * (diagnostics 2026-12-18 10:02). Kept for the app run so the fallback is chosen up front.
      */
     private val failedKeys: MutableSet<BindKey> = mutableSetOf()
+    private val _recorderSpec = MutableStateFlow(RecorderSpec.DEFAULT)
+    /** Pro video's recorder settings; a change rebinds a video session that isn't recording. */
+    val recorderSpec: StateFlow<RecorderSpec> = _recorderSpec.asStateFlow()
+
+    fun setRecorderSpec(spec: RecorderSpec) {
+        _recorderSpec.value = spec
+    }
+
+    /** Pro video's part in each recording (pro audio takes, live level); see ProVideoController. */
+    @Volatile var recordingHook: RecordingHook? = null
+
     private val _configFailures = MutableStateFlow(0)
     val configFailures: StateFlow<Int> = _configFailures.asStateFlow()
 
@@ -679,6 +705,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             // then the GPU filter; skip anything the camera already refused to stream.
             val all = listOf(
                 key,
+                key.copy(recorder = key.recorder.safe()),
                 key.copy(lockedLensId = null),
                 key.copy(ultraHdr = false),
                 key.copy(lockedLensId = null, ultraHdr = false),
@@ -768,6 +795,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             } else {
                 null
             },
+            recorder = if (isPhoto || plan.slowMotion) {
+                RecorderSpec.DEFAULT
+            } else {
+                // The Rec.709 monitor view only applies to HLG, and not beside a GPU filter that feeds both streams.
+                _recorderSpec.value.let { if (plan.hdrVideo && !gpu) it else it.copy(sdrMonitor = false) }
+            },
         )
     }
 
@@ -830,7 +863,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             key.lockedLensId?.let { interop.setPhysicalCameraId(it) }
         }
         if (key.stabilization == VideoStabilization.SUPER_STEADY) previewBuilder.setPreviewStabilizationEnabled(true)
-        if (key.hlgVideo) previewBuilder.setDynamicRange(DynamicRange.HLG_10_BIT)
+        if (key.hlgVideo) previewBuilder.setDynamicRange(if (key.recorder.sdrMonitor) DynamicRange.SDR else DynamicRange.HLG_10_BIT)
         val preview = previewBuilder.build().also { it.surfaceProvider = surfaceProvider }
         val effect: CameraEffect? = if (key.gpuFilter) {
             val targets = if (key.session.mode == CaptureMode.VIDEO) {
@@ -859,13 +892,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val boundCamera: Camera? = when (key.session.mode) {
             CaptureMode.PHOTO -> {
                 val captureBuilder = ImageCapture.Builder()
-                    .setCaptureMode(
-                        if (key.capturePriority == CapturePriority.QUALITY) {
-                            ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
-                        } else {
-                            ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
-                        },
-                    )
+                    .setCaptureMode(captureModeFor(key, extension))
                     .setResolutionSelector(captureSelector(key))
                     .setOutputFormat(if (key.ultraHdr) ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR else key.session.photoFormat.toOutputFormat())
                 key.lockedLensId?.let { Camera2Interop.Extender(captureBuilder).setPhysicalCameraId(it) }
@@ -928,6 +955,19 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         return true
     }
 
+    /**
+     * Speed priority takes the photo from the camera's ring of recent frames (zero shutter lag)
+     * when it can: no vendor extension, no Ultra HDR and a plain JPEG. CameraX itself falls back to
+     * minimum latency where the camera can't (or the flash fires), so asking costs nothing.
+     */
+    @SuppressLint("UnsafeOptInUsageError")
+    private fun captureModeFor(key: BindKey, extension: ExtensionKind): Int = when {
+        key.capturePriority == CapturePriority.QUALITY -> ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+        extension == ExtensionKind.NONE && !key.ultraHdr && key.session.photoFormat == PhotoFormat.JPEG ->
+            ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG
+        else -> ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+    }
+
     private fun bindVideo(
         cameraProvider: ProcessCameraProvider,
         lifecycleOwner: LifecycleOwner,
@@ -941,9 +981,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val candidates = if (requested > FALLBACK_FPS) listOf(requested, FALLBACK_FPS) else listOf(requested)
         for (fps in candidates) {
             cameraProvider.unbindAll()
-            val recorder = Recorder.Builder()
+            val recorderBuilder = Recorder.Builder()
                 .setQualitySelector(QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality)))
-                .build()
+            if (key.recorder.videoBitrate > 0) recorderBuilder.setTargetVideoEncodingBitRate(key.recorder.videoBitrate)
+            val recorder = recorderBuilder.build()
             val builder = VideoCapture.Builder(recorder).setTargetFrameRate(Range(fps, fps))
             builder.setMirrorMode(if (key.mirror) MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else MirrorMode.MIRROR_MODE_OFF)
             if (key.stabilization == VideoStabilization.STANDARD) builder.setVideoStabilizationEnabled(true)
@@ -1431,9 +1472,20 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val multiFrame: MultiFrame = MultiFrame.OFF,
         /** A tripod allows a longer night stack. */
         val onTripod: Boolean = false,
+        /**
+         * Ultra HDR is switched on: photos the camera can't save as Ultra HDR itself (merges,
+         * telephoto, Smart Auto) get PresetCam's highlight gain map.
+         */
+        val ultraHdr: Boolean = false,
     )
 
-    suspend fun takePhoto(format: PhotoFormat, tags: PhotoTags): CaptureOutcome {
+    /**
+     * Takes a photo. [onCaptured] runs as soon as the camera has delivered every frame (the moment
+     * the next photo can be taken); merging, the look, retouching and tags follow, one photo at a
+     * time, and the returned outcome is the finished photo.
+     */
+    suspend fun takePhoto(format: PhotoFormat, tags: PhotoTags, onCaptured: () -> Unit = {}): CaptureOutcome {
+        val pressedAt = SystemClock.elapsedRealtime()
         var filter: GradeParams? = null
         var burst: List<StackProcessor.Shot>? = null
         var keptRaw: android.net.Uri? = null
@@ -1476,6 +1528,29 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
         }
         if (captured !is CaptureOutcome.Saved) return captured
+        val capturedAt = SystemClock.elapsedRealtime()
+        val kind = burst?.let { "${tags.multiFrame} ${it.size} frames" } ?: format.name
+        _perf.update { it.copy(framesCapturedMs = capturedAt - pressedAt, lastCaptureKind = kind) }
+        onCaptured()
+        // An earlier photo is still finishing: clear "Hold still" until this one's merge starts.
+        if (burst != null && processingLock.isLocked) _stackProgress.value = null
+        // Finishing runs outside the session lock, one photo at a time so two merges never share memory.
+        val finished = processingLock.withLock { finish(captured, burst, keptRaw, filter, tags, stamp) }
+        val processing = SystemClock.elapsedRealtime() - capturedAt
+        _perf.update { it.copy(processingMs = processing) }
+        diagnostics.event(TAG, "Photo $kind: frames in ${capturedAt - pressedAt} ms, finished in $processing ms")
+        return finished
+    }
+
+    /** Merge, look, retouch and tags of a captured photo. */
+    private suspend fun finish(
+        captured: CaptureOutcome.Saved,
+        burst: List<StackProcessor.Shot>?,
+        keptRaw: android.net.Uri?,
+        filter: GradeParams?,
+        tags: PhotoTags,
+        stamp: String,
+    ): CaptureOutcome {
         // The merge runs outside the session lock: the viewfinder keeps running while frames merge.
         val merged = burst?.let { shots ->
             mergeBurst(shots, tags, stamp) ?: return keptRaw?.let { CaptureOutcome.Saved(listOf(it), "The merge failed, so only the RAW was saved") }
@@ -1484,6 +1559,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // A RAW night stack keeps the first frame's DNG next to the merged JPEG.
         val outcome = merged?.let { saved -> keptRaw?.let { saved.copy(uris = listOf(it) + saved.uris) } ?: saved } ?: captured
         val jpegs = outcome.uris.filter { appContext.contentResolver.getType(it) == MIME_JPEG }
+        // Single photos the camera saved without Ultra HDR (telephoto, Smart Auto) get the gain map
+        // here, before the look, which keeps it. Vendor modes (Night, Portrait) stay as the phone made them.
+        if (tags.ultraHdr && burst == null && boundKey?.ultraHdr != true && boundKey?.session?.extension == ExtensionKind.NONE) {
+            jpegs.forEach { uri ->
+                if (UltraHdr.addIfMissing(appContext, uri, diagnostics)) diagnostics.event(TAG, "Ultra HDR gain map added to $uri")
+            }
+        }
         val applied = filter
         val retouch = tags.retouch?.takeIf { !it.isNoOp }
         // Retouching, filtering and tagging run outside the session lock so the viewfinder keeps responding.
@@ -1496,9 +1578,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 } else {
                     null
                 }
+                val filterStarted = SystemClock.elapsedRealtime()
                 when (val result = photoFilter.apply(uri, applied, retouch, save)) {
                     is PhotoFilter.Result.Processed -> {
-                        diagnostics.event(TAG, "Photo processed $uri retouch=${retouch != null} gpu=${applied != null}")
+                        diagnostics.event(
+                            TAG,
+                            "Photo processed $uri retouch=${retouch != null} gpu=${applied != null} in ${SystemClock.elapsedRealtime() - filterStarted} ms",
+                        )
                         result.note
                     }
                     is PhotoFilter.Result.Skipped -> {
@@ -1571,11 +1657,23 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     guarded("EV restore") { target.cameraControl.setExposureCompensationIndex(base).await() }
                 }
             } else {
+                // Every request is queued at once: the camera starts the next frame as soon as the
+                // sensor is free instead of waiting for each JPEG to come back first.
                 val frames = mode.frames(onTripod)
-                for (n in 0 until frames) {
-                    _stackProgress.value = "Hold still ${n + 1}/$frames"
-                    shots += takeInMemory(capture, 0f) ?: break
+                _stackProgress.value = "Hold still 1/$frames"
+                val done = java.util.concurrent.atomic.AtomicInteger(0)
+                val results = kotlinx.coroutines.coroutineScope {
+                    (0 until frames).map { n ->
+                        async {
+                            takeInMemory(capture, 0f, measureLag = n == 0).also {
+                                val received = done.incrementAndGet()
+                                if (received < frames) _stackProgress.value = "Hold still ${received + 1}/$frames"
+                            }
+                        }
+                    }.awaitAll()
                 }
+                // Keep frames up to the first the camera failed, as one after another did before.
+                for (shot in results) shots += shot ?: break
             }
             diagnostics.event(TAG, "Burst $mode: ${shots.size} frames")
             return shots
@@ -1665,10 +1763,26 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
 
     /** One frame as JPEG bytes in memory, or null when the camera failed it. */
-    private suspend fun takeInMemory(capture: ImageCapture, ev: Float): StackProcessor.Shot? = suspendCancellableCoroutine { cont ->
+    private suspend fun takeInMemory(capture: ImageCapture, ev: Float, measureLag: Boolean = true): StackProcessor.Shot? = suspendCancellableCoroutine { cont ->
         capture.takePicture(
             burstExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
+                private val requestedAt = SystemClock.elapsedRealtime()
+
+                override fun onCaptureStarted() {
+                    // Burst frames report shutter lag and frame-to-frame time like single photos.
+                    val now = SystemClock.elapsedRealtime()
+                    val previous = lastCaptureStartedAt
+                    lastCaptureStartedAt = now
+                    _perf.update {
+                        it.copy(
+                            // Queued burst frames wait for the one before, so only the first counts as lag.
+                            shutterLagMs = if (measureLag) now - requestedAt else it.shutterLagMs,
+                            shotToShotMs = if (previous != 0L && now - previous < SHOT_TO_SHOT_WINDOW_MS) now - previous else it.shotToShotMs,
+                        )
+                    }
+                }
+
                 override fun onCaptureSuccess(image: ImageProxy) {
                     val shot = try {
                         if (image.planes.size == 1) {
@@ -1701,8 +1815,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 displayName = "PC_$stamp",
                 mirror = tags.mirror && boundKey?.facing == LensFacing.FRONT,
                 location = tags.location,
+                ultraHdr = tags.ultraHdr,
             )
-            return when (val result = stackProcessor.process(tags.multiFrame, shots, target) { _stackProgress.value = it }) {
+            // A newer photo being captured owns the badge ("Hold still"); merge progress waits for it.
+            return when (val result = stackProcessor.process(tags.multiFrame, shots, target) { if (!sessionLock.isLocked) _stackProgress.value = it }) {
                 is StackProcessor.Result.Saved -> {
                     diagnostics.event(TAG, "${tags.multiFrame} saved ${result.uri} from ${result.frames} frames")
                     CaptureOutcome.Saved(listOf(result.uri), result.note)
@@ -1713,7 +1829,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 }
             }
         } finally {
-            _stackProgress.value = null
+            if (!sessionLock.isLocked) _stackProgress.value = null
         }
     }
 
@@ -1846,24 +1962,37 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
         val capture = videoCapture ?: return false
         if (activeRecording != null) return false
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "PC_${timestamp()}")
-            put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/PresetCam")
-        }
-        val output = MediaStoreOutputOptions.Builder(appContext.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
-            .setContentValues(values)
-            .apply { location?.let { setLocation(it) } }
-            .build()
-        if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.START_VIDEO_RECORDING)
-        var pending = capture.output.prepareRecording(appContext, output)
+        val displayName = "PC_${timestamp()}"
         val audioGranted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
+        val hook = recordingHook
+        // Pro audio: the video goes to a cache file with the camera's audio as a sync reference,
+        // and the pro take is mixed in after it stops (ProVideoController / VideoRemuxer).
+        val proFile = hook?.beginProTake(appContext.cacheDir, withAudio && audioGranted)
+        val pendingBase = if (proFile != null) {
+            capture.output.prepareRecording(appContext, FileOutputOptions.Builder(proFile).build())
+        } else {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/PresetCam")
+            }
+            val output = MediaStoreOutputOptions.Builder(appContext.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+                .setContentValues(values)
+                .apply { location?.let { setLocation(it) } }
+                .build()
+            capture.output.prepareRecording(appContext, output)
+        }
+        if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.START_VIDEO_RECORDING)
+        var pending = pendingBase
         if (withAudio && audioGranted) pending = pending.withAudioEnabled()
         activeRecording = pending.start(mainExecutor) { event ->
             when (event) {
-                is VideoRecordEvent.Status ->
+                is VideoRecordEvent.Start -> hook?.onStarted()
+                is VideoRecordEvent.Status -> {
                     _recording.value = RecordingState.Recording(event.recordingStats.recordedDurationNanos)
+                    hook?.onAudioAmplitude(event.recordingStats.audioStats.audioAmplitude)
+                }
                 is VideoRecordEvent.Finalize -> {
                     if (event.hasError()) {
                         diagnostics.error(TAG, "Recording finalized with error ${event.error}", event.cause)
@@ -1872,12 +2001,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     }
                     activeRecording = null
                     _recording.value = RecordingState.Idle
+                    hook?.finishProTake(proFile, displayName, location)
                 }
                 else -> Unit
             }
         }
         _recording.value = RecordingState.Recording(0L)
-        diagnostics.event(TAG, "Recording started audio=${withAudio && audioGranted}")
+        diagnostics.event(TAG, "Recording started audio=${withAudio && audioGranted} proAudio=${proFile != null}")
         return true
     }
 

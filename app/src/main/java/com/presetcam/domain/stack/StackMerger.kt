@@ -3,7 +3,6 @@ package com.presetcam.domain.stack
 import com.presetcam.domain.image.Plane
 import com.presetcam.domain.image.Raster
 import kotlin.math.exp
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -52,6 +51,10 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
         val weights: Plane,
         /** Share of this frame the merge will use (0..1); the rest is rejected as motion. */
         val accepted: Float,
+        internal val fieldX: AxisTable,
+        internal val fieldY: AxisTable,
+        internal val weightX: AxisTable,
+        internal val weightY: AxisTable,
     )
 
     fun prepare(frame: ArgbFrame): Prepared {
@@ -61,12 +64,19 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
         val w = refLuma.width
         val h = refLuma.height
         val diff = FloatArray(refLuma.size)
+        // The offset field is bilinear between tile centres: interpolate it down each column of tiles
+        // once per row, then along the row, instead of a full 2-D lookup per pixel.
+        val fieldX = AxisTable.forField(w, field.tilesX, field.tileSize, scale.toFloat())
+        val fieldY = AxisTable.forField(h, field.tilesY, field.tileSize, scale.toFloat())
+        val rowDx = FloatArray(field.tilesX)
+        val rowDy = FloatArray(field.tilesX)
+        val invScale = 1f / scale
         for (y in 0 until h) {
+            fieldY.row(y, field.dx, field.tilesX, rowDx)
+            fieldY.row(y, field.dy, field.tilesX, rowDy)
             for (x in 0 until w) {
-                val cx = (x + 0.5f) * scale
-                val cy = (y + 0.5f) * scale
-                val sx = x + field.dxAt(cx, cy) / scale
-                val sy = y + field.dyAt(cx, cy) / scale
+                val sx = x + fieldX.at(x, rowDx) * invScale
+                val sy = y + fieldX.at(x, rowDy) * invScale
                 diff[y * w + x] = kotlin.math.abs(luma.sample(sx, sy) - refLuma.values[y * w + x])
             }
         }
@@ -85,27 +95,45 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
         val weights = Raster.boxBlur(Raster.minFilter(Plane(w, h, raw), MARGIN), MARGIN).values
         var accepted = 0.0
         for (v in weights) accepted += v
-        acceptanceSum += accepted / weights.size
-        acceptance = ((acceptanceSum + 1.0) / (frames + 1)).toFloat()
-        return Prepared(field, Plane(w, h, weights), (accepted / weights.size).toFloat())
+        return Prepared(
+            field = field,
+            weights = Plane(w, h, weights),
+            accepted = (accepted / weights.size).toFloat(),
+            fieldX = AxisTable.forField(width, field.tilesX, field.tileSize, 1f),
+            fieldY = AxisTable.forField(height, field.tilesY, field.tileSize, 1f),
+            weightX = AxisTable.forPlane(width, w, scale),
+            weightY = AxisTable.forPlane(height, h, scale),
+        )
     }
 
-    /** Adds [frame] (with its [prepared] alignment) to rows [rowStart] until [rowEnd]. */
+    /**
+     * Adds [frame] (with its [prepared] alignment) to rows [rowStart] until [rowEnd].
+     *
+     * The offset field and the weight plane are both bilinear grids, so each row interpolates them
+     * vertically once and every pixel only blends two neighbours along the row: the same values as a
+     * full 2-D lookup per pixel, at a fraction of the work. Safe to call for disjoint row ranges at once.
+     */
     fun accumulate(frame: ArgbFrame, prepared: Prepared, rowStart: Int, rowEnd: Int) {
         val p = frame.pixels
         val field = prepared.field
         val weights = prepared.weights
-        val inv = 1f / scale
+        val rowDx = FloatArray(field.tilesX)
+        val rowDy = FloatArray(field.tilesX)
+        val rowW = FloatArray(weights.width)
+        val maxX = (width - 1).toFloat()
+        val maxY = (height - 1).toFloat()
         for (y in rowStart until min(rowEnd, height)) {
-            val cy = y + 0.5f
+            prepared.fieldY.row(y, field.dx, field.tilesX, rowDx)
+            prepared.fieldY.row(y, field.dy, field.tilesX, rowDy)
+            prepared.weightY.row(y, weights.values, weights.width, rowW)
+            val row = y * width
             for (x in 0 until width) {
-                val cx = x + 0.5f
-                val wgt = weights.sample(cx * inv - 0.5f, cy * inv - 0.5f)
+                val wgt = prepared.weightX.at(x, rowW)
                 if (wgt < MIN_WEIGHT) continue
-                val sx = (x + field.dxAt(cx, cy)).coerceIn(0f, (width - 1).toFloat())
-                val sy = (y + field.dyAt(cx, cy)).coerceIn(0f, (height - 1).toFloat())
-                val x0 = floor(sx).toInt()
-                val y0 = floor(sy).toInt()
+                val sx = (x + prepared.fieldX.at(x, rowDx)).coerceIn(0f, maxX)
+                val sy = (y + prepared.fieldX.at(x, rowDy)).coerceIn(0f, maxY)
+                val x0 = sx.toInt()
+                val y0 = sy.toInt()
                 val x1 = min(x0 + 1, width - 1)
                 val y1 = min(y0 + 1, height - 1)
                 val fx = sx - x0
@@ -118,7 +146,7 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
                 val w10 = fx * (1f - fy)
                 val w01 = (1f - fx) * fy
                 val w11 = fx * fy
-                val i = y * width + x
+                val i = row + x
                 sumR[i] += wgt * (ch(a, 16) * w00 + ch(b, 16) * w10 + ch(c, 16) * w01 + ch(d, 16) * w11)
                 sumG[i] += wgt * (ch(a, 8) * w00 + ch(b, 8) * w10 + ch(c, 8) * w01 + ch(d, 8) * w11)
                 sumB[i] += wgt * (ch(a, 0) * w00 + ch(b, 0) * w10 + ch(c, 0) * w01 + ch(d, 0) * w11)
@@ -127,9 +155,14 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
         }
     }
 
-    /** Call once after every row of a frame has been accumulated. */
-    fun frameDone() {
+    /**
+     * Call once after every row of a frame has been accumulated. [prepare] keeps no state, so the
+     * next frame can be prepared while this one is still being added; acceptance counts here.
+     */
+    fun frameDone(prepared: Prepared) {
+        acceptanceSum += prepared.accepted
         frames++
+        acceptance = ((acceptanceSum + 1.0) / frames).toFloat()
     }
 
     /** The merged image with [tone] applied (shadow lift and sharpening matched to the frame count). */
@@ -266,5 +299,57 @@ data class StackTone(val shadowLift: Float, val sharpen: Float) {
         private const val BASE_FACTOR: Int = 4
         /** Lifted tones above this roll off towards white instead of clipping. */
         private const val KNEE: Float = 0.9f
+    }
+}
+
+/**
+ * Precomputed bilinear lookups along one axis: for every pixel index, the two grid cells it falls
+ * between and the blend. Lets a 2-D bilinear grid be sampled as "one vertical blend per row, one
+ * horizontal blend per pixel" with no divisions, floors or clamps in the inner loop.
+ */
+internal class AxisTable private constructor(private val i0: IntArray, private val i1: IntArray, private val f: FloatArray) {
+    /** [grid] (rows of [stride] values) blended vertically for pixel row [y], written to [out]. */
+    fun row(y: Int, grid: FloatArray, stride: Int, out: FloatArray) {
+        val a = i0[y] * stride
+        val b = i1[y] * stride
+        val t = f[y]
+        val s = 1f - t
+        for (k in 0 until stride) out[k] = grid[a + k] * s + grid[b + k] * t
+    }
+
+    /** The value at pixel column [x] of a row prepared by [row]. */
+    fun at(x: Int, row: FloatArray): Float {
+        val t = f[x]
+        return row[i0[x]] * (1f - t) + row[i1[x]] * t
+    }
+
+    companion object {
+        /**
+         * Pixels 0 until [pixels] of a plane with [pixelSize] full-resolution pixels each, against an
+         * [OffsetField] axis of [tiles] tiles of [tileSize] full-resolution pixels (as OffsetField.dxAt).
+         */
+        fun forField(pixels: Int, tiles: Int, tileSize: Float, pixelSize: Float): AxisTable =
+            build(pixels, tiles) { x -> (x + 0.5f) * pixelSize / tileSize - 0.5f }
+
+        /** Full-resolution pixels 0 until [pixels] against a plane axis of [cells] at [scale] pixels each (as Plane.sample). */
+        fun forPlane(pixels: Int, cells: Int, scale: Int): AxisTable {
+            val inv = 1f / scale
+            return build(pixels, cells) { x -> (x + 0.5f) * inv - 0.5f }
+        }
+
+        private inline fun build(pixels: Int, cells: Int, position: (Int) -> Float): AxisTable {
+            val i0 = IntArray(pixels)
+            val i1 = IntArray(pixels)
+            val f = FloatArray(pixels)
+            val last = (cells - 1).toFloat()
+            for (x in 0 until pixels) {
+                val t = position(x).coerceIn(0f, last)
+                val a = t.toInt()
+                i0[x] = a
+                i1[x] = min(a + 1, cells - 1)
+                f[x] = t - a
+            }
+            return AxisTable(i0, i1, f)
+        }
     }
 }

@@ -6,9 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.location.Location
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.domain.hdr.HighlightGainMap
 import com.presetcam.domain.stack.ArgbFrame
 import com.presetcam.domain.stack.ExposureFusion
 import com.presetcam.domain.stack.FrameStats
@@ -16,6 +18,9 @@ import com.presetcam.domain.stack.MergeReport
 import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.domain.stack.StackPipeline
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -36,7 +41,13 @@ class StackProcessor(
     class Shot(val jpeg: ByteArray, val rotationDegrees: Int, val ev: Float = 0f)
 
     /** Where the merged photo goes and what it carries. */
-    class Target(val displayName: String, val mirror: Boolean, val location: Location?)
+    class Target(
+        val displayName: String,
+        val mirror: Boolean,
+        val location: Location?,
+        /** Save Ultra HDR with a highlight gain map (Android 14+), as Photo mode does. */
+        val ultraHdr: Boolean = false,
+    )
 
     sealed interface Result {
         data class Saved(val uri: Uri, val frames: Int, val note: String?) : Result
@@ -67,7 +78,10 @@ class StackProcessor(
             )
             withContext(Dispatchers.IO) { mergeLog.write(report) }
             progress("Saving")
-            val uri = save(merged, reference, target) ?: return Result.Failed("The photo could not be saved")
+            val saveStarted = System.currentTimeMillis()
+            val stops = if (mode == MultiFrame.HDR) HighlightGainMap.HDR_STOPS else HighlightGainMap.DEFAULT_STOPS
+            val uri = save(merged, reference, target, stops) ?: return Result.Failed("The photo could not be saved")
+            diagnostics.event(TAG, "$mode timings: merge ${report.durationMs} ms, encode and save ${System.currentTimeMillis() - saveStarted} ms")
             Result.Saved(uri, shots.size, note)
         } catch (e: OutOfMemoryError) {
             diagnostics.event(TAG, "Merge out of memory", e)
@@ -85,7 +99,10 @@ class StackProcessor(
 
     private suspend fun stack(mode: MultiFrame, shots: List<Shot>, progress: (String) -> Unit): Merged {
         // The sharpest of the first frames is the reference: it decides the moment and the detail.
-        val referenceIndex = StackPipeline.referenceIndex(shots.take(StackPipeline.REFERENCE_CANDIDATES).map(::sharpness))
+        val sharpness = coroutineScope {
+            shots.take(StackPipeline.REFERENCE_CANDIDATES).map { async(Dispatchers.Default) { sharpness(it) } }.awaitAll()
+        }
+        val referenceIndex = StackPipeline.referenceIndex(sharpness)
         val out = StackPipeline.stack(mode, shots.size, referenceIndex, THREADS, progress) { decode(shots[it]) }
         diagnostics.event(TAG, "$mode merged ${out.framesMerged} frames, reference #$referenceIndex, used ${(out.acceptance * 100).toInt()}%")
         return Merged(out.frame, shots[referenceIndex], out.note, out)
@@ -93,7 +110,11 @@ class StackProcessor(
 
     private suspend fun fuse(shots: List<Shot>, progress: (String) -> Unit): Merged {
         progress("Merging ${shots.size} exposures")
-        val out = StackPipeline.fuse(shots.map { ExposureFusion.Exposure(decode(it), it.ev) })
+        // The exposures decode side by side; the bracket is only three frames.
+        val exposures = coroutineScope {
+            shots.map { shot -> async(Dispatchers.Default) { ExposureFusion.Exposure(decode(shot), shot.ev) } }.awaitAll()
+        }
+        val out = StackPipeline.fuse(exposures)
         diagnostics.event(TAG, "HDR fused ${shots.size} exposures ${shots.map { it.ev }}")
         return Merged(out.frame, shots[out.referenceIndex], null, out)
     }
@@ -122,9 +143,13 @@ class StackProcessor(
         return FrameStats.gradient(luma).values.average().toFloat()
     }
 
-    private suspend fun save(frame: ArgbFrame, reference: Shot, target: Target): Uri? = withContext(Dispatchers.IO) {
+    private suspend fun save(frame: ArgbFrame, reference: Shot, target: Target, gainStops: Float): Uri? = withContext(Dispatchers.IO) {
         val pixels = if (target.mirror) mirrored(frame, reference.rotationDegrees) else frame.pixels
         val bitmap = Bitmap.createBitmap(pixels, frame.width, frame.height, Bitmap.Config.ARGB_8888)
+        // Merged photos are Ultra HDR like single ones: the gain map lifts their highlights on HDR screens.
+        if (target.ultraHdr && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            UltraHdr.attach(bitmap, ArgbFrame(frame.width, frame.height, pixels), gainStops)
+        }
         val encoded = ByteArrayOutputStream(reference.jpeg.size).use { out ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
             out.toByteArray()
