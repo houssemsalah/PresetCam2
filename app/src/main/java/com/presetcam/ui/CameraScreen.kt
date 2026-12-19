@@ -101,6 +101,7 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.camera.LensFacing
+import com.presetcam.camera.PanoramaPhase
 import com.presetcam.camera.Live3AState
 import com.presetcam.camera.RecordingState
 import com.presetcam.camera.ThermalLevel
@@ -131,6 +132,8 @@ import com.presetcam.domain.settings.PhotoAspect
 import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.ui.components.AutoChip
 import com.presetcam.ui.components.CaptureBlink
+import com.presetcam.ui.components.CaptureExtrasChips
+import com.presetcam.ui.components.PanoramaGuide
 import com.presetcam.ui.components.CountdownBadge
 import com.presetcam.ui.components.FilterPanel
 import com.presetcam.ui.components.FloatingShutter
@@ -184,6 +187,9 @@ fun CameraScreen(
     val postview by viewModel.postview.collectAsStateWithLifecycle()
     val stackProgress by viewModel.stackProgress.collectAsStateWithLifecycle()
     val finishing by viewModel.finishing.collectAsStateWithLifecycle()
+    val panorama by viewModel.panorama.collectAsStateWithLifecycle()
+    val gestures by viewModel.gestures.collectAsStateWithLifecycle()
+    val motionLive by viewModel.motionLive.collectAsStateWithLifecycle()
     LaunchedEffect(audioGranted) { viewModel.audioGranted = audioGranted }
     DisposableEffect(Unit) {
         viewModel.cameraOnScreen = true
@@ -191,6 +197,9 @@ fun CameraScreen(
     }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.currentStateFlow.collect { viewModel.onScreenResumed(it.isAtLeast(Lifecycle.State.RESUMED)) }
+    }
     val haptics = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
     var showOverlay by rememberSaveable { mutableStateOf(false) }
@@ -262,12 +271,14 @@ fun CameraScreen(
     val assistant = state.assistant
     val isVideo = preset.mode == CaptureMode.VIDEO
     val isRecording = recording is RecordingState.Recording
+    val panoramaBusy = panorama.phase is PanoramaPhase.Sweeping || panorama.phase is PanoramaPhase.Stitching
     val caps = state.capabilities
     val tick: () -> Unit = { if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
 
     val currentZoom by rememberUpdatedState(preset.zoomRatio)
     val currentModes by rememberUpdatedState(state.availableModes)
     val currentMode by rememberUpdatedState(state.mode)
+    val panoramaBusyNow by rememberUpdatedState(panoramaBusy)
     val swipeThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
     val tapSlopPx = with(LocalDensity.current) { 12.dp.toPx() }
 
@@ -357,7 +368,7 @@ fun CameraScreen(
                         } while (event.changes.any { it.pressed })
                         if (!pinched) {
                             val horizontal = abs(drag.x) > swipeThresholdPx && abs(drag.x) > abs(drag.y) * 1.5f
-                            if (horizontal && !isRecording) {
+                            if (horizontal && !isRecording && !panoramaBusyNow) {
                                 val index = currentModes.indexOf(currentMode)
                                 val next = currentModes.getOrNull(if (drag.x < 0) index + 1 else index - 1)
                                 if (next != null) viewModel.setShootingMode(next)
@@ -416,6 +427,8 @@ fun CameraScreen(
             FocusReticle(focusPoint, focusKey)
             CaptureBlink(state.captureFlash)
             CountdownBadge(state.countdown)
+            PanoramaGuide(panorama)
+            CaptureExtrasChips(motionLive, gestures, Modifier.align(Alignment.BottomStart).padding(10.dp))
 
             Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SessionTags(state)
@@ -610,7 +623,7 @@ fun CameraScreen(
                 ModeCarousel(
                     modes = state.availableModes,
                     current = state.mode,
-                    enabled = !isRecording,
+                    enabled = !isRecording && !panoramaBusy,
                     onSelect = { tick(); viewModel.setShootingMode(it) },
                 )
                 Row(
@@ -646,14 +659,14 @@ fun CameraScreen(
                     ShutterButton(
                         isVideo = isVideo,
                         isRecording = isRecording,
-                        busy = state.busy,
+                        busy = state.busy || panorama.phase is PanoramaPhase.Stitching,
                         enabled = state.cameraReady && plan != null && (!state.busy || state.countdown != null),
                         progress = progress,
                         onClick = {
                             if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.shutter(withAudio = audioGranted)
                         },
-                        onHoldStart = if (!isVideo && assistant.burstOnHold && preset.options.timerSeconds == 0) {
+                        onHoldStart = if (!isVideo && state.mode != ShootingMode.PANORAMA && assistant.burstOnHold && preset.options.timerSeconds == 0) {
                             { viewModel.startBurst() }
                         } else {
                             null

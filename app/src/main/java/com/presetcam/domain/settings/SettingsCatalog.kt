@@ -59,5 +59,8 @@ object SettingsCatalog {
         "showLevel" to Spec(BOOL, "Horizon level from the gravity sensor (presets can also turn it on)"),
         "showHistogram" to Spec(BOOL, "Live luminance histogram of the viewfinder with clipping warnings"),
         "floatingShutter" to Spec(BOOL, "A second, draggable shutter button over the viewfinder"),
+        "motionPhoto" to Spec(BOOL, "Save 1.5 s of video before and after each photo inside the JPEG (Google Motion Photo)"),
+        "palmShutter" to Spec(BOOL, "Hold an open palm up to start a 2 s timer"),
+        "voiceShutter" to Spec(BOOL, "Take the photo when you say cheese, smile, capture or shoot"),
     )
 }

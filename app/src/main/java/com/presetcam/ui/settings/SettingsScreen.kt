@@ -398,6 +398,18 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         update { it.copy(floatingShutter = v) }
                     }
                     SettingsDivider()
+                    SwitchRow("Motion photos", "Saves 1.5 seconds of video before and after each photo, played in Samsung Gallery and Google Photos. If someone blinked, a best-moment copy is saved too", settings.motionPhoto) { v ->
+                        update { it.copy(motionPhoto = v) }
+                    }
+                    SettingsDivider()
+                    SwitchRow("Palm shutter", "Hold an open palm up beside your head to start a 2-second timer", settings.palmShutter) { v ->
+                        update { it.copy(palmShutter = v) }
+                    }
+                    SettingsDivider()
+                    SwitchRow("Voice shutter", "Say \"cheese\", \"smile\", \"capture\" or \"shoot\" to take the photo, or \"record\" in video. Uses the microphone while the camera is open", settings.voiceShutter) { v ->
+                        update { it.copy(voiceShutter = v) }
+                    }
+                    SettingsDivider()
                     SwitchRow("Haptic feedback", "Ticks on zoom stops, dials and the shutter", settings.haptics) { v ->
                         update { it.copy(haptics = v) }
                     }

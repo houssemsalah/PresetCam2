@@ -71,4 +71,16 @@ class ShootingModeTest {
         assertTrue(FilterSupport.active(beauty, hlgVideo = false))
         assertEquals(0f, FilterSupport.grade(DefaultPresets.DAILY, protectSkin = true).skinSmooth)
     }
+
+    @Test
+    fun `panorama is a plain auto photo session on every phone and never opens by itself`() {
+        val pro = DefaultPresets.DAILY.copy(extension = ExtensionKind.NIGHT, photoFormat = PhotoFormat.RAW, exposure = ExposureSettings(iso = 100, shutterNanos = 1_000_000))
+        val pano = ShootingMode.PANORAMA.applyTo(pro)
+        assertEquals(CaptureMode.PHOTO, pano.mode)
+        assertEquals(ExtensionKind.NONE, pano.extension)
+        assertEquals(PhotoFormat.JPEG, pano.photoFormat)
+        assertFalse(pano.exposure.isManual)
+        assertTrue(ShootingMode.PANORAMA in ShootingMode.available(emptySet()))
+        DefaultPresets.ALL.forEach { assertTrue(ShootingMode.of(it) != ShootingMode.PANORAMA) }
+    }
 }

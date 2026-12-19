@@ -17,6 +17,8 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
     VIDEO("Video", null),
     PRO("Pro", null),
     PRO_VIDEO("Pro video", null),
+    /** Guided sweep: frames are taken as the phone turns and stitched on the phone. Needs no vendor extension. */
+    PANORAMA("Panorama", null),
     ;
 
     val isVideo: Boolean get() = this == VIDEO || this == PRO_VIDEO
@@ -77,6 +79,11 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
             )
             VIDEO -> manual.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto, retouch = noRetouch)
             PRO_VIDEO -> manual.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, retouch = noRetouch)
+            // Plain processed frames from the viewfinder stream; the stitcher evens out exposure itself.
+            PANORAMA -> manual.copy(
+                mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, photoFormat = PhotoFormat.JPEG, exposure = auto,
+                focus = FocusSetting.Auto, retouch = noRetouch, multiFrame = MultiFrame.OFF,
+            )
         }
     }
 
