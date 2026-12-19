@@ -44,7 +44,6 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.MeteringPoint
-import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
@@ -140,7 +139,6 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 
 enum class LensFacing { BACK, FRONT }
 
