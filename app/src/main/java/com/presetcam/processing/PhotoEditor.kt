@@ -289,7 +289,7 @@ class PhotoEditor(
             val paint = BrushMask.rasterize(step.strokes, regionFrame, region.width, region.height)
             Adjust.apply(image, Adjust.plan(step.tool, step.amount, geometry, analysis), paint)
             write(bitmap, region, pixels, image)
-            return StepReport(step.tool.name, step.intensity, true, result.note ?: "Painted area")
+            return StepReport(step.tool.name, step.intensity, true, "Painted area")
         }
         val w = bitmap.width
         val h = bitmap.height
