@@ -7,32 +7,50 @@ import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Tonal portrait tools. Each one multiplies or shifts colour through smooth, wide masks and
  * never moves a pixel, so the face's shape, proportions and features stay exactly as shot.
  */
 object FaceTone {
-    /** Pulls red patches (cheeks, nose, irritation) toward the face's own average redness. */
+    /**
+     * Calms red patches (cheeks, nose, irritation): where skin is redder than the skin around
+     * it, its colour moves toward that local skin colour. The reference is half the nearby skin
+     * and half the whole face, so a naturally rosy cheek keeps some warmth and nothing greys.
+     * Both colour axes move, so the patch settles to skin colour instead of turning green.
+     */
     fun reduceRedness(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float) {
+        if (amount <= 0f) return
         val r = max(2, (faceWidth / 40f).roundToInt())
         val ycc = RetouchEngine.Ycc.of(image)
         val crLow = Raster.softBlur(ycc.cr, r)
+        val cbLow = Raster.softBlur(ycc.cb, r)
+        val wide = max(r + 1, (faceWidth / 6f).roundToInt())
+        val crNear = RetouchEngine.maskedBlur(ycc.cr, skin, wide)
+        val cbNear = RetouchEngine.maskedBlur(ycc.cb, skin, wide)
         val meanCr = Raster.weightedMean(crLow, skin, 0f)
+        val meanCb = Raster.weightedMean(cbLow, skin, 0f)
         for (i in 0 until skin.size) {
             val m = skin.values[i] * amount
             if (m <= 0f) continue
-            val excess = crLow.values[i] - meanCr - REDNESS_DEADBAND
-            if (excess <= 0f) continue
-            ycc.cr.values[i] -= m * REDNESS_PULL * excess
+            val refCr = 0.5f * (crNear.values[i] + meanCr)
+            val refCb = 0.5f * (cbNear.values[i] + meanCb)
+            val excess = crLow.values[i] - refCr
+            val weight = Raster.smoothstep(REDNESS_DEADBAND, REDNESS_DEADBAND + REDNESS_RAMP, excess)
+            if (weight <= 0f) continue
+            val k = m * weight * REDNESS_PULL
+            ycc.cr.values[i] -= k * excess
+            ycc.cb.values[i] += k * (refCb - cbLow.values[i])
         }
-        ycc.writeTo(image)
+        ycc.writeTo(image, skin)
     }
 
     /**
      * A soft fill light from the front: the face is brightened by a gain that is strongest in
-     * its shadows and fades out at its edge, applied to all three channels so texture, contrast
-     * within the face and colour ratios are kept. Highlights roll off instead of clipping.
+     * its shadows and fades out at its edge. Brightness is scaled so texture and contrast within
+     * the face are kept; colour grows only by the square root of that gain, the way real light
+     * on skin behaves, so the face never turns orange. Highlights roll off instead of clipping.
      */
     fun faceLight(image: RgbImage, region: FaceRegion, amount: Float) {
         val w = image.width
@@ -41,6 +59,7 @@ object FaceTone {
         val luma = Plane(w, h, FloatArray(w * h) { i -> LUMA_R * image.r.values[i] + LUMA_G * image.g.values[i] + LUMA_B * image.b.values[i] })
         val base = Raster.softBlur(luma, max(2, (region.width / 25f).roundToInt()))
         val inv2s2 = 1f / (2f * sigma * sigma)
+        val ycc = RetouchEngine.Ycc.of(image)
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val i = y * w + x
@@ -50,9 +69,10 @@ object FaceTone {
                 if (falloff < 1e-3f) continue
                 val shadow = 1f - Raster.smoothstep(0.35f, 0.85f, base.values[i])
                 val gain = 1f + amount * LIGHT_GAIN * falloff * (0.35f + 0.65f * shadow)
-                for (ch in image.channels) ch.values[i] = rollOff(ch.values[i] * gain, ch.values[i])
+                light(ycc, i, gain)
             }
         }
+        ycc.writeTo(image)
     }
 
     /**
@@ -92,13 +112,15 @@ object FaceTone {
         val shadeSoft = Raster.softBlur(shade, feather)
         val lightSoft = Raster.softBlur(light, feather)
         val areaSoft = Raster.softBlur(faceArea, max(1, feather / 2))
+        val ycc = RetouchEngine.Ycc.of(image)
         for (i in 0 until w * h) {
             val inside = areaSoft.values[i]
             if (inside <= 0f) continue
             val gain = 1f - amount * CONTOUR_SHADE * shadeSoft.values[i] * inside + amount * CONTOUR_LIGHT * lightSoft.values[i] * inside
             if (gain == 1f) continue
-            for (ch in image.channels) ch.values[i] = rollOff(ch.values[i] * gain, ch.values[i])
+            light(ycc, i, gain)
         }
+        ycc.writeTo(image)
     }
 
     /**
@@ -121,7 +143,7 @@ object FaceTone {
             ycc.cb.values[i] += (meanCb - ycc.cb.values[i]) * amount * 0.45f * m
             ycc.cr.values[i] += (meanCr - ycc.cr.values[i]) * amount * 0.45f * m
         }
-        ycc.writeTo(image)
+        ycc.writeTo(image, area)
     }
 
     /** Fill light by hand: brightens [area], more in its shadows, rolling off before white. */
@@ -130,13 +152,30 @@ object FaceTone {
         val h = image.height
         val luma = Plane(w, h, FloatArray(w * h) { i -> LUMA_R * image.r.values[i] + LUMA_G * image.g.values[i] + LUMA_B * image.b.values[i] })
         val base = Raster.softBlur(luma, max(2, (faceWidth / 25f).roundToInt()))
+        val ycc = RetouchEngine.Ycc.of(image)
         for (i in 0 until w * h) {
             val m = area.values[i]
             if (m <= 0f) continue
             val shadow = 1f - Raster.smoothstep(0.35f, 0.85f, base.values[i])
             val gain = 1f + amount * LIGHT_GAIN * m * (0.35f + 0.65f * shadow)
-            for (ch in image.channels) ch.values[i] = rollOff(ch.values[i] * gain, ch.values[i])
+            light(ycc, i, gain)
         }
+        ycc.writeTo(image, area)
+    }
+
+    /**
+     * Changes the light on pixel [i] by [gain]: brightness scales (rolling off near white) and
+     * colour scales by the square root of the actual change, so brighter skin keeps its hue and
+     * natural saturation and darker skin doesn't turn grey.
+     */
+    private fun light(ycc: RetouchEngine.Ycc, i: Int, gain: Float) {
+        val y = ycc.y.values[i]
+        if (y <= 1e-4f) return
+        val out = rollOff(y * gain, y)
+        val chroma = sqrt(out / y)
+        ycc.y.values[i] = out
+        ycc.cb.values[i] *= chroma
+        ycc.cr.values[i] *= chroma
     }
 
     /** A soft ring just outside [area]: where "the skin around it" is measured. */
@@ -185,6 +224,7 @@ object FaceTone {
     private const val LUMA_B = 0.114f
     private const val REDNESS_DEADBAND = 0.004f
     private const val REDNESS_PULL = 0.85f
+    private const val REDNESS_RAMP = 0.03f
     private const val LIGHT_SIGMA = 0.55f
     private const val LIGHT_GAIN = 0.28f
     const val CONTOUR_SHADE: Float = 0.08f
