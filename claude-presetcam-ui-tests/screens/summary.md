@@ -2,14 +2,13 @@
 
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video
-- capture-beauty: saved 1280×960 in 19039 ms. Message: No face found: saved without retouch
+- capture-beauty: saved 1280×960 in 16229 ms. Message: No face found: saved without retouch
 - ok: Mode Beauty
 - FAIL: Mode Auto: IllegalStateException: Timed out after 30s waiting for photo saved
-- capture-photo: saved 1280×960 in 19839 ms. Message: none
-- ok: Mode Photo
+- FAIL: Mode Photo: IllegalStateException: Screenshot failed
 - Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
 - ok: Mode Video
-- capture-pro: saved 1280×960 in 23977 ms. Message: none
+- capture-pro: saved 1280×960 in 11773 ms. Message: none
 - ok: Mode Pro
 - ok: Mode Pro video
 - Teal & orange: chip not reachable by swiping, set directly
@@ -20,12 +19,12 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video
 - Note: PresetCam was not in front (com.google.android.apps.nexuslauncher); relaunched it
 - ok: Settings pages
 - ok: Camera Lab
-- capture-for-editor: saved 1280×960 in 27105 ms. Message: none
-- Editor from the camera thumbnail: opened with 960x1280
-- ok: Editor opens from the camera thumbnail
+- capture-for-editor: saved 1280×960 in 19322 ms. Message: none
+- FAIL: Editor opens from the camera thumbnail: IllegalStateException: Screenshot failed
 - ok: Editor opens from Settings
 - Editor: artemis2-crew 1920x2400, faces found by the editor: 4
 - ok: Editor loads a portrait
+- ok: Portrait tab
 - Smooth (Auto) slider to the right end: 100
 - ok: Portrait tool Smooth
 - Acne (Auto) slider to the right end: 100
@@ -38,10 +37,8 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video
 - ok: Portrait tool Dark circles
 - Whiten (Auto) slider to the right end: 100
 - ok: Portrait tool Whiten
-- Eyes (Auto) slider to the right end: 100
-- ok: Portrait tool Eyes
-- Eye size (Auto) slider to the right end: 100
-- ok: Portrait tool Eye size
+- FAIL: Portrait tool Eyes: IllegalStateException: No Eyes in the tool row
+- FAIL: Portrait tool Eye size: IllegalStateException: No Eye size in the tool row
 - Slim (Auto) slider to the right end: 100
 - ok: Portrait tool Slim
 - Face light (Auto) slider to the right end: 100
@@ -53,54 +50,69 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video
 - Manual Smooth: Undo inside the tool leaves 1 stroke(s)
 - ok: Portrait Manual brush and eraser (Smooth)
 - ok: Light tab
-- Exposure (Auto) slider to the right end: 100
-- ok: Light tool Exposure
-- Brightness (Auto) slider to the right end: 100
-- ok: Light tool Brightness
-- Contrast (Auto) slider to the left end: -100
-- ok: Light tool Contrast
-- Highlights (Auto) slider to the right end: 100
-- ok: Light tool Highlights
-- Shadows (Auto) slider to the right end: 100
-- ok: Light tool Shadows
-- Whites (Auto) slider to the left end: -100
-- ok: Light tool Whites
-- Blacks (Auto) slider to the right end: 100
-- ok: Light tool Blacks
+- FAIL: Light slider Exposure: StaleObjectException: null
+- FAIL: Light slider Contrast: StaleObjectException: null
+- FAIL: Light slider Highlights: StaleObjectException: null
+- FAIL: Light slider Shadows: StaleObjectException: null
+- Light / Whites: drag to the ends +100 -> +94, -100 -> +2; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Light slider Whites
+- Light / Blacks: drag to the ends +100 -> +96, -100 -> -2; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Light slider Blacks
+- ok: Light sub-sliders appear under a used slider
 - ok: Colour tab
-- Temperature (Auto) slider to the right end: 100
-- ok: Colour tool Temperature
-- Tint (Auto) slider to the right end: 100
-- ok: Colour tool Tint
-- Vibrance (Auto) slider to the left end: -100
-- ok: Colour tool Vibrance
-- Saturation (Auto) slider to the right end: 100
-- ok: Colour tool Saturation
+- Colour / Temp: drag to the ends +100 -> +99, -100 -> +3; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Colour slider Temp
+- Colour / Tint: drag to the ends +100 -> +92, -100 -> -6; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Colour slider Tint
+- Colour / Vibrance: drag to the ends +100 -> +99, -100 -> 0; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Colour slider Vibrance
+- Colour / Saturation: drag to the ends +100 -> +99, -100 -> +3; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Colour slider Saturation
+- ok: Colour sub-sliders appear under a used slider
+- ok: Effects tab
+- FAIL: Effects slider Texture: IllegalStateException: No Texture slider in the panel
+- Effects / Clarity: drag to the ends +100 -> +94, -100 -> -4; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Effects slider Clarity
+- Effects / Dehaze: drag to the ends +100 -> +98, -100 -> 0; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Effects slider Dehaze
+- Effects / Vignette: drag to the ends +100 -> +96, -100 -> +5; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Effects slider Vignette
+- Effects / Grain: drag to the ends 100 -> 96; double tap reset to 0; slow 60 dp drag gave 3; reset again 0
+- ok: Effects slider Grain
+- Vignette used: 3 of 6 sub-sliders show (Midpoint, Feather, Roundness, Highlights, Size, Roughness)
+- ok: Effects sub-sliders appear under a used slider
 - ok: Detail tab
-- Texture (Auto) slider to the right end: 100
-- ok: Detail tool Texture
-- Clarity (Auto) slider to the right end: 100
-- ok: Detail tool Clarity
-- Dehaze (Auto) slider to the left end: -100
-- ok: Detail tool Dehaze
-- Sharpen (Auto) slider to the right end: 100
-- ok: Detail tool Sharpen
-- Noise (Auto) slider to the right end: 100
-- ok: Detail tool Noise
-- Colour noise (Auto) slider to the left end: 0
-- ok: Detail tool Colour noise
-- Vignette (Auto) slider to the right end: 100
-- ok: Detail tool Vignette
-- Grain (Auto) slider to the right end: 100
-- ok: Detail tool Grain
-- AI denoise without a model says: Download its model first: tap Models; models sheet open: true
-- FAIL: AI tab: download the denoise model and run it: IllegalStateException: Timed out after 300s waiting for denoise model installed
-- FAIL: Split view: IllegalStateException: Not on screen: BySelector [DESC='\QShow split view\E']
-- FAIL: Hold to see the original: IllegalStateException: No hold button
-- FAIL: Pinch zoom and full-size detail: IllegalStateException: No Back button
-- FAIL: Editor undo and redo: IllegalStateException: Not on screen: BySelector [DESC='\QUndo\E']
-- Steps before save: Smooth 100 Auto, Whiten 100 Auto, Eye size 100 Auto, Slim 100 Auto, Smooth 55 Manual, Exposure 100 Auto, Shadows 100 Auto, Temperature 100 Auto, Vibrance -100 Auto, Clarity 100 Auto, Sharpen 100 Auto
-- FAIL: Editor save: IllegalStateException: Not on screen: BySelector [TEXT='\QSave\E']
+- FAIL: Detail slider Sharpening: IllegalStateException: No Sharpening slider in the panel
+- Detail / Noise reduction: drag to the ends 100 -> 96; double tap reset to 96; slow 60 dp drag gave 96; reset again 96 (FAIL double tap didn't reset)
+- ok: Detail slider Noise reduction
+- Detail / Colour noise: drag to the ends 100 -> 96; double tap reset to 96; slow 60 dp drag gave 96; reset again 96 (FAIL double tap didn't reset)
+- ok: Detail slider Colour noise
+- Sharpening used: 3 of 5 sub-sliders show (Radius, Detail, Masking, Detail, Detail)
+- ok: Detail sub-sliders appear under a used slider
+- FAIL: Type a value: tap the Exposure value: IllegalStateException: No Exposure slider
+- Effects Reset: Effects is default again: true
+- ok: Group Reset button
+- AI denoise without a model says: null; models sheet open: false
+- AI denoise preview took 1 s on the emulator's CPU; note: null
+- ok: AI tab: download the denoise model and run it
+- Compare mode now SIDE_BY_SIDE, against: Original
+- ok: Compare: split, side by side, off
+- Histogram shown: true; shadows clipped 0.114220254, highlights clipped 0.0014210236
+- Clipping view on: true, label shown: false
+- ok: Histogram and clipping
+- Long press on the photo shows: Original
+- ok: Hold to compare (button and long press on the photo)
+- History: 63 entries (Noise reduction 96, Colour noise 96, Sharpening 75, Vignette -40, Grain 30, Reset Effects), at 62
+- Saved a version, jumped to step 31, restored the version: settings back to 5 changed sliders; versions [Test version]
+- ok: History and versions
+- Detail patch while zoomed in: false
+- Detail patch after zooming out: false
+- ok: Pinch zoom and full-size detail
+- Undo changed the photo: true; Redo brought it back: true
+- ok: Editor undo and redo
+- Before save: tools Smooth 100 Auto, Whiten 100 Auto, Slim 100 Auto, Smooth 55 Manual; sliders Temp +30, Vibrance +30, Sharpening 75, Noise reduction 96, Colour noise 96
+- Save says: Saved a copy in Pictures/PresetCam. Your original is unchanged.
+- ok: Editor save
 - PresetCam offered for SEND of a photo: true
 - Gallery Share to PresetCam: editor opened 512x512
 - ok: Gallery Share to PresetCam
@@ -108,4 +120,4 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video
 - Gallery Edit with PresetCam: editor opened 512x512
 - ok: Gallery Edit with PresetCam
 
-11 step(s) failed.
+16 step(s) failed.

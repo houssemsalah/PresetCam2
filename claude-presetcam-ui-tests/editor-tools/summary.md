@@ -35,8 +35,6 @@ Change = mean RGB difference 0..255 inside the face box / outside it. Reshape to
 - Smooth manual, half erased: change 0.59 / 0.00 (ok)
 - Face light manual, painted: change 9.83 / 0.00 (ok)
 - Face light manual, half erased: change 3.87 / 0.00 (ok)
-- Brightness manual, painted: change 14.24 / 0.00 (ok)
-- Brightness manual, half erased: change 5.49 / 0.00 (ok)
 - Slim manual, painted: change 3.50 / 0.00 (ok)
 - Slim manual, half erased: change 1.00 / 0.00 (ok)
 
@@ -81,8 +79,6 @@ Change = mean RGB difference 0..255 inside the face box / outside it. Reshape to
 - Smooth manual, half erased: change 0.88 / 0.00 (ok)
 - Face light manual, painted: change 10.74 / 0.00 (ok)
 - Face light manual, half erased: change 4.17 / 0.00 (ok)
-- Brightness manual, painted: change 23.34 / 0.00 (ok)
-- Brightness manual, half erased: change 6.48 / 0.00 (ok)
 - Slim manual, painted: change 4.33 / 0.00 (ok)
 - Slim manual, half erased: change 1.60 / 0.00 (ok)
 
@@ -118,7 +114,5 @@ Change = mean RGB difference 0..255 inside the face box / outside it. Reshape to
 - Smooth manual, half erased: change 0.43 / 0.00 (ok)
 - Face light manual, painted: change 13.85 / 0.00 (ok)
 - Face light manual, half erased: change 5.41 / 0.00 (ok)
-- Brightness manual, painted: change 24.56 / 0.00 (ok)
-- Brightness manual, half erased: change 9.02 / 0.00 (ok)
 - Slim manual, painted: change 1.71 / 0.00 (ok)
 - Slim manual, half erased: change 0.42 / 0.00 (ok)
