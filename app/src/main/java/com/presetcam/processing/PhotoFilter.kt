@@ -20,6 +20,7 @@ import com.presetcam.domain.hdr.GainMapHandling
 import com.presetcam.domain.hdr.GainMapMath
 import com.presetcam.domain.hdr.GainMapMetadata
 import com.presetcam.domain.hdr.HighlightGainMap
+import com.presetcam.domain.quality.FinishSettings
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.stack.ArgbFrame
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,7 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
     private val glDispatcher: ExecutorCoroutineDispatcher =
         Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "PresetCamPhotoFilter") }.asCoroutineDispatcher()
     private val retoucher: PhotoRetoucher by lazy { PhotoRetoucher(diagnostics) }
+    private val finisher: CaptureFinisher by lazy { CaptureFinisher(diagnostics) }
 
     /** The GL context, 1x1 surface and compiled shader, reused photo after photo. Only touched on [glDispatcher]. */
     private class GlSession(val egl: EglCore, val surface: EGLSurface, val program: FilterProgram, val maxTextureSize: Int) {
@@ -77,7 +79,9 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
      * retouch (null = none). [saveOriginal] receives the untouched JPEG before a retouch overwrites it.
      * [addGainmap] builds an Ultra HDR gain map from the photo as captured when it has none
      * (Android 14+). [presetName] goes into EXIF when the photo is written again; when it isn't,
-     * the caller tags it ([Result.Processed.rewritten] is false).
+     * the caller tags it ([Result.Processed.rewritten] is false). [finish] is the capture
+     * finishing pass (detail, natural skin, highlight roll-off), after the retouch and before the
+     * look; its highlight step alone never makes a photo be decoded.
      */
     suspend fun apply(
         uri: Uri,
@@ -86,18 +90,20 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
         saveOriginal: (suspend (ByteArray) -> Unit)? = null,
         addGainmap: Boolean = false,
         presetName: String? = null,
+        finish: FinishSettings = FinishSettings.NONE,
     ): Result {
         val grade = filter?.takeIf { !it.isIdentity }
         val face = retouch?.takeIf { !it.isNoOp }
         val gainmapWanted = addGainmap && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-        if (grade == null && face == null && !gainmapWanted) return Result.Processed(null)
+        if (grade == null && face == null && !gainmapWanted && !finish.worthAPass) return Result.Processed(null)
+        val finishing = finish.takeIf { !it.isNoOp }
         return try {
             val original = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
                 ?: return Result.Skipped("Photo could not be opened")
             val decoded = withContext(Dispatchers.Default) {
                 BitmapFactory.decodeByteArray(original, 0, original.size, BitmapFactory.Options().apply {
                     inPreferredConfig = Bitmap.Config.ARGB_8888
-                    inMutable = face != null
+                    inMutable = face != null || finishing != null
                 })
             } ?: return Result.Skipped("Photo could not be decoded")
             var note: String? = null
@@ -111,14 +117,18 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
                 }
                 changed = true
             }
+            val exif = if (face != null || finishing != null) ExifInterface(ByteArrayInputStream(original)) else null
             if (face != null) {
                 saveOriginal?.invoke(original)
-                val orientation = ExifInterface(ByteArrayInputStream(original))
-                    .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                val orientation = exif!!.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
                 val outcome = withContext(Dispatchers.Default) { retoucher.retouch(decoded, orientation, face) }
                 diagnostics.event(TAG, "Retouch: ${outcome.faces} face(s) found, ${outcome.retouched} retouched")
                 note = outcome.note
                 changed = changed || outcome.retouched > 0
+            }
+            if (finishing != null) {
+                val rotation = exif!!.rotationDegrees
+                if (withContext(Dispatchers.Default) { finisher.finish(decoded, rotation, finishing) }) changed = true
             }
             val output = if (grade != null) {
                 withContext(glDispatcher) { render(decoded, grade) }?.also { changed = true } ?: run {
