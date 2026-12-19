@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.presetcam.camera.CameraEngine
+import com.presetcam.camera.CameraPowerManager
 import com.presetcam.camera.DeviceStatus
 import com.presetcam.camera.LocationTagger
 import com.presetcam.camera.ProVideoController
@@ -16,12 +17,23 @@ import com.presetcam.data.PresetRepository
 import com.presetcam.data.ProVideoRepository
 import com.presetcam.data.SessionStateRepository
 import com.presetcam.data.SettingsRepository
+import com.presetcam.data.backup.BackupManager
+import com.presetcam.data.backup.CarePreferences
 import com.presetcam.diagnostics.DiagnosticsLog
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 private val Context.presetStore: DataStore<Preferences> by preferencesDataStore(name = "presets")
 private val Context.sessionStore: DataStore<Preferences> by preferencesDataStore(name = "session")
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 private val Context.proVideoStore: DataStore<Preferences> by preferencesDataStore(name = "pro_video")
+private val Context.careStore: DataStore<Preferences> by preferencesDataStore(name = "care")
 
 /** Manual dependency container. Replace with Hilt once there are several feature modules. */
 class AppContainer(context: Context) {
@@ -37,6 +49,34 @@ class AppContainer(context: Context) {
     val appExtractor: AppExtractor = AppExtractor(context.applicationContext, settingsRepository, diagnostics)
     val proVideoRepository: ProVideoRepository = ProVideoRepository(context.proVideoStore)
     val proVideo: ProVideoController = ProVideoController(context.applicationContext, proVideoRepository, cameraEngine, diagnostics)
+
+    /** Work that outlives every screen (the kept backup, battery care following its setting). */
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val carePreferences: CarePreferences = CarePreferences(context.careStore)
+    val backupManager: BackupManager = BackupManager(
+        context.applicationContext, context.contentResolver, presetRepository, settingsRepository, proVideoRepository, carePreferences, diagnostics,
+    )
+    val powerManager: CameraPowerManager = CameraPowerManager(context.applicationContext, diagnostics)
+
+    /** Battery care follows its switch; the kept backup is refreshed once per app start if something changed. */
+    fun startBackgroundCare() {
+        appScope.launch {
+            carePreferences.settings.map { it.powerCare }.distinctUntilChanged().collect { powerManager.enabled = it }
+        }
+        appScope.launch(Dispatchers.IO) {
+            delay(AUTO_BACKUP_DELAY_MS)
+            try {
+                backupManager.refreshAutoBackup()
+            } catch (e: IOException) {
+                diagnostics.warn("Backup", "Kept backup refresh failed: ${e.message}")
+            }
+        }
+    }
+
+    private companion object {
+        /** Lets the camera open first; the copy is small and written in the background. */
+        const val AUTO_BACKUP_DELAY_MS = 5_000L
+    }
 }
 
 class PresetCamApp : Application() {
@@ -47,5 +87,6 @@ class PresetCamApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.diagnostics.install()
+        container.startBackgroundCare()
     }
 }

@@ -75,6 +75,12 @@ import java.util.Locale
  */
 @Composable
 fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: () -> Unit, onOpenEditor: () -> Unit) {
+    // Backup, sharing and battery opens over the settings (its own task's screen).
+    var showBackup by rememberSaveable { mutableStateOf(false) }
+    if (showBackup) {
+        BackupScreen(onBack = { showBackup = false })
+        return
+    }
     BackHandler(onBack = onBack)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
@@ -148,6 +154,14 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     onExportAll = { exportAllLauncher.launch("presetcam-config-${dateStamp()}.json") },
                     onImportAll = { importLauncher.launch(arrayOf(JSON_MIME, "text/plain", "application/octet-stream")) },
                 )
+            }
+            item {
+                SettingsGroup(null) {
+                    ActionRow(
+                        "Backup, sharing and battery",
+                        "Full backup with photo edits, Google Drive, presets as QR codes, battery and heat care",
+                    ) { showBackup = true }
+                }
             }
             item {
                 SettingsGroup("Camera Assistant") {

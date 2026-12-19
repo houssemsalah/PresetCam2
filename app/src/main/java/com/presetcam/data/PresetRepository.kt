@@ -143,6 +143,9 @@ class PresetRepository(private val dataStore: DataStore<Preferences>) {
     /** Drops every edit of the built-in presets (user presets are kept). */
     suspend fun resetBuiltIns() = update { it.copy(overrides = emptyList()) }
 
+    /** Replaces everything stored at once (Backup's "replace" restore and its undo). */
+    suspend fun replaceStored(store: StoredPresets) = update { store }
+
     /** What differs from a fresh install: built-in overrides and the user's presets. */
     suspend fun stored(): StoredPresets = read(dataStore.data.first())
 

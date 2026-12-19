@@ -232,6 +232,8 @@ private data class BindKey(
     val photoSize: PhotoSize?,
     /** Pro video recorder settings (bitrate, Rec.709 monitoring of HLG); default outside video. */
     val recorder: RecorderSpec = RecorderSpec.DEFAULT,
+    /** Viewfinder rate cap from battery and heat care (photo sessions without extensions); null = the camera's choice. */
+    val previewFpsCap: Int? = null,
 )
 
 /**
@@ -288,6 +290,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     @Volatile
     private var adaptiveDetail: AdaptiveDetail? = null
+
+    /**
+     * Viewfinder rate cap asked by battery and heat care; applied at the next bind, in photo mode
+     * only (video keeps its frame rate, and the phone's own extension modes pick theirs).
+     */
+    @Volatile
+    var previewFpsCap: Int? = null
 
     /** Bumps when the GPU filter failed at runtime; the session then rebinds without it. */
     private val _gpuFailures = MutableStateFlow(0)
@@ -790,6 +799,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             aspect = if (isPhoto) assistant.photoAspect else PhotoAspect.RATIO_16_9,
             gpuFilter = gpu,
             mirror = facing == LensFacing.FRONT && assistant.mirrorSelfies,
+            previewFpsCap = previewFpsCap.takeIf { isPhoto && preset.sessionKey().extension == ExtensionKind.NONE },
             photoSize = if (isPhoto && assistant.photoMegapixels != PhotoResolutions.LARGEST) {
                 PhotoResolutions.pick(caps.photoSizes, assistant.photoAspect, assistant.photoMegapixels)
             } else {
@@ -817,6 +827,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      */
     fun invalidate() {
         requestedKey = null
+    }
+
+    /** The fastest supported viewfinder range at or under [cap], letting exposure slow it further in the dark. */
+    private fun previewRangeAtMost(provider: ProcessCameraProvider, selector: CameraSelector, cap: Int): Range<Int>? = try {
+        provider.getCameraInfo(selector).supportedFrameRateRanges
+            .filter { it.upper <= cap }
+            .maxWithOrNull(compareBy<Range<Int>>({ it.upper }, { -it.lower }))
+    } catch (e: IllegalArgumentException) {
+        null
     }
 
     private fun bind(
@@ -862,6 +881,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val interop = Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(captureCallback)
             key.lockedLensId?.let { interop.setPhysicalCameraId(it) }
         }
+        key.previewFpsCap?.let { cap -> previewRangeAtMost(cameraProvider, baseSelector, cap)?.let(previewBuilder::setTargetFrameRate) }
         if (key.stabilization == VideoStabilization.SUPER_STEADY) previewBuilder.setPreviewStabilizationEnabled(true)
         if (key.hlgVideo) previewBuilder.setDynamicRange(if (key.recorder.sdrMonitor) DynamicRange.SDR else DynamicRange.HLG_10_BIT)
         val preview = previewBuilder.build().also { it.surfaceProvider = surfaceProvider }

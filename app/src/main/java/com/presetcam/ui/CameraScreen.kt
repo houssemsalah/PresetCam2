@@ -179,6 +179,7 @@ fun CameraScreen(
     val recording by viewModel.recording.collectAsStateWithLifecycle()
     val suggestion by viewModel.suggestion.collectAsStateWithLifecycle()
     val thermal by viewModel.thermal.collectAsStateWithLifecycle()
+    val powerPlan by viewModel.powerPlan.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
     val progress by viewModel.captureProgress.collectAsStateWithLifecycle()
     val postview by viewModel.postview.collectAsStateWithLifecycle()
@@ -293,7 +294,7 @@ fun CameraScreen(
                     Histogram.fromArgb(pixels)
                 }
             }
-            delay(HISTOGRAM_INTERVAL_MS)
+            delay(HISTOGRAM_INTERVAL_MS * powerPlan.frameSampleScale)
         }
     }
 
@@ -326,7 +327,7 @@ fun CameraScreen(
         if (!autoActive || !streaming) return@LaunchedEffect
         while (true) {
             previewView.bitmap?.let { frame -> viewModel.onViewfinderFrame(frame) }
-            delay(AUTO_SAMPLE_INTERVAL_MS)
+            delay(AUTO_SAMPLE_INTERVAL_MS * powerPlan.frameSampleScale)
         }
     }
 
@@ -421,7 +422,8 @@ fun CameraScreen(
                 SessionTags(state)
                 if (showOverlay) Live3AOverlay(live3A)
                 if (assistant.showHistogram) HistogramView(histogram)
-                thermal.warning?.let { InfoTag(it, highlight = thermal >= ThermalLevel.SEVERE) }
+                // Battery and heat care speaks first (it forecasts throttling); else the system's own heat note.
+                (powerPlan.warning ?: thermal.warning)?.let { InfoTag(it, highlight = powerPlan.urgent || thermal >= ThermalLevel.SEVERE) }
                 storage?.let { free ->
                     if (!isVideo && (free.low || showOverlay)) {
                         InfoTag(
