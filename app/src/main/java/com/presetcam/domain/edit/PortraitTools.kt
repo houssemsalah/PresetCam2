@@ -6,6 +6,7 @@ import com.presetcam.domain.retouch.FaceLandmarks
 import com.presetcam.domain.retouch.FaceTone
 import com.presetcam.domain.retouch.RetouchEngine
 import com.presetcam.domain.retouch.RgbImage
+import com.presetcam.domain.retouch.SkinHealer
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -25,8 +26,13 @@ object PortraitTools {
         if (step.tool in OUTLINE_TOOLS && contours == null) return Result(false, "${step.tool.label} needs a clear view of the face")
         val skin by lazy { RetouchEngine.skinMask(image, face, contours, faceWidth) }
         when (step.tool) {
-            EditTool.SKIN_SMOOTH -> RetouchEngine.smooth(image, skin, faceWidth, amount, texture = 1f - 0.5f * amount)
-            EditTool.BLEMISHES -> RetouchEngine.removeBlemishes(image, skin, faceWidth, amount)
+            EditTool.SKIN_SMOOTH -> RetouchEngine.smooth(image, skin, faceWidth, amount, texture = 1f - TEXTURE_DROP * amount)
+            EditTool.BLEMISHES -> {
+                val healed = SkinHealer.removeSpots(image, skin, faceWidth, amount)
+                if (healed == 0) return Result(true, "No spots found on this face")
+                clamp(image)
+                return Result(true, spotNote(healed))
+            }
             EditTool.SKIN_TONE -> RetouchEngine.evenTone(image, skin, faceWidth, amount)
             EditTool.REDNESS -> FaceTone.reduceRedness(image, skin, faceWidth, amount)
             EditTool.DARK_CIRCLES -> RetouchEngine.liftUnderEyes(image, skin, requireNotNull(contours), amount)
@@ -57,8 +63,13 @@ object PortraitTools {
         val faceWidth = scale.coerceAtLeast(RetouchEngine.MIN_FACE_PX.toFloat())
         val skinArea by lazy { skinGate(image, paint, faceWidth) }
         when (step.tool) {
-            EditTool.SKIN_SMOOTH -> RetouchEngine.smooth(image, skinArea, faceWidth, amount, texture = 1f - 0.5f * amount)
-            EditTool.BLEMISHES -> RetouchEngine.removeBlemishes(image, skinArea, faceWidth, amount)
+            EditTool.SKIN_SMOOTH -> RetouchEngine.smooth(image, skinArea, faceWidth, amount, texture = 1f - TEXTURE_DROP * amount)
+            EditTool.BLEMISHES -> {
+                val healed = SkinHealer.healPainted(image, paint, skinPlane(image, faceWidth), faceWidth, amount)
+                if (healed == 0) return Result(true, "No spot found where you painted")
+                clamp(image)
+                return Result(true, spotNote(healed))
+            }
             EditTool.SKIN_TONE -> RetouchEngine.evenTone(image, skinArea, faceWidth, amount)
             EditTool.REDNESS -> FaceTone.reduceRedness(image, skinArea, faceWidth, amount)
             EditTool.DARK_CIRCLES -> FaceTone.liftArea(image, paint, faceWidth, amount)
@@ -83,11 +94,25 @@ object PortraitTools {
         })
     }
 
+    /** Skin-colour likelihood everywhere, for the healing brush's fill and donor choice. */
+    private fun skinPlane(image: RgbImage, faceWidth: Float): Plane {
+        val r = max(1, (faceWidth / 120f).roundToInt())
+        val lr = Raster.boxBlur(image.r, r)
+        val lg = Raster.boxBlur(image.g, r)
+        val lb = Raster.boxBlur(image.b, r)
+        return Plane(image.width, image.height, FloatArray(image.width * image.height) { i ->
+            RetouchEngine.skinLikelihood(lr.values[i], lg.values[i], lb.values[i])
+        })
+    }
+
+    private fun spotNote(healed: Int): String = if (healed == 1) "1 spot healed" else "$healed spots healed"
+
     private fun clamp(image: RgbImage) {
         image.channels.forEach { plane -> for (i in 0 until plane.size) plane.values[i] = plane.values[i].coerceIn(0f, 1f) }
     }
 
     private val OUTLINE_TOOLS = setOf(EditTool.DARK_CIRCLES, EditTool.EYES, EditTool.TEETH, EditTool.CONTOUR, EditTool.EYE_SIZE, EditTool.SLIM)
     private const val OFF_SKIN = 0.3f
+    private const val TEXTURE_DROP = 0.7f
     private const val EYE_PER_FACE = 0.22f
 }

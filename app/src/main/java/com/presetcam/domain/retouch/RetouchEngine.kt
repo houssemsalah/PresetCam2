@@ -137,51 +137,51 @@ object RetouchEngine {
             val gm = soft.values[i]
             if (gm > 0f) mask.values[i] = gm * skinLikelihood(lr.values[i], lg.values[i], lb.values[i])
         }
+        // Beard, stubble and hair have skin-like colour but are much darker than the face's own
+        // skin and rough at pore scale; both cut them out so skin tools never smear into them.
+        val luma = Plane(image.width, image.height, FloatArray(mask.size) { i -> LUMA_R * lr.values[i] + LUMA_G * lg.values[i] + LUMA_B * lb.values[i] })
+        val skinLuma = medianWhere(luma, mask, 0.5f)
+        if (skinLuma != null) {
+            val roughR = max(1, (faceWidth / 150f).roundToInt())
+            val y = Plane(image.width, image.height, FloatArray(mask.size) { i ->
+                LUMA_R * image.r.values[i] + LUMA_G * image.g.values[i] + LUMA_B * image.b.values[i]
+            })
+            val mean = Raster.boxBlur(y, roughR)
+            val meanSq = Raster.boxBlur(Plane(y.width, y.height, FloatArray(y.size) { y.values[it] * y.values[it] }), roughR)
+            for (i in 0 until mask.size) {
+                if (mask.values[i] <= 0f) continue
+                val sd = sqrt(max(0f, meanSq.values[i] - mean.values[i] * mean.values[i]))
+                val bright = Raster.smoothstep(skinLuma * HAIR_DARK_LOW, skinLuma * HAIR_DARK_HIGH, luma.values[i])
+                val calm = 1f - Raster.smoothstep(HAIR_ROUGH_LOW, HAIR_ROUGH_HIGH, sd)
+                mask.values[i] *= bright * calm
+            }
+        }
         return Raster.softBlur(mask, max(1, (faceWidth * FEATHER).roundToInt()))
+    }
+
+    /** Median of [plane] where [weights] is above [min], or null when there is no such pixel. */
+    private fun medianWhere(plane: Plane, weights: Plane, min: Float): Float? {
+        val step = max(1, plane.size / 200_000)
+        val values = ArrayList<Float>()
+        var i = 0
+        while (i < plane.size) {
+            if (weights.values[i] > min) values += plane.values[i]
+            i += step
+        }
+        if (values.size < 32) return null
+        values.sort()
+        return values[values.size / 2]
     }
 
     // --- Skin -------------------------------------------------------------------------------
 
     /**
-     * Heals small spots the way a retoucher's healing brush does. The photo is split into three
-     * layers: fine texture (pores, hair), a blemish layer (spot-sized detail) and the broad tone.
-     * Only the blemish layer changes, and only where a spot is found: it is replaced by the same
-     * layer taken from the clean skin around the spot. Pores stay, and nothing from hair, beard,
-     * eyes or background is pulled into the skin because the surround is sampled from skin only.
-     * Shading such as the side of the nose or a jaw shadow is not a spot: a dark area that fills
-     * much of its own neighbourhood is left alone.
+     * Heals acne and small spots with [SkinHealer]: each spot is found on its own (round, inside
+     * skin, standing out from this face's own noise) and healed with surrounding light and nearby
+     * pore texture, so the rest of the skin is not touched.
      */
-    fun removeBlemishes(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float) {
-        if (amount <= 0f) return
-        val pore = max(1, (faceWidth / 250f).roundToInt())
-        val spotR = max(2, (faceWidth / 45f).roundToInt())
-        val core = Plane(image.width, image.height, FloatArray(skin.size) { i -> Raster.smoothstep(0.35f, 0.85f, skin.values[i]) })
-        val ycc = Ycc.of(image)
-        val ySmall = Raster.boxBlur(ycc.y, pore)
-        val yRef = maskedBlur(ycc.y, core, spotR * 2)
-        val crSmall = Raster.boxBlur(ycc.cr, pore)
-        val crRef = maskedBlur(ycc.cr, core, spotR * 2)
-        val raw = Plane(image.width, image.height)
-        for (i in 0 until raw.size) {
-            val c = core.values[i]
-            if (c <= 0f) continue
-            val dark = Raster.smoothstep(0.012f, 0.05f, yRef.values[i] - ySmall.values[i])
-            val red = Raster.smoothstep(0.010f, 0.04f, crSmall.values[i] - crRef.values[i])
-            raw.values[i] = max(dark, red) * c
-        }
-        val coverage = Raster.softBlur(raw, spotR * 2)
-        for (i in 0 until raw.size) raw.values[i] *= 1f - Raster.smoothstep(SPOT_MAX_COVER * 0.6f, SPOT_MAX_COVER, coverage.values[i])
-        val spots = Raster.softBlur(raw, max(1, pore * 2))
-        val clean = Plane(image.width, image.height, FloatArray(core.size) { i -> core.values[i] * (1f - min(1f, raw.values[i] * 2f)) })
-        for (ch in image.channels) {
-            val small = Raster.boxBlur(ch, pore)
-            val ref = maskedBlur(ch, clean, spotR * 2)
-            for (i in 0 until ch.size) {
-                val m = min(1f, spots.values[i] * SPOT_GAIN) * amount
-                if (m > 0f) ch.values[i] += m * (ref.values[i] - small.values[i])
-            }
-        }
-    }
+    fun removeBlemishes(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float): Int =
+        SkinHealer.removeSpots(image, skin, faceWidth, amount)
 
     /** Blur of [plane] that only averages where [weight] is high; elsewhere the plane is kept. */
     internal fun maskedBlur(plane: Plane, weight: Plane, radius: Int): Plane {
@@ -202,23 +202,26 @@ object RetouchEngine {
     fun smooth(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float, texture: Float) {
         if (amount <= 0f) return
         // Three bands of brightness: pores (finer than poreR), unevenness (between poreR and
-        // the base scale) and the face's light (the edge-aware base). Only the middle band is
-        // taken out, so pores and the shape of the light stay and the skin never turns to wax.
+        // the base scale) and the face's light (the edge-aware base). The middle band goes first;
+        // higher settings widen it and flatten the base more, and soften pores by Texture, so
+        // 50 is a natural retouch and 100 is a clearly smoothed, still textured, beauty finish.
+        val a = amount.coerceIn(0f, 1f)
         val ycc = Ycc.of(image)
         val poreR = max(1, (faceWidth * SMOOTH_PORE).roundToInt())
-        val baseR = max(poreR + 1, (faceWidth * SMOOTH_BASE).roundToInt())
+        val baseR = max(poreR + 1, (faceWidth * (SMOOTH_BASE + SMOOTH_BASE_GROW * a)).roundToInt())
+        val edge = SMOOTH_EDGE + SMOOTH_EDGE_GROW * a
         val noPores = Raster.softBlur(ycc.y, poreR)
-        val base = Raster.guidedFilter(noPores, baseR, SMOOTH_EDGE * SMOOTH_EDGE, (baseR / 6).coerceIn(1, 4))
+        val base = Raster.guidedFilter(noPores, baseR, edge * edge, (baseR / 6).coerceIn(1, 4))
         val chromaR = max(1, baseR / 2)
         val cbSoft = maskedBlur(ycc.cb, skin, chromaR)
         val crSoft = maskedBlur(ycc.cr, skin, chromaR)
-        val evenOut = SMOOTH_MID * amount
+        val evenOut = min(1f, SMOOTH_MID * a)
         // When the face is small in the frame, pores are finer than a pixel and the finest band
         // is sensor noise, so more of it goes; on a close portrait real pores stay.
         val poreScale = faceWidth * SMOOTH_PORE
         val soften = SMOOTH_PORE_SOFTEN + (1f - SMOOTH_PORE_SOFTEN) * 0.75f * (1f - Raster.smoothstep(1.5f, 4f, poreScale))
         val poreGain = 1f - soften * (1f - texture.coerceIn(0f, 1f))
-        val colour = SMOOTH_CHROMA * amount
+        val colour = min(1f, SMOOTH_CHROMA * a)
         for (i in 0 until skin.size) {
             val m = skin.values[i]
             if (m <= 0f) continue
@@ -232,25 +235,40 @@ object RetouchEngine {
         ycc.writeTo(image, skin)
     }
 
-    /** Pulls patchy skin colour (and a little patchy brightness) toward the face's own average. */
+    /**
+     * Evens out skin tone by frequency separation: blotches (patches between spot size and a
+     * tenth of the face) are taken out of the colour almost fully and out of the brightness in
+     * part, while the face's broad zones (warm cheeks, the light across it) and the fine texture
+     * stay. 50 is a natural even complexion, 100 a clearly uniform one.
+     */
     fun evenTone(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float) {
         if (amount <= 0f) return
-        // Blotches are colour that differs from the skin a little way around it. Only that
-        // difference is pulled in, soft-limited, so the face keeps its natural rosy and warm
-        // zones and its light instead of turning one flat colour.
+        val a = amount.coerceIn(0f, 1f)
         val near = max(2, (faceWidth * EVEN_NEAR).roundToInt())
         val far = max(near + 1, (faceWidth * EVEN_FAR).roundToInt())
         val ycc = Ycc.of(image)
-        val cbNear = Raster.softBlur(ycc.cb, near)
-        val crNear = Raster.softBlur(ycc.cr, near)
+        val cbNear = maskedBlur(ycc.cb, skin, near)
+        val crNear = maskedBlur(ycc.cr, skin, near)
         val cbFar = maskedBlur(ycc.cb, skin, far)
         val crFar = maskedBlur(ycc.cr, skin, far)
-        val k = amount * EVEN_PULL
+        val yNear = maskedBlur(ycc.y, skin, near)
+        val yBase = Raster.guidedFilter(yNear, far, EVEN_EDGE * EVEN_EDGE, (far / 6).coerceIn(1, 4))
+        val colour = min(1f, EVEN_PULL * a)
+        val fine = EVEN_FINE * a
+        val light = EVEN_LIGHT * a
+        // At higher settings the zones also move part way to the face's average colour, so a
+        // redder nose or darker forehead joins the rest of the complexion.
+        val unify = EVEN_UNIFY * a * a
+        val meanCb = Raster.weightedMean(cbFar, skin, 0f)
+        val meanCr = Raster.weightedMean(crFar, skin, 0f)
         for (i in 0 until skin.size) {
-            val m = skin.values[i] * k
+            val m = skin.values[i]
             if (m <= 0f) continue
-            ycc.cb.values[i] -= m * softLimit(cbNear.values[i] - cbFar.values[i], EVEN_LIMIT)
-            ycc.cr.values[i] -= m * softLimit(crNear.values[i] - crFar.values[i], EVEN_LIMIT)
+            val cbBlotch = softLimit(cbNear.values[i] - cbFar.values[i], EVEN_LIMIT)
+            val crBlotch = softLimit(crNear.values[i] - crFar.values[i], EVEN_LIMIT)
+            ycc.cb.values[i] -= m * (colour * cbBlotch + fine * (ycc.cb.values[i] - cbNear.values[i]) + unify * (cbFar.values[i] - meanCb))
+            ycc.cr.values[i] -= m * (colour * crBlotch + fine * (ycc.cr.values[i] - crNear.values[i]) + unify * (crFar.values[i] - meanCr))
+            ycc.y.values[i] -= m * light * softLimit(yNear.values[i] - yBase.values[i], EVEN_LUMA_LIMIT)
         }
         ycc.writeTo(image, skin)
     }
@@ -306,7 +324,7 @@ object RetouchEngine {
         for (i in 0 until w * h) {
             val m = hollowSoft.values[i] * min(1f, skin.values[i] * 2f) * (1f - eyesSoft.values[i])
             if (m <= 0f) continue
-            val k = m * amount
+            val k = m * min(1f, amount * DARK_CURVE)
             // The low-frequency lift leaves pores and fine lines exactly as they were.
             val lift = min(DARK_MAX_LIFT, max(0f, reference - yLow.values[i]))
             ycc.y.values[i] += k * DARK_LIFT * lift
@@ -607,9 +625,11 @@ object RetouchEngine {
     private const val BROW_CUTOUT: Float = 1.25f
     private const val LIP_CUTOUT: Float = 1.12f
     private const val FEATHER: Float = 0.015f
+    private const val HAIR_DARK_LOW: Float = 0.5f
+    private const val HAIR_DARK_HIGH: Float = 0.7f
+    private const val HAIR_ROUGH_LOW: Float = 0.07f
+    private const val HAIR_ROUGH_HIGH: Float = 0.13f
     private const val GEOMETRY_FEATHER: Float = 0.025f
-    private const val SPOT_GAIN: Float = 1.4f
-    private const val SPOT_MAX_COVER: Float = 0.45f
     private const val EYE_OPENING: Float = 0.92f
     private const val EYE_DETAIL_LIMIT: Float = 0.05f
     private const val EYE_CLARITY: Float = 0.6f
@@ -619,18 +639,26 @@ object RetouchEngine {
     private const val SLIM_RADIUS: Float = 0.26f
     private const val SLIM_STRENGTH: Float = 0.055f
     private const val SMOOTH_PORE: Float = 1f / 220f
-    private const val SMOOTH_BASE: Float = 1f / 30f
-    private const val SMOOTH_EDGE: Float = 0.035f
-    private const val SMOOTH_MID: Float = 0.9f
-    private const val SMOOTH_PORE_SOFTEN: Float = 0.25f
-    private const val SMOOTH_CHROMA: Float = 0.5f
-    private const val EVEN_NEAR: Float = 1f / 45f
-    private const val EVEN_FAR: Float = 1f / 8f
-    private const val EVEN_PULL: Float = 0.8f
-    private const val EVEN_LIMIT: Float = 0.04f
-    private const val DARK_LIFT: Float = 0.85f
-    private const val DARK_MAX_LIFT: Float = 0.12f
-    private const val DARK_COLOUR: Float = 0.6f
+    private const val SMOOTH_BASE: Float = 1f / 36f
+    private const val SMOOTH_EDGE: Float = 0.03f
+    private const val SMOOTH_MID: Float = 1.25f
+    private const val SMOOTH_PORE_SOFTEN: Float = 0.6f
+    private const val SMOOTH_CHROMA: Float = 0.9f
+    private const val EVEN_NEAR: Float = 1f / 90f
+    private const val EVEN_FAR: Float = 1f / 9f
+    private const val EVEN_PULL: Float = 1.15f
+    private const val EVEN_LIMIT: Float = 0.1f
+    private const val EVEN_EDGE: Float = 0.03f
+    private const val EVEN_FINE: Float = 0.5f
+    private const val EVEN_UNIFY: Float = 0.6f
+    private const val EVEN_LIGHT: Float = 0.95f
+    private const val EVEN_LUMA_LIMIT: Float = 0.12f
+    private const val SMOOTH_BASE_GROW: Float = 1f / 40f
+    private const val SMOOTH_EDGE_GROW: Float = 0.04f
+    private const val DARK_CURVE: Float = 1.3f
+    private const val DARK_LIFT: Float = 1.0f
+    private const val DARK_MAX_LIFT: Float = 0.2f
+    private const val DARK_COLOUR: Float = 0.85f
     private const val TEETH_LIFT: Float = 0.35f
     private const val TEETH_YELLOW: Float = 0.85f
     private const val TEETH_RED: Float = 0.5f

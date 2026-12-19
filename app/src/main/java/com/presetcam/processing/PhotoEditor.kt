@@ -220,6 +220,7 @@ class PhotoEditor(
         if (faces.isEmpty()) return StepReport(step.tool.name, step.intensity, false, "No face found")
         var applied = 0
         var note: String? = null
+        var detail: String? = null
         faces.forEach { face ->
             val b = face.bounds
             val mx = b.width * CROP_MARGIN
@@ -238,8 +239,10 @@ class PhotoEditor(
             }
             write(bitmap, region, pixels, image)
             applied++
+            result.note?.let { detail = it }
         }
-        return StepReport(step.tool.name, step.intensity, applied > 0, if (applied > 0) "$applied of ${faces.size} faces" else note)
+        val done = if (applied > 0) "$applied of ${faces.size} faces" + (detail?.let { ", $it" } ?: "") else note
+        return StepReport(step.tool.name, step.intensity, applied > 0, done)
     }
 
     /** Manual portrait tools: only inside the painted area. */
@@ -256,7 +259,7 @@ class PhotoEditor(
         val result = PortraitTools.applyPainted(image, paint, step, scale)
         if (!result.applied) return StepReport(step.tool.name, step.intensity, false, result.note)
         write(bitmap, region, pixels, image)
-        return StepReport(step.tool.name, step.intensity, true, "Painted area")
+        return StepReport(step.tool.name, step.intensity, true, result.note ?: "Painted area")
     }
 
     /** Manual slimming: pushes pixels along the brush drags. */
@@ -286,7 +289,7 @@ class PhotoEditor(
             val paint = BrushMask.rasterize(step.strokes, regionFrame, region.width, region.height)
             Adjust.apply(image, Adjust.plan(step.tool, step.amount, geometry, analysis), paint)
             write(bitmap, region, pixels, image)
-            return StepReport(step.tool.name, step.intensity, true, "Painted area")
+            return StepReport(step.tool.name, step.intensity, true, result.note ?: "Painted area")
         }
         val w = bitmap.width
         val h = bitmap.height

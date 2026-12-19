@@ -22,26 +22,34 @@ object FaceTone {
      */
     fun reduceRedness(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float) {
         if (amount <= 0f) return
-        val r = max(2, (faceWidth / 40f).roundToInt())
+        val a = amount.coerceIn(0f, 1f)
+        val r = max(2, (faceWidth / 60f).roundToInt())
         val ycc = RetouchEngine.Ycc.of(image)
-        val crLow = Raster.softBlur(ycc.cr, r)
-        val cbLow = Raster.softBlur(ycc.cb, r)
+        val crLow = RetouchEngine.maskedBlur(ycc.cr, skin, r)
+        val cbLow = RetouchEngine.maskedBlur(ycc.cb, skin, r)
+        val yLow = RetouchEngine.maskedBlur(ycc.y, skin, r)
         val wide = max(r + 1, (faceWidth / 6f).roundToInt())
         val crNear = RetouchEngine.maskedBlur(ycc.cr, skin, wide)
         val cbNear = RetouchEngine.maskedBlur(ycc.cb, skin, wide)
+        val yNear = RetouchEngine.maskedBlur(ycc.y, skin, wide)
         val meanCr = Raster.weightedMean(crLow, skin, 0f)
         val meanCb = Raster.weightedMean(cbLow, skin, 0f)
+        // Higher settings lean the reference toward the whole face, so rosy cheeks calm too.
+        val faceShare = REDNESS_FACE_MIN + (REDNESS_FACE_MAX - REDNESS_FACE_MIN) * a
+        val pull = min(1f, REDNESS_PULL * a)
         for (i in 0 until skin.size) {
-            val m = skin.values[i] * amount
+            val m = skin.values[i]
             if (m <= 0f) continue
-            val refCr = 0.5f * (crNear.values[i] + meanCr)
-            val refCb = 0.5f * (cbNear.values[i] + meanCb)
+            val refCr = (1f - faceShare) * crNear.values[i] + faceShare * meanCr
+            val refCb = (1f - faceShare) * cbNear.values[i] + faceShare * meanCb
             val excess = crLow.values[i] - refCr
             val weight = Raster.smoothstep(REDNESS_DEADBAND, REDNESS_DEADBAND + REDNESS_RAMP, excess)
             if (weight <= 0f) continue
-            val k = m * weight * REDNESS_PULL
+            val k = m * weight * pull
             ycc.cr.values[i] -= k * excess
             ycc.cb.values[i] += k * (refCb - cbLow.values[i])
+            // Red patches also read a little darker; lift them toward the skin around.
+            ycc.y.values[i] += k * REDNESS_LIGHT * max(0f, yNear.values[i] - yLow.values[i])
         }
         ycc.writeTo(image, skin)
     }
@@ -222,9 +230,12 @@ object FaceTone {
     private const val LUMA_R = 0.299f
     private const val LUMA_G = 0.587f
     private const val LUMA_B = 0.114f
-    private const val REDNESS_DEADBAND = 0.004f
-    private const val REDNESS_PULL = 0.85f
-    private const val REDNESS_RAMP = 0.03f
+    private const val REDNESS_DEADBAND = 0.0f
+    private const val REDNESS_PULL = 1.3f
+    private const val REDNESS_RAMP = 0.012f
+    private const val REDNESS_FACE_MIN = 0.5f
+    private const val REDNESS_FACE_MAX = 1.0f
+    private const val REDNESS_LIGHT = 0.5f
     private const val LIGHT_SIGMA = 0.55f
     private const val LIGHT_GAIN = 0.28f
     const val CONTOUR_SHADE: Float = 0.08f
