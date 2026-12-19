@@ -2,9 +2,11 @@ package com.presetcam.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +27,12 @@ data class MultiFrameChoice(val options: List<Pair<MultiFrame, String>>, val sel
 /** Single / Smart / HDR in photo modes; phone Night vs PresetCam night stack in Night. */
 @Composable
 fun MultiFrameChips(choice: MultiFrameChoice, onSelect: (MultiFrame) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Pro mode lists ten captures: the row scrolls sideways rather than squeezing them.
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         choice.options.forEach { (mode, label) ->
             val selected = mode == choice.selected
             Text(

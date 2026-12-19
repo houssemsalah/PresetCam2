@@ -451,7 +451,13 @@ fun CameraScreen(
                 retouch = preset.retouch.takeIf { state.mode == ShootingMode.BEAUTY && !isRecording },
                 onRetouch = viewModel::setRetouch,
                 multiFrame = when (state.mode) {
-                    ShootingMode.PHOTO, ShootingMode.PRO, ShootingMode.BEAUTY -> MultiFrameChoice(
+                    // Pro adds the brackets and stacks a photographer sets up on purpose.
+                    ShootingMode.PRO -> MultiFrameChoice(
+                        listOf(MultiFrame.OFF, MultiFrame.SMART, MultiFrame.HDR).map { it to it.label } +
+                            MultiFrame.entries.filter { it.proOnly }.map { it to it.label },
+                        preset.multiFrame,
+                    )
+                    ShootingMode.PHOTO, ShootingMode.BEAUTY -> MultiFrameChoice(
                         listOf(MultiFrame.OFF to "Single", MultiFrame.SMART to "Smart", MultiFrame.HDR to "HDR merge"),
                         preset.multiFrame,
                     )

@@ -259,7 +259,9 @@ object ExposurePlanner {
         if (wanted == MultiFrame.OFF || preset.mode != CaptureMode.PHOTO) return MultiFrame.OFF
         val block = when {
             preset.extension != ExtensionKind.NONE -> MultiFrameBlock.VENDOR_PROCESSING
-            preset.photoFormat != PhotoFormat.JPEG && !rawStackAllowed(wanted, preset.photoFormat) -> MultiFrameBlock.RAW_FORMAT
+            // AEB saves each bracket frame in the preset's own format (RAW, RAW+JPEG or JPEG).
+            preset.photoFormat != PhotoFormat.JPEG && !wanted.savesEachFrame && !rawStackAllowed(wanted, preset.photoFormat) ->
+                MultiFrameBlock.RAW_FORMAT
             wanted == MultiFrame.HDR && preset.exposure.isManual -> MultiFrameBlock.MANUAL_EXPOSURE
             else -> null
         }

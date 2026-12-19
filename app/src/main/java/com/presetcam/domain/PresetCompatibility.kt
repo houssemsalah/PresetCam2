@@ -49,7 +49,9 @@ object PresetCompatibility {
         if (vendor && photo && preset.exposure.isManual) add(PresetConflict.EXTENSION_WITH_MANUAL)
         if (photo && preset.multiFrame != MultiFrame.OFF) {
             if (vendor) add(PresetConflict.MULTI_FRAME_WITH_EXTENSION)
-            if (preset.photoFormat != PhotoFormat.JPEG && !ExposurePlanner.rawStackAllowed(preset.multiFrame, preset.photoFormat)) {
+            if (preset.photoFormat != PhotoFormat.JPEG && !preset.multiFrame.savesEachFrame &&
+                !ExposurePlanner.rawStackAllowed(preset.multiFrame, preset.photoFormat)
+            ) {
                 add(PresetConflict.MULTI_FRAME_WITH_RAW)
             }
             if (preset.multiFrame == MultiFrame.HDR && preset.exposure.isManual) add(PresetConflict.HDR_MERGE_WITH_MANUAL)

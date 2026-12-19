@@ -27,8 +27,9 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
         val auto = preset.exposure.copy(iso = null, shutterNanos = null)
         // Retouch belongs to Beauty: every other mode switches it off so it never runs unnoticed.
         val noRetouch = preset.retouch.copy(enabled = false)
-        // The night stack belongs to Night; other photo modes keep Smart / HDR merge.
-        val dayMerge = if (preset.multiFrame == MultiFrame.NIGHT) MultiFrame.OFF else preset.multiFrame
+        // The night stack belongs to Night and the pro captures (AEB, focus stack, long exposure,
+        // astro) to Pro; other photo modes keep Smart / HDR merge.
+        val dayMerge = if (preset.multiFrame == MultiFrame.NIGHT || preset.multiFrame.proOnly) MultiFrame.OFF else preset.multiFrame
         // Smart Auto belongs to Auto: every other mode hands the choices back to the preset.
         val manual = preset.copy(smartAuto = false)
         return when (this) {
@@ -73,7 +74,11 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
             // A RAW or manual night stack (Tripod night RAW) is a Pro preset and keeps its stack there.
             PRO -> manual.copy(
                 mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, retouch = noRetouch,
-                multiFrame = if (preset.isProNightStack) MultiFrame.NIGHT else dayMerge,
+                multiFrame = when {
+                    preset.isProNightStack -> MultiFrame.NIGHT
+                    preset.multiFrame.proOnly -> preset.multiFrame
+                    else -> dayMerge
+                },
             )
             VIDEO -> manual.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto, retouch = noRetouch)
             PRO_VIDEO -> manual.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, retouch = noRetouch)
@@ -90,6 +95,7 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
             preset.extension == ExtensionKind.BOKEH -> PORTRAIT
             preset.extension == ExtensionKind.FACE_RETOUCH -> BEAUTY
             preset.retouch.enabled && preset.extension == ExtensionKind.NONE -> BEAUTY
+            preset.multiFrame.proOnly && preset.extension == ExtensionKind.NONE -> PRO
             preset.exposure.isManual || preset.focus != FocusSetting.Auto || preset.photoFormat.includesRaw -> PRO
             else -> PHOTO
         }
