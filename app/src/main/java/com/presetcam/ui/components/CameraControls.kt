@@ -15,6 +15,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,6 +83,8 @@ fun ShutterButton(
     onHoldStart: (() -> Unit)? = null,
     onHoldEnd: () -> Unit = {},
     size: androidx.compose.ui.unit.Dp = 80.dp,
+    /** Quick shutter: click fires on touch-down; holding past the long-press time still starts a burst. */
+    fireOnPress: Boolean = false,
 ) {
     val inner by animateColorAsState(
         when {
@@ -101,16 +104,35 @@ fun ShutterButton(
     val currentClick by androidx.compose.runtime.rememberUpdatedState(onClick)
     val currentHoldStart by androidx.compose.runtime.rememberUpdatedState(onHoldStart)
     val currentHoldEnd by androidx.compose.runtime.rememberUpdatedState(onHoldEnd)
+    val currentEnabled by androidx.compose.runtime.rememberUpdatedState(enabled)
+    val currentFireOnPress by androidx.compose.runtime.rememberUpdatedState(fireOnPress)
     Box(
         modifier = modifier
             .size(size)
             .border(3.5.dp * scale, Color.White, CircleShape)
             .clip(CircleShape)
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
+            // Not keyed on enabled: the shot itself makes the button busy, and restarting the input
+            // there would drop the gesture, so the burst would never hear the finger lift.
+            .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown()
+                    if (!currentEnabled) return@awaitEachGesture
                     val hold = currentHoldStart
+                    if (currentFireOnPress) {
+                        currentClick()
+                        if (hold == null) {
+                            waitForUpOrCancellation()
+                            return@awaitEachGesture
+                        }
+                        // The first photo is already taken; a long hold carries on as a burst.
+                        val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
+                        if (up == null) {
+                            hold()
+                            waitForUpOrCancellation()
+                            currentHoldEnd()
+                        }
+                        return@awaitEachGesture
+                    }
                     if (hold == null) {
                         if (waitForUpOrCancellation() != null) currentClick()
                         return@awaitEachGesture
@@ -215,7 +237,7 @@ fun formatZoom(zoom: Float): String = if (abs(zoom - zoom.roundToInt()) < 0.05f)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun GalleryThumbnail(uri: Uri?, onLongClick: (() -> Unit)? = null, showEditBadge: Boolean = false, onClick: () -> Unit) {
+fun GalleryThumbnail(uri: Uri?, onLongClick: (() -> Unit)? = null, showEditBadge: Boolean = false, finishing: Int = 0, onClick: () -> Unit) {
     val context = LocalContext.current
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(uri) {
@@ -247,6 +269,17 @@ fun GalleryThumbnail(uri: Uri?, onLongClick: (() -> Unit)? = null, showEditBadge
             } else {
                 Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
             }
+        }
+        if (finishing > 0) {
+            // Photos still merging or getting their look behind the shutter.
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .size(56.dp)
+                    .align(Alignment.Center)
+                    .semantics { contentDescription = if (finishing == 1) "Finishing 1 photo" else "Finishing $finishing photos" },
+                color = CamColors.Accent,
+                strokeWidth = 2.dp,
+            )
         }
         if (showEditBadge) {
             Box(

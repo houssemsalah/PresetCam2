@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Runs PresetCam's emulator tests and pulls everything they saved into ui-out/.
+# Called by .github/workflows/ui-tests.yml inside reactivecircus/android-emulator-runner.
+set -uo pipefail
+
+APP=com.presetcam.debug
+RUNNER=$APP.test/androidx.test.runner.AndroidJUnitRunner
+OUT=ui-out
+mkdir -p "$OUT"
+
+adb wait-for-device
+# Animations off so screenshots are taken on settled screens.
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+# The emulator's launcher can stall on a busy CI machine; hide "isn't responding" dialogs so they don't cover the app.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell getprop ro.build.version.release > "$OUT/emulator-android-version.txt"
+adb shell wm size >> "$OUT/emulator-android-version.txt"
+
+# Start from a clean app: no data, models or results left from an earlier run.
+adb uninstall "$APP" >/dev/null 2>&1 || true
+adb uninstall "$APP.test" >/dev/null 2>&1 || true
+adb shell rm -rf "/sdcard/Android/data/$APP" || true
+adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
+status=0
+run_class() {
+  local class=$1
+  echo "::group::$class"
+  adb logcat -c
+  # A hung class must not use up the whole job: give each one at most $2 seconds.
+  timeout "$2" adb shell am instrument -w -r -e class "com.presetcam.uitest.$class" "$RUNNER" | tee "$OUT/$class.txt"
+  [ "${PIPESTATUS[0]}" = 124 ] && echo "TIMED OUT after $2 s" | tee -a "$OUT/$class.txt" && status=1
+  adb logcat -d > "$OUT/$class-logcat.txt"
+  # Pull after every class, so a later hang or timeout still leaves these images.
+  adb shell sync
+  sleep 2
+  adb pull "/sdcard/Android/data/$APP/files/ui-gallery" "$OUT/" >/dev/null || echo "::warning::Nothing to pull after $class"
+  echo "::endgroup::"
+  # am instrument exits 0 even when tests fail; read its report instead.
+  if grep -q "FAILURES!!!\|INSTRUMENTATION_FAILED\|Process crashed" "$OUT/$class.txt"; then
+    echo "::warning::$class had failures, see $class.txt"
+    status=1
+  fi
+}
+
+# UI_CLASSES picks the classes for this emulator ("Class:seconds ..."); the workflow runs the
+# three groups on three emulators at once. With no value, run them all here one after another.
+for entry in ${UI_CLASSES:-ScreenTourTest:2700 ProcessingGalleryTest:1800 EditorQualityTest:2400}; do
+  run_class "${entry%%:*}" "${entry##*:}"
+done
+
+ls -R "$OUT" | head -200
+echo "$status" > "$OUT/status.txt"
+exit 0

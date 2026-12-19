@@ -1,8 +1,12 @@
 package com.presetcam.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
+import android.view.TextureView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,14 +17,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -30,9 +41,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.scale
+import com.presetcam.domain.FocusPeaking
 import com.presetcam.domain.settings.GridStyle
 import com.presetcam.ui.theme.CamColors
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 fun GridOverlay(style: GridStyle, modifier: Modifier = Modifier) {
@@ -144,4 +161,71 @@ fun CaptureBlink(key: Long, modifier: Modifier = Modifier) {
     val alpha = remember(key) { Animatable(0.85f) }
     LaunchedEffect(key) { alpha.animateTo(0f, tween(260)) }
     Box(modifier.fillMaxSize().alpha(alpha.value).background(Color.Black).padding(0.dp))
+}
+
+/**
+ * Focus peaking drawn over the viewfinder from sampled frames, for sessions without the GPU look
+ * stage (which draws its own peaking live). [frame] returns the viewfinder as shown, or null; it
+ * is sampled about five times a second at half size while [active].
+ */
+@Composable
+fun PeakingOverlay(active: Boolean, frame: () -> Bitmap?, modifier: Modifier = Modifier) {
+    var image by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(active) {
+        image = null
+        if (!active) return@LaunchedEffect
+        while (true) {
+            val source = frame()
+            if (source != null) {
+                image = withContext(Dispatchers.Default) {
+                    val w = (source.width / PEAKING_DOWNSCALE).coerceAtLeast(2)
+                    val h = (source.height / PEAKING_DOWNSCALE).coerceAtLeast(2)
+                    val small = source.scale(w, h, filter = true)
+                    val pixels = IntArray(w * h)
+                    small.getPixels(pixels, 0, w, 0, 0, w, h)
+                    if (small !== source) small.recycle()
+                    source.recycle()
+                    val mask = FocusPeaking.overlay(pixels, w, h)
+                    Bitmap.createBitmap(mask, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+                }
+            }
+            delay(PEAKING_INTERVAL_MS)
+        }
+    }
+    val current = image ?: return
+    Image(
+        bitmap = current,
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = modifier.fillMaxSize(),
+    )
+}
+
+private const val PEAKING_DOWNSCALE: Int = 2
+private const val PEAKING_INTERVAL_MS: Long = 200L
+
+/**
+ * Viewfinder for Camera2 slow motion. The camera writes straight into this TextureView; the
+ * buffer transform it sets already rotates the landscape sensor image upright, and a 16:9 frame
+ * fills the 9:16 video viewfinder.
+ */
+@Composable
+fun HighSpeedViewfinder(onTexture: (SurfaceTexture?) -> Unit, modifier: Modifier = Modifier) {
+    val callback by rememberUpdatedState(onTexture)
+    AndroidView(
+        factory = { context ->
+            TextureView(context).apply {
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) = callback(texture)
+                    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
+                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                        callback(null)
+                        return true
+                    }
+                    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+                }
+            }
+        },
+        modifier = modifier.fillMaxSize(),
+    )
 }

@@ -42,6 +42,7 @@ object SettingsCatalog {
         "grid" to Spec(names<GridStyle>(), "Viewfinder composition grid (UI only)"),
         "flash" to Spec(names<FlashSetting>(), "ImageCapture flash mode (screen flash on the front camera); ON lights the torch in video", perPreset = true),
         "protectSkinTones" to Spec(BOOL, "GPU colour stage keeps skin hue and saturation when a grade shifts hues (at least 80%)"),
+        "antiBanding" to Spec(names<AntiBanding>(), "CaptureRequest.CONTROL_AE_ANTIBANDING_MODE (AUTO / 50HZ / 60HZ / OFF) when the camera lists the mode"),
         "haptics" to Spec(BOOL, "Haptic tick on shutter, zoom stops and dials"),
         "photoAspect" to Spec(names<PhotoAspect>(), "4:3 / 16:9 sensor streams; 1:1 and 3:2 exact crops via CameraX ViewPort"),
         "photoMegapixels" to Spec(
@@ -50,6 +51,8 @@ object SettingsCatalog {
         ),
         "volumeKeys" to Spec(names<VolumeKeyAction>(), "Volume keys on the camera screen: shutter, zoom or system volume"),
         "burstOnHold" to Spec(BOOL, "Hold the photo shutter: sequential ImageCapture.takePicture at minimum latency"),
+        "quickShutter" to Spec(BOOL, "Photo shutter fires on touch-down (zero-shutter-lag frame) instead of on release"),
+        "focusFirst" to Spec(BOOL, "Before each photo: centre FocusMeteringAction (AF) and wait up to 1.2 s for the lock"),
         "shutterSound" to Spec(BOOL, "MediaActionSound on photo and recording; forced on where MediaActionSound.mustPlayShutterSound()"),
         "mirrorSelfies" to Spec(BOOL, "Front camera: ImageCapture.Metadata.isReversedHorizontal and VideoCapture mirror mode"),
         "keepRetouchOriginal" to Spec(BOOL, "Retouch Studio also saves the untouched JPEG as <name>_original.jpg in Pictures/PresetCam"),

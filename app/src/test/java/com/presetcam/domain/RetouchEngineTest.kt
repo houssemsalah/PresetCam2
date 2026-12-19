@@ -5,6 +5,7 @@ import com.presetcam.domain.image.Raster
 import com.presetcam.domain.retouch.Box
 import com.presetcam.domain.retouch.FaceContours
 import com.presetcam.domain.retouch.FaceLandmarks
+import com.presetcam.domain.retouch.FaceTone
 import com.presetcam.domain.retouch.Pt
 import com.presetcam.domain.retouch.RetouchEngine
 import com.presetcam.domain.retouch.RetouchSettings
@@ -263,4 +264,79 @@ class RetouchEngineTest {
         val result = RetouchEngine.retouch(image, tiny, RetouchSettings.of(RetouchStyle.SOFT))
         assertFalse(result.applied)
     }
+
+    @Test
+    fun faceLightBrightensWithoutAnOrangeCast() {
+        val image = portrait(noise = 0f)
+        val before = floatArrayOf(image.r[200, 230], image.g[200, 230], image.b[200, 230])
+        val region = FaceTone.FaceRegion.of(size, size, face().bounds, contours())
+        FaceTone.faceLight(image, region, 1f)
+        val after = floatArrayOf(image.r[200, 230], image.g[200, 230], image.b[200, 230])
+        fun luma(c: FloatArray) = 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2]
+        fun saturation(c: FloatArray) = (c.max() - c.min()) / c.max()
+        assertTrue("brighter ${luma(before)} -> ${luma(after)}", luma(after) > luma(before) + 0.03f)
+        assertTrue("saturation ${saturation(before)} -> ${saturation(after)}", saturation(after) <= saturation(before) + 0.005f)
+    }
+
+    @Test
+    fun evenToneCalmsABlotchButKeepsTheLight() {
+        val image = portrait(noise = 0f)
+        for (y in 0 until size) for (x in 0 until size) {
+            val i = y * size + x
+            val dx = x - 140f
+            val dy = y - 240f
+            if (dx * dx + dy * dy < 64f) { image.r.values[i] += 0.06f; image.g.values[i] -= 0.02f }
+            if (y > 250) image.channels.forEach { it.values[i] -= 0.08f }
+        }
+        val redBefore = image.r[140, 240] - image.g[140, 240]
+        val shadowBefore = mean(image.g, 180, 280, 220, 300) - mean(image.g, 180, 200, 220, 230)
+        RetouchEngine.retouch(image, face(), RetouchSettings(enabled = true, smoothing = 0, blemishes = 0, evenTone = 100, underEye = 0, eyes = 0, teeth = 0))
+        val redAfter = image.r[140, 240] - image.g[140, 240]
+        val shadowAfter = mean(image.g, 180, 280, 220, 300) - mean(image.g, 180, 200, 220, 230)
+        assertTrue("blotch $redBefore -> $redAfter", redAfter < redBefore - 0.02f)
+        assertEquals("light on the face stays", shadowBefore, shadowAfter, 0.01f)
+    }
+
+    @Test
+    fun darkCirclesAreVisiblyLifted() {
+        val image = portrait(noise = 0.01f)
+        for (y in 182 until 198) for (x in 130 until 170) image.channels.forEach { it.values[y * size + x] -= 0.12f }
+        val before = mean(image.g, 140, 186, 160, 194)
+        RetouchEngine.retouch(image, face(), RetouchSettings(enabled = true, smoothing = 0, blemishes = 0, evenTone = 0, underEye = 100, eyes = 0, teeth = 0))
+        assertTrue("under-eye ${before} -> ${mean(image.g, 140, 186, 160, 194)}", mean(image.g, 140, 186, 160, 194) > before + 0.05f)
+    }
+
+    @Test
+    fun largerEyesLeaveTheBrowsWhereTheyAre() {
+        fun withBrows(): RgbImage = portrait(noise = 0f).also { img ->
+            for (y in 135 until 145) for (x in 120 until 180) img.channels.forEach { it.values[y * size + x] = 0.15f }
+        }
+        val before = withBrows()
+        val after = withBrows()
+        RetouchEngine.retouch(after, face(), RetouchSettings(enabled = true, smoothing = 0, blemishes = 0, evenTone = 0, underEye = 0, eyes = 0, teeth = 0, enlargeEyes = 100))
+        val browShift = (120 until 180).maxOf { x -> (128 until 152).maxOf { y -> abs(before.g[x, y] - after.g[x, y]) } }
+        assertTrue("brows moved by $browShift", browShift < 0.08f)
+    }
+
+    @Test
+    fun whiteningIsVisibleAtFullStrength() {
+        val image = portrait(noise = 0f)
+        val before = image.g[200, 307]
+        RetouchEngine.retouch(image, face(), RetouchSettings(enabled = true, smoothing = 0, blemishes = 0, evenTone = 0, underEye = 0, eyes = 0, teeth = 100))
+        assertTrue("teeth ${before} -> ${image.g[200, 307]}", image.g[200, 307] > before + 0.02f)
+    }
+
+
+    @Test
+    fun glamStyleKeepsTheSkinsColour() {
+        val image = portrait()
+        fun saturation(img: RgbImage): Float {
+            val r = mean(img.r, 110, 200, 150, 240); val g = mean(img.g, 110, 200, 150, 240); val b = mean(img.b, 110, 200, 150, 240)
+            return (maxOf(r, g, b) - minOf(r, g, b)) / maxOf(r, g, b)
+        }
+        val before = saturation(image)
+        RetouchEngine.retouch(image, face(), RetouchSettings.of(RetouchStyle.GLAM))
+        assertEquals("skin saturation", before, saturation(image), 0.03f)
+    }
+
 }
