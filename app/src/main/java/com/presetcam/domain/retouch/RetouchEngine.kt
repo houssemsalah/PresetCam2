@@ -88,7 +88,9 @@ object RetouchEngine {
                 steps += "teeth"
             }
             if (s.slimFace > 0 || s.enlargeEyes > 0) {
-                reshape(image, contours, s.slimFace / MAXF, s.enlargeEyes / MAXF)
+                // Slimming runs under Background Lock, so walls and door frames beside the jaw stay straight.
+                if (s.slimFace > 0) FaceReshaper.slim(image, contours, s.slimFace / MAXF)
+                if (s.enlargeEyes > 0) reshape(image, contours, 0f, s.enlargeEyes / MAXF)
                 steps += "shape"
             }
         } else if (s.underEye > 0 || s.eyes > 0 || s.teeth > 0 || s.slimFace > 0 || s.enlargeEyes > 0) {

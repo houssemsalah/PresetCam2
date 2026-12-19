@@ -128,6 +128,8 @@ class PhotoRetoucher(private val diagnostics: DiagnosticsLog) {
             upperLipBottom = points(FaceContour.UPPER_LIP_BOTTOM),
             lowerLipTop = points(FaceContour.LOWER_LIP_TOP),
             lowerLipBottom = points(FaceContour.LOWER_LIP_BOTTOM),
+            noseBridge = points(FaceContour.NOSE_BRIDGE),
+            noseBottom = points(FaceContour.NOSE_BOTTOM),
         )
         return FaceLandmarks(Box(box.left, box.top, box.right, box.bottom), contours.takeIf { it.isComplete })
     }
