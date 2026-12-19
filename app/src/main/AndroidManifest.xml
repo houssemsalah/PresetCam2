@@ -25,6 +25,14 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.PresetCam">
+        <!--
+            Android 12+ hides vendor GPU libraries from apps unless they ask. Without these the
+            LiteRT GPU delegate can't load OpenCL and drops to the slower OpenGL path (or the CPU)
+            for AI denoise, 2x detail and the eraser.
+        -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-car.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

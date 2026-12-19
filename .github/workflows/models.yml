@@ -1,6 +1,7 @@
 name: PresetCam AI models
 
-# Converts the editor's AI models and publishes them, with manifest.json, on the "models" release.
+# Converts the editor's AI models, adds ready-made ones (NAFNet denoise, MI-GAN eraser), checks each with the
+# app's LiteRT runtime and publishes them with manifest.json (0.13 and earlier) and manifest-v2.json.
 on:
   push:
     paths:
@@ -34,6 +35,15 @@ jobs:
         working-directory: tools/models
         run: python convert.py out
 
+      # A second environment with the exact LiteRT runtime the app ships, so a model that wouldn't
+      # load on the phone is left out of manifest-v2.json instead of failing in the editor.
+      - name: Add ready-made models and check every model with the app's runtime
+        working-directory: tools/models
+        run: |
+          python -m venv /tmp/appruntime
+          /tmp/appruntime/bin/pip install "ai-edge-litert==1.4.0" numpy requests Pillow
+          /tmp/appruntime/bin/python prebuilt.py out
+
       - name: Publish on the models release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,4 +53,9 @@ jobs:
             gh release create models --prerelease --title "PresetCam AI models" \
               --notes "On-device models for the PresetCam editor, downloaded by the app on demand. Commercially licensed only (BSD-3-Clause, Apache-2.0, MIT); see manifest.json for each model's source."
           fi
-          gh release upload models ./*.tflite manifest.json --clobber
+          gh release upload models ./*.tflite manifest.json manifest-v2.json --clobber
+
+      - name: Fail if a task has no working model
+        working-directory: tools/models/out
+        run: |
+          if [ -s missing.txt ]; then echo "No model passed for: $(cat missing.txt)"; exit 1; fi

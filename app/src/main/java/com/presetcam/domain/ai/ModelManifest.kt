@@ -3,6 +3,11 @@ package com.presetcam.domain.ai
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /** What a downloadable model does. The app only runs tasks it knows how to feed. */
 @Serializable
@@ -15,6 +20,22 @@ enum class ModelTask(val label: String, val scale: Int) {
 
     @SerialName("super_resolution_4x")
     SUPER_RESOLUTION_4X("AI 4x detail", 4),
+
+    /** Fills a masked area from its surroundings (object eraser). Input is RGB plus the mask. */
+    @SerialName("inpaint")
+    INPAINT("AI eraser", 1),
+}
+
+/** The value range a model's RGB tensors use. */
+@Serializable
+enum class ValueRange {
+    /** 0..1, the default. */
+    @SerialName("unit")
+    UNIT,
+
+    /** -1..1, common for GAN generators. */
+    @SerialName("signed")
+    SIGNED,
 }
 
 /**
@@ -35,8 +56,9 @@ enum class CommercialLicence(val spdx: String) {
 }
 
 /**
- * One model as the manifest describes it. The model takes a float32 NHWC tile of
- * [tile]×[tile]×3 RGB in 0..1 and returns ([tile]·scale)² × 3 in 0..1.
+ * One model as the manifest describes it. The model takes a float32 tile of [tile]×[tile] RGB
+ * (NHWC or NCHW, read from the file) in [range] and returns ([tile]·scale)² RGB in the same range.
+ * An [ModelTask.INPAINT] model takes one more channel, the mask, first.
  *
  * @property id stable identifier, also the file name on the phone.
  * @property licence SPDX id of the weights' licence; checked against [CommercialLicence].
@@ -45,6 +67,9 @@ enum class CommercialLicence(val spdx: String) {
  * @property pad context pixels kept around each tile and thrown away after inference, so
  *   tile seams fall outside what is kept. Must be at least the model's receptive radius.
  * @property minRamMb total phone memory below which the model is not offered.
+ * @property msPerTileGpu measured time for one tile on a phone GPU, for the time estimate.
+ * @property range value range of the RGB tensors.
+ * @property runtime the LiteRT runtime the file was load-checked with when it was published.
  */
 @Serializable
 data class ModelSpec(
@@ -61,6 +86,8 @@ data class ModelSpec(
     val pad: Int,
     val minRamMb: Int,
     val msPerTileGpu: Int? = null,
+    val range: ValueRange = ValueRange.UNIT,
+    val runtime: String? = null,
 )
 
 @Serializable
@@ -85,7 +112,11 @@ data class ManifestCheck(val accepted: List<AcceptedModel>, val rejected: List<R
  * its reason.
  */
 object ModelManifestReader {
-    const val SCHEMA: Int = 1
+    /** Newest manifest schema this app reads. Schema 2 adds the eraser, [ValueRange] and runtime. */
+    const val SCHEMA: Int = 2
+
+    /** Oldest schema still read; its models are the same shape as before. */
+    const val MIN_SCHEMA: Int = 1
     const val MAX_MODEL_BYTES: Long = 400L * 1024 * 1024
     private const val MIN_TILE = 64
     private const val MAX_TILE = 1024
@@ -97,14 +128,31 @@ object ModelManifestReader {
     private val sha256Pattern = Regex("^[0-9a-f]{64}$")
     private val idPattern = Regex("^[a-z0-9][a-z0-9._-]{2,63}$")
 
+    /**
+     * Reads the manifest one model at a time, so a model of a kind this version doesn't know
+     * (a newer task, say) is left out on its own instead of making the whole list unreadable.
+     */
     fun parse(text: String): ManifestCheck {
-        val manifest = runCatching { json.decodeFromString(ModelManifest.serializer(), text) }
-            .getOrElse { return ManifestCheck(emptyList(), listOf(RejectedModel("manifest", "Manifest is not valid: ${it.message}"))) }
-        return check(manifest)
+        fun invalid(why: String?) = ManifestCheck(emptyList(), listOf(RejectedModel("manifest", "Manifest is not valid: $why")))
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { return invalid(it.message) }
+        val schema = root["schema"]?.jsonPrimitive?.intOrNull ?: return invalid("no schema")
+        val items = runCatching { root["models"]?.jsonArray ?: JsonArray(emptyList()) }.getOrElse { return invalid(it.message) }
+        val specs = mutableListOf<ModelSpec>()
+        val unreadable = mutableListOf<RejectedModel>()
+        items.forEachIndexed { i, item ->
+            runCatching { json.decodeFromJsonElement(ModelSpec.serializer(), item) }
+                .onSuccess { specs += it }
+                .onFailure {
+                    val id = runCatching { item.jsonObject["id"]?.jsonPrimitive?.content }.getOrNull() ?: "model ${i + 1}"
+                    unreadable += RejectedModel(id, "Not supported by this version of PresetCam")
+                }
+        }
+        val checked = check(ModelManifest(schema, specs))
+        return checked.copy(rejected = checked.rejected + unreadable)
     }
 
     fun check(manifest: ModelManifest): ManifestCheck {
-        if (manifest.schema != SCHEMA) {
+        if (manifest.schema !in MIN_SCHEMA..SCHEMA) {
             return ManifestCheck(emptyList(), listOf(RejectedModel("manifest", "Manifest schema ${manifest.schema} is not supported; update PresetCam")))
         }
         val accepted = mutableListOf<AcceptedModel>()
@@ -128,6 +176,7 @@ object ModelManifestReader {
         spec.tile !in MIN_TILE..MAX_TILE -> "Tile ${spec.tile} px is out of range"
         spec.pad < 0 || spec.tile - 2 * spec.pad < MIN_TILE / 2 -> "Padding ${spec.pad} px leaves too little of each tile"
         spec.minRamMb < 0 -> "Memory requirement is negative"
+        spec.task == ModelTask.INPAINT && spec.pad != 0 -> "The eraser model takes the whole tile, so its padding must be 0"
         else -> null
     }
 

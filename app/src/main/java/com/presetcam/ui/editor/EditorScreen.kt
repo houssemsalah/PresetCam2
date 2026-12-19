@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.AutoFixNormal
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BlurCircular
 import androidx.compose.material.icons.outlined.BlurOn
@@ -899,6 +900,7 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.SHARPEN -> Icons.Outlined.Details
     EditTool.AI_DENOISE -> Icons.Outlined.AutoFixHigh
     EditTool.AI_UPSCALE_2X -> Icons.Outlined.PhotoSizeSelectLarge
+    EditTool.AI_ERASE -> Icons.Outlined.AutoFixNormal
 }
 
 /** What to do with the brush for each tool, in plain words. */
@@ -912,6 +914,7 @@ private fun EditTool.paintHint(): String = when (this) {
     EditTool.EYES -> "Paint over the eyes to brighten them"
     EditTool.FACE_LIGHT -> "Paint where you want more light"
     EditTool.SLIM -> "Drag from an edge inward to slim it"
+    EditTool.AI_ERASE -> "Paint over what to remove, with its shadow and a little margin"
     else -> "Paint where you want the change"
 }
 

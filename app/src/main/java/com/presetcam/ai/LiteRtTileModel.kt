@@ -1,118 +1,97 @@
 package com.presetcam.ai
 
 import com.presetcam.domain.ai.Backend
-import com.presetcam.domain.retouch.RgbImage
 import com.presetcam.domain.ai.TileModel
+import com.presetcam.domain.ai.ValueRange
+import com.presetcam.domain.retouch.RgbImage
 import java.io.Closeable
 import java.io.File
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import org.tensorflow.lite.DataType
-import org.tensorflow.lite.Interpreter
-import org.tensorflow.lite.gpu.CompatibilityList
-import org.tensorflow.lite.gpu.GpuDelegate
 
 /**
  * A LiteRT model run on fixed-size RGB tiles. Accepts NHWC ([1, T, T, 3]) or NCHW ([1, 3, T, T])
- * float32 tensors in 0..1, which covers models converted from PyTorch with or without a layout
+ * float32 tensors in [range], which covers models converted from PyTorch with or without a layout
  * change. Must be created, run and closed on one thread: the GPU delegate requires it.
  */
-class LiteRtTileModel(file: File, private val tile: Int, override val scale: Int, wanted: Backend) : TileModel, Closeable {
-    private var gpu: GpuDelegate? = null
-    private val interpreter: Interpreter
-
-    init {
-        var created: Interpreter? = null
-        if (wanted == Backend.GPU) {
-            val delegate = createGpuDelegate()
-            if (delegate != null) {
-                // A model with an op the GPU cannot run fails here; it then runs on the CPU instead.
-                created = runCatching { Interpreter(file, Interpreter.Options().addDelegate(delegate)) }.getOrNull()
-                if (created == null) delegate.close() else gpu = delegate
-            }
-        }
-        interpreter = created ?: Interpreter(file, Interpreter.Options().setNumThreads(CPU_THREADS))
-    }
+class LiteRtTileModel(
+    file: File,
+    private val tile: Int,
+    override val scale: Int,
+    wanted: Backend,
+    private val range: ValueRange = ValueRange.UNIT,
+    cacheDir: File? = null,
+    cacheKey: String? = null,
+) : TileModel, Closeable {
+    private val session = LiteRtSession(file, wanted, cacheDir, cacheKey)
 
     /** The backend actually in use: the GPU delegate can be refused even when asked for. */
-    val backend: Backend get() = if (gpu != null) Backend.GPU else Backend.CPU
+    val backend: Backend get() = session.backend
 
-    private val inNchw: Boolean
-    private val outNchw: Boolean
-    private val input: FloatBuffer
-    private val output: FloatBuffer
-    private val inBytes: ByteBuffer
-    private val outBytes: ByteBuffer
+    private val inNchw: Boolean = layout(session.inputShape, tile)
+    private val outNchw: Boolean = layout(session.outputShape, tile * scale)
+    private val inBytes: ByteBuffer = LiteRtSession.floatBuffer(tile * tile * 3)
+    private val outBytes: ByteBuffer = LiteRtSession.floatBuffer(tile * tile * scale * scale * 3)
+    private val input: FloatBuffer = inBytes.asFloatBuffer()
+    private val output: FloatBuffer = outBytes.asFloatBuffer()
 
-    init {
-        val inTensor = interpreter.getInputTensor(0)
-        val outTensor = interpreter.getOutputTensor(0)
-        require(inTensor.dataType() == DataType.FLOAT32 && outTensor.dataType() == DataType.FLOAT32) { "Model must take and return float32" }
-        inNchw = layout(inTensor.shape(), tile)
-        outNchw = layout(outTensor.shape(), tile * scale)
-        inBytes = ByteBuffer.allocateDirect(tile * tile * 3 * FLOAT).order(ByteOrder.nativeOrder())
-        outBytes = ByteBuffer.allocateDirect(tile * tile * scale * scale * 3 * FLOAT).order(ByteOrder.nativeOrder())
-        input = inBytes.asFloatBuffer()
-        output = outBytes.asFloatBuffer()
-    }
+    // Staging arrays: one bulk copy per tile instead of a buffer call per value.
+    private val inStage = FloatArray(tile * tile * 3)
+    private val outStage = FloatArray(tile * tile * scale * scale * 3)
 
     override fun run(input: RgbImage): RgbImage {
         require(input.width == tile && input.height == tile) { "Tile must be $tile px" }
         val n = tile * tile
-        this.input.clear()
+        val signed = range == ValueRange.SIGNED
+        val r = input.r.values
+        val g = input.g.values
+        val b = input.b.values
         if (inNchw) {
-            for (c in 0 until 3) this.input.put(input.channels[c].values, 0, n)
-        } else {
-            val r = input.r.values
-            val g = input.g.values
-            val b = input.b.values
             for (i in 0 until n) {
-                this.input.put(r[i])
-                this.input.put(g[i])
-                this.input.put(b[i])
+                inStage[i] = enc(r[i], signed)
+                inStage[n + i] = enc(g[i], signed)
+                inStage[2 * n + i] = enc(b[i], signed)
+            }
+        } else {
+            for (i in 0 until n) {
+                inStage[3 * i] = enc(r[i], signed)
+                inStage[3 * i + 1] = enc(g[i], signed)
+                inStage[3 * i + 2] = enc(b[i], signed)
             }
         }
-        inBytes.rewind()
-        outBytes.rewind()
-        interpreter.run(inBytes, outBytes)
+        this.input.clear()
+        this.input.put(inStage)
+        session.run(inBytes, outBytes)
+        output.rewind()
+        output.get(outStage)
         val size = tile * scale
         val out = RgbImage.blank(size, size)
         val m = size * size
-        output.rewind()
+        val outR = out.r.values
+        val outG = out.g.values
+        val outB = out.b.values
         if (outNchw) {
-            for (c in 0 until 3) output.get(out.channels[c].values, 0, m)
-        } else {
-            val r = out.r.values
-            val g = out.g.values
-            val b = out.b.values
             for (i in 0 until m) {
-                r[i] = output.get()
-                g[i] = output.get()
-                b[i] = output.get()
+                outR[i] = dec(outStage[i], signed)
+                outG[i] = dec(outStage[m + i], signed)
+                outB[i] = dec(outStage[2 * m + i], signed)
+            }
+        } else {
+            for (i in 0 until m) {
+                outR[i] = dec(outStage[3 * i], signed)
+                outG[i] = dec(outStage[3 * i + 1], signed)
+                outB[i] = dec(outStage[3 * i + 2], signed)
             }
         }
-        out.channels.forEach { p -> for (i in 0 until m) p.values[i] = p.values[i].coerceIn(0f, 1f) }
         return out
     }
 
-    override fun close() {
-        interpreter.close()
-        gpu?.close()
-    }
+    override fun close() = session.close()
 
     private companion object {
-        const val FLOAT = 4
+        fun enc(v: Float, signed: Boolean): Float = if (signed) v * 2f - 1f else v
 
-        fun createGpuDelegate(): GpuDelegate? = runCatching {
-            val list = CompatibilityList()
-            try {
-                if (list.isDelegateSupportedOnThisDevice) GpuDelegate(list.bestOptionsForThisDevice) else null
-            } finally {
-                list.close()
-            }
-        }.getOrNull()
-        const val CPU_THREADS = 4
+        fun dec(v: Float, signed: Boolean): Float = (if (signed) (v + 1f) * 0.5f else v).coerceIn(0f, 1f)
 
         /** True for NCHW. Refuses any shape that is not one 3-channel square of [side] pixels. */
         fun layout(shape: IntArray, side: Int): Boolean = when {
