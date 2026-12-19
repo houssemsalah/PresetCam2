@@ -213,6 +213,7 @@ vec2 valueAt(ivec2 p) { return texelFetch(uBlurH, p, 0).rg; }
 const float MIN_LUM = ${f(DevelopKernel.MIN_LUM)};
 const float MIN_P = ${f(DevelopKernel.MIN_P)};
 const float HIGHLIGHTS_DOWN = ${f(DevelopKernel.HIGHLIGHTS_DOWN)};
+const float HIGHLIGHTS_TOP = ${f(DevelopKernel.HIGHLIGHTS_TOP)};
 const float HIGHLIGHTS_UP = ${f(DevelopUniforms.HIGHLIGHTS_UP)};
 const float SHADOWS_UP = ${f(DevelopKernel.SHADOWS_UP)};
 const float SHADOWS_DOWN = ${f(DevelopKernel.SHADOWS_DOWN)};
@@ -241,6 +242,9 @@ const float SKIN_HUE = ${f(DevelopKernel.SKIN_HUE)};
 const float MIN_TRANSMISSION = ${f(DevelopKernel.MIN_TRANSMISSION)};
 const float DEHAZE_DARKEN = ${f(DevelopKernel.DEHAZE_DARKEN)};
 const float HAZE_ADD = ${f(DevelopKernel.HAZE_ADD)};
+const float DEHAZE_COLOUR = ${f(DevelopKernel.DEHAZE_COLOUR)};
+const float DEHAZE_KNEE = ${f(DevelopKernel.DEHAZE_KNEE)};
+const float DEHAZE_MAX = ${f(DevelopKernel.DEHAZE_MAX)};
 const float GRAIN_STRENGTH = ${f(DevelopKernel.GRAIN_STRENGTH)};
 const float DITHER = ${f(DevelopKernel.DITHER)};
 const float CLIP_HIGH = ${f(DevelopKernel.CLIP_HIGH)};
@@ -425,20 +429,29 @@ float contrastCurve(float v, float a) {
     return c + a * (s - c);
 }
 
+float hazeTransmission(float d) {
+    if (d <= DEHAZE_KNEE) return 1.0 - d;
+    float room = DEHAZE_MAX - DEHAZE_KNEE;
+    return 1.0 - (DEHAZE_KNEE + room * (1.0 - exp(-(d - DEHAZE_KNEE) / room)));
+}
+
+float softMax(float a, float b, float k) { return 0.5 * (a + b + sqrt((a - b) * (a - b) + k * k)); }
+
 vec3 dehaze(float a, float t0, float skin, vec3 c) {
     float t = clamp(t0, MIN_TRANSMISSION, 1.0);
     float y = lum(c);
     if (a > 0.0) {
-        float tt = max(1.0 - a * (1.0 - t), MIN_TRANSMISSION);
+        float tt = hazeTransmission(a * (1.0 - t));
         float airY = lum(uAir);
-        float yd = max(max((y - airY) / tt + airY, y * (1.0 - DEHAZE_DARKEN * a)), 0.0);
+        float yd = max(softMax((y - airY) / tt + airY, y * (1.0 - DEHAZE_DARKEN * a), 0.05 * y), 0.0);
         vec3 full = max((c - uAir) / tt + uAir, vec3(0.0));
         float fy = lum(full);
         float kf = fy > MIN_LUM ? yd / fy : 0.0;
         float kl = y > MIN_LUM ? yd / y : 0.0;
         float m = 0.5 * (1.0 - 0.8 * skin);
         vec3 lumOnly = c * kl;
-        return lumOnly + (full * kf - lumOnly) * m;
+        vec3 o = lumOnly + (full * kf - lumOnly) * m;
+        return clamp(o, lumOnly * (1.0 - DEHAZE_COLOUR), lumOnly * (1.0 + DEHAZE_COLOUR));
     }
     float veil = -a * HAZE_ADD * (0.35 + 0.65 * (1.0 - t));
     return c + (uAir - c) * veil;
@@ -642,7 +655,7 @@ void main() {
     if (uNeedTone == 1) {
         float p = perceptual(toneBase);
         if (uHighlights < 0.0) {
-            float w = sstep(0.5, 0.95, p) * (1.0 - 0.5 * skin);
+            float w = sstep(0.55, 0.97, p) * (1.0 - HIGHLIGHTS_TOP * sstep(0.9, 1.0, p));
             float detail = clamp(logY - toneBase, -1.0, 1.0);
             stops += uHighlights * HIGHLIGHTS_DOWN * w - uHighlights * 0.25 * w * detail;
         } else if (uHighlights > 0.0) {

@@ -103,9 +103,21 @@ class DevelopAnalysis(
                 haze = haze.transmission,
                 hazeCellsX = width / hazeFactor.toFloat(),
                 hazeCellsY = height / hazeFactor.toFloat(),
-                air = FloatArray(3) { ColorMath.srgbToLinearExact(haze.air[it]) },
+                air = neutralAir(FloatArray(3) { ColorMath.srgbToLinearExact(haze.air[it]) }),
             )
         }
+
+        /**
+         * The haze colour, mostly grey: the brightest hazy part of a photo is often a light,
+         * a lamp or a sunset rather than the haze itself, and its colour would tint everything
+         * dehaze touches. Real haze is close to grey anyway.
+         */
+        internal fun neutralAir(air: FloatArray): FloatArray {
+            val y = ColorMath.luminance(air[0], air[1], air[2])
+            return FloatArray(3) { y + (air[it] - y) * AIR_COLOUR }
+        }
+
+        private const val AIR_COLOUR = 0.3f
 
         /** A flat analysis for an image with nothing local to find (tests, tiny images). */
         fun flat(): DevelopAnalysis {
