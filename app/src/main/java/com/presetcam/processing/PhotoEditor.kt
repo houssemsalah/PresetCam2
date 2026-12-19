@@ -11,6 +11,8 @@ import com.presetcam.ai.BitmapSink
 import com.presetcam.ai.BitmapSource
 import com.presetcam.ai.DeviceProfiler
 import com.presetcam.ai.Eraser
+import com.presetcam.domain.ai.AiEditLabel
+import com.presetcam.domain.ai.JpegXmp
 import com.presetcam.ai.LiteRtInpaintModel
 import com.presetcam.ai.LiteRtSession
 import com.presetcam.ai.LiteRtTileModel
@@ -451,11 +453,12 @@ class PhotoEditor(
      * location kept and its orientation reset (the pixels are already upright). The original is
      * not touched. Returns the new photo's uri.
      */
-    suspend fun saveCopy(bitmap: Bitmap, original: Uri, summary: String): Uri = withContext(Dispatchers.IO) {
+    suspend fun saveCopy(bitmap: Bitmap, original: Uri, summary: String, label: AiEditLabel? = null): Uri = withContext(Dispatchers.IO) {
         val temp = File(context.cacheDir, "edit-${System.nanoTime()}.jpg")
         try {
             temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
             copyExif(original, temp, bitmap.width, bitmap.height, summary)
+            if (label != null) writeAiLabel(temp, label)
             val name = "PC_EDIT_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -476,6 +479,16 @@ class PhotoEditor(
         } finally {
             temp.delete()
         }
+    }
+
+    /**
+     * Writes how the copy was made (IPTC Digital Source Type, as Google Photos and Search read it)
+     * into the JPEG's XMP, so an AI edit is labelled wherever the photo goes.
+     */
+    private fun writeAiLabel(target: File, label: AiEditLabel) {
+        runCatching { target.writeBytes(JpegXmp.insert(target.readBytes(), label.xmp())) }
+            .onSuccess { diagnostics.event(TAG, "Labelled the copy: ${label.summary}") }
+            .onFailure { diagnostics.warn(TAG, "Could not write the AI label: ${it.message}") }
     }
 
     private fun copyExif(original: Uri, target: File, width: Int, height: Int, summary: String) {
