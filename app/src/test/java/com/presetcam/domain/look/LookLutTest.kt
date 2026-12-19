@@ -5,8 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -19,19 +17,14 @@ class LookLutTest {
     private val graded: List<Look> = Look.entries.filter { LookLuts.has(it) }
     private val colourLooks: List<Look> = graded.filter { LookRecipes.of(it)?.mono == null }
 
-    /** Display sRGB pixels (r, g, b interleaved) of each sample, every 4th pixel each way. */
+    /**
+     * Display sRGB pixels (r, g, b interleaved) of each sample, every 4th pixel each way, stored
+     * as raw RGB bytes in test resources (made from src/androidTest/assets/samples).
+     */
     private val samples: Map<String, FloatArray> by lazy {
-        val dir = listOf("src/androidTest/assets/samples", "app/src/androidTest/assets/samples").map(::File).first { it.isDirectory }
-        listOf("astronaut.png", "chelsea.png", "coffee.png", "rocket.jpg").associateWith { name ->
-            val image = ImageIO.read(File(dir, name))
-            val out = ArrayList<Float>()
-            for (y in 0 until image.height step 4) for (x in 0 until image.width step 4) {
-                val p = image.getRGB(x, y)
-                out += ((p shr 16) and 0xFF) / 255f
-                out += ((p shr 8) and 0xFF) / 255f
-                out += (p and 0xFF) / 255f
-            }
-            out.toFloatArray()
+        listOf("astronaut", "chelsea", "coffee", "rocket").associateWith { name ->
+            val bytes = requireNotNull(javaClass.getResourceAsStream("/look-samples/$name.rgb")) { "missing sample $name" }.use { it.readBytes() }
+            FloatArray(bytes.size) { (bytes[it].toInt() and 0xFF) / 255f }
         }
     }
 
@@ -159,7 +152,7 @@ class LookLutTest {
 
     @Test
     fun strongerStrengthMovesFurtherButSkinIsHeldAtTheDesign() {
-        val px = samples.getValue("coffee.png")
+        val px = samples.getValue("coffee")
         colourLooks.forEach { look ->
             val half = meanDeltaE(px, grade(look, 0.5f, px))
             val full = meanDeltaE(px, grade(look, 1f, px))
@@ -175,7 +168,7 @@ class LookLutTest {
 
     @Test
     fun skinKeepsANaturalHueUnderEveryColourLook() {
-        val px = samples.getValue("astronaut.png")
+        val px = samples.getValue("astronaut")
         val lab = DoubleArray(3)
         val skin = ArrayList<Int>()
         val srcHue = HashMap<Int, Double>()
