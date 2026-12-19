@@ -341,7 +341,7 @@ class DeviceProbe(private val context: Context) {
         builder: () -> SessionConfig.Builder,
     ): FeatureGroupResult = try {
         val config = builder().setRequiredFeatureGroup(*features.toTypedArray()).build()
-        FeatureGroupResult(names, info.isFeatureGroupSupported(config))
+        FeatureGroupResult(names, info.isSessionConfigSupported(config))
     } catch (e: Exception) {
         FeatureGroupResult(names, null, e.javaClass.simpleName + ": " + e.message.orEmpty())
     }
