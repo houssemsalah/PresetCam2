@@ -1560,41 +1560,42 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val outcome = merged?.let { saved -> keptRaw?.let { saved.copy(uris = listOf(it) + saved.uris) } ?: saved } ?: captured
         val jpegs = outcome.uris.filter { appContext.contentResolver.getType(it) == MIME_JPEG }
         // Single photos the camera saved without Ultra HDR (telephoto, Smart Auto) get the gain map
-        // here, before the look, which keeps it. Vendor modes (Night, Portrait) stay as the phone made them.
-        if (tags.ultraHdr && burst == null && boundKey?.ultraHdr != true && boundKey?.session?.extension == ExtensionKind.NONE) {
-            jpegs.forEach { uri ->
-                if (UltraHdr.addIfMissing(appContext, uri, diagnostics)) diagnostics.event(TAG, "Ultra HDR gain map added to $uri")
-            }
-        }
+        // here, from the photo as captured, so the look keeps it. Vendor modes (Night, Portrait)
+        // stay as the phone made them.
+        val addGainmap = tags.ultraHdr && burst == null && boundKey?.ultraHdr != true && boundKey?.session?.extension == ExtensionKind.NONE
         val applied = filter
         val retouch = tags.retouch?.takeIf { !it.isNoOp }
-        // Retouching, filtering and tagging run outside the session lock so the viewfinder keeps responding.
-        val notes = if (applied == null && retouch == null) {
-            emptyList()
-        } else {
-            jpegs.mapNotNull { uri ->
-                val save: (suspend (ByteArray) -> Unit)? = if (retouch != null && tags.keepOriginal) {
-                    { bytes -> saveOriginalCopy(uri, bytes) }
-                } else {
-                    null
+        // Gain map, look, retouch and preset name happen in one read, decode, encode and write per
+        // photo, outside the session lock so the viewfinder keeps responding.
+        val notes = jpegs.mapNotNull { uri ->
+            if (applied == null && retouch == null && !addGainmap) {
+                tagPreset(uri, tags.presetName)
+                return@mapNotNull null
+            }
+            val save: (suspend (ByteArray) -> Unit)? = if (retouch != null && tags.keepOriginal) {
+                { bytes -> saveOriginalCopy(uri, bytes) }
+            } else {
+                null
+            }
+            val filterStarted = SystemClock.elapsedRealtime()
+            when (val result = photoFilter.apply(uri, applied, retouch, save, addGainmap = addGainmap, presetName = tags.presetName)) {
+                is PhotoFilter.Result.Processed -> {
+                    diagnostics.event(
+                        TAG,
+                        "Photo processed $uri retouch=${retouch != null} gpu=${applied != null} gainmap=$addGainmap " +
+                            "in ${SystemClock.elapsedRealtime() - filterStarted} ms",
+                    )
+                    if (!result.rewritten) tagPreset(uri, tags.presetName)
+                    result.note
                 }
-                val filterStarted = SystemClock.elapsedRealtime()
-                when (val result = photoFilter.apply(uri, applied, retouch, save)) {
-                    is PhotoFilter.Result.Processed -> {
-                        diagnostics.event(
-                            TAG,
-                            "Photo processed $uri retouch=${retouch != null} gpu=${applied != null} in ${SystemClock.elapsedRealtime() - filterStarted} ms",
-                        )
-                        result.note
-                    }
-                    is PhotoFilter.Result.Skipped -> {
-                        diagnostics.warn(TAG, "Photo processing skipped for $uri: ${result.reason}")
-                        "Saved unprocessed: ${result.reason}"
-                    }
+                is PhotoFilter.Result.Skipped -> {
+                    diagnostics.warn(TAG, "Photo processing skipped for $uri: ${result.reason}")
+                    if (addGainmap && UltraHdr.addIfMissing(appContext, uri, diagnostics)) diagnostics.event(TAG, "Ultra HDR gain map added to $uri")
+                    tagPreset(uri, tags.presetName)
+                    if (applied == null && retouch == null) null else "Saved unprocessed: ${result.reason}"
                 }
             }
         }
-        jpegs.forEach { tagPreset(it, tags.presetName) }
         return outcome.copy(note = notes.firstOrNull() ?: outcome.note)
     }
 
