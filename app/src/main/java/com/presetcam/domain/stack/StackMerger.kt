@@ -130,8 +130,11 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
             for (x in 0 until width) {
                 val wgt = prepared.weightX.at(x, rowW)
                 if (wgt < MIN_WEIGHT) continue
-                val sx = (x + prepared.fieldX.at(x, rowDx)).coerceIn(0f, maxX)
-                val sy = (y + prepared.fieldX.at(x, rowDy)).coerceIn(0f, maxY)
+                val sx = x + prepared.fieldX.at(x, rowDx)
+                val sy = y + prepared.fieldX.at(x, rowDy)
+                // A sample shifted off the frame would repeat the edge pixel and smear it into
+                // stripes; leave that pixel to the frames that cover it (the reference always does).
+                if (sx < 0f || sx > maxX || sy < 0f || sy > maxY) continue
                 val x0 = sx.toInt()
                 val y0 = sy.toInt()
                 val x1 = min(x0 + 1, width - 1)

@@ -60,6 +60,37 @@ class StackMergerEquivalenceTest {
         assertTrue("largest difference $worst levels", worst <= 1)
     }
 
+    @Test
+    fun `a shifted frame does not smear its edge into stripes`() {
+        val reference = frame(0f, 0f, 1)
+        // The same scene moved by a few pixels, so its alignment samples past the frame edge.
+        val moved = frame(4f, 3f, 2)
+        val merger = StackMerger(reference)
+        val prepared = merger.prepare(moved)
+        merger.accumulate(moved, prepared, 0, h)
+        merger.frameDone(prepared)
+        val out = merger.result(StackTone.NONE).pixels
+        // Wherever the moved frame's sample falls off the image, only the reference fills the pixel.
+        val inv = 1f / StackMerger.DEFAULT_SCALE
+        var checked = 0
+        var worst = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            val cx = x + 0.5f
+            val cy = y + 0.5f
+            val sx = x + prepared.field.dxAt(cx, cy)
+            val sy = y + prepared.field.dyAt(cx, cy)
+            if (sx >= -0.5f && sx <= w - 0.5f && sy >= -0.5f && sy <= h - 0.5f) continue
+            if (prepared.weights.sample(cx * inv - 0.5f, cy * inv - 0.5f) < 0.05f) continue
+            val i = y * w + x
+            val a = out[i]
+            val b = reference.pixels[i]
+            worst = maxOf(worst, abs(((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)), abs(((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)), abs((a and 0xFF) - (b and 0xFF)))
+            checked++
+        }
+        assertTrue("the moved frame should reach past an edge ($checked pixels)", checked > 0)
+        assertTrue("edge pixels differ from the reference by $worst levels", worst <= 1)
+    }
+
     /** The accumulation as it was before the speed-up: a full bilinear lookup per pixel. */
     private fun referenceAccumulate(frame: ArgbFrame, prepared: StackMerger.Prepared, sumR: FloatArray, sumG: FloatArray, sumB: FloatArray, weight: FloatArray) {
         val p = frame.pixels
@@ -70,8 +101,9 @@ class StackMergerEquivalenceTest {
                 val cx = x + 0.5f
                 val wgt = prepared.weights.sample(cx * inv - 0.5f, cy * inv - 0.5f)
                 if (wgt < 0.01f) continue
-                val sx = (x + prepared.field.dxAt(cx, cy)).coerceIn(0f, (w - 1).toFloat())
-                val sy = (y + prepared.field.dyAt(cx, cy)).coerceIn(0f, (h - 1).toFloat())
+                val sx = x + prepared.field.dxAt(cx, cy)
+                val sy = y + prepared.field.dyAt(cx, cy)
+                if (sx < 0f || sx > w - 1f || sy < 0f || sy > h - 1f) continue
                 val x0 = floor(sx).toInt(); val y0 = floor(sy).toInt()
                 val x1 = min(x0 + 1, w - 1); val y1 = min(y0 + 1, h - 1)
                 val fx = sx - x0; val fy = sy - y0
