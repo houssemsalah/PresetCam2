@@ -18,7 +18,7 @@ object GradientMasks {
      * [MaskShape.LinearGradient.end], a smoothstep between (smooth at both ends, so no visible
      * band where the effect starts or stops).
      */
-    fun linear(shape: MaskShape.LinearGradient, target: MaskTarget): Plane {
+    fun linear(shape: MaskShape.LinearGradient, target: MaskCanvas): Plane {
         val out = Plane(target.width, target.height)
         val dx = shape.end.x - shape.start.x
         val dy = shape.end.y - shape.start.y
@@ -41,7 +41,7 @@ object GradientMasks {
     }
 
     /** Radial gradient: 1 inside the ellipse's hard core, 0 outside, smooth over the feather band. */
-    fun radial(shape: MaskShape.RadialGradient, target: MaskTarget): Plane {
+    fun radial(shape: MaskShape.RadialGradient, target: MaskCanvas): Plane {
         val out = Plane(target.width, target.height)
         if (shape.radiusX <= 0f || shape.radiusY <= 0f) return out
         val rad = shape.angleDegrees * PI.toFloat() / 180f

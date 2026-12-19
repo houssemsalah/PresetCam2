@@ -78,7 +78,7 @@ class RangeMasksTest {
     fun depthRangeUsesTheDepthMapAtPhotoPositions() {
         // Closeness rises left to right across a 400 px wide photo, stored as a 4 px map.
         val depth = PhotoPlane(com.presetcam.domain.image.Plane(4, 1, floatArrayOf(0f, 0.33f, 0.67f, 1f)), 400f, 100f)
-        val target = MaskTarget.wholePhoto(400, 100, 40, 10)
+        val target = MaskCanvas.wholePhoto(400, 100, 40, 10)
         val m = RangeMasks.depth(MaskShape.DepthRange(0.8f, 1f, 0.05f), depth, target)
         assertEquals(0f, m[2, 5], 1e-5f)
         assertEquals(1f, m[39, 5], 1e-5f)

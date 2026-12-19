@@ -92,8 +92,8 @@ class MaskRendererTest {
     @Test
     fun featherIsInPhotoPixelsSoPreviewAndExportMatch() {
         val mask = Mask(listOf(MaskComponent(leftHalf)), feather = 12f)
-        val full = MaskRenderer.render(mask, MaskTarget.wholePhoto(100, 50, 100, 50))
-        val preview = MaskRenderer.render(mask, MaskTarget.wholePhoto(100, 50, 50, 25))
+        val full = MaskRenderer.render(mask, MaskCanvas.wholePhoto(100, 50, 100, 50))
+        val preview = MaskRenderer.render(mask, MaskCanvas.wholePhoto(100, 50, 50, 25))
         for (x in 0 until 50) assertEquals("x=$x", (full[2 * x, 24] + full[2 * x + 1, 24]) / 2f, preview[x, 12], 0.05f)
     }
 
@@ -112,9 +112,9 @@ class MaskRendererTest {
             ),
             feather = 6f,
         )
-        val whole = MaskTarget.wholePhoto(120, 80, 120, 80)
+        val whole = MaskCanvas.wholePhoto(120, 80, 120, 80)
         val full = MaskRenderer.render(mask, whole, MaskSources(image))
-        val tile = MaskTarget(Frame(48f, 24f, 1f), 30, 30, 120f, 80f)
+        val tile = MaskCanvas(Frame(48f, 24f, 1f), 30, 30, 120f, 80f)
         val pad = MaskRenderer.padding(mask, 1f)
         val padded = tile.padded(pad)
         val crop = crop(image, padded.frame.left.toInt(), padded.frame.top.toInt(), padded.width, padded.height)
@@ -150,7 +150,7 @@ class MaskRendererTest {
         val sky = PhotoPlane(Plane(20, 10, FloatArray(200) { if (it / 20 < 5) 1f else 0f }), 200f, 100f)
         val sources = MaskSources(segments = SegmentLookup { ref -> if (ref.kind == SegmentKind.SKY) sky else null })
         val mask = Mask(listOf(MaskComponent(MaskShape.Segment(SegmentKind.SKY))))
-        val crop = MaskRenderer.render(mask, MaskTarget(Frame(100f, 0f, 0.5f), 40, 50, 200f, 100f), sources)
+        val crop = MaskRenderer.render(mask, MaskCanvas(Frame(100f, 0f, 0.5f), 40, 50, 200f, 100f), sources)
         assertEquals(1f, crop[20, 5], 1e-4f)
         assertEquals(0f, crop[20, 45], 1e-4f)
         val missing = MaskRenderer.render(Mask(listOf(MaskComponent(MaskShape.Segment(SegmentKind.PEOPLE)))), target, sources)

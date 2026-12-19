@@ -13,7 +13,7 @@ import kotlin.math.max
  * [Frame]: the whole photo at preview size, a zoomed crop, or a full-size tile), on a photo of
  * [photoWidth]×[photoHeight] original pixels.
  */
-data class MaskTarget(
+data class MaskCanvas(
     val frame: Frame,
     val width: Int,
     val height: Int,
@@ -30,13 +30,13 @@ data class MaskTarget(
     fun photoY(y: Int): Float = frame.top + y / frame.scale
 
     /** This target grown by [pad] output pixels on every side, for drawing a tile with context. */
-    fun padded(pad: Int): MaskTarget =
+    fun padded(pad: Int): MaskCanvas =
         if (pad <= 0) this else copy(frame = frame.shifted(-pad, -pad), width = width + 2 * pad, height = height + 2 * pad)
 
     companion object {
         /** The whole photo drawn at [width]×[height] (aspect kept by the caller). */
-        fun wholePhoto(photoWidth: Int, photoHeight: Int, width: Int, height: Int): MaskTarget =
-            MaskTarget(Frame(0f, 0f, width.toFloat() / photoWidth), width, height, photoWidth.toFloat(), photoHeight.toFloat())
+        fun wholePhoto(photoWidth: Int, photoHeight: Int, width: Int, height: Int): MaskCanvas =
+            MaskCanvas(Frame(0f, 0f, width.toFloat() / photoWidth), width, height, photoWidth.toFloat(), photoHeight.toFloat())
     }
 }
 
@@ -56,7 +56,7 @@ class PhotoPlane(val plane: Plane, val photoWidth: Float, val photoHeight: Float
     fun sample(photoX: Float, photoY: Float): Float = plane.sample(photoX * sx - 0.5f, photoY * sy - 0.5f)
 
     /** This map drawn on [target]. */
-    fun render(target: MaskTarget): Plane {
+    fun render(target: MaskCanvas): Plane {
         val out = Plane(target.width, target.height)
         val o = out.values
         for (y in 0 until target.height) {
@@ -123,7 +123,7 @@ object MaskRenderer {
     }
 
     /** One component on its own, before it is inverted, scaled and joined. */
-    fun component(shape: MaskShape, target: MaskTarget, sources: MaskSources): Plane = when (shape) {
+    fun component(shape: MaskShape, target: MaskCanvas, sources: MaskSources): Plane = when (shape) {
         is MaskShape.Brush -> BrushMasks.render(shape, target, sources.lab)
         is MaskShape.LinearGradient -> GradientMasks.linear(shape, target)
         is MaskShape.RadialGradient -> GradientMasks.radial(shape, target)
@@ -134,7 +134,7 @@ object MaskRenderer {
     }
 
     /** The finished mask on [target]. */
-    fun render(mask: Mask, target: MaskTarget, sources: MaskSources = MaskSources()): Plane {
+    fun render(mask: Mask, target: MaskCanvas, sources: MaskSources = MaskSources()): Plane {
         val clean = mask.sanitized()
         val m = Plane(target.width, target.height)
         val mv = m.values
@@ -185,7 +185,7 @@ object MaskRenderer {
      * Draws one tile of a large export. [paddedSources] must hold the pixels of
      * `target.padded(pad)` where pad is [padding]; the result is cropped back to [target].
      */
-    fun renderTile(mask: Mask, target: MaskTarget, paddedSources: MaskSources, pad: Int = padding(mask, target.frame.scale)): Plane {
+    fun renderTile(mask: Mask, target: MaskCanvas, paddedSources: MaskSources, pad: Int = padding(mask, target.frame.scale)): Plane {
         if (pad <= 0) return render(mask, target, paddedSources)
         val full = render(mask, target.padded(pad), paddedSources)
         val out = Plane(target.width, target.height)
@@ -228,7 +228,7 @@ object MaskRenderer {
         return Plane(plane.width, plane.height, FloatArray(av.size) { av[it] + (bv[it] - av[it]) * t })
     }
 
-    private fun checkSize(lab: LabImage, target: MaskTarget) {
+    private fun checkSize(lab: LabImage, target: MaskCanvas) {
         require(lab.width == target.width && lab.height == target.height) {
             "Mask image is ${lab.width}x${lab.height}, target is ${target.width}x${target.height}"
         }

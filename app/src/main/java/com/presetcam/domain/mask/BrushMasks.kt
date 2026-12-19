@@ -30,13 +30,13 @@ object BrushMasks {
     private const val SPACING = 0.2f
     private const val MIN_RADIUS_PX = 0.5f
 
-    fun render(shape: MaskShape.Brush, target: MaskTarget, lab: LabImage?): Plane {
+    fun render(shape: MaskShape.Brush, target: MaskCanvas, lab: LabImage?): Plane {
         val mask = Plane(target.width, target.height)
         shape.strokes.forEach { stroke -> apply(mask, stroke, target, lab) }
         return mask
     }
 
-    private fun apply(mask: Plane, stroke: MaskStroke, target: MaskTarget, lab: LabImage?) {
+    private fun apply(mask: Plane, stroke: MaskStroke, target: MaskCanvas, lab: LabImage?) {
         val r = stroke.radius * target.frame.scale
         if (r < MIN_RADIUS_PX || stroke.points.isEmpty() || stroke.density <= 0f || stroke.flow <= 0f) return
         val stamps = stamps(stroke, target, r)
@@ -85,7 +85,7 @@ object BrushMasks {
     }
 
     /** Points along the stroke in output pixels, evenly spaced so the line has no beads. */
-    private fun stamps(stroke: MaskStroke, target: MaskTarget, r: Float): List<Pair<Float, Float>> {
+    private fun stamps(stroke: MaskStroke, target: MaskCanvas, r: Float): List<Pair<Float, Float>> {
         val pts = stroke.points.map { target.frame.toOutputX(it.x) to target.frame.toOutputY(it.y) }
         if (pts.size == 1) return pts
         val spacing = max(1f, r * SPACING)

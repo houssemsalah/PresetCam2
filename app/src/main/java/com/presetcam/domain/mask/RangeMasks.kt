@@ -85,7 +85,7 @@ object RangeMasks {
     }
 
     /** Depth range on a closeness map (0 farthest, 1 nearest) covering the whole photo. */
-    fun depth(shape: MaskShape.DepthRange, depth: PhotoPlane, target: MaskTarget): Plane {
+    fun depth(shape: MaskShape.DepthRange, depth: PhotoPlane, target: MaskCanvas): Plane {
         val out = Plane(target.width, target.height)
         val o = out.values
         for (y in 0 until target.height) {

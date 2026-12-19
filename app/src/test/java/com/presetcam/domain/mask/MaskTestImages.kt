@@ -29,7 +29,7 @@ internal object MaskTestImages {
     fun ramp(width: Int = 101, height: Int = 4): RgbImage =
         rgb(width, height) { x, _ -> val v = x / (width - 1f); floatArrayOf(v, v, v) }
 
-    fun whole(width: Int, height: Int): MaskTarget = MaskTarget.wholePhoto(width, height, width, height)
+    fun whole(width: Int, height: Int): MaskCanvas = MaskCanvas.wholePhoto(width, height, width, height)
 
     fun mean(p: Plane, x0: Int, y0: Int, x1: Int, y1: Int): Float {
         var s = 0.0

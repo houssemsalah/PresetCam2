@@ -71,8 +71,8 @@ class GradientMasksTest {
     @Test
     fun gradientsLandInTheSamePlaceAtAnyScale() {
         val shape = MaskShape.RadialGradient(MaskPoint(400f, 200f), 160f, 80f, angleDegrees = 30f)
-        val full = GradientMasks.radial(shape, MaskTarget(Frame(0f, 0f, 1f), 800, 400, 800f, 400f))
-        val preview = GradientMasks.radial(shape, MaskTarget(Frame(0f, 0f, 0.25f), 200, 100, 800f, 400f))
+        val full = GradientMasks.radial(shape, MaskCanvas(Frame(0f, 0f, 1f), 800, 400, 800f, 400f))
+        val preview = GradientMasks.radial(shape, MaskCanvas(Frame(0f, 0f, 0.25f), 200, 100, 800f, 400f))
         for ((px, py) in listOf(100 to 50, 130 to 60, 60 to 40, 150 to 75)) {
             assertEquals(full[px * 4, py * 4], preview[px, py], 0.03f)
         }

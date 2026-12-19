@@ -71,8 +71,8 @@ class BrushMasksTest {
     @Test
     fun brushLandsInTheSamePlaceOnACrop() {
         val stroke = MaskShape.Brush(listOf(dab(300f, 200f, 40f)))
-        val full = BrushMasks.render(stroke, MaskTarget(Frame(0f, 0f, 1f), 400, 300, 400f, 300f), null)
-        val crop = BrushMasks.render(stroke, MaskTarget(Frame(250f, 150f, 1f), 100, 100, 400f, 300f), null)
+        val full = BrushMasks.render(stroke, MaskCanvas(Frame(0f, 0f, 1f), 400, 300, 400f, 300f), null)
+        val crop = BrushMasks.render(stroke, MaskCanvas(Frame(250f, 150f, 1f), 100, 100, 400f, 300f), null)
         for (y in 0 until 100) for (x in 0 until 100) assertEquals(full[x + 250, y + 150], crop[x, y], 1e-5f)
     }
 }
