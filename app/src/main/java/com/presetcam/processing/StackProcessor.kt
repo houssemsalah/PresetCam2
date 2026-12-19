@@ -50,7 +50,8 @@ class StackProcessor(
     )
 
     sealed interface Result {
-        data class Saved(val uri: Uri, val frames: Int, val note: String?) : Result
+        /** [mergeMs] decode, align and merge; [saveMs] encode (with the gain map) and write. Null for a fallback. */
+        data class Saved(val uri: Uri, val frames: Int, val note: String?, val mergeMs: Long? = null, val saveMs: Long? = null) : Result
         data class Failed(val reason: String) : Result
     }
 
@@ -81,8 +82,9 @@ class StackProcessor(
             val saveStarted = System.currentTimeMillis()
             val stops = if (mode == MultiFrame.HDR) HighlightGainMap.HDR_STOPS else HighlightGainMap.DEFAULT_STOPS
             val uri = save(merged, reference, target, stops) ?: return Result.Failed("The photo could not be saved")
-            diagnostics.event(TAG, "$mode timings: merge ${report.durationMs} ms, encode and save ${System.currentTimeMillis() - saveStarted} ms")
-            Result.Saved(uri, shots.size, note)
+            val saveMs = System.currentTimeMillis() - saveStarted
+            diagnostics.event(TAG, "$mode timings: merge ${report.durationMs} ms, encode and save $saveMs ms")
+            Result.Saved(uri, shots.size, note, report.durationMs, saveMs)
         } catch (e: OutOfMemoryError) {
             diagnostics.event(TAG, "Merge out of memory", e)
             saveFallback(shots, target, "Not enough memory to merge: the sharpest single frame was saved")

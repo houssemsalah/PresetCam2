@@ -39,6 +39,7 @@ import androidx.camera.core.CameraState
 import androidx.camera.core.DynamicRange
 import androidx.camera.core.ExperimentalSessionConfig
 import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -119,11 +120,13 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -164,8 +167,16 @@ data class PerfStats(
     val framesCapturedMs: Long? = null,
     /** Merge, look, retouch and tags of the last photo, done in the background. */
     val processingMs: Long? = null,
-    /** Which capture the two timings above describe ("SMART 4 frames", "JPEG"). */
+    /** Which capture the timings here describe ("SMART 4 frames", "JPEG"). */
     val lastCaptureKind: String? = null,
+    /** Multi-frame only: decoding, aligning and merging the frames. */
+    val mergeMs: Long? = null,
+    /** Multi-frame only: encoding the merged photo (with its gain map) and writing it. */
+    val saveMs: Long? = null,
+    /** Look and retouch after capture (GPU grade, face retouch, re-encode); null when none ran. */
+    val lookMs: Long? = null,
+    /** Focus-first only: how long the photo waited for autofocus. */
+    val focusWaitMs: Long? = null,
 )
 
 sealed interface RecordingState {
@@ -344,6 +355,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private var lastAutoMetering: SceneMetering? = null
     @Volatile
     private var aeIsAuto: Boolean = true
+    /** Autofocus runs (no manual or infinity focus): focus-first can wait for it before a photo. */
+    @Volatile
+    private var afIsAuto: Boolean = true
+    /** Until when a tap-to-focus lock holds (elapsedRealtime); focus-first leaves it alone. */
+    @Volatile
+    private var tapFocusUntil: Long = 0L
     private var frameCounter: Int = 0
 
     val autoMetering: SceneMetering? get() = lastAutoMetering
@@ -1041,6 +1058,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
         // Extension sessions run vendor processing: only the strength and, when the extension
         // lists them, the tone curve keys reach it.
+        afIsAuto = preset.focus == FocusSetting.Auto || preset.focus == FocusSetting.Hyperfocal
         if (preset.extension != ExtensionKind.NONE) {
             aeIsAuto = true
             adaptiveDetail = null
@@ -1269,7 +1287,32 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         if (!target.cameraInfo.isFocusMeteringSupported(action)) return@withLock false
         var focused = false
         guarded("Focus") { focused = target.cameraControl.startFocusAndMetering(action).await().isFocusSuccessful }
+        if (focused) tapFocusUntil = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(FOCUS_HOLD_SECONDS)
         focused
+    }
+
+    /**
+     * Focus-first: runs one autofocus scan on the centre of the frame and waits (up to
+     * [FOCUS_FIRST_TIMEOUT_MS]) for the lens to settle before the photo. Skipped when focus is
+     * manual, a tap-to-focus lock still holds, or the camera can't meter.
+     */
+    private suspend fun focusBeforeShot(target: Camera) {
+        if (!afIsAuto || SystemClock.elapsedRealtime() < tapFocusUntil) return
+        val point = SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f)
+        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
+            .setAutoCancelDuration(FOCUS_HOLD_SECONDS, TimeUnit.SECONDS)
+            .build()
+        if (!target.cameraInfo.isFocusMeteringSupported(action)) return
+        val started = SystemClock.elapsedRealtime()
+        var locked: Boolean? = null
+        guarded("Focus first") {
+            locked = withTimeoutOrNull(FOCUS_FIRST_TIMEOUT_MS) {
+                target.cameraControl.startFocusAndMetering(action).await().isFocusSuccessful
+            }
+        }
+        val waited = SystemClock.elapsedRealtime() - started
+        _perf.update { it.copy(focusWaitMs = waited) }
+        diagnostics.event(TAG, "Focus first: ${when (locked) { true -> "locked"; false -> "not locked"; null -> "timed out" }} in $waited ms")
     }
 
     private fun clearOverrides(target: Camera) {
@@ -1313,6 +1356,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
          * telephoto, Smart Auto) get PresetCam's highlight gain map.
          */
         val ultraHdr: Boolean = false,
+        /** Wait for autofocus to lock on the centre before the photo (setting "Focus before each photo"). */
+        val focusFirst: Boolean = false,
     )
 
     /**
@@ -1322,12 +1367,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      */
     suspend fun takePhoto(format: PhotoFormat, tags: PhotoTags, onCaptured: () -> Unit = {}): CaptureOutcome {
         val pressedAt = SystemClock.elapsedRealtime()
+        if (!tags.focusFirst) _perf.update { it.copy(focusWaitMs = null) }
         var filter: GradeParams? = null
         var burst: List<StackProcessor.Shot>? = null
         var keptRaw: android.net.Uri? = null
         val stamp = timestamp()
         val captured = sessionLock.withLock {
             val capture = imageCapture ?: return@withLock CaptureOutcome.Failed("Camera is not ready")
+            if (tags.focusFirst) camera?.let { focusBeforeShot(it) }
             val ultraHdr = boundKey?.ultraHdr == true
             // Photos get the filter when the viewfinder showed it, or when the plan moved the look
             // to the saved photo (Night/Portrait, or Ultra HDR kept with a look).
@@ -1366,16 +1413,29 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         if (captured !is CaptureOutcome.Saved) return captured
         val capturedAt = SystemClock.elapsedRealtime()
         val kind = burst?.let { "${tags.multiFrame} ${it.size} frames" } ?: format.name
-        _perf.update { it.copy(framesCapturedMs = capturedAt - pressedAt, lastCaptureKind = kind) }
+        _perf.update {
+            it.copy(framesCapturedMs = capturedAt - pressedAt, lastCaptureKind = kind)
+        }
         onCaptured()
         // An earlier photo is still finishing: clear "Hold still" until this one's merge starts.
         if (burst != null && processingLock.isLocked) _stackProgress.value = null
         // Finishing runs outside the session lock, one photo at a time so two merges never share memory.
-        val finished = processingLock.withLock { finish(captured, burst, keptRaw, filter, tags, stamp) }
-        val processing = SystemClock.elapsedRealtime() - capturedAt
-        _perf.update { it.copy(processingMs = processing) }
-        diagnostics.event(TAG, "Photo $kind: frames in ${capturedAt - pressedAt} ms, finished in $processing ms")
-        return finished
+        // The stage timings are cleared and read under the lock, so each photo's line has its own numbers.
+        return processingLock.withLock {
+            _perf.update { it.copy(processingMs = null, mergeMs = null, saveMs = null, lookMs = null) }
+            val finished = finish(captured, burst, keptRaw, filter, tags, stamp)
+            val processing = SystemClock.elapsedRealtime() - capturedAt
+            val stats = _perf.updateAndGet { it.copy(processingMs = processing) }
+            val stages = listOfNotNull(
+                stats.focusWaitMs?.takeIf { tags.focusFirst }?.let { "focus wait $it ms" },
+                stats.mergeMs?.let { "merge $it ms" },
+                stats.saveMs?.let { "save $it ms" },
+                stats.lookMs?.let { "look $it ms" },
+            )
+            val detail = if (stages.isEmpty()) "" else " (${stages.joinToString(", ")})"
+            diagnostics.event(TAG, "Photo $kind: frames in ${capturedAt - pressedAt} ms, finished in $processing ms$detail")
+            finished
+        }
     }
 
     /** Merge, look, retouch and tags of a captured photo. */
@@ -1405,6 +1465,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val applied = filter
         val retouch = tags.retouch?.takeIf { !it.isNoOp }
         // Retouching, filtering and tagging run outside the session lock so the viewfinder keeps responding.
+        val lookStarted = SystemClock.elapsedRealtime()
         val notes = if (applied == null && retouch == null) {
             emptyList()
         } else {
@@ -1430,6 +1491,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 }
             }
         }
+        if (applied != null || retouch != null) _perf.update { it.copy(lookMs = SystemClock.elapsedRealtime() - lookStarted) }
         jpegs.forEach { tagPreset(it, tags.presetName) }
         return outcome.copy(note = notes.firstOrNull() ?: outcome.note)
     }
@@ -1656,6 +1718,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             // A newer photo being captured owns the badge ("Hold still"); merge progress waits for it.
             return when (val result = stackProcessor.process(tags.multiFrame, shots, target) { if (!sessionLock.isLocked) _stackProgress.value = it }) {
                 is StackProcessor.Result.Saved -> {
+                    _perf.update { it.copy(mergeMs = result.mergeMs, saveMs = result.saveMs) }
                     diagnostics.event(TAG, "${tags.multiFrame} saved ${result.uri} from ${result.frames} frames")
                     CaptureOutcome.Saved(listOf(result.uri), result.note)
                 }
@@ -2009,6 +2072,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private const val LIVE_STATE_EVERY_N_FRAMES = 6
         private const val MIN_FRAME_DURATION_NANOS = 33_333_333L
         private const val FOCUS_HOLD_SECONDS = 5L
+        /** Longest focus-first wait before the photo is taken anyway. */
+        private const val FOCUS_FIRST_TIMEOUT_MS = 1_200L
         private const val CURVE_POINTS = 64
         private val HELD_ELSEWHERE_ERRORS: Set<Int> = setOf(
             CameraState.ERROR_MAX_CAMERAS_IN_USE,
