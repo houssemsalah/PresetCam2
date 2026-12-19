@@ -340,6 +340,9 @@ internal class AxisTable private constructor(private val i0: IntArray, private v
             return build(pixels, cells) { x -> (x + 0.5f) * inv - 0.5f }
         }
 
+        /** Pixels 0 until [pixels] against an axis of [cells], at the cell coordinate [position] gives each. */
+        fun mapping(pixels: Int, cells: Int, position: (Int) -> Float): AxisTable = build(pixels, cells, position)
+
         private inline fun build(pixels: Int, cells: Int, position: (Int) -> Float): AxisTable {
             val i0 = IntArray(pixels)
             val i1 = IntArray(pixels)
