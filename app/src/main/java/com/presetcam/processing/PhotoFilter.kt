@@ -6,6 +6,7 @@ import androidx.core.graphics.createBitmap
 import android.graphics.BitmapFactory
 import android.graphics.Gainmap
 import android.net.Uri
+import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import android.opengl.Matrix
@@ -18,13 +19,16 @@ import com.presetcam.domain.Rgb
 import com.presetcam.domain.hdr.GainMapHandling
 import com.presetcam.domain.hdr.GainMapMath
 import com.presetcam.domain.hdr.GainMapMetadata
+import com.presetcam.domain.hdr.HighlightGainMap
 import com.presetcam.domain.retouch.RetouchSettings
+import com.presetcam.domain.stack.ArgbFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -37,31 +41,56 @@ import java.util.concurrent.Executors
  * CameraX's own effect pipeline can only filter photos with its internal processor, so photos
  * are processed here right after capture. Keeps EXIF and, on Android 14+, the Ultra HDR gain map
  * (turned to luminance for black-and-white looks, see [GainMapMath]).
+ *
+ * Everything a saved photo still needs happens in this one pass: the Ultra HDR gain map for
+ * photos saved without one, the look, the retouch and the preset name in EXIF, so the JPEG is
+ * read, decoded, encoded and written once. The GL context and the compiled shader live on one
+ * thread and are kept between photos instead of being rebuilt for each.
  */
 class PhotoFilter(private val context: Context, private val diagnostics: DiagnosticsLog) {
     private val glDispatcher: ExecutorCoroutineDispatcher =
         Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "PresetCamPhotoFilter") }.asCoroutineDispatcher()
     private val retoucher: PhotoRetoucher by lazy { PhotoRetoucher(diagnostics) }
 
+    /** The GL context, 1x1 surface and compiled shader, reused photo after photo. Only touched on [glDispatcher]. */
+    private class GlSession(val egl: EglCore, val surface: EGLSurface, val program: FilterProgram, val maxTextureSize: Int) {
+        fun release() {
+            program.release()
+            egl.releaseSurface(surface)
+            egl.release()
+        }
+    }
+
+    private var gl: GlSession? = null
+
     sealed interface Result {
-        /** The photo was processed; [note] tells the user about a step that did not apply (e.g. no face). */
-        data class Processed(val note: String?) : Result
+        /**
+         * The photo was processed; [note] tells the user about a step that did not apply (e.g. no
+         * face). [rewritten] is true when the JPEG was written again, preset name included.
+         */
+        data class Processed(val note: String?, val rewritten: Boolean = false) : Result
         data class Skipped(val reason: String) : Result
     }
 
     /**
      * Processes the JPEG at [uri]. [filter] is the GPU grade (null = none); [retouch] the face
      * retouch (null = none). [saveOriginal] receives the untouched JPEG before a retouch overwrites it.
+     * [addGainmap] builds an Ultra HDR gain map from the photo as captured when it has none
+     * (Android 14+). [presetName] goes into EXIF when the photo is written again; when it isn't,
+     * the caller tags it ([Result.Processed.rewritten] is false).
      */
     suspend fun apply(
         uri: Uri,
         filter: GradeParams?,
         retouch: RetouchSettings? = null,
         saveOriginal: (suspend (ByteArray) -> Unit)? = null,
+        addGainmap: Boolean = false,
+        presetName: String? = null,
     ): Result {
         val grade = filter?.takeIf { !it.isIdentity }
         val face = retouch?.takeIf { !it.isNoOp }
-        if (grade == null && face == null) return Result.Processed(null)
+        val gainmapWanted = addGainmap && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        if (grade == null && face == null && !gainmapWanted) return Result.Processed(null)
         return try {
             val original = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
                 ?: return Result.Skipped("Photo could not be opened")
@@ -73,6 +102,15 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
             } ?: return Result.Skipped("Photo could not be decoded")
             var note: String? = null
             var changed = false
+            // Built from the photo as captured, before the look and retouch, as UltraHdr does.
+            if (gainmapWanted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !decoded.hasGainmap()) {
+                withContext(Dispatchers.Default) {
+                    val pixels = IntArray(decoded.width * decoded.height)
+                    decoded.getPixels(pixels, 0, decoded.width, 0, 0, decoded.width, decoded.height)
+                    UltraHdr.attach(decoded, ArgbFrame(decoded.width, decoded.height, pixels), HighlightGainMap.DEFAULT_STOPS)
+                }
+                changed = true
+            }
             if (face != null) {
                 saveOriginal?.invoke(original)
                 val orientation = ExifInterface(ByteArrayInputStream(original))
@@ -80,7 +118,7 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
                 val outcome = withContext(Dispatchers.Default) { retoucher.retouch(decoded, orientation, face) }
                 diagnostics.event(TAG, "Retouch: ${outcome.faces} face(s) found, ${outcome.retouched} retouched")
                 note = outcome.note
-                changed = outcome.retouched > 0
+                changed = changed || outcome.retouched > 0
             }
             val output = if (grade != null) {
                 withContext(glDispatcher) { render(decoded, grade) }?.also { changed = true } ?: run {
@@ -107,9 +145,10 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
             if (output !== decoded) output.recycle()
             decoded.recycle()
             val withExif = JpegExif.extract(original)?.let { JpegExif.insert(encoded, it) } ?: encoded
-            withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(withExif) } }
+            val final = presetName?.let { withContext(Dispatchers.IO) { tagged(withExif, it) } } ?: withExif
+            withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(final) } }
                 ?: return Result.Skipped("Photo could not be written")
-            Result.Processed(note)
+            Result.Processed(note, rewritten = presetName != null)
         } catch (e: IOException) {
             diagnostics.event(TAG, "Photo processing I/O failed", e)
             Result.Skipped("Photo processing failed: ${e.message}")
@@ -177,51 +216,102 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
 
     private fun FloatArray.toRgb(): Rgb = Rgb(this[0], this[1], this[2])
 
+    /**
+     * [jpeg] with the preset name in its EXIF. ExifInterface edits a file, so this goes through a
+     * small file in the app's cache (fast internal storage) rather than rewriting the gallery
+     * file a second time. Falls back to [jpeg] untagged if that fails.
+     */
+    private fun tagged(jpeg: ByteArray, presetName: String): ByteArray {
+        val file = File.createTempFile("tag", ".jpg", context.cacheDir)
+        return try {
+            file.writeBytes(jpeg)
+            ExifInterface(file).apply {
+                setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "PresetCam preset: $presetName")
+                setAttribute(ExifInterface.TAG_USER_COMMENT, "PresetCam preset: $presetName")
+                setAttribute(ExifInterface.TAG_SOFTWARE, "PresetCam")
+                saveAttributes()
+            }
+            file.readBytes()
+        } catch (e: IOException) {
+            diagnostics.warn(TAG, "Preset name not written: ${e.message.orEmpty()}")
+            jpeg
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** The kept GL session, made on first use. Runs on [glDispatcher]. */
+    private fun session(): GlSession = gl ?: run {
+        val egl = EglCore(recordable = false)
+        val surface = egl.createPbufferSurface(1, 1)
+        try {
+            egl.makeCurrent(surface)
+            val maxSize = IntArray(1)
+            GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, maxSize, 0)
+            GlSession(egl, surface, FilterProgram(external = false), maxSize[0]).also { gl = it }
+        } catch (e: IllegalStateException) {
+            // Shader compile/link or EGL failure: free what was made and let apply() report it.
+            egl.releaseSurface(surface)
+            egl.release()
+            throw e
+        }
+    }
+
+    /** Frees the kept GL context, e.g. when the camera screen goes away. Safe to call any time. */
+    suspend fun release() {
+        withContext(glDispatcher) {
+            gl?.release()
+            gl = null
+        }
+    }
+
     /** Draws [source] through the shader into an offscreen framebuffer and reads it back. */
     private fun render(source: Bitmap, filter: GradeParams): Bitmap? {
         val width = source.width
         val height = source.height
-        val egl = EglCore(recordable = false)
-        val pbuffer = egl.createPbufferSurface(1, 1)
+        val session = session()
         try {
-            egl.makeCurrent(pbuffer)
-            val maxSize = IntArray(1)
-            GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, maxSize, 0)
-            if (width > maxSize[0] || height > maxSize[0]) {
-                diagnostics.event(TAG, "Photo ${width}x$height exceeds GL_MAX_TEXTURE_SIZE ${maxSize[0]}")
-                return null
-            }
-            val program = FilterProgram(external = false)
-            val input = program.createTexture()
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, source, 0)
+            session.egl.makeCurrent(session.surface)
+            return draw(session, source, filter, width, height)
+        } catch (e: IllegalStateException) {
+            // A lost or broken context: drop it so the next photo starts with a fresh one.
+            session.release()
+            gl = null
+            throw e
+        }
+    }
 
-            val output = program.createTexture()
+    private fun draw(session: GlSession, source: Bitmap, filter: GradeParams, width: Int, height: Int): Bitmap? {
+        if (width > session.maxTextureSize || height > session.maxTextureSize) {
+            diagnostics.event(TAG, "Photo ${width}x$height exceeds GL_MAX_TEXTURE_SIZE ${session.maxTextureSize}")
+            return null
+        }
+        val program = session.program
+        val input = program.createTexture()
+        val output = program.createTexture()
+        val framebuffers = IntArray(1)
+        try {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, input)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, source, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, output)
             GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
-            val framebuffers = IntArray(1)
             GLES20.glGenFramebuffers(1, framebuffers, 0)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffers[0])
             GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, output, 0)
             check(GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) { "Framebuffer incomplete" }
 
             // Bitmap row 0 is texture row 0 and glReadPixels returns row 0 first: no flip needed.
-            val identity = FloatArray(MATRIX_SIZE).also { Matrix.setIdentityM(it, 0) }
-            program.draw(input, identity, filter, PHOTO_SEED, width, height)
+            program.draw(input, IDENTITY, filter, PHOTO_SEED, width, height)
 
             val pixels = ByteBuffer.allocateDirect(width * height * BYTES_PER_PIXEL).order(ByteOrder.nativeOrder())
             GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
             pixels.rewind()
-            val result = createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            result.copyPixelsFromBuffer(pixels)
-
+            return createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(pixels) }
+        } finally {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-            GLES20.glDeleteFramebuffers(1, framebuffers, 0)
+            if (framebuffers[0] != 0) GLES20.glDeleteFramebuffers(1, framebuffers, 0)
             program.deleteTexture(input)
             program.deleteTexture(output)
-            program.release()
-            return result
-        } finally {
-            egl.releaseSurface(pbuffer)
-            egl.release()
         }
     }
 
@@ -231,5 +321,6 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
         const val MATRIX_SIZE = 16
         const val BYTES_PER_PIXEL = 4
         const val PHOTO_SEED = 7.31f
+        val IDENTITY: FloatArray = FloatArray(MATRIX_SIZE).also { Matrix.setIdentityM(it, 0) }
     }
 }
