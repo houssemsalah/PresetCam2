@@ -113,7 +113,9 @@ object DevelopKernel {
         // 3. Highlights, shadows, clarity: stops of gain from the base layers.
         var stops = 0f
         if (u.needTone) {
-            val p = perceptual(toneBase)
+            // Measured against this photo's own brightest areas, so a dark photo's highlights
+            // respond too, not just pixels near pure white.
+            val p = perceptual(toneBase) / highlightRef(a.top, u.expGainP)
             if (u.highlights < 0f) {
                 // Led by the local base only, never by the pixel, so a shine on a cheek moves
                 // with the skin around it instead of turning grey. The very top eases off, so a
@@ -133,7 +135,7 @@ object DevelopKernel {
         }
         if (u.needClarity) {
             val p = perceptual(clarityBase)
-            val mid = ColorMath.smoothstep(0.03f, 0.25f, p) * (1f - ColorMath.smoothstep(0.75f, 0.98f, p))
+            val mid = ColorMath.smoothstep(0.02f, 0.2f, p) * (1f - ColorMath.smoothstep(0.8f, 0.98f, p))
             val k = if (u.clarity > 0f) CLARITY_UP else CLARITY_DOWN
             val boost = u.clarity * k * (logY - clarityBase) * mid
             stops += CLARITY_LIMIT * tanh(boost / CLARITY_LIMIT)
@@ -176,8 +178,17 @@ object DevelopKernel {
             var v2 = v
             if (u.contrast != 0f && v2 <= 1f) v2 = Adjust.contrast(v2, u.contrast)
             if (u.whites != 0f) {
-                val w = ColorMath.smoothstep(0.5f, 1f, min(v2, 1f))
-                v2 = if (u.whites > 0f) v2 * (1f + u.whites * DevelopUniforms.WHITES_UP * w) else v2 + u.whites * WHITES_DOWN * w * v2
+                // The photo's own white point, so a dark photo's brightest parts move too.
+                val ref = whitesRef(a.top, u.expGainP)
+                val w = ColorMath.smoothstep(0.5f, 1f, min(v2 / ref, 1f))
+                v2 = if (u.whites > 0f) {
+                    // Past the usual gain, lift what is below the photo's white towards white,
+                    // by up to WHITES_LIFT of the gap; it never crosses 1 by itself.
+                    val lift = WHITES_LIFT * (1f - ref)
+                    v2 * (1f + u.whites * DevelopUniforms.WHITES_UP * w) + u.whites * lift * w * max(1f - v2, 0f)
+                } else {
+                    v2 + u.whites * WHITES_DOWN * w * v2
+                }
             }
             if (u.blacks != 0f) {
                 val w = 1f - ColorMath.smoothstep(0f, 0.45f, v2)
@@ -232,6 +243,12 @@ object DevelopKernel {
         for (i in 0..2) out[i] = out[i].coerceIn(0f, 1f)
     }
 
+    /** The highlights mask's reference: the photo's brightest areas after exposure, never below half. */
+    fun highlightRef(top: Float, expGainP: Float): Float = (top * expGainP).coerceIn(HIGHLIGHT_REF_MIN, 1f)
+
+    /** The whites curve's reference white, after exposure. */
+    fun whitesRef(top: Float, expGainP: Float): Float = (top * expGainP).coerceIn(WHITES_REF_MIN, 1f)
+
     /** Rounds a developed colour to 8 bits, with dither below half a step to stop banding. */
     fun quantize(e: FloatArray, x: Int, y: Int, clipping: Boolean): Int {
         val d = hash(x + 7919, y + 104729) * DITHER
@@ -241,7 +258,8 @@ object DevelopKernel {
         if (clipping) {
             if (max(e[0], max(e[1], e[2])) >= CLIP_HIGH) {
                 r = 1f; g = 0.15f; b = 0.15f
-            } else if (max(e[0], max(e[1], e[2])) <= CLIP_LOW) {
+            } else if (min(e[0], min(e[1], e[2])) <= CLIP_LOW) {
+                // Any channel at 0, the same rule Histogram counts shadow clipping by.
                 r = 0.15f; g = 0.4f; b = 1f
             }
         }
@@ -417,9 +435,9 @@ object DevelopKernel {
     const val HIGHLIGHTS_TOP: Float = 0.4f
     const val SHADOWS_UP: Float = 2.2f
     const val SHADOWS_DOWN: Float = 1.2f
-    const val CLARITY_UP: Float = 1.6f
-    const val CLARITY_DOWN: Float = 0.9f
-    const val CLARITY_LIMIT: Float = 0.9f
+    const val CLARITY_UP: Float = 2.3f
+    const val CLARITY_DOWN: Float = 1.1f
+    const val CLARITY_LIMIT: Float = 1.4f
     const val TEXTURE_UP: Float = 2.0f
     const val TEXTURE_DOWN: Float = 0.9f
     const val TEXTURE_LIMIT: Float = 0.2f
@@ -427,6 +445,9 @@ object DevelopKernel {
     const val SHARPEN_GAIN: Float = 1.4f
     const val HALO_SLACK: Float = 0.25f
     const val WHITES_DOWN: Float = 0.22f
+    const val WHITES_LIFT: Float = 0.9f
+    const val WHITES_REF_MIN: Float = 0.4f
+    const val HIGHLIGHT_REF_MIN: Float = 0.5f
     const val BLACKS_DOWN: Float = 0.5f
     const val BLACKS_UP: Float = 0.1f
     const val VIGNETTE_DARK: Float = 2.5f
