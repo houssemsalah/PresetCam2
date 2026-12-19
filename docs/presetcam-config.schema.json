@@ -149,6 +149,15 @@
                 },
                 "floatingShutter": {
                     "type": "boolean"
+                },
+                "motionPhoto": {
+                    "type": "boolean"
+                },
+                "palmShutter": {
+                    "type": "boolean"
+                },
+                "voiceShutter": {
+                    "type": "boolean"
                 }
             }
         },

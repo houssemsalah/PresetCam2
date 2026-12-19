@@ -16,6 +16,12 @@ import com.presetcam.camera.ActiveSession
 import com.presetcam.camera.ApplyResult
 import com.presetcam.camera.CameraEngine
 import com.presetcam.camera.CameraPowerManager
+import com.presetcam.camera.CaptureExtras
+import com.presetcam.camera.FrameTap
+import com.presetcam.camera.GestureTrigger
+import com.presetcam.camera.GestureUiState
+import com.presetcam.camera.PanoramaPhase
+import com.presetcam.camera.PanoramaUiState
 import com.presetcam.camera.CaptureOutcome
 import com.presetcam.camera.DeviceStatus
 import com.presetcam.camera.HighSpeedPreview
@@ -178,6 +184,8 @@ private data class SessionRequest(
     val beforeView: Boolean,
     /** Pro video's recorder settings; a change rebinds the video session when idle. */
     val recorder: RecorderSpec = RecorderSpec.DEFAULT,
+    /** Viewfinder frames for panorama, motion photos or the palm shutter. */
+    val frameTap: FrameTap? = null,
 )
 
 class CameraViewModel(
@@ -191,6 +199,7 @@ class CameraViewModel(
     private val deviceStatus: DeviceStatus,
     private val locationTagger: LocationTagger,
     private val sceneSensors: SceneSensors,
+    private val extras: CaptureExtras,
     /** Battery and heat care (Backup, sharing and battery task); null in tests. */
     private val power: CameraPowerManager? = null,
 ) : ViewModel() {
@@ -491,7 +500,8 @@ class CameraViewModel(
                 if (plan == null || caps == null) {
                     null
                 } else {
-                    SessionRequest(plan, gpuFailures, recovery + refused, state.facing, state.assistant, caps, state.beforeView, recorder)
+                    val tap = CaptureExtras.frameTapFor(state.mode, plan.preset.extension, state.assistant, state.facing)
+                    SessionRequest(plan, gpuFailures, recovery + refused, state.facing, state.assistant, caps, state.beforeView, recorder, tap)
                 }
             }
                 .distinctUntilChanged()
@@ -500,7 +510,7 @@ class CameraViewModel(
                     recordState(request)
                     val result = engine.apply(
                         owner, surfaceProvider, request.facing, request.plan, request.assistant, request.capabilities,
-                        beforeView = request.beforeView, beforeRebind = beforeRebind,
+                        beforeView = request.beforeView, frameTap = request.frameTap, beforeRebind = beforeRebind,
                     )
                     when (result) {
                         ApplyResult.Applied, ApplyResult.BusyRecording -> Unit
@@ -679,7 +689,7 @@ class CameraViewModel(
         if (ShootingMode.of(preset) == this) preset else applyTo(preset)
 
     fun setShootingMode(mode: ShootingMode) {
-        if (recording.value != RecordingState.Idle || mode == edit.value.mode) return
+        if (recording.value != RecordingState.Idle || mode == edit.value.mode || extras.panorama.isBusy) return
         cancelTimer()
         edit.update { it.copy(mode = mode, working = mode.applyTo(it.working)) }
     }
@@ -717,7 +727,7 @@ class CameraViewModel(
     }
 
     fun switchFacing() {
-        if (recording.value != RecordingState.Idle) return
+        if (recording.value != RecordingState.Idle || extras.panorama.isBusy) return
         val next = if (edit.value.facing == LensFacing.BACK) LensFacing.FRONT else LensFacing.BACK
         if (next == LensFacing.FRONT && !device.value.hasFront) return
         val caps = engine.capabilities(next)
@@ -917,18 +927,22 @@ class CameraViewModel(
     }
 
     /** Shutter press: honours the preset's self-timer for photos; a second press cancels a running countdown. */
-    fun shutter(withAudio: Boolean) {
+    fun shutter(withAudio: Boolean, timerSeconds: Int? = null) {
         val state = uiState.value
         val plan = state.plan ?: return
         if (state.countdown != null) {
             cancelTimer()
             return
         }
+        if (state.mode == ShootingMode.PANORAMA) {
+            panoramaShutter(state, plan)
+            return
+        }
         if (state.busy) return
         val settings = state.assistant
         when (plan.preset.mode) {
             CaptureMode.PHOTO -> {
-                val seconds = plan.preset.options.timerSeconds
+                val seconds = timerSeconds ?: plan.preset.options.timerSeconds
                 timerJob = viewModelScope.launch {
                     for (remaining in seconds downTo 1) {
                         edit.update { it.copy(countdown = remaining) }
@@ -964,7 +978,8 @@ class CameraViewModel(
      * camera has the frames (true) so the next photo can be taken; the photo finishes in the
      * background and updates the thumbnail when saved. False when nothing was captured.
      */
-    private suspend fun capture(plan: ExposurePlan, settings: AssistantSettings): Boolean {
+    private suspend fun capture(plan: ExposurePlan, settings: AssistantSettings, motion: Boolean = true): Boolean {
+        val motionMark = if (motion && settings.motionPhoto) extras.motion.markShutter() else null
         val tags = CameraEngine.PhotoTags(
             presetName = plan.preset.name,
             location = if (settings.locationTags) locationTagger.current() else null,
@@ -987,8 +1002,9 @@ class CameraViewModel(
             }
         }) { outcome ->
             when (outcome) {
-                is CaptureOutcome.Saved -> edit.update {
-                    it.copy(lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture, message = outcome.note ?: it.message)
+                is CaptureOutcome.Saved -> {
+                    edit.update { it.copy(lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture, message = outcome.note ?: it.message) }
+                    if (motionMark != null) attachMotion(motionMark, outcome.uris)
                 }
                 is CaptureOutcome.Failed -> fail("Capture", outcome.message)
             }
@@ -1016,7 +1032,7 @@ class CameraViewModel(
             try {
                 while (burst.value < BURST_MAX) {
                     val current = uiState.value.plan ?: break
-                    if (!capture(current, uiState.value.assistant)) break
+                    if (!capture(current, uiState.value.assistant, motion = false)) break
                     burst.update { it + 1 }
                 }
             } finally {
@@ -1033,13 +1049,107 @@ class CameraViewModel(
         burstJob?.cancel()
     }
 
+    /** Panorama guide state, palm and voice shutter state, and whether motion photos are recording. */
+    val panorama: StateFlow<PanoramaUiState> = extras.panorama.state
+    val gestures: StateFlow<GestureUiState> = extras.gestures.state
+    private val _motionLive = MutableStateFlow(false)
+    val motionLive: StateFlow<Boolean> = _motionLive.asStateFlow()
+
+    /** The camera screen is resumed (in front) or not: voice listens and a sweep runs only then. */
+    fun onScreenResumed(resumed: Boolean) {
+        extras.gestures.setResumed(resumed)
+        if (!resumed) extras.panorama.cancel()
+    }
+
+    private fun panoramaShutter(state: CameraUiState, plan: ExposurePlan) {
+        val caps = state.capabilities ?: return
+        val zoom = plan.preset.zoomRatio
+        val focal = plan.lens?.let { it.equivalentFocalMm * (zoom / it.zoomBase) } ?: (caps.equivalentFocalMmAt1x * zoom)
+        extras.panorama.shutter(focal, frameTapBound = state.active?.frameTap == FrameTap.PANORAMA)?.let(::showMessage)
+    }
+
+    private fun attachMotion(shutterUs: Long, uris: List<Uri>) {
+        viewModelScope.launch {
+            val result = extras.motion.attach(shutterUs, uris, bestMoment = true)
+            if (result.bestMoment != null) {
+                edit.update { it.copy(message = "Someone blinked, so an open-eyes copy from the motion photo was saved too") }
+            }
+        }
+    }
+
+    private data class ExtrasConfig(
+        val mode: ShootingMode,
+        val motion: Boolean,
+        val palm: Boolean,
+        val voice: Boolean,
+        val tap: FrameTap?,
+        val recording: Boolean,
+    )
+
+    private fun watchCaptureExtras() {
+        viewModelScope.launch {
+            combine(edit, assistant, engine.active, recording) { e, a, active, rec ->
+                ExtrasConfig(e.mode, a.motionPhoto, a.palmShutter, a.voiceShutter, active?.frameTap, rec != RecordingState.Idle)
+            }.distinctUntilChanged().collect { c ->
+                extras.panorama.setArmed(c.mode == ShootingMode.PANORAMA)
+                val motionOn = c.motion && c.tap == FrameTap.MOTION && !c.recording
+                extras.motion.setActive(motionOn)
+                _motionLive.value = motionOn
+                extras.gestures.configure(
+                    palm = c.palm && c.tap == FrameTap.MOTION,
+                    voice = c.voice,
+                    videoMode = c.mode.isVideo,
+                    recording = c.recording,
+                )
+            }
+        }
+        viewModelScope.launch {
+            extras.gestures.triggers.collect { trigger ->
+                val state = uiState.value
+                if (state.countdown != null || state.busy || state.editorOpen) return@collect
+                val recordingNow = recording.value is RecordingState.Recording
+                when (trigger) {
+                    GestureTrigger.PALM -> if (!state.mode.isVideo) shutter(withAudio = false, timerSeconds = PALM_TIMER_SECONDS)
+                    GestureTrigger.VOICE_PHOTO -> if (!state.mode.isVideo) shutter(withAudio = false)
+                    GestureTrigger.VOICE_START_VIDEO -> if (state.mode.isVideo && !recordingNow) shutter(withAudio = true)
+                    GestureTrigger.VOICE_STOP_VIDEO -> if (recordingNow) shutter(withAudio = true)
+                }
+            }
+        }
+        viewModelScope.launch {
+            extras.panorama.state.collect { pano ->
+                when (val phase = pano.phase) {
+                    is PanoramaPhase.Saved -> {
+                        edit.update { it.copy(lastCapture = phase.uri, message = "Panorama saved", captureFlash = System.nanoTime()) }
+                        extras.panorama.acknowledge()
+                        refreshStorage()
+                    }
+                    is PanoramaPhase.Failed -> {
+                        fail("Panorama", phase.message)
+                        extras.panorama.acknowledge()
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
     private fun cancelTimer() {
         timerJob?.cancel()
         timerJob = null
         edit.update { it.copy(countdown = null, busy = false) }
     }
 
+    // Last in the class: the collectors start at once and use the properties above.
+    init {
+        watchCaptureExtras()
+    }
+
     override fun onCleared() {
+        extras.panorama.cancel()
+        extras.panorama.setArmed(false)
+        extras.motion.setActive(false)
+        extras.gestures.configure(palm = false, voice = false, videoMode = false, recording = false)
         engine.release()
         super.onCleared()
     }
@@ -1057,6 +1167,8 @@ class CameraViewModel(
         private const val RECOVERY_MIN_INTERVAL_MS = 4_000L
         private const val MAX_NOTE_LINES = 2
         private const val BURST_MAX = 50
+        /** The palm shutter starts a short timer so the hand can come down before the photo. */
+        private const val PALM_TIMER_SECONDS = 2
         private const val LABEL_SIDE = 320
         private const val ZOOM_STEP_MARGIN = 1.02f
         private const val DARK_ISO = 1600
@@ -1075,6 +1187,7 @@ class CameraViewModel(
                     container.deviceStatus,
                     container.locationTagger,
                     container.sceneSensors,
+                    container.captureExtras,
                     container.powerManager,
                 )
             }

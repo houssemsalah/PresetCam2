@@ -40,6 +40,7 @@ import androidx.camera.core.DynamicRange
 import androidx.camera.core.ExperimentalSessionConfig
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.SurfaceOrientedMeteringPointFactory
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -223,6 +224,8 @@ data class ActiveSession(
     val extensionToneCurve: Boolean = false,
     /** Size of the photo stream CameraX really bound (ImageCapture.resolutionInfo); null in video. */
     val photoSize: PhotoSize? = null,
+    /** The viewfinder frame stream bound beside the photo stream (panorama, motion photos); null when none. */
+    val frameTap: FrameTap? = null,
 )
 
 sealed interface ApplyResult {
@@ -254,6 +257,8 @@ private data class BindKey(
     val recorder: RecorderSpec = RecorderSpec.DEFAULT,
     /** Viewfinder rate cap from battery and heat care (photo sessions without extensions); null = the camera's choice. */
     val previewFpsCap: Int? = null,
+    /** Viewfinder frames for panorama or motion photos; only in plain photo sessions. */
+    val frameTap: FrameTap? = null,
 )
 
 /**
@@ -284,6 +289,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     private var camera: Camera? = null
     private var imageCapture: ImageCapture? = null
+
+    /** Viewfinder frames for panorama and motion photos (see FrameTap). */
+    val frameHub = FrameHub()
     private var videoCapture: VideoCapture<Recorder>? = null
     private var activeRecording: Recording? = null
     private var boundKey: BindKey? = null
@@ -745,9 +753,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         assistant: AssistantSettings,
         caps: CameraCapabilities,
         beforeView: Boolean = false,
+        frameTap: FrameTap? = null,
         beforeRebind: () -> Unit = {},
     ): ApplyResult = sessionLock.withLock {
-        val key = bindKeyFor(plan, assistant, facing, caps)
+        val key = bindKeyFor(plan, assistant, facing, caps, frameTap)
         val highSpeedRunning = highSpeedConfig != null && key == requestedKey
         val needsRebind = (camera == null && !highSpeedRunning) || key != requestedKey || surfaceProvider !== boundSurfaceProvider ||
             boundKey in failedKeys
@@ -764,14 +773,18 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             beforeRebind()
             // Try what was asked, then drop the lens lock (keeping Ultra HDR), then Ultra HDR,
             // then the GPU filter; skip anything the camera already refused to stream.
+            // Motion photos give way first (they are an extra); a panorama needs its frames and keeps them longest.
+            val withoutMotion = if (key.frameTap == FrameTap.MOTION) listOf(key.copy(frameTap = null)) else emptyList()
             val all = listOf(
                 key,
                 key.copy(recorder = key.recorder.safe()),
+            ) + withoutMotion + listOf(
                 key.copy(lockedLensId = null),
                 key.copy(ultraHdr = false),
                 key.copy(lockedLensId = null, ultraHdr = false),
                 key.copy(gpuFilter = false),
                 key.copy(lockedLensId = null, ultraHdr = false, gpuFilter = false),
+                key.copy(lockedLensId = null, ultraHdr = false, gpuFilter = false, frameTap = null),
             ).distinct()
             val candidates = all.filter { it !in failedKeys }.ifEmpty { listOf(all.last()) }
             val bound = candidates.firstOrNull { candidate ->
@@ -781,7 +794,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                         "Using fallback without" +
                             (if (candidate.lockedLensId == null && key.lockedLensId != null) " lens lock ${key.lockedLensId}" else "") +
                             (if (!candidate.ultraHdr && key.ultraHdr) " Ultra HDR" else "") +
-                            (if (!candidate.gpuFilter && key.gpuFilter) " GPU filter" else ""),
+                            (if (!candidate.gpuFilter && key.gpuFilter) " GPU filter" else "") +
+                            (if (candidate.frameTap == null && key.frameTap != null) " ${key.frameTap} frames" else ""),
                     )
                 }
                 bind(lifecycleOwner, surfaceProvider, plan, candidate)
@@ -835,7 +849,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         return builder.build()
     }
 
-    private fun bindKeyFor(plan: ExposurePlan, assistant: AssistantSettings, facing: LensFacing, caps: CameraCapabilities): BindKey {
+    private fun bindKeyFor(
+        plan: ExposurePlan,
+        assistant: AssistantSettings,
+        facing: LensFacing,
+        caps: CameraCapabilities,
+        frameTap: FrameTap? = null,
+    ): BindKey {
         val preset = plan.preset
         val isPhoto = preset.mode == CaptureMode.PHOTO
         val gpu = _gpuFailures.value == 0 && plan.gpuGrade
@@ -863,6 +883,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 // The Rec.709 monitor view only applies to HLG, and not beside a GPU filter that feeds both streams.
                 _recorderSpec.value.let { if (plan.hdrVideo && !gpu) it else it.copy(sdrMonitor = false) }
             },
+            frameTap = frameTap.takeIf { isPhoto && preset.extension == ExtensionKind.NONE },
         )
     }
 
@@ -984,7 +1005,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     if (postview) captureBuilder.setPostviewEnabled(true)
                 }
                 val capture = captureBuilder.build()
-                val result = tryBind(cameraProvider, lifecycleOwner, selector, listOf(preview, capture), effect, viewPort)
+                val analysis = key.frameTap?.let { frameAnalysis(it, key.lockedLensId) }
+                val result = tryBind(cameraProvider, lifecycleOwner, selector, listOfNotNull(preview, capture, analysis), effect, viewPort)
                 if (result != null) imageCapture = capture
                 result
             }
@@ -1019,6 +1041,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             extensionStrength = extensionInfo?.isExtensionStrengthAvailable == true,
             extensionToneCurve = extension != ExtensionKind.NONE && extensionAcceptsToneCurve(key.facing, extension),
             photoSize = imageCapture?.resolutionInfo?.resolution?.let { PhotoSize(it.width, it.height, key.photoSize?.highResolution == true) },
+            frameTap = key.frameTap,
         )
         diagnostics.event(
             TAG,
@@ -1110,6 +1133,24 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         } catch (e: UnsupportedOperationException) {
             diagnostics.event(TAG, "Slow motion unsupported", e)
             null
+        }
+    }
+
+    /** The YUV viewfinder stream for [tap], on the same lens as the photo stream. */
+    private fun frameAnalysis(tap: FrameTap, lockedLensId: String?): ImageAnalysis {
+        val selector = ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+            .setResolutionStrategy(ResolutionStrategy(Size(tap.width, tap.height), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+            .build()
+        val builder = ImageAnalysis.Builder()
+            .setResolutionSelector(selector)
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+        lockedLensId?.let { Camera2Interop.Extender(builder).setPhysicalCameraId(it) }
+        return builder.build().also { analysis ->
+            analysis.setAnalyzer(frameHub.executor) { image ->
+                frameHub.dispatch(image) { e -> diagnostics.error(TAG, "Frame consumer failed", e) }
+            }
         }
     }
 

@@ -115,6 +115,16 @@ data class AssistantSettings(
     val showHistogram: Boolean = false,
     /** A second shutter button that can be dragged anywhere over the viewfinder. */
     val floatingShutter: Boolean = false,
+    /**
+     * Motion photos: 1.5 s of video before and after each photo, saved inside the JPEG in the
+     * Google Motion Photo format (plays in Samsung Gallery and Google Photos), with a "best moment"
+     * copy when someone blinked in the photo.
+     */
+    val motionPhoto: Boolean = false,
+    /** Palm shutter: hold an open palm up beside your head to start a 2 s timer. */
+    val palmShutter: Boolean = false,
+    /** Voice shutter: "cheese", "smile", "capture", "shoot" (and "record" in video). Needs the microphone. */
+    val voiceShutter: Boolean = false,
 )
 
 @Serializable
