@@ -30,6 +30,8 @@ data class PhysicalLens(
     val supportsUltraHdr: Boolean = false,
     /** REQUEST_AVAILABLE_CAPABILITIES_RAW in this lens's own characteristics: it saves its own DNG. */
     val supportsRaw: Boolean = false,
+    /** Largest normal JPEG size of this lens's own stream map (the S25 Ultra 3x lens tops out at 4000x3000, not 4080x3060). */
+    val maxPhotoSize: PhotoSize? = null,
 )
 
 /** A zoom pill: a lens's own field of view, or an in-sensor crop of a lens. */

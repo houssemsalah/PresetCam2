@@ -738,6 +738,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             // their DNGs came from a crop of the main sensor). The Camera Lab probe uses the map.
             supportsRaw = CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW in capabilities ||
                 map?.getOutputSizes(ImageFormat.RAW_SENSOR)?.isNotEmpty() == true,
+            maxPhotoSize = map?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width.toLong() * it.height }
+                ?.let { PhotoSize(it.width, it.height) },
         )
     }
 
@@ -893,7 +895,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
             },
         )
-        key.photoSize?.let { size ->
+        // A locked lens streams only sizes of its own map; ask for its largest so the bind is accepted.
+        val lensSize = key.lockedLensId?.let { id -> lensCache[key.facing]?.firstOrNull { it.id == id }?.maxPhotoSize }
+        (key.photoSize ?: lensSize)?.let { size ->
             builder.setResolutionStrategy(
                 ResolutionStrategy(Size(size.width, size.height), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
             )
