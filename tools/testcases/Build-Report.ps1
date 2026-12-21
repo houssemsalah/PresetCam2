@@ -3,7 +3,7 @@
 $csv = Join-Path $PSScriptRoot '..\..\docs\test-cases.csv'
 $out = Join-Path $PSScriptRoot '..\..\docs\TEST_RESULTS.md'
 $rows = Import-Csv -Path $csv -Encoding UTF8
-$states = 'Pass', 'Fail', 'Partial', 'Blocked', 'Not run'
+$states = 'Pass', 'Fail', 'Partial', 'Blocked', 'Not run', 'Skipped'
 $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine('# Test results')
 [void]$sb.AppendLine('')
@@ -12,13 +12,13 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine("Total: $($rows.Count) cases. " + (($states | ForEach-Object { $n = @($rows | Where-Object Status -eq $_).Count; "$_ $n" }) -join ', ') + '.')
 [void]$sb.AppendLine('')
-[void]$sb.AppendLine('| Area | Cases | Pass | Fail | Partial | Blocked | Not run |')
-[void]$sb.AppendLine('|---|---:|---:|---:|---:|---:|---:|')
+[void]$sb.AppendLine('| Area | Cases | Pass | Fail | Partial | Blocked | Not run | Skipped |')
+[void]$sb.AppendLine('|---|---:|---:|---:|---:|---:|---:|---:|')
 foreach ($g in ($rows | Group-Object Area)) {
     $c = $states | ForEach-Object { $s = $_; @($g.Group | Where-Object Status -eq $s).Count }
     [void]$sb.AppendLine("| $($g.Name) | $($g.Count) | $($c -join ' | ') |")
 }
-foreach ($s in 'Fail', 'Partial', 'Blocked') {
+foreach ($s in 'Fail', 'Partial', 'Blocked', 'Skipped') {
     $list = @($rows | Where-Object Status -eq $s)
     if ($list.Count -eq 0) { continue }
     [void]$sb.AppendLine('')
@@ -34,7 +34,7 @@ foreach ($s in 'Fail', 'Partial', 'Blocked') {
 # ---- docs/TEST_TABLE.md: the same cases as readable tables to tick off and review with an AI.
 $icon = @{
     'Pass' = [string][char]0x2705; 'Fail' = [string][char]0x274C; 'Partial' = [string][char]0x26A0
-    'Blocked' = [string][char]0x26D4; 'Not run' = [string][char]0x2610
+    'Blocked' = [string][char]0x26D4; 'Not run' = [string][char]0x2610; 'Skipped' = 'K'
 }
 function Cell([string]$s) { ($s -replace '\|', '/' -replace "`r?`n", '<br>').Trim() }
 $tb = New-Object System.Text.StringBuilder

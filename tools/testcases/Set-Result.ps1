@@ -2,7 +2,7 @@
 # Example: .\Set-Result.ps1 -Id N01 -Status Pass -Actual "Merge 34 s, 5774x4330" -Build 5f0e112
 param(
     [Parameter(Mandatory)][string]$Id,
-    [Parameter(Mandatory)][ValidateSet('Not run', 'Pass', 'Fail', 'Partial', 'Blocked')][string]$Status,
+    [Parameter(Mandatory)][ValidateSet('Not run', 'Pass', 'Fail', 'Partial', 'Blocked', 'Skipped')][string]$Status,
     [string]$Actual = '',
     [string]$Remarks = '',
     [string]$Evidence = '',

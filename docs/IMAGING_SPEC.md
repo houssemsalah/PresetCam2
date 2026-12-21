@@ -1,15 +1,32 @@
 # PresetCam — Professional Camera & Imaging Specification
 
-**Version:** v4 (replaces v3, "Final implementation specification, engineering audit and photographic quality plan", all 28 sections)
+**Version:** v4.1 (source and device-evidence update to v4; replaces v3 as the implementation reference)
 **Project type:** personal, local use on the S25 Ultra; photographic quality first (v3 §21, §24 kept and binding)
 **Reference device:** Samsung Galaxy S25 Ultra (SM-S938B, SM8750, Android 17 / API 37)
-**Reference build:** PresetCam 0.14.0 (17), branch `claude/presetcam-0.14.0-auto-colour` at `db900c7`
+**Original source baseline:** PresetCam 0.14.0 (17) at `db900c7`. **v4.1 source reviewed:** `939ae2f` plus local work in progress. Device results below are identified by the build actually tested.
 **Companion documents:** [FEATURE_MATRIX.md](../FEATURE_MATRIX.md) (hardware probe), [PRESETS.md](../PRESETS.md),
 [IMAGE_QUALITY_TESTING.md](IMAGE_QUALITY_TESTING.md), [AI_EDITING.md](AI_EDITING.md), [EDITOR_REVIEW.md](EDITOR_REVIEW.md)
 
 This document is the project's reference and goal. It says what PresetCam must become, what exists
 today (checked against the source, not only the APK), what is wrong or missing, and how each change
-is proven. It does not claim that anything in the backlog (§18) is done.
+is proven. A source change, a lab result and a release pass are different evidence.
+
+### Release decision (2026-12-21)
+
+Keep the high-precision imaging roadmap, but do not promote experimental paths or call the
+reference build ready. Close the capture reliability and output-truth gates first:
+
+| Gate | Evidence and what must be verified next |
+|---|---|
+| Build identity (S02) | Install and CI artifact hashes matched in the latest recorded run, but the extract comparison is still missing. Record the full installed APK and extract SHA-256, commit, device/OS and active lab flags for each gate run. |
+| Normal Smart (F04/N26) | Build `331dd56` timed out waiting for normal Smart timing and logged a merge OOM in `StackTone.sharpen` → `Raster.boxBlur`, on a ~50 MB allocation. The local finishing change is not device-verified. Repeat full-size normal Smart with lab super-resolution **off**; record per-stage time, Java heap and process PSS. Under warm or memory-constrained conditions, require a usable result or an explicitly reported, recoverable fallback, not a lost capture. |
+| Lens truth (N27/C03, B-09) | On `331dd56`, the 3× lock attempted lens 6, then fell back to lens 5. DNG focal lengths at 0.6×/1×/3×/5× were 2.2/6.3/6.3/18.6 mm. `939ae2f` changes locked RAW size selection but has no recorded device pass. Require bound/active camera evidence plus saved DNG focal length, size and crop evidence; if 3× telephoto is unavailable, show the substitution before capture or refuse the lock. |
+| JPEG read-back (N09, B-11) | On `331dd56`, the capture log exists but the plain JPEG lacked the PresetCam XMP block. Check the exact saved URI, MIME type, any preexisting XMP, write result and parsed namespace/fields. A log line is not a file-level pass; preserve existing EXIF/XMP, gain maps and motion payloads. |
+| Tripod RAW and preset harness (N13/N14/P05) | An earlier attempt captured Daylight RAW; the later record does not establish that Tripod Night RAW was selected. Treat those attempts as inconclusive for the target preset, even where the report says Fail. Assert the active preset ID and freshness of the capture before checking the DNG and kept-frame count. Verify the pull by exit status and by decoding the exact returned file. Rerun no-output cases with correct start/stop gestures and a controlled thermal state before attributing them to the app. |
+
+Lab super-resolution (N01) produced one 5774×4330 image in 30.99 s on `331dd56`; that is an
+execution result, not a normal Smart performance or photographic-quality pass. See
+[TEST_RESULTS.md](TEST_RESULTS.md) for the recorded cases and their original statuses.
 
 ---
 
@@ -34,7 +51,7 @@ document is that audit for the areas it covers.
 | C6 | Benchmark NAFNet/Restormer/SCUNet; use ONNX Runtime Mobile. | LiteRT 1.4.0 with the GPU delegate is in use. NAFNet-SIDD denoise and Real-ESRGAN 2× are published. SCUNet, SwinIR/HAT and CodeFormer were evaluated and rejected, with reasons ([ModelShortlist.kt](../app/src/main/java/com/presetcam/domain/upscale/ModelShortlist.kt)). | **LiteRT stays the default runtime.** ONNX/NCNN/MNN only for a model that wins an A/B and cannot run on LiteRT (§11.7). The existing model process is described in §11 and §14. |
 | C7 | "Not proven that AI models are bundled, licensed, invoked." | Models are downloaded from a manifest, load-checked against LiteRT, and refused unless the weights are Apache-2.0/MIT/BSD ([ModelManifest.kt:41-56](../app/src/main/java/com/presetcam/domain/ai/ModelManifest.kt#L41-L56)). | Licence gate is *Connected in source*. What is in the 269 MiB APK still needs a listing (B-22). |
 | C8 | Multi-frame: three modes, internals unknown. | Six modes with documented algorithms: coarse-to-fine tile alignment (HDR+-style), robust per-pixel merge, Mertens exposure fusion, focus stacking, mean/lighten time stacks, merged DNG ([domain/stack/](../app/src/main/java/com/presetcam/domain/stack/)). CI regression tests exist ([IMAGE_QUALITY_TESTING.md](IMAGE_QUALITY_TESTING.md)). | §9 describes what exists; the upgrades are specific (RAW/YUV input, noise model). |
-| C9 | (Not noticed.) | **Smart/Night/HDR merges run on 8-bit ARGB decoded from the camera's JPEGs** ([ArgbFrame.kt:9](../app/src/main/java/com/presetcam/domain/stack/ArgbFrame.kt#L9)). The editor's GPU engine works in half-float internally (`RGBA16F` textures, [DevelopGpu.kt:264](../app/src/main/java/com/presetcam/processing/DevelopGpu.kt#L264)), but its source and output are 8-bit `ARGB_8888` bitmaps ([PhotoEditor.kt:109](../app/src/main/java/com/presetcam/processing/PhotoEditor.kt#L109)). DNGs are captured and RAW-merged in float, but **the app has no RAW developer of its own**: a DNG can only reach the editor through the platform decoder, as 8-bit. | The main quality gap is the **source data** (processed 8-bit JPEGs), not the editor's arithmetic. The main engineering track is therefore better inputs (§9.3 YUV/P010, §10 RAW development), with 16-bit source/output bitmaps for those inputs (B-05…B-08). |
+| C9 | (Not noticed.) | Smart/Night/HDR rendered stacks use 8-bit JPEG input; the separate Night RAW path merges CFA data in float. The editor uses half-float GPU intermediates but 8-bit bitmap boundaries. An in-app DNG developer is connected behind a lab switch and also produces an 8-bit bitmap ([PhotoEditor.kt](../app/src/main/java/com/presetcam/processing/PhotoEditor.kt)). | Improve input and preserve precision past decode (§9.3, §10, B-05…B-08) after the reliability gates. |
 | C10 | Video: "4K60 must not silently record 4K30". | 4K60 is not exposed on this phone. HLG10 + 60 fps + preview stabilisation is supported as a CameraX feature group. The planner warns on fps fallback ([ExposurePlanner.kt:542](../app/src/main/java/com/presetcam/domain/ExposurePlanner.kt#L542)). When a 60 fps session still fails to bind, the engine retries at 30 ([CameraEngine.kt:1152](../app/src/main/java/com/presetcam/camera/CameraEngine.kt#L1152)), logs it, and the status line shows the bound rate ([CameraScreen.kt:1174](../app/src/main/java/com/presetcam/ui/CameraScreen.kt#L1174)), but no warning is raised. | Not silent, but easy to miss. Raise the same `FpsFallback` warning for the bind-time case (B-12, P2). |
 | C11 | "Cinematic flat" must not be called Log. | The preset records 10-bit HLG and uses the flat curve only as an 8-bit fallback ([DefaultPresets.kt:382](../app/src/main/java/com/presetcam/domain/DefaultPresets.kt#L382)). Only the **look label** "Flat (log)" overclaims. | Rename the look to "Flat" (B-15). Publish the curve as a `.cube` so grading tools can invert it (B-26). |
 | C12 | `looksKeepUltraHdr = true` "retains Ultra HDR". | The GPU colour stage and Ultra HDR/RAW cannot share a CameraX session. Ultra HDR is in the stream map of the ultra-wide and the logical camera only. The planner trades these explicitly ([ExposurePlanner.kt:201](../app/src/main/java/com/presetcam/domain/ExposurePlanner.kt#L201)). | §15 states the real rule. Ultra HDR is lens- **and** look-dependent. |
@@ -167,7 +184,7 @@ This is the map the backlog builds on. Items are *Connected* unless marked other
 | Presets | Kotlin built-ins, `PresetCodec` (versioned JSON), `PresetOverrides`, Lightroom XMP/lrtemplate import | Built-ins are code, user edits are overrides. |
 | Viewfinder colour | GPU filter shader + baked 3D look LUTs (OKLab, skin clamp, gamut mapping) | 8-bit, display-referred. |
 | Multi-frame | Tile-pyramid alignment, robust merge, Mertens fusion, focus stack, time stack, RAW merge to DNG | **Input is 8-bit JPEG** (except RAW merge). |
-| RAW | DNG capture, uncompressed 16-bit CFA reader, float-accumulating RAW merge written back into the gallery DNG (Night RAW), lens profiles read from DNG `WarpRectilinear`/`FixVignetteRadial` opcodes ([LensProfile.kt:204](../app/src/main/java/com/presetcam/domain/geometry/LensProfile.kt#L204)) | **No own RAW developer**; a DNG reaches the editor only as an 8-bit platform decode. |
+| RAW | DNG capture, 16-bit CFA reader, float-accumulating Night RAW merge, and lens profiles from DNG opcodes | The optional in-app DNG developer is connected, but still feeds the editor an 8-bit bitmap; device A/B pending (§10). |
 | Editor | Develop engine (GPU with a CPU reference, tiled, half-float GPU intermediates): Light, Colour, Colour mix (8 hues × HSL), Grading (3-way + global), B&W mixer; tool masks: brush strokes and Whole photo / Faces only / All but faces; retouch & portrait tools; AI repair. **Built in `domain/` but not yet wired to any screen** (corrected 2026-12-21): the full mask engine (`MaskModel`/`MaskRenderer`: linear, radial, range, AI segments for sky, vegetation, people, skin…), the segmentation and depth model catalog (incl. Depth Anything V2 Small), `LensBlur`, and the geometry tools (crop, upright, lens profile; only an upright guide is used at capture) | Source and output bitmaps are **8-bit `ARGB_8888`**. |
 | AI | LiteRT 1.4.0 + GPU delegate; manifest with licence gate; tiling with overlap blending; device/memory gates; ML Kit face/pose/labelling; MediaPipe segmentation | Models downloaded, not bundled (verify, B-22). |
 | Output | JPEG, Ultra HDR (gain map) where the stream allows, DNG, RAW+JPEG, app-side HEIF (HeifWriter) | Display P3 and P010 are supported by the hardware and unused. |
@@ -319,7 +336,7 @@ Charts (ColorChecker ΔE2000, step chart) are used only when two renderings are 
 | 44 | Moon | Exposure correct by design (C1). 10× = crop of 5×. | Validate on real moon; add optional "Moon stack" (short frames, align, mean) later. | Connected |
 | 46 | Street zone focus | 3 m in uncalibrated dioptres. | Label "approx." when uncalibrated (B-21). | Unknown |
 | 49–51 | Smart, Night stack, HDR merge | Merge on 8-bit JPEG. | RAW/YUV input track (§9.3). | Invoked (CI synthetic) |
-| 2, 15, 5 | RAW presets | No RAW developer in the app. | RAW develop track (§10). | — |
+| 2, 15, 5 | RAW presets | Lab DNG development exists, with 8-bit editor input. | Validate the RAW develop track (§10). | Connected in source |
 
 All other presets: shared checklist only. Their looks are reviewed in §8.
 
@@ -379,12 +396,12 @@ tone-mapped frames cannot do true highlight recovery. This caps the quality of N
 
 ### 9.3 Targets (in order)
 
-1. **Noise model from the camera.** Read `SENSOR_NOISE_PROFILE` (per-channel shot/read coefficients S, O: σ² = S·x + O) from the capture result. Use it for merge weights and for NR strength instead of estimating noise from the image. Applies to RAW now, and to YUV approximately.
-2. **YUV/P010 burst input** (no RAW developer needed). Capture `YUV_420_888` or `YCBCR_P010` (supported) with vendor NR set to `MINIMAL`/`OFF` and edge enhancement off where allowed, merge in float, then apply our own NR and sharpening once. The NR/edge request plumbing already exists ([CameraEngine.kt:1590-1615](../app/src/main/java/com/presetcam/camera/CameraEngine.kt#L1590-L1615)) and `NrBenchmarkRunner` already captures YUV through an `ImageReader`. This removes the double-processing and the 8-bit limit with the smallest change. Risk to check first: whether CameraX can bind a full-size YUV/P010 stream next to preview at burst rate on this phone, or whether this mode needs its own Camera2 session.
+1. **Noise model from the camera.** Use `SENSOR_NOISE_PROFILE` in its normalized RAW domain (per-channel shot/read coefficients S, O: σ² = S·x + O). For processed YUV/P010, fit or validate an output-domain noise model using flat patches; the presence of sensor metadata does not prove its coefficients describe ISP output.
+2. **Compare P010, 8-bit YUV and JPEG before choosing a capture path.** P010 removes 8-bit input quantization; `YUV_420_888` does not. Both are ISP-processed, even if vendor NR and sharpening requests are reduced. Verify the actual controls and stream metadata, including range, transfer, primaries and YCbCr conversion, before merging in a common working space. N07 shows isolated Camera2 burst feasibility on camera 0, not support with production preview, physical-lens lock, or sustained capture. Use the existing aligner and bound buffer lifetimes first. Keep JPEG as a known fallback; choose P010 or RAW by measured detail, noise, motion artifacts, latency and memory, not bit depth alone.
 3. **RAW burst merge to developed image** (needs §10). Same aligner on the green channel (or a half-resolution luma made from the CFA quad), then either:
    - **Frequency-domain robust merge** (HDR+, Hasinoff et al. 2016: per-tile Wiener-style shrinkage of the difference to the reference, using the noise model), or
    - **Kernel-regression merge with demosaicing** (Wronski et al. 2019, "Handheld multi-frame super-resolution"): merges and demosaics in one step, gains resolution from hand shake. More work; best detail. Later.
-4. **HDR by underexposed same-exposure burst** (HDR+ approach): expose for the highlights, merge N frames to remove the shadow noise, then local tone map. No bracket means no exposure-dependent ghosting. Keep bracketed Mertens fusion for extreme scenes (sun in frame) and for the JPEG path.
+4. **HDR by underexposed same-exposure burst** (HDR+ approach): protect highlights, merge N frames to reduce shadow noise, then tone map locally. Fixed exposure simplifies alignment but still requires motion rejection. Compare with bracketed Mertens fusion in static high-dynamic-range and moving scenes; keep bracketing where it wins.
 5. **Local tone mapping** on the linear merge: exposure fusion of synthetic exposures (as HDR+ does) or a fast local Laplacian filter (Paris et al. 2011; Aubry et al. 2014). Both GPU-friendly; both halo-controllable. Pick by the halo/contrast test (§17).
 6. **Motion-aware frame count.** Use gyro (`SceneSensors`) and viewfinder motion to choose N and per-frame exposure before capture (Night Sight style: fewer, longer frames when steady; more, shorter when shaking).
 
@@ -420,8 +437,11 @@ Ordered by expected visible gain. Each one is opt-in until it wins the A/B (§17
 
 ### 10.1 Today
 
-DNG capture (16-bit uncompressed CFA via `DngCreator`), RAW+JPEG, merged DNG. No in-app
-development: the editor works on the JPEG. External editors (Lightroom, etc.) can develop the DNG.
+DNG capture (uncompressed CFA stored in 16-bit samples), RAW+JPEG and merged DNG are connected.
+With the RAW developer lab switch on, the editor tries the in-app CPU path for supported Bayer
+DNGs; unsupported inputs or failed development use the platform decoder. The in-app result is
+`ARGB_8888`, not a high-precision editor source. Keep this path as a reference while measuring and
+improving output precision; do not build a second decoder for the same files.
 
 ### 10.2 Pipeline to build (GPU, half-float, with a CPU reference like `DevelopEngine`)
 
@@ -445,8 +465,8 @@ label it "approximate" since the vendor's own AWB matrices are not exposed.
 
 ### 10.4 Tools for the RAW track
 
-- **Quality reference (desktop, now):** develop the same S25 Ultra DNGs in **darktable** and **RawTherapee** (demosaic RCD/AMaZE/LMMSE, highlight reconstruction, camera matrices). Their output is the target the in-app developer must match or beat; this is v3 §24.1's "prototype outside Android first".
-- **Algorithm source:** RCD, AMaZE and darktable's "inpaint opposed" highlight reconstruction are open-source (GPL). For a private build their code may be ported; keep the port in its own module with its licence header.
+- **Quality reference:** use chart targets for absolute color and compare identical DNGs with a fixed phone RAW editor version and settings (B-34). Use darktable or RawTherapee as optional desktop reference renderers if available, not release prerequisites. A different default tone curve is not evidence of incorrect color.
+- **Algorithm choice:** keep MHC as the baseline. Evaluate RCD against it on false color, zippering, fine detail and runtime before adopting it; retain the simpler path where RCD does not win. Consult papers and tool outputs first; review licence compatibility before reusing any implementation. A separate module or licence header alone does not establish compatibility.
 - **Decoding:** the Android DNGs are uncompressed 16-bit CFA, so the existing reader (extended) is enough. **LibRaw** adds a native build and nothing for our own files; adopt it only if opening other cameras' RAWs becomes a goal. The Adobe DNG SDK, likewise.
 - **Implementation path:** GLSL compute/fragment shaders first (the develop engine already runs GLSL with a CPU reference). Move to **Halide** or C++/NEON (or Rust) through JNI only if a stage is too slow or too awkward in GLSL, measured on the device.
 - **Colour management:** the DNG matrices are the camera profile. **LittleCMS** is only needed if we embed or convert arbitrary ICC profiles; for sRGB/P3 output, fixed matrices + a stock ICC blob are enough.
@@ -643,7 +663,7 @@ second with our own RAW pipeline. It does not unlock them.
 
 ### 16.2 Reliability rules
 
-- The first frame of every burst is saved (or kept recoverable) before merging starts, so a crash never loses the shot.
+- Keep a usable reference frame recoverable before heavy processing starts. Test that a kill during merge leaves a recoverable image without a corrupt or duplicate gallery entry. A clean gallery with no saved image checks integrity, not recovery.
 - Merges run in a foreground-safe job that survives leaving the camera screen; progress is visible.
 - Low storage: check before a burst or video; refuse with the reason.
 - Thermal: `PowerPolicy` reduces frame counts and AI use under thermal status ≥ SEVERE; the UI says so.
@@ -668,7 +688,7 @@ gallery entries after a crash. Imports are validated before the library changes.
 | UI / config | Build; open the screen; apply the preset. |
 | Capture request | One real capture: lens, exposure, size, EXIF in the saved file. |
 | Image processing | A/B on 5–10 frozen real photos (faces, foliage, fabric, night, high contrast). |
-| RAW / HDR / burst / AI / GPU | Same A/B plus file integrity (opens in darktable), time and peak memory once. |
+| RAW / HDR / burst / AI / GPU | Same A/B plus format-specific file validation in an independent reader. For release gates, repeat captures at a controlled baseline and under warm conditions; log sample count, median and tail latency, Java heap/PSS, fallback and file integrity. Count timeouts separately rather than dropping them from the results. |
 | Preset schema / migration | Old exports load; new save round-trips; bad file refused without damage. |
 | Video | One real clip: `ffprobe` (size, fps, codec, transfer) and playback. |
 
@@ -686,6 +706,11 @@ comparable over time.
 slanted edge for sharpness, SNR on a grey patch for noise, LPIPS for AI model swaps. No single metric
 overrides a clearly worse-looking photo.
 
+**Diagnostic tools:** start with on-device stage timings and Android heap/PSS samples; use Perfetto
+when scheduling, GC or buffer lifetimes need a trace. Use an XMP-aware parser for the exact saved
+JPEG, a DNG tag reader for lens/RAW metadata, and `ffprobe` for video stream properties. These are
+validation tools, not new runtime dependencies.
+
 Record the outcome on the backlog item (state, build hash, input set, what was looked at).
 
 ---
@@ -702,12 +727,12 @@ Priority: **P0** = blocks "professional" quality or misleads users; **P1** = lar
 | B-03 | P0 | Extract reports each look recipe's LUT `skin` value (and the shader value, labelled) | Extract test asserts the field per look | Connected (bug) |
 | B-04 | P0 | Skin-rule test + Monk-scale measurement per look | Every hue-shifting look ≥ 0.8 or on an explained allow-list; hue shift ≤ 5° measured | Connected |
 | B-05 | P1 | 16-bit source/output path for the develop engine (GPU intermediates already half-float), used by RAW and P010 inputs | A P010 or RAW source pushed +2 EV with a strong curve shows no banding that the 8-bit path shows | Partial (GPU half-float) |
-| B-06 | P0 | YUV/P010 burst input for Smart/Night with vendor NR minimal | Beats JPEG-input merge on MTF50 and SNR on the chart; no ghost regressions | **Device result 2026-12-21 (S25 Ultra, camera 0): full-size 4080×3060 bursts of 8 frames work in every format: P010 21.0 fps, YUV 21.1 fps, RAW 23.9 fps, all with SENSOR_NOISE_PROFILE. Feasible: build the P010/RAW merge path.** Feasibility probe connected: Camera Lab → "Burst formats" captures full-size P010, YUV and RAW bursts with vendor NR minimal and reports frames, fps and noise-profile presence (`BurstFormatRunner`). The capture path follows once the probe has run on the phone |
-| B-07 | P1 | Verify the merged Night RAW DNG (already written) | Opens in darktable with correct colour; visibly less noise than frame 1 developed the same way | Connected |
-| B-08 | P1 | RAW developer (§10.2) | ΔE2000 ≤ 3 neutrals vs Lightroom default on the same DNG; no zipper on the resolution chart | Stage 1 connected behind a lab switch (Settings → "PresetCam RAW developer"): DNG colour tags read (CFA, AsShotNeutral, Color/ForwardMatrix 1-2, illuminants, orientation); MHC demosaic; dual-illuminant interpolation by CCT; Bradford; per-channel clip to white; highlight shoulder; sRGB. Unit tested (flat-field demosaic exact in all 4 layouts, neutral → white through both matrix paths, grey card end to end). Next: lens-shading GainMap, RCD demosaic, 16-bit output (B-05), editor tone defaults; device A/B pending |
-| B-09 | P0 | Resolve RAW-per-lens conflict (C4) | One DNG from each lens opened and checked; extract and UI agree | **Device result 2026-12-21, Daylight RAW preset ("1x lens locked"), zoom pills 0.6/1/3/5: DNG focal lengths 2.2 / 6.3 / 6.3 / 6.3 mm. 0.6× and 1× come from their own lenses; 3× and 5× are crops of the main sensor although the pills say "lens". Bug: the preset's lens lock does not follow the zoom pill to the telephoto cameras. Fix next (lock the lens of the chosen pill, or relabel), then re-test** |
-| B-10 | P1 | Noise model from `SENSOR_NOISE_PROFILE` drives merge weights and NR | Noise residual on flat patches matches σ model within 20 % | Connected for the RAW merge: the DNG `NoiseProfile` sets a floor under the measured noise curve (unit tested). Not applicable to JPEG merges (the ISP has already changed the noise); applies to P010/RAW merges when B-06/B-08 land |
-| B-11 | P1 | Plan read-back + XMP sidecar of plan and actual values | Every capture has the block; mismatches logged | Connected: `CaptureReadback` compares the plan with the lens and sensor values reported at the shutter (preview result), logs every capture, writes plan/actual XMP into plain JPEGs (Ultra HDR and motion photos keep their own XMP, log only). Unit tested; device check pending |
+| B-06 | P1 | Compare P010, YUV and RAW burst inputs for Smart/Night | Repeat with production preview and required lens/mode; beat JPEG at matched output size on chart detail/noise without worse motion artifacts, and meet the memory and latency budget | Partial (N07, `c0aff3e`): one isolated camera-0 run, eight frames per format at 4080×3060; P010 21.0 fps, YUV 21.1, RAW 23.9. Repeatability and production pipeline unverified |
+| B-07 | P1 | Verify the merged Night RAW DNG | Exact capture is confirmed as Tripod Night RAW and logs a successful merge, not a single-frame fallback. Independent decode succeeds; metadata is preserved; repeated flat patches show lower noise than frame 1 developed the same way | Connected; N13 evidence inconclusive |
+| B-08 | P1 | RAW developer (§10.2) | On a controlled chart capture, mean neutral-patch ΔE2000 ≤ 3 against chart references after matching exposure and white balance; inspect false colour and zippering on a resolution chart. Compare the same DNG with the fixed B-34 reference render | Stage 1 connected behind a lab switch: MHC demosaic, dual-illuminant colour and 8-bit sRGB output. Device A/B pending; lens shading, high-precision editor input (B-05) and any demosaic upgrade must be verified independently |
+| B-09 | P0 | Resolve RAW-per-lens conflict (C4) | Verify each pill's DNG and active sensor evidence; UI discloses fallback before capture | `331dd56`: 5× DNG focal length differs from main; 3× still fell back to main. `939ae2f` unverified (N27/C03) |
+| B-10 | P1 | Drive merge weights and NR with a calibrated noise model | Measure residual σ across flat patches at multiple exposure levels; compare against the 20% tolerance in the correct input domain | RAW uses the DNG `NoiseProfile` as a floor; processed input needs separate calibration |
+| B-11 | P0 | Plan read-back and embedded JPEG XMP | Parsed PresetCam namespace on eligible plain JPEG; existing metadata and auxiliary images remain valid; unsupported containers have a correlated log entry. Distinguish preview-derived estimates from still-capture metadata | Connected; device failure on `331dd56` (N09). Existing XMP is skipped by the current writer; cause of the tested omission is not established |
 | B-12 | P2 | Bind-time fps fallback raises the `FpsFallback` warning (status line already shows the real rate) | Forced bind failure shows "records 30 fps" before recording | Connected (log + status line) |
 | B-13 | P1 | HDR by underexposed burst + local tone map | Halved clipped area vs bracket fusion at equal or lower ghosting | — |
 | B-14 | P1 | Highlight-priority metering from preview histogram | Stage/neon scenes: clipped highlights ≤ 0.5 % | Connected for auto-exposure night photo presets (`HighlightPriority`, ⅓-stop steps to −2 EV with hysteresis; needs the live histogram on). Not for Concert: its shutter priority resolves to fixed sensor values, so it keeps its −⅔ EV design. Unit tested; device check pending |
@@ -743,7 +768,7 @@ Priority: **P0** = blocks "professional" quality or misleads users; **P1** = lar
 | P0-01 | Moon exposure | B-16 | Cause known (C1); reproduce on device to close, don't "fix" the exposure. |
 | P0-02 | Truthful preset application | B-11, B-12, B-17 | Planner already resolves and warns; add read-back and pre-shot visibility. |
 | P0-03 | Skin protection trace | B-03, B-04 | Traced (C2); extract fix + rule test. |
-| P0-04 | RAW integrity | B-09, B-07, B-08 | Capture and RAW merge exist and can be checked now; own development does not exist yet. |
+| P0-04 | RAW integrity | B-09, B-07, B-08 | Verify capture and merge on-device; the lab developer exists but does not yet preserve precision into the editor. |
 | P0-05 | Video output | B-12 + §7.1 item 6 | |
 | P0-06 | Multi-frame integrity | §9.5, B-06 | CI floors exist; best-single-frame fallback to add. |
 | P1-01 | Reference RAW/colour pipeline | B-05, B-08, B-34 | |
@@ -759,10 +784,10 @@ Priority: **P0** = blocks "professional" quality or misleads users; **P1** = lar
 
 ### 18.2 Execution order
 
-1. B-31 test set, B-03/B-04 skin, B-15 label, B-22 ABI trim (small, immediate).
-2. B-09 RAW per lens, B-07 merged DNG check, B-16 Moon reproduction, B-34 desktop reference.
-3. B-06 YUV/P010 bursts (feasibility spike first) → B-05 16-bit source/output → B-10 noise model.
-4. B-08 RAW developer → B-13 HDR by burst → B-29 multi-frame super-resolution.
+1. Pin the installed build (B-02/S02), repair and smoke-test the harness, then rerun F04/N26, B-09, B-11, and B-07/B-36. Use targeted runs before repeating all presets. Freeze the B-31 test set in parallel.
+2. Close the reproduced capture/metadata defects and confirm the required fallback behavior. Keep diagnostics and label corrections (B-03/B-04/B-15) separate from output changes.
+3. Compare P010, RAW and JPEG at matched conditions (B-06/B-10). Extend the existing B-08 developer and preserve precision at the B-05 editor boundary only where the measured output improves; use B-34's phone reference.
+4. Gate B-13 HDR and B-29 super-resolution on reliable capture and a real-scene win over the best single frame at matched output size.
 5. B-35 NPU path (independent; can start any time after B-31).
 6. Everything else by expected visible gain (v3 §27.5: order is a default, not a lock).
 
