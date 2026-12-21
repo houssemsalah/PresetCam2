@@ -62,16 +62,17 @@ object StackPipeline {
     ): Output = withContext(Dispatchers.Default) {
         require(mode == MultiFrame.SMART || mode == MultiFrame.NIGHT) { "Only Smart and Night stack frames" }
         require(count > 0 && referenceIndex in 0 until count) { "Bad frame count or reference" }
-        val reference = frame(referenceIndex)
-        val merger = StackMerger(reference)
+        // The reference frame is not kept in a local: the merger has copied it into its sums, and
+        // its 50 MB of pixels must be collectable before the finishing step's memory peak.
+        val merger = StackMerger(frame(referenceIndex))
         val others = (0 until count).filter { it != referenceIndex }
         val records = mutableListOf<FrameRecord>()
-        val prefetch = reference.width.toLong() * reference.height <= PREFETCH_MAX_PIXELS
+        val prefetch = merger.width.toLong() * merger.height <= PREFETCH_MAX_PIXELS
         val workers = max(1, threads)
 
         fun load(index: Int): Loaded {
             val next = frame(index)
-            if (next.width != reference.width || next.height != reference.height) return Loaded(index, next, null)
+            if (next.width != merger.width || next.height != merger.height) return Loaded(index, next, null)
             return Loaded(index, next, merger.prepare(next))
         }
 

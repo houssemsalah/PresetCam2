@@ -15,7 +15,7 @@ import kotlin.math.min
  *
  * Accumulation is split by rows so callers can run it on several cores.
  */
-class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEFAULT_SCALE) {
+class StackMerger(reference: ArgbFrame, private val scale: Int = DEFAULT_SCALE) {
     val width: Int = reference.width
     val height: Int = reference.height
     private val refLuma: Plane = reference.luma(scale)
@@ -267,23 +267,32 @@ data class StackTone(val shadowLift: Float, val sharpen: Float) {
 
         private fun sharpen(luma: Plane, out: FloatArray, amount: Float) {
             val core = CORE_SIGMAS * FrameStats.noiseSigma(luma)
-            // Never more than two filtered planes alive at once (a 12 MP plane is 50 MB, and the heap is 512 MB).
-            run {
-                val fine = Raster.boxBlur(luma, 1)
-                val medium = Raster.boxBlur(luma, MEDIUM_RADIUS)
-                for (i in out.indices) {
-                    val y = luma.values[i]
-                    val boost = coring(y - fine.values[i], core) + MEDIUM_WEIGHT * coring(fine.values[i] - medium.values[i], core * MEDIUM_CORE)
-                    out[i] += amount * boost
+            // In strips of rows with a halo as wide as the largest filter radius: the result is the
+            // same as on the whole plane, but the filtered planes are a few MB instead of 4 x 50 MB.
+            val w = luma.width
+            val h = luma.height
+            val halo = MEDIUM_RADIUS
+            var y0 = 0
+            while (y0 < h) {
+                val y1 = min(h, y0 + SHARPEN_STRIP)
+                val a0 = max(0, y0 - halo)
+                val a1 = min(h, y1 + halo)
+                val sub = Plane(w, a1 - a0, luma.values.copyOfRange(a0 * w, a1 * w))
+                val fine = Raster.boxBlur(sub, 1).values
+                val medium = Raster.boxBlur(sub, MEDIUM_RADIUS).values
+                val low = Raster.minFilter(sub, 1).values
+                val high = Raster.maxFilter(sub, 1).values
+                val s = sub.values
+                for (y in y0 until y1) {
+                    val row = (y - a0) * w
+                    for (x in 0 until w) {
+                        val j = row + x
+                        val i = y * w + x
+                        val boost = coring(s[j] - fine[j], core) + MEDIUM_WEIGHT * coring(fine[j] - medium[j], core * MEDIUM_CORE)
+                        out[i] = (out[i] + amount * boost).coerceIn(low[j] - OVERSHOOT, high[j] + OVERSHOOT)
+                    }
                 }
-            }
-            run {
-                val low = Raster.minFilter(luma, 1)
-                for (i in out.indices) out[i] = max(out[i], low.values[i] - OVERSHOOT)
-            }
-            run {
-                val high = Raster.maxFilter(luma, 1)
-                for (i in out.indices) out[i] = min(out[i], high.values[i] + OVERSHOOT)
+                y0 = y1
             }
         }
 
@@ -312,6 +321,7 @@ data class StackTone(val shadowLift: Float, val sharpen: Float) {
         private const val OPAQUE: Int = -0x1000000
         private const val CORE_SIGMAS: Float = 1f
         private const val MEDIUM_RADIUS: Int = 3
+        private const val SHARPEN_STRIP: Int = 256
         private const val MEDIUM_WEIGHT: Float = 0.5f
         private const val MEDIUM_CORE: Float = 0.5f
         /** Sharpening may go this far (0..1 luma) beyond the 3x3 neighbourhood's range. */
