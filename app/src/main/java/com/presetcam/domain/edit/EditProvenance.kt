@@ -54,6 +54,21 @@ object JpegXmp {
     private const val HEADER: String = "http://ns.adobe.com/xap/1.0/\u0000"
     private const val MAX_SEGMENT: Int = 65_533
 
+    /** True when [jpeg] already has an XMP segment (Ultra HDR and motion photos keep theirs there). */
+    fun hasXmp(jpeg: ByteArray): Boolean {
+        if (jpeg.size < 4 || u8(jpeg, 0) != 0xFF || u8(jpeg, 1) != 0xD8) return false
+        var pos = 2
+        while (pos + 4 <= jpeg.size && u8(jpeg, pos) == 0xFF) {
+            val marker = u8(jpeg, pos + 1)
+            if (marker == SOS || marker == EOI) return false
+            val length = (u8(jpeg, pos + 2) shl 8) or u8(jpeg, pos + 3)
+            if (length < 2) return false
+            if (marker == APP1 && startsWith(jpeg, pos + 4, HEADER)) return true
+            pos += 2 + length
+        }
+        return false
+    }
+
     /** [jpeg] with [xmp] added; an XMP segment already in [jpeg] is replaced. Unchanged when not a JPEG. */
     fun insert(jpeg: ByteArray, xmp: String): ByteArray {
         if (jpeg.size < 4 || u8(jpeg, 0) != 0xFF || u8(jpeg, 1) != 0xD8) return jpeg

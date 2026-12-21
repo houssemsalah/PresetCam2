@@ -996,6 +996,7 @@ class CameraViewModel(
             focusFirst = settings.focusFirst,
             autoIsoMax = settings.autoIsoMax,
             autoSlowestNanos = if (settings.autoSlowestShutter > 0) 1_000_000_000L / settings.autoSlowestShutter else 0L,
+            planned = com.presetcam.domain.PlannedCapture.of(plan),
         )
         val format = plan.preset.photoFormat
         return captureQueue.submit({ captured ->

@@ -72,9 +72,13 @@ import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.LifecycleOwner
 import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.domain.ActualCapture
 import com.presetcam.domain.CameraCapabilities
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.CaptureMode
+import com.presetcam.domain.CaptureReadback
+import com.presetcam.domain.PlannedCapture
+import com.presetcam.domain.edit.JpegXmp
 import com.presetcam.domain.CloseUpDetector
 import com.presetcam.domain.DetailModes
 import com.presetcam.domain.DetailTuner
@@ -1961,6 +1965,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val autoIsoMax: Int = 0,
         /** Slowest shutter auto exposure may use for a single photo, in ns; 0 = none. */
         val autoSlowestNanos: Long = 0L,
+        /** What the plan promised, compared with the camera's report after the shot (spec B-11). */
+        val planned: PlannedCapture? = null,
     )
 
     /**
@@ -1998,6 +2004,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
         }
         if (captured !is CaptureOutcome.Saved) return captured
+        // The camera's own report at the shutter press: the lens in use and the sensor values.
+        val actual = ActualCapture(_live3A.value.activeLensId, lastFrameExposure?.iso, lastFrameExposure?.shutterNanos)
         val capturedAt = SystemClock.elapsedRealtime()
         val kind = burst?.let { "${tags.multiFrame} ${it.size} frames" } ?: format.name
         _perf.update {
@@ -2021,7 +2029,38 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             )
             val detail = if (stages.isEmpty()) "" else " (${stages.joinToString(", ")})"
             diagnostics.event(TAG, "Photo $kind: frames in ${capturedAt - pressedAt} ms, finished in $processing ms$detail")
+            tags.planned?.let { recordReadback(it, actual, finished) }
             finished
+        }
+    }
+
+    /**
+     * Spec B-11: logs where the camera did not do what the plan said, and writes the plan, the
+     * reported values and the differences into each plain JPEG as XMP. Files that already carry
+     * XMP (Ultra HDR, motion photos) are left untouched; their read-back is in the log only.
+     */
+    private suspend fun recordReadback(planned: PlannedCapture, actual: ActualCapture, outcome: CaptureOutcome) {
+        val saved = outcome as? CaptureOutcome.Saved ?: return
+        val differences = CaptureReadback.differences(planned, actual)
+        diagnostics.event(TAG, "Read-back ${planned.presetName}: ${differences.joinToString("; ").ifEmpty { "as planned" }}")
+        val xmp = CaptureReadback.xmp(planned, actual, differences)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val resolver = appContext.contentResolver
+            saved.uris.filter { resolver.getType(it) == MIME_JPEG }.forEach { uri ->
+                try {
+                    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@forEach
+                    if (JpegXmp.hasXmp(bytes)) return@forEach
+                    val tagged = JpegXmp.insert(bytes, xmp)
+                    if (tagged.size <= bytes.size) return@forEach
+                    resolver.openOutputStream(uri, "wt")?.use { it.write(tagged) }
+                } catch (e: java.io.IOException) {
+                    diagnostics.warn(TAG, "Read-back not written to $uri: ${e.message.orEmpty()}")
+                } catch (e: SecurityException) {
+                    diagnostics.warn(TAG, "Read-back not written to $uri: ${e.message.orEmpty()}")
+                } catch (e: IllegalArgumentException) {
+                    diagnostics.warn(TAG, "Read-back not written to $uri: ${e.message.orEmpty()}")
+                }
+            }
         }
     }
 

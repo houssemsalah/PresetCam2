@@ -701,7 +701,7 @@ Priority: **P0** = blocks "professional" quality or misleads users; **P1** = lar
 | B-08 | P1 | RAW developer (§10.2) | ΔE2000 ≤ 3 neutrals vs Lightroom default on the same DNG; no zipper on the resolution chart | — |
 | B-09 | P0 | Resolve RAW-per-lens conflict (C4) | One DNG from each lens opened and checked; extract and UI agree | Unknown |
 | B-10 | P1 | Noise model from `SENSOR_NOISE_PROFILE` drives merge weights and NR | Noise residual on flat patches matches σ model within 20 % | Connected for the RAW merge: the DNG `NoiseProfile` sets a floor under the measured noise curve (unit tested). Not applicable to JPEG merges (the ISP has already changed the noise); applies to P010/RAW merges when B-06/B-08 land |
-| B-11 | P1 | Plan read-back + XMP sidecar of plan and actual values | Every capture has the block; mismatches logged | Partial |
+| B-11 | P1 | Plan read-back + XMP sidecar of plan and actual values | Every capture has the block; mismatches logged | Connected: `CaptureReadback` compares the plan with the lens and sensor values reported at the shutter (preview result), logs every capture, writes plan/actual XMP into plain JPEGs (Ultra HDR and motion photos keep their own XMP, log only). Unit tested; device check pending |
 | B-12 | P2 | Bind-time fps fallback raises the `FpsFallback` warning (status line already shows the real rate) | Forced bind failure shows "records 30 fps" before recording | Connected (log + status line) |
 | B-13 | P1 | HDR by underexposed burst + local tone map | Halved clipped area vs bracket fusion at equal or lower ghosting | — |
 | B-14 | P1 | Highlight-priority metering from preview histogram | Stage/neon scenes: clipped highlights ≤ 0.5 % | — |
