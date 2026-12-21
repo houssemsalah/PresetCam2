@@ -41,7 +41,9 @@ jobs:
       - name: Show failing unit tests
         if: failure()
         run: |
-          grep -E '^e: |What went wrong|^> ' "$RUNNER_TEMP/unit-tests.log" | head -20 | sed 's/^/::error::/' || true
+          LOG="$RUNNER_TEMP/unit-tests.log"
+          MSG=$( { grep -E '^e: |FAILED$|Test.*FAILED' "$LOG"; grep -A6 'What went wrong' "$LOG"; } | grep -v '^> Task' | head -40 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
+          [ -n "$MSG" ] && echo "::error title=Unit test build::$MSG" || true
           python3 - <<'EOF'
           import glob, xml.etree.ElementTree as ET
           for f in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
