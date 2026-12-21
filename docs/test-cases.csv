@@ -1,10 +1,10 @@
 ﻿"ID","Area","Priority","Title","Description","Preconditions","Steps","Expected result","Who","Spec ref","Status","Actual result","Remarks","Evidence","Tested on","Build"
 "S01","Setup","P0","Install over the old build","The CI debug APK must install over the existing app without losing data.","Phone connected with USB debugging; APK saved to Downloads.","1. adb install -r the APK
 2. Open the app
-3. Check presets, favourites and settings","Install reports Success; presets, favourites, settings and saved edits are still there.","Auto","B-22","Pass","Installed over the old build with pm install -r (Success); presets and settings kept; APK 147 MB.","The phone downloads the CI APK itself (curl), because the company network blocks the PC.","adb","2026-12-21 16:22","54c39ad"
+3. Check presets, favourites and settings","Install reports Success; presets, favourites, settings and saved edits are still there.","Auto","B-22","Pass","Installed over the old build with pm install -r (Success); presets and settings kept; APK 147 MB.","The phone downloads the CI APK itself (curl), because the company network blocks the PC. [phone thermal status 2, throttled: timings are pessimistic]","adb","2026-12-21 16:47","47e256f"
 "S02","Setup","P1","Installed APK hash equals the extract","Every extract names the exact build it came from.","S01 done.","1. Run Extract everything and read apkSha256
 2. adb shell sha256sum on the installed base.apk
-3. Compare","The two SHA-256 values are identical; buildCommit matches the pushed commit.","Auto","B-02","Partial","Installed APK sha256 f49bb6c16f95 equals the file the phone downloaded from the CI release.","Comparison with the apkSha256 inside an Extract file is still to do.","adb sha256sum","2026-12-21 16:22","54c39ad"
+3. Compare","The two SHA-256 values are identical; buildCommit matches the pushed commit.","Auto","B-02","Partial","Installed APK sha256 577cfd4b131e equals the file the phone downloaded from the CI release.","Comparison with the apkSha256 inside an Extract file is still to do. [phone thermal status 2, throttled: timings are pessimistic]","adb sha256sum","2026-12-21 16:47","47e256f"
 "S03","Setup","P1","First launch and permissions","The app asks for camera, microphone and location only when needed.","Fresh install or permissions revoked.","1. Launch
 2. Grant camera
 3. Start a video

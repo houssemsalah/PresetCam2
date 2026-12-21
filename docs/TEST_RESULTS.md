@@ -29,7 +29,7 @@ Total: 254 cases. Pass 3, Fail 2, Partial 8, Blocked 0, Not run 241.
 
 ## Partial (8)
 
-- **S02 Installed APK hash equals the extract** (build 54c39ad, 2026-12-21 16:22): Installed APK sha256 f49bb6c16f95 equals the file the phone downloaded from the CI release. *Comparison with the apkSha256 inside an Extract file is still to do.*
+- **S02 Installed APK hash equals the extract** (build 47e256f, 2026-12-21 16:47): Installed APK sha256 577cfd4b131e equals the file the phone downloaded from the CI release. *Comparison with the apkSha256 inside an Extract file is still to do. [phone thermal status 2, throttled: timings are pessimistic]*
 - **S03 First launch and permissions** (build 2db4fd9, 2026-12-21): App launched and the camera ran without a crash. *Permissions were already granted, so the first-run prompts were not exercised.*
 - **N07 Burst formats probe** (build c0aff3e, 2026-12-21): P010, YUV and RAW: 8 of 8 frames at 4080x3060, 21.0, 21.1 and 23.9 fps, noise profile in every format. *First run only; the second run for repeatability is still to do.*
 - **N09 Capture read-back and XMP** (build 2db4fd9, 2026-12-21): Log shows: Read-back Daily: as planned. *The XMP block in the saved file and the Ultra HDR case were not checked yet.*
