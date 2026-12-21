@@ -53,6 +53,7 @@ fun QualityBenches(viewModel: CameraLabViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         CompareSection(viewModel)
         NrBenchSection(viewModel)
+        BurstBenchSection(viewModel)
         LensBenchSection(viewModel)
         MergesSection(viewModel)
     }
@@ -162,6 +163,36 @@ private fun NrBenchSection(viewModel: CameraLabViewModel) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { share(context, s.files, "text/plain") }) { Text("Share") }
                     OutlinedButton(onClick = viewModel::runNrBenchmark) { Text("Run again") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BurstBenchSection(viewModel: CameraLabViewModel) {
+    val context = LocalContext.current
+    val state by viewModel.burstBench.collectAsStateWithLifecycle()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionTitle("Burst formats")
+        Text(
+            "Checks whether the main camera can deliver full-size 10-bit (P010), 8-bit YUV and RAW bursts with its own " +
+                "noise reduction turned down, and how fast. This decides how PresetCam's merges can improve. Any steady " +
+                "scene; takes about 10 seconds.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        when (val s = state) {
+            BenchState.Idle -> Button(onClick = viewModel::runBurstBench) { Text("Test bursts") }
+            is BenchState.Running -> Progress(s.step)
+            is BenchState.Failed -> {
+                Text(s.message, color = MaterialTheme.colorScheme.error)
+                Button(onClick = viewModel::runBurstBench) { Text("Try again") }
+            }
+            is BenchState.Done -> {
+                Card { s.result.findings.forEach { Mono(it) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { share(context, s.files, "text/plain") }) { Text("Share") }
+                    OutlinedButton(onClick = viewModel::runBurstBench) { Text("Run again") }
                 }
             }
         }

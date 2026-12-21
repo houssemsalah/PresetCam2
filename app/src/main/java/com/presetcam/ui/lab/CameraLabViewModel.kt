@@ -140,6 +140,41 @@ class CameraLabViewModel(private val appContext: Context) : ViewModel() {
         }
     }
 
+    private val _burstBench = MutableStateFlow<BenchState<com.presetcam.domain.probe.BurstFormatReport>>(BenchState.Idle)
+    val burstBench: StateFlow<BenchState<com.presetcam.domain.probe.BurstFormatReport>> = _burstBench.asStateFlow()
+
+    /** Spec B-06: can the main camera deliver full-size P010, YUV and RAW bursts, and how fast? */
+    fun runBurstBench() {
+        if (_burstBench.value is BenchState.Running) return
+        _burstBench.value = BenchState.Running("Opening camera")
+        viewModelScope.launch {
+            _burstBench.value = try {
+                val manager = appContext.getSystemService(CameraManager::class.java)
+                val report = withContext(Dispatchers.Default) {
+                    com.presetcam.camera.BurstFormatRunner(manager).run(REAR_CAMERA_ID) { step -> _burstBench.value = BenchState.Running(step) }
+                }
+                val files = withContext(Dispatchers.IO) {
+                    probeDir.mkdirs()
+                    listOf(
+                        File(probeDir, "burst_formats.json").apply {
+                            writeText(JSON.encodeToString(com.presetcam.domain.probe.BurstFormatReport.serializer(), report))
+                        },
+                        File(probeDir, "BURST_FORMATS.md").apply { writeText(com.presetcam.domain.probe.BurstFormats.toMarkdown(report)) },
+                    )
+                }
+                BenchState.Done(report, files)
+            } catch (e: IOException) {
+                BenchState.Failed("Could not save the report: ${e.message.orEmpty()}")
+            } catch (e: CameraAccessException) {
+                BenchState.Failed("Camera refused: ${e.message.orEmpty()}")
+            } catch (e: SecurityException) {
+                BenchState.Failed("Camera permission is required: ${e.message.orEmpty()}")
+            } catch (e: IllegalStateException) {
+                BenchState.Failed(e.message.orEmpty())
+            }
+        }
+    }
+
     /** Reloads the reports of the last Smart, Night and HDR merges. */
     fun loadMerges() {
         viewModelScope.launch {
