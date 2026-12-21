@@ -133,7 +133,7 @@
 3. Aim at clipped highlights","Overlays correct; viewfinder stays smooth.","Auto","S4.2","Partial","On-device settings checks: grid switched 3x3 to Square; hiding and restoring level and histogram removed and returned the respective readouts. Rear Pro video offered Zebra 95.","Consolidated prior runs; no controlled tilt, clipped highlight reference or measured overlay-on display cadence. No visual accuracy or smoothness pass.","ST11, ST29, ST30 and V05, same installed build.","2026-12-21 22:11","939ae2f"
 "C14","Photo capture","P1","Front camera","Selfie mirroring, screen flash and presets work.","Front camera.","1. Switch camera
 2. Shoot with mirror on and off
-3. Use a Selfie preset","Mirror setting respected; skin natural.","Both","P","Skipped","Not executed: front-camera tests excluded by user.","Scope exclusion, not a test result.","User requested to keep skipping the front camera.","2026-12-21 22:18","939ae2f"
+3. Use a Selfie preset","Mirror setting respected; skin natural.","Both","P","Fail","On the front camera the app exposes no accessibility nodes (uiautomator, even with --windows, sees an empty ComposeView); on the rear camera the same screen exposes about 44. TalkBack users could not operate the front camera.","Found while automating the front presets; tests used OCR instead.","uiautomator dumps","2026-12-22 00:12","64fc83c"
 "C15","Photo capture","P2","Location tags","GPS is written only when enabled.","Location permission.","1. Shoot with the setting on, then off
 2. Read EXIF GPS","GPS present only when on.","Auto","S4","Partial","Fresh extract reports locationTags=false with coarse and fine permissions not granted. No EXIF GPS IFD pointer in any of four rear JPEGs from Photo, Beauty, Pro and Auto (13 IFD0 entries each).","Off path only. Did not enable location permissions or collect coordinates.","presetcam-extract-20261221-2221.json; C01 four decoded JPEGs 22:12-22:13","2026-12-21 22:22","939ae2f"
 "C16","Photo capture","P2","Motion photo and shutter sound","The video part plays; the sound follows the setting.","Settings.","1. Turn motion photo on
@@ -338,32 +338,32 @@
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
 4. Pull the file and read EXIF and size
-5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: front camera; skin natural.","Both","S7","Skipped","Not executed: front-camera tests excluded by user.","Scope exclusion, not a test result.","User requested to keep skipping the front camera.","2026-12-21 22:18","939ae2f"
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: front camera; skin natural.","Both","S7","Partial","New photo: PC_20261222_000833_923.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie natural: as planned","Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.","events.log, saved file","2026-12-22 00:08","64fc83c"
 "P19","Preset","P1","Preset: Selfie bright","Shoot one photo or a short clip with the Selfie bright preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
 4. Pull the file and read EXIF and size
-5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: background not clipped.","Both","S7","Skipped","Not executed: front-camera tests excluded by user.","Scope exclusion, not a test result.","User requested to keep skipping the front camera.","2026-12-21 22:18","939ae2f"
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: background not clipped.","Both","S7","Partial","New photo: PC_20261222_000850_091.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie bright: as planned","Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.","events.log, saved file","2026-12-22 00:08","64fc83c"
 "P20","Preset","P1","Preset: Selfie warm glow","Shoot one photo or a short clip with the Selfie warm glow preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
 4. Pull the file and read EXIF and size
-5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: warmth restrained; skin protected.","Both","S7","Skipped","Not executed: front-camera tests excluded by user.","Scope exclusion, not a test result.","User requested to keep skipping the front camera.","2026-12-21 22:18","939ae2f"
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: warmth restrained; skin protected.","Both","S7","Partial","New photo: PC_20261222_000905_484.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie warm glow: as planned","Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.","events.log, saved file","2026-12-22 00:09","64fc83c"
 "P21","Preset","P1","Preset: Selfie portrait","Shoot one photo or a short clip with the Selfie portrait preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
 4. Pull the file and read EXIF and size
-5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: hair and glasses edges clean.","Both","S7","Skipped","Not executed: front-camera tests excluded by user.","Scope exclusion, not a test result.","User requested to keep skipping the front camera.","2026-12-21 22:18","939ae2f"
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: hair and glasses edges clean.","Both","S7","Partial","New photo: PC_20261222_000924_682.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie portrait: as planned","Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.","events.log, saved file","2026-12-22 00:09","64fc83c"
 "P22","Preset","P1","Preset: Selfie beauty","Shoot one photo or a short clip with the Selfie beauty preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
 4. Pull the file and read EXIF and size
-5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: retouch reversible; geometry zero.","Both","S7","Skipped","Not executed: front-camera tests excluded by user.","Scope exclusion, not a test result.","User requested to keep skipping the front camera.","2026-12-21 22:18","939ae2f"
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: retouch reversible; geometry zero.","Both","S7","Partial","New photo: PC_20261222_000957_687.jpg; 0 new errors; no read-back line","Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.","events.log, saved file","2026-12-22 00:10","64fc83c"
 "P23","Preset","P1","Preset: Selfie night","Shoot one photo or a short clip with the Selfie night preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
 4. Pull the file and read EXIF and size
-5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: honest low-light limits.","Both","S7","Skipped","Not executed: front-camera tests excluded by user.","Scope exclusion, not a test result.","User requested to keep skipping the front camera.","2026-12-21 22:18","939ae2f"
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: honest low-light limits.","Both","S7","Partial","New photo: PC_20261222_001020_280.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie night: as planned","Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.","events.log, saved file","2026-12-22 00:10","64fc83c"
 "P24","Preset","P1","Preset: Reels 1080p","Shoot one photo or a short clip with the Reels 1080p preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
@@ -373,7 +373,7 @@
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
 4. Pull the file and read EXIF and size
-5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: front stabilisation warning.","Both","S7","Not run","Skipped: front-camera tests are switched off for now (your request).","Run later with -SkipFront:$false. [thermal 1]","User requested to keep skipping the front camera.","2026-12-21 23:45","64fc83c"
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: front stabilisation warning.","Both","S7","Blocked","Preset 'Vlog selfie' not found on the front strip by OCR.","Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.","events.log, saved file","2026-12-22 00:11","64fc83c"
 "P26","Preset","P1","Preset: Cinematic 24","Shoot one photo or a short clip with the Cinematic 24 preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
@@ -443,7 +443,7 @@
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
 4. Pull the file and read EXIF and size
-5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: skin and background separate.","Both","S7","Skipped","Not executed: front-camera tests excluded by user.","Scope exclusion, not a test result.","User requested to keep skipping the front camera.","2026-12-21 22:18","939ae2f"
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: skin and background separate.","Both","S7","Partial","New photo: PC_20261222_001101_968.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie B&W: as planned","Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.","events.log, saved file","2026-12-22 00:11","64fc83c"
 "P40","Preset","P1","Preset: Cinematic B&W","Shoot one photo or a short clip with the Cinematic B&W preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video

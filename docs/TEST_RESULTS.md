@@ -3,26 +3,26 @@
 Generated from `docs/test-cases.csv` by `tools/testcases/Build-Report.ps1`. Record a result with
 `tools/testcases/Set-Result.ps1`. Details of every case (description, steps, expected result) are in the CSV.
 
-Total: 254 cases. Pass 29, Fail 37, Partial 171, Blocked 5, Not run 1, Skipped 11.
+Total: 254 cases. Pass 29, Fail 38, Partial 178, Blocked 6, Not run 0, Skipped 3.
 
 | Area | Cases | Pass | Fail | Partial | Blocked | Not run | Skipped |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Setup | 5 | 2 | 0 | 3 | 0 | 0 | 0 |
 | Changes of this session | 27 | 7 | 6 | 12 | 2 | 0 | 0 |
-| Photo capture | 19 | 2 | 6 | 10 | 0 | 0 | 1 |
+| Photo capture | 19 | 2 | 7 | 10 | 0 | 0 | 0 |
 | Multi-frame | 8 | 0 | 2 | 4 | 2 | 0 | 0 |
 | Video | 10 | 0 | 3 | 6 | 0 | 0 | 1 |
 | Editor | 13 | 2 | 0 | 11 | 0 | 0 | 0 |
 | Camera Lab and data | 8 | 4 | 0 | 4 | 0 | 0 | 0 |
 | Reliability | 7 | 2 | 0 | 4 | 1 | 0 | 0 |
 | Performance | 9 | 1 | 5 | 3 | 0 | 0 | 0 |
-| Preset | 51 | 0 | 12 | 31 | 0 | 1 | 7 |
+| Preset | 51 | 0 | 12 | 38 | 1 | 0 | 0 |
 | Look | 22 | 0 | 0 | 22 | 0 | 0 | 0 |
 | Portrait tool | 21 | 0 | 0 | 21 | 0 | 0 | 0 |
 | Setting | 34 | 9 | 3 | 21 | 0 | 0 | 1 |
 | Comparison | 20 | 0 | 0 | 19 | 0 | 0 | 1 |
 
-## Fail (37)
+## Fail (38)
 
 - **N11 Frame-rate fallback warning** (build 939ae2f, 2026-12-21 20:52): Smooth 60 displayed FHD 60 before recording; the only warning concerned high ISO. The same capture finalized 1920x1080 AVC, 261 frames in 8.697 s (30.01 fps). No warning that the saved clip would be 30 fps. Time-lapse showed 4K 15 without a fallback warning. *The engine reported an FHD@60 bind. This establishes the user-visible warning/output mismatch, not that CameraX rejected the 60-fps bind.*
 - **N15 Re-merge a kept burst** (build 939ae2f, 2026-12-21 18:05): Three retained Tripod DNGs merged successfully (92% mean agreement); the new DNG tag check found 6.3 mm and NoiseProfile. Two JPEG inputs were rejected with a clear Bayer-DNG error and no new output. A one-DNG selection returned silently with no output. *Only the one-file feedback requirement failed in the validation checks. Independent RAW development of the successful output remains unchecked.*
@@ -35,6 +35,7 @@ Total: 254 cases. Pass 29, Fail 37, Partial 171, Blocked 5, Not run 1, Skipped 1
 - **C04 Ultra HDR per lens** (build 939ae2f, 2026-12-21 18:00): Daily Single with Ultra HDR on: 0.6x produced a valid gain-map JPEG. At locked 1x and 3x the app promised standard JPEG and logged uhdr=false, but both saved files had HDR gain-map XMP, MPF and independently decodable auxiliary images. At 5x it switched to lens=auto and the saved HDR JPEG measured 7.9 mm, matching 3x rather than the 18.6 mm 5x RAW reference. *Output does not match the pre-shot warnings or 5x selection. Ultra HDR toggle restored to off.*
 - **C06 Aspect and megapixels** (build 939ae2f, 2026-12-21 19:33): 9:16 9M: 4000x2252 PC_20261221_193123_401.jpg; 1:1 12M: 3060x3060 PC_20261221_193137_736.jpg; 2:3 12M: 4080x2720 PC_20261221_193152_046.jpg; 3:4 12M: 4080x3060 PC_20261221_193206_454.jpg; 10MP: 1920x1440 PC_20261221_193236_866.jpg; 3MP: 1920x1440 PC_20261221_193257_398.jpg *The 1:1 chip displayed 12M but the file contains 9.36 MP. At 3:4 the driver offered three sizes; restored 3:4 12M after checking them. The aspect cycle offered 2:3 rather than a separate 16:9 choice.*
 - **C07 Manual ISO, shutter, EV** (build 939ae2f, 2026-12-21 19:38): Delayed JPEG finalized: planned ISO 250, 1/400 s; EXIF ISO 476, 0.022450394 s (~1/45), EV 0. App read-back independently reported both mismatches. Frame stage took 54091 ms. Both exceed 1/3 stop. *File appeared during recovery to Auto; no second shutter press. Nonzero EV not established. ISO and shutter returned to Auto.*
+- **C14 Front camera** (build 64fc83c, 2026-12-22 00:12): On the front camera the app exposes no accessibility nodes (uiautomator, even with --windows, sees an empty ComposeView); on the rear camera the same screen exposes about 44. TalkBack users could not operate the front camera. *Found while automating the front presets; tests used OCR instead.*
 - **C18 Focus enhancer** (build 939ae2f, 2026-12-21 22:37): With the user confirming printed text about 6 cm away, the rear 1x lens stayed locked and Focus enhancer: Auto stayed unlit, including after a center focus tap and repeated reads in Photo and Auto. Forcing close-up displayed Close-up: On, still with a 1x status readout. *Fails the automatic chip/lens indication for this setup. No optical sharpness conclusion. Restored enhancer to Auto.*
 - **M02 Night stack** (build 939ae2f, 2026-12-21 19:28): Night stack captured eight frames but the JPEG merge OOMed and saved one frame. Separate Tripod night RAW trials successfully merged 16 DNGs, not the JPEGs. *Motion, shadows and highlights cannot qualify a failed eight-frame merge.*
 - **M06 Focus stack, long exposure, light trails, astro** (build 939ae2f, 2026-12-21 22:44): Stable support, four Pro modes: Focus stack saved 8/8 (15.25 s merge); Light trails saved 24/24 (69.58 s). Long exposure acquired 24 and Astro acquired 16, but both merges failed on 49,939,216-byte allocations and saved just one frame each. All four JPEGs present. *The two fallbacks cannot deliver the advertised multi-frame effect. Static scene did not establish trail, star or near/far image quality for the other modes.*
@@ -62,7 +63,7 @@ Total: 254 cases. Pass 29, Fail 37, Partial 171, Blocked 5, Not run 1, Skipped 1
 - **ST23 Setting: autoSlowestShutter** (build 939ae2f, 2026-12-21 20:32): autoSlowestShutter=125 persisted. Single JPEG recorded exposure 2705/90184 s (~1/33), slower than the selected 1/125 s minimum. Engine retained 29994234 ns even when enforcing ISO cap. *Changed via Settings, restarted app, checked Extract and restored original choice. Shared batch also enabled ISO cap and minimum shutter.*
 - **ST32 Setting: motionPhoto** (build 939ae2f, 2026-12-21 21:15): Setting persisted and produced embedded AVC video. First file: 34 frames/1.399 s, still at 0. Retest after >8 s active preview: 49 frames/1.833 s, still timestamp 311195 microseconds. Neither contains the advertised 1.5 s before the still. *Verified on two rear Daily Single shots from XMP and MP4 timing tables. Motion photos restored off.*
 
-## Partial (171)
+## Partial (178)
 
 - **S02 Installed APK hash equals the extract** (build 64fc83c, 2026-12-21 22:53): Installed APK sha256 a93f4008d742 equals the file the phone downloaded from the CI release. *Comparison with the apkSha256 inside an Extract file is still to do. [phone thermal status 0]*
 - **S03 First launch and permissions** (build 2db4fd9, 2026-12-21): App launched and the camera ran without a crash. *Permissions were already granted, so the first-run prompts were not exercised.*
@@ -137,6 +138,12 @@ Total: 254 cases. Pass 29, Fail 37, Partial 171, Blocked 5, Not run 1, Skipped 1
 - **P15 Preset: Concert** (build 64fc83c, 2026-12-21 23:29): Saved PC_20261221_232928_649.jpg 4080x3060 3865 KB + DNG PC_20261221_232928_649.dng; 0 new errors; read-back Concert: as planned; 2026-12-21 23:29:28.650 INFO  [CameraEngine] Capture RAW_JPEG uhdr=false gpu=false mirror=false. Warnings on screen: 2x is a crop of the 1x lens: slightly softer detail than the lens's own view  (+1). *Saved and error-free; exposure, colour and the look were not judged by eye. [thermal 0]*
 - **P16 Preset: Kids & pets** (build 64fc83c, 2026-12-21 23:29): Saved PC_20261221_232945_896.jpg 4080x3060 5723 KB; 0 new errors; read-back Kids & pets: as planned; 2026-12-21 23:29:45.896 INFO  [CameraEngine] Capture JPEG uhdr=false gpu=false mirror=false. Warnings on screen: For this light the shutter is 1/250 instead of 1/320, to keep the picture clean  (+1). *Saved and error-free; exposure, colour and the look were not judged by eye. [thermal 0]*
 - **P17 Preset: Night city** (build 64fc83c, 2026-12-21 23:30): Saved PC_20261221_233030_176.jpg 4080x3060 1323 KB; 0 new errors; read-back Night city: as planned; 2026-12-21 23:30:30.177 INFO  [CameraEngine] Capture JPEG uhdr=false gpu=true mirror=false. Warnings on screen: none. *Saved and error-free; exposure, colour and the look were not judged by eye. [thermal 0]*
+- **P18 Preset: Selfie natural** (build 64fc83c, 2026-12-22 00:08): New photo: PC_20261222_000833_923.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie natural: as planned *Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.*
+- **P19 Preset: Selfie bright** (build 64fc83c, 2026-12-22 00:08): New photo: PC_20261222_000850_091.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie bright: as planned *Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.*
+- **P20 Preset: Selfie warm glow** (build 64fc83c, 2026-12-22 00:09): New photo: PC_20261222_000905_484.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie warm glow: as planned *Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.*
+- **P21 Preset: Selfie portrait** (build 64fc83c, 2026-12-22 00:09): New photo: PC_20261222_000924_682.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie portrait: as planned *Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.*
+- **P22 Preset: Selfie beauty** (build 64fc83c, 2026-12-22 00:10): New photo: PC_20261222_000957_687.jpg; 0 new errors; no read-back line *Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.*
+- **P23 Preset: Selfie night** (build 64fc83c, 2026-12-22 00:10): New photo: PC_20261222_001020_280.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie night: as planned *Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.*
 - **P24 Preset: Reels 1080p** (build 64fc83c, 2026-12-21 23:42): Recorded PC_20261221_234152_073.mp4: 12 s, 1080x1920, 28302 KB, 0 new errors. Warnings on screen: Phone is near its heat limit: saving power to keep shooting. *Saved and error-free; frame rate, codec and picture not judged (no ffprobe). [thermal 1]*
 - **P32 Preset: Beauty portrait** (build 64fc83c, 2026-12-21 23:30): Saved PC_20261221_233047_352.jpg 4080x3060 1210 KB; 0 new errors; read-back Beauty portrait: as planned; 2026-12-21 23:30:47.352 INFO  [CameraEngine] Capture JPEG uhdr=false gpu=true mirror=false. Warnings on screen: none. *Saved and error-free; exposure, colour and the look were not judged by eye. [thermal 0]*
 - **P33 Preset: Vivid everyday** (build 64fc83c, 2026-12-21 23:31): Saved PC_20261221_233130_984.jpg 4080x3060 1385 KB; 0 new errors; read-back Vivid everyday: as planned; 2026-12-21 23:31:30.985 INFO  [CameraEngine] Capture JPEG uhdr=false gpu=true mirror=false. Warnings on screen: none. *Saved and error-free; exposure, colour and the look were not judged by eye. [thermal 0]*
@@ -145,6 +152,7 @@ Total: 254 cases. Pass 29, Fail 37, Partial 171, Blocked 5, Not run 1, Skipped 1
 - **P36 Preset: Film 400** (build 64fc83c, 2026-12-21 23:33): Saved PC_20261221_233327_600.jpg 4080x3060 2392 KB; 0 new errors; read-back Film 400: as planned; 2026-12-21 23:33:27.601 INFO  [CameraEngine] Capture JPEG uhdr=false gpu=true mirror=false. Warnings on screen: none. *Saved and error-free; exposure, colour and the look were not judged by eye. [thermal 0]*
 - **P37 Preset: Vivid** (build 64fc83c, 2026-12-21 23:49): Saved PC_20261221_234906_560.jpg 4080x3060 1399 KB; 0 new errors; read-back Vivid: as planned; 2026-12-21 23:49:06.561 INFO  [CameraEngine] Capture JPEG uhdr=false gpu=true mirror=false. Warnings on screen: Phone is near its heat limit: saving power to keep shooting. *Saved and error-free; exposure, colour and the look were not judged by eye. [thermal 1]*
 - **P38 Preset: Muted fade** (build 64fc83c, 2026-12-21 23:34): Saved PC_20261221_233436_181.jpg 4080x3060 1751 KB; 0 new errors; read-back Muted fade: as planned; 2026-12-21 23:34:36.182 INFO  [CameraEngine] Capture JPEG uhdr=false gpu=true mirror=false. Warnings on screen: none. *Saved and error-free; exposure, colour and the look were not judged by eye. [thermal 0]*
+- **P39 Preset: Selfie B&W** (build 64fc83c, 2026-12-22 00:11): New photo: PC_20261222_001101_968.jpg; 0 new errors; INFO  [CameraEngine] Read-back Selfie B&W: as planned *Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.*
 - **P40 Preset: Cinematic B&W** (build 64fc83c, 2026-12-21 23:46): Recorded PC_20261221_234557_883.mp4: 12 s, 1080x1920, 22285 KB, 0 new errors. Warnings on screen: Phone is near its heat limit: saving power to keep shooting. *Saved and error-free; frame rate, codec and picture not judged (no ffprobe). [thermal 1]*
 - **P44 Preset: Moon** (build 64fc83c, 2026-12-21 23:35): Saved PC_20261221_233455_524.jpg 4080x3060 1381 KB; 0 new errors; read-back Moon: as planned; . Warnings on screen: Limits of this shot / • 10x is a crop of the 5x lens, so fine detail is softer than an optical zoom. / • Too dark for these settings: the photo will be about 9.0 stops dark. Use a tripod preset or Night / 10x is a crop of the 5x lens: slightly softer detail than the lens's own view. *Saved and error-free; exposure, colour and the look were not judged by eye. [thermal 0]*
 - **P45 Preset: Sport 5x** (build 64fc83c, 2026-12-21 23:35): Saved PC_20261221_233548_089.jpg 4080x3060 3328 KB; 0 new errors; read-back Sport 5x: as planned; 2026-12-21 23:35:48.089 INFO  [CameraEngine] Capture JPEG uhdr=false gpu=false mirror=false. Warnings on screen: Limits of this shot / • Too dark for these settings: the photo will be about 2.7 stops dark. Use a tripod preset or Night / For this light the shutter is 1/500 instead of 1/1000, to keep the picture clean. *Saved and error-free; exposure, colour and the look were not judged by eye. [thermal 0]*
@@ -236,24 +244,17 @@ Total: 254 cases. Pass 29, Fail 37, Partial 171, Blocked 5, Not run 1, Skipped 1
 - **Q18 Against Samsung Camera: Moon against dark sky** (build 64fc83c, 2026-12-21 23:04): Same desk scene shot from the PC in both apps. 5x - Samsung: 4000x3000 3353 KB, luma 112.2, sat 13.9%, clip hi 0.03% lo 0%, edge 10.13 | PresetCam: 4080x3060 5590 KB, luma 100.9, sat 20.4%, clip hi 0.02% lo 0%, edge 10.32 *The named scene (subject, light) was not set up; numbers compare exposure, colour, clipping and detail on the scene in front of the phone. Files in scratchpad qcompare.*
 - **Q19 Against Samsung Camera: Reflections and water** (build 64fc83c, 2026-12-21 23:04): Same desk scene shot from the PC in both apps. 1x - Samsung: 4000x3000 2689 KB, luma 139.5, sat 8.4%, clip hi 0.13% lo 0%, edge 8.42 | PresetCam: 4080x3060 3999 KB, luma 145.4, sat 9.5%, clip hi 0.17% lo 0%, edge 8.44 *The named scene (subject, light) was not set up; numbers compare exposure, colour, clipping and detail on the scene in front of the phone. Files in scratchpad qcompare.*
 
-## Blocked (5)
+## Blocked (6)
 
 - **N03 Super-resolution ghosting** (build 64fc83c, 2026-12-21 22:53): Not automatable from the PC: needs a person to wave a hand in front of the phone during the super-resolution burst. *Run it with the phone in your hands; I can pull and compare the files afterwards.*
 - **N08 Highlight priority** (build 64fc83c, 2026-12-21 22:53): Not automatable from the PC: needs a bright lamp in the scene and covering it. *Run it with the phone in your hands; I can pull and compare the files afterwards.*
 - **M04 Moving person** (build 64fc83c, 2026-12-21 22:53): Not automatable from the PC: needs a person walking through the frame. *Run it with the phone in your hands; I can pull and compare the files afterwards.*
 - **M05 Difficult scenes** (build 64fc83c, 2026-12-21 22:53): Not automatable from the PC: needs difficult real scenes (lights, water, foliage) and a judgement of the result. *Run it with the phone in your hands; I can pull and compare the files afterwards.*
 - **R03 Low storage** (build 939ae2f, 2026-12-21 22:28): Not executed on the personal phone: the test requires intentionally exhausting shared storage before a RAW burst. *Needs a disposable volume or a dedicated low-storage device. No user storage was filled.*
+- **P25 Preset: Vlog selfie** (build 64fc83c, 2026-12-22 00:11): Preset 'Vlog selfie' not found on the front strip by OCR. *Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.*
 
-## Skipped (11)
+## Skipped (3)
 
-- **C14 Front camera** (build 939ae2f, 2026-12-21 22:18): Not executed: front-camera tests excluded by user. *Scope exclusion, not a test result.*
 - **V09 Ten minutes continuous** (build 939ae2f, 2026-12-21 20:51): Retest: finalized 3840x2160 avc1, 9173 frames in 305.665 s (30.01 fps), audio=True. At 20:49:06.336 pointer up preceded STOPPING at .339. Earlier attempt ended similarly after 77.474 s. No stop sent by the monitor in either attempt. *K: skipped at user request; do not retry. Both measured files short of 600 s; pointer source not identified. Sampled thermal status 0 while recording, status 1 after second clip. Recorder idle after finalization. Not a confirmed endurance failure.*
-- **P18 Preset: Selfie natural** (build 939ae2f, 2026-12-21 22:18): Not executed: front-camera tests excluded by user. *Scope exclusion, not a test result.*
-- **P19 Preset: Selfie bright** (build 939ae2f, 2026-12-21 22:18): Not executed: front-camera tests excluded by user. *Scope exclusion, not a test result.*
-- **P20 Preset: Selfie warm glow** (build 939ae2f, 2026-12-21 22:18): Not executed: front-camera tests excluded by user. *Scope exclusion, not a test result.*
-- **P21 Preset: Selfie portrait** (build 939ae2f, 2026-12-21 22:18): Not executed: front-camera tests excluded by user. *Scope exclusion, not a test result.*
-- **P22 Preset: Selfie beauty** (build 939ae2f, 2026-12-21 22:18): Not executed: front-camera tests excluded by user. *Scope exclusion, not a test result.*
-- **P23 Preset: Selfie night** (build 939ae2f, 2026-12-21 22:18): Not executed: front-camera tests excluded by user. *Scope exclusion, not a test result.*
-- **P39 Preset: Selfie B&W** (build 939ae2f, 2026-12-21 22:18): Not executed: front-camera tests excluded by user. *Scope exclusion, not a test result.*
 - **ST25 Setting: mirrorSelfies** (build 939ae2f, 2026-12-21 22:18): Not executed: front-camera tests excluded by user. *Scope exclusion, not a test result.*
 - **Q20 Against Samsung Camera: Low-light selfie** (build 939ae2f, 2026-12-21 22:18): Not executed: front-camera tests excluded by user. *Scope exclusion, not a test result.*

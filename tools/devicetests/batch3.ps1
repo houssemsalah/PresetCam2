@@ -46,17 +46,19 @@ function Mp4Info([byte[]]$b) {
 }
 function ListNew([string]$dir, [string]$ext, [string[]]$before) { @((& $adb shell "ls -t $dir 2>/dev/null") -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -like "*.$ext" -and $_ -notin $before }) }
 function ListAll([string]$dir, [string]$ext) { @((& $adb shell "ls -t $dir 2>/dev/null") -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -like "*.$ext" }) }
-function Shutter { Nodes | Where-Object { $_.'content-desc' -match '^(Take photo|Record|Start rec|Stop rec)' } | Select-Object -First 1 }
+function Shutter { Nodes | Where-Object { $_.'content-desc' -match '^(Take photo|Start recording|Stop recording)' } | Select-Object -First 1 }
 
 function SetContext([string]$ctx) {
     $wantFront = $ctx -like 'front*'
     $isFront = -not (Nodes | Where-Object { $_.'content-desc' -like 'Switch to front*' })
     if ($isFront -ne $wantFront) { $n = Nodes | Where-Object { $_.'content-desc' -like 'Switch to*camera*' } | Select-Object -First 1; if ($n) { TapNode $n; Start-Sleep -Seconds 3 } }
     $mode = if ($ctx -like '*video') { 'VIDEO' } else { 'PHOTO' }
-    for ($k = 0; $k -lt 6; $k++) {
+    # Photo and Video sit near the start of the mode strip: swipe right first, then left.
+    for ($k = 0; $k -lt 10; $k++) {
         $n = Nodes | Where-Object { $_.text -eq $mode } | Select-Object -First 1
         if ($n) { TapNode $n; Start-Sleep -Seconds 2; break }
-        & $adb shell input swipe 1200 2480 300 2480 300; Start-Sleep -Milliseconds 800
+        if ($k -lt 4) { & $adb shell input swipe 300 2480 1200 2480 300 } else { & $adb shell input swipe 1200 2480 300 2480 300 }
+        Start-Sleep -Milliseconds 800
     }
 }
 function SelectPreset([string]$name) {
