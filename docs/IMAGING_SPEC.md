@@ -168,7 +168,7 @@ This is the map the backlog builds on. Items are *Connected* unless marked other
 | Viewfinder colour | GPU filter shader + baked 3D look LUTs (OKLab, skin clamp, gamut mapping) | 8-bit, display-referred. |
 | Multi-frame | Tile-pyramid alignment, robust merge, Mertens fusion, focus stack, time stack, RAW merge to DNG | **Input is 8-bit JPEG** (except RAW merge). |
 | RAW | DNG capture, uncompressed 16-bit CFA reader, float-accumulating RAW merge written back into the gallery DNG (Night RAW), lens profiles read from DNG `WarpRectilinear`/`FixVignetteRadial` opcodes ([LensProfile.kt:204](../app/src/main/java/com/presetcam/domain/geometry/LensProfile.kt#L204)) | **No own RAW developer**; a DNG reaches the editor only as an 8-bit platform decode. |
-| Editor | Develop engine (GPU with a CPU reference, tiled, half-float GPU intermediates): Light, Colour, Colour mix (8 hues × HSL), Grading (3-way + global), B&W mixer; masks (brush, gradient, range, segmentation); geometry (crop, upright, lens profile); retouch & portrait tools; AI repair | Source and output bitmaps are **8-bit `ARGB_8888`**. |
+| Editor | Develop engine (GPU with a CPU reference, tiled, half-float GPU intermediates): Light, Colour, Colour mix (8 hues × HSL), Grading (3-way + global), B&W mixer; tool masks: brush strokes and Whole photo / Faces only / All but faces; retouch & portrait tools; AI repair. **Built in `domain/` but not yet wired to any screen** (corrected 2026-12-21): the full mask engine (`MaskModel`/`MaskRenderer`: linear, radial, range, AI segments for sky, vegetation, people, skin…), the segmentation and depth model catalog (incl. Depth Anything V2 Small), `LensBlur`, and the geometry tools (crop, upright, lens profile; only an upright guide is used at capture) | Source and output bitmaps are **8-bit `ARGB_8888`**. |
 | AI | LiteRT 1.4.0 + GPU delegate; manifest with licence gate; tiling with overlap blending; device/memory gates; ML Kit face/pose/labelling; MediaPipe segmentation | Models downloaded, not bundled (verify, B-22). |
 | Output | JPEG, Ultra HDR (gain map) where the stream allows, DNG, RAW+JPEG, app-side HEIF (HeifWriter) | Display P3 and P010 are supported by the hardware and unused. |
 | Video | CameraX Recorder, HLG10, EIS / preview stabilisation, high-speed 120/240, pro audio path, time-lapse | No in-app video editor. |
@@ -511,9 +511,15 @@ first, which is far cheaper than a second runtime.
 ### 12.1 Exists
 
 Light (exposure, contrast, highlights, shadows, whites, blacks), colour (temp, tint, vibrance,
-saturation), colour mix (8 hues × hue/sat/lum), 3-way grading, B&W mixer, masks (brush, linear,
-radial, range, AI segmentation: person, hair, sky/background), geometry (crop, upright, lens profile),
-retouch, AI repair. GPU engine matched to a CPU reference; tiled export.
+saturation), colour mix (8 hues × hue/sat/lum), 3-way grading, B&W mixer, detail tools (texture,
+clarity, dehaze, sharpen, noise, colour noise, vignette, grain, defringe, moiré, halation), tool masks
+(brush; whole photo, faces only, all but faces), retouch, AI repair. GPU engine matched to a CPU
+reference; tiled export.
+
+In `domain/` only, not wired to a screen yet: the full local-mask engine (linear, radial, range, AI
+segments: sky, vegetation, people, face/body skin, hair, water, architecture…), depth (Depth
+Anything V2 Small) with `LensBlur`, and geometry (crop, upright, lens profile). Wiring these is
+backlog item B-49.
 
 ### 12.2 Gaps
 
@@ -727,7 +733,8 @@ Priority: **P0** = blocks "professional" quality or misleads users; **P1** = lar
 | B-34 | P1 | RAW reference on the phone: develop the test-set DNGs in a free Android RAW editor (e.g. Snapseed RAW, or the platform decoder) and keep them as B-08's baseline. The PC is for coding only (2026-12-21), so darktable/RawTherapee are used as algorithm sources, not as tools to run | Reference JPEGs stored next to the inputs | — |
 | B-35 | P1 | NPU path: run NAFNet (then larger denoise/SR models) on the Hexagon NPU via the LiteRT Qualcomm accelerator or QNN; compare with the GPU | Same output as the GPU path (A/B), time per 12.5 MP photo recorded; larger model adopted only if it wins the A/B | — |
 | B-36 | P2 | "Keep the burst" option and **re-develop on the phone** later (when charging/idle) at full strength: heavier merge, AI denoise at full size. No PC step (the PC is for coding only) | Re-developed result compared with the capture-time result on the test set | — |
-| B-37…B-48 | P1/P2 | Advanced processing, §9.4 (B-37…B-40 P1, the rest P2) | Each wins its A/B before becoming a default | B-45 Defringe, B-46 Moiré and B-48 Halation: connected as editor Detail tools, unit tested. B-47 Dehaze: already existed (dark-channel prior with guided-filter transmission, checked 2026-12-21). Partly existing: B-38 (editor Auto white balance from near-grey areas, skin and clipped areas left out; no FFCC model, capture keeps the camera's AWB), B-44 (Astro: up to 64 frames aligned and averaged; no separate sky/foreground alignment yet). Open: B-37, B-39, B-40, B-41, B-42, B-43 |
+| B-49 | P1 | Wire the domain-only editor features into the editor: local masks (linear, radial, range, AI segments) with develop settings per mask, crop/upright/lens profile, depth + lens blur | Each reachable from the editor and saved in the edit recipe; existing edits still load | Domain built and unit tested; UI not wired (found 2026-12-21) |
+| B-37…B-48 | P1/P2 | Advanced processing, §9.4 (B-37…B-40 P1, the rest P2) | Each wins its A/B before becoming a default | B-45 Defringe, B-46 Moiré and B-48 Halation: connected as editor Detail tools, unit tested. B-47 Dehaze: already existed (dark-channel prior with guided-filter transmission, checked 2026-12-21). Partly existing: B-38 (editor Auto white balance from near-grey areas, skin and clipped areas left out; no FFCC model, capture keeps the camera's AWB), B-44 (Astro: up to 64 frames aligned and averaged; no separate sky/foreground alignment yet). Depend on B-49: B-37 (region-aware rendering needs the segment masks wired) and B-41 (Depth Anything V2 Small and `LensBlur` exist in domain). Open: B-39, B-40, B-42, B-43 |
 
 ### 18.1 v3 backlog mapping
 
