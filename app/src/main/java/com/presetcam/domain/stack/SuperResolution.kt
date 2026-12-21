@@ -1,5 +1,7 @@
 package com.presetcam.domain.stack
 
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
@@ -18,9 +20,9 @@ import kotlin.math.sqrt
  * reference within the noise (robustness), so moving things are not doubled. Output pixels no
  * frame reached fall back to the upscaled reference.
  *
- * The output is built in strips of rows, so a 25 MP result never needs full-size float buffers.
- * The detail it adds is real (measured samples), not invented; it is still bounded by the lens
- * and by how much the hand moved.
+ * The output is built in strips of rows, so a 25 MP result never needs full-size float buffers,
+ * and strips are independent, so they run on several threads. The detail it adds is real
+ * (measured samples), not invented; it is still bounded by the lens and by how much the hand moved.
  */
 object SuperResolution {
     class Aligned(val frame: ArgbFrame, val field: OffsetField)
@@ -40,101 +42,152 @@ object SuperResolution {
     /** Aligns [frame] to [reference] at full resolution, with the stack's tile aligner. */
     fun align(reference: ArgbFrame, frame: ArgbFrame): OffsetField = Aligner.align(reference.luma(1), frame.luma(1), 1)
 
+    /** What one strip of output rows added up to, for the agreement figure. */
+    private class StripStats(val agreeSum: Double, val agreeCount: Long)
+
     /**
      * Merges [others] (each with its offset field: frame(x + dx, y + dy) matches reference(x, y))
      * onto [reference] at [scale]. [noiseSigma] is the reference's noise in 8-bit levels; it sets
-     * how far a frame may disagree before it is left out.
+     * how far a frame may disagree before it is left out. [threads] strips are drawn at a time.
      */
-    fun merge(reference: ArgbFrame, others: List<Aligned>, scale: Float, noiseSigma: Float, stripRows: Int = STRIP_ROWS): Result {
+    fun merge(
+        reference: ArgbFrame,
+        others: List<Aligned>,
+        scale: Float,
+        noiseSigma: Float,
+        stripRows: Int = STRIP_ROWS,
+        threads: Int = 1,
+    ): Result {
         require(scale >= 1f) { "Scale below 1" }
         val w = reference.width
         val h = reference.height
         val ow = (w * scale).roundToInt()
         val oh = (h * scale).roundToInt()
-        val sigma = KERNEL * scale
-        val radius = max(1, ceil(2f * sigma).toInt())
-        val inv2s2 = 1f / (2f * sigma * sigma)
-        val accept = ACCEPT_SIGMAS * noiseSigma + ACCEPT_FLOOR
-        val reject = REJECT_SIGMAS * noiseSigma + REJECT_FLOOR
         val sources = listOf<Aligned?>(null) + others.filter { it.frame.width == w && it.frame.height == h }
         val out = IntArray(ow * oh)
+        val geometry = Geometry(reference, sources, scale, w, h, ow, oh, noiseSigma, out)
+
+        val starts = (0 until oh step stripRows).toList()
+        val stats = if (threads <= 1 || starts.size <= 1) {
+            starts.map { y0 -> strip(geometry, y0, min(oh, y0 + stripRows)) }
+        } else {
+            val pool = Executors.newFixedThreadPool(min(threads, starts.size))
+            try {
+                starts.map { y0 -> pool.submit(Callable { strip(geometry, y0, min(oh, y0 + stripRows)) }) }.map { it.get() }
+            } finally {
+                pool.shutdown()
+            }
+        }
+        val agreeSum = stats.sumOf { it.agreeSum }
+        val agreeCount = stats.sumOf { it.agreeCount }
+        val agreement = if (agreeCount == 0L) 1f else (agreeSum / agreeCount).toFloat()
+        return Result(ArgbFrame(ow, oh, out), sources.size, agreement)
+    }
+
+    /** Everything a strip needs, shared (read-only) between strips except [out], whose rows are disjoint. */
+    private class Geometry(
+        val reference: ArgbFrame,
+        val sources: List<Aligned?>,
+        val scale: Float,
+        val w: Int,
+        val h: Int,
+        val ow: Int,
+        val oh: Int,
+        val noiseSigma: Float,
+        val out: IntArray,
+    ) {
+        val sigma: Float = KERNEL * scale
+        val radius: Int = max(1, ceil(2f * sigma).toInt())
+        val inv2s2: Float = 1f / (2f * sigma * sigma)
+        val accept: Float = ACCEPT_SIGMAS * noiseSigma + ACCEPT_FLOOR
+        val reject: Float = REJECT_SIGMAS * noiseSigma + REJECT_FLOOR
+    }
+
+    /** Output rows [y0] until [y1]: splats every source onto them and writes the finished pixels. */
+    private fun strip(g: Geometry, y0: Int, y1: Int): StripStats {
+        val rows = y1 - y0
+        val ow = g.ow
+        val radius = g.radius
+        val accR = FloatArray(rows * ow)
+        val accG = FloatArray(rows * ow)
+        val accB = FloatArray(rows * ow)
+        val accW = FloatArray(rows * ow)
+        // The Gaussian is separable: one weight per column and per row of the footprint.
+        val wxs = FloatArray(2 * radius + 1)
+        val wys = FloatArray(2 * radius + 1)
         var agreeSum = 0.0
         var agreeCount = 0L
-
-        var y0 = 0
-        while (y0 < oh) {
-            val y1 = min(oh, y0 + stripRows)
-            val rows = y1 - y0
-            val accR = FloatArray(rows * ow)
-            val accG = FloatArray(rows * ow)
-            val accB = FloatArray(rows * ow)
-            val accW = FloatArray(rows * ow)
-            for (source in sources) {
-                val frame = source?.frame ?: reference
-                val field = source?.field
-                val maxDy = field?.dy?.maxOfOrNull { abs(it) } ?: 0f
-                val syStart = max(0, floor((y0 - radius) / scale - 1f - maxDy).toInt())
-                val syEnd = min(h, ceil((y1 + radius) / scale + 1f + maxDy).toInt())
-                for (sy in syStart until syEnd) {
-                    for (sx in 0 until w) {
-                        val dx = field?.dxAt(sx.toFloat(), sy.toFloat()) ?: 0f
-                        val dy = field?.dyAt(sx.toFloat(), sy.toFloat()) ?: 0f
-                        val rx = sx - dx
-                        val ry = sy - dy
-                        val oyF = (ry + 0.5f) * scale - 0.5f
-                        if (oyF < y0 - radius || oyF >= y1 + radius) continue
-                        val oxF = (rx + 0.5f) * scale - 0.5f
-                        val p = frame.pixels[sy * w + sx]
-                        val r = ((p shr 16) and 0xFF).toFloat()
-                        val g = ((p shr 8) and 0xFF).toFloat()
-                        val b = (p and 0xFF).toFloat()
-                        var robust = 1f
-                        if (source != null) {
-                            if (rx < 0f || ry < 0f || rx > w - 1f || ry > h - 1f) continue
-                            val d = neighbourDistance(reference, rx, ry, r, g, b)
-                            robust = ((reject - d) / (reject - accept)).coerceIn(0f, 1f)
-                            agreeSum += robust
-                            agreeCount++
-                            if (robust <= 0f) continue
-                        }
-                        val oxStart = max(0, ceil(oxF - radius).toInt())
-                        val oxEnd = min(ow - 1, floor(oxF + radius).toInt())
-                        val oyStart = max(y0, ceil(oyF - radius).toInt())
-                        val oyEnd = min(y1 - 1, floor(oyF + radius).toInt())
-                        for (oy in oyStart..oyEnd) {
-                            val ddy = oy - oyF
-                            val row = (oy - y0) * ow
-                            for (ox in oxStart..oxEnd) {
-                                val ddx = ox - oxF
-                                val k = exp(-(ddx * ddx + ddy * ddy) * inv2s2) * robust
-                                val i = row + ox
-                                accR[i] += k * r
-                                accG[i] += k * g
-                                accB[i] += k * b
-                                accW[i] += k
-                            }
+        for (source in g.sources) {
+            val frame = source?.frame ?: g.reference
+            val field = source?.field
+            val maxDy = field?.dy?.maxOfOrNull { abs(it) } ?: 0f
+            val syStart = max(0, floor((y0 - radius) / g.scale - 1f - maxDy).toInt())
+            val syEnd = min(g.h, ceil((y1 + radius) / g.scale + 1f + maxDy).toInt())
+            for (sy in syStart until syEnd) {
+                for (sx in 0 until g.w) {
+                    val dx = field?.dxAt(sx.toFloat(), sy.toFloat()) ?: 0f
+                    val dy = field?.dyAt(sx.toFloat(), sy.toFloat()) ?: 0f
+                    val rx = sx - dx
+                    val ry = sy - dy
+                    val oyF = (ry + 0.5f) * g.scale - 0.5f
+                    if (oyF < y0 - radius || oyF >= y1 + radius) continue
+                    val oxF = (rx + 0.5f) * g.scale - 0.5f
+                    val p = frame.pixels[sy * g.w + sx]
+                    val r = ((p shr 16) and 0xFF).toFloat()
+                    val gr = ((p shr 8) and 0xFF).toFloat()
+                    val b = (p and 0xFF).toFloat()
+                    var robust = 1f
+                    if (source != null) {
+                        if (rx < 0f || ry < 0f || rx > g.w - 1f || ry > g.h - 1f) continue
+                        val d = neighbourDistance(g.reference, rx, ry, r, gr, b)
+                        robust = ((g.reject - d) / (g.reject - g.accept)).coerceIn(0f, 1f)
+                        agreeSum += robust
+                        agreeCount++
+                        if (robust <= 0f) continue
+                    }
+                    val oxStart = max(0, ceil(oxF - radius).toInt())
+                    val oxEnd = min(ow - 1, floor(oxF + radius).toInt())
+                    val oyStart = max(y0, ceil(oyF - radius).toInt())
+                    val oyEnd = min(y1 - 1, floor(oyF + radius).toInt())
+                    if (oxStart > oxEnd || oyStart > oyEnd) continue
+                    for (ox in oxStart..oxEnd) {
+                        val ddx = ox - oxF
+                        wxs[ox - oxStart] = exp(-ddx * ddx * g.inv2s2)
+                    }
+                    for (oy in oyStart..oyEnd) {
+                        val ddy = oy - oyF
+                        wys[oy - oyStart] = exp(-ddy * ddy * g.inv2s2) * robust
+                    }
+                    for (oy in oyStart..oyEnd) {
+                        val wy = wys[oy - oyStart]
+                        val row = (oy - y0) * ow
+                        for (ox in oxStart..oxEnd) {
+                            val k = wxs[ox - oxStart] * wy
+                            val i = row + ox
+                            accR[i] += k * r
+                            accG[i] += k * gr
+                            accB[i] += k * b
+                            accW[i] += k
                         }
                     }
                 }
             }
-            // Finish the strip; where few samples landed, lean on the upscaled reference.
-            for (oy in y0 until y1) {
-                val ry = (oy + 0.5f) / scale - 0.5f
-                for (ox in 0 until ow) {
-                    val rx = (ox + 0.5f) / scale - 0.5f
-                    val base = bilinear(reference, rx, ry)
-                    val i = (oy - y0) * ow + ox
-                    val wsum = accW[i] + FILL_WEIGHT
-                    val r = (accR[i] + FILL_WEIGHT * ((base shr 16) and 0xFF)) / wsum
-                    val g = (accG[i] + FILL_WEIGHT * ((base shr 8) and 0xFF)) / wsum
-                    val b = (accB[i] + FILL_WEIGHT * (base and 0xFF)) / wsum
-                    out[oy * ow + ox] = pack(r, g, b)
-                }
-            }
-            y0 = y1
         }
-        val agreement = if (agreeCount == 0L) 1f else (agreeSum / agreeCount).toFloat()
-        return Result(ArgbFrame(ow, oh, out), sources.size, agreement)
+        // Finish the strip; where few samples landed, lean on the upscaled reference.
+        for (oy in y0 until y1) {
+            val ry = (oy + 0.5f) / g.scale - 0.5f
+            for (ox in 0 until ow) {
+                val rx = (ox + 0.5f) / g.scale - 0.5f
+                val base = bilinear(g.reference, rx, ry)
+                val i = (oy - y0) * ow + ox
+                val wsum = accW[i] + FILL_WEIGHT
+                val r = (accR[i] + FILL_WEIGHT * ((base shr 16) and 0xFF)) / wsum
+                val gr = (accG[i] + FILL_WEIGHT * ((base shr 8) and 0xFF)) / wsum
+                val b = (accB[i] + FILL_WEIGHT * (base and 0xFF)) / wsum
+                g.out[oy * ow + ox] = pack(r, gr, b)
+            }
+        }
+        return StripStats(agreeSum, agreeCount)
     }
 
     /**

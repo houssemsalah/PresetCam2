@@ -190,18 +190,24 @@ class StackProcessor(
      * [SuperResolution.MAX_OUTPUT_PIXELS]. Frames are aligned at full resolution to the reference.
      */
     private suspend fun superResolve(shots: List<Shot>, referenceIndex: Int, progress: (String) -> Unit): Merged = withContext(Dispatchers.Default) {
+        val started = System.currentTimeMillis()
         val reference = decode(shots[referenceIndex])
         val others = shots.indices.filter { it != referenceIndex }.mapIndexed { n, i ->
             progress("Aligning ${n + 2}/${shots.size}")
             val frame = decode(shots[i])
             if (frame.width != reference.width || frame.height != reference.height) null else SuperResolution.Aligned(frame, SuperResolution.align(reference, frame))
         }.filterNotNull()
+        val aligned = System.currentTimeMillis()
         progress("Super-resolution")
         val sigma = FrameStats.noiseSigma(reference.luma(1)) * 255f
         val scale = SuperResolution.scaleFor(reference.width, reference.height)
-        val result = SuperResolution.merge(reference, others, scale, sigma)
+        // Four strips at a time: each holds about 12 MB of accumulators, and the heap is capped at 512 MB.
+        val result = SuperResolution.merge(reference, others, scale, sigma, threads = min(THREADS, 4))
         val note = String.format(java.util.Locale.US, "Super-resolution %.1f× from %d frames (lab)", scale, result.framesUsed)
-        diagnostics.event(TAG, "$note, agreement ${(result.meanAgreement * 100).toInt()}%")
+        diagnostics.event(
+            TAG,
+            "$note, agreement ${(result.meanAgreement * 100).toInt()}%, align ${aligned - started} ms, splat ${System.currentTimeMillis() - aligned} ms",
+        )
         Merged(result.frame, shots[referenceIndex], note, StackPipeline.Output(result.frame, referenceIndex, result.framesUsed, result.meanAgreement, note))
     }
 

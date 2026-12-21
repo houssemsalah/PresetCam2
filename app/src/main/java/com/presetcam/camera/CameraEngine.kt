@@ -3283,7 +3283,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 try {
                     future.get()
                 } catch (e: java.util.concurrent.ExecutionException) {
-                    diagnostics.event(TAG, "Adaptive detail not applied", e)
+                    // A newer request replacing this one is normal while ISO moves: not an error.
+                    if (e.cause is CameraControl.OperationCanceledException) {
+                        diagnostics.event(TAG, "Adaptive detail superseded by a newer request")
+                    } else {
+                        diagnostics.event(TAG, "Adaptive detail not applied", e)
+                    }
                 } catch (e: java.util.concurrent.CancellationException) {
                     diagnostics.event(TAG, "Adaptive detail superseded", e)
                 }

@@ -62,6 +62,17 @@ class SuperResolutionTest {
     }
 
     @Test
+    fun `threads give exactly the same picture as one thread`() {
+        val reference = lowRes(0, 0)
+        val others = listOf(1 to 0, 0 to 1).map { (a, b) ->
+            SuperResolution.Aligned(lowRes(a, b), OffsetField.uniform(-a / 2f, -b / 2f, hw / 2, hh / 2))
+        }
+        val one = SuperResolution.merge(reference, others, 2f, 1f, stripRows = 16, threads = 1).frame.pixels
+        val four = SuperResolution.merge(reference, others, 2f, 1f, stripRows = 16, threads = 4).frame.pixels
+        assertTrue(one.contentEquals(four))
+    }
+
+    @Test
     fun `a subject that moved in one frame does not ghost`() {
         val reference = lowRes(0, 0)
         val moved = SuperResolution.Aligned(lowRes(1, 0, patch = true), OffsetField.uniform(-0.5f, 0f, hw / 2, hh / 2))
