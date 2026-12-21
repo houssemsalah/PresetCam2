@@ -21,8 +21,14 @@ class LabFlags(context: Context) {
         get() = prefs.getBoolean(KEY_SUPER_RES, false)
         set(value) = prefs.edit { putBoolean(KEY_SUPER_RES, value) }
 
+    /** Night RAW bursts keep every frame's DNG in Pictures/PresetCam/Bursts (spec B-36). */
+    var keepRawBursts: Boolean
+        get() = prefs.getBoolean(KEY_KEEP_BURSTS, false)
+        set(value) = prefs.edit { putBoolean(KEY_KEEP_BURSTS, value) }
+
     private companion object {
         const val KEY_OWN_RAW = "own_raw_developer"
         const val KEY_SUPER_RES = "super_resolution"
+        const val KEY_KEEP_BURSTS = "keep_raw_bursts"
     }
 }

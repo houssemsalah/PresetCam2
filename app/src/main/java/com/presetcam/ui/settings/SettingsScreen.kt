@@ -602,6 +602,16 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         lab.superResolution = on
                     }
                     SettingsDivider()
+                    var keepBursts by remember { mutableStateOf(lab.keepRawBursts) }
+                    SwitchRow(
+                        "Keep RAW bursts (lab)",
+                        "Night RAW stacks also save every frame's DNG in Pictures/PresetCam/Bursts, to merge again later. About 24 MB per frame",
+                        keepBursts,
+                    ) { on ->
+                        keepBursts = on
+                        lab.keepRawBursts = on
+                    }
+                    SettingsDivider()
                     ActionRow("Clear diagnostics log", "Start a fresh log, e.g. before reproducing a bug") {
                         confirmClear = true
                     }

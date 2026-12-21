@@ -2612,9 +2612,45 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 diagnostics.warn(TAG, "RAW merge ran out of memory")
                 RAW_MERGE_FAILED_NOTE
             } finally {
+                keepBurstIfAsked(frames)
                 discardRawFrames(frames)
             }
         }
+    }
+
+    /**
+     * Spec B-36 (lab): with "Keep RAW bursts" on, every other frame's DNG of a night RAW burst is
+     * copied to Pictures/PresetCam/Bursts/<time>/ before the cache is cleared, so the burst can be
+     * merged again later with heavier processing. The gallery DNG stays the merged one.
+     */
+    private fun keepBurstIfAsked(frames: List<java.io.File>) {
+        if (frames.isEmpty() || !com.presetcam.data.LabFlags(appContext).keepRawBursts) return
+        val folder = "Pictures/PresetCam/Bursts/" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(java.util.Date())
+        val resolver = appContext.contentResolver
+        var kept = 0
+        frames.filter { it.exists() && it.length() > 0L }.forEachIndexed { n, file ->
+            try {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "frame_${n + 2}.dng")
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, MIME_DNG)
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, folder)
+                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@forEachIndexed
+                val written = resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } != null
+                if (written) {
+                    resolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                    kept++
+                } else {
+                    resolver.delete(uri, null, null)
+                }
+            } catch (e: java.io.IOException) {
+                diagnostics.warn(TAG, "Burst frame not kept: ${e.message.orEmpty()}")
+            } catch (e: SecurityException) {
+                diagnostics.warn(TAG, "Burst frame not kept: ${e.message.orEmpty()}")
+            }
+        }
+        diagnostics.event(TAG, "Kept $kept burst frames in $folder")
     }
 
     private fun discardRawFrames(frames: List<java.io.File>) {
