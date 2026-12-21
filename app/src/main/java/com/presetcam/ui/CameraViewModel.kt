@@ -973,6 +973,27 @@ class CameraViewModel(
     /** Photos whose frames are captured and that still finish (merge, look, tags) behind the shutter. */
     private val captureQueue = CaptureQueue(viewModelScope)
 
+    // Highlight-priority metering (spec B-14): night presets in auto exposure step exposure down
+    // while a small bright subject clips on a dark frame, and back up once it no longer does.
+    private val highlightPriority = com.presetcam.domain.HighlightPriority.Controller()
+    private var highlightPresetId: String? = null
+
+    /** The live viewfinder histogram (about twice a second, while the histogram is on). */
+    fun onViewfinderHistogram(histogram: com.presetcam.domain.Histogram) {
+        val plan = uiState.value.plan
+        val applies = plan != null && com.presetcam.domain.HighlightPriority.appliesTo(plan)
+        val presetId = plan?.preset?.id
+        if (!applies || presetId != highlightPresetId) {
+            highlightPresetId = presetId
+            val hadBias = highlightPriority.biasThirds != 0
+            highlightPriority.reset()
+            if (hadBias) viewModelScope.launch { engine.setHighlightBias(0) }
+            if (!applies) return
+        }
+        val bias = highlightPriority.update(histogram) ?: return
+        viewModelScope.launch { engine.setHighlightBias(bias) }
+    }
+
     /** How many photos are still finishing; the gallery thumbnail shows a ring while any are. */
     val finishing: StateFlow<Int> = captureQueue.pending
 

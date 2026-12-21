@@ -704,7 +704,7 @@ Priority: **P0** = blocks "professional" quality or misleads users; **P1** = lar
 | B-11 | P1 | Plan read-back + XMP sidecar of plan and actual values | Every capture has the block; mismatches logged | Connected: `CaptureReadback` compares the plan with the lens and sensor values reported at the shutter (preview result), logs every capture, writes plan/actual XMP into plain JPEGs (Ultra HDR and motion photos keep their own XMP, log only). Unit tested; device check pending |
 | B-12 | P2 | Bind-time fps fallback raises the `FpsFallback` warning (status line already shows the real rate) | Forced bind failure shows "records 30 fps" before recording | Connected (log + status line) |
 | B-13 | P1 | HDR by underexposed burst + local tone map | Halved clipped area vs bracket fusion at equal or lower ghosting | — |
-| B-14 | P1 | Highlight-priority metering from preview histogram | Stage/neon scenes: clipped highlights ≤ 0.5 % | — |
+| B-14 | P1 | Highlight-priority metering from preview histogram | Stage/neon scenes: clipped highlights ≤ 0.5 % | Connected for auto-exposure night photo presets (`HighlightPriority`, ⅓-stop steps to −2 EV with hysteresis; needs the live histogram on). Not for Concert: its shutter priority resolves to fixed sensor values, so it keeps its −⅔ EV design. Unit tested; device check pending |
 | B-15 | P0 | Rename look "Flat (log)" → "Flat" | Label changed, id kept | — |
 | B-16 | P1 | Moon validation on real captures | Crater highlights ≤ 0.1 % clipped; sharp at 10× on tripod | Connected |
 | B-17 | P1 | Pre-shot visibility of blocking trade-offs (lens, Ultra HDR, crop) | Shown in viewfinder, not only info sheet | Connected |

@@ -1390,11 +1390,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         guarded("Zoom") { boundCamera.cameraControl.setZoomRatio(zoom).await() }
 
         val exposureState = boundCamera.cameraInfo.exposureState
+        presetEvThirds = preset.exposure.evThirds
         if (exposureState.isExposureCompensationSupported && plan.manual == null) {
-            val step = exposureState.exposureCompensationStep.toFloat()
-            val index = ((preset.exposure.evThirds / 3f) / step).roundToInt()
-                .coerceIn(exposureState.exposureCompensationRange.lower, exposureState.exposureCompensationRange.upper)
-            guarded("EV") { boundCamera.cameraControl.setExposureCompensationIndex(index).await() }
+            guarded("EV") { boundCamera.cameraControl.setExposureCompensationIndex(evIndex(exposureState, presetEvThirds + highlightBiasThirds)).await() }
         }
 
         val flash = preset.options.flash ?: assistant.flash
@@ -1927,6 +1925,31 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /** Runs a CameraX call whose failure must not break the session; cancellation always propagates. */
+    /** The preset's own exposure compensation, in thirds, as last applied. */
+    @Volatile private var presetEvThirds: Int = 0
+
+    /** Extra compensation from highlight-priority metering (spec B-14), in thirds; 0 or negative. */
+    @Volatile private var highlightBiasThirds: Int = 0
+
+    private fun evIndex(state: androidx.camera.core.ExposureState, thirds: Int): Int {
+        val step = state.exposureCompensationStep.toFloat()
+        return ((thirds / 3f) / step).roundToInt().coerceIn(state.exposureCompensationRange.lower, state.exposureCompensationRange.upper)
+    }
+
+    /**
+     * Sets the highlight-priority bias (spec B-14) on top of the preset's own compensation.
+     * Only meaningful while auto exposure runs; the caller decides when it applies.
+     */
+    suspend fun setHighlightBias(thirds: Int) {
+        if (thirds == highlightBiasThirds) return
+        highlightBiasThirds = thirds
+        val boundCamera = camera ?: return
+        val state = boundCamera.cameraInfo.exposureState
+        if (!state.isExposureCompensationSupported) return
+        diagnostics.event(TAG, "Highlight priority: ${String.format(Locale.US, "%+.1f", thirds / 3f)} EV")
+        guarded("Highlight priority") { boundCamera.cameraControl.setExposureCompensationIndex(evIndex(state, presetEvThirds + thirds)).await() }
+    }
+
     private suspend fun guarded(what: String, block: suspend () -> Unit) {
         try {
             block()

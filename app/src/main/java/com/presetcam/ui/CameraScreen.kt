@@ -333,6 +333,7 @@ fun CameraScreen(
                     frame.recycle()
                     Histogram.fromArgb(pixels)
                 }
+                histogram?.let(viewModel::onViewfinderHistogram)
             }
             delay(HISTOGRAM_INTERVAL_MS * powerPlan.frameSampleScale)
         }
