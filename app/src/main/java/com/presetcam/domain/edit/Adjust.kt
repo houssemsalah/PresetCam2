@@ -148,7 +148,7 @@ object Adjust {
             }
             EditTool.DEHAZE -> AdjustPlan(tool, amount, geometry, 0, haze = haze(requireNotNull(analysis), requireNotNull(factor), geometry))
             EditTool.WARMTH, EditTool.TINT -> AdjustPlan(tool, amount, geometry, 0, matrix = whiteBalance(tool, amount))
-            EditTool.TEXTURE, EditTool.SHARPEN, EditTool.NOISE_REDUCTION, EditTool.COLOR_NOISE -> {
+            EditTool.TEXTURE, EditTool.SHARPEN, EditTool.NOISE_REDUCTION, EditTool.COLOR_NOISE, EditTool.DEFRINGE, EditTool.HALATION -> {
                 val r = requireNotNull(bandRadius(tool, geometry))
                 AdjustPlan(tool, amount, geometry, padFor(tool, geometry), radius = r)
             }
@@ -162,6 +162,8 @@ object Adjust {
         EditTool.SHARPEN -> geometry.px(SHARPEN_RADIUS).roundToInt().coerceIn(1, 6)
         EditTool.NOISE_REDUCTION -> geometry.px(LUMA_NR_RADIUS).roundToInt().coerceIn(1, 8)
         EditTool.COLOR_NOISE -> geometry.px(CHROMA_NR_RADIUS).roundToInt().coerceIn(1, 24)
+        EditTool.DEFRINGE -> geometry.px(DEFRINGE_RADIUS).roundToInt().coerceIn(1, 8)
+        EditTool.HALATION -> geometry.px(HALATION_RADIUS).roundToInt().coerceIn(2, 64)
         else -> null
     }
 
@@ -225,6 +227,7 @@ object Adjust {
                 rgb[1] = (luma - ColorMath.LR * rgb[0] - ColorMath.LB * rgb[2]) / ColorMath.LG
             }
             EditTool.DEHAZE -> dehaze(requireNotNull(plan.haze), a, rgb, x, y)
+            EditTool.DEFRINGE -> defringe(pre, rgb, i, a)
             else -> {
                 for (c in 0..2) rgb[c] = ColorMath.toLinear(rgb[c])
                 linear(plan, pre, rgb, scratch, i, x, y)
@@ -262,8 +265,36 @@ object Adjust {
                 ColorMath.shoulder(rgb)
             }
             EditTool.VIGNETTE -> ColorMath.gainWithShoulder(rgb, 2f.pow(vignetteStops(plan.geometry, x, y, a)))
+            EditTool.HALATION -> {
+                // Light scattered back through the film base: red most, then green, little blue.
+                val glow = requireNotNull(pre.glow).values[i] * a * HALATION_STRENGTH
+                rgb[0] += glow
+                rgb[1] += glow * HALATION_GREEN
+                rgb[2] += glow * HALATION_BLUE
+                ColorMath.shoulder(rgb)
+            }
             else -> error("${plan.tool} is not a linear-light tool")
         }
+    }
+
+    /**
+     * Defringe (spec B-45): along high-contrast edges, pixels whose colour leans purple (red and
+     * blue above luma) or green lose that colour. Flat purple or green areas are left alone, since
+     * fringes only appear next to a strong edge.
+     */
+    private fun defringe(pre: Precomputed, rgb: FloatArray, i: Int, a: Float) {
+        val contrast = requireNotNull(pre.localMax).values[i] - requireNotNull(pre.localMin).values[i]
+        val edge = ((contrast - DEFRINGE_EDGE_LO) / (DEFRINGE_EDGE_HI - DEFRINGE_EDGE_LO)).coerceIn(0f, 1f)
+        if (edge <= 0f) return
+        val y = ColorMath.luminance(rgb[0], rgb[1], rgb[2])
+        val cb = rgb[2] - y
+        val cr = rgb[0] - y
+        val purple = min(cb, cr)
+        val green = min(-cb, -cr) * DEFRINGE_GREEN_WEIGHT
+        val fringe = (max(purple, green) / DEFRINGE_CHROMA).coerceIn(0f, 1f)
+        val k = (a * edge * fringe).coerceIn(0f, 1f)
+        if (k <= 0f) return
+        for (c in 0..2) rgb[c] = y + (rgb[c] - y) * (1f - k)
     }
 
     private fun encodedLuma(plan: AdjustPlan, pre: Precomputed, rgb: FloatArray, i: Int, x: Int, y: Int) {
@@ -487,6 +518,7 @@ object Adjust {
         val smooth: Plane? = null,
         val cb: Plane? = null,
         val cr: Plane? = null,
+        val glow: Plane? = null,
     ) {
         companion object {
             fun of(image: RgbImage, plan: AdjustPlan): Precomputed {
@@ -521,6 +553,18 @@ object Adjust {
                         val cb = Plane(w, h, FloatArray(n) { image.b.values[it] - v.values[it] })
                         val cr = Plane(w, h, FloatArray(n) { image.r.values[it] - v.values[it] })
                         Precomputed(cb = guided(v, cb, plan.radius, CHROMA_NR_EPS), cr = guided(v, cr, plan.radius, CHROMA_NR_EPS))
+                    }
+                    EditTool.DEFRINGE -> {
+                        val v = encodedLuma()
+                        Precomputed(localMin = Raster.minFilter(v, plan.radius), localMax = Raster.maxFilter(v, plan.radius))
+                    }
+                    EditTool.HALATION -> {
+                        // Only light above the threshold glows; two box passes give a soft, round falloff.
+                        val excess = Plane(w, h, FloatArray(n) {
+                            val lum = ColorMath.luminance(ColorMath.toLinear(image.r.values[it]), ColorMath.toLinear(image.g.values[it]), ColorMath.toLinear(image.b.values[it]))
+                            max(0f, lum - HALATION_THRESHOLD) / (1f - HALATION_THRESHOLD)
+                        })
+                        Precomputed(glow = Raster.boxBlur(Raster.boxBlur(excess, plan.radius), plan.radius))
                     }
                     else -> Precomputed()
                 }
@@ -583,6 +627,16 @@ object Adjust {
     private const val TEXTURE_LIMIT = 0.6f
 
     private const val SHARPEN_RADIUS = 0.0005f
+    private const val DEFRINGE_RADIUS = 0.0008f
+    private const val DEFRINGE_EDGE_LO = 0.2f
+    private const val DEFRINGE_EDGE_HI = 0.45f
+    private const val DEFRINGE_CHROMA = 0.06f
+    private const val DEFRINGE_GREEN_WEIGHT = 0.6f
+    private const val HALATION_RADIUS = 0.006f
+    private const val HALATION_THRESHOLD = 0.6f
+    private const val HALATION_STRENGTH = 0.9f
+    private const val HALATION_GREEN = 0.4f
+    private const val HALATION_BLUE = 0.15f
     private const val SHARPEN_GAIN = 2.2f
     private const val NOISE_FLOOR = 0.012f
     private const val HALO_SLACK = 0.3f

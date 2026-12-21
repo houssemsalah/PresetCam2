@@ -100,6 +100,8 @@ enum class EditTool(
     COLOR_NOISE("Colour noise", ToolKind.ADJUST, "Removes coloured speckles in low light", true, defaultIntensity = 50, group = EditorTab.DETAIL),
     VIGNETTE("Vignette", ToolKind.ADJUST, "Darker or lighter corners", false, defaultIntensity = 0, bipolar = true, group = EditorTab.DETAIL),
     GRAIN("Grain", ToolKind.ADJUST, "Fine film grain", false, defaultIntensity = 25, group = EditorTab.DETAIL),
+    DEFRINGE("Defringe", ToolKind.ADJUST, "Removes purple and green fringes along high-contrast edges", true, defaultIntensity = 60, group = EditorTab.DETAIL),
+    HALATION("Halation", ToolKind.ADJUST, "Film-style warm glow around bright lights", false, defaultIntensity = 30, group = EditorTab.DETAIL),
 
     // AI
     AI_DENOISE("AI denoise", ToolKind.AI, "Removes noise with an on-device model and keeps fine detail", false, ModelTask.DENOISE, 80),

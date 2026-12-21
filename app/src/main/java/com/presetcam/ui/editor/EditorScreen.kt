@@ -91,6 +91,8 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AutoFixNormal
 import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.FilterCenterFocus
+import androidx.compose.material.icons.outlined.Flare
+import androidx.compose.material.icons.outlined.FormatColorReset
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.SentimentVerySatisfied
 import androidx.compose.material.icons.outlined.UnfoldLess
@@ -925,6 +927,8 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.COLOR_NOISE -> Icons.Outlined.BlurCircular
     EditTool.VIGNETTE -> Icons.Outlined.Vignette
     EditTool.GRAIN -> Icons.Outlined.Grain
+    EditTool.DEFRINGE -> Icons.Outlined.FormatColorReset
+    EditTool.HALATION -> Icons.Outlined.Flare
     EditTool.SATURATION -> Icons.Outlined.ColorLens
     EditTool.WARMTH -> Icons.Outlined.Thermostat
     EditTool.TINT -> Icons.Outlined.Opacity

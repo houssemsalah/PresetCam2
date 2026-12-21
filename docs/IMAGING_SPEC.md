@@ -727,7 +727,7 @@ Priority: **P0** = blocks "professional" quality or misleads users; **P1** = lar
 | B-34 | P1 | RAW reference on the phone: develop the test-set DNGs in a free Android RAW editor (e.g. Snapseed RAW, or the platform decoder) and keep them as B-08's baseline. The PC is for coding only (2026-12-21), so darktable/RawTherapee are used as algorithm sources, not as tools to run | Reference JPEGs stored next to the inputs | — |
 | B-35 | P1 | NPU path: run NAFNet (then larger denoise/SR models) on the Hexagon NPU via the LiteRT Qualcomm accelerator or QNN; compare with the GPU | Same output as the GPU path (A/B), time per 12.5 MP photo recorded; larger model adopted only if it wins the A/B | — |
 | B-36 | P2 | "Keep the burst" option and **re-develop on the phone** later (when charging/idle) at full strength: heavier merge, AI denoise at full size. No PC step (the PC is for coding only) | Re-developed result compared with the capture-time result on the test set | — |
-| B-37…B-48 | P1/P2 | Advanced processing, §9.4 (B-37…B-40 P1, the rest P2) | Each wins its A/B before becoming a default | — |
+| B-37…B-48 | P1/P2 | Advanced processing, §9.4 (B-37…B-40 P1, the rest P2) | Each wins its A/B before becoming a default | B-45 Defringe and B-48 Halation: connected as editor Detail tools, unit tested. B-47 Dehaze: already existed (dark-channel prior with guided-filter transmission, checked 2026-12-21). Others open |
 
 ### 18.1 v3 backlog mapping
 
