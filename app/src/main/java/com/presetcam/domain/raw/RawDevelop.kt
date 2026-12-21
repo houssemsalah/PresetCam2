@@ -134,6 +134,46 @@ object RawDevelop {
         return mul(XYZ_D50_TO_SRGB, camToXyzD50)
     }
 
+    // ---- Kelvin white balance (spec B-20) ---------------------------------------------------
+
+    /** Chromaticity (x, y) of a black body at [kelvin] (Kim et al. cubic fit of the Planckian locus, 1667-25000 K). */
+    internal fun planckianXy(kelvin: Double): DoubleArray {
+        val t = kelvin.coerceIn(1667.0, 25000.0)
+        val x = if (t <= 4000.0) {
+            -0.2661239e9 / (t * t * t) - 0.2343589e6 / (t * t) + 0.8776956e3 / t + 0.179910
+        } else {
+            -3.0258469e9 / (t * t * t) + 2.1070379e6 / (t * t) + 0.2226347e3 / t + 0.240390
+        }
+        val y = when {
+            t <= 2222.0 -> -1.1063814 * x * x * x - 1.34811020 * x * x + 2.18555832 * x - 0.20219683
+            t <= 4000.0 -> -0.9549476 * x * x * x - 1.37418593 * x * x + 2.09137015 * x - 0.16748867
+            else -> 3.0817580 * x * x * x - 5.87338670 * x * x + 3.75112997 * x - 0.37001483
+        }
+        return doubleArrayOf(x, y)
+    }
+
+    /**
+     * The camera-space neutral for a light of [kelvin] with [tint] (−1 green … +1 magenta), for
+     * [Settings.neutral]: the light's XYZ through the camera's ColorMatrix at that temperature,
+     * normalised to green = 1. Null when the file has no colour matrix.
+     */
+    fun neutralFor(colour: DngColour, kelvin: Double, tint: Double = 0.0): DoubleArray? {
+        val cm1 = colour.colorMatrix1 ?: return null
+        val cm2 = colour.colorMatrix2
+        val t1 = DngColour.temperatureOf(colour.illuminant1)
+        val t2 = DngColour.temperatureOf(colour.illuminant2)
+        val cm = if (cm2 != null && t1 != null && t2 != null) lerp(cm1, cm2, 1.0 - weight1(kelvin, t1, t2)) else cm1
+        val (x, y) = planckianXy(kelvin).let { it[0] to it[1] }
+        val xyz = doubleArrayOf(x / y, 1.0, (1.0 - x - y) / y)
+        val n = apply(cm, xyz)
+        if (n.any { it <= 0.0 } || n[1] <= 0.0) return null
+        val g = n[1]
+        // More magenta = less green in the picture = a greener light assumed for the neutral.
+        return doubleArrayOf(n[0] / g, (1.0 + tint * TINT_SCALE), n[2] / g)
+    }
+
+    private const val TINT_SCALE: Double = 0.15
+
     // ---- Demosaic -------------------------------------------------------------------------
 
     private fun reflect(i: Int, n: Int): Int = when {

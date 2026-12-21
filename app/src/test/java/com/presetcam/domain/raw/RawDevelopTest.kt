@@ -50,6 +50,27 @@ class RawDevelopTest {
     }
 
     @Test
+    fun `kelvin white balance finds the camera neutral of that light`() {
+        // Planckian locus check: 6504 K is close to D65 (0.3127, 0.3290), 2856 K to illuminant A.
+        val d65 = RawDevelop.planckianXy(6504.0)
+        assertEquals(0.3135, d65[0], 0.003)
+        assertEquals(0.3237, d65[1], 0.003)
+        val a = RawDevelop.planckianXy(2856.0)
+        assertEquals(0.4476, a[0], 0.003)
+        assertEquals(0.4074, a[1], 0.003)
+        // With camera = XYZ, the neutral is the light's XYZ with green at 1; warmer light, more red.
+        val identity = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+        val colour = DngColour(colorMatrix1 = identity, illuminant1 = 21)
+        val warm = RawDevelop.neutralFor(colour, 3000.0)!!
+        val cool = RawDevelop.neutralFor(colour, 7500.0)!!
+        assertEquals(1.0, warm[1], 1e-9)
+        assertTrue(warm[0] > cool[0] && warm[2] < cool[2])
+        // Tint only moves green.
+        val magenta = RawDevelop.neutralFor(colour, 5000.0, tint = 1.0)!!
+        assertTrue(magenta[1] > 1.0)
+    }
+
+    @Test
     fun `orientation turns the picture`() {
         // 3 wide, 2 high: 1 2 3 / 4 5 6.
         val src = intArrayOf(1, 2, 3, 4, 5, 6)
