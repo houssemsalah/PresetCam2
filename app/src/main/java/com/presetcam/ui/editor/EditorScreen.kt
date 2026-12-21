@@ -254,6 +254,9 @@ fun EditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                         session != null -> ToolPanel(state, session, viewModel)
                         group != null -> {
                             DevelopPanel(state, group, viewModel)
+                            // The tab's tools (area-limited adjustments, Defringe, Moire, Halation)
+                            // sit under the global sliders; without this row they were unreachable.
+                            if (EditTool.entries.any { it.tab == state.tab }) ToolPicker(state, viewModel)
                             TabsRow(state, viewModel)
                         }
                         else -> {
