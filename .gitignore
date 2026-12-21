@@ -10,3 +10,12 @@ keystore.properties
 captures/
 .kotlin/
 app/src/androidTest/assets/samples/extra/
+
+# Front-camera test shots show the owner's face: kept local only
+docs/evidence/PC_20261222_000833_923.jpg
+docs/evidence/PC_20261222_000850_091.jpg
+docs/evidence/PC_20261222_000905_484.jpg
+docs/evidence/PC_20261222_000924_682.jpg
+docs/evidence/PC_20261222_000957_687.jpg
+docs/evidence/PC_20261222_001020_280.jpg
+docs/evidence/PC_20261222_001101_968.jpg
