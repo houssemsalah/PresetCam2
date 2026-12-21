@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -193,11 +194,14 @@ class StackProcessor(
         val started = System.currentTimeMillis()
         val reference = decode(shots[referenceIndex])
         progress("Aligning ${shots.size} frames")
-        // Each frame is decoded and aligned on its own thread: the alignments are independent.
+        // Each frame is aligned on its own thread (the alignments are independent), but decoded one
+        // at a time: a decode briefly holds a 50 MB bitmap and a 50 MB pixel array, and three at
+        // once would not fit in the 512 MB heap next to the frames already held.
+        val decodeLock = kotlinx.coroutines.sync.Mutex()
         val others = coroutineScope {
             shots.indices.filter { it != referenceIndex }.map { i ->
                 async(Dispatchers.Default) {
-                    val frame = decode(shots[i])
+                    val frame = decodeLock.withLock { decode(shots[i]) }
                     if (frame.width != reference.width || frame.height != reference.height) null else SuperResolution.Aligned(frame, SuperResolution.align(reference, frame))
                 }
             }.awaitAll().filterNotNull()

@@ -21,10 +21,13 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
     private val refLuma: Plane = reference.luma(scale)
     private val sigma: Float = max(FrameStats.noiseSigma(refLuma), MIN_SIGMA)
     private val refGradient: Plane = Raster.boxBlur(FrameStats.gradient(refLuma), 1)
-    private val sumR = FloatArray(width * height)
-    private val sumG = FloatArray(width * height)
-    private val sumB = FloatArray(width * height)
-    private val weight = FloatArray(width * height)
+    // var: result() hands the sums over as the colour planes and drops its own references, so a
+    // 12.5 MP merge does not hold two full sets of float planes at its memory peak.
+    private var sumR = FloatArray(width * height)
+    private var sumG = FloatArray(width * height)
+    private var sumB = FloatArray(width * height)
+    private var weight = FloatArray(width * height)
+    private var consumed = false
 
     /** Frames merged so far, the reference included. */
     var frames: Int = 1
@@ -170,16 +173,24 @@ class StackMerger(private val reference: ArgbFrame, private val scale: Int = DEF
 
     /** The merged image with [tone] applied (shadow lift and sharpening matched to the frame count). */
     fun result(tone: StackTone): ArgbFrame {
+        check(!consumed) { "result() consumes the merger's buffers and can be called once" }
+        consumed = true
         val n = width * height
-        val r = FloatArray(n)
-        val g = FloatArray(n)
-        val b = FloatArray(n)
+        // The sums become the 0..1 colour planes in place (no second set of three 50 MB planes),
+        // and the weights are released before the tone step, which needs several more planes.
+        val r = sumR
+        val g = sumG
+        val b = sumB
         for (i in 0 until n) {
             val inv = 1f / (weight[i] * 255f)
-            r[i] = sumR[i] * inv
-            g[i] = sumG[i] * inv
-            b[i] = sumB[i] * inv
+            r[i] *= inv
+            g[i] *= inv
+            b[i] *= inv
         }
+        weight = FloatArray(0)
+        sumR = FloatArray(0)
+        sumG = FloatArray(0)
+        sumB = FloatArray(0)
         return StackTone.apply(width, height, r, g, b, tone)
     }
 

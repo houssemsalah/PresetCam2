@@ -1,4 +1,4 @@
-param([string]$Build = 'latest', [int]$From = 1, [int]$To = 51)
+param([string]$Build = 'latest', [int]$From = 1, [int]$To = 51, [bool]$SkipFront = $true)
 # Batch 3: every built-in preset. Select it, shoot one photo (or record 6 s), check the saved file,
 # the log and the screen warnings, and record P01..P51.
 $adb = "$env:LOCALAPPDATA\Android\platform-tools\adb.exe"
@@ -25,7 +25,7 @@ function TapNode($n) { $c = Center $n; & $adb shell input tap $c[0] $c[1] }
 function Norm([string]$s) { ($s -replace '[^\p{L}\p{N}/&.+ -]', '').Trim() }
 function Warnings { (Nodes | Where-Object { $_.text -match "instead|can.t|crop of|records|falls|slower than|too dark|limit|not available|unavailable|without" } | ForEach-Object { $_.text.Trim() } | Select-Object -Unique) -join ' / ' }
 function ErrCount([string]$since) { @((Errors) -split "`n" | Where-Object { $_ -like '### *' -and $_.Substring(4, 19) -ge $since }).Count }
-function LogSince([string]$since, [string]$pattern) { (Events -split "`n") | Where-Object { $_.Length -gt 24 -and $_.Substring(0, 19) -ge $since -and $_ -match $pattern } }
+function LogSince([string]$since, [string]$pattern) { ((Events) -split "`n") | Where-Object { $_.Length -gt 24 -and $_.Substring(0, 19) -ge $since -and $_ -match $pattern } }
 function Dims([byte[]]$b) {
     for ($i = 2; $i -lt $b.Length - 9; ) {
         if ($b[$i] -ne 0xFF) { $i++; continue }
@@ -93,6 +93,7 @@ $curCtx = ''
 foreach ($p in $order) {
     $id = $p[0]; $name = $p[1]; $ctx = $p[2]; $wait = $p[3]; $num = [int]($id -replace 'P', '')
     if ($num -lt $From -or $num -gt $To) { continue }
+    if ($SkipFront -and $ctx -like 'front*') { Res $id 'Not run' 'Skipped: front-camera tests are switched off for now (your request).' 'Run later with -SkipFront:$false.' ''; continue }
     try {
         if ($ctx -ne $curCtx) { SetContext $ctx; $curCtx = $ctx }
         if (-not (SelectPreset $name)) { Res $id 'Blocked' "Preset '$name' not found in the $ctx list." 'Screen automation could not select it.' 'ui dump'; continue }

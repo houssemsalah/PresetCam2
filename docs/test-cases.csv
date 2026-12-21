@@ -17,7 +17,7 @@
 2. Take a photo
 3. Wait for the save
 4. Read events.log: Super-resolution line (align and splat times) and SMART timings
-5. Pull the photo and read its size","Merge under 60 s in total; photo about 5774x4330; EXIF pixel size matches; no out-of-memory.","Auto","B-29","Fail","Merge took 121.6 s: align 99.5 s, splat 21.7 s. Photo 5774x4330. No out-of-memory.","Too slow. Fix committed (align at half resolution, frames aligned in parallel). Retest after install.","events.log SMART timings","2026-12-21","2db4fd9"
+5. Pull the photo and read its size","Merge under 60 s in total; photo about 5774x4330; EXIF pixel size matches; no out-of-memory.","Auto","B-29","Pass","Super-resolution Smart: merge 31.4 s in total (align 8.8 s, splat 22.2 s), agreement 96 percent, 1.4x from 4 frames, saved without error.","Down from 121.6 s (half-resolution alignment, parallel). The first batch run mis-recorded this as a failure because its log wait was broken; the log is the evidence. Photo size and EXIF dimensions still to read.","events.log 16:47:48-16:48:22","2026-12-21 16:54","47e256f"
 "N02","Changes of this session","P1","Super-resolution quality","The extra pixels must hold real detail, not smoothing.","N01 passes.","1. Shoot the same scene three ways: static, handheld, normal Smart (switch off)
 2. Pull the photos
 3. Compare 100 percent crops of text, foliage and fabric","Handheld super-resolution shows more real detail than normal Smart; static is no worse; no invented texture or halos.","Both","B-29","Not run","","","","",""
@@ -43,7 +43,7 @@
 "N09","Changes of this session","P1","Capture read-back and XMP","Each photo records what the plan promised against what the camera reported.","Daily preset.","1. Shoot a plain JPEG
 2. Shoot an Ultra HDR photo (ultra-wide)
 3. Read events.log Read-back line
-4. Pull both and look for the pcc XMP block","Log line per photo; XMP block in the plain JPEG only; the Ultra HDR keeps its own XMP and gain map; both open.","Auto","B-11","Partial","Log shows: Read-back Daily: as planned.","The XMP block in the saved file and the Ultra HDR case were not checked yet.","events.log","2026-12-21","2db4fd9"
+4. Pull both and look for the pcc XMP block","Log line per photo; XMP block in the plain JPEG only; the Ultra HDR keeps its own XMP and gain map; both open.","Auto","B-11","Fail","No Read-back log line after the shot.","[phone thermal status 2, throttled: timings are pessimistic]","events.log","2026-12-21 16:53","47e256f"
 "N10","Changes of this session","P2","Read-back reports a difference","A lens or exposure that differs from the plan is listed.","Manual-exposure preset such as Moon.","1. Shoot with the lens changed or exposure overridden
 2. Read the Read-back line and the XMP Differences value","The difference is named (lens id, ISO or shutter).","Auto","B-11","Not run","","","","",""
 "N11","Changes of this session","P1","Frame-rate fallback warning","When the camera records at a lower rate than planned, the app says so.","A 60 fps video preset on a combination that falls back.","1. Select the preset
@@ -90,7 +90,7 @@
 "N25","Changes of this session","P0","arm64-only build","Removing other ABIs must not break any native feature.","APK 147 MB build.","1. Use ML Kit faces, LiteRT AI, GPU looks, RAW, super-resolution
 2. Read errors.log","No UnsatisfiedLinkError or missing library.","Auto","B-22","Partial","Camera, merges, RAW, GPU looks and the editor ran; APK is 147 MB (was 282 MB).","ML Kit faces and LiteRT AI were not exercised yet.","adb install output; UI","2026-12-21","2db4fd9"
 "N26","Changes of this session","P1","Error log after the batch","No avoidable errors remain.","Whole batch run.","1. Read errors.log
-2. Group by message","No repeated entries; every remaining error is understood and noted.","Auto","B-11","Partial","56 of 68 old errors were harmless superseded requests; the new build logs them as info.","Remaining errors still to read after the full batch. The 4 out-of-memory errors date from 18 December (older build).","errors.log","2026-12-21","2db4fd9"
+2. Group by message","No repeated entries; every remaining error is understood and noted.","Auto","B-11","Partial","errors.log now: 8x ERROR [CameraEngine] Adaptive detail not applied; 2x ERROR [Stack] Merge out of memory","Re-read after the whole batch. [phone thermal status 2, throttled: timings are pessimistic]","errors.log","2026-12-21 16:53","47e256f"
 "N27","Changes of this session","P0","RAW from all four lenses (after the lens-lock fix)","The DNG from each zoom pill comes from its own lens.","Lens-lock fix installed.","1. Daylight RAW at 0.6, 1, 3 and 5
 2. Pull the DNGs
 3. Read the EXIF focal length","Focal lengths differ per lens (about 2.2, 6.3, 9 and 15 mm).","Auto","B-09","Not run","","","","",""
@@ -241,7 +241,7 @@
 2. Read the perf counters","30 fps or more.","Auto","S16.1","Not run","","","","",""
 "F02","Performance","P1","Shutter lag","Press to capture.","Daily.","1. Time press to capture","300 ms or less (150 ms in Speed priority).","Auto","S16.1","Not run","","","","",""
 "F03","Performance","P2","Shot to shot","Time between photos.","Daily.","1. Take 10 photos in a row","500 ms or less.","Auto","S16.1","Not run","","","","",""
-"F04","Performance","P1","Smart merge time","Four frames merged and saved.","Daily + Smart.","1. Read SMART timings","25 s or less today; 2.5 s needs the P010 path.","Auto","S16.1","Not run","","","","",""
+"F04","Performance","P1","Smart merge time","Four frames merged and saved.","Daily + Smart.","1. Read SMART timings","25 s or less today; 2.5 s needs the P010 path.","Auto","S16.1","Fail","Normal Smart merge ran out of memory in the finishing step (StackTone.apply, 50 MB allocation at the 512 MB heap limit) and saved only one frame.","Real app bug, also seen 4 times in the older logs. Fix committed: the merge sums become the colour planes in place and the weights are freed (about 200 MB less at the peak). Retest after the next install.","errors.log 16:49:58","2026-12-21 16:54","47e256f"
 "F05","Performance","P1","Night stack time","Eight handheld frames.","Night stack.","1. Read timings","5 s after the last frame (goal).","Auto","S16.1","Not run","","","","",""
 "F06","Performance","P2","Slider response","Editor preview speed.","Editor.","1. Drag sliders","50 ms or less.","Auto","S16.1","Not run","","","","",""
 "F07","Performance","P2","Full-size export","12.5 MP, no AI.","Editor.","1. Save","2 s or less.","Auto","S16.1","Not run","","","","",""

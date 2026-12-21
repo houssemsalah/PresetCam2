@@ -47,7 +47,7 @@ function Flags([bool]$sr, [bool]$raw, [bool]$keep) {
 function WaitLog([string]$pattern, [string]$since, [int]$sec) {
     $end = (Get-Date).AddSeconds($sec)
     while ((Get-Date) -lt $end) {
-        $l = (Events -split "`n") | Where-Object { $_ -match $pattern -and $_.Substring(0, 19) -ge $since } | Select-Object -Last 1
+        $l = ((Events) -split "`n") | Where-Object { $_ -match $pattern -and $_.Substring(0, 19) -ge $since } | Select-Object -Last 1
         if ($l) { return $l }
         Start-Sleep -Seconds 4
     }
