@@ -21,7 +21,8 @@ data class EditProvenance(
         fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
         val toolList = tools.joinToString(", ", transform = ::esc)
         return buildString {
-            append("<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>")
+            // An empty "begin" is allowed by the XMP spec and avoids a byte-order mark in the source.
+            append("<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>")
             append("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">")
             append("<rdf:Description rdf:about=\"\" xmlns:presetcam=\"").append(NS).append("\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"")
             append(" xmp:CreatorTool=\"PresetCam editor\"")

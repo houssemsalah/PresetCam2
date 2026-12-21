@@ -1,6 +1,7 @@
 package com.presetcam.ai
 
 import android.content.Context
+import androidx.core.content.edit
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.ai.AcceptedModel
 import com.presetcam.domain.ai.ManifestCheck
@@ -45,7 +46,7 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
     var allowPersonalLicences: Boolean
         get() = prefs.getBoolean(KEY_ALLOW_PERSONAL, false)
         set(value) {
-            prefs.edit().putBoolean(KEY_ALLOW_PERSONAL, value).apply()
+            prefs.edit { putBoolean(KEY_ALLOW_PERSONAL, value) }
         }
 
     /** The latest manifest, or the copy from the last successful fetch when offline. */
