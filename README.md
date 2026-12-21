@@ -4,7 +4,11 @@ A native pro camera for the Galaxy S25 Ultra (minSdk 29, target/compile SDK 36),
 with Camera2 interop where CameraX has no API. Every control maps to a real camera parameter;
 anything the phone does not expose to third-party apps is detected and labelled, never faked.
 
-## Status: v0.2 (review fixes, stage 1 of 3)
+## Status: v0.14.0
+
+The project's reference and goal is [docs/IMAGING_SPEC.md](docs/IMAGING_SPEC.md): what exists, what
+is missing, the backlog and how each change is checked. The table below is the original v0.2
+checklist, kept for history.
 
 | Area | State |
 | --- | --- |
@@ -87,7 +91,7 @@ shares both. Settings → **Send device profile** opens it.
   - 1/125 for people;
   - zoom stops 0.6 / 1 / 3 / 5 with 2x and 10x marked as crops;
   - "too dark / too bright by N stops", and an ND filter suggestion for video.
-- **Presets:** 42 built-ins (see [PRESETS.md](PRESETS.md)). Edit, save, save as new, save as a file, revert,
+- **Presets:** 51 built-ins and 20 looks (see [PRESETS.md](PRESETS.md)). Edit, save, save as new, save as a file, revert,
   delete. Up to 5 favourites sit first in the strip; the rest is one tap away.
   Per-preset options: timer, capture priority, flash, stabilisation, HDR video, level, safe zones,
   peaking, vendor strength, lens choice.
@@ -104,10 +108,12 @@ Zoom, ISO, shutter, WB, focus, EV and looks are applied live.
 
 ```
 app/src/main/java/com/presetcam/
-  domain/       pure Kotlin: CameraPreset, ExposurePlanner, CameraCapabilities, DefaultPresets
-  data/         PresetCodec (versioned JSON), PresetRepository + SessionStateRepository (DataStore)
-  camera/       CameraEngine (CameraX + Camera2 interop)
-  processing/   (Step 2+: GPU pipeline, multi-frame engine)
+  domain/       pure Kotlin: presets, planner, looks (LUT recipes), multi-frame merge (stack/),
+                RAW (raw/), develop maths (develop/), masks, retouch, inpaint, upscale, AI manifests
+  data/         PresetCodec (versioned JSON), repositories (DataStore), extract, backup
+  camera/       CameraEngine (CameraX + Camera2 interop), probes and benches
+  processing/   GPU develop engine, filters, multi-frame processor, Ultra HDR, editor
+  ai/           LiteRT sessions, model store, tiled runners
   ui/           MainActivity gate, CameraViewModel, CameraScreen, PresetEditorSheet
   ui/components shutter, zoom pills, mode selector, gallery thumbnail, 3A overlay
 ```

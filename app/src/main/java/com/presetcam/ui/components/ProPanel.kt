@@ -84,7 +84,7 @@ fun ProPanel(
                         FocusSetting.Auto -> "AF"
                         FocusSetting.Infinity -> "∞"
                         FocusSetting.Hyperfocal -> "HYP"
-                        is FocusSetting.Manual -> distance(f.diopters)
+                        is FocusSetting.Manual -> distance(f.diopters, caps.focusDistanceApproximate)
                     }
                     ProParam.WB -> when (val wb = preset.whiteBalance) {
                         WhiteBalance.Auto -> "AWB"
@@ -172,7 +172,7 @@ fun ProPanel(
                         },
                         valueRange = 0f..1f,
                         enabled = enabled,
-                        modifier = Modifier.weight(1f).semantics { stateDescription = "Focus distance ${distance(diopters)}" },
+                        modifier = Modifier.weight(1f).semantics { stateDescription = "Focus distance ${distance(diopters, caps.focusDistanceApproximate)}" },
                     )
                     SmallChip("Peak", selected = preset.options.focusPeaking, enabled = enabled) {
                         onChange { it.copy(options = it.options.copy(focusPeaking = !it.options.focusPeaking)) }
@@ -248,8 +248,12 @@ fun SmallChip(text: String, selected: Boolean, enabled: Boolean = true, onClick:
     )
 }
 
-private fun distance(diopters: Float): String =
-    if (diopters <= 0f) "∞" else if (diopters >= 1f) String.format(Locale.US, "%.0fcm", 100f / diopters) else String.format(Locale.US, "%.1fm", 1f / diopters)
+/** Focus distance for display; "≈" marks a lens whose distances are not calibrated (spec B-21). */
+private fun distance(diopters: Float, approximate: Boolean = false): String {
+    if (diopters <= 0f) return "∞"
+    val text = if (diopters >= 1f) String.format(Locale.US, "%.0fcm", 100f / diopters) else String.format(Locale.US, "%.1fm", 1f / diopters)
+    return if (approximate) "≈$text" else text
+}
 
 /** Shutter angle = exposure time × fps × 360°. 180° is the cinematic norm. */
 private fun shutterAngle(nanos: Long, fps: Int): Int = (nanos / 1_000_000_000.0 * fps * 360.0).roundToInt()

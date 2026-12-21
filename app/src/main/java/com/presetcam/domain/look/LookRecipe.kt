@@ -50,6 +50,10 @@ data class LookRecipe(
         require(hue.size == BANDS && bandSaturation.size == BANDS && bandLuminance.size == BANDS) { "8 bands expected" }
     }
 
+    /** True when the look turns colours: white balance, tint, per-band hue or split toning. */
+    val shiftsHue: Boolean
+        get() = mono == null && (temp != 0f || tint != 0f || hue.any { it != 0f } || shadowAmount > 0f || highlightAmount > 0f)
+
     companion object {
         const val BANDS: Int = 8
         val ZERO: FloatArray = FloatArray(BANDS)
@@ -190,4 +194,23 @@ object LookRecipes {
 
     /** The recipe of [look], or null for Original and Natural, which keep the phone's picture. */
     fun of(look: Look): LookRecipe? = recipes[look]
+}
+
+/**
+ * The skin rule for looks (spec B-04): a look that shifts hues keeps skin protection of at least
+ * [MIN_WHEN_HUE_SHIFTS]. Neutral, flat and black-and-white looks need none. A look may go lower
+ * only when it is listed in [exceptions] with the reason, so every exception is deliberate.
+ */
+object LookSkinRule {
+    const val MIN_WHEN_HUE_SHIFTS: Float = 0.8f
+
+    val exceptions: Map<Look, String> = mapOf(
+        Look.BLEACH_BYPASS to "Bleach bypass desaturates everything, skin included; full protection would bring skin colour back and undo the look",
+    )
+
+    /** Looks that break the rule: hue-shifting, below the minimum and not listed as an exception. */
+    fun violations(): List<Look> = Look.entries.filter { look ->
+        val recipe = LookRecipes.of(look) ?: return@filter false
+        recipe.shiftsHue && recipe.skin < MIN_WHEN_HUE_SHIFTS && look !in exceptions
+    }
 }

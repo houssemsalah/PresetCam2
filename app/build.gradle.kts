@@ -39,6 +39,13 @@ android {
         versionCode = 17
         versionName = "0.14.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The app is used on an S25 Ultra (arm64). The x86, x86_64 and armeabi-v7a copies of
+        // LiteRT and ML Kit only grow the APK. The emulator UI tests pass -PallAbis=true.
+        if (!providers.gradleProperty("allAbis").map { it.toBoolean() }.getOrElse(false)) {
+            ndk { abiFilters += "arm64-v8a" }
+        }
+        // Which source a build came from, written into every extract (spec B-02).
+        buildConfigField("String", "GIT_COMMIT", "\"${System.getenv("GITHUB_SHA") ?: "local"}\"")
     }
 
     signingConfigs {

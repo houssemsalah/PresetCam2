@@ -75,6 +75,32 @@ class AppExtractTest {
     }
 
     @Test
+    fun `looks report the skin protection baked into their LUT, not the neutral shader value`() {
+        val extract = AppExtractBuilder.build(inputs(), describe)
+        fun look(l: Look) = extract.looks.first { it.id == l.name }
+        // Original and Natural have no LUT.
+        assertEquals(null, look(Look.NONE).lutSkin)
+        assertEquals(null, look(Look.NATURAL).lutSkin)
+        // Warm film shifts hues and protects skin fully, although its shader grade reads 0.
+        val warm = look(Look.WARM_FILM)
+        assertTrue(warm.lutShiftsHue)
+        assertEquals(1f, requireNotNull(warm.lutSkin), 1e-6f)
+        assertEquals(0f, warm.colorGrade.skinProtect, 1e-6f)
+        // Flat turns no hue, so 0 is within the rule; bleach bypass is a documented exception.
+        assertFalse(look(Look.FLAT_LOG).lutShiftsHue)
+        assertNotNull(look(Look.BLEACH_BYPASS).skinException)
+        // Black and white looks need no skin protection.
+        assertEquals(0f, requireNotNull(look(Look.MONO_RED).lutSkin), 1e-6f)
+    }
+
+    @Test
+    fun `the extract names the build it came from`() {
+        val extract = AppExtractBuilder.build(inputs().copy(buildCommit = "abc1234", apkSha256 = "00ff"), describe)
+        assertEquals("abc1234", extract.buildCommit)
+        assertEquals("00ff", extract.apkSha256)
+    }
+
+    @Test
     fun `presets resolve against the camera and front presets without a front camera say so`() {
         val extract = AppExtractBuilder.build(inputs(front = false), describe)
         val action = extract.presets.first { it.preset.id == DefaultPresets.ACTION.id }

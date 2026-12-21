@@ -52,7 +52,8 @@ jobs:
           file "$DIR"/* || true
 
       - name: Build app and test APKs
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        # The emulator is x86_64; the normal build ships arm64-v8a only (see app/build.gradle.kts).
+        run: ./gradlew --no-daemon -PallAbis=true :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Keep the APKs for the emulator jobs
         uses: actions/upload-artifact@v4

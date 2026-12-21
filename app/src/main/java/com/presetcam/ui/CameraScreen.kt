@@ -118,6 +118,7 @@ import com.presetcam.camera.PanoramaPhase
 import com.presetcam.camera.Live3AState
 import com.presetcam.camera.RecordingState
 import com.presetcam.camera.ThermalLevel
+import com.presetcam.domain.BoundSession
 import com.presetcam.domain.CameraCapabilities
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.ExposureFormat
@@ -605,7 +606,12 @@ fun CameraScreen(
             // when the looks or pro panel opens instead of being covered by it.
             ViewfinderCluster(
                 suggestion = suggestion,
-                warnings = plan?.warnings.orEmpty(),
+                warnings = BoundSession.warnings(
+                    planned = plan?.warnings.orEmpty(),
+                    plannedFps = plan?.preset?.takeIf { it.mode == CaptureMode.VIDEO }?.video?.fps,
+                    boundFps = state.active?.fps,
+                    timeLapse = state.active?.timeLapse == true,
+                ),
                 caveats = remember(preset, caps) { PresetCaveats.of(preset, caps) },
                 limitsKey = preset.id,
                 status = if (caps != null && plan != null && streaming) statusLine(plan, live3A, caps) else null,

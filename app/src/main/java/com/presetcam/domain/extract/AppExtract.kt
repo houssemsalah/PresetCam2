@@ -21,6 +21,9 @@ import com.presetcam.domain.planContext
 import com.presetcam.domain.probe.DeviceProfile
 import com.presetcam.domain.probe.FeatureMatrix
 import com.presetcam.domain.settings.AssistantSettings
+import com.presetcam.domain.look.LookRecipes
+import com.presetcam.domain.look.LookSkinRule
+import com.presetcam.domain.look.LutBaker
 import com.presetcam.domain.settings.SettingsCatalog
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -57,6 +60,10 @@ data class AppExtract(
     /** Full Camera2 / CameraX probe; null when it could not run (see [errors]). */
     val hardwareProfile: DeviceProfile?,
     val errors: List<String>,
+    /** Git commit the build came from ("local" for a build outside CI). */
+    val buildCommit: String = "unknown",
+    /** SHA-256 of the installed APK, so an extract always names the exact build; null when unreadable. */
+    val apkSha256: String? = null,
 ) {
     companion object {
         const val FORMAT_ID: String = "presetcam.extract"
@@ -131,7 +138,17 @@ data class LookEntry(
     val description: String,
     /** Luminance tone curve sent to the ISP: [input, output] pairs, identical on R, G and B; empty = vendor tone map. */
     val toneCurve: List<List<Float>>,
+    /**
+     * The shader-stage grade. Looks with a recipe keep their colour in the baked LUT, so this is
+     * neutral for them (its skin value is 0 by design); read [lutSkin] for their skin protection.
+     */
     val colorGrade: ColorGrade,
+    /** Skin protection baked into the look's LUT (0..1); null for Original and Natural (no LUT). */
+    val lutSkin: Float? = null,
+    /** True when the look's LUT turns colours (white balance, tint, band hue or split toning). */
+    val lutShiftsHue: Boolean = false,
+    /** Why the look sits below the skin rule's minimum, when it does on purpose. */
+    val skinException: String? = null,
 )
 
 @Serializable
@@ -226,6 +243,8 @@ data class ExtractInputs(
     val front: CameraCapabilities?,
     val hardwareProfile: DeviceProfile?,
     val errors: List<String>,
+    val buildCommit: String = "unknown",
+    val apkSha256: String? = null,
 )
 
 object AppExtractBuilder {
@@ -271,7 +290,11 @@ object AppExtractBuilder {
             subjectRule = "people: exposure time <= 1/125 s; moving subjects: <= 1/250 s; the faster of the subject and handheld limits wins",
             videoShutterRule = "video keeps its shutter in bright light (an ND filter is reported instead); in the dark it may open up to 1/fps",
             mainSensorIsoGuideline = ExposurePlanner.MAIN_SENSOR_ISO_LIMIT,
-            skinProtectRule = "0 for neutral, flat and mono looks; at least ${GradeParams.SKIN_PROTECT_DEFAULT} when a look shifts hues (warmth, tint, split toning)",
+            skinProtectRule = "Looks: skin protection is baked into each look's LUT (looks[].lutSkin): at least " +
+                "${LookSkinRule.MIN_WHEN_HUE_SHIFTS} when the look shifts hues, unless listed in looks[].skinException; " +
+                "skin hue may turn at most ${LutBaker.SKIN_MAX_HUE}° and keep ${LutBaker.SKIN_CHROMA_MIN}-${LutBaker.SKIN_CHROMA_MAX} of its colour. " +
+                "Filters (presets[].gpuGrade.skinProtect): 0 for neutral, flat and mono; at least ${GradeParams.SKIN_PROTECT_DEFAULT} " +
+                "when the filter's warmth or tint shifts hues",
             exposureWarningStops = ExposurePlanner.EXPOSURE_WARNING_STOPS,
         ),
         features = inputs.hardwareProfile?.let { profile ->
@@ -279,6 +302,8 @@ object AppExtractBuilder {
         }.orEmpty(),
         hardwareProfile = inputs.hardwareProfile,
         errors = inputs.errors,
+        buildCommit = inputs.buildCommit,
+        apkSha256 = inputs.apkSha256,
     )
 
     const val HANDHELD_RULE: String =
@@ -354,12 +379,16 @@ object AppExtractBuilder {
     private fun look(look: Look): LookEntry {
         val curve = LookCurves.of(look)
         val sampled = if (look != Look.NONE) LookCurves.sample(curve.green, CURVE_SAMPLES) else FloatArray(0)
+        val recipe = LookRecipes.of(look)
         return LookEntry(
             id = look.name,
             label = look.label,
             description = look.description,
             toneCurve = (0 until sampled.size / 2).map { i -> listOf(sampled[i * 2], sampled[i * 2 + 1]) },
             colorGrade = look.grade,
+            lutSkin = recipe?.let { if (it.mono != null) 0f else it.skin },
+            lutShiftsHue = recipe?.shiftsHue ?: false,
+            skinException = LookSkinRule.exceptions[look],
         )
     }
 

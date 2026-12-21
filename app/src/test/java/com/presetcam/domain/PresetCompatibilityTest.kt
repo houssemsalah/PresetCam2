@@ -93,6 +93,16 @@ class PresetCompatibilityTest {
     }
 
     @Test
+    fun `zone focus warns when the lens reports distances only approximately`() {
+        val approx = caps.copy(focusCalibration = FocusCalibration.APPROXIMATE)
+        val calibrated = caps.copy(focusCalibration = FocusCalibration.CALIBRATED)
+        assertTrue(PresetCaveats.of(DefaultPresets.STREET_ZONE, approx).any { it.contains("approximately") && it.contains("3.0 m") })
+        assertTrue(PresetCaveats.of(DefaultPresets.STREET_ZONE, calibrated).none { it.contains("approximately") })
+        assertTrue(approx.focusDistanceApproximate)
+        assertFalse(calibrated.focusDistanceApproximate)
+    }
+
+    @Test
     fun `shutter labels read like a camera`() {
         assertEquals("1/250 s", PresetCaveats.shutterLabel(4_000_000L))
         assertEquals("0.5 s", PresetCaveats.shutterLabel(500_000_000L))

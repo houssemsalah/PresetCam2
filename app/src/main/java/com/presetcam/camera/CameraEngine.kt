@@ -82,6 +82,7 @@ import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.ExposurePlanner
 import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.FilterSupport
+import com.presetcam.domain.FocusCalibration
 import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.GradeParams
 import com.presetcam.domain.LensMap
@@ -643,6 +644,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             sensorDiagonalMm = sensorSize?.let { sqrt(it.width * it.width + it.height * it.height) } ?: 0f,
             isFront = facing == LensFacing.FRONT,
             photoSizes = streamMap?.let { photoSizesOf(it) }.orEmpty(),
+            focusCalibration = when (c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION)) {
+                CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_CALIBRATED -> FocusCalibration.CALIBRATED
+                CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_APPROXIMATE -> FocusCalibration.APPROXIMATE
+                CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED -> FocusCalibration.UNCALIBRATED
+                else -> FocusCalibration.UNKNOWN
+            },
         )
     }
 

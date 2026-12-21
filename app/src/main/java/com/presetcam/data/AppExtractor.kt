@@ -53,6 +53,7 @@ class AppExtractor(
             null
         }
         if (back == null) errors += "Back camera capabilities unavailable (camera not started yet?)"
+        val apkSha256 = withContext(Dispatchers.IO) { apkSha256() }
         val inputs = ExtractInputs(
             exportedAtEpochMs = System.currentTimeMillis(),
             appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
@@ -69,6 +70,8 @@ class AppExtractor(
             front = front,
             hardwareProfile = profile,
             errors = errors,
+            buildCommit = BuildConfig.GIT_COMMIT,
+            apkSha256 = apkSha256,
         )
         return try {
             withContext(Dispatchers.Default) {
@@ -87,7 +90,28 @@ class AppExtractor(
         }
     }
 
+    /** SHA-256 of the installed base APK in hex, or null when it cannot be read. */
+    private fun apkSha256(): String? = try {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        java.io.File(context.applicationInfo.sourceDir).inputStream().use { input ->
+            val buffer = ByteArray(HASH_BUFFER)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    } catch (e: IOException) {
+        diagnostics.warn(TAG, "APK hash unavailable: ${e.message.orEmpty()}")
+        null
+    } catch (e: SecurityException) {
+        diagnostics.warn(TAG, "APK hash unavailable: ${e.message.orEmpty()}")
+        null
+    }
+
     private companion object {
         const val TAG = "AppExtractor"
+        const val HASH_BUFFER = 1 shl 16
     }
 }

@@ -1,5 +1,20 @@
 package com.presetcam.domain
 
+/** How far the camera's focus distances can be trusted (Camera2 LENS_INFO_FOCUS_DISTANCE_CALIBRATION). */
+enum class FocusCalibration {
+    /** Distances are in real dioptres (1 / metres). */
+    CALIBRATED,
+
+    /** Dioptres, but only roughly right. */
+    APPROXIMATE,
+
+    /** Only the order is right (near to far); the numbers are not distances. */
+    UNCALIBRATED,
+
+    /** Not reported. */
+    UNKNOWN,
+}
+
 /**
  * What the currently selected camera actually supports, read from CameraCharacteristics /
  * CameraX at runtime. The planner never assumes a capability that is not listed here.
@@ -45,9 +60,14 @@ data class CameraCapabilities(
     val isFront: Boolean = false,
     /** JPEG sizes the camera lists for apps, high-resolution ones included; empty when unknown. */
     val photoSizes: List<PhotoSize> = emptyList(),
+    /** LENS_INFO_FOCUS_DISTANCE_CALIBRATION: whether focus distances are real metres. */
+    val focusCalibration: FocusCalibration = FocusCalibration.UNKNOWN,
 ) {
     val supportsManualSensor: Boolean get() = isoRange != null && exposureTimeRangeNs != null
     val supportsManualFocus: Boolean get() = minFocusDistanceDiopters > 0f
+
+    /** True when a focus distance shown in metres is only approximate (spec B-21). */
+    val focusDistanceApproximate: Boolean get() = focusCalibration != FocusCalibration.CALIBRATED
 
     /** Zoom ratios where a lens shows its own field of view (no crop). */
     val lensZoomStops: List<Float> get() = zoomStops.filter { it.kind == ZoomStop.Kind.LENS }.map { it.zoom }

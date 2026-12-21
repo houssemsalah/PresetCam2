@@ -60,8 +60,9 @@ object DefaultPresets {
 
     /**
      * Tripod night: ISO 100 with the shutter metered up to the locked main lens's own 255 ms limit
-     * (the logical camera stops at 176 ms), then a 16-frame night stack. The first frame is also
-     * kept as a DNG; the JPEG is the merged stack. 2 s timer so pressing the shutter cannot shake it.
+     * (the logical camera stops at 176 ms), then a 16-frame night stack. The JPEG is the merged
+     * stack; the DNG is the RAW merge of the frames' DNGs (single frame, with a note, when that
+     * merge fails). 2 s timer so pressing the shutter cannot shake it.
      */
     val TRIPOD_NIGHT_RAW: CameraPreset = CameraPreset(
         id = "builtin.tripod_night_raw",
@@ -158,7 +159,10 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** Portrait without vendor blur: 3x tele (~61 mm) flatters faces, warm film look, 1/125 s rule applies. */
+    /**
+     * "Portrait 3x warm": 3x tele (~61 mm) flatters faces, warm film look, 1/125 s rule applies,
+     * no vendor blur. The id keeps its old "portrait_natural" name so overrides and exports still match.
+     */
     val PORTRAIT_NATURAL: CameraPreset = CameraPreset(
         id = "builtin.portrait_natural",
         name = "Portrait 3x warm",

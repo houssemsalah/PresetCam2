@@ -29,7 +29,9 @@ enum class Look(val label: String, val description: String) {
     TEAL_ORANGE("Teal & orange", "Cinematic teal shadows and amber highlights, skin kept natural"),
     NIGHT_TUNGSTEN("Night tungsten", "Night city: deep blue shadows, glowing warm lights, rich neon"),
     GOLDEN("Golden hour", "Golden hour: warm low sun, amber highlights, warm greens, no orange skin"),
-    FLAT_LOG("Flat (log)", "Flat log-style base: low contrast and colour for grading later"),
+    // Our own low-contrast curve, not a camera Log profile: the label says "Flat" (spec C11).
+    // The enum name stays FLAT_LOG so saved presets and exports keep loading.
+    FLAT_LOG("Flat", "Flat base: low contrast and colour for grading later (PresetCam's own curve, not a camera Log profile)"),
     FRESH_FOOD("Fresh food", "Appetising: warm, juicy reds, oranges and greens, clean contrast"),
     SOFT_PASTEL("Soft pastel", "Soft pastel: airy lifted tones, minty greens, gentle pink highlights"),
     TUNGSTEN_CINEMA("Tungsten cinema", "Cinema tungsten: cool blue balance, warm highlights, lifted blacks, grain"),

@@ -28,6 +28,11 @@ object PresetCaveats {
                 }
             }
         }
+        val focus = preset.focus
+        if (focus is FocusSetting.Manual && caps != null && caps.supportsManualFocus && caps.focusDistanceApproximate) {
+            val metres = if (focus.diopters > 0f) " (${String.format(java.util.Locale.US, "%.1f", 1f / focus.diopters)} m)" else ""
+            add("This camera reports focus distances only approximately, so the set distance$metres may be off. Check with focus peaking.")
+        }
         if (caps != null && preset.mode == CaptureMode.PHOTO && caps.lenses.isNotEmpty()) {
             val longest = caps.lenses.maxOf { it.zoomBase }
             if (preset.zoomRatio > longest * 1.05f) {

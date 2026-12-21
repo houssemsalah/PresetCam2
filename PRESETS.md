@@ -76,7 +76,7 @@ you change, so later app updates still reach every field you did not touch.
 | Vlog selfie | Front | 1080p 30, Bright look | Talking-head vlog. The front camera has no stabilisation; the app says so |
 | Vlog walk | Rear 0.6x | 1080p 30, Super steady | Walking vlog: widest view, strongest stabilisation |
 | Cinematic 24 | Rear | 4K 24, 1/48 s (180°), WB locked, Teal & orange | Film motion blur and a blockbuster grade |
-| Cinematic flat | Rear | 4K 24, 1/48 s, WB locked, Flat (log), 10-bit HLG | Low-contrast base for your own grading/LUT |
+| Cinematic flat | Rear | 4K 24, 1/48 s, WB locked, Flat, 10-bit HLG | Low-contrast base for your own grading/LUT |
 | Cinematic night | Rear | 4K 24, 1/48 s, tungsten WB, Night tungsten | City lights without orange cast |
 | Cinematic B&W | Rear | 4K 24, 1/48 s, Rich, B&W, grain 30 | Monochrome film look |
 | Cinematic film | Rear | 4K 24, 1/48 s, Teal & orange, saturation 110%, grain 20 | Graded film look |
@@ -131,7 +131,7 @@ Every look is real processing in two stages, with no labels standing in for proc
 | Teal & orange | Cinematic split toning with skin tones protected |
 | Night tungsten | Cool night shadows, warm lights, lifted blacks (CineStill-style) |
 | Golden hour | Warm light without orange skin |
-| Flat (log) | Low-contrast, low-saturation base for grading later |
+| Flat | Low-contrast, low-saturation base for grading later (PresetCam's own curve, not a camera Log profile) |
 | Fresh food | Rich contrast, clean blacks, a touch warm and vivid |
 | Soft pastel | Lifted shadows, early highlight roll-off, soft colour |
 | Tungsten cinema | Cool balance, warm highlights, lifted blacks |
