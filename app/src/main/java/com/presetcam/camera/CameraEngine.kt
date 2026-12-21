@@ -740,6 +740,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 map?.getOutputSizes(ImageFormat.RAW_SENSOR)?.isNotEmpty() == true,
             maxPhotoSize = map?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width.toLong() * it.height }
                 ?.let { PhotoSize(it.width, it.height) },
+            maxRawSize = map?.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width.toLong() * it.height }
+                ?.let { PhotoSize(it.width, it.height) },
         )
     }
 
@@ -896,7 +898,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             },
         )
         // A locked lens streams only sizes of its own map; ask for its largest so the bind is accepted.
-        val lensSize = key.lockedLensId?.let { id -> lensCache[key.facing]?.firstOrNull { it.id == id }?.maxPhotoSize }
+        val lensSize = key.lockedLensId?.let { id ->
+            lensCache[key.facing]?.firstOrNull { it.id == id }?.let { lens ->
+                if (key.session.photoFormat == PhotoFormat.JPEG) lens.maxPhotoSize else lens.maxRawSize ?: lens.maxPhotoSize
+            }
+        }
         (key.photoSize ?: lensSize)?.let { size ->
             builder.setResolutionStrategy(
                 ResolutionStrategy(Size(size.width, size.height), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
