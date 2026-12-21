@@ -3,11 +3,11 @@
 Generated from `docs/test-cases.csv` by `tools/testcases/Build-Report.ps1`. Record a result with
 `tools/testcases/Set-Result.ps1`. Details of every case (description, steps, expected result) are in the CSV.
 
-Total: 254 cases. Pass 3, Fail 2, Partial 7, Blocked 0, Not run 242.
+Total: 254 cases. Pass 3, Fail 2, Partial 8, Blocked 0, Not run 241.
 
 | Area | Cases | Pass | Fail | Partial | Blocked | Not run |
 |---|---:|---:|---:|---:|---:|---:|
-| Setup | 5 | 1 | 0 | 1 | 0 | 3 |
+| Setup | 5 | 1 | 0 | 2 | 0 | 2 |
 | Changes of this session | 27 | 0 | 1 | 4 | 0 | 22 |
 | Photo capture | 19 | 2 | 1 | 1 | 0 | 15 |
 | Multi-frame | 8 | 0 | 0 | 1 | 0 | 7 |
@@ -27,8 +27,9 @@ Total: 254 cases. Pass 3, Fail 2, Partial 7, Blocked 0, Not run 242.
 - **N01 Super-resolution timing** (build 2db4fd9, 2026-12-21): Merge took 121.6 s: align 99.5 s, splat 21.7 s. Photo 5774x4330. No out-of-memory. *Too slow. Fix committed (align at half resolution, frames aligned in parallel). Retest after install.*
 - **C03 Lens lock follows the zoom** (build c0aff3e, 2026-12-21): Daylight RAW preset (1x lens locked): DNG focal length 2.2 mm at 0.6, 6.3 mm at 1, 3 and 5. *The 3x and 5x DNGs come from the main sensor although the pills say lens. Needs the lens-lock fix.*
 
-## Partial (7)
+## Partial (8)
 
+- **S02 Installed APK hash equals the extract** (build 54c39ad, 2026-12-21 16:22): Installed APK sha256 f49bb6c16f95 equals the file the phone downloaded from the CI release. *Comparison with the apkSha256 inside an Extract file is still to do.*
 - **S03 First launch and permissions** (build 2db4fd9, 2026-12-21): App launched and the camera ran without a crash. *Permissions were already granted, so the first-run prompts were not exercised.*
 - **N07 Burst formats probe** (build c0aff3e, 2026-12-21): P010, YUV and RAW: 8 of 8 frames at 4080x3060, 21.0, 21.1 and 23.9 fps, noise profile in every format. *First run only; the second run for repeatability is still to do.*
 - **N09 Capture read-back and XMP** (build 2db4fd9, 2026-12-21): Log shows: Read-back Daily: as planned. *The XMP block in the saved file and the Ultra HDR case were not checked yet.*

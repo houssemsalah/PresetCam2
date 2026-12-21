@@ -733,7 +733,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             exposureTimeRangeNs = if (manual && exposure != null) exposure.lower..exposure.upper else null,
             hasOis = CameraCharacteristics.LENS_OPTICAL_STABILIZATION_MODE_ON in ois,
             supportsUltraHdr = jpegR,
-            supportsRaw = CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW in capabilities,
+            // The capability flag alone misses lenses that list RAW_SENSOR in their stream map (the
+            // probe found RAW on all four S25 Ultra lenses, but the 3x and 5x were never locked, so
+            // their DNGs came from a crop of the main sensor). The Camera Lab probe uses the map.
+            supportsRaw = CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW in capabilities ||
+                map?.getOutputSizes(ImageFormat.RAW_SENSOR)?.isNotEmpty() == true,
         )
     }
 
