@@ -22,6 +22,8 @@ class RawDng private constructor(
      * 0..1 between black and white. Null when the file has none.
      */
     val noiseProfile: DoubleArray? = null,
+    /** Colour data for development (spec B-08); see [DngColour]. */
+    val colour: DngColour = DngColour(),
 ) {
     /** One IFD entry: where its value (or the pointer to it) sits in the file. */
     private class Entry(val type: Int, val count: Int, val valuePos: Int)
@@ -67,6 +69,9 @@ class RawDng private constructor(
         }
         return out
     }
+
+    private fun withColour(colour: DngColour): RawDng =
+        RawDng(bytes, little, width, height, strips, blackLevels, whiteLevel, blackEntry, whiteEntry, noiseProfile, colour)
 
     /** Largest scale (1, 2 or 4) the white level and the 16-bit range allow. */
     fun precisionScale(): Int = listOf(4, 2).firstOrNull { scale ->
@@ -135,9 +140,21 @@ class RawDng private constructor(
         private const val TYPE_SHORT = 3
         private const val TYPE_LONG = 4
         private const val TYPE_RATIONAL = 5
+        private const val TYPE_SRATIONAL = 10
         private const val TYPE_DOUBLE = 12
         private const val RATIONAL_SIZE = 8
         private const val TAG_NOISE_PROFILE = 51041
+        private const val TAG_ORIENTATION = 274
+        private const val TAG_CFA_REPEAT = 33421
+        private const val TAG_CFA_PATTERN = 33422
+        private const val TAG_COLOR_MATRIX_1 = 50721
+        private const val TAG_COLOR_MATRIX_2 = 50722
+        private const val TAG_AS_SHOT_NEUTRAL = 50728
+        private const val TAG_BASELINE_EXPOSURE = 50730
+        private const val TAG_ILLUMINANT_1 = 50778
+        private const val TAG_ILLUMINANT_2 = 50779
+        private const val TAG_FORWARD_MATRIX_1 = 50964
+        private const val TAG_FORWARD_MATRIX_2 = 50965
         private const val TAG_NEW_SUBFILE_TYPE = 254
         private const val TAG_WIDTH = 256
         private const val TAG_HEIGHT = 257
@@ -171,18 +188,46 @@ class RawDng private constructor(
             }
             val reader = Reader(bytes, little)
             if (reader.u16(2) != 42) return null
-            val pending = ArrayDeque<Int>().apply { add(reader.u32(4)) }
+            val firstIfd = reader.u32(4)
+            val pending = ArrayDeque<Int>().apply { add(firstIfd) }
             val seen = mutableSetOf<Int>()
+            var ifd0: Map<Int, Entry>? = null
             while (pending.isNotEmpty() && seen.size < MAX_IFDS) {
                 val ifd = pending.removeFirst()
                 if (ifd <= 0 || ifd + 2 > bytes.size || !seen.add(ifd)) continue
                 val entries = reader.entries(ifd) ?: continue
+                if (ifd == firstIfd) ifd0 = entries
                 entries[TAG_SUB_IFDS]?.let { sub -> pending.addAll(reader.values(sub).map { it.toInt() }) }
                 val next = ifd + 2 + entries.size * 12
                 if (next + 4 <= bytes.size) pending.add(reader.u32(next))
-                reader.raw(bytes, entries)?.let { return it }
+                reader.raw(bytes, entries)?.let { found -> return found.withColour(reader.colourOf(entries, ifd0)) }
             }
             return null
+        }
+
+        /** Values of [tag] in the raw IFD, or else in IFD0 (DNG keeps colour tags in IFD0 when the raw is a sub-IFD). */
+        private fun Reader.pick(raw: Map<Int, Entry>, ifd0: Map<Int, Entry>?, tag: Int): List<Double>? =
+            (raw[tag] ?: ifd0?.get(tag))?.let { values(it) }?.takeIf { it.isNotEmpty() }
+
+        private fun Reader.colourOf(raw: Map<Int, Entry>, ifd0: Map<Int, Entry>?): DngColour {
+            fun matrix(tag: Int) = pick(raw, ifd0, tag)?.takeIf { it.size == 9 }?.toDoubleArray()
+            val repeat = pick(raw, ifd0, TAG_CFA_REPEAT)
+            val pattern = pick(raw, ifd0, TAG_CFA_PATTERN)
+                ?.takeIf { repeat == null || (repeat.size == 2 && repeat[0] == 2.0 && repeat[1] == 2.0) }
+                ?.takeIf { it.size == 4 && it.all { v -> v in 0.0..2.0 } }
+                ?.map { it.toInt() }?.toIntArray()
+            return DngColour(
+                cfa = pattern ?: DngColour.RGGB,
+                asShotNeutral = pick(raw, ifd0, TAG_AS_SHOT_NEUTRAL)?.takeIf { it.size == 3 && it.all { v -> v > 0.0 } }?.toDoubleArray(),
+                colorMatrix1 = matrix(TAG_COLOR_MATRIX_1),
+                colorMatrix2 = matrix(TAG_COLOR_MATRIX_2),
+                forwardMatrix1 = matrix(TAG_FORWARD_MATRIX_1),
+                forwardMatrix2 = matrix(TAG_FORWARD_MATRIX_2),
+                illuminant1 = pick(raw, ifd0, TAG_ILLUMINANT_1)?.firstOrNull()?.toInt() ?: 0,
+                illuminant2 = pick(raw, ifd0, TAG_ILLUMINANT_2)?.firstOrNull()?.toInt() ?: 0,
+                baselineExposure = pick(raw, ifd0, TAG_BASELINE_EXPOSURE)?.firstOrNull() ?: 0.0,
+                orientation = pick(raw, ifd0, TAG_ORIENTATION)?.firstOrNull()?.toInt() ?: 1,
+            )
         }
 
         private class Reader(val bytes: ByteArray, val little: Boolean) {
@@ -215,6 +260,10 @@ class RawDng private constructor(
                         TYPE_RATIONAL -> {
                             val den = u32(pos + 4).toLong() and 0xFFFFFFFFL
                             if (den == 0L) 0.0 else (u32(pos).toLong() and 0xFFFFFFFFL).toDouble() / den
+                        }
+                        TYPE_SRATIONAL -> {
+                            val den = u32(pos + 4)
+                            if (den == 0) 0.0 else u32(pos).toDouble() / den
                         }
                         TYPE_DOUBLE -> {
                             val a = u32(pos).toLong() and 0xFFFFFFFFL

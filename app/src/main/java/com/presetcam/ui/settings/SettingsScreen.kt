@@ -580,6 +580,17 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         cubeLauncher.launch("presetcam-flat-to-standard.cube")
                     }
                     SettingsDivider()
+                    val lab = remember(context) { com.presetcam.data.LabFlags(context) }
+                    var ownRaw by remember { mutableStateOf(lab.ownRawDeveloper) }
+                    SwitchRow(
+                        "PresetCam RAW developer (lab)",
+                        "Opens DNGs in the editor with PresetCam's own developer (camera colour matrices, demosaic, highlight roll-off) instead of the phone's. Compare both before relying on it",
+                        ownRaw,
+                    ) { on ->
+                        ownRaw = on
+                        lab.ownRawDeveloper = on
+                    }
+                    SettingsDivider()
                     ActionRow("Clear diagnostics log", "Start a fresh log, e.g. before reproducing a bug") {
                         confirmClear = true
                     }

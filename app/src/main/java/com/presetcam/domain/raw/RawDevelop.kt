@@ -1,0 +1,249 @@
+package com.presetcam.domain.raw
+
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+/**
+ * PresetCam's own RAW developer (spec B-08, first stage), for the DNGs Android writes:
+ *
+ * 1. Black subtraction and normalisation to 0..1 per CFA position.
+ * 2. White balance from the camera's AsShotNeutral, applied to the mosaic before demosaicing
+ *    (so the demosaic interpolates balanced, smoother colour differences).
+ * 3. Demosaic: Malvar-He-Cutler 5×5 gradient-corrected linear interpolation (ICASSP 2004) for any
+ *    2×2 Bayer layout. RCD, for less zipper and false colour at export, is the planned next step.
+ * 4. Camera → XYZ (D50) with the DNG ForwardMatrix, or the inverse ColorMatrix plus Bradford
+ *    adaptation, both interpolated between the two calibrations by the scene's colour temperature.
+ * 5. XYZ (D50) → linear sRGB (D65, Bradford-adapted).
+ * 6. Exposure (BaselineExposure plus the caller's), a soft highlight shoulder instead of a hard
+ *    clip, and the sRGB transfer curve.
+ *
+ * Pure Kotlin, so it is unit tested; lens shading (OpcodeList2 GainMap) is not applied yet.
+ */
+object RawDevelop {
+    /** Development choices; the defaults are the camera's own white balance and exposure. */
+    data class Settings(
+        /** Stops added on top of the DNG's BaselineExposure. */
+        val exposureEv: Double = 0.0,
+        /** Where the highlight shoulder starts (linear, 0..1); 1 = hard clip. */
+        val shoulder: Double = 0.8,
+        /** White balance as camera-space neutral; null = the camera's AsShotNeutral. */
+        val neutral: DoubleArray? = null,
+    )
+
+    /** A developed image: [argb] is upright (EXIF orientation applied), row by row. */
+    class Result(val argb: IntArray, val width: Int, val height: Int)
+
+    // ---- Matrices -------------------------------------------------------------------------
+
+    /** XYZ (D50) → linear sRGB (D65), Bradford-adapted (Lindbloom). */
+    private val XYZ_D50_TO_SRGB = doubleArrayOf(
+        3.1338561, -1.6168667, -0.4906146,
+        -0.9787684, 1.9161415, 0.0334540,
+        0.0719453, -0.2289914, 1.4052427,
+    )
+    private val BRADFORD = doubleArrayOf(0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296)
+    private val D50 = doubleArrayOf(0.96422, 1.0, 0.82521)
+
+    internal fun mul(a: DoubleArray, b: DoubleArray): DoubleArray = DoubleArray(9) { i ->
+        val r = i / 3
+        val c = i % 3
+        a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c]
+    }
+
+    internal fun apply(m: DoubleArray, v: DoubleArray): DoubleArray = doubleArrayOf(
+        m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
+        m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
+        m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
+    )
+
+    internal fun invert(m: DoubleArray): DoubleArray? {
+        val det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6])
+        if (kotlin.math.abs(det) < 1e-12) return null
+        val d = 1.0 / det
+        return doubleArrayOf(
+            (m[4] * m[8] - m[5] * m[7]) * d, (m[2] * m[7] - m[1] * m[8]) * d, (m[1] * m[5] - m[2] * m[4]) * d,
+            (m[5] * m[6] - m[3] * m[8]) * d, (m[0] * m[8] - m[2] * m[6]) * d, (m[2] * m[3] - m[0] * m[5]) * d,
+            (m[3] * m[7] - m[4] * m[6]) * d, (m[1] * m[6] - m[0] * m[7]) * d, (m[0] * m[4] - m[1] * m[3]) * d,
+        )
+    }
+
+    private fun diag(a: Double, b: Double, c: Double) = doubleArrayOf(a, 0.0, 0.0, 0.0, b, 0.0, 0.0, 0.0, c)
+
+    /** Bradford adaptation from white [src] (XYZ) to D50. */
+    internal fun bradfordToD50(src: DoubleArray): DoubleArray {
+        val s = apply(BRADFORD, src)
+        val d = apply(BRADFORD, D50)
+        val inv = invert(BRADFORD) ?: return diag(1.0, 1.0, 1.0)
+        return mul(inv, mul(diag(d[0] / s[0], d[1] / s[1], d[2] / s[2]), BRADFORD))
+    }
+
+    private fun lerp(a: DoubleArray, b: DoubleArray, t: Double) = DoubleArray(9) { a[it] + (b[it] - a[it]) * t }
+
+    /** McCamy's approximation of the colour temperature of chromaticity (x, y). */
+    internal fun cctOf(xyz: DoubleArray): Double {
+        val sum = xyz[0] + xyz[1] + xyz[2]
+        if (sum <= 0.0) return 5000.0
+        val x = xyz[0] / sum
+        val y = xyz[1] / sum
+        val n = (x - 0.3320) / (0.1858 - y)
+        return (449.0 * n * n * n + 3525.0 * n * n + 6823.3 * n + 5520.33).coerceIn(2000.0, 12000.0)
+    }
+
+    /** Weight of calibration 1 for a scene at [cct], interpolated in inverse temperature (DNG spec). */
+    private fun weight1(cct: Double, t1: Double, t2: Double): Double {
+        if (t1 == t2) return 1.0
+        val w = (1.0 / cct - 1.0 / t2) / (1.0 / t1 - 1.0 / t2)
+        return w.coerceIn(0.0, 1.0)
+    }
+
+    /**
+     * The matrix taking white-balanced camera RGB (camera / neutral) to linear sRGB, or null when
+     * the file carries no usable colour matrix.
+     */
+    fun cameraToSrgb(colour: DngColour, neutral: DoubleArray): DoubleArray? {
+        val cm1 = colour.colorMatrix1 ?: return null
+        val cm2 = colour.colorMatrix2
+        val t1 = DngColour.temperatureOf(colour.illuminant1)
+        val t2 = DngColour.temperatureOf(colour.illuminant2)
+        val dual = cm2 != null && t1 != null && t2 != null
+        // Find the scene temperature: the neutral's XYZ through the interpolated matrix, iterated.
+        var w = 0.5
+        var cm = cm1
+        repeat(if (dual) 4 else 1) {
+            cm = if (dual) lerp(cm1, cm2!!, 1.0 - w) else cm1
+            val toXyz = invert(cm) ?: return null
+            val white = apply(toXyz, neutral)
+            if (dual) w = weight1(cctOf(white), t1!!, t2!!)
+        }
+        val forward = colour.forwardMatrix1?.let { f1 ->
+            val f2 = colour.forwardMatrix2
+            if (dual && f2 != null) lerp(f1, f2, 1.0 - w) else f1
+        }
+        val camToXyzD50 = if (forward != null) {
+            // ForwardMatrix maps white-balanced camera colour straight to XYZ D50; DNG scales it so
+            // the balanced neutral (1, 1, 1) lands on D50.
+            forward
+        } else {
+            val toXyz = invert(cm) ?: return null
+            val white = apply(toXyz, neutral)
+            // Balanced camera (1,1,1) means camera = neutral, so fold the neutral back in.
+            mul(mul(bradfordToD50(white), toXyz), diag(neutral[0], neutral[1], neutral[2]))
+        }
+        return mul(XYZ_D50_TO_SRGB, camToXyzD50)
+    }
+
+    // ---- Demosaic -------------------------------------------------------------------------
+
+    private fun reflect(i: Int, n: Int): Int = when {
+        i < 0 -> -i
+        i >= n -> 2 * (n - 1) - i
+        else -> i
+    }
+
+    /**
+     * Malvar-He-Cutler demosaic of one pixel of the balanced mosaic [m] (w×h, values 0..1+),
+     * written to [out] as camera R, G, B. [cfa] is the 2×2 layout, row by row.
+     */
+    internal fun demosaicPixel(m: FloatArray, w: Int, h: Int, cfa: IntArray, x: Int, y: Int, out: FloatArray) {
+        fun p(dx: Int, dy: Int): Float = m[reflect(y + dy, h) * w + reflect(x + dx, w)]
+        val colour = cfa[(y and 1) * 2 + (x and 1)]
+        val c = p(0, 0)
+        out[colour] = c
+        if (colour == 1) {
+            // Green photosite: which colour sits left and right of it decides the kernels.
+            val rowColour = cfa[(y and 1) * 2 + ((x + 1) and 1)]
+            val colColour = 2 - rowColour
+            val rowEst = (5f * c + 4f * (p(-1, 0) + p(1, 0)) - (p(-2, 0) + p(2, 0)) - (p(-1, -1) + p(1, -1) + p(-1, 1) + p(1, 1)) +
+                0.5f * (p(0, -2) + p(0, 2))) / 8f
+            val colEst = (5f * c + 4f * (p(0, -1) + p(0, 1)) - (p(0, -2) + p(0, 2)) - (p(-1, -1) + p(1, -1) + p(-1, 1) + p(1, 1)) +
+                0.5f * (p(-2, 0) + p(2, 0))) / 8f
+            out[rowColour] = rowEst
+            out[colColour] = colEst
+        } else {
+            val other = 2 - colour
+            out[1] = (4f * c + 2f * (p(-1, 0) + p(1, 0) + p(0, -1) + p(0, 1)) - (p(-2, 0) + p(2, 0) + p(0, -2) + p(0, 2))) / 8f
+            out[other] = (6f * c + 2f * (p(-1, -1) + p(1, -1) + p(-1, 1) + p(1, 1)) - 1.5f * (p(-2, 0) + p(2, 0) + p(0, -2) + p(0, 2))) / 8f
+        }
+    }
+
+    // ---- Tone -----------------------------------------------------------------------------
+
+    /** A soft shoulder from [start] towards 1, so highlights roll off instead of clipping flat. */
+    internal fun shoulder(v: Double, start: Double): Double {
+        if (v <= start || start >= 1.0) return v.coerceAtMost(1.0)
+        val range = 1.0 - start
+        return start + range * (1.0 - exp(-(v - start) / range))
+    }
+
+    internal fun srgbEncode(v: Double): Double = if (v <= 0.0031308) 12.92 * v else 1.055 * v.pow(1.0 / 2.4) - 0.055
+
+    // ---- Develop --------------------------------------------------------------------------
+
+    /** Share of a channel's clip level from which highlights start going to white. */
+    private const val CLIP_KNEE: Float = 0.95f
+
+    /** Develops [dng] to upright 8-bit ARGB; null when it carries no usable colour data. */
+    fun develop(dng: RawDng, settings: Settings = Settings()): Result? {
+        val colour = dng.colour
+        val neutral = settings.neutral ?: colour.asShotNeutral ?: doubleArrayOf(1.0, 1.0, 1.0)
+        val toSrgb = cameraToSrgb(colour, neutral) ?: return null
+        val w = dng.width
+        val h = dng.height
+        val raw = dng.pixels()
+        val blacks = FloatArray(4) { dng.blackLevels.getOrElse(it) { dng.blackLevels.firstOrNull() ?: 0f } }
+        // Balanced, normalised mosaic: (raw − black) / (white − black) / neutral of that colour.
+        val mosaic = FloatArray(w * h)
+        val inv = FloatArray(4) { k ->
+            val span = max(1f, dng.whiteLevel - blacks[k])
+            (1.0 / span / neutral[colour.cfa[k]]).toFloat()
+        }
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                val k = (y and 1) * 2 + (x and 1)
+                mosaic[row + x] = max(0f, (raw[row + x].toInt() and 0xFFFF) - blacks[k]) * inv[k]
+            }
+        }
+        // Each balanced channel clips where its photosites reached the sensor's white: 1 / neutral.
+        val clip = FloatArray(3) { c -> (1.0 / neutral[c].coerceAtLeast(1e-6)).toFloat() }
+        val gain = 2.0.pow(colour.baselineExposure + settings.exposureEv)
+        val px = FloatArray(3)
+        val argb = IntArray(w * h)
+        val m = toSrgb.map { it.toFloat() }.toFloatArray()
+        for (y in 0 until h) for (x in 0 until w) {
+            demosaicPixel(mosaic, w, h, colour.cfa, x, y, px)
+            // Near a channel's clip, pull the colour towards white at the brightest channel, so
+            // blown highlights go white instead of magenta or cyan.
+            val nearClip = max(px[0] / clip[0], max(px[1] / clip[1], px[2] / clip[2]))
+            if (nearClip > CLIP_KNEE) {
+                val t = min(1f, (nearClip - CLIP_KNEE) / (1f - CLIP_KNEE))
+                val peak = max(px[0], max(px[1], px[2]))
+                for (c in 0 until 3) px[c] = px[c] + (peak - px[c]) * t
+            }
+            val r = (m[0] * px[0] + m[1] * px[1] + m[2] * px[2]) * gain
+            val g = (m[3] * px[0] + m[4] * px[1] + m[5] * px[2]) * gain
+            val b = (m[6] * px[0] + m[7] * px[1] + m[8] * px[2]) * gain
+            argb[y * w + x] = pack(
+                srgbEncode(shoulder(max(0.0, r), settings.shoulder)),
+                srgbEncode(shoulder(max(0.0, g), settings.shoulder)),
+                srgbEncode(shoulder(max(0.0, b), settings.shoulder)),
+            )
+        }
+        return orient(argb, w, h, colour.orientation)
+    }
+
+    private fun pack(r: Double, g: Double, b: Double): Int {
+        fun c(v: Double) = (v * 255.0 + 0.5).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (c(r) shl 16) or (c(g) shl 8) or c(b)
+    }
+
+    /** Applies EXIF [orientation] (1, 3, 6, 8; mirrored ones are treated as their rotation). */
+    internal fun orient(src: IntArray, w: Int, h: Int, orientation: Int): Result = when (orientation) {
+        3, 4 -> Result(IntArray(w * h) { i -> src[w * h - 1 - i] }, w, h)
+        6, 5 -> Result(IntArray(w * h) { i -> val ox = i % h; val oy = i / h; src[(h - 1 - ox) * w + oy] }, h, w)
+        8, 7 -> Result(IntArray(w * h) { i -> val ox = i % h; val oy = i / h; src[ox * w + (w - 1 - oy)] }, h, w)
+        else -> Result(src, w, h)
+    }
+}

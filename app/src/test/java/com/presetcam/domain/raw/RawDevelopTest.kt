@@ -1,0 +1,145 @@
+package com.presetcam.domain.raw
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+
+class RawDevelopTest {
+    private val layouts = listOf(intArrayOf(0, 1, 1, 2), intArrayOf(2, 1, 1, 0), intArrayOf(1, 0, 2, 1), intArrayOf(1, 2, 0, 1))
+
+    @Test
+    fun `demosaic gives back a flat colour exactly in every bayer layout`() {
+        val w = 16
+        val h = 12
+        val rgb = floatArrayOf(0.6f, 0.35f, 0.2f)
+        layouts.forEach { cfa ->
+            val mosaic = FloatArray(w * h) { i -> rgb[cfa[((i / w) and 1) * 2 + ((i % w) and 1)]] }
+            val out = FloatArray(3)
+            for (y in 0 until h) for (x in 0 until w) {
+                RawDevelop.demosaicPixel(mosaic, w, h, cfa, x, y, out)
+                for (c in 0 until 3) assertEquals("cfa ${cfa.toList()} at $x,$y ch $c", rgb[c], out[c], 1e-5f)
+            }
+        }
+    }
+
+    @Test
+    fun `a neutral grey develops to equal red, green and blue through either matrix`() {
+        val identity = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+        val d65 = doubleArrayOf(0.95047, 1.0, 1.08883)
+        val viaColorMatrix = RawDevelop.cameraToSrgb(DngColour(colorMatrix1 = identity, illuminant1 = 21), d65)
+        assertNotNull(viaColorMatrix)
+        RawDevelop.apply(viaColorMatrix!!, doubleArrayOf(1.0, 1.0, 1.0)).forEach { assertEquals(1.0, it, 2e-3) }
+        val forward = doubleArrayOf(0.96422, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.82521)
+        val viaForward = RawDevelop.cameraToSrgb(DngColour(colorMatrix1 = identity, forwardMatrix1 = forward, illuminant1 = 21), d65)
+        RawDevelop.apply(viaForward!!, doubleArrayOf(1.0, 1.0, 1.0)).forEach { assertEquals(1.0, it, 2e-3) }
+    }
+
+    @Test
+    fun `matrix helpers invert and multiply`() {
+        val m = doubleArrayOf(2.0, 1.0, 0.0, 0.0, 1.0, 3.0, 1.0, 0.0, 1.0)
+        val product = RawDevelop.mul(m, RawDevelop.invert(m)!!)
+        val identity = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+        product.indices.forEach { assertEquals(identity[it], product[it], 1e-9) }
+        assertTrue(abs(RawDevelop.cctOf(doubleArrayOf(0.95047, 1.0, 1.08883)) - 6504) < 60)
+    }
+
+    @Test
+    fun `orientation turns the picture`() {
+        // 3 wide, 2 high: 1 2 3 / 4 5 6.
+        val src = intArrayOf(1, 2, 3, 4, 5, 6)
+        val cw = RawDevelop.orient(src, 3, 2, 6)
+        assertEquals(2, cw.width)
+        assertArrayEquals(intArrayOf(4, 1, 5, 2, 6, 3), cw.argb)
+        val ccw = RawDevelop.orient(src, 3, 2, 8)
+        assertArrayEquals(intArrayOf(3, 6, 2, 5, 1, 4), ccw.argb)
+        assertArrayEquals(intArrayOf(6, 5, 4, 3, 2, 1), RawDevelop.orient(src, 3, 2, 3).argb)
+    }
+
+    @Test
+    fun `the highlight shoulder never passes white and keeps order`() {
+        var last = -1.0
+        for (i in 0..300) {
+            val v = RawDevelop.shoulder(i / 100.0, 0.8)
+            assertTrue(v <= 1.0 && v >= last)
+            last = v
+        }
+        assertEquals(0.5, RawDevelop.shoulder(0.5, 0.8), 1e-12)
+    }
+
+    /** A DngCreator-like file with colour tags, RGGB, black 64, white 1023. */
+    private fun dng(w: Int, h: Int, value: (x: Int, y: Int) -> Int, neutral: DoubleArray): ByteArray {
+        class Tag(val id: Int, val type: Int, val count: Int, val data: ByteArray)
+        fun le(n: Int) = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
+        fun rationals(vs: DoubleArray) = le(8 * vs.size).apply {
+            vs.forEach { putInt((it * 10000).toInt()).putInt(10000) }
+        }.array()
+        val pixels = le(w * h * 2).apply { for (y in 0 until h) for (x in 0 until w) putShort(value(x, y).toShort()) }.array()
+        val identity = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+        val tags = listOf(
+            Tag(254, 4, 1, le(4).putInt(0).array()),
+            Tag(256, 4, 1, le(4).putInt(w).array()),
+            Tag(257, 4, 1, le(4).putInt(h).array()),
+            Tag(258, 3, 1, le(4).putShort(16).array()),
+            Tag(259, 3, 1, le(4).putShort(1).array()),
+            Tag(262, 3, 1, le(4).putShort(32803.toShort()).array()),
+            Tag(273, 4, 1, ByteArray(4)), // patched below
+            Tag(274, 3, 1, le(4).putShort(1).array()),
+            Tag(277, 3, 1, le(4).putShort(1).array()),
+            Tag(279, 4, 1, le(4).putInt(pixels.size).array()),
+            Tag(33421, 3, 2, le(4).putShort(2).putShort(2).array()),
+            Tag(33422, 1, 4, byteArrayOf(0, 1, 1, 2)),
+            Tag(50714, 3, 1, le(4).putShort(64).array()),
+            Tag(50717, 3, 1, le(4).putShort(1023).array()),
+            Tag(50721, 10, 9, rationals(identity)),
+            Tag(50728, 5, 3, rationals(neutral)),
+            Tag(50778, 3, 1, le(4).putShort(21).array()),
+        )
+        val ifdSize = 2 + tags.size * 12 + 4
+        val extra = ByteArrayOutputStream()
+        val offsets = IntArray(tags.size)
+        tags.forEachIndexed { i, t -> if (t.data.size > 4) { offsets[i] = 8 + ifdSize + extra.size(); extra.write(t.data) } }
+        val pixelOffset = 8 + ifdSize + extra.size()
+        val buf = le(pixelOffset + pixels.size)
+        buf.put('I'.code.toByte()).put('I'.code.toByte()).putShort(42).putInt(8).putShort(tags.size.toShort())
+        tags.forEachIndexed { i, t ->
+            buf.putShort(t.id.toShort()).putShort(t.type.toShort()).putInt(t.count)
+            when {
+                t.id == 273 -> buf.putInt(pixelOffset)
+                t.data.size > 4 -> buf.putInt(offsets[i])
+                else -> buf.put(t.data.copyOf(4))
+            }
+        }
+        buf.putInt(0)
+        buf.put(extra.toByteArray())
+        buf.put(pixels)
+        return buf.array()
+    }
+
+    @Test
+    fun `a grey card shot under the camera's own balance develops neutral`() {
+        // Camera neutral (0.5, 1, 0.8): grey gives red half and blue 0.8 of green's signal.
+        val neutral = doubleArrayOf(0.5, 1.0, 0.8)
+        val green = 300
+        val bytes = dng(32, 24, { x, y ->
+            val c = intArrayOf(0, 1, 1, 2)[(y and 1) * 2 + (x and 1)]
+            64 + (green * neutral[c]).toInt()
+        }, neutral)
+        val parsed = RawDng.parse(bytes)
+        assertNotNull(parsed)
+        assertArrayEquals(intArrayOf(0, 1, 1, 2), parsed!!.colour.cfa)
+        assertEquals(0.5, parsed.colour.asShotNeutral!![0], 1e-3)
+        val result = RawDevelop.develop(parsed)
+        assertNotNull(result)
+        val p = result!!.argb[12 * 32 + 16]
+        val r = (p shr 16) and 0xFF
+        val g = (p shr 8) and 0xFF
+        val b = p and 0xFF
+        assertTrue("grey came out $r $g $b", abs(r - g) <= 3 && abs(b - g) <= 3 && g in 60..200)
+    }
+}

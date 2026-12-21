@@ -107,8 +107,41 @@ class PhotoEditor(
 
     /** The photo at [uri], upright (EXIF rotation applied), as a mutable ARGB_8888 bitmap. */
     suspend fun load(uri: Uri): Bitmap = withContext(Dispatchers.IO) {
+        loadOwnRaw(uri) ?: loadDecoded(uri)
+    }
+
+    /**
+     * Spec B-08: a DNG developed by PresetCam's own RAW developer, when that lab switch is on.
+     * Null (the phone's decoder is used) when the switch is off, the file is not a plain Bayer
+     * DNG, it carries no colour matrix, or it is too large.
+     */
+    private fun loadOwnRaw(uri: Uri): Bitmap? {
+        if (!com.presetcam.data.LabFlags(context).ownRawDeveloper) return null
+        val resolver = context.contentResolver
+        val type = resolver.getType(uri)
+        if (type != "image/x-adobe-dng" && uri.lastPathSegment?.endsWith(".dng", ignoreCase = true) != true) return null
+        return try {
+            val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            val dng = com.presetcam.domain.raw.RawDng.parse(bytes) ?: return null
+            if (dng.width.toLong() * dng.height > MAX_SOURCE_PIXELS) return null
+            val started = android.os.SystemClock.elapsedRealtime()
+            val developed = com.presetcam.domain.raw.RawDevelop.develop(dng) ?: return null
+            val bitmap = Bitmap.createBitmap(developed.width, developed.height, Bitmap.Config.ARGB_8888)
+            bitmap.setPixels(developed.argb, 0, developed.width, 0, 0, developed.width, developed.height)
+            diagnostics.event(TAG, "DNG developed by PresetCam in ${android.os.SystemClock.elapsedRealtime() - started} ms")
+            bitmap
+        } catch (e: java.io.IOException) {
+            diagnostics.warn(TAG, "Own RAW developer failed, using the phone's decoder: ${e.message}")
+            null
+        } catch (e: OutOfMemoryError) {
+            diagnostics.warn(TAG, "Own RAW developer ran out of memory, using the phone's decoder")
+            null
+        }
+    }
+
+    private fun loadDecoded(uri: Uri): Bitmap {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
-        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.isMutableRequired = true
             val pixels = info.size.width.toLong() * info.size.height
