@@ -1,4 +1,4 @@
-param([string]$Build = 'latest', [int]$From = 1, [int]$To = 51, [bool]$SkipFront = $true)
+﻿param([string]$Build = 'latest', [int]$From = 1, [int]$To = 51, [bool]$SkipFront = $true)
 # Batch 3: every built-in preset. Select it, shoot one photo (or record 6 s), check the saved file,
 # the log and the screen warnings, and record P01..P51.
 $adb = "$env:LOCALAPPDATA\Android\platform-tools\adb.exe"
@@ -107,12 +107,12 @@ foreach ($p in $order) {
             $s = Shutter; if ($s) { TapNode $s }; Start-Sleep -Seconds 4
             $new = ListNew '/sdcard/Movies/PresetCam' 'mp4' $before
             if ($new) {
-                $f = "$env:TEMP\v.mp4"; & $adb pull "/sdcard/Movies/PresetCam/$($new[0])" $f 2>&1 | Out-Null
+                $f = "$env:TEMP\v.mp4"; & $adb pull "/sdcard/Movies/PresetCam/$(@($new)[0])" $f 2>&1 | Out-Null
                 $b = [IO.File]::ReadAllBytes($f); Remove-Item $f
                 $i = Mp4Info $b; $kb = [int]($b.Length / 1024)
                 $ec = ErrCount $t0
                 $st = if ($ec -eq 0 -and $i[0] -ge 3) { 'Partial' } else { 'Fail' }
-                Res $id $st "Recorded $($new[0]): $($i[0]) s, $($i[1])x$($i[2]), $kb KB, $ec new errors. Warnings on screen: $(if ($warn) { $warn } else { 'none' })." 'Saved and error-free; frame rate, codec and picture not judged (no ffprobe).' 'adb pull, mp4 header'
+                Res $id $st "Recorded $(@($new)[0]): $($i[0]) s, $($i[1])x$($i[2]), $kb KB, $ec new errors. Warnings on screen: $(if ($warn) { $warn } else { 'none' })." 'Saved and error-free; frame rate, codec and picture not judged (no ffprobe).' 'adb pull, mp4 header'
             } else { Res $id 'Fail' "No video saved. Warnings: $warn" 'Tap-to-start/tap-to-stop may not be how this preset records.' 'adb ls' }
         } else {
             $before = ListAll '/sdcard/Pictures/PresetCam' 'jpg'; $beforeD = ListAll '/sdcard/Pictures/PresetCam' 'dng'
@@ -127,11 +127,11 @@ foreach ($p in $order) {
             if ($new -or $newD) {
                 $info = ''
                 if ($new) {
-                    $f = "$env:TEMP\p.jpg"; & $adb pull "/sdcard/Pictures/PresetCam/$($new[0])" $f 2>&1 | Out-Null
+                    $f = "$env:TEMP\p.jpg"; & $adb pull "/sdcard/Pictures/PresetCam/$(@($new)[0])" $f 2>&1 | Out-Null
                     $b = [IO.File]::ReadAllBytes($f); Remove-Item $f; $d = Dims $b
-                    $info = "$($new[0]) $($d[0])x$($d[1]) $([int]($b.Length / 1024)) KB"
+                    $info = "$(@($new)[0]) $($d[0])x$($d[1]) $([int]($b.Length / 1024)) KB"
                 }
-                if ($newD) { $info += " + DNG $($newD[0])" }
+                if ($newD) { $info += " + DNG $(@($newD)[0])" }
                 $st = if ($ec -eq 0) { 'Partial' } else { 'Fail' }
                 $rbs = if ($rb) { ($rb -replace '^.*Read-back ', 'read-back ') } else { 'no read-back line' }
                 Res $id $st "Saved $info; $ec new errors; $rbs; $(if ($bound) { ($bound -replace '^\S+ \S+ \S+ \[\w+\] ', '').Substring(0, [Math]::Min(150, ($bound -replace '^\S+ \S+ \S+ \[\w+\] ', '').Length)) }). Warnings on screen: $(if ($warn) { $warn } else { 'none' })." 'Saved and error-free; exposure, colour and the look were not judged by eye.' 'adb pull, events.log'

@@ -267,14 +267,23 @@ data class StackTone(val shadowLift: Float, val sharpen: Float) {
 
         private fun sharpen(luma: Plane, out: FloatArray, amount: Float) {
             val core = CORE_SIGMAS * FrameStats.noiseSigma(luma)
-            val fine = Raster.boxBlur(luma, 1)
-            val medium = Raster.boxBlur(luma, MEDIUM_RADIUS)
-            val low = Raster.minFilter(luma, 1)
-            val high = Raster.maxFilter(luma, 1)
-            for (i in out.indices) {
-                val y = luma.values[i]
-                val boost = coring(y - fine.values[i], core) + MEDIUM_WEIGHT * coring(fine.values[i] - medium.values[i], core * MEDIUM_CORE)
-                out[i] = (out[i] + amount * boost).coerceIn(low.values[i] - OVERSHOOT, high.values[i] + OVERSHOOT)
+            // Never more than two filtered planes alive at once (a 12 MP plane is 50 MB, and the heap is 512 MB).
+            run {
+                val fine = Raster.boxBlur(luma, 1)
+                val medium = Raster.boxBlur(luma, MEDIUM_RADIUS)
+                for (i in out.indices) {
+                    val y = luma.values[i]
+                    val boost = coring(y - fine.values[i], core) + MEDIUM_WEIGHT * coring(fine.values[i] - medium.values[i], core * MEDIUM_CORE)
+                    out[i] += amount * boost
+                }
+            }
+            run {
+                val low = Raster.minFilter(luma, 1)
+                for (i in out.indices) out[i] = max(out[i], low.values[i] - OVERSHOOT)
+            }
+            run {
+                val high = Raster.maxFilter(luma, 1)
+                for (i in out.indices) out[i] = min(out[i], high.values[i] + OVERSHOOT)
             }
         }
 
