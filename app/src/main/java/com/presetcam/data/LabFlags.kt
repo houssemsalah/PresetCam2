@@ -16,7 +16,13 @@ class LabFlags(context: Context) {
         get() = prefs.getBoolean(KEY_OWN_RAW, false)
         set(value) = prefs.edit { putBoolean(KEY_OWN_RAW, value) }
 
+    /** Smart photo merges its burst by multi-frame super-resolution, up to 25 MP (spec B-29). */
+    var superResolution: Boolean
+        get() = prefs.getBoolean(KEY_SUPER_RES, false)
+        set(value) = prefs.edit { putBoolean(KEY_SUPER_RES, value) }
+
     private companion object {
         const val KEY_OWN_RAW = "own_raw_developer"
+        const val KEY_SUPER_RES = "super_resolution"
     }
 }

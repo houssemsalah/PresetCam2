@@ -20,6 +20,7 @@ import com.presetcam.domain.stack.MergeReport
 import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.domain.stack.StackPipeline
 import com.presetcam.domain.stack.StackTone
+import com.presetcam.domain.stack.SuperResolution
 import com.presetcam.domain.stack.TimeStack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -176,9 +177,32 @@ class StackProcessor(
             shots.take(StackPipeline.REFERENCE_CANDIDATES).map { async(Dispatchers.Default) { sharpness(it) } }.awaitAll()
         }
         val referenceIndex = StackPipeline.referenceIndex(sharpness)
+        if (mode == MultiFrame.SMART && shots.size > 1 && com.presetcam.data.LabFlags(context).superResolution) {
+            return superResolve(shots, referenceIndex, progress)
+        }
         val out = StackPipeline.stack(mode, shots.size, referenceIndex, THREADS, progress) { decode(shots[it]) }
         diagnostics.event(TAG, "$mode merged ${out.framesMerged} frames, reference #$referenceIndex, used ${(out.acceptance * 100).toInt()}%")
         return Merged(out.frame, shots[referenceIndex], out.note, out)
+    }
+
+    /**
+     * Spec B-29 (lab): the burst merged by multi-frame super-resolution onto a finer grid, up to
+     * [SuperResolution.MAX_OUTPUT_PIXELS]. Frames are aligned at full resolution to the reference.
+     */
+    private suspend fun superResolve(shots: List<Shot>, referenceIndex: Int, progress: (String) -> Unit): Merged = withContext(Dispatchers.Default) {
+        val reference = decode(shots[referenceIndex])
+        val others = shots.indices.filter { it != referenceIndex }.mapIndexed { n, i ->
+            progress("Aligning ${n + 2}/${shots.size}")
+            val frame = decode(shots[i])
+            if (frame.width != reference.width || frame.height != reference.height) null else SuperResolution.Aligned(frame, SuperResolution.align(reference, frame))
+        }.filterNotNull()
+        progress("Super-resolution")
+        val sigma = FrameStats.noiseSigma(reference.luma(1)) * 255f
+        val scale = SuperResolution.scaleFor(reference.width, reference.height)
+        val result = SuperResolution.merge(reference, others, scale, sigma)
+        val note = String.format(java.util.Locale.US, "Super-resolution %.1f× from %d frames (lab)", scale, result.framesUsed)
+        diagnostics.event(TAG, "$note, agreement ${(result.meanAgreement * 100).toInt()}%")
+        Merged(result.frame, shots[referenceIndex], note, StackPipeline.Output(result.frame, referenceIndex, result.framesUsed, result.meanAgreement, note))
     }
 
     private suspend fun fuse(shots: List<Shot>, progress: (String) -> Unit): Merged {
@@ -229,7 +253,7 @@ class StackProcessor(
         }
         bitmap.recycle()
         val bytes = JpegExif.extract(reference.jpeg)?.let { JpegExif.insert(encoded, it) } ?: encoded
-        write(bytes, reference.rotationDegrees, target)
+        write(bytes, reference.rotationDegrees, target, frame.width, frame.height)
     }
 
     private suspend fun saveFallback(shots: List<Shot>, target: Target, note: String): Result = withContext(Dispatchers.IO) {
@@ -243,7 +267,8 @@ class StackProcessor(
         if (uri == null) Result.Failed("The photo could not be saved") else Result.Saved(uri, 1, note)
     }
 
-    private fun write(bytes: ByteArray, rotationDegrees: Int, target: Target): Uri? {
+    /** [width]/[height], when given, replace the copied EXIF's pixel size (super-resolution changes it). */
+    private fun write(bytes: ByteArray, rotationDegrees: Int, target: Target, width: Int = 0, height: Int = 0): Uri? {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, target.displayName)
@@ -255,6 +280,10 @@ class StackProcessor(
         resolver.openFileDescriptor(uri, "rw")?.use { fd ->
             val exif = ExifInterface(fd.fileDescriptor)
             exif.setAttribute(ExifInterface.TAG_ORIENTATION, orientationOf(rotationDegrees).toString())
+            if (width > 0 && height > 0) {
+                exif.setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, width.toString())
+                exif.setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, height.toString())
+            }
             target.location?.let { exif.setGpsInfo(it) }
             exif.saveAttributes()
         }

@@ -591,6 +591,17 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         lab.ownRawDeveloper = on
                     }
                     SettingsDivider()
+                    var superRes by remember { mutableStateOf(lab.superResolution) }
+                    SwitchRow(
+                        "Smart photo super-resolution (lab)",
+                        "Smart photo merges its 4 frames onto a finer grid using the hand's own movement: up to 25 MP of measured " +
+                            "detail instead of 12. Slower to save; hold steady but not on a tripod. Compare with it off",
+                        superRes,
+                    ) { on ->
+                        superRes = on
+                        lab.superResolution = on
+                    }
+                    SettingsDivider()
                     ActionRow("Clear diagnostics log", "Start a fresh log, e.g. before reproducing a bug") {
                         confirmClear = true
                     }
