@@ -2,7 +2,7 @@
 # Batch 3: every built-in preset. Select it, shoot one photo (or record 6 s), check the saved file,
 # the log and the screen warnings, and record P01..P51.
 $adb = "$env:LOCALAPPDATA\Android\platform-tools\adb.exe"
-$set = (Join-Path $PSScriptRoot '..\testcases\Set-Result.ps1')
+$set = 'C:\Users\salahhou.LS\PresetCam2\tools\testcases\Set-Result.ps1'
 $pkg = 'com.presetcam.debug'
 $script:front = $false
 
@@ -60,12 +60,22 @@ function SetContext([string]$ctx) {
     }
 }
 function SelectPreset([string]$name) {
-    $n = Nodes | Where-Object { (Norm $_.text) -eq $name } | Select-Object -First 1
+    $want = Norm $name
+    $n = Nodes | Where-Object { (Norm $_.text) -eq $want } | Select-Object -First 1
     if (-not $n) {
-        $all = Nodes | Where-Object { $_.text -match '^All \d+' } | Select-Object -First 1
-        if ($all) { TapNode $all; Start-Sleep -Seconds 1; $n = Nodes | Where-Object { (Norm $_.text) -eq $name } | Select-Object -First 1 }
+        $all = Nodes | Where-Object { $_.text -match '^All( \d+)?$' -or $_.'content-desc' -match '^All( \d+)?$' } | Select-Object -First 1
+        if ($all) { TapNode $all; Start-Sleep -Seconds 1 }
+        # The strip scrolls: go to its start, then swipe left step by step looking for the preset.
+        $strip = Nodes | Where-Object { $_.text -match '^(Daily|Daylight RAW|Night|Action|Landscape|Food|Portrait 3x|Video 4K30|Reels 1080p|Cinematic|Smooth 60|Slow-mo|Vlog|HDR 60|Smart photo|Moon|Vivid|Mono street|Film 400)' } | Select-Object -First 1
+        $y = if ($strip) { (Center $strip)[1] } else { 2300 }
+        for ($k = 0; $k -lt 4; $k++) { & $adb shell input swipe 300 $y 1300 $y 200 | Out-Null }
+        Start-Sleep -Milliseconds 600
+        for ($k = 0; $k -lt 16 -and -not $n; $k++) {
+            $n = Nodes | Where-Object { (Norm $_.text) -eq $want } | Select-Object -First 1
+            if (-not $n) { & $adb shell input swipe 1260 $y 560 $y 900 | Out-Null; Start-Sleep -Milliseconds 900 }
+        }
     }
-    if ($n) { TapNode $n; Start-Sleep -Seconds 2; return $true }
+    if ($n) { Start-Sleep -Milliseconds 500; $n2 = Nodes | Where-Object { (Norm $_.text) -eq $want } | Select-Object -First 1; if ($n2) { $n = $n2 }; TapNode $n; Start-Sleep -Seconds 2; return $true }
     return $false
 }
 
