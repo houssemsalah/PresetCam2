@@ -39,6 +39,24 @@ class ModelManifestTest {
     }
 
     @Test
+    fun personalUseLicencesAreOfferedOnlyWhenTurnedOn() {
+        val nc = good.copy(licence = "CC-BY-NC-4.0")
+        assertTrue(ModelManifestReader.check(ModelManifest(1, listOf(nc))).accepted.isEmpty())
+        val on = ModelManifestReader.check(ModelManifest(1, listOf(nc)), allowPersonal = true).accepted.single()
+        assertEquals(PersonalLicence.CC_BY_NC_4_0, on.personal)
+        assertNull(on.licence)
+        assertTrue(on.personalUseOnly)
+        assertEquals("CC-BY-NC-4.0", on.licenceSpdx)
+        // Research-only and unknown terms stay refused even then.
+        listOf("research-only", "", "S-Lab-1.0").forEach { licence ->
+            assertTrue(licence, ModelManifestReader.check(ModelManifest(1, listOf(good.copy(licence = licence))), allowPersonal = true).accepted.isEmpty())
+        }
+        // A commercial licence is never marked personal.
+        val mit = ModelManifestReader.check(ModelManifest(1, listOf(good)), allowPersonal = true).accepted.single()
+        assertTrue(!mit.personalUseOnly)
+    }
+
+    @Test
     fun downloadsOnlyComeFromGitHubOverHttps() {
         listOf(
             "http://github.com/x/y.tflite",

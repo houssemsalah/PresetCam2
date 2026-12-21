@@ -56,6 +56,24 @@ enum class CommercialLicence(val spdx: String) {
 }
 
 /**
+ * Licences that allow private, non-commercial use only (spec B-32). PresetCam is a personal
+ * project, so these may be offered, but only when the person turns them on, and they are marked
+ * "personal use" wherever the model is listed. Research-only or unknown terms are never accepted.
+ */
+enum class PersonalLicence(val spdx: String) {
+    CC_BY_NC_4_0("CC-BY-NC-4.0"),
+    CC_BY_NC_SA_4_0("CC-BY-NC-SA-4.0"),
+
+    /** The S-Lab License 1.0 (CodeFormer and other NTU S-Lab models): non-commercial use. */
+    S_LAB_1_0("LicenseRef-S-Lab-1.0"),
+    ;
+
+    companion object {
+        fun of(spdx: String): PersonalLicence? = entries.firstOrNull { it.spdx.equals(spdx.trim(), ignoreCase = true) }
+    }
+}
+
+/**
  * One model as the manifest describes it. The model takes a float32 tile of [tile]×[tile] RGB
  * (NHWC or NCHW, read from the file) in [range] and returns ([tile]·scale)² RGB in the same range.
  * An [ModelTask.INPAINT] model takes one more channel, the mask, first.
@@ -93,9 +111,18 @@ data class ModelSpec(
 @Serializable
 data class ModelManifest(val schema: Int, val models: List<ModelSpec>)
 
-/** A model that passed every check, with its licence resolved. */
-data class AcceptedModel(val spec: ModelSpec, val licence: CommercialLicence) {
+/**
+ * A model that passed every check, with its licence resolved: [licence] for a commercial licence,
+ * or [personal] for a personal-use-only one (offered only when the person allowed those).
+ */
+data class AcceptedModel(val spec: ModelSpec, val licence: CommercialLicence?, val personal: PersonalLicence? = null) {
     val scale: Int get() = spec.task.scale
+
+    /** True when the weights may only be used privately and non-commercially. */
+    val personalUseOnly: Boolean get() = licence == null && personal != null
+
+    /** The licence's SPDX id for display. */
+    val licenceSpdx: String get() = licence?.spdx ?: personal?.spdx ?: spec.licence
 
     /** Pixels of each tile that are kept: the tile minus its padding on both sides. */
     val core: Int get() = spec.tile - 2 * spec.pad
@@ -132,7 +159,7 @@ object ModelManifestReader {
      * Reads the manifest one model at a time, so a model of a kind this version doesn't know
      * (a newer task, say) is left out on its own instead of making the whole list unreadable.
      */
-    fun parse(text: String): ManifestCheck {
+    fun parse(text: String, allowPersonal: Boolean = false): ManifestCheck {
         fun invalid(why: String?) = ManifestCheck(emptyList(), listOf(RejectedModel("manifest", "Manifest is not valid: $why")))
         val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { return invalid(it.message) }
         val schema = root["schema"]?.jsonPrimitive?.intOrNull ?: return invalid("no schema")
@@ -147,11 +174,11 @@ object ModelManifestReader {
                     unreadable += RejectedModel(id, "Not supported by this version of PresetCam")
                 }
         }
-        val checked = check(ModelManifest(schema, specs))
+        val checked = check(ModelManifest(schema, specs), allowPersonal)
         return checked.copy(rejected = checked.rejected + unreadable)
     }
 
-    fun check(manifest: ModelManifest): ManifestCheck {
+    fun check(manifest: ModelManifest, allowPersonal: Boolean = false): ManifestCheck {
         if (manifest.schema !in MIN_SCHEMA..SCHEMA) {
             return ManifestCheck(emptyList(), listOf(RejectedModel("manifest", "Manifest schema ${manifest.schema} is not supported; update PresetCam")))
         }
@@ -159,17 +186,27 @@ object ModelManifestReader {
         val rejected = mutableListOf<RejectedModel>()
         val seen = mutableSetOf<String>()
         manifest.models.forEach { spec ->
-            val reason = problem(spec) ?: if (!seen.add(spec.id)) "Listed twice" else null
+            val reason = problem(spec, allowPersonal) ?: if (!seen.add(spec.id)) "Listed twice" else null
             val licence = CommercialLicence.of(spec.licence)
-            if (reason == null && licence != null) accepted += AcceptedModel(spec, licence) else rejected += RejectedModel(spec.id, reason ?: "Licence")
+            val personal = if (allowPersonal && licence == null) PersonalLicence.of(spec.licence) else null
+            if (reason == null && (licence != null || personal != null)) {
+                accepted += AcceptedModel(spec, licence, personal)
+            } else {
+                rejected += RejectedModel(spec.id, reason ?: "Licence")
+            }
         }
         return ManifestCheck(accepted, rejected)
     }
 
     /** Why [spec] cannot be used, or null when it can. */
-    fun problem(spec: ModelSpec): String? = when {
+    fun problem(spec: ModelSpec, allowPersonal: Boolean = false): String? = when {
         !idPattern.matches(spec.id) -> "Id must be 3 to 64 lower-case letters, digits, dots, dashes or underscores"
-        CommercialLicence.of(spec.licence) == null -> "Licence ${spec.licence} does not allow commercial use"
+        CommercialLicence.of(spec.licence) == null && !(allowPersonal && PersonalLicence.of(spec.licence) != null) ->
+            if (PersonalLicence.of(spec.licence) != null) {
+                "Licence ${spec.licence} does not allow commercial use; turn on personal-use models to get it"
+            } else {
+                "Licence ${spec.licence} does not allow commercial use"
+            }
         hostOf(spec.url)?.let { it in allowedHosts } != true -> "Download must be https from GitHub"
         !sha256Pattern.matches(spec.sha256) -> "Checksum must be a lower-case SHA-256"
         spec.sizeBytes <= 0 || spec.sizeBytes > MAX_MODEL_BYTES -> "Size ${spec.sizeBytes} bytes is out of range"

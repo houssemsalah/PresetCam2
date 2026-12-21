@@ -36,13 +36,24 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
     private val dir: File = File(context.noBackupFilesDir, "models").apply { mkdirs() }
     /** Cached copy of the model list. Not "manifest.json": 0.13 cached the old list there, with a model this runtime can't load. */
     private val manifestCache: File = File(dir, "model-list-v2.json")
+    private val prefs = context.getSharedPreferences("model_store", Context.MODE_PRIVATE)
+
+    /**
+     * Offer models whose licence allows personal, non-commercial use only (spec B-32). Off by
+     * default; such models are marked "personal use" in the list.
+     */
+    var allowPersonalLicences: Boolean
+        get() = prefs.getBoolean(KEY_ALLOW_PERSONAL, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_ALLOW_PERSONAL, value).apply()
+        }
 
     /** The latest manifest, or the copy from the last successful fetch when offline. */
     suspend fun manifest(refresh: Boolean): ManifestResult = withContext(Dispatchers.IO) {
         val fetched = if (refresh || !manifestCache.exists()) runCatching { fetchManifest() } else null
         val text = fetched?.getOrNull()?.also { manifestCache.writeText(it) } ?: manifestCache.takeIf { it.exists() }?.readText()
         when {
-            text != null -> runCatching { ModelManifestReader.parse(text) }.fold(
+            text != null -> runCatching { ModelManifestReader.parse(text, allowPersonalLicences) }.fold(
                 onSuccess = { check ->
                     if (fetched?.isSuccess == true && check.accepted.isNotEmpty()) removeUnlisted(check)
                     ManifestResult.Ready(check, fromCache = fetched?.isSuccess != true)
@@ -142,7 +153,7 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
             throw PermanentDownloadError("This model doesn't run on this version of the AI runtime: ${report.summary}")
         }
         if (!temp.renameTo(target)) throw IOException("Could not store the model")
-        diagnostics.event(TAG, "Installed ${model.spec.id} ${model.spec.version} (${model.spec.sizeBytes} bytes, ${model.licence.spdx})")
+        diagnostics.event(TAG, "Installed ${model.spec.id} ${model.spec.version} (${model.spec.sizeBytes} bytes, ${model.licenceSpdx})")
     }
 
     /** One request for the rest of [model]'s file, appended to [temp] when the server resumes. */
@@ -278,6 +289,7 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
         /** The first model list, still published unchanged for PresetCam 0.13 and earlier. */
         const val MANIFEST_URL_V1: String = "https://github.com/houssemsalah/PresetCam2/releases/download/models/manifest.json"
         private const val TAG = "Models"
+        private const val KEY_ALLOW_PERSONAL = "allow_personal_licences"
         private const val TIMEOUT_MS = 20_000
         private const val MAX_REDIRECTS = 5
         private const val BUFFER = 64 * 1024

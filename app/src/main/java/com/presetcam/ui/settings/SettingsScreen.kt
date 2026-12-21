@@ -128,6 +128,24 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
     val diagnosticsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) viewModel.exportDiagnostics(uri)
     }
+    // Spec B-26: the inverse of the Flat look as a .cube LUT for grading in other editors.
+    val cubeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val written = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        val text = com.presetcam.domain.look.CubeLut.flatToStandard()
+                        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.encodeToByteArray()) } != null
+                    } catch (e: java.io.IOException) {
+                        false
+                    } catch (e: SecurityException) {
+                        false
+                    }
+                }
+                viewModel.showMessage(if (written) "Flat to standard LUT saved" else "Could not save the LUT")
+            }
+        }
+    }
 
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
@@ -553,6 +571,13 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     SettingsDivider()
                     ActionRow("Save error report as file", "Everything: errors with stack traces, crashes, the full event timeline and current settings") {
                         diagnosticsLauncher.launch("presetcam-diagnostics-${dateStamp()}.txt")
+                    }
+                    SettingsDivider()
+                    ActionRow(
+                        "Save Flat to standard LUT (.cube)",
+                        "For video shot with the Flat look: this LUT gives back the normal picture in any editor (Resolve, Premiere, LumaFusion, CapCut) as a start for your grade",
+                    ) {
+                        cubeLauncher.launch("presetcam-flat-to-standard.cube")
                     }
                     SettingsDivider()
                     ActionRow("Clear diagnostics log", "Start a fresh log, e.g. before reproducing a bug") {

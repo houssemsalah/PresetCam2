@@ -462,11 +462,13 @@ class PhotoEditor(
      * location kept and its orientation reset (the pixels are already upright). The original is
      * not touched. Returns the new photo's uri.
      */
-    suspend fun saveCopy(bitmap: Bitmap, original: Uri, summary: String): Uri = withContext(Dispatchers.IO) {
+    suspend fun saveCopy(bitmap: Bitmap, original: Uri, summary: String, xmp: String? = null): Uri = withContext(Dispatchers.IO) {
         val temp = File(context.cacheDir, "edit-${System.nanoTime()}.jpg")
         try {
             temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
             copyExif(original, temp, bitmap.width, bitmap.height, summary)
+            // After the EXIF rewrite, which would not keep a segment it does not know.
+            if (xmp != null) temp.writeBytes(com.presetcam.domain.edit.JpegXmp.insert(temp.readBytes(), xmp))
             val name = "PC_EDIT_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)

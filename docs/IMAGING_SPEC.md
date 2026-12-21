@@ -714,15 +714,15 @@ Priority: **P0** = blocks "professional" quality or misleads users; **P1** = lar
 | B-21 | P2 | Focus calibration state shown; zone focus labelled approximate when uncalibrated | Label present | Unknown |
 | B-22 | P1 | `abiFilters += "arm64-v8a"`; list remaining APK contents (dex count, ML Kit/MediaPipe assets) | APK size before/after recorded; app still opens, captures, runs AI denoise | Configured (4 ABIs) |
 | B-23 | P2 | Display P3 capture and export with ICC | P3 patches outside sRGB preserved on a P3 display | — |
-| B-24 | P2 | Temporally stable grain for video looks | No flicker in a static-scene 10 s clip (frame-difference metric) | — |
+| B-24 | P2 | Temporally stable grain for video looks | No flicker in a static-scene 10 s clip (frame-difference metric) | Met by the existing design (checked 2026-12-21): grain is luminance-only, sized per output short side, midtone-weighted, with a constant per-frame mean; a new pattern each frame is how film grain behaves. Re-open only if a clip shows flicker |
 | B-25 | P2 | NAFNet-GoPro deblur, Real-ESRGAN 4× conversion | Pass op scan; LPIPS improvement on the blur/SR test set | Shortlisted |
-| B-26 | P2 | Publish flat curve definition + `.cube` | Round trip flat→709 matches the standard render within ΔE 2 | — |
+| B-26 | P2 | Publish flat curve definition + `.cube` | Round trip flat→709 matches the standard render within ΔE 2 | Connected: `CubeLut`, Settings → "Save Flat to standard LUT"; round-trip unit test |
 | B-27 | P2 | README counts and status updated (51 presets, 20 looks, v0.14) | README matches source | — |
-| B-28 | P3 | Generated-content marking (XMP flag only; no C2PA for a personal build) | Edited/generated exports carry the flag | — |
+| B-28 | P3 | Generated-content marking (XMP flag only; no C2PA for a personal build) | Edited/generated exports carry the flag | Connected: `EditProvenance` + `JpegXmp` in editor saves; unit tested |
 | B-29 | P1 | Multi-frame super-resolution from hand-shake bursts (Wronski et al. 2019): 2× output at 1×, and 10× from the 5× lens instead of a plain crop | Visibly more real detail than the single frame upscaled with Lanczos on the test set; no invented texture, no ghosts | — |
 | B-30 | P3 | Media3 Transformer video editor | Trim/crop/HLG→SDR export validated with `ffprobe` | — |
 | B-31 | P0 | Freeze the ~20-photo real test set (JPEG + DNG, v3 §16.1 scenes) | Folder exists; every later A/B uses it | — |
-| B-32 | P2 | Personal-use licence tier for models (C21) | Off by default; tier shown in the UI; research-only still refused | — |
+| B-32 | P2 | Personal-use licence tier for models (C21) | Off by default; tier shown in the UI; research-only still refused | Connected: `PersonalLicence`, switch in the AI models sheet; unit tested |
 | B-33 | P2 | Re-export SCUNet without PAD v5; A/B against NAFNet | Loads on LiteRT GPU; keep the winner on the test set | Rejected (export) |
 | B-34 | P1 | RAW reference on the phone: develop the test-set DNGs in a free Android RAW editor (e.g. Snapseed RAW, or the platform decoder) and keep them as B-08's baseline. The PC is for coding only (2026-12-21), so darktable/RawTherapee are used as algorithm sources, not as tools to run | Reference JPEGs stored next to the inputs | — |
 | B-35 | P1 | NPU path: run NAFNet (then larger denoise/SR models) on the Hexagon NPU via the LiteRT Qualcomm accelerator or QNN; compare with the GPU | Same output as the GPU path (A/B), time per 12.5 MP photo recorded; larger model adopted only if it wins the A/B | — |

@@ -27,6 +27,7 @@ import com.presetcam.domain.develop.Histogram
 import com.presetcam.domain.develop.PhotoDocument
 import com.presetcam.domain.edit.BrushPoint
 import com.presetcam.domain.edit.EditHistory
+import com.presetcam.domain.edit.EditProvenance
 import com.presetcam.domain.edit.EditStep
 import com.presetcam.domain.edit.EditTool
 import com.presetcam.domain.edit.EditorTab
@@ -163,6 +164,8 @@ data class EditorState(
     val usedMb: Int = 0,
     val saving: Boolean = false,
     val showModels: Boolean = false,
+    /** Models with personal-use (non-commercial) licences are offered (spec B-32). */
+    val allowPersonalModels: Boolean = false,
     /** Which of the Colour panel's screens is open: the main sliders, Colour mix, Grading or Black & white. */
     val colourSection: DevelopSection = DevelopSection.BASIC,
     /** The colour the Colour mix sliders work on. */
@@ -375,8 +378,15 @@ class EditorViewModel(
     }
 
     fun showModels(show: Boolean) {
-        _state.update { it.copy(showModels = show) }
+        _state.update { it.copy(showModels = show, allowPersonalModels = store.allowPersonalLicences) }
         if (show && _state.value.library !is Library.Ready) refreshLibrary(refresh = true)
+    }
+
+    /** Turns personal-use model licences on or off and re-reads the model list. */
+    fun setAllowPersonalModels(allow: Boolean) {
+        store.allowPersonalLicences = allow
+        _state.update { it.copy(allowPersonalModels = allow) }
+        refreshLibrary(refresh = false)
     }
 
     // --- Develop sliders ---------------------------------------------------------------
@@ -1111,7 +1121,9 @@ class EditorViewModel(
                 }
                 val parts = applied.map { "${EditTool.valueOf(it.tool).label} ${it.intensity}" } + listOfNotNull(settings.summary().takeIf { it.isNotEmpty() })
                 val summary = "PresetCam edits: " + parts.joinToString(", ")
-                val saved = editor.saveCopy(developed, uri, summary)
+                // Spec B-28: the copy says in XMP when it holds generated, reconstructed or reshaped content.
+                val provenance = EditProvenance.of(applied.mapNotNull { runCatching { EditTool.valueOf(it.tool) }.getOrNull() })
+                val saved = editor.saveCopy(developed, uri, summary, provenance.xmp())
                 writeReport(uri, saved, photo, developed, history, result.reports, settings)
                 val skipped = result.reports.filter { !it.applied }
                 val note = if (skipped.isEmpty()) "" else " Skipped: " + skipped.joinToString("; ") { "${EditTool.valueOf(it.tool).label} (${it.note})" }

@@ -107,6 +107,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -1281,10 +1282,18 @@ private fun ModelsSheet(state: EditorState, viewModel: EditorViewModel) {
         ) {
             Text("AI models", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "They run on this phone only and download when you ask. Only commercially licensed models are offered.",
+                "They run on this phone only and download when you ask. Commercially licensed models are always offered; " +
+                    "personal-use models (non-commercial licences) only when you turn them on below.",
                 fontSize = 13.sp,
                 color = EditorColors.Muted,
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Personal-use models", fontSize = 15.sp)
+                    Text("Non-commercial licences (CC BY-NC, S-Lab). For private use only.", fontSize = 12.sp, color = EditorColors.Muted)
+                }
+                Switch(checked = state.allowPersonalModels, onCheckedChange = viewModel::setAllowPersonalModels)
+            }
             when (val lib = state.library) {
                 Library.Loading -> Text("Checking the model list…", fontSize = 13.sp, color = EditorColors.Muted)
                 Library.NotPublished -> Text(
@@ -1324,7 +1333,7 @@ private fun ModelRowView(row: ModelRow, viewModel: EditorViewModel) {
             Column(Modifier.weight(1f)) {
                 Text(spec.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Text(
-                    "${spec.task.label} · ${row.model.licence.spdx} · ${spec.sizeBytes / (1024 * 1024)} MB",
+                    "${spec.task.label} · ${row.model.licenceSpdx}${if (row.model.personalUseOnly) " (personal use)" else ""} · ${spec.sizeBytes / (1024 * 1024)} MB",
                     fontSize = 12.sp,
                     color = EditorColors.Muted,
                 )
