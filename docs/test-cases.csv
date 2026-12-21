@@ -1,0 +1,966 @@
+﻿"ID","Area","Priority","Title","Description","Preconditions","Steps","Expected result","Who","Spec ref","Status","Actual result","Remarks","Evidence","Tested on","Build"
+"S01","Setup","P0","Install over the old build","The CI debug APK must install over the existing app without losing data.","Phone connected with USB debugging; APK saved to Downloads.","1. adb install -r the APK
+2. Open the app
+3. Check presets, favourites and settings","Install reports Success; presets, favourites, settings and saved edits are still there.","Auto","B-22","Pass","adb install -r reported Success; presets and settings were still present.","Install over the old build keeps data.","adb output","2026-12-21","2db4fd9"
+"S02","Setup","P1","Installed APK hash equals the extract","Every extract names the exact build it came from.","S01 done.","1. Run Extract everything and read apkSha256
+2. adb shell sha256sum on the installed base.apk
+3. Compare","The two SHA-256 values are identical; buildCommit matches the pushed commit.","Auto","B-02","Not run","","","","",""
+"S03","Setup","P1","First launch and permissions","The app asks for camera, microphone and location only when needed.","Fresh install or permissions revoked.","1. Launch
+2. Grant camera
+3. Start a video
+4. Turn on location tags","No crash; each permission is asked once and the feature works after granting.","Both","S1","Partial","App launched and the camera ran without a crash.","Permissions were already granted, so the first-run prompts were not exercised.","UI dump","2026-12-21","2db4fd9"
+"S04","Setup","P1","Free storage","RAW bursts and 25 MP photos need room.","None.","1. adb shell df /sdcard","At least 5 GB free.","Auto","S4","Not run","","","","",""
+"S05","Setup","P1","Clean log and known lab flags","Each batch starts from a known state so errors can be attributed.","App installed.","1. Settings > Clear diagnostics log
+2. Set lab flags in shared_prefs/presetcam_lab.xml (force-stop first)
+3. Relaunch","errors.log is empty; the three lab switches show the intended state.","Auto","S5","Not run","","","","",""
+"N01","Changes of this session","P0","Super-resolution timing","Smart photo with super-resolution must be fast enough to use (goal: under 60 s).","Lab switch Smart photo super-resolution on; phone steady.","1. Select Daily and the Smart chip
+2. Take a photo
+3. Wait for the save
+4. Read events.log: Super-resolution line (align and splat times) and SMART timings
+5. Pull the photo and read its size","Merge under 60 s in total; photo about 5774x4330; EXIF pixel size matches; no out-of-memory.","Auto","B-29","Fail","Merge took 121.6 s: align 99.5 s, splat 21.7 s. Photo 5774x4330. No out-of-memory.","Too slow. Fix committed (align at half resolution, frames aligned in parallel). Retest after install.","events.log SMART timings","2026-12-21","2db4fd9"
+"N02","Changes of this session","P1","Super-resolution quality","The extra pixels must hold real detail, not smoothing.","N01 passes.","1. Shoot the same scene three ways: static, handheld, normal Smart (switch off)
+2. Pull the photos
+3. Compare 100 percent crops of text, foliage and fabric","Handheld super-resolution shows more real detail than normal Smart; static is no worse; no invented texture or halos.","Both","B-29","Not run","","","","",""
+"N03","Changes of this session","P1","Super-resolution ghosting","Moving things must not double.","N01 passes.","1. Start the burst
+2. Wave a hand through the frame
+3. Inspect the result","No see-through or doubled hand; the moving area comes from one frame.","Both","B-29","Not run","","","","",""
+"N04","Changes of this session","P1","Super-resolution stability","Repeated 25 MP merges must not exhaust memory (heap limit 512 MB).","N01 passes.","1. Take 5 super-resolution photos in a row
+2. After each, read events.log
+3. Check the process is still alive","All five saved; no out-of-memory entry; app never restarted.","Auto","B-29","Not run","","","","",""
+"N05","Changes of this session","P0","RAW developer against the phone decoder","The in-app RAW developer must give a faithful picture.","A DNG from the Daylight RAW preset including a grey card or neutral surface, skin and sky.","1. Open the DNG in the editor with the lab switch off
+2. Open it again with the switch on
+3. Pull both renders
+4. Compare neutral, skin, foliage, sky and a light source","Neutrals neutral; colours close to the phone decoder; blown highlights go white, not magenta; picture upright; opens in under 10 s.","Auto","B-08","Not run","","","","",""
+"N06","Changes of this session","P1","RAW developer fallback","A file the developer cannot read must still open.","Lab switch on.","1. Rename a JPEG to .dng and open it
+2. Open a non-Bayer DNG if available","The phone decoder is used; no crash; a log line says why.","Auto","B-08","Not run","","","","",""
+"N07","Changes of this session","P0","Burst formats probe","Which camera-native formats can be captured in bursts at full size.","Phone steady, any lit scene.","1. Camera Lab > Test bursts
+2. Read the report
+3. Run it a second time","P010, YUV and RAW each deliver 8 of 8 full-size frames with a noise profile; second run within 20 percent of the first fps.","Auto","B-06","Partial","P010, YUV and RAW: 8 of 8 frames at 4080x3060, 21.0, 21.1 and 23.9 fps, noise profile in every format.","First run only; the second run for repeatability is still to do.","BURST_FORMATS.md","2026-12-21","c0aff3e"
+"N08","Changes of this session","P1","Highlight priority","Exposure steps down while a small bright subject clips on a dark frame.","Night city preset; histogram on; dark room with one bright lamp.","1. Aim at the lamp
+2. Watch events.log for Highlight priority lines
+3. Cover the lamp
+4. Try Daily, Moon, Concert and Night (extension)","Steps of one third down to at most -2 EV; returns to 0 after covering; never active on the other four presets.","Both","B-14","Not run","","","","",""
+"N09","Changes of this session","P1","Capture read-back and XMP","Each photo records what the plan promised against what the camera reported.","Daily preset.","1. Shoot a plain JPEG
+2. Shoot an Ultra HDR photo (ultra-wide)
+3. Read events.log Read-back line
+4. Pull both and look for the pcc XMP block","Log line per photo; XMP block in the plain JPEG only; the Ultra HDR keeps its own XMP and gain map; both open.","Auto","B-11","Partial","Log shows: Read-back Daily: as planned.","The XMP block in the saved file and the Ultra HDR case were not checked yet.","events.log","2026-12-21","2db4fd9"
+"N10","Changes of this session","P2","Read-back reports a difference","A lens or exposure that differs from the plan is listed.","Manual-exposure preset such as Moon.","1. Shoot with the lens changed or exposure overridden
+2. Read the Read-back line and the XMP Differences value","The difference is named (lens id, ISO or shutter).","Auto","B-11","Not run","","","","",""
+"N11","Changes of this session","P1","Frame-rate fallback warning","When the camera records at a lower rate than planned, the app says so.","A 60 fps video preset on a combination that falls back.","1. Select the preset
+2. Look at the warning chip
+3. Check a time-lapse shows no such warning","Chip says it records 30 fps; no warning for time-lapse.","Both","B-12","Not run","","","","",""
+"N12","Changes of this session","P2","Focus calibration display","Manual focus distances are marked approximate when the lens is uncalibrated.","Pro mode.","1. Open Pro > Focus
+2. Read the distance label
+3. Select Street zone focus","A tilde-equals sign precedes the distance if uncalibrated; the zone preset shows the approximate-distance note.","Auto","B-21","Not run","","","","",""
+"N13","Changes of this session","P1","Noise profile in merged RAW","The merged DNG carries the camera noise model and is cleaner than a single frame.","Tripod or table, dim scene.","1. Shoot Tripod night RAW
+2. Pull the DNG
+3. Read tag 51041
+4. Compare flat-patch noise with a single-frame DNG","Tag present; merged noise clearly lower; colours unchanged.","Both","B-10","Not run","","","","",""
+"N14","Changes of this session","P1","Keep RAW bursts","With the switch on, every frame of a Night RAW burst is kept for later.","Lab switch Keep RAW bursts on; 5 GB free.","1. Shoot Tripod night RAW
+2. List Pictures/PresetCam/Bursts
+3. Turn the switch off and repeat","Frames minus one DNGs (about 25 MB each) in a time-stamped folder; none with the switch off.","Auto","B-36","Not run","","","","",""
+"N15","Changes of this session","P1","Re-merge a kept burst","Kept frames can be merged again into a new DNG.","N14 passes.","1. Camera Lab > Re-merge > pick the frames
+2. Pick a single file
+3. Pick a non-DNG","New PC_REMERGE DNG opens; one file or a non-DNG gives a clear message and no file.","Both","B-36","Not run","","","","",""
+"N16","Changes of this session","P0","Editor areas","Each Light, Colour and Detail tool can be limited to an area.","One photo open in the editor.","1. For Exposure, Highlights and Saturation pick each of: Whole, Top, Bottom, Centre, Edges, Shadows, Midtones, Highlights
+2. Save a copy
+3. Reopen the edit
+4. Open the five older edit documents","Preview equals the saved copy; undo and redo work; the area is remembered; older edits load unchanged.","Auto","B-49","Not run","","","","",""
+"N17","Changes of this session","P2","Defringe","Purple and green fringes on high-contrast edges are reduced.","Photo with purple fringes (dark branches against sky).","1. Apply Defringe at 100
+2. Zoom to 100 percent
+3. Check a flat purple object","Fringes fade; the flat purple object keeps its colour.","Both","B-45","Not run","","","","",""
+"N18","Changes of this session","P2","Moire","Colour moire on fine patterns is reduced.","Photo of fabric or a screen.","1. Apply Moire
+2. Compare before and after","Moire colour reduced; plain coloured areas unchanged.","Both","B-46","Not run","","","","",""
+"N19","Changes of this session","P2","Halation","A warm glow appears around bright lights.","Night photo with lights.","1. Apply Halation at default and at zero
+2. Try a dim photo","Warm glow around lights; none on a dim photo; zero gives an identical picture.","Auto","B-48","Not run","","","","",""
+"N20","Changes of this session","P1","Edit provenance in XMP","A saved edit says whether it holds generated, reconstructed or reshaped content.","AI models downloaded.","1. Save one edit each with AI eraser, AI 2x, Slim and a plain tone edit
+2. Pull the four files and read the XMP","First three carry Generated, Reconstructed and Reshaped true; the tone edit none; all open in the gallery.","Auto","B-28","Not run","","","","",""
+"N21","Changes of this session","P2","Personal-use models switch","The setting that allows non-commercial models works and persists.","Editor AI models sheet.","1. Turn the switch on
+2. Reopen the sheet
+3. Read the rejected list text","The switch persists; the text explains it; nothing personal is listed because none are published.","Auto","B-32","Not run","","","","",""
+"N22","Changes of this session","P1","Flat to standard LUT export","The Flat look can be inverted in any grading tool.","Settings.","1. Settings > Save Flat to standard LUT
+2. Pull the .cube
+3. Count the lines
+4. Load it in an editor on a Flat clip","Valid header; 35937 data lines; the flat clip looks normal after the LUT.","Both","B-26","Not run","","","","",""
+"N23","Changes of this session","P1","Extract contents and round trip","The extract names the build and each look real skin protection.","App installed.","1. Extract everything
+2. Read buildCommit, apkSha256, looks[].lutSkin, the Bleach bypass skinException
+3. Import the file","All fields present; import works.","Auto","B-02, B-03","Not run","","","","",""
+"N24","Changes of this session","P2","Flat look label","The look is named Flat, not Log.","None.","1. Open the looks list
+2. Open the Cinematic flat preset info","Label Flat; the preset still records HLG.","Auto","B-15","Not run","","","","",""
+"N25","Changes of this session","P0","arm64-only build","Removing other ABIs must not break any native feature.","APK 147 MB build.","1. Use ML Kit faces, LiteRT AI, GPU looks, RAW, super-resolution
+2. Read errors.log","No UnsatisfiedLinkError or missing library.","Auto","B-22","Partial","Camera, merges, RAW, GPU looks and the editor ran; APK is 147 MB (was 282 MB).","ML Kit faces and LiteRT AI were not exercised yet.","adb install output; UI","2026-12-21","2db4fd9"
+"N26","Changes of this session","P1","Error log after the batch","No avoidable errors remain.","Whole batch run.","1. Read errors.log
+2. Group by message","No repeated entries; every remaining error is understood and noted.","Auto","B-11","Partial","56 of 68 old errors were harmless superseded requests; the new build logs them as info.","Remaining errors still to read after the full batch. The 4 out-of-memory errors date from 18 December (older build).","errors.log","2026-12-21","2db4fd9"
+"N27","Changes of this session","P0","RAW from all four lenses (after the lens-lock fix)","The DNG from each zoom pill comes from its own lens.","Lens-lock fix installed.","1. Daylight RAW at 0.6, 1, 3 and 5
+2. Pull the DNGs
+3. Read the EXIF focal length","Focal lengths differ per lens (about 2.2, 6.3, 9 and 15 mm).","Auto","B-09","Not run","","","","",""
+"C01","Photo capture","P0","Shooting modes","Auto, Photo, Video, Pro, Pro video and Beauty all work.","Camera open.","1. Select each mode
+2. Wait for the preview
+3. Capture","Each opens, previews and captures without error.","Auto","S3","Not run","","","","",""
+"C02","Photo capture","P0","Zoom pills and labels","Each pill says whether it is a lens or a crop.","Camera open.","1. Read the pill descriptions
+2. Tap each pill
+3. Read the status line","0.6, 1, 3, 5 labelled lens; 2 and 10 labelled crop; status line names the lens in use.","Auto","S3.4","Pass","Pill descriptions: 0.6, 1, 3, 5 are lens; 2 and 10 are crop of the 1x and 5x lens.","","UI dump","2026-12-21","c0aff3e"
+"C03","Photo capture","P0","Lens lock follows the zoom","The locked lens must match the chosen pill.","Daylight RAW preset.","1. Shoot at each pill
+2. Read EXIF focal length","Different lenses for 0.6, 1, 3, 5.","Auto","B-09","Fail","Daylight RAW preset (1x lens locked): DNG focal length 2.2 mm at 0.6, 6.3 mm at 1, 3 and 5.","The 3x and 5x DNGs come from the main sensor although the pills say lens. Needs the lens-lock fix.","DNG tag 37386 (focal length)","2026-12-21","c0aff3e"
+"C04","Photo capture","P1","Ultra HDR per lens","Ultra HDR is saved where the lens supports it and the app says so elsewhere.","Auto HDR on.","1. Shoot on 0.6, 1, 3 and 5
+2. Check the gain map
+3. Read the on-screen note","Gain map on ultra-wide and where available; a clear note on lenses without it.","Auto","S15","Partial","On screen: the 1x lens cannot save Ultra HDR; the lens comes first, so the photo is a standard JPEG.","Other lenses and the gain map itself were not checked.","UI dump","2026-12-21","c0aff3e"
+"C05","Photo capture","P0","Photo formats","JPEG, RAW and RAW+JPEG files are valid.","Camera open.","1. Shoot each format
+2. Pull and open the files","DNG is 16-bit Bayer at 4080x3060; JPEG matches; both open.","Auto","S9","Pass","Daylight RAW: DNG of 24,999,544 bytes (4080x3060, 16-bit) plus JPEG for each shot.","Valid size and focal length readable; other presets not checked.","adb ls and DNG header","2026-12-21","c0aff3e"
+"C06","Photo capture","P2","Aspect and megapixels","The chosen aspect and size are saved.","Camera open.","1. Choose 3:4, 9:16, 1:1, 16:9 and each listed size
+2. Shoot
+3. Read the pixel size","Saved size equals the choice.","Auto","S2","Not run","","","","",""
+"C07","Photo capture","P1","Manual ISO, shutter, EV","EXIF matches what was set.","Pro mode.","1. Set ISO, shutter and EV
+2. Shoot
+3. Read EXIF","Values match within one third of a stop.","Auto","S3.1","Not run","","","","",""
+"C08","Photo capture","P1","Manual focus and peaking","Focus moves and peaking helps.","Pro mode.","1. Drag the focus slider
+2. Turn peaking on
+3. Aim at a near and a far object","Focus changes; peaking highlights the in-focus edges.","Both","S3.3","Not run","","","","",""
+"C09","Photo capture","P1","White balance presets and lock","AWB presets change colour; lock holds it.","Pro mode.","1. Pick each preset
+2. Lock
+3. Change the light","Colour changes with the preset; locked colour does not follow the light.","Both","S3","Not run","","","","",""
+"C10","Photo capture","P2","Flash and torch","Flash modes fire as set.","Rear camera.","1. Set On, Off, Auto
+2. Shoot in the dark
+3. Turn the torch on","Fires only when set.","Both","S5","Not run","","","","",""
+"C11","Photo capture","P1","Timer, burst, volume keys","Timers and hold-to-burst fire.","Camera open.","1. Timer 2, 5, 10 s
+2. Hold the shutter
+3. Volume key as shutter","Each fires; burst up to 50 frames.","Auto","S4","Not run","","","","",""
+"C12","Photo capture","P1","Tap to focus and exposure lock","Touch focus and lock work with face detection.","Camera open.","1. Tap a subject
+2. Long-press to lock
+3. Aim at a face","Focus box; lock icon; face boxes.","Both","S3.3","Not run","","","","",""
+"C13","Photo capture","P2","Overlays","Grid, level, histogram and zebras draw correctly without lag.","Camera open.","1. Turn each on
+2. Tilt the phone
+3. Aim at clipped highlights","Overlays correct; viewfinder stays smooth.","Auto","S4.2","Not run","","","","",""
+"C14","Photo capture","P1","Front camera","Selfie mirroring, screen flash and presets work.","Front camera.","1. Switch camera
+2. Shoot with mirror on and off
+3. Use a Selfie preset","Mirror setting respected; skin natural.","Both","P","Not run","","","","",""
+"C15","Photo capture","P2","Location tags","GPS is written only when enabled.","Location permission.","1. Shoot with the setting on, then off
+2. Read EXIF GPS","GPS present only when on.","Auto","S4","Not run","","","","",""
+"C16","Photo capture","P2","Motion photo and shutter sound","The video part plays; the sound follows the setting.","Settings.","1. Turn motion photo on
+2. Shoot
+3. Play it
+4. Toggle the sound","Short video plays; sound as set.","Both","S4","Not run","","","","",""
+"C17","Photo capture","P1","Preset strip operations","Select, favourite, edit, save as new, revert and delete.","Camera open.","1. Long-press to favourite
+2. Edit a built-in and save as new
+3. Revert
+4. Delete the copy","Each works; built-in ids never change.","Auto","S6","Not run","","","","",""
+"C18","Photo capture","P2","Focus enhancer","A close subject switches to the close-focus lens.","Focus enhancer Auto.","1. Move the phone to 6 cm from an object
+2. Read the chip and status line","Close-up chip lights; status line names the lens.","Both","S3.4","Not run","","","","",""
+"C19","Photo capture","P2","Smart Auto suggestions","Night and Macro suggestions appear in the right light.","Auto mode.","1. Darken the room
+2. Move close to an object","Suggestion chips appear; tapping applies the preset.","Both","S5","Not run","","","","",""
+"M01","Multi-frame","P0","Smart photo","Four frames merged: less noise, more detail than one.","Daily, Smart chip.","1. Shoot static, then handheld
+2. Compare with a single frame at 100 percent","Cleaner and sharper; saved within 25 s.","Both","S9","Partial","Smart merge of 4 frames saved a photo with super-resolution on; no out-of-memory.","Normal Smart (switch off), quality and handheld not yet compared.","events.log","2026-12-21","2db4fd9"
+"M02","Multi-frame","P0","Night stack","Eight handheld or sixteen tripod frames merged.","Night stack preset.","1. Shoot a night street handheld, then on a tripod","Clean shadows; lights not blown; movement note when needed.","Both","S9","Not run","","","","",""
+"M03","Multi-frame","P0","HDR merge","Three exposures merged.","HDR merge preset.","1. Shoot a backlit window scene","Window and room both kept; no halos.","Both","S9","Not run","","","","",""
+"M04","Multi-frame","P0","Moving person","No ghost trails in Smart, Night or HDR.","Each mode.","1. Have a person walk through the frame
+2. Shoot in each mode","One sharp person; no trail.","Both","S9.5","Not run","","","","",""
+"M05","Multi-frame","P1","Difficult scenes","Foliage, water, traffic, signs, patterns, hair, flicker.","Smart and Night.","1. Shoot each scene
+2. Compare with the best single frame","Never worse than the best single frame; no false detail.","Both","S9.5","Not run","","","","",""
+"M06","Multi-frame","P2","Focus stack, long exposure, light trails, astro","Each time or focus stack saves a plausible result.","Tripod.","1. Run each mode","Plausible result saved; note on skipped frames.","Both","S9","Not run","","","","",""
+"M07","Multi-frame","P2","Bracket, panorama, time-lapse, multi-exposure","Each special mode saves.","Camera open.","1. Run each
+2. Pan slowly for the panorama","Each saves; panorama seam-free.","Both","S9","Not run","","","","",""
+"M08","Multi-frame","P1","Out-of-memory path","A merge that runs out of memory still saves something.","Large frames.","1. Shoot Smart with the heap near full (open several heavy apps)
+2. Read the result","Merged photo or the sharpest single frame saved with a note.","Auto","S16","Not run","","","","",""
+"V01","Video","P0","Resolution and frame rate","Recorded size and rate match the label.","Video mode.","1. Record 5 s at each quality and rate
+2. Pull the file
+3. Read size and duration","480p to 4K at 24, 30, 60 as offered; size matches.","Auto","S12.2","Not run","","","","",""
+"V02","Video","P1","HLG 10-bit","HLG records and plays.","HDR video on.","1. Record with and without stabilisation
+2. Play on the phone","Plays; HDR look on an HDR screen.","Both","S12","Not run","","","","",""
+"V03","Video","P1","Stabilisation","Standard and Super steady while walking.","Video mode.","1. Walk while recording in each mode","Steady footage; front-camera notice shown.","You","S12","Not run","","","","",""
+"V04","Video","P1","Slow motion","120 and 240 fps really record at that rate.","Slow-mo presets.","1. Record
+2. Check the frame count","Real rate; auto exposure.","Auto","S12","Not run","","","","",""
+"V05","Video","P2","Pro video overlays","Shutter angle, zebras, false colour, scopes, frame lines.","Pro video.","1. Turn each on","Each overlay correct.","Both","S12","Not run","","","","",""
+"V06","Video","P1","Audio","Levels, wind filter, voice isolation, external mic.","Microphone permission.","1. Record speech
+2. Toggle the filters
+3. Plug in a mic","Audio recorded without clipping.","Both","S12","Not run","","","","",""
+"V07","Video","P2","Dual, snapshots, time-lapse","Special video modes save and play.","Video mode.","1. Record each","Each saves and plays.","Both","S12","Not run","","","","",""
+"V08","Video","P1","Codec, transfer, bitrate","The file says what the label says.","FFmpeg saved from the browser.","1. ffprobe the file","Codec, profile, transfer (HLG = arib-std-b67) and bitrate as labelled.","You","S12.2","Not run","","","","",""
+"V09","Video","P2","Ten minutes continuous","No dropped frames or forced stop.","Room temperature.","1. Record 10 minutes at 4K30","Completes; thermal notice only if hot.","You","S15","Not run","","","","",""
+"V10","Video","P1","Fallback warning in video","The 60 to 30 fallback is announced.","A failing 60 fps session.","1. Select the preset
+2. Read the warning","Warning shown before recording.","Both","B-12","Not run","","","","",""
+"E01","Editor","P0","Light tools","Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks.","Photo open.","1. Move each slider through its range","Smooth; Highlights recovers sky; Shadows without halos.","Auto","S11.1","Not run","","","","",""
+"E02","Editor","P0","Colour tools","Temperature, Tint, Vibrance, Saturation.","Photo open.","1. Move each slider","Vibrance protects skin; no clipping.","Auto","S11.2","Not run","","","","",""
+"E03","Editor","P1","Develop sliders","Colour mix, grading, black and white mixer.","Photo open.","1. Move each hue band
+2. Use the three-way grading
+3. Use B&W","Each changes only its range.","Auto","S11","Not run","","","","",""
+"E04","Editor","P0","Detail tools","Texture, Clarity, Dehaze, Sharpen, Noise, Colour noise, Vignette, Grain.","Photo open.","1. Apply each at default and maximum","No halos; skin not plastic.","Auto","S11.4","Not run","","","","",""
+"E05","Editor","P1","Auto and Enhance","One-tap improvements.","Photo open.","1. Tap Auto then Enhance","Sensible and reversible.","Auto","S11","Not run","","","","",""
+"E06","Editor","P1","Tool masks","Whole photo, Faces only, All but faces, brush and eraser.","Portrait photo.","1. Apply a tool with each mask
+2. Paint and erase","Clean mask boundaries at 100 percent.","Both","S11.6","Not run","","","","",""
+"E07","Editor","P0","Undo, redo, history, compare","Editing is reversible and deterministic.","Several edits.","1. Undo all
+2. Redo all
+3. Open history
+4. Use split and side-by-side","Identical results each time.","Auto","S11.7","Not run","","","","",""
+"E08","Editor","P1","Preview equals export","The saved copy matches the preview.","Several edits.","1. Zoom to 100 percent
+2. Save
+3. Compare crops","Identical.","Auto","S11.7","Not run","","","","",""
+"E09","Editor","P0","Save as copy","A new file is written and the original is untouched.","Edited photo.","1. Save
+2. Compare original timestamp and bytes","Original unchanged; EXIF date, camera and location kept.","Auto","S15.2","Not run","","","","",""
+"E10","Editor","P1","Interrupted save","No half-written gallery entry.","Large photo.","1. Start a save
+2. Press Home or kill the app
+3. Check the gallery","No partial or duplicate file.","Auto","S15.2","Not run","","","","",""
+"E11","Editor","P1","Very large image","50 MP and larger.","A large photo.","1. Open it","Opens, or refuses with a clear message; no crash.","Auto","S15","Not run","","","","",""
+"E12","Editor","P1","AI models","Download, run and delete.","Network on.","1. Download denoise
+2. Run AI denoise
+3. Run AI 2x
+4. Run AI eraser
+5. Delete a model","Each runs with progress; delete frees space.","Auto","S11.7","Not run","","","","",""
+"E13","Editor","P1","AI denoise quality","Noise down, texture kept.","Noisy night photo.","1. Run AI denoise at 80
+2. Compare skin, hair, foliage","Cleaner; no waxy skin; no smeared detail.","Both","S10.1","Not run","","","","",""
+"K01","Camera Lab and data","P1","Device probe","The hardware probe runs and writes its files.","Camera Lab.","1. Run probe","device_profile.json and FEATURE_MATRIX.md written.","Auto","S2.1","Not run","","","","",""
+"K02","Camera Lab and data","P2","NR benchmark, lens consistency, vendor lab","The other benches finish.","Steady scene.","1. Run each","Reports written and shareable.","Both","S17","Not run","","","","",""
+"K03","Camera Lab and data","P2","Compare with another camera","Two photos are measured and shown side by side.","Two photos of one scene.","1. Pick both
+2. Compare","Table of measures and 100 percent crops.","Both","S17","Not run","","","","",""
+"K04","Camera Lab and data","P1","Backup and restore","Archive restores presets, edits and settings.","Some edits.","1. Make a backup
+2. Clear data or use another install
+3. Restore","Everything returns.","Auto","S15","Not run","","","","",""
+"K05","Camera Lab and data","P0","Import and export","Valid files import; broken files are refused without damage.","Presets exist.","1. Export all
+2. Import it
+3. Import a corrupted file","Valid imports; broken file refused, library unchanged.","Auto","S5.1","Not run","","","","",""
+"K06","Camera Lab and data","P2","QR and Lightroom import","Preset sharing and XMP import.","A Lightroom XMP file.","1. Export a QR
+2. Scan it
+3. Import the XMP","Preset arrives; notes list unsupported fields.","Both","S5","Not run","","","","",""
+"K07","Camera Lab and data","P2","Reset built-in presets","Edits to built-ins are undone, own presets kept.","An edited built-in.","1. Reset
+2. Check","Built-ins restored; own presets stay.","Auto","S5.1","Not run","","","","",""
+"K08","Camera Lab and data","P2","Error report","The diagnostics report is complete.","Some errors logged.","1. Share error report","Report has errors, events and settings.","Auto","S15","Not run","","","","",""
+"R01","Reliability","P0","Leave the app during a merge","Work is not lost.","Smart or Night.","1. Shoot
+2. Press Home
+3. Return","Merge finishes or a single frame is saved.","Both","S15","Not run","","","","",""
+"R02","Reliability","P1","Rotation, split screen, lock screen","The camera recovers.","Camera open.","1. Rotate
+2. Split screen
+3. Lock and unlock","Preview returns.","Auto","S15","Not run","","","","",""
+"R03","Reliability","P1","Low storage","The app warns before a large capture.","Fill the storage.","1. Try a RAW burst","Clear message; no corrupt file.","Both","S15","Not run","","","","",""
+"R04","Reliability","P1","Heat","Processing adapts to heat.","After 10 minutes of video.","1. Run merges","Thermal notice; reduced work.","You","S15","Not run","","","","",""
+"R05","Reliability","P0","Kill and reopen","No corrupt entry after a kill during capture.","Capture running.","1. Force-stop mid-capture
+2. Reopen","No corrupt gallery entry; session restored.","Auto","S15.2","Not run","","","","",""
+"R06","Reliability","P2","Camera used by another app","The app explains and recovers.","Another camera app.","1. Open the other app first
+2. Open PresetCam","Clear message; recovers.","Both","S15","Not run","","","","",""
+"R07","Reliability","P1","Thirty captures in a row","No memory or speed decay.","Daily.","1. Take 30 photos
+2. Watch memory and fps","Steady memory; steady viewfinder.","Auto","S15","Not run","","","","",""
+"F01","Performance","P1","Viewfinder frame rate","Smooth preview with look and histogram.","Look on.","1. Run 60 s
+2. Read the perf counters","30 fps or more.","Auto","S16.1","Not run","","","","",""
+"F02","Performance","P1","Shutter lag","Press to capture.","Daily.","1. Time press to capture","300 ms or less (150 ms in Speed priority).","Auto","S16.1","Not run","","","","",""
+"F03","Performance","P2","Shot to shot","Time between photos.","Daily.","1. Take 10 photos in a row","500 ms or less.","Auto","S16.1","Not run","","","","",""
+"F04","Performance","P1","Smart merge time","Four frames merged and saved.","Daily + Smart.","1. Read SMART timings","25 s or less today; 2.5 s needs the P010 path.","Auto","S16.1","Not run","","","","",""
+"F05","Performance","P1","Night stack time","Eight handheld frames.","Night stack.","1. Read timings","5 s after the last frame (goal).","Auto","S16.1","Not run","","","","",""
+"F06","Performance","P2","Slider response","Editor preview speed.","Editor.","1. Drag sliders","50 ms or less.","Auto","S16.1","Not run","","","","",""
+"F07","Performance","P2","Full-size export","12.5 MP, no AI.","Editor.","1. Save","2 s or less.","Auto","S16.1","Not run","","","","",""
+"F08","Performance","P2","AI denoise time","The estimate shown matches reality.","Model installed.","1. Read the estimate
+2. Run","Within 30 percent.","Auto","S16.1","Not run","","","","",""
+"F09","Performance","P0","Peak memory","No out-of-memory in any mode.","All modes.","1. Run each mode
+2. Read errors.log","No OOM; heap under 512 MB.","Auto","S16.1","Not run","","","","",""
+"P01","Preset","P1","Preset: Daily","Shoot one photo or a short clip with the Daily preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: neutral look; 1x lens says it gives a standard JPEG.","Both","S7","Not run","","","","",""
+"P02","Preset","P1","Preset: Daylight RAW","Shoot one photo or a short clip with the Daylight RAW preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: DNG plus JPEG pair; auto white balance.","Both","S7","Not run","","","","",""
+"P03","Preset","P1","Preset: Portrait 3x","Shoot one photo or a short clip with the Portrait 3x preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 3x lens (after fix); faces natural.","Both","S7","Not run","","","","",""
+"P04","Preset","P1","Preset: Night","Shoot one photo or a short clip with the Night preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: vendor Night extension; strength slider works.","Both","S7","Not run","","","","",""
+"P05","Preset","P1","Preset: Tripod night RAW","Shoot one photo or a short clip with the Tripod night RAW preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 16 frames; merged DNG kept; 2 s timer.","Both","S7","Not run","","","","",""
+"P06","Preset","P1","Preset: Action","Shoot one photo or a short clip with the Action preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 1/1000 s; ISO rises rather than blur.","Both","S7","Not run","","","","",""
+"P07","Preset","P1","Preset: Zoom 5x","Shoot one photo or a short clip with the Zoom 5x preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 5x lens (after fix); Ultra HDR note.","Both","S7","Not run","","","","",""
+"P08","Preset","P1","Preset: Video 4K30","Shoot one photo or a short clip with the Video 4K30 preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: records 4K at 30 fps.","Both","S7","Not run","","","","",""
+"P09","Preset","P1","Preset: Golden hour","Shoot one photo or a short clip with the Golden hour preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: no orange skin.","Both","S7","Not run","","","","",""
+"P10","Preset","P1","Preset: Landscape","Shoot one photo or a short clip with the Landscape preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: hyperfocal focus; highlights protected.","Both","S7","Not run","","","","",""
+"P11","Preset","P1","Preset: Architecture 0.6x","Shoot one photo or a short clip with the Architecture 0.6x preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: ultra-wide; lines straight; distortion low.","Both","S7","Not run","","","","",""
+"P12","Preset","P1","Preset: Portrait 3x warm","Shoot one photo or a short clip with the Portrait 3x warm preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 3x lens; warm film look.","Both","S7","Not run","","","","",""
+"P13","Preset","P1","Preset: Food","Shoot one photo or a short clip with the Food preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 2x crop labelled; colours restrained.","Both","S7","Not run","","","","",""
+"P14","Preset","P1","Preset: Close-up / macro","Shoot one photo or a short clip with the Close-up / macro preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: switches to the close-focus lens.","Both","S7","Not run","","","","",""
+"P15","Preset","P1","Preset: Concert","Shoot one photo or a short clip with the Concert preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 2x crop; -2/3 EV; 1/250 s.","Both","S7","Not run","","","","",""
+"P16","Preset","P1","Preset: Kids & pets","Shoot one photo or a short clip with the Kids & pets preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 1/320 s; speed priority.","Both","S7","Not run","","","","",""
+"P17","Preset","P1","Preset: Night city","Shoot one photo or a short clip with the Night city preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: highlight priority active.","Both","S7","Not run","","","","",""
+"P18","Preset","P1","Preset: Selfie natural","Shoot one photo or a short clip with the Selfie natural preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: front camera; skin natural.","Both","S7","Not run","","","","",""
+"P19","Preset","P1","Preset: Selfie bright","Shoot one photo or a short clip with the Selfie bright preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: background not clipped.","Both","S7","Not run","","","","",""
+"P20","Preset","P1","Preset: Selfie warm glow","Shoot one photo or a short clip with the Selfie warm glow preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: warmth restrained; skin protected.","Both","S7","Not run","","","","",""
+"P21","Preset","P1","Preset: Selfie portrait","Shoot one photo or a short clip with the Selfie portrait preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: hair and glasses edges clean.","Both","S7","Not run","","","","",""
+"P22","Preset","P1","Preset: Selfie beauty","Shoot one photo or a short clip with the Selfie beauty preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: retouch reversible; geometry zero.","Both","S7","Not run","","","","",""
+"P23","Preset","P1","Preset: Selfie night","Shoot one photo or a short clip with the Selfie night preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: honest low-light limits.","Both","S7","Not run","","","","",""
+"P24","Preset","P1","Preset: Reels 1080p","Shoot one photo or a short clip with the Reels 1080p preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: size, fps, audio as labelled.","Both","S7","Not run","","","","",""
+"P25","Preset","P1","Preset: Vlog selfie","Shoot one photo or a short clip with the Vlog selfie preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: front stabilisation warning.","Both","S7","Not run","","","","",""
+"P26","Preset","P1","Preset: Cinematic 24","Shoot one photo or a short clip with the Cinematic 24 preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 24 fps; 1/48 s.","Both","S7","Not run","","","","",""
+"P27","Preset","P1","Preset: Cinematic flat","Shoot one photo or a short clip with the Cinematic flat preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: records HLG; flat look.","Both","S7","Not run","","","","",""
+"P28","Preset","P1","Preset: Cinematic night","Shoot one photo or a short clip with the Cinematic night preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: white balance fits mixed light.","Both","S7","Not run","","","","",""
+"P29","Preset","P1","Preset: Smooth 60","Shoot one photo or a short clip with the Smooth 60 preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 60 fps or a clear fallback warning.","Both","S7","Not run","","","","",""
+"P30","Preset","P1","Preset: Slow-mo 240","Shoot one photo or a short clip with the Slow-mo 240 preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: recorded rate really 240.","Both","S7","Not run","","","","",""
+"P31","Preset","P1","Preset: Slow-mo 120","Shoot one photo or a short clip with the Slow-mo 120 preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: recorded rate really 120.","Both","S7","Not run","","","","",""
+"P32","Preset","P1","Preset: Beauty portrait","Shoot one photo or a short clip with the Beauty portrait preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: retouch reversible; original kept.","Both","S7","Not run","","","","",""
+"P33","Preset","P1","Preset: Vivid everyday","Shoot one photo or a short clip with the Vivid everyday preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: no clipping; skin held.","Both","S7","Not run","","","","",""
+"P34","Preset","P1","Preset: True tone","Shoot one photo or a short clip with the True tone preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: neutrals neutral.","Both","S7","Not run","","","","",""
+"P35","Preset","P1","Preset: Mono street","Shoot one photo or a short clip with the Mono street preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: channel-aware black and white.","Both","S7","Not run","","","","",""
+"P36","Preset","P1","Preset: Film 400","Shoot one photo or a short clip with the Film 400 preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: film tones; restrained grain.","Both","S7","Not run","","","","",""
+"P37","Preset","P1","Preset: Vivid","Shoot one photo or a short clip with the Vivid preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: gamut and clipping protected.","Both","S7","Not run","","","","",""
+"P38","Preset","P1","Preset: Muted fade","Shoot one photo or a short clip with the Muted fade preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: tonal separation kept.","Both","S7","Not run","","","","",""
+"P39","Preset","P1","Preset: Selfie B&W","Shoot one photo or a short clip with the Selfie B&W preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: skin and background separate.","Both","S7","Not run","","","","",""
+"P40","Preset","P1","Preset: Cinematic B&W","Shoot one photo or a short clip with the Cinematic B&W preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: noise and grain steady.","Both","S7","Not run","","","","",""
+"P41","Preset","P1","Preset: Cinematic film","Shoot one photo or a short clip with the Cinematic film preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: grain does not flicker.","Both","S7","Not run","","","","",""
+"P42","Preset","P1","Preset: HDR 60","Shoot one photo or a short clip with the HDR 60 preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: HLG; plays on SDR and HDR screens.","Both","S7","Not run","","","","",""
+"P43","Preset","P1","Preset: Vlog walk","Shoot one photo or a short clip with the Vlog walk preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: stabilisation while walking.","Both","S7","Not run","","","","",""
+"P44","Preset","P1","Preset: Moon","Shoot one photo or a short clip with the Moon preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: dark-sky warning; craters not clipped (tripod, real moon).","Both","S7","Not run","","","","",""
+"P45","Preset","P1","Preset: Sport 5x","Shoot one photo or a short clip with the Sport 5x preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 5x lens (after fix); burst.","Both","S7","Not run","","","","",""
+"P46","Preset","P1","Preset: Street zone focus","Shoot one photo or a short clip with the Street zone focus preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: fixed 3 m with approximate note.","Both","S7","Not run","","","","",""
+"P47","Preset","P1","Preset: Backlit portrait","Shoot one photo or a short clip with the Backlit portrait preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: face exposed; sky kept.","Both","S7","Not run","","","","",""
+"P48","Preset","P1","Preset: Snow & beach","Shoot one photo or a short clip with the Snow & beach preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: +2/3 EV; no grey snow.","Both","S7","Not run","","","","",""
+"P49","Preset","P1","Preset: Smart photo","Shoot one photo or a short clip with the Smart photo preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: merge runs; note if movement.","Both","S7","Not run","","","","",""
+"P50","Preset","P1","Preset: Night stack","Shoot one photo or a short clip with the Night stack preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: merge runs; note if movement.","Both","S7","Not run","","","","",""
+"P51","Preset","P1","Preset: HDR merge","Shoot one photo or a short clip with the HDR merge preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
+2. Read the warnings and the status line
+3. Shoot one photo or 10 s of video
+4. Pull the file and read EXIF and size
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: merge runs; no halos.","Both","S7","Not run","","","","",""
+"L01","Look","P1","Look: Original","Apply the Original look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L02","Look","P1","Look: Natural","Apply the Natural look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L03","Look","P1","Look: Rich contrast","Apply the Rich contrast look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L04","Look","P1","Look: Bright & airy","Apply the Bright & airy look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L05","Look","P1","Look: Warm film","Apply the Warm film look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L06","Look","P1","Look: Cool","Apply the Cool look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L07","Look","P1","Look: Matte fade","Apply the Matte fade look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L08","Look","P1","Look: Teal & orange","Apply the Teal & orange look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L09","Look","P1","Look: Night tungsten","Apply the Night tungsten look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L10","Look","P1","Look: Golden hour","Apply the Golden hour look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L11","Look","P1","Look: Flat","Apply the Flat look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L12","Look","P1","Look: Fresh food","Apply the Fresh food look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L13","Look","P1","Look: Soft pastel","Apply the Soft pastel look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L14","Look","P1","Look: Tungsten cinema","Apply the Tungsten cinema look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L15","Look","P1","Look: Bleach bypass","Apply the Bleach bypass look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L16","Look","P1","Look: Mono red filter","Apply the Mono red filter look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L17","Look","P1","Look: Toned mono","Apply the Toned mono look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L18","Look","P1","Look: Vivid pop","Apply the Vivid pop look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L19","Look","P1","Look: True tone","Apply the True tone look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L20","Look","P1","Look: Soft glow","Apply the Soft glow look to a test photo and to live view.","A test photo with a face, foliage, sky and a neutral patch.","1. Select the look
+2. Compare with Natural at fit and 100 percent
+3. Check skin and neutrals
+4. Compare live view with the saved photo","Distinct from Natural (Original and Natural unchanged); no clipping Natural lacks; skin hue moves at most 5 degrees; live view equals the saved photo.","Both","S8","Not run","","","","",""
+"L21","Look","P0","Skin tones under every hue-shifting look","Ten skin tones under warm, cool and mixed light must stay natural.","Photos or models of a range of skin tones.","1. Apply each hue-shifting look
+2. Measure the skin hue shift
+3. Look for orange, grey or green faces","Hue moves at most 5 degrees; chroma stays 0.85 to 1.18 of the original.","You","B-04","Not run","","","","",""
+"L22","Look","P1","Look strength 0 to 150 percent","Skin never gets more than the designed look above 100 percent.","Any look.","1. Set 50, 100, 150 percent
+2. Compare skin","Skin identical at 100 and 150.","Auto","S8","Not run","","","","",""
+"G01","Portrait tool","P1","Portrait tool: Smooth","Apply the Smooth tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G02","Portrait tool","P1","Portrait tool: Acne","Apply the Acne tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G03","Portrait tool","P1","Portrait tool: Skin tone","Apply the Skin tone tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G04","Portrait tool","P1","Portrait tool: Redness","Apply the Redness tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G05","Portrait tool","P1","Portrait tool: Dark circles","Apply the Dark circles tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G06","Portrait tool","P1","Portrait tool: Whiten","Apply the Whiten tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G07","Portrait tool","P1","Portrait tool: Eyes","Apply the Eyes tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G08","Portrait tool","P1","Portrait tool: Eye size","Apply the Eye size tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G09","Portrait tool","P1","Portrait tool: Slim","Apply the Slim tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G10","Portrait tool","P1","Portrait tool: Face light","Apply the Face light tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G11","Portrait tool","P1","Portrait tool: Contour","Apply the Contour tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G12","Portrait tool","P1","Portrait tool: Retouch (one tap)","Apply the Retouch (one tap) tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G13","Portrait tool","P1","Portrait tool: Makeup","Apply the Makeup tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G14","Portrait tool","P1","Portrait tool: Teeth fix","Apply the Teeth fix tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G15","Portrait tool","P1","Portrait tool: Hair","Apply the Hair tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G16","Portrait tool","P1","Portrait tool: Firm","Apply the Firm tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G17","Portrait tool","P1","Portrait tool: Chin","Apply the Chin tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G18","Portrait tool","P1","Portrait tool: Nose","Apply the Nose tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G19","Portrait tool","P1","Portrait tool: Volume","Apply the Volume tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G20","Portrait tool","P1","Portrait tool: Head","Apply the Head tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"G21","Portrait tool","P1","Portrait tool: Body slim","Apply the Body slim tool in Auto and Manual mode on a face photo and a group photo.","A portrait photo with faces found.","1. Open the tool
+2. Apply in Auto at default
+3. Apply in Manual by painting
+4. Zoom to 100 percent
+5. Undo","Natural result; pores and hair texture kept; identity unchanged; no halo at hair or glasses; geometry tools start at zero.","Both","S11.6","Not run","","","","",""
+"ST01","Setting","P2","Setting: sharpening","The sharpening setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST02","Setting","P2","Setting: noiseReduction","The noiseReduction setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST03","Setting","P2","Setting: autoLensSwitching","The autoLensSwitching setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST04","Setting","P2","Setting: capturePriority","The capturePriority setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST05","Setting","P2","Setting: autoHdr","The autoHdr setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST06","Setting","P2","Setting: ultraHdrPriority","The ultraHdrPriority setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST07","Setting","P2","Setting: gradeVendorPhotos","The gradeVendorPhotos setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST08","Setting","P2","Setting: looksKeepUltraHdr","The looksKeepUltraHdr setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST09","Setting","P2","Setting: videoStabilization","The videoStabilization setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST10","Setting","P2","Setting: hdrVideo","The hdrVideo setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST11","Setting","P2","Setting: grid","The grid setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST12","Setting","P2","Setting: flash","The flash setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST13","Setting","P2","Setting: protectSkinTones","The protectSkinTones setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST14","Setting","P2","Setting: antiBanding","The antiBanding setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST15","Setting","P2","Setting: haptics","The haptics setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST16","Setting","P2","Setting: photoAspect","The photoAspect setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST17","Setting","P2","Setting: photoMegapixels","The photoMegapixels setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST18","Setting","P2","Setting: volumeKeys","The volumeKeys setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST19","Setting","P2","Setting: burstOnHold","The burstOnHold setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST20","Setting","P2","Setting: quickShutter","The quickShutter setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST21","Setting","P2","Setting: focusFirst","The focusFirst setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST22","Setting","P2","Setting: autoIsoMax","The autoIsoMax setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST23","Setting","P2","Setting: autoSlowestShutter","The autoSlowestShutter setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST24","Setting","P2","Setting: shutterSound","The shutterSound setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST25","Setting","P2","Setting: mirrorSelfies","The mirrorSelfies setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST26","Setting","P2","Setting: keepRetouchOriginal","The keepRetouchOriginal setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST27","Setting","P2","Setting: locationTags","The locationTags setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST28","Setting","P2","Setting: focusEnhancer","The focusEnhancer setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST29","Setting","P2","Setting: showLevel","The showLevel setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST30","Setting","P2","Setting: showHistogram","The showHistogram setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST31","Setting","P2","Setting: floatingShutter","The floatingShutter setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST32","Setting","P2","Setting: motionPhoto","The motionPhoto setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST33","Setting","P2","Setting: palmShutter","The palmShutter setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"ST34","Setting","P2","Setting: voiceShutter","The voiceShutter setting changes behaviour as its description says.","Settings open.","1. Read the description
+2. Change the value
+3. Use the camera to see the effect
+4. Restart the app
+5. Read the value in Extract","The effect matches the description; the value survives a restart and appears in Extract.","Both","S5","Not run","","","","",""
+"Q01","Comparison","P1","Against Samsung Camera: Daylight portrait","Shoot Daylight portrait with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q02","Comparison","P1","Against Samsung Camera: Shade portrait","Shoot Shade portrait with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q03","Comparison","P1","Against Samsung Camera: Tungsten indoor portrait","Shoot Tungsten indoor portrait with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q04","Comparison","P1","Against Samsung Camera: Mixed-light portrait","Shoot Mixed-light portrait with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q05","Comparison","P1","Against Samsung Camera: Backlit portrait","Shoot Backlit portrait with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q06","Comparison","P1","Against Samsung Camera: Dark skin, warm and cool light","Shoot Dark skin, warm and cool light with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q07","Comparison","P1","Against Samsung Camera: Light skin, warm and cool light","Shoot Light skin, warm and cool light with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q08","Comparison","P1","Against Samsung Camera: Moving child or pet","Shoot Moving child or pet with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q09","Comparison","P1","Against Samsung Camera: Fast action","Shoot Fast action with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q10","Comparison","P1","Against Samsung Camera: Concert with stage lights","Shoot Concert with stage lights with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q11","Comparison","P1","Against Samsung Camera: Night street with neon","Shoot Night street with neon with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q12","Comparison","P1","Against Samsung Camera: Tripod night landscape","Shoot Tripod night landscape with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q13","Comparison","P1","Against Samsung Camera: High-dynamic-range landscape","Shoot High-dynamic-range landscape with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q14","Comparison","P1","Against Samsung Camera: Architecture with straight lines","Shoot Architecture with straight lines with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q15","Comparison","P1","Against Samsung Camera: Ultra-wide close foreground","Shoot Ultra-wide close foreground with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q16","Comparison","P1","Against Samsung Camera: Food with mixed colours","Shoot Food with mixed colours with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q17","Comparison","P1","Against Samsung Camera: Fine hair, fabric and foliage","Shoot Fine hair, fabric and foliage with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q18","Comparison","P1","Against Samsung Camera: Moon against dark sky","Shoot Moon against dark sky with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q19","Comparison","P1","Against Samsung Camera: Reflections and water","Shoot Reflections and water with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
+"Q20","Comparison","P1","Against Samsung Camera: Low-light selfie","Shoot Low-light selfie with PresetCam and with Samsung Camera on the same lens from the same spot, seconds apart.","Both apps at 12 MP; phone steady where possible.","1. Shoot with Samsung Camera
+2. Shoot with PresetCam (Daily, and the best matching preset)
+3. Pull both
+4. View at fit-to-screen and at 100 percent
+5. Compare noise, detail, colour, highlights, skin","PresetCam equal or better on detail, colour accuracy and highlights, with no visible artefacts. Note where it is worse.","You","B-31","Not run","","","","",""
