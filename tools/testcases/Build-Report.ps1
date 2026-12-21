@@ -30,3 +30,37 @@ foreach ($s in 'Fail', 'Partial', 'Blocked') {
 }
 [IO.File]::WriteAllText((Resolve-Path (Split-Path $out)).Path + '\TEST_RESULTS.md', $sb.ToString(), (New-Object System.Text.UTF8Encoding $false))
 "docs/TEST_RESULTS.md updated"
+
+# ---- docs/TEST_TABLE.md: the same cases as readable tables to tick off and review with an AI.
+$icon = @{
+    'Pass' = [string][char]0x2705; 'Fail' = [string][char]0x274C; 'Partial' = [string][char]0x26A0
+    'Blocked' = [string][char]0x26D4; 'Not run' = [string][char]0x2610
+}
+function Cell([string]$s) { ($s -replace '\|', '/' -replace "`r?`n", '<br>').Trim() }
+$tb = New-Object System.Text.StringBuilder
+[void]$tb.AppendLine('# Test table')
+[void]$tb.AppendLine('')
+[void]$tb.AppendLine('Generated from `docs/test-cases.csv`. Tick, fail or comment on a row, or paste a section to an AI and ask it')
+[void]$tb.AppendLine('to check the results against the logs. Status: ' + (($states | ForEach-Object { "$($icon[$_]) $_" }) -join ', ') + '.')
+[void]$tb.AppendLine('**Who:** Auto = run over USB by the assistant, You = needs you physically, Both = you set up, it checks.')
+[void]$tb.AppendLine('')
+[void]$tb.AppendLine("Total: $($rows.Count) cases. " + (($states | ForEach-Object { $n = @($rows | Where-Object Status -eq $_).Count; "$($icon[$_]) $n" }) -join '  '))
+[void]$tb.AppendLine('')
+foreach ($g in ($rows | Group-Object Area)) {
+    [void]$tb.AppendLine("## $($g.Name) ($($g.Count))")
+    [void]$tb.AppendLine('')
+    [void]$tb.AppendLine('| Done | ID | Test | Steps | Expected result | Who | Status | Result and remarks |')
+    [void]$tb.AppendLine('|:-:|---|---|---|---|---|:-:|---|')
+    foreach ($r in $g.Group) {
+        $test = "**$(Cell $r.Title)**<br>$(Cell $r.Description)"
+        if ($r.Preconditions) { $test += "<br>*Needs:* $(Cell $r.Preconditions)" }
+        $res = Cell $r.'Actual result'
+        if ($r.Remarks) { $res += "<br>*$(Cell $r.Remarks)*" }
+        if ($r.Build) { $res += "<br>build $($r.Build), $($r.'Tested on')" }
+        $done = if ($r.Status -eq 'Pass') { '[x]' } else { '[ ]' }
+        [void]$tb.AppendLine("| $done | $($r.ID) | $test | $(Cell $r.Steps) | $(Cell $r.'Expected result') | $($r.Who) | $($icon[$r.Status]) | $res |")
+    }
+    [void]$tb.AppendLine('')
+}
+[IO.File]::WriteAllText((Resolve-Path (Split-Path $out)).Path + '\TEST_TABLE.md', $tb.ToString(), (New-Object System.Text.UTF8Encoding $false))
+"docs/TEST_TABLE.md updated"
