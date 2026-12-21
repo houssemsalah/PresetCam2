@@ -273,7 +273,7 @@
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
 4. Pull the file and read EXIF and size
-5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 16 frames; merged DNG kept; 2 s timer.","Both","S7","Partial","Saved  + DNG PC_20261221_235323_878.dng; 0 new errors; no read-back line; 2026-12-21 23:53:23.879 INFO  [CameraEngine] Capture RAW_JPEG uhdr=false gpu=false mirror=false. Warnings on screen: Phone is near its heat limit: saving power to keep shooting.","Saved and error-free; exposure, colour and the look were not judged by eye. [thermal 1]","adb pull, events.log","2026-12-21 23:53","64fc83c"
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: 16 frames; merged DNG kept; 2 s timer.","Both","S7","Partial","Retry: RAW+JPEG burst started (frames 0-7 of 16 saved to cache, gallery DNG saved) but the test script force-stopped the app for the next test at frame 8 (""App start"" 23:53:32). Earlier attempt failed with ""Camera is closed"" right after the camera reopened.","Retry interrupted by the test harness; the earlier failure is FIX_PLAN R9. Rerun with the script waiting for the merge.","events.log 23:53:23-23:53:33, errors.log 23:17:27","2026-12-22 00:30","64fc83c"
 "P06","Preset","P1","Preset: Action","Shoot one photo or a short clip with the Action preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
@@ -358,7 +358,7 @@
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
 4. Pull the file and read EXIF and size
-5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: retouch reversible; geometry zero.","Both","S7","Partial","New photo: PC_20261222_000957_687.jpg; 0 new errors; no read-back line","Front camera; preset found by OCR because the app exposes no accessibility nodes on the front camera.","events.log, saved file","2026-12-22 00:10","64fc83c"
+5. Open it","Lens in use is the one promised; exposure fits the subject or the deliberate offset is explained; warnings match the saved result; file opens upright. Specific: retouch reversible; geometry zero.","Both","S7","Partial","New photo PC_20261222_000957_687.jpg; 0 new errors; read-back ""Selfie beauty: as planned"" logged 13 s after the shot (face retouch took 11.1 s, 1 face found and retouched).","The first record said no read-back because the test stopped waiting too early. Retouch speed is FIX_PLAN R21.","events.log 00:09:57-00:10:11","2026-12-22 00:30","64fc83c"
 "P23","Preset","P1","Preset: Selfie night","Shoot one photo or a short clip with the Selfie night preset and check it does what it promises.","Camera running.","1. Select the preset from the strip (All list)
 2. Read the warnings and the status line
 3. Shoot one photo or 10 s of video
