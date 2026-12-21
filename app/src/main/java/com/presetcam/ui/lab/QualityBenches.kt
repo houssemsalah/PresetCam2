@@ -54,6 +54,7 @@ fun QualityBenches(viewModel: CameraLabViewModel) {
         CompareSection(viewModel)
         NrBenchSection(viewModel)
         BurstBenchSection(viewModel)
+        RemergeSection(viewModel)
         LensBenchSection(viewModel)
         MergesSection(viewModel)
     }
@@ -195,6 +196,31 @@ private fun BurstBenchSection(viewModel: CameraLabViewModel) {
                     OutlinedButton(onClick = viewModel::runBurstBench) { Text("Run again") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RemergeSection(viewModel: CameraLabViewModel) {
+    val state by viewModel.remerge.collectAsStateWithLifecycle()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.size >= 2) viewModel.remergeBurst(uris)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionTitle("Re-merge a kept burst")
+        Text(
+            "With \"Keep RAW bursts\" on, Night RAW stacks keep every frame in Pictures/PresetCam/Bursts. Pick the frames " +
+                "(the first one picked is the reference) to merge them again into a new DNG.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        when (val s = state) {
+            is BenchState.Running -> Progress(s.step)
+            is BenchState.Failed -> Text(s.message, color = MaterialTheme.colorScheme.error)
+            is BenchState.Done -> Card { Mono(s.result) }
+            BenchState.Idle -> Unit
+        }
+        if (state !is BenchState.Running) {
+            Button(onClick = { pick.launch(arrayOf("image/x-adobe-dng", "image/*", "application/octet-stream")) }) { Text("Pick DNG frames") }
         }
     }
 }

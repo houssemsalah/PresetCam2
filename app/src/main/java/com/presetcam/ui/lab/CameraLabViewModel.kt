@@ -175,6 +175,46 @@ class CameraLabViewModel(private val appContext: Context) : ViewModel() {
         }
     }
 
+    private val _remerge = MutableStateFlow<BenchState<String>>(BenchState.Idle)
+    val remerge: StateFlow<BenchState<String>> = _remerge.asStateFlow()
+
+    /**
+     * Spec B-36: merges the DNGs of a kept burst again (the first picked is the reference) and
+     * saves the result as a new DNG in Pictures/PresetCam.
+     */
+    fun remergeBurst(uris: List<Uri>) {
+        if (uris.size < 2 || _remerge.value is BenchState.Running) return
+        _remerge.value = BenchState.Running("Merging ${uris.size} frames")
+        viewModelScope.launch {
+            _remerge.value = try {
+                val resolver = appContext.contentResolver
+                val note = withContext(Dispatchers.Default) {
+                    val reference = resolver.openInputStream(uris.first())?.use { it.readBytes() } ?: error("The first DNG could not be read")
+                    val result = com.presetcam.domain.raw.RawMerge.merge(reference, uris.drop(1).map { uri -> { resolver.openInputStream(uri)?.use { it.readBytes() } } })
+                        ?: error("These files are not plain Bayer DNGs of the same size")
+                    val name = "PC_REMERGE_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "$name.dng")
+                        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/x-adobe-dng")
+                        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+                    }
+                    val out = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("The gallery refused the file")
+                    resolver.openOutputStream(out)?.use { it.write(result.bytes) } ?: throw IOException("Could not write the file")
+                    "Merged ${result.frames} frames (mean agreement ${(result.meanWeight * 100).toInt()}%) into $name.dng"
+                }
+                BenchState.Done(note, emptyList())
+            } catch (e: IOException) {
+                BenchState.Failed("Could not merge: ${e.message.orEmpty()}")
+            } catch (e: SecurityException) {
+                BenchState.Failed("No access to those files: ${e.message.orEmpty()}")
+            } catch (e: IllegalStateException) {
+                BenchState.Failed(e.message.orEmpty())
+            } catch (e: OutOfMemoryError) {
+                BenchState.Failed("Not enough memory for this many frames")
+            }
+        }
+    }
+
     /** Reloads the reports of the last Smart, Night and HDR merges. */
     fun loadMerges() {
         viewModelScope.launch {
