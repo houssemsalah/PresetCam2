@@ -148,7 +148,7 @@ object Adjust {
             }
             EditTool.DEHAZE -> AdjustPlan(tool, amount, geometry, 0, haze = haze(requireNotNull(analysis), requireNotNull(factor), geometry))
             EditTool.WARMTH, EditTool.TINT -> AdjustPlan(tool, amount, geometry, 0, matrix = whiteBalance(tool, amount))
-            EditTool.TEXTURE, EditTool.SHARPEN, EditTool.NOISE_REDUCTION, EditTool.COLOR_NOISE, EditTool.DEFRINGE, EditTool.HALATION -> {
+            EditTool.TEXTURE, EditTool.SHARPEN, EditTool.NOISE_REDUCTION, EditTool.COLOR_NOISE, EditTool.DEFRINGE, EditTool.HALATION, EditTool.MOIRE -> {
                 val r = requireNotNull(bandRadius(tool, geometry))
                 AdjustPlan(tool, amount, geometry, padFor(tool, geometry), radius = r)
             }
@@ -164,6 +164,7 @@ object Adjust {
         EditTool.COLOR_NOISE -> geometry.px(CHROMA_NR_RADIUS).roundToInt().coerceIn(1, 24)
         EditTool.DEFRINGE -> geometry.px(DEFRINGE_RADIUS).roundToInt().coerceIn(1, 8)
         EditTool.HALATION -> geometry.px(HALATION_RADIUS).roundToInt().coerceIn(2, 64)
+        EditTool.MOIRE -> geometry.px(MOIRE_RADIUS).roundToInt().coerceIn(2, 24)
         else -> null
     }
 
@@ -228,6 +229,21 @@ object Adjust {
             }
             EditTool.DEHAZE -> dehaze(requireNotNull(plan.haze), a, rgb, x, y)
             EditTool.DEFRINGE -> defringe(pre, rgb, i, a)
+            EditTool.MOIRE -> {
+                // Colour is pulled toward its wide average only where luma has fine texture.
+                val energy = requireNotNull(pre.glow).values[i]
+                val k = a * ((energy - MOIRE_ENERGY_LO) / (MOIRE_ENERGY_HI - MOIRE_ENERGY_LO)).coerceIn(0f, 1f)
+                if (k > 0f) {
+                    val luma = ColorMath.luminance(rgb[0], rgb[1], rgb[2])
+                    val cb = requireNotNull(pre.cb).values[i]
+                    val cr = requireNotNull(pre.cr).values[i]
+                    val oldCb = rgb[2] - luma
+                    val oldCr = rgb[0] - luma
+                    rgb[0] = luma + oldCr + k * (cr - oldCr)
+                    rgb[2] = luma + oldCb + k * (cb - oldCb)
+                    rgb[1] = (luma - ColorMath.LR * rgb[0] - ColorMath.LB * rgb[2]) / ColorMath.LG
+                }
+            }
             else -> {
                 for (c in 0..2) rgb[c] = ColorMath.toLinear(rgb[c])
                 linear(plan, pre, rgb, scratch, i, x, y)
@@ -566,6 +582,18 @@ object Adjust {
                         })
                         Precomputed(glow = Raster.boxBlur(Raster.boxBlur(excess, plan.radius), plan.radius))
                     }
+                    EditTool.MOIRE -> {
+                        val v = encodedLuma()
+                        val fine = Raster.boxBlur(v, 1)
+                        val energy = Raster.boxBlur(Plane(w, h, FloatArray(n) { abs(v.values[it] - fine.values[it]) }), plan.radius)
+                        val cb = Plane(w, h, FloatArray(n) { image.b.values[it] - v.values[it] })
+                        val cr = Plane(w, h, FloatArray(n) { image.r.values[it] - v.values[it] })
+                        Precomputed(
+                            cb = Raster.boxBlur(Raster.boxBlur(cb, plan.radius), plan.radius),
+                            cr = Raster.boxBlur(Raster.boxBlur(cr, plan.radius), plan.radius),
+                            glow = energy,
+                        )
+                    }
                     else -> Precomputed()
                 }
             }
@@ -632,6 +660,9 @@ object Adjust {
     private const val DEFRINGE_EDGE_HI = 0.45f
     private const val DEFRINGE_CHROMA = 0.06f
     private const val DEFRINGE_GREEN_WEIGHT = 0.6f
+    private const val MOIRE_RADIUS = 0.002f
+    private const val MOIRE_ENERGY_LO = 0.02f
+    private const val MOIRE_ENERGY_HI = 0.06f
     private const val HALATION_RADIUS = 0.006f
     private const val HALATION_THRESHOLD = 0.6f
     private const val HALATION_STRENGTH = 0.9f

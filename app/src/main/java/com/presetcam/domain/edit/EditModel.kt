@@ -102,6 +102,7 @@ enum class EditTool(
     GRAIN("Grain", ToolKind.ADJUST, "Fine film grain", false, defaultIntensity = 25, group = EditorTab.DETAIL),
     DEFRINGE("Defringe", ToolKind.ADJUST, "Removes purple and green fringes along high-contrast edges", true, defaultIntensity = 60, group = EditorTab.DETAIL),
     HALATION("Halation", ToolKind.ADJUST, "Film-style warm glow around bright lights", false, defaultIntensity = 30, group = EditorTab.DETAIL),
+    MOIRE("Moiré", ToolKind.ADJUST, "Removes colour moiré on fine fabric, screens and patterns", true, defaultIntensity = 60, group = EditorTab.DETAIL),
 
     // AI
     AI_DENOISE("AI denoise", ToolKind.AI, "Removes noise with an on-device model and keeps fine detail", false, ModelTask.DENOISE, 80),

@@ -70,6 +70,7 @@ import androidx.compose.material.icons.outlined.Exposure
 import androidx.compose.material.icons.outlined.FaceRetouchingNatural
 import androidx.compose.material.icons.outlined.Gradient
 import androidx.compose.material.icons.outlined.Grain
+import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Healing
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.ViewColumn
@@ -929,6 +930,7 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.GRAIN -> Icons.Outlined.Grain
     EditTool.DEFRINGE -> Icons.Outlined.FormatColorReset
     EditTool.HALATION -> Icons.Outlined.Flare
+    EditTool.MOIRE -> Icons.Outlined.GridOn
     EditTool.SATURATION -> Icons.Outlined.ColorLens
     EditTool.WARMTH -> Icons.Outlined.Thermostat
     EditTool.TINT -> Icons.Outlined.Opacity

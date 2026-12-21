@@ -51,6 +51,21 @@ class FringeAndHalationTest {
     }
 
     @Test
+    fun `moire colour on fine stripes is removed, flat colour stays`() {
+        val stripes = image(64, 32) { x, _ -> if (x % 2 == 0) floatArrayOf(0.8f, 0.4f, 0.8f) else floatArrayOf(0.2f, 0.5f, 0.2f) }
+        val i = 16 * 64 + 32
+        fun cr(img: RgbImage) = img.r.values[i] - ColorMath.luminance(img.r.values[i], img.g.values[i], img.b.values[i])
+        val before = kotlin.math.abs(cr(stripes))
+        run(stripes, EditTool.MOIRE, 1f)
+        assertTrue("moire chroma ${kotlin.math.abs(cr(stripes))} of $before", kotlin.math.abs(cr(stripes)) < before * 0.3f)
+
+        val flat = image(64, 32) { _, _ -> floatArrayOf(0.7f, 0.3f, 0.2f) }
+        run(flat, EditTool.MOIRE, 1f)
+        assertEquals(0.7f, flat.r.values[i], 1e-5f)
+        assertEquals(0.2f, flat.b.values[i], 1e-5f)
+    }
+
+    @Test
     fun `halation puts a warm glow next to bright lights and leaves dark scenes alone`() {
         val w = 120
         val lamp = image(w, 60) { x, y -> if (x in 55..64 && y in 25..34) floatArrayOf(1f, 1f, 1f) else floatArrayOf(0.1f, 0.1f, 0.1f) }
