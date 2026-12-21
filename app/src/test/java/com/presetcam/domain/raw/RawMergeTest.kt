@@ -46,16 +46,18 @@ class RawMergeTest {
     private fun truth(): DoubleArray = DoubleArray(width * height) { black + scene(it % width, it / width) }
 
     /** Minimal DngCreator-like file: IFD0 holds a 16-bit uncompressed CFA image in one strip. */
-    private fun dng(pixels: ShortArray, rationalBlack: Boolean = true): ByteArray {
+    private fun dng(pixels: ShortArray, rationalBlack: Boolean = true, noise: DoubleArray? = null): ByteArray {
         val entries = mutableListOf<IntArray>() // tag, type, count, value-or-offset
         val extra = ByteArrayOutputStream()
         val headerSize = 8
-        val tags = 11
+        val tags = if (noise != null) 12 else 11
         val ifdSize = 2 + tags * 12 + 4
         val extraStart = headerSize + ifdSize
         fun le32(v: Int) = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array()
         val blackOffset = extraStart + extra.size()
         if (rationalBlack) repeat(4) { extra.write(le32(black)); extra.write(le32(1)) }
+        val noiseOffset = extraStart + extra.size()
+        noise?.forEach { extra.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putDouble(it).array()) }
         val pixelOffset = extraStart + extra.size()
         entries += intArrayOf(254, 4, 1, 0)
         entries += intArrayOf(256, 4, 1, width)
@@ -68,6 +70,7 @@ class RawMergeTest {
         entries += intArrayOf(279, 4, 1, width * height * 2)
         entries += if (rationalBlack) intArrayOf(50714, 5, 4, blackOffset) else intArrayOf(50714, 3, 1, black)
         entries += intArrayOf(50717, 4, 1, white)
+        if (noise != null) entries += intArrayOf(51041, 12, noise.size, noiseOffset)
         val buf = ByteBuffer.allocate(pixelOffset + width * height * 2).order(ByteOrder.LITTLE_ENDIAN)
         buf.put('I'.code.toByte()).put('I'.code.toByte()).putShort(42).putInt(headerSize)
         buf.putShort(tags.toShort())
@@ -92,6 +95,27 @@ class RawMergeTest {
             n++
         }
         return sqrt(sum / n)
+    }
+
+    @Test
+    fun readsTheCameraNoiseModelAndUsesItAsAFloor() {
+        // 12 raw units of read noise over a 959-unit span, no shot noise.
+        val o = (12.0 / (white - black)) * (12.0 / (white - black))
+        val profile = doubleArrayOf(0.0, o, 0.0, o, 0.0, o)
+        val parsed = RawDng.parse(dng(frame(1), noise = profile))
+        assertNotNull(parsed)
+        assertEquals(6, parsed!!.noiseProfile!!.size)
+        assertEquals(o, parsed.noiseProfile!![1], 1e-12)
+        assertNull(RawDng.parse(dng(frame(1)))!!.noiseProfile)
+        // A difference of two quad sums: sqrt(2 * 4) * 12.
+        val floor = RawMerge.modelNoise(profile, black.toFloat(), white.toFloat(), white * 4f)
+        floor.forEach { assertEquals(sqrt(8.0) * 12.0, it.toDouble(), 0.01) }
+        // The merge still cuts noise with the model present.
+        val ref = dng(frame(1), noise = profile)
+        val result = RawMerge.merge(ref, (2..6).map { s -> { dng(frame(s), noise = profile) } })
+        assertNotNull(result)
+        val merged = RawDng.parse(result!!.bytes)!!
+        assertTrue(rmse(merged.pixels(), result.scale) < rmse(frame(1), 1) * 0.7)
     }
 
     @Test

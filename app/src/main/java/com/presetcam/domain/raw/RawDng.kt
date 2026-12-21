@@ -16,6 +16,12 @@ class RawDng private constructor(
     val whiteLevel: Int,
     private val blackEntry: Entry?,
     private val whiteEntry: Entry?,
+    /**
+     * The camera's noise model (DNG NoiseProfile, from Camera2 SENSOR_NOISE_PROFILE): pairs (S, O)
+     * per colour plane, so a pixel's noise variance is S·x + O for its signal x normalised to
+     * 0..1 between black and white. Null when the file has none.
+     */
+    val noiseProfile: DoubleArray? = null,
 ) {
     /** One IFD entry: where its value (or the pointer to it) sits in the file. */
     private class Entry(val type: Int, val count: Int, val valuePos: Int)
@@ -129,7 +135,9 @@ class RawDng private constructor(
         private const val TYPE_SHORT = 3
         private const val TYPE_LONG = 4
         private const val TYPE_RATIONAL = 5
+        private const val TYPE_DOUBLE = 12
         private const val RATIONAL_SIZE = 8
+        private const val TAG_NOISE_PROFILE = 51041
         private const val TAG_NEW_SUBFILE_TYPE = 254
         private const val TAG_WIDTH = 256
         private const val TAG_HEIGHT = 257
@@ -208,6 +216,11 @@ class RawDng private constructor(
                             val den = u32(pos + 4).toLong() and 0xFFFFFFFFL
                             if (den == 0L) 0.0 else (u32(pos).toLong() and 0xFFFFFFFFL).toDouble() / den
                         }
+                        TYPE_DOUBLE -> {
+                            val a = u32(pos).toLong() and 0xFFFFFFFFL
+                            val b = u32(pos + 4).toLong() and 0xFFFFFFFFL
+                            java.lang.Double.longBitsToDouble(if (little) (b shl 32) or a else (a shl 32) or b)
+                        }
                         else -> (bytes[pos].toInt() and MASK8).toDouble()
                     }
                 }
@@ -230,7 +243,10 @@ class RawDng private constructor(
                 if (strips.sumOf { it.second.toLong() } < width.toLong() * height * 2) return null
                 val black = entries[TAG_BLACK_LEVEL]?.let { values(it).map(Double::toFloat).toFloatArray() } ?: floatArrayOf(0f)
                 val white = first(entries, TAG_WHITE_LEVEL) ?: MASK16
-                return RawDng(bytes, little, width, height, strips, black, white, entries[TAG_BLACK_LEVEL], entries[TAG_WHITE_LEVEL])
+                val noise = entries[TAG_NOISE_PROFILE]?.takeIf { it.type == TYPE_DOUBLE }?.let { values(it) }
+                    ?.takeIf { it.size >= 2 && it.size % 2 == 0 && it.all { v -> v.isFinite() && v >= 0.0 } }
+                    ?.toDoubleArray()
+                return RawDng(bytes, little, width, height, strips, black, white, entries[TAG_BLACK_LEVEL], entries[TAG_WHITE_LEVEL], noise)
             }
         }
     }

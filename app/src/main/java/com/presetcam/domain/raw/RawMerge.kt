@@ -59,6 +59,8 @@ object RawMerge {
         val acc = FloatArray(width * height) { (refPixels[it].toInt() and MAX_U16).toFloat() }
         val weights = FloatArray(qw * qh) { 1f }
         val refPyramid = pyramid(refLuma, qw, qh)
+        // Spec B-10: the camera's own noise model sets a floor under the measured noise curve.
+        val modelFloor = ref.noiseProfile?.let { modelNoise(it, blacks.average().toFloat(), white, white * 4f) }
         var merged = 0
         var weightSum = 0.0
         for (load in others) {
@@ -71,6 +73,7 @@ object RawMerge {
             val global = globalShift(refPyramid, pyramid(luma, qw, qh))
             val tiles = tileShifts(refLuma, luma, qw, qh, global)
             val sigma = noiseCurve(refLuma, luma, qw, qh, tiles, white * 4f)
+            if (modelFloor != null) for (b in sigma.indices) sigma[b] = max(sigma[b], modelFloor[b])
             weightSum += accumulate(Pass(acc, weights, refLuma, luma, pixels, width, qw, qh, tiles, sigma, white, blacks, gain))
             merged++
         }
@@ -266,6 +269,25 @@ object RawMerge {
         for (i in sigma.indices) if (sigma[i] < 0f) sigma[i] = sigma[known.minBy { abs(it - i) }]
         for (i in 1 until NOISE_BINS) sigma[i] = max(sigma[i], sigma[i - 1])
         return FloatArray(NOISE_BINS) { max(sigma[it], 1f) }
+    }
+
+    /**
+     * The noise the camera's model ([RawDng.noiseProfile], pairs S, O per plane) predicts for the
+     * difference of two frames' quad sums, per brightness bin of [range]: each photosite has
+     * variance (S·x + O)·span² with x its signal over the black-to-white span; a quad adds four,
+     * and a difference of two frames doubles it.
+     */
+    internal fun modelNoise(profile: DoubleArray, black: Float, white: Float, range: Float): FloatArray {
+        val planes = profile.size / 2
+        val s = (0 until planes).sumOf { profile[it * 2] } / planes
+        val o = (0 until planes).sumOf { profile[it * 2 + 1] } / planes
+        val span = (white - black).toDouble().coerceAtLeast(1.0)
+        return FloatArray(NOISE_BINS) { bin ->
+            val quad = (bin + 0.5) / NOISE_BINS * range
+            val x = (quad / 4.0 / span).coerceIn(0.0, 1.0)
+            val pixelVariance = (s * x + o) * span * span
+            kotlin.math.sqrt(2.0 * 4.0 * pixelVariance).toFloat()
+        }
     }
 
     private class Pass(
