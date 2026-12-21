@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -941,6 +942,29 @@ private fun EditTool.icon(): ImageVector = when (this) {
 }
 
 /** What to do with the brush for each tool, in plain words. */
+/** Where a Light, Colour or Detail tool works: whole photo, a gradient, an oval or a tonal range (spec B-49). */
+@Composable
+private fun AreaChips(selected: com.presetcam.domain.edit.EditArea, enabled: Boolean, onPick: (com.presetcam.domain.edit.EditArea) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        com.presetcam.domain.edit.EditArea.entries.forEach { area ->
+            val on = area == selected
+            Text(
+                area.label,
+                fontSize = 12.sp,
+                color = if (on) EditorColors.OnAccent else EditorColors.Ink,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (on) EditorColors.Accent else EditorColors.Chip)
+                    .clickable(enabled = enabled) { onPick(area) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
 private fun EditTool.paintHint(): String = when (this) {
     EditTool.SKIN_SMOOTH -> "Paint over skin to smooth it"
     EditTool.BLEMISHES -> "Paint over spots to clear them"
@@ -1088,6 +1112,11 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
                 }
             }
             Spacer(Modifier.height(10.dp))
+        }
+
+        if (tool.kind == ToolKind.ADJUST && !manual) {
+            AreaChips(step.area, enabled = !state.saving, onPick = viewModel::setArea)
+            Spacer(Modifier.height(8.dp))
         }
 
         IntensityRow(step.intensity, tool.minIntensity, tool.bipolar, enabled = !state.saving, onChange = viewModel::setIntensity)

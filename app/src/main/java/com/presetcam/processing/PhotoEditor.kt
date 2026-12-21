@@ -358,6 +358,8 @@ class PhotoEditor(
             grid.build()
         }
         val plan = Adjust.plan(step.tool, step.amount, geometry, analysis)
+        // Spec B-49: a region (gradient, oval or tonal range) limits the tool; drawn per band.
+        val areaMask = step.area.mask(geometry.photoWidth, geometry.photoHeight)
         // Every band reads its context rows from the untouched photo, so sharpening one band
         // never sees the sharpened rows of the band above it.
         val source = if (plan.pad > 0) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
@@ -370,7 +372,12 @@ class PhotoEditor(
                 val readBottom = min(h, bottom + plan.pad)
                 val region = Region(0, readTop, w, readBottom - readTop)
                 val (pixels, image) = read(source, region)
-                Adjust.apply(image, plan, null, top - readTop, bottom - readTop, 0, readTop)
+                val bandMask = areaMask?.let { m ->
+                    val canvas = com.presetcam.domain.mask.MaskCanvas(frame.shifted(0, readTop), w, readBottom - readTop, geometry.photoWidth, geometry.photoHeight)
+                    val sources = if (step.area.needsImage) com.presetcam.domain.mask.MaskSources(image = image) else com.presetcam.domain.mask.MaskSources()
+                    com.presetcam.domain.mask.MaskRenderer.render(m, canvas, sources)
+                }
+                Adjust.apply(image, plan, bandMask, top - readTop, bottom - readTop, 0, readTop)
                 write(bitmap, region, pixels, image, top - readTop, bottom - readTop)
                 top = bottom
             }

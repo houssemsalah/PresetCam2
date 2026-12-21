@@ -814,6 +814,9 @@ class EditorViewModel(
 
     fun setMask(mask: MaskTarget) = updateSession(0) { it.withMask(mask) }
 
+    /** Where a Light, Colour or Detail tool works (spec B-49). */
+    fun setArea(area: com.presetcam.domain.edit.EditArea) = updateSession(0) { it.withArea(area) }
+
     fun setBrushSize(size: Float) = _state.update { it.copy(brushSize = size.coerceIn(0f, 1f)) }
 
     fun setEraser(on: Boolean) = _state.update { it.copy(eraser = on) }

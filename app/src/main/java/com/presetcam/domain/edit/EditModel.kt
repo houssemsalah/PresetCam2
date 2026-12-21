@@ -152,6 +152,8 @@ data class EditStep(
     val mask: MaskTarget = MaskTarget.WHOLE_PHOTO,
     val mode: ToolMode = ToolMode.AUTO,
     val strokes: List<Stroke> = emptyList(),
+    /** Where a Light, Colour or Detail tool works in Auto mode (spec B-49); edits saved before it default to the whole photo. */
+    val area: EditArea = EditArea.WHOLE,
 ) {
     /** 0..1, or -1..1 for bipolar tools. */
     val amount: Float get() = intensity.coerceIn(tool.minIntensity, MAX) / MAX.toFloat()
@@ -247,4 +249,7 @@ data class ToolSession(val step: EditStep, val redoStrokes: List<Stroke> = empty
         if (!canRedoStroke) this else ToolSession(step.copy(strokes = step.strokes + redoStrokes.last()), redoStrokes.dropLast(1))
 
     fun withMask(mask: MaskTarget): ToolSession = if (mask in step.tool.masks) copy(step = step.copy(mask = mask)) else this
+
+    /** Only Light, Colour and Detail tools take an area. */
+    fun withArea(area: EditArea): ToolSession = if (step.tool.kind == ToolKind.ADJUST) copy(step = step.copy(area = area)) else this
 }
