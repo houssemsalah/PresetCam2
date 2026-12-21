@@ -889,6 +889,16 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE; the fallback rule keeps the bind working on a
      * locked lens whose own list lacks that exact size.
      */
+    /**
+     * The photo size the selector asks for: the user's pick, else on a locked lens that lens's own
+     * largest size (RAW size for RAW and RAW+JPEG), since a locked lens streams only sizes of its own map.
+     */
+    private fun selectorSize(key: BindKey): PhotoSize? = key.photoSize ?: key.lockedLensId?.let { id ->
+        lensCache[key.facing]?.firstOrNull { it.id == id }?.let { lens ->
+            if (key.session.photoFormat == PhotoFormat.JPEG) lens.maxPhotoSize else lens.maxRawSize ?: lens.maxPhotoSize
+        }
+    }
+
     private fun captureSelector(key: BindKey): ResolutionSelector {
         val builder = ResolutionSelector.Builder().setAspectRatioStrategy(
             if (key.aspect == PhotoAspect.RATIO_16_9) {
@@ -897,13 +907,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
             },
         )
-        // A locked lens streams only sizes of its own map; ask for its largest so the bind is accepted.
-        val lensSize = key.lockedLensId?.let { id ->
-            lensCache[key.facing]?.firstOrNull { it.id == id }?.let { lens ->
-                if (key.session.photoFormat == PhotoFormat.JPEG) lens.maxPhotoSize else lens.maxRawSize ?: lens.maxPhotoSize
-            }
-        }
-        (key.photoSize ?: lensSize)?.let { size ->
+        selectorSize(key)?.let { size ->
             builder.setResolutionStrategy(
                 ResolutionStrategy(Size(size.width, size.height), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
             )
@@ -1140,7 +1144,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             "Bound ${key.session.mode} ext=${key.session.extension} fmt=${key.session.photoFormat} " +
                 "q=${key.session.videoQuality}@${boundFps ?: "-"} lens=${key.lockedLensId ?: "auto"} uhdr=${key.ultraHdr} " +
                 "hlg=${key.hlgVideo} stab=${key.stabilization} gpu=${key.gpuFilter} zoom=${plan.preset.zoomRatio} " +
-                "photo=${_active.value?.photoSize?.let { "${it.width}x${it.height}" } ?: "-"} asked=${key.photoSize?.let { "${it.width}x${it.height}" } ?: "largest"}",
+                "photo=${_active.value?.photoSize?.let { "${it.width}x${it.height}" } ?: "-"} asked=${selectorSize(key)?.let { "${it.width}x${it.height}" } ?: "largest"} lensCache=${lensCache[key.facing]?.size ?: 0}",
         )
         return true
     }
