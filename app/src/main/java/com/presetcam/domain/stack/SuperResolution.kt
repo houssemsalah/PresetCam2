@@ -39,8 +39,17 @@ object SuperResolution {
         return min(2f, sqrt(maxPixels.toDouble() / input).toFloat()).coerceAtLeast(1f)
     }
 
-    /** Aligns [frame] to [reference] at full resolution, with the stack's tile aligner. */
-    fun align(reference: ArgbFrame, frame: ArgbFrame): OffsetField = Aligner.align(reference.luma(1), frame.luma(1), 1)
+    /**
+     * Aligns [frame] to [reference] with the stack's tile aligner, on luma averaged over
+     * [ALIGN_SCALE]×[ALIGN_SCALE] blocks (as the normal Smart merge does): offsets come back in
+     * full-resolution pixels, with the aligner's sub-pixel precision kept. Full-resolution
+     * alignment cost 33 s per 12.5 MP frame on the S25 Ultra for no visible gain.
+     */
+    fun align(reference: ArgbFrame, frame: ArgbFrame, scale: Int = ALIGN_SCALE): OffsetField =
+        Aligner.align(reference.luma(scale), frame.luma(scale), scale)
+
+    /** Luma block size alignment runs on. */
+    const val ALIGN_SCALE: Int = 2
 
     /** What one strip of output rows added up to, for the agreement figure. */
     private class StripStats(val agreeSum: Double, val agreeCount: Long)

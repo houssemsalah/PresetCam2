@@ -192,11 +192,16 @@ class StackProcessor(
     private suspend fun superResolve(shots: List<Shot>, referenceIndex: Int, progress: (String) -> Unit): Merged = withContext(Dispatchers.Default) {
         val started = System.currentTimeMillis()
         val reference = decode(shots[referenceIndex])
-        val others = shots.indices.filter { it != referenceIndex }.mapIndexed { n, i ->
-            progress("Aligning ${n + 2}/${shots.size}")
-            val frame = decode(shots[i])
-            if (frame.width != reference.width || frame.height != reference.height) null else SuperResolution.Aligned(frame, SuperResolution.align(reference, frame))
-        }.filterNotNull()
+        progress("Aligning ${shots.size} frames")
+        // Each frame is decoded and aligned on its own thread: the alignments are independent.
+        val others = coroutineScope {
+            shots.indices.filter { it != referenceIndex }.map { i ->
+                async(Dispatchers.Default) {
+                    val frame = decode(shots[i])
+                    if (frame.width != reference.width || frame.height != reference.height) null else SuperResolution.Aligned(frame, SuperResolution.align(reference, frame))
+                }
+            }.awaitAll().filterNotNull()
+        }
         val aligned = System.currentTimeMillis()
         progress("Super-resolution")
         val sigma = FrameStats.noiseSigma(reference.luma(1)) * 255f
