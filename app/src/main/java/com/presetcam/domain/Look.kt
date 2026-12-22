@@ -51,6 +51,36 @@ enum class Look(val label: String, val description: String) {
 
     /** The shader's colour stage besides the LUT (only black and white looks use it). */
     val grade: ColorGrade get() = ColorGrades.of(this)
+
+    /** Where the look browser lists this look. Exhaustive, so a new look can't ship without a group. */
+    val group: LookGroup
+        get() = when (this) {
+            NONE, NATURAL, TRUE_TONE -> LookGroup.NATURAL
+            RICH, VIVID_POP, BRIGHT -> LookGroup.VIVID
+            WARM_FILM, GOLDEN, SOFT_GLOW, FRESH_FOOD -> LookGroup.WARM
+            SOFT_PASTEL, MATTE -> LookGroup.SOFT
+            TEAL_ORANGE, TUNGSTEN_CINEMA, NIGHT_TUNGSTEN, COOL, BLEACH_BYPASS -> LookGroup.CINEMATIC
+            MONO_RED, TONED_MONO -> LookGroup.BW
+            FLAT_LOG -> LookGroup.PRO
+        }
+}
+
+/** Groups of the look browser, in display order. Pro (the flat grading base) is always last. */
+enum class LookGroup(val label: String, val caption: String? = null) {
+    NATURAL("Natural"),
+    VIVID("Vivid"),
+    WARM("Warm"),
+    SOFT("Soft"),
+    CINEMATIC("Cinematic"),
+    BW("Black & white"),
+    PRO("Pro", caption = "For grading later"),
+    ;
+
+    companion object {
+        /** [looks] in display order: by group, then in the order given. */
+        fun grouped(looks: List<Look> = Look.entries): List<Pair<LookGroup, List<Look>>> =
+            LookGroup.entries.mapNotNull { g -> looks.filter { it.group == g }.takeIf { it.isNotEmpty() }?.let { g to it } }
+    }
 }
 
 data class ChannelCurves(val red: List<Pair<Float, Float>>, val green: List<Pair<Float, Float>>, val blue: List<Pair<Float, Float>>)

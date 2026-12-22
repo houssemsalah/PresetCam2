@@ -83,7 +83,7 @@ object DefaultPresets {
     val ACTION: CameraPreset = CameraPreset(
         id = "builtin.action",
         name = "Action",
-        category = PresetCategory.NATURAL,
+        category = PresetCategory.SPORT,
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 1000),
         subject = SubjectHint.MOTION,
         look = Look.NATURAL,
@@ -105,7 +105,7 @@ object DefaultPresets {
         id = PresetIds.VIDEO_4K30,
         // 4K tops out at 30 fps for third-party apps on this phone; 1080p60 is "HDR 60" / "Smooth 60".
         name = "Video 4K30",
-        category = PresetCategory.CINEMATIC,
+        category = PresetCategory.NATURAL,
         mode = CaptureMode.VIDEO,
         whiteBalance = WhiteBalance.Locked,
         look = Look.NATURAL,
@@ -192,7 +192,7 @@ object DefaultPresets {
     val MACRO: CameraPreset = CameraPreset(
         id = "builtin.macro",
         name = "Close-up / macro",
-        category = PresetCategory.NATURAL,
+        category = PresetCategory.FOOD,
         zoomRatio = 1f,
         subject = SubjectHint.STATIC,
         look = Look.NATURAL,
@@ -318,7 +318,7 @@ object DefaultPresets {
     val VIVID_EVERYDAY: CameraPreset = CameraPreset(
         id = "builtin.vivid_everyday",
         name = "Vivid everyday",
-        category = PresetCategory.NATURAL,
+        category = PresetCategory.FILM,
         look = Look.VIVID_POP,
         builtIn = true,
     )
@@ -327,7 +327,7 @@ object DefaultPresets {
     val TRUE_TONE_EVERYDAY: CameraPreset = CameraPreset(
         id = "builtin.true_tone",
         name = "True tone",
-        category = PresetCategory.NATURAL,
+        category = PresetCategory.FILM,
         look = Look.TRUE_TONE,
         builtIn = true,
     )
@@ -423,7 +423,7 @@ object DefaultPresets {
     val SMOOTH_60: CameraPreset = CameraPreset(
         id = "builtin.smooth_60",
         name = "Smooth 60",
-        category = PresetCategory.CINEMATIC,
+        category = PresetCategory.SPORT,
         mode = CaptureMode.VIDEO,
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 100),
         whiteBalance = WhiteBalance.Locked,
@@ -483,7 +483,7 @@ object DefaultPresets {
     val VIVID: CameraPreset = CameraPreset(
         id = "builtin.vivid",
         name = "Vivid",
-        category = PresetCategory.SOCIAL,
+        category = PresetCategory.FILM,
         look = Look.RICH,
         builtIn = true,
     )
@@ -492,7 +492,7 @@ object DefaultPresets {
     val MUTED: CameraPreset = CameraPreset(
         id = "builtin.muted",
         name = "Muted fade",
-        category = PresetCategory.SOCIAL,
+        category = PresetCategory.FILM,
         look = Look.MATTE,
         builtIn = true,
     )
