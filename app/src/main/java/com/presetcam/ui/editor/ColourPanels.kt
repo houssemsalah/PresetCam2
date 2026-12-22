@@ -1,6 +1,17 @@
 package com.presetcam.ui.editor
 
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.presetcam.ui.theme.Motion
+import com.presetcam.ui.theme.motionTween
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -77,33 +88,61 @@ import kotlin.math.sin
 
 // --- The Colour panel's screens --------------------------------------------------------------
 
-/** Basic, Colour mix, Grading and Black & white, as tabs under the Colour panel's title; a dot marks a screen with changes. */
+/**
+ * The Colour panel's "More" row, under its basic sliders (UX analysis §F10): Colour mix, Grading
+ * and Black & white, each a screen of its own, collapsed until asked for so the basics come first.
+ * It opens by itself when one of them already has changes, and a dot marks which.
+ */
 @Composable
-internal fun ColourSectionTabs(state: EditorState, viewModel: EditorViewModel) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        DevelopSection.entries.forEach { section ->
-            val changed = if (section == DevelopSection.BASIC) {
-                DevelopParam.inGroup(com.presetcam.domain.develop.DevelopGroup.COLOR).any { state.settings[it] != it.default }
-            } else {
-                !state.settings.isDefault(section)
-            }
-            PanelChip(
-                text = SECTION_TABS.getValue(section),
-                selected = state.colourSection == section,
-                marked = changed,
+internal fun ColourMoreRow(state: EditorState, viewModel: EditorViewModel) {
+    val more = DevelopSection.entries.filter { it != DevelopSection.BASIC }
+    val anyChanged = more.any { !state.settings.isDefault(it) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    val shown = open || anyChanged
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !anyChanged, onClickLabel = if (shown) "Show fewer colour tools" else "Show more colour tools") { open = !open }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("More", fontSize = 13.sp, color = EditorColors.Ink, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Colour mix · Grading · Black & white",
+                fontSize = 12.sp,
+                color = EditorColors.Muted,
+                maxLines = 1,
                 modifier = Modifier.weight(1f),
-                onClick = { viewModel.selectColourSection(section) },
             )
+            if (!anyChanged) Text(if (shown) "▴" else "▾", fontSize = 13.sp, color = EditorColors.Muted)
+        }
+        AnimatedVisibility(
+            visible = shown,
+            enter = expandVertically(animationSpec = motionTween(Motion.MEDIUM_MS, Motion.EmphasizedDecelerate)) + fadeIn(animationSpec = motionTween()),
+            exit = shrinkVertically(animationSpec = motionTween(Motion.SHORT_MS, Motion.EmphasizedAccelerate)) + fadeOut(animationSpec = motionTween(Motion.SHORT_MS)),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                more.forEach { section ->
+                    PanelChip(
+                        text = SECTION_TABS.getValue(section),
+                        marked = !state.settings.isDefault(section),
+                        enabled = !state.saving,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.selectColourSection(section) },
+                    )
+                }
+            }
         }
     }
 }
 
 private val SECTION_TABS = mapOf(
-    DevelopSection.BASIC to "Basic",
-    DevelopSection.MIX to "Mix",
+    DevelopSection.MIX to "Colour mix",
     DevelopSection.GRADING to "Grading",
     DevelopSection.MONO to "B&W",
 )
@@ -150,29 +189,53 @@ internal fun AutoRow(state: EditorState, viewModel: EditorViewModel) {
     )
 }
 
-/** The white balance presets and the eyedropper, above Temp and Tint. */
+/**
+ * White balance in one chip, "White balance: As shot ▾", that opens the presets, with the
+ * eyedropper beside it (UX analysis §F10); Temp and Tint follow as sliders.
+ */
 @Composable
 internal fun WhiteBalanceRow(state: EditorState, viewModel: EditorViewModel) {
     val selected = WhiteBalancePreset.matching(state.settings, state.autoWhiteBalance)
+    var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PanelChip(
-            text = "Pick",
+        Box {
+            PanelChip(
+                text = "White balance: ${selected?.label ?: "Custom"} ▾",
+                selected = menu,
+                enabled = !state.saving,
+                onClick = { menu = true },
+            )
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                WhiteBalancePreset.entries.forEach { preset ->
+                    DropdownMenuItem(
+                        text = { Text(preset.label, fontWeight = if (preset == selected) FontWeight.SemiBold else FontWeight.Normal) },
+                        enabled = !(preset == WhiteBalancePreset.AUTO && state.autoBusy),
+                        trailingIcon = if (preset == selected) {
+                            { Icon(Icons.Outlined.Check, contentDescription = "Selected", tint = EditorColors.Accent) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            menu = false
+                            viewModel.applyWhiteBalance(preset)
+                        },
+                    )
+                }
+            }
+        }
+        IconChip(
             icon = Icons.Outlined.Colorize,
+            description = if (state.picking == PickTarget.WHITE_BALANCE) "Stop picking white balance" else "Pick white balance on the photo",
             selected = state.picking == PickTarget.WHITE_BALANCE,
             enabled = !state.saving && state.preview != null,
             onClick = { viewModel.startPick(if (state.picking == PickTarget.WHITE_BALANCE) null else PickTarget.WHITE_BALANCE) },
         )
-        WhiteBalancePreset.entries.forEach { preset ->
-            PanelChip(
-                text = preset.label,
-                selected = selected == preset,
-                enabled = !state.saving && !(preset == WhiteBalancePreset.AUTO && state.autoBusy),
-                onClick = { viewModel.applyWhiteBalance(preset) },
-            )
+        if (state.autoBusy) {
+            Text("Working it out…", fontSize = 12.sp, color = EditorColors.Muted)
         }
     }
 }
@@ -448,6 +511,8 @@ internal fun PanelChip(
 private fun IconChip(icon: ImageVector, description: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
+            // 34 dp to look at, 48 dp to touch.
+            .minimumInteractiveComponentSize()
             .size(34.dp)
             .clip(CircleShape)
             .background(if (selected) EditorColors.AccentSoft else EditorColors.Chip)

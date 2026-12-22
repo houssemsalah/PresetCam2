@@ -1,0 +1,489 @@
+package com.presetcam.ui.editor
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.pointerInput
+import com.presetcam.domain.FilterSettings
+import com.presetcam.domain.GradeCpu
+import com.presetcam.domain.GradeParams
+import com.presetcam.domain.Look
+import com.presetcam.domain.look.LookLuts
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+
+/**
+ * A look on an edited photo: which one, and how strongly. [strength] is 0..1 (0–100 %): in the
+ * editor a look can only be taken down from the designed look, never pushed past it (UX analysis
+ * §B8, the same rule as the gallery's intensity slider).
+ */
+@Immutable
+data class LookChoice(val look: Look = Look.NONE, val strength: Float = EditorLookMath.FULL) {
+    /** True when the photo is changed by the look at all. */
+    val active: Boolean get() = EditorLookMath.changes(look) && EditorLookMath.clamp(strength) > 0f
+
+    /** The same choice with its strength in range. */
+    fun clamped(): LookChoice = copy(strength = EditorLookMath.clamp(strength))
+}
+
+/** Pure rules of the editor's Looks tab, unit tested. */
+object EditorLookMath {
+    const val FULL: Float = 1f
+
+    /** 0..1; anything else (NaN included) is brought back into range, NaN to full. */
+    fun clamp(value: Float): Float = if (value.isNaN()) FULL else value.coerceIn(0f, FULL)
+
+    /** Whole percent, as the label and TalkBack say it. */
+    fun percent(strength: Float): Int = (clamp(strength) * 100f).roundToInt()
+
+    /** "Warm film 60 %", or "Warm film" at full; the history label and the saved copy's summary. */
+    fun label(choice: LookChoice): String {
+        val p = percent(choice.strength)
+        return if (p >= 100) choice.look.label else "${choice.look.label} $p %"
+    }
+
+    /** True when [look] changes pixels (Original and Natural keep the photo as it is). */
+    fun changes(look: Look): Boolean = LookLuts.has(look) || look.grade.mono != null
+
+    /** Picking a look starts it at full strength; picking the one already on keeps its strength. */
+    fun pick(current: LookChoice, look: Look): LookChoice =
+        if (current.look == look) current else LookChoice(look, FULL)
+}
+
+/**
+ * What the editor screen needs from the view model for the Looks tab and Share, kept as an
+ * interface so the screen compiles and works before the view model implements it (see
+ * [LocalEditorHooks]). The look is drawn over the preview by the screen ([EditorLookRender]); the
+ * view model stores the choice and applies the same [EditorLookRender.apply] when saving.
+ */
+interface EditorHooks {
+    val lookChoice: StateFlow<LookChoice>
+
+    /** While the intensity slider moves: shown at once, no history step. */
+    fun previewLook(choice: LookChoice)
+
+    /** A finished choice (a look tapped, the slider let go, a reset): one history step. */
+    fun commitLook(choice: LookChoice)
+
+    /** The copy that Save wrote for what is on screen now, or null when there is none yet. */
+    val savedCopy: StateFlow<android.net.Uri?>
+
+    /** Saves when nothing saved matches the screen, then calls [then] with the saved copy. */
+    fun saveForShare(then: (android.net.Uri) -> Unit)
+}
+
+/**
+ * The stand-in used until the view model implements [EditorHooks]: the look is previewed on
+ * screen but not saved, and an edited photo cannot be shared yet; the Looks panel says so.
+ */
+internal class LocalEditorHooks : EditorHooks {
+    private val look = MutableStateFlow(LookChoice())
+    override val lookChoice: StateFlow<LookChoice> = look.asStateFlow()
+    override fun previewLook(choice: LookChoice) { look.value = choice.clamped() }
+    override fun commitLook(choice: LookChoice) { look.value = choice.clamped() }
+    override val savedCopy: StateFlow<android.net.Uri?> = MutableStateFlow<android.net.Uri?>(null).asStateFlow()
+    override fun saveForShare(then: (android.net.Uri) -> Unit) = Unit
+}
+
+/**
+ * The look on the CPU, through the camera's own photo path ([GradeCpu] with the look's LUT, black
+ * and white and grain), so a look in the editor matches the same look on a taken photo. Strength
+ * below full blends the graded pixels back towards the photo, which is exactly how the LUT's own
+ * strength works below 100 %, and also takes black and white and grain down with it.
+ */
+object EditorLookRender {
+    /** Same grain seed as the camera's photo path, so a look's grain matches a taken photo's. */
+    private const val SEED = 7.31f
+    private const val STRIP_ROWS = 128
+
+    /** The look's shader parameters at its designed strength. */
+    fun params(look: Look): GradeParams = GradeParams.combine(look, FilterSettings(intensity = 1f), protectSkin = false)
+
+    /** [source] through [look] at full strength, as a new bitmap; null when there is nothing to do or it failed. */
+    suspend fun full(source: Bitmap, look: Look): Bitmap? {
+        if (!EditorLookMath.changes(look) || source.isRecycled) return null
+        val grade = params(look)
+        if (grade.isIdentity) return null
+        val width = source.width
+        val height = source.height
+        val out = try {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        } catch (e: OutOfMemoryError) {
+            return null
+        }
+        val strips = (0 until height step STRIP_ROWS).toList()
+        val ok = try {
+            coroutineScope {
+                strips.map { row ->
+                    async(Dispatchers.Default) {
+                        val rows = minOf(STRIP_ROWS, height - row)
+                        val px = IntArray(width * rows)
+                        source.getPixels(px, 0, width, 0, row, width, rows)
+                        GradeCpu.apply(px, width, height, row, rows, grade, SEED)
+                        synchronized(out) { out.setPixels(px, 0, width, 0, row, width, rows) }
+                    }
+                }.awaitAll()
+            }
+            true
+        } catch (e: IllegalStateException) {
+            // The preview was recycled while it was being read: a newer one is on its way.
+            false
+        } catch (e: IllegalArgumentException) {
+            false
+        }
+        if (!ok) {
+            out.recycle()
+            return null
+        }
+        return out
+    }
+
+    /**
+     * [source] with [choice] applied, for the saved copy: [source] itself when the look changes
+     * nothing, else a new bitmap. The caller recycles the result when it is not [source].
+     */
+    suspend fun apply(source: Bitmap, choice: LookChoice): Bitmap {
+        val c = choice.clamped()
+        if (!c.active) return source
+        val graded = full(source, c.look) ?: return source
+        if (c.strength >= EditorLookMath.FULL) return graded
+        blendInto(graded, source, c.strength)
+        return graded
+    }
+
+    /** [graded] becomes `source + strength × (graded − source)`, row strip by row strip. */
+    private fun blendInto(graded: Bitmap, source: Bitmap, strength: Float) {
+        val width = graded.width
+        val height = graded.height
+        val a = IntArray(width * STRIP_ROWS)
+        val b = IntArray(width * STRIP_ROWS)
+        var row = 0
+        while (row < height) {
+            val rows = minOf(STRIP_ROWS, height - row)
+            source.getPixels(a, 0, width, 0, row, width, rows)
+            graded.getPixels(b, 0, width, 0, row, width, rows)
+            for (i in 0 until width * rows) b[i] = mix(a[i], b[i], strength)
+            graded.setPixels(b, 0, width, 0, row, width, rows)
+            row += rows
+        }
+    }
+
+    internal fun mix(from: Int, to: Int, t: Float): Int {
+        fun ch(shift: Int): Int {
+            val x = (from shr shift) and 0xFF
+            val y = (to shr shift) and 0xFF
+            return (x + (y - x) * t + 0.5f).toInt().coerceIn(0, 255) shl shift
+        }
+        return (from and 0xFF000000.toInt()) or ch(16) or ch(8) or ch(0)
+    }
+
+    /** A small copy of [source] (long side [longSide]) for look thumbnails. */
+    fun thumbnailBase(source: Bitmap, longSide: Int): Bitmap? = try {
+        if (source.isRecycled) {
+            null
+        } else {
+            val scale = longSide.toFloat() / max(source.width, source.height)
+            if (scale >= 1f) {
+                source.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                Bitmap.createScaledBitmap(source, max(1, (source.width * scale).roundToInt()), max(1, (source.height * scale).roundToInt()), true)
+            }
+        }
+    } catch (e: RuntimeException) {
+        null
+    }
+}
+
+/**
+ * [base] through [look] at full strength, for drawing over the preview; the strength is applied
+ * when drawing (as alpha), so the intensity slider moves with no new render. While a new render is
+ * on its way the last one stays, so the photo does not flash between look and no look while a
+ * slider moves.
+ */
+@Composable
+internal fun rememberLookOverlay(base: Bitmap?, look: Look): ImageBitmap? {
+    var shown by remember { mutableStateOf<Pair<Look, ImageBitmap>?>(null) }
+    LaunchedEffect(base, look) {
+        if (base == null || !EditorLookMath.changes(look)) {
+            shown = null
+            return@LaunchedEffect
+        }
+        // A slider drag sends many previews; only the one it settles on is graded.
+        if (shown?.first == look) delay(OVERLAY_SETTLE_MS)
+        val graded = withContext(Dispatchers.Default) { EditorLookRender.full(base, look) }
+        if (graded != null) shown = look to graded.asImageBitmap()
+    }
+    // Until the new look is ready the last one stays, rather than flashing the photo without a look.
+    return shown?.second
+}
+
+private const val OVERLAY_SETTLE_MS = 120L
+private const val THUMB_LONG_SIDE = 160
+private const val THUMB_SETTLE_MS = 400L
+
+/** One thumbnail per look of [base] (the photo as edited), remade a moment after the photo settles. */
+@Composable
+private fun rememberLookThumbnails(base: Bitmap?): Map<Look, ImageBitmap> {
+    var thumbs by remember { mutableStateOf<Map<Look, ImageBitmap>>(emptyMap()) }
+    LaunchedEffect(base) {
+        if (base == null) return@LaunchedEffect
+        if (thumbs.isNotEmpty()) delay(THUMB_SETTLE_MS)
+        val made = withContext(Dispatchers.Default) {
+            val small = EditorLookRender.thumbnailBase(base, THUMB_LONG_SIDE) ?: return@withContext null
+            Look.entries.associateWith { look -> (EditorLookRender.full(small, look) ?: small).asImageBitmap() }
+        }
+        if (made != null) thumbs = made
+    }
+    return thumbs
+}
+
+/**
+ * The editor's Looks tab: every look on this photo in a strip, and an Intensity slider (0–100 %,
+ * it only takes the look down; double tap sets 100 %).
+ */
+@Composable
+internal fun LooksPanel(
+    preview: Bitmap?,
+    choice: LookChoice,
+    enabled: Boolean,
+    previewOnly: Boolean,
+    onPreview: (LookChoice) -> Unit,
+    onCommit: (LookChoice) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val thumbs = rememberLookThumbnails(preview)
+    val looks = Look.entries
+    val listState = rememberLazyListState()
+    val current by rememberUpdatedState(choice)
+    LaunchedEffect(Unit) {
+        val i = looks.indexOf(choice.look)
+        if (i > 0) listState.scrollToItem((i - 1).coerceAtLeast(0))
+    }
+    Column(modifier.fillMaxWidth().background(EditorColors.Panel)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (choice.active) EditorLookMath.label(choice) else "Looks",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { onCommit(LookChoice()) }, enabled = enabled && choice.look != Look.NONE) {
+                Text("Remove look", fontSize = 13.sp)
+            }
+        }
+        LazyRow(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+        ) {
+            items(looks, key = { it.name }) { look ->
+                LookCard(
+                    look = look,
+                    thumb = thumbs[look],
+                    selected = look == choice.look,
+                    enabled = enabled,
+                    onClick = { onCommit(EditorLookMath.pick(current, look)) },
+                )
+            }
+        }
+        if (choice.look != Look.NONE && EditorLookMath.changes(choice.look)) {
+            LookIntensityRow(choice, enabled, onPreview, onCommit)
+        } else {
+            Text(
+                "Tap a look to see it on your photo. You can take it down with Intensity.",
+                fontSize = 12.sp,
+                color = EditorColors.Muted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+        if (previewOnly && choice.active) {
+            Text(
+                "Shown on screen only for now: Save keeps your other edits.",
+                fontSize = 11.sp,
+                color = EditorColors.Muted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LookCard(look: Look, thumb: ImageBitmap?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        Modifier
+            .width(76.dp)
+            .clip(shape)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = "${look.label}. ${look.description}" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(width = 76.dp, height = 76.dp)
+                .clip(shape)
+                .background(EditorColors.Chip)
+                .border(if (selected) 2.dp else 1.dp, if (selected) EditorColors.Accent else EditorColors.Track, shape),
+        ) {
+            if (thumb != null) {
+                Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(shape))
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            look.label,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (selected) EditorColors.Accent else EditorColors.Ink,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** Intensity 0–100 %: moving previews, letting go commits; a double tap anywhere on it sets 100 %. */
+@Composable
+private fun LookIntensityRow(choice: LookChoice, enabled: Boolean, onPreview: (LookChoice) -> Unit, onCommit: (LookChoice) -> Unit) {
+    var local by remember(choice.look, choice.strength) { mutableStateOf(EditorLookMath.clamp(choice.strength)) }
+    val latest by rememberUpdatedState(choice)
+    val commit by rememberUpdatedState(onCommit)
+    val spoken = "Intensity ${EditorLookMath.percent(local)} percent"
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Intensity", fontSize = 13.sp, color = EditorColors.Muted, modifier = Modifier.width(72.dp))
+        Slider(
+            value = local,
+            onValueChange = {
+                local = EditorLookMath.clamp(it)
+                onPreview(latest.copy(strength = local))
+            },
+            onValueChangeFinished = { commit(latest.copy(strength = local)) },
+            valueRange = 0f..EditorLookMath.FULL,
+            enabled = enabled,
+            colors = accentSlider(),
+            modifier = Modifier
+                .weight(1f)
+                .semantics {
+                    stateDescription = spoken
+                    customActions = listOf(
+                        CustomAccessibilityAction("Full intensity") {
+                            commit(latest.copy(strength = EditorLookMath.FULL))
+                            true
+                        },
+                    )
+                }
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    // Watches taps without taking them from the slider; the second quick tap's lift
+                    // (after the slider has handled it) sets full intensity.
+                    var lastUp = 0L
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                        val quick = down.uptimeMillis - lastUp < viewConfiguration.doubleTapTimeoutMillis
+                        var moved = false
+                        var upAt = 0L
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Final)
+                            val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                            if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                            if (!c.pressed) {
+                                upAt = c.uptimeMillis
+                                break
+                            }
+                        }
+                        if (moved) {
+                            lastUp = 0L
+                        } else if (quick) {
+                            lastUp = 0L
+                            local = EditorLookMath.FULL
+                            commit(latest.copy(strength = EditorLookMath.FULL))
+                        } else {
+                            lastUp = upAt
+                        }
+                    }
+                },
+        )
+        Text(
+            "${EditorLookMath.percent(local)} %",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End,
+            color = if (local < EditorLookMath.FULL) EditorColors.Accent else EditorColors.Ink,
+            modifier = Modifier.width(52.dp),
+        )
+    }
+}
+
+/** Draw alpha of the full-strength look over the preview, for [choice]. */
+internal fun overlayAlpha(choice: LookChoice): Float = if (choice.active) EditorLookMath.clamp(choice.strength) else 0f

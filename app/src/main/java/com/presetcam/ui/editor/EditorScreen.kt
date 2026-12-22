@@ -7,6 +7,34 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import com.presetcam.domain.Look
+import com.presetcam.ui.theme.Motion
+import com.presetcam.ui.theme.motionTween
+import com.presetcam.ui.theme.rememberReduceMotion
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -226,15 +254,71 @@ private val EditorScheme = darkColorScheme(
 private const val MAX_ZOOM = 8f
 private const val DETAIL_ZOOM = 2f
 
+/**
+ * The photo editor. Five tabs (Looks, Adjust, Portrait, AI, Crop) share one panel of a fixed
+ * height, so the photo keeps its size whatever tab is open; the panel scrolls inside.
+ *
+ * [onOpenCrop] opens the crop screen (the Crop tab is off while it is null). [hooks] gives the
+ * Looks tab and Share their state; until the view model provides it, a stand-in previews looks on
+ * screen only and shares unedited photos only.
+ */
 @Composable
-fun EditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
+fun EditorScreen(
+    viewModel: EditorViewModel,
+    onBack: () -> Unit,
+    onOpenCrop: (() -> Unit)? = null,
+    hooks: EditorHooks? = null,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    BackHandler { if (state.session != null) viewModel.cancelTool() else onBack() }
+    var looksOpen by rememberSaveable { mutableStateOf(false) }
+    BackHandler {
+        when {
+            state.session != null -> viewModel.cancelTool()
+            looksOpen -> looksOpen = false
+            else -> onBack()
+        }
+    }
     DarkSystemBars()
+    val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.open(uri)
     }
     val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+
+    val standIn = remember { LocalEditorHooks() }
+    val editorHooks = hooks ?: standIn
+    // The stand-in forgets the look with the photo (the view model resets its own when it opens one).
+    LaunchedEffect(state.source) { if (hooks == null) standIn.commitLook(LookChoice()) }
+    val look by editorHooks.lookChoice.collectAsStateWithLifecycle()
+    val savedCopy by editorHooks.savedCopy.collectAsStateWithLifecycle()
+
+    var lastAdjust by rememberSaveable { mutableStateOf(EditorTab.LIGHT) }
+    LaunchedEffect(state.tab) { if (state.tab in EditorSections.adjustTabs) lastAdjust = state.tab }
+    val section = EditorSections.of(state.tab, looksOpen)
+    var areaSheet by remember { mutableStateOf(false) }
+    // The photo is on screen and the controls can work on it.
+    val ready = state.source != null && state.preview != null && !state.loading
+
+    // The tool rows keep their place while a tool is open, and come back with that tool centred.
+    val portraitRow = rememberLazyListState()
+    val aiRow = rememberLazyListState()
+    var lastTool by remember { mutableStateOf<EditTool?>(null) }
+    val openTool = state.session?.step?.tool
+    LaunchedEffect(openTool) { if (openTool != null) lastTool = openTool }
+
+    val shareAction = EditorShare.action(
+        edited = state.edited || look.active,
+        source = state.source,
+        savedCopy = savedCopy,
+        canSave = hooks != null && ready && !state.saving,
+    )
+    val share: () -> Unit = {
+        when (val a = shareAction) {
+            is ShareAction.Send -> EditorShare.share(context, a.uri)
+            ShareAction.SaveThenSend -> editorHooks.saveForShare { uri -> EditorShare.share(context, uri) }
+            null -> Unit
+        }
+    }
 
     LaunchedEffect(state.message) {
         if (state.message != null) {
@@ -245,40 +329,193 @@ fun EditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
 
     MaterialTheme(colorScheme = EditorScheme) {
         Surface(color = EditorColors.Panel, contentColor = EditorColors.Ink, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                TopBar(state, onBack, pick, { viewModel.showHistory(true) }, viewModel::save)
-                Box(Modifier.fillMaxWidth().weight(1f).background(EditorColors.PhotoBackground)) {
-                    if (state.source == null) {
-                        Intro(state.loading, pick)
-                    } else {
-                        PhotoArea(state, viewModel)
-                    }
-                    state.message?.let { Toast(it, viewModel::dismissMessage, Modifier.align(Alignment.BottomCenter)) }
-                }
-                if (state.source != null) {
-                    val session = state.session
-                    val group = state.tab.developGroup
-                    when {
-                        session != null -> ToolPanel(state, session, viewModel)
-                        group != null -> {
-                            DevelopPanel(state, group, viewModel)
-                            // The tab's tools (area-limited adjustments, Defringe, Moire, Halation)
-                            // sit under the global sliders, labelled as local tools so a slider and a
-                            // tool of the same name are not confused; without this row they were unreachable.
-                            if (EditorTools.rowShown(state.tab)) ToolPicker(state, viewModel, EditorTools.rowTitle(state.tab))
-                            TabsRow(state, viewModel)
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                val panelHeight = EditorSections.panelHeight(maxHeight)
+                Column(Modifier.fillMaxSize()) {
+                    TopBar(
+                        state = state,
+                        onBack = onBack,
+                        onImport = pick,
+                        onHistory = { viewModel.showHistory(true) },
+                        onSave = viewModel::save,
+                        shareEnabled = ready && shareAction != null && !state.saving,
+                        onShare = share,
+                    )
+                    Box(Modifier.fillMaxWidth().weight(1f).background(EditorColors.PhotoBackground)) {
+                        when {
+                            state.source == null -> Intro(state.loading, pick)
+                            state.preview == null -> LoadingPhoto()
+                            else -> PhotoArea(state, viewModel, look)
                         }
-                        else -> {
-                            ToolPicker(state, viewModel)
-                            TabsRow(state, viewModel)
+                        state.message?.let { Toast(it, viewModel::dismissMessage, Modifier.align(Alignment.BottomCenter)) }
+                    }
+                    if (state.source != null) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(panelHeight)
+                                .background(EditorColors.Panel)
+                                .then(
+                                    if (ready) Modifier else Modifier.clearAndSetSemantics { contentDescription = "Editing controls, ready once the photo is open" },
+                                ),
+                        ) {
+                            BottomPanel(
+                                state = state,
+                                viewModel = viewModel,
+                                section = section,
+                                look = look,
+                                lookEnabled = ready && !state.saving,
+                                lookPreviewOnly = hooks == null,
+                                hooks = editorHooks,
+                                portraitRow = portraitRow,
+                                aiRow = aiRow,
+                                lastTool = lastTool,
+                                cropEnabled = onOpenCrop != null && ready,
+                                onOpenArea = { areaSheet = true },
+                                onSection = { s ->
+                                    when (s) {
+                                        EditorSection.LOOKS -> looksOpen = true
+                                        EditorSection.CROP -> onOpenCrop?.invoke()
+                                        else -> {
+                                            looksOpen = false
+                                            EditorSections.tabFor(s, lastAdjust)?.let(viewModel::selectTab)
+                                        }
+                                    }
+                                },
+                            )
+                            if (!ready) LoadingShield(Modifier.matchParentSize())
                         }
                     }
                 }
             }
             if (state.showModels) ModelsSheet(state, viewModel)
             if (state.showHistory) HistorySheet(state, viewModel)
+            if (areaSheet) {
+                AreaToolsSheet(state, onDismiss = { areaSheet = false }) { tool ->
+                    areaSheet = false
+                    viewModel.openTool(tool)
+                }
+            }
         }
     }
+}
+
+/** Everything under the photo: the open tool, or the current tab's panel with the tab bar. */
+@Composable
+private fun BottomPanel(
+    state: EditorState,
+    viewModel: EditorViewModel,
+    section: EditorSection,
+    look: LookChoice,
+    lookEnabled: Boolean,
+    lookPreviewOnly: Boolean,
+    hooks: EditorHooks,
+    portraitRow: LazyListState,
+    aiRow: LazyListState,
+    lastTool: EditTool?,
+    cropEnabled: Boolean,
+    onOpenArea: () -> Unit,
+    onSection: (EditorSection) -> Unit,
+) {
+    val session = state.session
+    if (session != null) {
+        ToolPanel(state, session, viewModel, Modifier.fillMaxSize())
+        return
+    }
+    val fade = motionTween<Float>(Motion.SHORT_MS)
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            AnimatedContent(
+                targetState = section,
+                transitionSpec = { fadeIn(animationSpec = fade) togetherWith fadeOut(animationSpec = fade) },
+                label = "editor tab",
+            ) { shown ->
+                when (shown) {
+                    EditorSection.LOOKS -> LooksPanel(
+                        preview = state.preview,
+                        choice = look,
+                        enabled = lookEnabled,
+                        previewOnly = lookPreviewOnly,
+                        onPreview = hooks::previewLook,
+                        onCommit = hooks::commitLook,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    EditorSection.ADJUST -> Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
+                        AdjustSegments(state, viewModel::selectTab)
+                        state.tab.developGroup?.let { group ->
+                            DevelopPanel(
+                                state = state,
+                                group = group,
+                                viewModel = viewModel,
+                                modifier = Modifier.weight(1f),
+                                onOpenArea = if (EditorTools.onTab(state.tab).isNotEmpty()) onOpenArea else null,
+                            )
+                        }
+                    }
+                    EditorSection.PORTRAIT -> PortraitPanel(state, viewModel, portraitRow, lastTool, Modifier.fillMaxSize())
+                    EditorSection.AI -> Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
+                        PanelNote(
+                            "AI tools run on the phone. Each needs its model once; Models shows what is on the phone.",
+                            Modifier.weight(1f),
+                        )
+                        ToolPicker(
+                            state = state,
+                            viewModel = viewModel,
+                            tools = EditorTools.onTab(EditorTab.AI),
+                            listState = aiRow,
+                            lastTool = lastTool,
+                            showModels = true,
+                        )
+                    }
+                    // Crop is a screen of its own; its tab only opens it.
+                    EditorSection.CROP -> Unit
+                }
+            }
+        }
+        SectionTabs(section, cropEnabled, onSection)
+    }
+}
+
+/** A short centred line of help in an otherwise empty part of the panel. */
+@Composable
+private fun PanelNote(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = 12.sp, color = EditorColors.Muted, textAlign = TextAlign.Center)
+    }
+}
+
+/** Shown in the photo area while the photo opens. */
+@Composable
+private fun LoadingPhoto() {
+    Column(
+        Modifier.fillMaxSize().semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator(color = EditorColors.Accent)
+        Spacer(Modifier.height(12.dp))
+        Text("Opening the photo…", fontSize = 13.sp, color = EditorColors.Muted)
+    }
+}
+
+/** Covers the panel while the photo opens: the controls show, dimmed, and take no touches. */
+@Composable
+private fun LoadingShield(modifier: Modifier) {
+    Box(
+        modifier
+            .background(EditorColors.Panel.copy(alpha = 0.6f))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false).consume()
+                    do {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+    )
 }
 
 /** The editor is dark, so the system bar icons stay light while it is open. */
@@ -308,7 +545,15 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 @Composable
-private fun TopBar(state: EditorState, onBack: () -> Unit, onImport: () -> Unit, onHistory: () -> Unit, onSave: () -> Unit) {
+private fun TopBar(
+    state: EditorState,
+    onBack: () -> Unit,
+    onImport: () -> Unit,
+    onHistory: () -> Unit,
+    onSave: () -> Unit,
+    shareEnabled: Boolean,
+    onShare: () -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
@@ -322,6 +567,10 @@ private fun TopBar(state: EditorState, onBack: () -> Unit, onImport: () -> Unit,
         }
         IconButton(onClick = onImport, enabled = !state.saving) {
             Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Open another photo")
+        }
+        // Sends the photo as it is, or the saved copy of the edit (saving it first when needed).
+        IconButton(onClick = onShare, enabled = shareEnabled) {
+            Icon(Icons.Outlined.Share, contentDescription = "Share")
         }
         val canSave = state.source != null && !state.saving && (state.edited || state.session != null)
         Button(
@@ -431,7 +680,7 @@ private class GestureInputs(
 private enum class GestureAction { PAINT, PAN, SPLIT, TRANSFORM }
 
 @Composable
-private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
+private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: LookChoice) {
     val density = LocalDensity.current
     var canvasSize by remember { mutableStateOf(Size.Zero) }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -479,225 +728,246 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel) {
     val compared = remember(state.compareImage) { state.compareImage?.asImageBitmap() } ?: before
     val detail = state.detail
     val detailImage = remember(detail) { detail?.bitmap?.asImageBitmap() }
+    val lookShown = if (look.active) look.look else Look.NONE
+    val lookImage = rememberLookOverlay(state.preview, lookShown)
+    val detailLook = rememberLookOverlay(detail?.bitmap, lookShown)
+    val lookAlpha = overlayAlpha(look)
 
-    Box(Modifier.fillMaxSize()) {
-        Canvas(
-            Modifier
-                .fillMaxSize()
-                .onSizeChanged { canvasSize = Size(it.width.toFloat(), it.height.toFloat()) }
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val g = current
-                        val rectAtDown = photoRect(g.canvas, g.ow, g.oh, g.zoom, g.offset)
-                        val lineX = rectAtDown.left + rectAtDown.width * g.splitAt
-                        var action = when {
-                            g.split && abs(down.position.x - lineX) < splitGrab -> GestureAction.SPLIT
-                            g.manual -> GestureAction.PAINT
-                            else -> GestureAction.PAN
-                        }
-                        // Holding a finger still on the photo shows the original until it lifts.
-                        var preread: PointerEvent? = null
-                        if (action == GestureAction.PAN) {
-                            val slop = viewConfiguration.touchSlop
-                            preread = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                var moved = 0f
-                                var result: PointerEvent? = null
-                                while (result == null) {
-                                    val e = awaitPointerEvent()
-                                    val c = e.changes.firstOrNull { it.id == down.id }
-                                    moved += c?.positionChange()?.getDistance() ?: 0f
-                                    if (c == null || !c.pressed || e.changes.count { it.pressed } >= 2 || moved > slop) result = e
-                                }
-                                result
-                            }
-                            if (preread == null) {
-                                holding = true
-                                do {
-                                    val e = awaitPointerEvent()
-                                    e.changes.forEach { it.consume() }
-                                } while (e.changes.any { it.pressed })
-                                holding = false
-                                return@awaitEachGesture
-                            }
-                        }
-                        if (action == GestureAction.PAINT) {
-                            stroke.clear()
-                            stroke.add(down.position)
-                            cursor = down.position
-                        }
-                        var z = g.zoom
-                        var o = g.offset
-                        do {
-                            val event = preread ?: awaitPointerEvent()
-                            preread = null
-                            val pressed = event.changes.count { it.pressed }
-                            if (pressed >= 2) {
-                                // A second finger always means zoom and pan; a stroke in progress is dropped.
-                                if (action == GestureAction.PAINT) {
-                                    stroke.clear()
-                                    cursor = null
-                                }
-                                action = GestureAction.TRANSFORM
-                                val centroid = event.calculateCentroid(useCurrent = true)
-                                val nextZoom = (z * event.calculateZoom()).coerceIn(1f, MAX_ZOOM)
-                                if (centroid != Offset.Unspecified) {
-                                    val anchor = centroid - Offset(g.canvas.width / 2f, g.canvas.height / 2f)
-                                    o = anchor - (anchor - o) * (nextZoom / z) + event.calculatePan()
-                                }
-                                z = nextZoom
-                                o = clampOffset(g.canvas, g.ow, g.oh, z, o)
-                                zoom = z
-                                offset = o
-                                event.changes.forEach { it.consume() }
-                            } else {
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.first()
-                                when (action) {
-                                    GestureAction.PAINT -> if (change.pressed) {
-                                        stroke.add(change.position)
-                                        cursor = change.position
-                                        change.consume()
-                                    }
-                                    GestureAction.PAN -> if (z > 1f && change.pressed) {
-                                        o = clampOffset(g.canvas, g.ow, g.oh, z, o + change.positionChange())
-                                        offset = o
-                                        change.consume()
-                                    }
-                                    GestureAction.SPLIT -> if (change.pressed) {
-                                        val r = photoRect(g.canvas, g.ow, g.oh, z, o)
-                                        if (r.width > 0f) splitAt = ((change.position.x - r.left) / r.width).coerceIn(0f, 1f)
-                                        change.consume()
-                                    }
-                                    GestureAction.TRANSFORM -> Unit
-                                }
-                            }
-                        } while (event.changes.any { it.pressed })
-
-                        if (action == GestureAction.PAINT && stroke.isNotEmpty()) {
-                            val r = photoRect(g.canvas, g.ow, g.oh, z, o)
-                            if (r.width > 0f && r.height > 0f && g.ow > 0 && g.oh > 0) {
-                                val toPhotoX = g.ow / r.width
-                                val toPhotoY = g.oh / r.height
-                                val points = stroke.map { p -> BrushPoint((p.x - r.left) * toPhotoX, (p.y - r.top) * toPhotoY) }
-                                viewModel.addStroke(points, g.brushPx * toPhotoX)
-                            }
-                        }
-                        stroke.clear()
-                        cursor = null
-                        if (action == GestureAction.TRANSFORM || action == GestureAction.PAN) requestDetail(z, o)
-                    }
-                },
+    // The histogram has its own strip above the photo, so it never covers it (UX analysis §F9). The
+    // strip is kept while the histogram is on, even before the first one is ready, so the photo
+    // does not shrink a moment after it appears.
+    Column(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = showHistogram,
+            enter = expandVertically(animationSpec = motionTween(Motion.MEDIUM_MS)) + fadeIn(animationSpec = motionTween()),
+            exit = shrinkVertically(animationSpec = motionTween(Motion.SHORT_MS)) + fadeOut(animationSpec = motionTween(Motion.SHORT_MS)),
         ) {
-            val rect = photoRect(size, ow, oh, zoom, offset)
-            if (rect == Rect.Zero) return@Canvas
-            val showBefore = holding && compared != null
-            if (sideBySide && compared != null && preview != null && !holding) {
-                val (a, b) = sideBySideRects(size, ow, oh)
-                drawPhoto(compared, a)
-                drawPhoto(preview, b)
-                return@Canvas
-            }
-            if (split && compared != null && preview != null && !holding) {
-                val lineX = rect.left + rect.width * splitAt
-                clipRect(right = lineX) { drawPhoto(compared, rect) }
-                clipRect(left = lineX) {
-                    drawPhoto(preview, rect)
-                    if (detail != null && detailImage != null) drawDetail(detailImage, detail.area, rect, ow, oh)
+            Box(Modifier.fillMaxWidth().height(HISTOGRAM_STRIP)) {
+                if (state.showClipping || state.dragging == DevelopParam.WHITES || state.dragging == DevelopParam.BLACKS) {
+                    Label("Clipping shown", Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
                 }
-                drawSplitLine(lineX, rect, lineWidth, handleRadius)
-            } else {
-                val image = if (showBefore) compared else preview
-                if (image != null) drawPhoto(image, rect)
-                if (!showBefore && detail != null && detailImage != null) drawDetail(detailImage, detail.area, rect, ow, oh)
-            }
-
-            if (session != null && manual && !holding) {
-                if (state.eraser && session.step.strokes.isNotEmpty()) drawPaintMask(session, rect, ow, oh)
-                if (stroke.isNotEmpty() && !reshape) {
-                    val path = Path().apply {
-                        moveTo(stroke[0].x, stroke[0].y)
-                        for (i in 1 until stroke.size) lineTo(stroke[i].x, stroke[i].y)
-                        if (stroke.size == 1) lineTo(stroke[0].x + 0.1f, stroke[0].y)
-                    }
-                    drawPath(
-                        path,
-                        color = if (state.eraser) Color.White.copy(alpha = 0.45f) else EditorColors.Accent.copy(alpha = 0.35f),
-                        style = DrawStroke(width = brushPx * 2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                    )
+                val histogram = state.histogram
+                if (histogram != null) {
+                    HistogramView(histogram, state.showClipping, viewModel::toggleClipping, Modifier.align(Alignment.CenterEnd).padding(end = 10.dp))
                 }
-                cursor?.let { drawBrushCursor(it, brushPx) }
             }
         }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { canvasSize = Size(it.width.toFloat(), it.height.toFloat()) }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val g = current
+                            val rectAtDown = photoRect(g.canvas, g.ow, g.oh, g.zoom, g.offset)
+                            val lineX = rectAtDown.left + rectAtDown.width * g.splitAt
+                            var action = when {
+                                g.split && abs(down.position.x - lineX) < splitGrab -> GestureAction.SPLIT
+                                g.manual -> GestureAction.PAINT
+                                else -> GestureAction.PAN
+                            }
+                            // Holding a finger still on the photo shows the original until it lifts.
+                            var preread: PointerEvent? = null
+                            if (action == GestureAction.PAN) {
+                                val slop = viewConfiguration.touchSlop
+                                preread = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                    var moved = 0f
+                                    var result: PointerEvent? = null
+                                    while (result == null) {
+                                        val e = awaitPointerEvent()
+                                        val c = e.changes.firstOrNull { it.id == down.id }
+                                        moved += c?.positionChange()?.getDistance() ?: 0f
+                                        if (c == null || !c.pressed || e.changes.count { it.pressed } >= 2 || moved > slop) result = e
+                                    }
+                                    result
+                                }
+                                if (preread == null) {
+                                    holding = true
+                                    do {
+                                        val e = awaitPointerEvent()
+                                        e.changes.forEach { it.consume() }
+                                    } while (e.changes.any { it.pressed })
+                                    holding = false
+                                    return@awaitEachGesture
+                                }
+                            }
+                            if (action == GestureAction.PAINT) {
+                                stroke.clear()
+                                stroke.add(down.position)
+                                cursor = down.position
+                            }
+                            var z = g.zoom
+                            var o = g.offset
+                            do {
+                                val event = preread ?: awaitPointerEvent()
+                                preread = null
+                                val pressed = event.changes.count { it.pressed }
+                                if (pressed >= 2) {
+                                    // A second finger always means zoom and pan; a stroke in progress is dropped.
+                                    if (action == GestureAction.PAINT) {
+                                        stroke.clear()
+                                        cursor = null
+                                    }
+                                    action = GestureAction.TRANSFORM
+                                    val centroid = event.calculateCentroid(useCurrent = true)
+                                    val nextZoom = (z * event.calculateZoom()).coerceIn(1f, MAX_ZOOM)
+                                    if (centroid != Offset.Unspecified) {
+                                        val anchor = centroid - Offset(g.canvas.width / 2f, g.canvas.height / 2f)
+                                        o = anchor - (anchor - o) * (nextZoom / z) + event.calculatePan()
+                                    }
+                                    z = nextZoom
+                                    o = clampOffset(g.canvas, g.ow, g.oh, z, o)
+                                    zoom = z
+                                    offset = o
+                                    event.changes.forEach { it.consume() }
+                                } else {
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.first()
+                                    when (action) {
+                                        GestureAction.PAINT -> if (change.pressed) {
+                                            stroke.add(change.position)
+                                            cursor = change.position
+                                            change.consume()
+                                        }
+                                        GestureAction.PAN -> if (z > 1f && change.pressed) {
+                                            o = clampOffset(g.canvas, g.ow, g.oh, z, o + change.positionChange())
+                                            offset = o
+                                            change.consume()
+                                        }
+                                        GestureAction.SPLIT -> if (change.pressed) {
+                                            val r = photoRect(g.canvas, g.ow, g.oh, z, o)
+                                            if (r.width > 0f) splitAt = ((change.position.x - r.left) / r.width).coerceIn(0f, 1f)
+                                            change.consume()
+                                        }
+                                        GestureAction.TRANSFORM -> Unit
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
 
-        state.busy?.let { BusyPill(it, state.progress, Modifier.align(Alignment.TopCenter).padding(top = 10.dp)) }
+                            if (action == GestureAction.PAINT && stroke.isNotEmpty()) {
+                                val r = photoRect(g.canvas, g.ow, g.oh, z, o)
+                                if (r.width > 0f && r.height > 0f && g.ow > 0 && g.oh > 0) {
+                                    val toPhotoX = g.ow / r.width
+                                    val toPhotoY = g.oh / r.height
+                                    val points = stroke.map { p -> BrushPoint((p.x - r.left) * toPhotoX, (p.y - r.top) * toPhotoY) }
+                                    viewModel.addStroke(points, g.brushPx * toPhotoX)
+                                }
+                            }
+                            stroke.clear()
+                            cursor = null
+                            if (action == GestureAction.TRANSFORM || action == GestureAction.PAN) requestDetail(z, o)
+                        }
+                    },
+            ) {
+                val rect = photoRect(size, ow, oh, zoom, offset)
+                if (rect == Rect.Zero) return@Canvas
+                val showBefore = holding && compared != null
+                if (sideBySide && compared != null && preview != null && !holding) {
+                    val (a, b) = sideBySideRects(size, ow, oh)
+                    drawPhoto(compared, a)
+                    drawPhoto(preview, b)
+                    if (lookImage != null && lookAlpha > 0f) drawPhoto(lookImage, b, lookAlpha)
+                    return@Canvas
+                }
+                if (split && compared != null && preview != null && !holding) {
+                    val lineX = rect.left + rect.width * splitAt
+                    clipRect(right = lineX) { drawPhoto(compared, rect) }
+                    clipRect(left = lineX) {
+                        drawEdited(preview, lookImage, lookAlpha, detail, detailImage, detailLook, rect, ow, oh)
+                    }
+                    drawSplitLine(lineX, rect, lineWidth, handleRadius)
+                } else if (showBefore) {
+                    compared?.let { drawPhoto(it, rect) }
+                } else if (preview != null) {
+                    drawEdited(preview, lookImage, lookAlpha, detail, detailImage, detailLook, rect, ow, oh)
+                }
 
-        if (holding) {
-            Label(compareLabel(state), Modifier.align(Alignment.TopStart).padding(12.dp))
-        } else if (split || sideBySide) {
-            Label(compareLabel(state), Modifier.align(Alignment.TopStart).padding(12.dp))
-            Label("Edited", Modifier.align(Alignment.TopEnd).padding(12.dp))
-        } else {
-            val histogram = state.histogram
-            if (showHistogram && histogram != null) {
-                HistogramView(histogram, state.showClipping, viewModel::toggleClipping, Modifier.align(Alignment.TopEnd).padding(10.dp))
+                if (session != null && manual && !holding) {
+                    if (state.eraser && session.step.strokes.isNotEmpty()) drawPaintMask(session, rect, ow, oh)
+                    if (stroke.isNotEmpty() && !reshape) {
+                        val path = Path().apply {
+                            moveTo(stroke[0].x, stroke[0].y)
+                            for (i in 1 until stroke.size) lineTo(stroke[i].x, stroke[i].y)
+                            if (stroke.size == 1) lineTo(stroke[0].x + 0.1f, stroke[0].y)
+                        }
+                        drawPath(
+                            path,
+                            color = if (state.eraser) Color.White.copy(alpha = 0.45f) else EditorColors.Accent.copy(alpha = 0.35f),
+                            style = DrawStroke(width = brushPx * 2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
+                    }
+                    cursor?.let { drawBrushCursor(it, brushPx) }
+                }
             }
-            if (state.showClipping || state.dragging == DevelopParam.WHITES || state.dragging == DevelopParam.BLACKS) {
+
+            state.busy?.let { BusyPill(it, state.progress, Modifier.align(Alignment.TopCenter).padding(top = 10.dp)) }
+
+            if (holding) {
+                Label(compareLabel(state), Modifier.align(Alignment.TopStart).padding(12.dp))
+            } else if (split || sideBySide) {
+                Label(compareLabel(state), Modifier.align(Alignment.TopStart).padding(12.dp))
+                Label("Edited", Modifier.align(Alignment.TopEnd).padding(12.dp))
+            } else if (!showHistogram && (state.showClipping || state.dragging == DevelopParam.WHITES || state.dragging == DevelopParam.BLACKS)) {
                 Label("Clipping shown", Modifier.align(Alignment.TopStart).padding(12.dp))
             }
-        }
 
-        Row(
-            Modifier.align(Alignment.BottomStart).padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            RoundButton(Icons.AutoMirrored.Outlined.Undo, "Undo", state.canUndo && !state.saving, viewModel::undo)
-            RoundButton(Icons.AutoMirrored.Outlined.Redo, "Redo", state.canRedo && !state.saving, viewModel::redo)
-        }
-        Row(
-            Modifier.align(Alignment.BottomEnd).padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            RoundButton(
-                Icons.Outlined.BarChart,
-                if (showHistogram) "Hide histogram" else "Show histogram",
-                enabled = state.histogram != null,
-                onClick = { showHistogram = !showHistogram },
-                selected = showHistogram && state.compare == CompareMode.OFF,
-            )
-            RoundButton(
-                if (sideBySide) Icons.Outlined.ViewColumn else Icons.Outlined.VerticalSplit,
-                when (state.compare) {
-                    CompareMode.OFF -> "Compare with a split view"
-                    CompareMode.SPLIT -> "Compare side by side"
-                    CompareMode.SIDE_BY_SIDE -> "Stop comparing"
-                },
-                enabled = state.before != null,
-                onClick = {
-                    viewModel.setCompare(
-                        when (state.compare) {
-                            CompareMode.OFF -> CompareMode.SPLIT
-                            CompareMode.SPLIT -> CompareMode.SIDE_BY_SIDE
-                            CompareMode.SIDE_BY_SIDE -> CompareMode.OFF
-                        },
-                    )
-                },
-                selected = split || sideBySide,
-            )
-            HoldButton(Icons.Outlined.Compare, "Hold to compare", enabled = state.before != null) { holding = it }
-        }
+            Row(
+                Modifier.align(Alignment.BottomStart).padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                RoundButton(Icons.AutoMirrored.Outlined.Undo, "Undo", state.canUndo && !state.saving, viewModel::undo)
+                RoundButton(Icons.AutoMirrored.Outlined.Redo, "Redo", state.canRedo && !state.saving, viewModel::redo)
+            }
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                RoundButton(
+                    Icons.Outlined.BarChart,
+                    if (showHistogram) "Hide histogram" else "Show histogram",
+                    enabled = state.histogram != null,
+                    onClick = { showHistogram = !showHistogram },
+                    selected = showHistogram && state.compare == CompareMode.OFF,
+                )
+                RoundButton(
+                    if (sideBySide) Icons.Outlined.ViewColumn else Icons.Outlined.VerticalSplit,
+                    when (state.compare) {
+                        CompareMode.OFF -> "Compare with a split view"
+                        CompareMode.SPLIT -> "Compare side by side"
+                        CompareMode.SIDE_BY_SIDE -> "Stop comparing"
+                    },
+                    enabled = state.before != null,
+                    onClick = {
+                        viewModel.setCompare(
+                            when (state.compare) {
+                                CompareMode.OFF -> CompareMode.SPLIT
+                                CompareMode.SPLIT -> CompareMode.SIDE_BY_SIDE
+                                CompareMode.SIDE_BY_SIDE -> CompareMode.OFF
+                            },
+                        )
+                    },
+                    selected = split || sideBySide,
+                )
+                HoldButton(Icons.Outlined.Compare, "Hold to compare", enabled = state.before != null) { holding = it }
+            }
 
-        // The white balance and colour mix eyedroppers: tap the photo to pick.
-        state.picking?.let { target ->
-            PickOverlay(
-                target = target,
-                image = preview,
-                photo = photoRect(canvasSize, ow, oh, zoom, offset),
-                onPick = viewModel::pickAt,
-                onCancel = { viewModel.startPick(null) },
-            )
+            // The white balance and colour mix eyedroppers: tap the photo to pick.
+            state.picking?.let { target ->
+                PickOverlay(
+                    target = target,
+                    image = preview,
+                    photo = photoRect(canvasSize, ow, oh, zoom, offset),
+                    onPick = viewModel::pickAt,
+                    onCancel = { viewModel.startPick(null) },
+                )
+            }
         }
     }
 }
+
+/** Height of the strip above the photo that holds the histogram. */
+private val HISTOGRAM_STRIP = 72.dp
 
 /** Two copies of the photo fitted next to each other, or one above the other on a tall screen. */
 private fun sideBySideRects(canvas: Size, photoW: Int, photoH: Int): Pair<Rect, Rect> {
@@ -719,23 +989,49 @@ private fun sideBySideRects(canvas: Size, photoW: Int, photoH: Int): Pair<Rect, 
     }
 }
 
-private fun DrawScope.drawPhoto(image: ImageBitmap, rect: Rect) {
+private fun DrawScope.drawPhoto(image: ImageBitmap, rect: Rect, alpha: Float = 1f) {
     drawImage(
         image = image,
         srcOffset = IntOffset.Zero,
         srcSize = IntSize(image.width, image.height),
         dstOffset = IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
         dstSize = IntSize(rect.width.roundToInt(), rect.height.roundToInt()),
+        alpha = alpha,
         filterQuality = FilterQuality.High,
     )
 }
 
 /** Draws the sharper full-size patch over the part of the photo it covers. */
-private fun DrawScope.drawDetail(image: ImageBitmap, area: PhotoBox, rect: Rect, ow: Int, oh: Int) {
+private fun DrawScope.drawDetail(image: ImageBitmap, area: PhotoBox, rect: Rect, ow: Int, oh: Int, alpha: Float = 1f) {
     if (ow <= 0 || oh <= 0) return
     val sx = rect.width / ow
     val sy = rect.height / oh
-    drawPhoto(image, Rect(rect.left + area.left * sx, rect.top + area.top * sy, rect.left + area.right * sx, rect.top + area.bottom * sy))
+    drawPhoto(image, Rect(rect.left + area.left * sx, rect.top + area.top * sy, rect.left + area.right * sx, rect.top + area.bottom * sy), alpha)
+}
+
+/**
+ * The edited photo: the preview, the look over it at its intensity ([look] is the preview through
+ * the look at full strength), and the sharper zoomed-in patch with its own look copy.
+ */
+private fun DrawScope.drawEdited(
+    preview: ImageBitmap,
+    look: ImageBitmap?,
+    lookAlpha: Float,
+    detail: DetailPatch?,
+    detailImage: ImageBitmap?,
+    detailLook: ImageBitmap?,
+    rect: Rect,
+    ow: Int,
+    oh: Int,
+) {
+    drawPhoto(preview, rect)
+    if (look != null && lookAlpha > 0f) drawPhoto(look, rect, lookAlpha)
+    // While the patch's look copy is being made, the patch waits, so no square without the look shows.
+    val lookOn = look != null && lookAlpha > 0f
+    if (detail != null && detailImage != null && (!lookOn || detailLook != null)) {
+        drawDetail(detailImage, detail.area, rect, ow, oh)
+        if (detailLook != null && lookAlpha > 0f) drawDetail(detailLook, detail.area, rect, ow, oh, lookAlpha)
+    }
 }
 
 private fun DrawScope.drawSplitLine(x: Float, rect: Rect, width: Float, handle: Float) {
@@ -992,26 +1288,43 @@ private fun EditTool.paintHint(): String = when (this) {
     else -> "Paint where you want the change"
 }
 
-/** The tool row and the tab bar, shown when no tool is open. */
+/**
+ * A row of tools. When the panel comes back after a tool was used, the row is where it was with
+ * that tool in the middle ([lastTool]). [groupStart] marks the tools that begin a new group, with a
+ * thin divider before them.
+ */
 @Composable
-private fun ToolPicker(state: EditorState, viewModel: EditorViewModel, title: String? = null) {
+private fun ToolPicker(
+    state: EditorState,
+    viewModel: EditorViewModel,
+    tools: List<EditTool>,
+    listState: LazyListState,
+    lastTool: EditTool?,
+    showModels: Boolean,
+    groupStart: (EditTool) -> Boolean = { false },
+) {
     val applied = remember(state.history.steps) { state.history.steps.map { it.tool }.toSet() }
-    Column(Modifier.fillMaxWidth().background(EditorColors.Panel)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
-        title?.let {
-            Text(
-                it,
-                color = EditorColors.Muted,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp).semantics { heading() },
-            )
-        }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            items(EditorTools.onTab(state.tab), key = { it.name }) { tool ->
+    LaunchedEffect(lastTool) {
+        val index = tools.indexOf(lastTool)
+        if (index < 0) return@LaunchedEffect
+        // Wait for the row's first layout, bring the tool to the start, then back by half the free space.
+        snapshotFlow { listState.layoutInfo.viewportSize.width }.first { it > 0 }
+        listState.scrollToItem(index)
+        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return@LaunchedEffect
+        val shift = EditorSections.centreShiftPx(listState.layoutInfo.viewportSize.width, item.size)
+        if (shift > 0) listState.scrollBy(-shift.toFloat())
+    }
+    LazyRow(
+        state = listState,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.fillMaxWidth().background(EditorColors.Panel),
+    ) {
+        items(tools, key = { it.name }) { tool ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (groupStart(tool)) {
+                    Box(Modifier.padding(horizontal = 6.dp).size(width = 1.dp, height = 44.dp).background(EditorColors.Track))
+                }
                 ToolItem(
                     icon = tool.icon(),
                     label = tool.label,
@@ -1020,52 +1333,215 @@ private fun ToolPicker(state: EditorState, viewModel: EditorViewModel, title: St
                     onClick = { viewModel.openTool(tool) },
                 )
             }
-            if (state.tab == EditorTab.AI) {
-                item(key = "models") {
-                    ToolItem(Icons.Outlined.CloudDownload, "Models", dimmed = false, applied = false) { viewModel.showModels(true) }
+        }
+        if (showModels) {
+            item(key = "models") {
+                ToolItem(Icons.Outlined.CloudDownload, "Models", dimmed = false, applied = false) { viewModel.showModels(true) }
+            }
+        }
+    }
+}
+
+/**
+ * The editor's tab bar: Looks, Adjust, Portrait, AI and Crop (UX analysis §F9). The tabs share the
+ * width equally, so none is pushed off a narrow screen; TalkBack says "Adjust, tab, selected, 2 of 5".
+ */
+@Composable
+private fun SectionTabs(selected: EditorSection, cropEnabled: Boolean, onSelect: (EditorSection) -> Unit) {
+    val indicator = motionTween<Color>(Motion.SHORT_MS)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(EditorColors.Panel)
+            .padding(horizontal = 4.dp)
+            .padding(bottom = 6.dp)
+            .selectableGroup(),
+    ) {
+        EditorSection.entries.forEach { section ->
+            val on = section == selected
+            val enabled = section != EditorSection.CROP || cropEnabled
+            val tint by animateColorAsState(
+                targetValue = when {
+                    on -> EditorColors.Accent
+                    enabled -> EditorColors.Muted
+                    else -> EditorColors.Track
+                },
+                animationSpec = indicator,
+                label = "tab ${section.label}",
+            )
+            val bar by animateColorAsState(if (on) EditorColors.Accent else Color.Transparent, indicator, label = "tab bar ${section.label}")
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .selectable(selected = on, enabled = enabled, role = Role.Tab) { onSelect(section) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    section.label,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = tint,
+                )
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.size(width = 18.dp, height = 3.dp).clip(CircleShape).background(bar))
+            }
+        }
+    }
+}
+
+/**
+ * Adjust's segmented row: Light, Colour, Effects and Detail, the develop tabs. A dot marks a
+ * group with changes.
+ */
+@Composable
+private fun AdjustSegments(state: EditorState, onSelect: (EditorTab) -> Unit) {
+    SegmentRow(
+        labels = EditorSections.adjustTabs.map { it.label },
+        selected = EditorSections.adjustTabs.indexOf(state.tab),
+        marked = EditorSections.adjustTabs.map { tab -> tab.developGroup?.let { !state.settings.isDefault(it) } ?: false },
+        onSelect = { onSelect(EditorSections.adjustTabs[it]) },
+    )
+}
+
+/** Equal-width segments in one rounded track, each a tab for TalkBack. */
+@Composable
+private fun SegmentRow(labels: List<String>, selected: Int, marked: List<Boolean>, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(CircleShape)
+            .background(EditorColors.Chip)
+            .padding(3.dp)
+            .selectableGroup(),
+    ) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(if (on) EditorColors.Accent else Color.Transparent)
+                    .selectable(selected = on, role = Role.Tab) { onSelect(i) }
+                    .semantics { if (marked.getOrElse(i) { false }) stateDescription = if (on) "Selected, changed" else "Changed" }
+                    .padding(vertical = 7.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    label,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) EditorColors.OnAccent else EditorColors.Muted,
+                )
+                if (marked.getOrElse(i) { false }) {
+                    Spacer(Modifier.width(4.dp))
+                    Box(Modifier.size(4.dp).clip(CircleShape).background(if (on) EditorColors.OnAccent else EditorColors.Accent))
                 }
             }
         }
     }
 }
 
-/** Light, Colour, Effects and Detail hold the develop sliders; Portrait and AI hold tools. */
+/**
+ * Portrait: the tools in one row ordered by group (Skin, Face shape, Makeup, Body), with the
+ * groups as a segmented row above. A segment scrolls the row to its group; scrolling the row
+ * moves the segment, so every tool is still one swipe away.
+ */
 @Composable
-private fun TabsRow(state: EditorState, viewModel: EditorViewModel) {
-    Column(Modifier.fillMaxWidth().background(EditorColors.Panel)) {
-        // The tabs share the width equally, so none is pushed off a narrow screen.
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 6.dp).selectableGroup()) {
-            EditorTab.entries.forEach { tab ->
-                val selected = tab == state.tab
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        // A tab, so TalkBack says "Light, tab, selected, 1 of 6".
-                        .selectable(selected = selected, role = Role.Tab) { viewModel.selectTab(tab) }
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        tab.label,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) EditorColors.Accent else EditorColors.Muted,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Box(
-                        Modifier
-                            .size(width = 18.dp, height = 3.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) EditorColors.Accent else Color.Transparent),
-                    )
+private fun PortraitPanel(state: EditorState, viewModel: EditorViewModel, listState: LazyListState, lastTool: EditTool?, modifier: Modifier) {
+    val tools = remember { EditorSections.portraitOrder(EditorTools.onTab(EditorTab.PORTRAIT)) }
+    val groups = remember(tools) { PortraitGroup.entries.filter { g -> tools.any { EditorSections.groupOf(it) == g } } }
+    val current by remember(tools) {
+        derivedStateOf {
+            val tool = if (!listState.canScrollForward) tools.lastOrNull() else tools.getOrNull(listState.firstVisibleItemIndex)
+            tool?.let(EditorSections::groupOf) ?: PortraitGroup.SKIN
+        }
+    }
+    val scope = rememberCoroutineScope()
+    val reduceMotion = rememberReduceMotion()
+    val applied = remember(state.history.steps) { state.history.steps.map { it.tool }.toSet() }
+    Column(modifier) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
+        SegmentRow(
+            labels = groups.map { it.label },
+            selected = groups.indexOf(current),
+            marked = groups.map { g -> g.tools.any { it in applied } },
+            onSelect = { i ->
+                val index = EditorSections.firstIndexOf(groups[i], tools) ?: return@SegmentRow
+                scope.launch { if (reduceMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index) }
+            },
+        )
+        PanelNote(
+            if (state.faces == 0) "No face found. Auto needs a face; Manual paints the change by hand."
+            else "Tap a tool, then set how much. Hold the photo to see it without.",
+            Modifier.weight(1f),
+        )
+        ToolPicker(
+            state = state,
+            viewModel = viewModel,
+            tools = tools,
+            listState = listState,
+            lastTool = lastTool,
+            showModels = false,
+            groupStart = { tool -> tool != tools.first() && tools.getOrNull(tools.indexOf(tool) - 1)?.let(EditorSections::groupOf) != EditorSections.groupOf(tool) },
+        )
+    }
+}
+
+/**
+ * The develop tab's local tools in a sheet (UX analysis §F9 "Area…"): a light, colour or detail
+ * change limited to an area, and the fixes for fringes, moiré and glow. In a sheet of their own
+ * they no longer sit as a second row of the slider names under the sliders.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AreaToolsSheet(state: EditorState, onDismiss: () -> Unit, onOpen: (EditTool) -> Unit) {
+    val tools = EditorTools.onTab(state.tab)
+    val applied = remember(state.history.steps) { state.history.steps.map { it.tool }.toSet() }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = EditorColors.Panel,
+        contentColor = EditorColors.Ink,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Text("${state.tab.label}: area and fixes", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Change part of the photo only: pick a tool, then choose the area or paint it.",
+                fontSize = 13.sp,
+                color = EditorColors.Muted,
+            )
+            Spacer(Modifier.height(12.dp))
+            tools.chunked(AREA_COLUMNS).forEach { row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { tool ->
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            ToolItem(
+                                icon = tool.icon(),
+                                label = tool.label,
+                                dimmed = state.unavailable(tool) != null,
+                                applied = tool in applied,
+                                onClick = { onOpen(tool) },
+                            )
+                        }
+                    }
+                    repeat(AREA_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                 }
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
 }
+
+private const val AREA_COLUMNS = 4
 
 @Composable
 private fun ToolItem(icon: ImageVector, label: String, dimmed: Boolean, applied: Boolean, onClick: () -> Unit) {
@@ -1110,61 +1586,67 @@ private fun ToolItem(icon: ImageVector, label: String, dimmed: Boolean, applied:
     }
 }
 
-/** The open tool: mode, strength, brush and the cancel / apply bar. */
+/**
+ * The open tool: mode, strength, brush and the cancel / apply bar. It fills the panel; its
+ * controls scroll if they do not fit, and the cancel / apply bar stays at the bottom.
+ */
 @Composable
-private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: EditorViewModel) {
+private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: EditorViewModel, modifier: Modifier = Modifier) {
     val step = session.step
     val tool = step.tool
     val manual = step.mode == ToolMode.MANUAL
-    Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(EditorColors.Panel)
-            .padding(horizontal = 16.dp),
-    ) {
-        Spacer(Modifier.height(12.dp))
-        if (tool.modes.size > 1 || tool.masks.size > 1) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (tool.modes.size > 1) {
-                    Segmented(tool.modes.map { it.label }, tool.modes.indexOf(step.mode)) { viewModel.setMode(tool.modes[it]) }
+    Column(modifier.background(EditorColors.Panel)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            Spacer(Modifier.height(12.dp))
+            if (tool.modes.size > 1 || tool.masks.size > 1) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (tool.modes.size > 1) {
+                        Segmented(tool.modes.map { it.label }, tool.modes.indexOf(step.mode)) { viewModel.setMode(tool.modes[it]) }
+                    }
+                    if (tool.masks.size > 1) {
+                        Segmented(tool.masks.map { it.label }, tool.masks.indexOf(step.mask)) { viewModel.setMask(tool.masks[it]) }
+                    }
                 }
-                if (tool.masks.size > 1) {
-                    Segmented(tool.masks.map { it.label }, tool.masks.indexOf(step.mask)) { viewModel.setMask(tool.masks[it]) }
-                }
+                Spacer(Modifier.height(10.dp))
             }
-            Spacer(Modifier.height(10.dp))
+
+            if (tool.kind == ToolKind.ADJUST && !manual) {
+                AreaChips(step.area, enabled = !state.saving, onPick = viewModel::setArea)
+                Spacer(Modifier.height(8.dp))
+            }
+
+            IntensityRow(step.intensity, tool.minIntensity, tool.bipolar, enabled = !state.saving, onChange = viewModel::setIntensity)
+
+            if (manual) BrushRow(state.eraser, state.brushSize, viewModel::setEraser, viewModel::setBrushSize)
+
+            val hint = state.toolNote ?: when {
+                manual && state.eraser -> "Drag over the painted area to remove it"
+                manual && step.strokes.isEmpty() -> tool.paintHint()
+                manual -> "Paint more, or use the eraser to take some back"
+                else -> tool.description
+            }
+            Text(
+                hint,
+                fontSize = 12.sp,
+                color = EditorColors.Muted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            )
         }
-
-        if (tool.kind == ToolKind.ADJUST && !manual) {
-            AreaChips(step.area, enabled = !state.saving, onPick = viewModel::setArea)
-            Spacer(Modifier.height(8.dp))
-        }
-
-        IntensityRow(step.intensity, tool.minIntensity, tool.bipolar, enabled = !state.saving, onChange = viewModel::setIntensity)
-
-        if (manual) BrushRow(state.eraser, state.brushSize, viewModel::setEraser, viewModel::setBrushSize)
-
-        val hint = state.toolNote ?: when {
-            manual && state.eraser -> "Drag over the painted area to remove it"
-            manual && step.strokes.isEmpty() -> tool.paintHint()
-            manual -> "Paint more, or use the eraser to take some back"
-            else -> tool.description
-        }
-        Text(
-            hint,
-            fontSize = 12.sp,
-            color = EditorColors.Muted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        )
 
         Row(
-            Modifier.fillMaxWidth().height(52.dp),
+            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = viewModel::cancelTool) {
@@ -1284,7 +1766,7 @@ private fun BrushToggle(icon: ImageVector, description: String, selected: Boolea
 }
 
 @Composable
-private fun accentSlider() = SliderDefaults.colors(
+internal fun accentSlider() = SliderDefaults.colors(
     thumbColor = EditorColors.Accent,
     activeTrackColor = EditorColors.Accent,
     inactiveTrackColor = EditorColors.Track,

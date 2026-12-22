@@ -1,5 +1,20 @@
 package com.presetcam.ui.editor
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Brush as BrushIcon
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
+import com.presetcam.ui.theme.Motion
+import com.presetcam.ui.theme.motionTween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,11 +77,21 @@ import kotlin.math.sign
  * The sliders of one develop group, Lightroom style: the value is shown as you drag, a slow
  * drag moves in fine steps, a double tap resets the slider and a tap on the value lets you
  * type it. Sliders under a parent (vignette midpoint, sharpening radius ...) appear once the
- * parent is used. Light has Auto and Enhance; Colour has white balance presets and its own
- * screens for the colour mix, grading and black and white.
+ * parent is used. Light has Auto and Enhance; Colour has white balance and, behind one "More"
+ * row, its own screens for the colour mix, grading and black and white (UX analysis §F10).
+ *
+ * The group's name is not repeated here: the Adjust tab's segmented row above says it. The panel
+ * fills the height it is given and scrolls inside, so the photo keeps its size whatever the tab.
+ * [onOpenArea] opens the group's local tools (area-limited adjustments and fixes) when it has any.
  */
 @Composable
-internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: EditorViewModel) {
+internal fun DevelopPanel(
+    state: EditorState,
+    group: DevelopGroup,
+    viewModel: EditorViewModel,
+    modifier: Modifier = Modifier,
+    onOpenArea: (() -> Unit)? = null,
+) {
     var typing by remember { mutableStateOf<DevelopParam?>(null) }
     val section = if (group == DevelopGroup.COLOR) state.colourSection else DevelopSection.BASIC
     val colourBasics = DevelopParam.inGroup(DevelopGroup.COLOR)
@@ -75,18 +100,24 @@ internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: Ed
         group == DevelopGroup.COLOR -> !state.settings.isDefault(section)
         else -> !state.settings.isDefault(group)
     }
-    Column(Modifier.fillMaxWidth().background(EditorColors.Panel)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
+    Column(modifier.fillMaxWidth().background(EditorColors.Panel)) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                if (section == DevelopSection.BASIC) group.label else section.label,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
+            if (section != DevelopSection.BASIC) {
+                // Inside Colour mix, Grading or Black & white: the way back, and where you are.
+                PanelChip(
+                    text = "Colour",
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    onClick = { viewModel.selectColourSection(DevelopSection.BASIC) },
+                )
+                Text(section.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+            } else if (onOpenArea != null) {
+                PanelChip(text = "Area & fixes…", icon = Icons.Outlined.BrushIcon, enabled = !state.saving, onClick = onOpenArea)
+            }
+            Spacer(Modifier.weight(1f))
             TextButton(
                 onClick = {
                     when {
@@ -101,11 +132,10 @@ internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: Ed
                 Text("Reset", fontSize = 13.sp)
             }
         }
-        if (group == DevelopGroup.COLOR) ColourSectionTabs(state, viewModel)
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = if (section == DevelopSection.GRADING) 300.dp else 250.dp)
+                .weight(1f, fill = true)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 4.dp),
         ) {
@@ -118,6 +148,7 @@ internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: Ed
                     if (group == DevelopGroup.LIGHT) AutoRow(state, viewModel)
                     if (group == DevelopGroup.COLOR) WhiteBalanceRow(state, viewModel)
                     ParamSliders(DevelopParam.inGroup(group), state, viewModel, onType)
+                    if (group == DevelopGroup.COLOR) ColourMoreRow(state, viewModel)
                 }
             }
         }
@@ -130,22 +161,39 @@ internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: Ed
     }
 }
 
-/** [params] as sliders, each child slider shown only once its parent is used. */
+/**
+ * [params] as sliders, each child slider shown only once its parent is used. Children open and
+ * close with a short expand and fade once the finger lifts (UX analysis C4), never during the
+ * drag, so nothing moves under the finger.
+ */
 @Composable
 internal fun ParamSliders(params: List<DevelopParam>, state: EditorState, viewModel: EditorViewModel, onType: (DevelopParam) -> Unit) {
     // Whether each parent's children were showing when its current drag began. A plain map, not
     // state: it is only read back in the pass that a drag or a value change recomposes anyway.
     val shownAtDragStart = remember { HashMap<DevelopParam, Boolean>() }
+    val sizeIn = motionTween<IntSize>(Motion.MEDIUM_MS, Motion.EmphasizedDecelerate)
+    val sizeOut = motionTween<IntSize>(Motion.SHORT_MS, Motion.EmphasizedAccelerate)
+    val fadeInSpec = motionTween<Float>(Motion.MEDIUM_MS, Motion.Standard)
+    val fadeOutSpec = motionTween<Float>(Motion.SHORT_MS, Motion.Standard)
     params.forEach { p ->
         val parent = p.parent
-        if (parent != null) {
-            val used = state.settings[parent] != parent.default
-            val dragging = state.dragging == parent
-            val visible = ChildSliders.visible(used, dragging, shownAtDragStart[parent] ?: used)
-            if (!dragging) shownAtDragStart[parent] = used
-            if (!visible) return@forEach
+        if (parent == null) {
+            ParamSlider(p, state, viewModel, onType)
+            return@forEach
         }
-        ParamSlider(p, state, viewModel, onType)
+        val used = state.settings[parent] != parent.default
+        val dragging = state.dragging == parent
+        val visible = ChildSliders.visible(used, dragging, shownAtDragStart[parent] ?: used)
+        if (!dragging) shownAtDragStart[parent] = used
+        key(p) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = expandVertically(animationSpec = sizeIn, expandFrom = Alignment.Top) + fadeIn(animationSpec = fadeInSpec),
+                exit = shrinkVertically(animationSpec = sizeOut, shrinkTowards = Alignment.Top) + fadeOut(animationSpec = fadeOutSpec),
+            ) {
+                ParamSlider(p, state, viewModel, onType)
+            }
+        }
     }
 }
 
