@@ -25,9 +25,9 @@ class AeFrameRateTest {
 
     @Test
     fun aFasterLimitGetsTheClosestRangeTheCameraHas() {
-        // 1/125 s can not be a frame rate here: [60, 60] holds exposures to 1/60 s, and the still is
-        // held to 1/125 s at the shutter.
-        assertEquals(60 to 60, AeFrameRate.forSlowestShutter(125, phone))
+        // 1/125 s can not be a frame rate: [30, 30] holds exposures to 1/30 s (a fixed 60 fps viewfinder
+        // would only cost power), and the still is held to 1/125 s at the shutter.
+        assertEquals(30 to 30, AeFrameRate.forSlowestShutter(125, phone))
         assertEquals(30 to 30, AeFrameRate.forSlowestShutter(125, listOf(15 to 30, 30 to 30)))
     }
 
@@ -35,6 +35,14 @@ class AeFrameRateTest {
     fun lowLightRangesAreNeverChosen() {
         assertNull(AeFrameRate.forSlowestShutter(125, listOf(3 to 30, 7 to 30)))
         assertEquals(15 to 30, AeFrameRate.forSlowestShutter(10, listOf(7 to 30, 15 to 30)))
+    }
+
+    @Test
+    fun theHeatOrBatteryCapAlwaysWins() {
+        // Capped at 24 fps: 1/30 s can not be held without lifting the cap, so the closest under it.
+        assertEquals(24 to 24, AeFrameRate.forSlowestShutter(30, phone, maxFps = 24))
+        assertEquals(15 to 15, AeFrameRate.forSlowestShutter(15, phone, maxFps = 15))
+        assertNull(AeFrameRate.forSlowestShutter(30, listOf(30 to 30, 60 to 60), maxFps = 15))
     }
 
     @Test

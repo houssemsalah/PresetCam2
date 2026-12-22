@@ -746,6 +746,11 @@ void main() {
     }
     float pu = (float(g.x) + 0.5) / uScale / uPhoto.x;
     float pv = (float(g.y) + 0.5) / uScale / uPhoto.y;
+    // The analysis textures are read here, for every pixel, and only used inside the branches below:
+    // the Android emulator's GLSL translator returned wrong values for these reads made inside a branch
+    // (Highlights, Shadows, Clarity and Dehaze were off while the same reads outside one were exact).
+    vec4 guideHere = bilinear4(uGuide, pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
+    float hazeHere = bilinear4(uHaze, pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5).x;
 
     vec3 c = base.rgb;
     // 1. White balance and exposure.
@@ -764,7 +769,7 @@ void main() {
     float clarityEdge = 0.0;
 #ifndef NO_GUIDE
     if (uNeedTone == 1 || uNeedClarity == 1) {
-        vec4 gd = bilinear4(uGuide, pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
+        vec4 gd = guideHere;
         if (uNeedTone == 1) {
             toneBase = gd.x * logY + gd.y + uEv * (1.0 - gd.x);
             toneBase += (logY - toneBase) * TONE_EDGE * sstep(EDGE_CALM_FROM, EDGE_CALM_TO, gd.x);
@@ -779,7 +784,7 @@ void main() {
     // 2. Dehaze.
 #ifndef NO_DEHAZE
     if (uDehaze != 0.0) {
-        float t = bilinear4(uHaze, pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5).x;
+        float t = hazeHere;
         c = dehaze(uDehaze, t, skin, c);
     }
 #endif

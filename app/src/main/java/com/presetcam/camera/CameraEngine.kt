@@ -1656,7 +1656,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
         applyAntiBanding(builder, boundCamera, assistant.antiBanding)
         // Slowest shutter in auto exposure (R4 item 4): a frame-rate floor holds every frame to it.
-        if (manual == null && preset.mode == CaptureMode.PHOTO) applySlowestShutter(builder, boundCamera, assistant.autoSlowestShutter)
+        if (manual == null && preset.mode == CaptureMode.PHOTO) applySlowestShutter(builder, boundCamera, assistant.autoSlowestShutter, key?.previewFpsCap)
 
         when (val focus = preset.focus) {
             FocusSetting.Auto -> Unit
@@ -1807,11 +1807,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * Sets the auto-exposure frame-rate range that keeps exposures at or faster than 1/[slowestPerSecond] s
      * ([AeFrameRate]); nothing when there is no limit or the camera lists no fitting range.
      */
-    private fun applySlowestShutter(builder: CaptureRequestOptions.Builder, target: Camera, slowestPerSecond: Int) {
+    private fun applySlowestShutter(builder: CaptureRequestOptions.Builder, target: Camera, slowestPerSecond: Int, fpsCap: Int?) {
         if (slowestPerSecond <= 0) return
         val ranges = Camera2CameraInfo.from(target.cameraInfo)
             .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: return
-        val (lower, upper) = com.presetcam.domain.AeFrameRate.forSlowestShutter(slowestPerSecond, ranges.map { it.lower to it.upper }) ?: return
+        val (lower, upper) = com.presetcam.domain.AeFrameRate.forSlowestShutter(slowestPerSecond, ranges.map { it.lower to it.upper }, fpsCap) ?: return
         builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, android.util.Range(lower, upper))
         diagnostics.event(TAG, "Slowest shutter 1/$slowestPerSecond s: auto exposure frame rate $lower-$upper fps")
     }
