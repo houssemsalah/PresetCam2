@@ -51,7 +51,7 @@ object LutBaker {
      * complexion of the Monk Skin Tone scale fully (R13): the deepest tones (L 0.26-0.32, chroma
      * 0.011-0.018) and the lightest (chroma 0.015) fell outside the former lightness and chroma gates
      * and got no protection at all, and light skin with a yellow undertone (hue 85) only two thirds.
-     * The hue gate reaches 104-120 degrees because the look is baked on a 33-point lattice and read
+     * The hue gate reaches 110-126 degrees because the look is baked on a 33-point lattice and read
      * back with trilinear interpolation: the lattice points around a yellow-toned skin colour (MST 3
      * and 4, hue 85) sit at hues up to 107 and must be protected too, or the unprotected neighbours
      * turned that skin by 9-20 degrees. Past hue 88 the colour-amount gate tightens from 0.16-0.20 to
@@ -60,7 +60,7 @@ object LutBaker {
      * Neutral greys (no chroma), saturated colours, lips, sky and foliage stay outside.
      */
     fun skinWeight(lL: Double, c: Double, h: Double): Double {
-        val hw = LookColor.smoothstep(20.0, 32.0, h) * (1.0 - LookColor.smoothstep(104.0, 120.0, h))
+        val hw = LookColor.smoothstep(20.0, 32.0, h) * (1.0 - LookColor.smoothstep(110.0, 126.0, h))
         val yellowish = LookColor.smoothstep(88.0, 100.0, h)
         val cw = LookColor.smoothstep(0.004, 0.010, c) *
             (1.0 - LookColor.smoothstep(0.16 - 0.05 * yellowish, 0.20 - 0.04 * yellowish, c))
