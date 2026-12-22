@@ -636,8 +636,23 @@ class NewFeaturesTest {
 
     // ---------------------------------------------------------------- helpers: presets
 
+    /** The presets strip is closed by default: open it from the preset mark at the top, else the quick-settings pill. */
+    private fun showPresetStrip() {
+        if (device.hasObject(By.res("presets_all")) || device.hasObject(By.res("preset_search"))) return
+        val mark = device.findObject(By.desc(Pattern.compile("Preset .*Show presets")))
+        if (mark != null) {
+            mark.click()
+        } else {
+            if (!device.hasObject(By.res("presets_toggle"))) device.findObject(By.res("quick_unfold"))?.click()
+            (device.wait(Until.findObject(By.res("presets_toggle")), 5_000) ?: error("no presets button in the quick settings")).click()
+        }
+        device.wait(Until.findObject(By.res("presets_all")), 5_000) ?: error("presets strip did not open")
+        pause(400)
+    }
+
     private fun openBrowser() {
         if (device.findObject(By.res("preset_search")) != null) return
+        showPresetStrip()
         (device.wait(Until.findObject(By.res("presets_all")), 5_000) ?: error("no 'All' chip on the strip")).click()
         device.wait(Until.findObject(By.res("preset_search")), 5_000) ?: error("preset browser did not open")
         pause(600)

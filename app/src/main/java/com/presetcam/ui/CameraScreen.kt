@@ -10,7 +10,6 @@ import com.presetcam.ui.components.ModeOrderDialog
 import com.presetcam.ui.components.MultiExposureBar
 import com.presetcam.ui.components.MultiExposureGhost
 import com.presetcam.ui.components.SnapshotButton
-import com.presetcam.ui.components.VideoKindChips
 import com.presetcam.ui.components.arrangedModes
 import com.presetcam.ui.components.shelfPresets
 import android.content.ActivityNotFoundException
@@ -112,6 +111,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import com.presetcam.domain.extras.VideoKind
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.CameraFront
+import androidx.compose.material.icons.outlined.Timelapse
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.PhotoFilter
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -204,7 +220,6 @@ import com.presetcam.ui.components.Live3AOverlay
 import com.presetcam.ui.components.ModeCarousel
 import com.presetcam.ui.components.CustomSlots
 import com.presetcam.ui.components.CustomSlotsState
-import com.presetcam.ui.components.MultiFrameChips
 import com.presetcam.ui.components.MultiFrameChoice
 import com.presetcam.ui.components.PostviewBadge
 import com.presetcam.ui.components.ProPanel
@@ -363,6 +378,11 @@ fun CameraScreen(
     // MORE: the modes off the strip, as a grid over the panel above the shutter.
     val moreModes = remember(state.availableModes, extras) { com.presetcam.domain.extras.ModeOrder.more(state.availableModes, extras) }
     var showMore by rememberSaveable { mutableStateOf(false) }
+    // The presets strip, closed by default: opened from the pill or the preset mark at the top.
+    var showPresets by rememberSaveable { mutableStateOf(false) }
+    var showNotices by remember { mutableStateOf(false) }
+    var noticesNow by remember { mutableStateOf(emptyList<String>()) }
+    var showProTools by rememberSaveable { mutableStateOf(false) }
     // The looks filmstrip pictures each look on a small copy of what the camera sees, refreshed
     // every few seconds while it is open (and dropped when it closes).
     var lookFrame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
@@ -383,6 +403,7 @@ fun CameraScreen(
         }
     }
     androidx.activity.compose.BackHandler(enabled = showMore) { showMore = false }
+    androidx.activity.compose.BackHandler(enabled = showPresets || showLooks) { showPresets = false; showLooks = false }
     val currentModes by rememberUpdatedState(arranged)
     val currentMode by rememberUpdatedState(state.mode)
     val panoramaBusyNow by rememberUpdatedState(panoramaBusy)
@@ -634,7 +655,6 @@ fun CameraScreen(
             CaptureExtrasChips(motionLive, gestures, Modifier.align(Alignment.BottomStart).padding(10.dp))
 
             Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SessionTags(state)
                 if (showOverlay) LiveSensorInfo(live3AState)
                 if (assistant.showHistogram) HistogramView(histogram)
                 // Battery and heat care speaks first (it forecasts throttling); else the system's own heat note.
@@ -684,6 +704,33 @@ fun CameraScreen(
 
         // Layer 2: controls.
         Column(Modifier.fillMaxSize()) {
+            val multiFrameChoice = when (state.mode) {
+                // Pro adds the brackets and stacks a photographer sets up on purpose.
+                ShootingMode.PRO -> MultiFrameChoice(
+                    listOf(MultiFrame.OFF, MultiFrame.SMART, MultiFrame.HDR).map { it to it.label } +
+                        MultiFrame.entries.filter { it.proOnly }.map { it to it.label },
+                    preset.multiFrame,
+                )
+                ShootingMode.PHOTO, ShootingMode.BEAUTY -> MultiFrameChoice(
+                    listOf(MultiFrame.OFF to "Single", MultiFrame.SMART to "Smart", MultiFrame.HDR to "HDR merge"),
+                    preset.multiFrame,
+                )
+                ShootingMode.NIGHT -> MultiFrameChoice(
+                    listOf(MultiFrame.OFF to "Phone Night", MultiFrame.NIGHT to "Night stack"),
+                    preset.multiFrame,
+                )
+                else -> null
+            }
+            val noticeLines = BoundSession.warnings(
+                planned = plan?.warnings.orEmpty(),
+                plannedFps = plan?.preset?.takeIf { it.mode == CaptureMode.VIDEO }?.video?.fps,
+                boundFps = state.active?.let { it.measuredFps ?: it.fps },
+                timeLapse = state.active?.timeLapse == true,
+                plannedQuality = plan?.preset?.takeIf { it.mode == CaptureMode.VIDEO }?.video?.quality,
+                boundQuality = state.active?.videoSize?.let { BoundSession.qualityOf(it.width, it.height) },
+            ).filterNot { it.isResultRisk }.map { it.describe() }
+            // The pill and the zoom numbers share one place, as on the stock camera.
+            val pillShown = quickOpen && !showLooks && !showPresets && !showMore
             val quickBar: @Composable (Modifier) -> Unit = { placement -> QuickBar(
                 assistant = assistant,
                 options = preset.options,
@@ -707,35 +754,46 @@ fun CameraScreen(
                 soundForcedReason = remember { SoundPolicy.forcedBySystem(viewModel.systemPlaysShutterSound()) },
                 onSoundsOn = { on -> tick(); viewModel.setAllSounds(on) },
                 onMessage = viewModel::showMessage,
+                extra = QuickExtras(
+                    presetsOpen = showPresets,
+                    onTogglePresets = { tick(); showLooks = false; showPresets = !showPresets },
+                    multiFrame = multiFrameChoice,
+                    onMultiFrame = { tick(); viewModel.setMultiFrame(it) },
+                    videoKind = if (extrasContext.videoKinds) extras.videoKind else null,
+                    dualAvailable = true,
+                    onVideoKind = { kind -> tick(); extrasCtl.update { it.copy(videoKind = kind) } },
+                ),
                 expanded = quickOpen,
                 onExpanded = { quickOpen = it },
                 modifier = placement,
             ) }
-            // The top row keeps its height either way, so the viewfinder never moves; it holds the
-            // folded controls, while the open pill floats over the bottom of the viewfinder.
+            // The top row: only small status marks on the right, as on the stock camera. It keeps
+            // its height, so the 3:4 viewfinder under it never moves.
             Box(Modifier.fillMaxWidth().statusBarsPadding().height(QUICK_BAR_HEIGHT)) {
-                if (!quickOpen) {
-                    quickBar(Modifier)
-                } else {
-                    val front = state.facing == LensFacing.FRONT
-                    val flash = (preset.options.flash ?: assistant.flash).let { if (front && it == FlashSetting.AUTO) FlashSetting.OFF else it }
-                    val sizes = caps?.photoSizes?.let { PhotoResolutions.choices(it, assistant.photoAspect) }.orEmpty()
-                    QuickStatus(
-                        flashIcon = if (caps?.hasFlash == true || (front && !isVideo)) {
-                            when (flash) {
-                                FlashSetting.OFF -> Icons.Outlined.FlashOff
-                                FlashSetting.AUTO -> Icons.Outlined.FlashAuto
-                                FlashSetting.ON -> Icons.Outlined.FlashOn
-                            }
-                        } else {
-                            null
-                        },
-                        flashOn = flash != FlashSetting.OFF,
-                        megapixels = if (!isVideo && sizes.isNotEmpty()) savedSize(sizes, assistant.photoMegapixels, state.active?.photoSize, assistant.photoAspect).megapixels else null,
-                        lookOn = looksUsable && (preset.look != Look.NONE || !preset.filter.isIdentity),
-                        onClick = { showLooks = !showLooks },
-                    )
-                }
+                val front = state.facing == LensFacing.FRONT
+                val flash = (preset.options.flash ?: assistant.flash).let { if (front && it == FlashSetting.AUTO) FlashSetting.OFF else it }
+                val sizes = caps?.photoSizes?.let { PhotoResolutions.choices(it, assistant.photoAspect) }.orEmpty()
+                TopStatusRow(
+                    tags = sessionTags(state),
+                    flashIcon = if (caps?.hasFlash == true || (front && !isVideo)) {
+                        when (flash) {
+                            FlashSetting.OFF -> Icons.Outlined.FlashOff
+                            FlashSetting.AUTO -> Icons.Outlined.FlashAuto
+                            FlashSetting.ON -> Icons.Outlined.FlashOn
+                        }
+                    } else {
+                        null
+                    },
+                    flashOn = flash != FlashSetting.OFF,
+                    megapixels = if (!isVideo && sizes.isNotEmpty()) savedSize(sizes, assistant.photoMegapixels, state.active?.photoSize, assistant.photoAspect).megapixels else null,
+                    timerSeconds = if (isVideo) 0 else preset.options.timerSeconds,
+                    lookOn = looksUsable && (preset.look != Look.NONE || !preset.filter.isIdentity),
+                    presetName = state.presets.firstOrNull { it.id == state.selectedPresetId }?.name,
+                    notices = noticeLines.size,
+                    onLooks = { tick(); showPresets = false; showLooks = !showLooks },
+                    onPresets = { tick(); showLooks = false; showPresets = !showPresets },
+                    onNotices = { noticesNow = noticeLines; showNotices = true },
+                )
             }
             Spacer(Modifier.weight(1f))
             // Chips, status line and zoom sit directly above the control panel, so they move up
@@ -752,12 +810,12 @@ fun CameraScreen(
                 ),
                 caveats = remember(preset, caps) { PresetCaveats.of(preset, caps) },
                 limitsKey = preset.id,
-                status = if (caps != null && plan != null && streaming) {
+                // The lens / ISO / shutter line is part of the live sensor info, off unless asked for.
+                status = if (showOverlay && caps != null && plan != null && streaming) {
                     { statusLine(plan, live3AState.value, caps) }
                 } else {
                     null
                 },
-                showBefore = (preset.look != Look.NONE || !preset.filter.isIdentity || !preset.retouch.isNoOp) && !isRecording,
                 showFocusEnhancer = caps != null && !isVideo && caps.lenses.isNotEmpty() && preset.extension == ExtensionKind.NONE,
                 focusEnhancer = when {
                     state.closeUpForced -> FocusEnhancerState.FORCED
@@ -783,24 +841,6 @@ fun CameraScreen(
                 onStrength = viewModel::setExtensionStrength,
                 retouch = preset.retouch.takeIf { state.mode == ShootingMode.BEAUTY && !isRecording },
                 onRetouch = viewModel::setRetouch,
-                multiFrame = when (state.mode) {
-                    // Pro adds the brackets and stacks a photographer sets up on purpose.
-                    ShootingMode.PRO -> MultiFrameChoice(
-                        listOf(MultiFrame.OFF, MultiFrame.SMART, MultiFrame.HDR).map { it to it.label } +
-                            MultiFrame.entries.filter { it.proOnly }.map { it to it.label },
-                        preset.multiFrame,
-                    )
-                    ShootingMode.PHOTO, ShootingMode.BEAUTY -> MultiFrameChoice(
-                        listOf(MultiFrame.OFF to "Single", MultiFrame.SMART to "Smart", MultiFrame.HDR to "HDR merge"),
-                        preset.multiFrame,
-                    )
-                    ShootingMode.NIGHT -> MultiFrameChoice(
-                        listOf(MultiFrame.OFF to "Phone Night", MultiFrame.NIGHT to "Night stack"),
-                        preset.multiFrame,
-                    )
-                    else -> null
-                },
-                onMultiFrame = { tick(); viewModel.setMultiFrame(it) },
                 slots = if (state.mode == ShootingMode.PRO && !isRecording) {
                     CustomSlotsState(
                         filled = (1..CameraViewModel.CUSTOM_SLOTS).map { n -> state.presets.any { it.id == CameraViewModel.customSlotId(n) } },
@@ -832,15 +872,27 @@ fun CameraScreen(
                         smartGroup?.let { GroupChip(it) }
                     }
                 },
-                onWarnings = viewModel::openEditor,
-                onBefore = viewModel::setBeforeView,
                 onFocusEnhancer = { tick(); viewModel.cycleFocusEnhancer() },
                 onZoom = { tick(); viewModel.setZoom(it) },
                 minZoom = caps?.minZoom ?: 1f,
                 maxZoom = caps?.maxZoom ?: 1f,
                 onFineZoom = { viewModel.setZoom(it) },
+                showZoom = !pillShown,
+                onUnfold = if (!quickOpen && !showLooks && !showPresets && !showMore && !state.mode.isPro) {
+                    { tick(); quickOpen = true }
+                } else {
+                    null
+                },
             )
-            if (quickOpen) quickBar(Modifier.padding(bottom = 10.dp))
+            AnimatedVisibility(
+                visible = pillShown,
+                enter = fadeIn(motionTween(Motion.MEDIUM_MS)) + scaleIn(motionTween(Motion.MEDIUM_MS), initialScale = 0.92f),
+                exit = fadeOut(motionTween(Motion.SHORT_MS)) + scaleOut(motionTween(Motion.SHORT_MS), targetScale = 0.92f),
+            ) {
+                Box(Modifier.fillMaxWidth().heightIn(min = ZOOM_ROW_HEIGHT).padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+                    quickBar(Modifier)
+                }
+            }
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -864,13 +916,16 @@ fun CameraScreen(
                         enabled = true,
                         onChange = { change -> tick(); viewModel.updateWorking(change) },
                     )
-                    ProMonitorToggles(
-                        settings = proSettings,
-                        video = proVideoMode,
-                        plan = proPlan,
-                        onChange = { change -> tick(); proVideo.update(change) },
-                        onOpenSettings = { showProSheet = true },
-                    )
+                    // The monitoring tools (zebra, peaking, levels...) sit behind the grid button, as in Expert RAW.
+                    AnimatedVisibility(visible = showProTools) {
+                        ProMonitorToggles(
+                            settings = proSettings,
+                            video = proVideoMode,
+                            plan = proPlan,
+                            onChange = { change -> tick(); proVideo.update(change) },
+                            onOpenSettings = { showProSheet = true },
+                        )
+                    }
                     if (showProSheet) {
                         ProVideoSheet(
                             settings = proSettings,
@@ -883,18 +938,28 @@ fun CameraScreen(
                             onDismiss = { showProSheet = false },
                         )
                     }
-                    if (caps.zoomStops.size > 1) {
-                        LensPills(
-                            stops = caps.zoomStops,
-                            current = preset.zoomRatio,
-                            onSelect = { tick(); viewModel.setZoom(it) },
-                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
-                        )
+                    // Expert RAW's row: quick settings on the left, the lenses in the middle, tools on the right.
+                    Box(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = ZOOM_ROW_HEIGHT), contentAlignment = Alignment.Center) {
+                        RoundIconButton(
+                            if (quickOpen) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
+                            if (quickOpen) "Fold quick settings" else "Show quick settings",
+                            Modifier.align(Alignment.CenterStart).padding(start = 18.dp).testTag("quick_unfold"),
+                        ) { tick(); quickOpen = !quickOpen }
+                        if (caps.zoomStops.size > 1) {
+                            LensPills(stops = caps.zoomStops, current = preset.zoomRatio, onSelect = { tick(); viewModel.setZoom(it) })
+                        }
+                        RoundIconButton(
+                            Icons.Outlined.Apps,
+                            if (showProTools) "Hide pro tools" else "Pro tools",
+                            Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).testTag("pro_tools"),
+                        ) { tick(); showProTools = !showProTools }
                     }
                 }
                 if (showLooks) {
-                    // Looks grouped (Natural, Vivid, Warm…); the filter panel below says why they are
-                    // off when they are, so nothing shows here then.
+                    // "View original" sits over the filmstrip's top right, as on the stock camera's filters.
+                    if ((preset.look != Look.NONE || !preset.filter.isIdentity || !preset.retouch.isNoOp) && !isRecording) {
+                        HoldChip("View original", onHold = viewModel::setBeforeView, modifier = Modifier.align(Alignment.End).padding(end = 16.dp, top = 4.dp))
+                    }
                     if (looksUsable) {
                         LookBrowser(
                             selected = preset.look,
@@ -929,8 +994,8 @@ fun CameraScreen(
                         toggleLocked = isRecording,
                         onChange = viewModel::setFilter,
                     )
-                } else {
-                    // Favourites (no limit) plus the preset in use; "All N" opens the grouped,
+                } else if (showPresets || showPresetBrowser) {
+                    // Opened from the pill or the status mark. Favourites (no limit) plus the preset in use; "All N" opens the grouped,
                     // searchable browser. Badges come from the same check run after choosing.
                     val shelf = remember(state.visiblePresets, extras, state.selectedPresetId) {
                         shelfPresets(state.visiblePresets, extras, state.selectedPresetId)
@@ -963,15 +1028,6 @@ fun CameraScreen(
                         )
                     }
                 }
-                }
-                if (extrasContext.videoKinds && !isRecording && !showMore) {
-                    VideoKindChips(
-                        selected = extras.videoKind,
-                        enabled = !isRecording,
-                        dualAvailable = true,
-                        onSelect = { kind -> tick(); extrasCtl.update { it.copy(videoKind = kind) } },
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
                 }
                 // Thumbnail, shutter and flip, with the mode names underneath (as on the stock camera).
                 Row(
@@ -1100,6 +1156,9 @@ fun CameraScreen(
     if (state.editorOpen) {
         PresetEditorSheet(state = state, viewModel = viewModel, isRecording = isRecording)
     }
+    if (showNotices) {
+        NoticesDialog(lines = noticesNow, onEditPreset = viewModel::openEditor, onDismiss = { showNotices = false })
+    }
     if (showModeOrder) {
         ModeOrderDialog(extras = extras, onChange = extrasCtl::update, onDismiss = { showModeOrder = false })
     }
@@ -1110,6 +1169,8 @@ private val QUICK_BAR_HEIGHT = 56.dp
 private val QUICK_ICON_SIZE = 38.dp
 private val QUICK_ICON_SIZE_COMPACT = 34.dp
 private val QUICK_PILL_HEIGHT = 50.dp
+/** The zoom numbers' row; the pill takes the same place when it is open. */
+private val ZOOM_ROW_HEIGHT = 52.dp
 private const val DIMMED_ALPHA: Float = 0.4f
 /** The looks filmstrip's source frame: small (each look is rendered from it), refreshed this often. */
 private const val LOOK_FRAME_WIDTH = 120
@@ -1213,6 +1274,7 @@ private fun QuickBar(
     soundForcedReason: String?,
     onSoundsOn: (Boolean) -> Unit,
     onMessage: (String) -> Unit,
+    extra: QuickExtras,
     /** True: the floating pill over the bottom of the viewfinder; false: small icons along the top. */
     expanded: Boolean,
     onExpanded: (Boolean) -> Unit,
@@ -1223,10 +1285,11 @@ private fun QuickBar(
             assistant, options, isFront, isVideo, ultraHdrAvailable, hasFlash, showOverlay, enabled,
             onSettings, onToggleOverlay, onEdit, onAssistant, onOptions, photoChoices, boundPhotoSize,
             looksOpen, looksUsable, lookActive, onToggleLooks, soundForcedReason, onSoundsOn, onMessage,
+            extra,
         )
     }
     if (expanded) {
-        // The pill: a dark capsule with the controls spread across it and × at the end, which
+        // The pill: a dark translucent capsule with a hairline edge, the controls spread across it and × at the end, which
         // folds it into the top row. Too narrow for all of them, it scrolls instead of squeezing.
         BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             // At least the pill's width (so the controls spread evenly), more when they need it (it scrolls).
@@ -1235,8 +1298,10 @@ private fun QuickBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(QUICK_PILL_HEIGHT)
+                    .shadow(12.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(CircleShape)
                     .background(CamColors.Pill)
+                    .border(0.5.dp, Color.White.copy(alpha = 0.10f), CircleShape)
                     .padding(horizontal = 4.dp)
                     .testTag("quick_bar"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1262,23 +1327,11 @@ private fun QuickBar(
                 }
             }
         }
-    } else {
-        // Folded: the same controls, small, along the top right; the last one unfolds the pill.
-        CompositionLocalProvider(LocalQuickCompact provides true) {
-            Box(modifier.fillMaxWidth().height(QUICK_BAR_HEIGHT), contentAlignment = Alignment.CenterEnd) {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp).testTag("quick_bar"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items()
-                    QuickIcon(Icons.Outlined.ExpandLess, "Show quick settings", tag = "quick_unfold") { onExpanded(true) }
-                }
-            }
-        }
     }
+    // Folded, the zoom numbers take its place and a small round button beside them brings it back.
 }
 
-/** True inside the folded top row: smaller icons, closer together. */
+/** True inside a compact row: smaller icons, closer together. */
 private val LocalQuickCompact = staticCompositionLocalOf { false }
 
 @Composable
@@ -1305,24 +1358,10 @@ private fun QuickBarItems(
     soundForcedReason: String?,
     onSoundsOn: (Boolean) -> Unit,
     onMessage: (String) -> Unit,
+    extra: QuickExtras,
 ) {
     run {
         QuickIcon(Icons.Outlined.Settings, "Settings", enabled = enabled, onClick = onSettings)
-        // Speaker: mutes or unmutes every app sound (photo click and record beeps) in one tap. Where
-        // the law makes the phone play the click, it stays greyed and a tap says why.
-        val soundsOn = soundForcedReason != null || SoundPolicy.anyOn(assistant.shutterSound, assistant.recordingSounds)
-        QuickIcon(
-            if (soundsOn) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
-            when {
-                soundForcedReason != null -> "Camera sounds on, required here (tap for why)"
-                soundsOn -> "Camera sounds on. Tap to mute"
-                else -> "Camera sounds off. Tap to turn on"
-            },
-            dimmed = soundForcedReason != null,
-            tag = "sounds",
-        ) {
-            if (soundForcedReason != null) onMessage(soundForcedReason) else onSoundsOn(!soundsOn)
-        }
         // Flash belongs to the preset (it falls back to the global setting until changed here).
         // The front camera has a screen flash: on or off, since a screen cannot meter for auto.
         if (hasFlash || (isFront && !isVideo)) {
@@ -1396,8 +1435,33 @@ private fun QuickBarItems(
             dimmed = !looksUsable,
             onClick = onToggleLooks,
         )
+        extra.multiFrame?.let { choice -> MultiFrameQuick(choice, enabled, extra.onMultiFrame) }
+        extra.videoKind?.let { kind -> VideoKindQuick(kind, enabled, extra.dualAvailable, extra.onVideoKind) }
+        QuickIcon(
+            Icons.Outlined.PhotoFilter,
+            if (extra.presetsOpen) "Hide presets" else "Show presets",
+            active = extra.presetsOpen,
+            enabled = enabled,
+            tag = "presets_toggle",
+            onClick = extra.onTogglePresets,
+        )
         QuickIcon(Icons.Outlined.Info, if (showOverlay) "Hide live sensor info" else "Show live sensor info", active = showOverlay, onClick = onToggleOverlay)
         QuickIcon(Icons.Outlined.Tune, "Edit preset", enabled = enabled, tag = "edit_preset", onClick = onEdit)
+        // Speaker: mutes or unmutes every app sound (photo click and record beeps) in one tap. Where
+        // the law makes the phone play the click, it stays greyed and a tap says why.
+        val soundsOn = soundForcedReason != null || SoundPolicy.anyOn(assistant.shutterSound, assistant.recordingSounds)
+        QuickIcon(
+            if (soundsOn) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+            when {
+                soundForcedReason != null -> "Camera sounds on, required here (tap for why)"
+                soundsOn -> "Camera sounds on. Tap to mute"
+                else -> "Camera sounds off. Tap to turn on"
+            },
+            dimmed = soundForcedReason != null,
+            tag = "sounds",
+        ) {
+            if (soundForcedReason != null) onMessage(soundForcedReason) else onSoundsOn(!soundsOn)
+        }
     }
 }
 
@@ -1412,36 +1476,167 @@ private fun savedSize(choices: List<PhotoSize>, targetMp: Int, bound: PhotoSize?
     return PhotoResolutions.saved(streamed, aspect)
 }
 
-/**
- * The small status icons along the top right while the pill is open, as on the stock camera:
- * flash and photo size at a glance. Read as one line; the pill holds the controls themselves.
- */
+/** The pill's extra controls: presets, the capture type (single / smart / HDR...) and the video type. */
+internal class QuickExtras(
+    val presetsOpen: Boolean,
+    val onTogglePresets: () -> Unit,
+    val multiFrame: MultiFrameChoice?,
+    val onMultiFrame: (MultiFrame) -> Unit,
+    val videoKind: VideoKind?,
+    val dualAvailable: Boolean,
+    val onVideoKind: (VideoKind) -> Unit,
+)
+
+/** The capture type as one pill control: a short label that opens a menu of the choices. */
 @Composable
-private fun QuickStatus(flashIcon: ImageVector?, flashOn: Boolean, megapixels: Int?, lookOn: Boolean, onClick: () -> Unit) {
-    val turn = LocalIconRotation.current
-    val spoken = listOfNotNull(
-        flashIcon?.let { if (flashOn) "flash on" else "flash off" },
-        megapixels?.let { "$it megapixels" },
-        if (lookOn) "look on" else null,
-    ).joinToString(", ")
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp)
-            .clearAndSetSemantics { contentDescription = "Status: $spoken" },
-        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.End),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        flashIcon?.let {
-            Icon(it, contentDescription = null, tint = if (flashOn) CamColors.Accent else Color.White, modifier = Modifier.size(20.dp).rotateWithPhone(turn))
-        }
-        megapixels?.let {
-            Text("${it}M", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.rotateWithPhone(turn))
-        }
-        if (lookOn) {
-            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = CamColors.Accent, modifier = Modifier.size(20.dp).rotateWithPhone(turn).clickable(onClick = onClick))
+private fun MultiFrameQuick(choice: MultiFrameChoice, enabled: Boolean, onSelect: (MultiFrame) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = choice.options.firstOrNull { it.first == choice.selected }?.second ?: choice.selected.label
+    Box {
+        Text(
+            QuickLabels.short(label),
+            color = if (choice.selected != MultiFrame.OFF) CamColors.Accent else Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = enabled, onClickLabel = "Change capture type, now $label") { open = true }
+                .testTag("capture_type")
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .rotateWithPhone(LocalIconRotation.current),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(22.dp), containerColor = CamColors.Card) {
+            choice.options.forEach { (frame, name) ->
+                DropdownMenuItem(
+                    text = { Text(name, color = if (frame == choice.selected) CamColors.Accent else Color.White) },
+                    onClick = { open = false; onSelect(frame) },
+                )
+            }
         }
     }
+}
+
+/** Normal / Time-lapse / Dual video as one pill control. */
+@Composable
+private fun VideoKindQuick(selected: VideoKind, enabled: Boolean, dualAvailable: Boolean, onSelect: (VideoKind) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val icon = when (selected) {
+        VideoKind.NORMAL -> Icons.Outlined.Videocam
+        VideoKind.TIME_LAPSE -> Icons.Outlined.Timelapse
+        VideoKind.DUAL -> Icons.Outlined.CameraFront
+    }
+    Box {
+        QuickIcon(icon, "Video type: ${selected.label}", active = selected != VideoKind.NORMAL, enabled = enabled, tag = "video_kind") { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(22.dp), containerColor = CamColors.Card) {
+            VideoKind.entries.filter { it != VideoKind.DUAL || dualAvailable }.forEach { kind ->
+                DropdownMenuItem(
+                    text = { Text("${kind.label} video", color = if (kind == selected) CamColors.Accent else Color.White) },
+                    onClick = { open = false; onSelect(kind) },
+                )
+            }
+        }
+    }
+}
+
+internal object QuickLabels {
+    /** Short pill text for a capture type: "HDR merge" reads "HDR", "Phone Night" reads "Night". */
+    fun short(label: String): String = when (label) {
+        "HDR merge" -> "HDR"
+        "Phone Night" -> "Night"
+        "Night stack" -> "Stack"
+        else -> label.substringBefore(' ')
+    }
+}
+
+/**
+ * The top row, as on the stock camera: nothing on the left, small status marks on the right
+ * (what the session really runs, flash, photo size, timer, look, preset) and a warning mark when
+ * there are notices, which opens them. Each mark is read once as one line.
+ */
+@Composable
+private fun TopStatusRow(
+    tags: List<String>,
+    flashIcon: ImageVector?,
+    flashOn: Boolean,
+    megapixels: Int?,
+    timerSeconds: Int,
+    lookOn: Boolean,
+    presetName: String?,
+    notices: Int,
+    onLooks: () -> Unit,
+    onPresets: () -> Unit,
+    onNotices: () -> Unit,
+) {
+    val turn = LocalIconRotation.current
+    val spoken = listOfNotNull(
+        tags.joinToString(", ").ifEmpty { null },
+        flashIcon?.let { if (flashOn) "flash on" else "flash off" },
+        megapixels?.let { "$it megapixels" },
+        if (timerSeconds > 0) "timer $timerSeconds seconds" else null,
+        if (lookOn) "look on" else null,
+        presetName?.let { "preset $it" },
+    ).joinToString(", ")
+    Row(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.clearAndSetSemantics { contentDescription = "Status: $spoken" },
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tags.forEach { StatusText(it, turn) }
+            flashIcon?.let { Icon(it, null, tint = if (flashOn) CamColors.Accent else Color.White, modifier = Modifier.size(19.dp).rotateWithPhone(turn)) }
+            megapixels?.let { StatusText("${it}M", turn) }
+            if (timerSeconds > 0) StatusText("${timerSeconds}s", turn, accent = true)
+        }
+        if (lookOn) {
+            Icon(
+                Icons.Outlined.AutoAwesome, "Show looks", tint = CamColors.Accent,
+                modifier = Modifier.size(19.dp).rotateWithPhone(turn).clip(CircleShape).clickable(onClick = onLooks),
+            )
+        }
+        presetName?.let {
+            Icon(
+                Icons.Outlined.PhotoFilter, "Preset $it. Show presets", tint = CamColors.Accent,
+                modifier = Modifier.size(19.dp).rotateWithPhone(turn).clip(CircleShape).clickable(onClick = onPresets),
+            )
+        }
+        if (notices > 0) {
+            Icon(
+                Icons.Outlined.WarningAmber, "Notices ($notices). Read them", tint = CamColors.Accent,
+                modifier = Modifier.size(19.dp).rotateWithPhone(turn).clip(CircleShape).clickable(onClick = onNotices).testTag("notices"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusText(text: String, turn: State<Float>, accent: Boolean = false) {
+    Text(
+        text,
+        color = if (accent) CamColors.Accent else Color.White,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.3.sp,
+        maxLines = 1,
+        modifier = Modifier.rotateWithPhone(turn),
+    )
+}
+
+/** The session's notices in full, with a way to the preset that causes them. */
+@Composable
+private fun NoticesDialog(lines: List<String>, onEditPreset: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Notices") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { lines.forEach { Text(it, fontSize = 14.sp) } } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        dismissButton = { TextButton(onClick = { onDismiss(); onEditPreset() }) { Text("Edit preset") } },
+        containerColor = CamColors.Card,
+        shape = RoundedCornerShape(28.dp),
+    )
 }
 
 /**
@@ -1525,9 +1720,8 @@ private fun QuickIcon(
 }
 
 /** What the bound session really runs: locked lens, Ultra HDR, HLG, video size and fps, RAW. */
-@Composable
-private fun SessionTags(state: CameraUiState) {
-    val active = state.active ?: return
+private fun sessionTags(state: CameraUiState): List<String> {
+    val active = state.active ?: return emptyList()
     val preset = state.plan?.preset ?: state.working
     val tags = buildList {
         active.lockedLensId?.let { id ->
@@ -1551,8 +1745,7 @@ private fun SessionTags(state: CameraUiState) {
             if (active.hlgVideo) add("HLG")
         }
     }
-    if (tags.isEmpty()) return
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { tags.forEach { InfoTag(it) } }
+    return tags
 }
 
 @Composable
@@ -1581,7 +1774,6 @@ private fun ViewfinderCluster(
     limitsKey: String,
     /** Read inside [LiveStatusLine] only, so live 3A updates recompose just the status line. */
     status: (() -> Pair<String, String?>)?,
-    showBefore: Boolean,
     showFocusEnhancer: Boolean,
     focusEnhancer: FocusEnhancerState,
     zoomStops: List<ZoomStop>,
@@ -1590,23 +1782,23 @@ private fun ViewfinderCluster(
     onStrength: (Int) -> Unit,
     retouch: RetouchSettings?,
     onRetouch: (RetouchSettings) -> Unit,
-    multiFrame: MultiFrameChoice?,
-    onMultiFrame: (MultiFrame) -> Unit,
     slots: CustomSlotsState?,
     onSlotRecall: (Int) -> Unit,
     onSlotSave: (Int) -> Unit,
     auto: AutoDecision?,
     onAutoKeep: () -> Unit,
     onSuggestion: (String) -> Unit,
-    onWarnings: () -> Unit,
     smartChip: (@Composable () -> Unit)? = null,
-    onBefore: (Boolean) -> Unit,
     onFocusEnhancer: () -> Unit,
     onZoom: (Float) -> Unit,
     minZoom: Float = 1f,
     maxZoom: Float = 1f,
     /** Zoom from the fine ruler (no tick per step). */
     onFineZoom: (Float) -> Unit = onZoom,
+    /** False while the quick-settings pill holds the zoom row's place. */
+    showZoom: Boolean = true,
+    /** Brings the folded pill back; shown as a round button at the end of the zoom row. */
+    onUnfold: (() -> Unit)? = null,
 ) {
     // Holding a zoom stop opens the fine ruler in its place; × or a stop below it closes it.
     var fine by remember { mutableStateOf(false) }
@@ -1620,23 +1812,17 @@ private fun ViewfinderCluster(
         if (suggestion == null) smartChip?.invoke()
         strength?.let { StrengthSlider(it, onStrength) }
         retouch?.let { RetouchBar(it, onRetouch) }
-        multiFrame?.let { MultiFrameChips(it, onMultiFrame) }
         slots?.let { CustomSlots(it, onSlotRecall, onSlotSave) }
         auto?.let { AutoChip(it, onAutoKeep) }
         // Limits that change how the photo looks are listed in full, never folded behind "+N".
         val risks = warnings.filter { it.isResultRisk }
         val limits = caveats + risks.map { it.describe() }
         if (limits.isNotEmpty()) LimitsCard(key = limitsKey, lines = limits)
-        val others = warnings.filterNot { it.isResultRisk }
-        if (others.isNotEmpty()) NoticesChip(lines = others.map { it.describe() }, onEditPreset = onWarnings)
         status?.let { LiveStatusLine(it) }
-        if (showBefore || showFocusEnhancer) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (showBefore) HoldChip("Before", onHold = onBefore)
-                if (showFocusEnhancer) FocusEnhancerChip(focusEnhancer, onFocusEnhancer)
-            }
-        }
-        if (zoomStops.isNotEmpty()) {
+        // The close-up mark shows only while a close-up is on, like the stock camera's flower.
+        val closeUp = showFocusEnhancer && (focusEnhancer == FocusEnhancerState.AUTO_ACTIVE || focusEnhancer == FocusEnhancerState.FORCED)
+        if (closeUp) FocusEnhancerChip(focusEnhancer, onFocusEnhancer)
+        if (showZoom && (zoomStops.isNotEmpty() || onUnfold != null)) Box(Modifier.fillMaxWidth().heightIn(min = ZOOM_ROW_HEIGHT), contentAlignment = Alignment.Center) {
             if (fine && maxZoom > minZoom) {
                 ZoomRuler(
                     stops = zoomStops,
@@ -1647,7 +1833,10 @@ private fun ViewfinderCluster(
                     onClose = { fine = false },
                 )
             } else {
-                ZoomPills(stops = zoomStops, current = zoom, onSelect = onZoom, onLongPress = { fine = true })
+                if (zoomStops.isNotEmpty()) ZoomPills(stops = zoomStops, current = zoom, onSelect = onZoom, onLongPress = { fine = true })
+            }
+            if (onUnfold != null && !(fine && maxZoom > minZoom)) {
+                RoundIconButton(Icons.Outlined.ExpandLess, "Show quick settings", Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).testTag("quick_unfold"), onUnfold)
             }
         }
     }
@@ -1867,4 +2056,22 @@ private fun LiveSensorInfo(live: State<Live3AState>) {
 private fun LiveStatusLine(status: () -> Pair<String, String?>) {
     val (line, limit) = status()
     StatusLine(line, limit)
+}
+
+/** A round dark button with one icon, as the stock camera's flip and pill buttons. */
+@Composable
+private fun RoundIconButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val turn = LocalIconRotation.current
+    Box(
+        modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(CamColors.RoundButton)
+            .border(0.5.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp).rotateWithPhone(turn))
+    }
 }

@@ -256,6 +256,7 @@ class PhotoPresetCaptureTest {
         val what = "${preset.name} → ${if (expectFavourite) "favourite" else "not favourite"}"
         try {
             if (camera().uiState.value.mode.isVideo) selectMode(ShootingMode.PHOTO)
+            showPresetStrip()
             val onStrip = device.findObject(By.res(stripTag(preset)))
             val how: String
             if (onStrip != null) {
@@ -344,6 +345,7 @@ class PhotoPresetCaptureTest {
      * its card in the "All" browser, found with the browser's search.
      */
     private fun findChip(preset: CameraPreset): UiObject2? {
+        showPresetStrip()
         device.findObject(By.res(stripTag(preset)))?.let { return it }
         openBrowserOn(preset)
         return device.wait(Until.findObject(By.res("preset_card_${preset.id}")), 5_000)
@@ -351,8 +353,23 @@ class PhotoPresetCaptureTest {
 
     private fun stripTag(preset: CameraPreset) = "preset_${preset.id}"
 
+    /** The presets strip is closed by default: open it from the preset mark at the top, else the quick-settings pill. */
+    private fun showPresetStrip() {
+        if (device.hasObject(By.res("presets_all")) || device.hasObject(By.res("preset_search"))) return
+        val mark = device.findObject(By.desc(Pattern.compile("Preset .*Show presets")))
+        if (mark != null) {
+            mark.click()
+        } else {
+            if (!device.hasObject(By.res("presets_toggle"))) device.findObject(By.res("quick_unfold"))?.click()
+            (device.wait(Until.findObject(By.res("presets_toggle")), 5_000) ?: error("no presets button in the quick settings")).click()
+        }
+        device.wait(Until.findObject(By.res("presets_all")), 5_000) ?: error("presets strip did not open")
+        pause(400)
+    }
+
     /** Opens "All N" and searches for [preset] by name, so its card is on screen. */
     private fun openBrowserOn(preset: CameraPreset) {
+        showPresetStrip()
         if (device.findObject(By.res("preset_search")) == null) {
             (device.wait(Until.findObject(By.res("presets_all")), 5_000) ?: error("no 'All' chip on the strip")).click()
         }

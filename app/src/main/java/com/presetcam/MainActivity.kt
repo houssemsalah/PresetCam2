@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -145,7 +146,7 @@ class MainActivity : ComponentActivity() {
                         if (cropOpen && source != null) {
                             CropScreen(
                                 bitmap = source,
-                                geometry = editorViewModel.state.value.document.current.geometry,
+                                geometry = editorViewModel.state.collectAsState().value.document.current.geometry,
                                 onApply = { g -> editorViewModel.setGeometry(g); cropOpen = false },
                                 onCancel = { cropOpen = false },
                                 modifier = Modifier.fillMaxSize().background(Color.Black),
