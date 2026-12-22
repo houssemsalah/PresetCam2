@@ -32,16 +32,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       # Larger public-domain NASA portraits (works of the US government) for the face tools.
       # Optional: the tests use the bundled samples when a download fails.
@@ -61,7 +61,7 @@ jobs:
         run: ./gradlew --no-daemon -PallAbis=true :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Keep the APKs for the emulator jobs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ui-test-apks
           path: |
@@ -80,10 +80,10 @@ jobs:
       matrix:
         include: ${{ fromJSON(inputs.only && format('[{{"group":"only","classes":"{0}"}}]', inputs.only) || '[{"group":"tour","classes":"ScreenTourTest:2700"},{"group":"processing","classes":"ProcessingGalleryTest:1800 LookRenderTest:600 DevelopGpuCheckTest:300"},{"group":"quality","classes":"EditorQualityTest:2400"}]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Get the APKs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: ui-test-apks
           path: app/build/outputs/apk
@@ -152,7 +152,7 @@ jobs:
 
       - name: Keep this group's images
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ui-gallery-${{ matrix.group }}
           path: ui-out/
@@ -168,10 +168,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Get every group's images
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           pattern: ui-gallery-*
           path: groups
@@ -191,7 +191,7 @@ jobs:
           ls -R ui-out | head -100
 
       - name: Upload gallery
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: presetcam-ui-gallery
           path: ui-out/
