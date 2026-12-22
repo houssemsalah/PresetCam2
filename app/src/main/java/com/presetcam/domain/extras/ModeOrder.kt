@@ -9,6 +9,18 @@ object ModeOrder {
     val FIXED: Set<String> = setOf(ShootingMode.PHOTO.name, ShootingMode.VIDEO.name)
 
     /**
+     * Out of the box the strip reads PORTRAIT · PHOTO · VIDEO · MORE, as on the stock camera; the
+     * other modes wait in MORE until the user adds them to the strip.
+     */
+    val IN_MORE: Set<String> = listOf(
+        ShootingMode.NIGHT, ShootingMode.BEAUTY, ShootingMode.AUTO, ShootingMode.PRO, ShootingMode.PRO_VIDEO, ShootingMode.PANORAMA,
+    ).map { it.name }.toSet()
+
+    /** The modes behind MORE: [available] ones off the strip, in the user's order. */
+    fun more(available: List<ShootingMode>, extras: CameraExtras): List<ShootingMode> =
+        full(extras).filter { it in available && it.name in extras.hiddenModes && it.name !in FIXED }
+
+    /**
      * [available] in the user's order, without hidden modes. Modes the user never placed keep
      * their built-in order after the placed ones. [current] is kept even when hidden, so the
      * strip always shows where the camera is.
@@ -44,5 +56,5 @@ object ModeOrder {
         else -> extras.copy(hiddenModes = extras.hiddenModes + mode.name)
     }
 
-    fun reset(extras: CameraExtras): CameraExtras = extras.copy(modeOrder = emptyList(), hiddenModes = emptySet())
+    fun reset(extras: CameraExtras): CameraExtras = extras.copy(modeOrder = emptyList(), hiddenModes = IN_MORE)
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,9 +73,16 @@ fun ProPanel(
     }
 
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        // One dark pill of "name value" pairs, as in the stock Expert RAW: the open one in accent.
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            Modifier
+                .fillMaxWidth()
+                .clip(CircleShape)
+                .background(CamColors.Pill)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 6.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             params.forEach { param ->
                 val value = when (param) {
@@ -94,20 +102,33 @@ fun ProPanel(
                     }
                 }
                 val active = param == selected
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                val auto = value == "A" || value == "AF" || value == "AWB"
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(CircleShape)
                         .background(if (active) Color.White.copy(alpha = 0.12f) else Color.Transparent)
                         .clickable(enabled = enabled, role = Role.Tab) { selected = if (active) null else param }
                         .semantics {
                             this.selected = active
                             contentDescription = "${param.label} $value"
                         }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
                 ) {
-                    Text(param.label, color = if (active) CamColors.Accent else CamColors.Secondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text(
+                        param.label,
+                        color = if (active) CamColors.Accent else CamColors.Secondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(end = 5.dp),
+                    )
+                    Text(
+                        value,
+                        color = if (active) CamColors.Accent else if (auto) CamColors.Secondary else Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
                 }
             }
         }

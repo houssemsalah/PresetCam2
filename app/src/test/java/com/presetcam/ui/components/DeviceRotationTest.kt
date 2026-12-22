@@ -47,3 +47,12 @@ class DeviceRotationTest {
         assertEquals(270f, DeviceRotation.shortestTo(350f, -90f), 0f)
     }
 }
+
+class LensNamesTest {
+    @Test
+    fun expertRawNames() {
+        assertEquals(listOf("UW", "W", "T", "ST"), LensNames.of(listOf(0.6f, 1f, 3f, 5f)))
+        assertEquals(listOf("W", "T"), LensNames.of(listOf(1f, 2f)))
+        assertEquals(listOf("UW", "W", "T", "ST", "ST3"), LensNames.of(listOf(0.5f, 1f, 3f, 5f, 10f)))
+    }
+}

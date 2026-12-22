@@ -16,14 +16,17 @@ import org.junit.Test
 class ModeOrderTest {
     private val all = ShootingMode.entries.toList()
 
+    /** Every mode on the strip: the old default, before MORE. */
+    private val open = CameraExtras(hiddenModes = emptySet())
+
     @Test
     fun `no settings keep the built-in order`() {
-        assertEquals(all, ModeOrder.apply(all, CameraExtras()))
+        assertEquals(all, ModeOrder.apply(all, open))
     }
 
     @Test
     fun `moving a mode changes the strip and keeps every mode`() {
-        val moved = ModeOrder.move(CameraExtras(), VIDEO, -1)
+        val moved = ModeOrder.move(open, VIDEO, -1)
         val strip = ModeOrder.apply(all, moved)
         assertEquals(all.size, strip.size)
         assertEquals(strip.indexOf(VIDEO) + 1, strip.indexOf(PHOTO))
@@ -38,7 +41,7 @@ class ModeOrderTest {
 
     @Test
     fun `hidden modes leave the strip but photo and video stay`() {
-        var extras = ModeOrder.toggle(CameraExtras(), BEAUTY)
+        var extras = ModeOrder.toggle(open, BEAUTY)
         extras = ModeOrder.toggle(extras, PHOTO)
         val strip = ModeOrder.apply(all, extras)
         assertTrue(BEAUTY !in strip)
@@ -47,14 +50,14 @@ class ModeOrderTest {
 
     @Test
     fun `the current mode stays visible even when hidden`() {
-        val extras = ModeOrder.toggle(CameraExtras(), PRO)
+        val extras = ModeOrder.toggle(open, PRO)
         assertTrue(PRO in ModeOrder.apply(all, extras, current = PRO))
     }
 
     @Test
     fun `modes the camera lacks are not added by the order`() {
         val available = listOf(BEAUTY, AUTO, PHOTO, VIDEO, PRO, PRO_VIDEO)
-        val extras = CameraExtras(modeOrder = listOf(NIGHT.name, VIDEO.name, PORTRAIT.name, PHOTO.name))
+        val extras = open.copy(modeOrder = listOf(NIGHT.name, VIDEO.name, PORTRAIT.name, PHOTO.name))
         val strip = ModeOrder.apply(available, extras)
         assertEquals(listOf(VIDEO, PHOTO, BEAUTY, AUTO, PRO, PRO_VIDEO), strip)
     }
@@ -63,5 +66,26 @@ class ModeOrderTest {
     fun `normalizing never hides photo or video`() {
         val extras = CameraExtras(hiddenModes = setOf(PHOTO.name, VIDEO.name, PRO.name)).normalized()
         assertEquals(setOf(PRO.name), extras.hiddenModes)
+    }
+
+    @Test
+    fun `out of the box the strip is portrait photo video and the rest wait in more`() {
+        assertEquals(listOf(PORTRAIT, PHOTO, VIDEO), ModeOrder.apply(all, CameraExtras()))
+        assertEquals(listOf(NIGHT, BEAUTY, AUTO, PRO, PRO_VIDEO, ShootingMode.PANORAMA), ModeOrder.more(all, CameraExtras()))
+        assertTrue(PRO in ModeOrder.more(all, CameraExtras()))
+        assertTrue(PHOTO !in ModeOrder.more(all, CameraExtras()))
+    }
+
+    @Test
+    fun `adding a mode from more puts it on the strip`() {
+        val extras = ModeOrder.toggle(CameraExtras(), NIGHT)
+        assertTrue(NIGHT in ModeOrder.apply(all, extras))
+        assertTrue(NIGHT !in ModeOrder.more(all, extras))
+        assertEquals(CameraExtras().hiddenModes, ModeOrder.reset(extras).hiddenModes)
+    }
+
+    @Test
+    fun `more lists only modes this camera has`() {
+        assertEquals(listOf(AUTO, PRO), ModeOrder.more(listOf(AUTO, PHOTO, VIDEO, PRO), CameraExtras()))
     }
 }

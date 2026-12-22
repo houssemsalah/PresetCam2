@@ -26,6 +26,8 @@ import com.presetcam.ui.components.rememberIconRotation
 import com.presetcam.ui.components.rotateWithPhone
 import com.presetcam.ui.components.LocalIconRotation
 import com.presetcam.ui.components.ZoomRuler
+import com.presetcam.ui.components.LensPills
+import com.presetcam.ui.components.MoreModesPanel
 import com.presetcam.ui.theme.Motion
 import com.presetcam.ui.theme.motionTween
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -358,6 +360,10 @@ fun CameraScreen(
     val extrasWorking by extrasCtl.processing.collectAsStateWithLifecycle()
     var showModeOrder by rememberSaveable { mutableStateOf(false) }
     val arranged = remember(state.availableModes, extras, state.mode) { arrangedModes(state.availableModes, extras, state.mode) }
+    // MORE: the modes off the strip, as a grid over the panel above the shutter.
+    val moreModes = remember(state.availableModes, extras) { com.presetcam.domain.extras.ModeOrder.more(state.availableModes, extras) }
+    var showMore by rememberSaveable { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = showMore) { showMore = false }
     val currentModes by rememberUpdatedState(arranged)
     val currentMode by rememberUpdatedState(state.mode)
     val panoramaBusyNow by rememberUpdatedState(panoramaBusy)
@@ -689,7 +695,28 @@ fun CameraScreen(
             // The top row keeps its height either way, so the viewfinder never moves; it holds the
             // folded controls, while the open pill floats over the bottom of the viewfinder.
             Box(Modifier.fillMaxWidth().statusBarsPadding().height(QUICK_BAR_HEIGHT)) {
-                if (!quickOpen) quickBar(Modifier)
+                if (!quickOpen) {
+                    quickBar(Modifier)
+                } else {
+                    val front = state.facing == LensFacing.FRONT
+                    val flash = (preset.options.flash ?: assistant.flash).let { if (front && it == FlashSetting.AUTO) FlashSetting.OFF else it }
+                    val sizes = caps?.photoSizes?.let { PhotoResolutions.choices(it, assistant.photoAspect) }.orEmpty()
+                    QuickStatus(
+                        flashIcon = if (caps?.hasFlash == true || (front && !isVideo)) {
+                            when (flash) {
+                                FlashSetting.OFF -> Icons.Outlined.FlashOff
+                                FlashSetting.AUTO -> Icons.Outlined.FlashAuto
+                                FlashSetting.ON -> Icons.Outlined.FlashOn
+                            }
+                        } else {
+                            null
+                        },
+                        flashOn = flash != FlashSetting.OFF,
+                        megapixels = if (!isVideo && sizes.isNotEmpty()) savedSize(sizes, assistant.photoMegapixels, state.active?.photoSize, assistant.photoAspect).megapixels else null,
+                        lookOn = looksUsable && (preset.look != Look.NONE || !preset.filter.isIdentity),
+                        onClick = { showLooks = !showLooks },
+                    )
+                }
             }
             Spacer(Modifier.weight(1f))
             // Chips, status line and zoom sit directly above the control panel, so they move up
@@ -801,6 +828,15 @@ fun CameraScreen(
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (tall) 0.75f else 1f), Color.Black)))
                     .navigationBarsPadding(),
             ) {
+                if (showMore) {
+                    MoreModesPanel(
+                        modes = moreModes,
+                        current = state.mode,
+                        onSelect = { mode -> tick(); showMore = false; viewModel.setShootingMode(mode) },
+                        onAddToStrip = { mode -> tick(); extrasCtl.update { com.presetcam.domain.extras.ModeOrder.toggle(it, mode) } },
+                        onEdit = { showModeOrder = true },
+                    )
+                } else {
                 if (state.mode.isPro && caps != null) {
                     ProPanel(
                         preset = preset,
@@ -829,7 +865,7 @@ fun CameraScreen(
                         )
                     }
                     if (caps.zoomStops.size > 1) {
-                        ZoomPills(
+                        LensPills(
                             stops = caps.zoomStops,
                             current = preset.zoomRatio,
                             onSelect = { tick(); viewModel.setZoom(it) },
@@ -907,7 +943,8 @@ fun CameraScreen(
                         )
                     }
                 }
-                if (extrasContext.videoKinds && !isRecording) {
+                }
+                if (extrasContext.videoKinds && !isRecording && !showMore) {
                     VideoKindChips(
                         selected = extras.videoKind,
                         enabled = !isRecording,
@@ -1001,8 +1038,10 @@ fun CameraScreen(
                     modes = arranged,
                     current = state.mode,
                     enabled = !isRecording && !panoramaBusy,
-                    onSelect = { tick(); viewModel.setShootingMode(it) },
+                    onSelect = { tick(); showMore = false; viewModel.setShootingMode(it) },
                     onArrange = { showModeOrder = true },
+                    onMore = { tick(); showMore = !showMore },
+                    moreOpen = showMore,
                     modifier = Modifier.padding(bottom = 6.dp),
                 )
             }
@@ -1339,6 +1378,49 @@ private fun QuickBarItems(
     }
 }
 
+/** The size picked in the photo size menu ([PhotoResolutions.LARGEST] = the first). */
+private fun requestedSize(choices: List<PhotoSize>, targetMp: Int): PhotoSize =
+    if (targetMp == PhotoResolutions.LARGEST) choices.first() else choices.firstOrNull { it.megapixels <= targetMp } ?: choices.last()
+
+/** The photo saved: the picked size (a larger bound stream is scaled down to it), cropped to the aspect. */
+private fun savedSize(choices: List<PhotoSize>, targetMp: Int, bound: PhotoSize?, aspect: PhotoAspect): PhotoSize {
+    val requested = requestedSize(choices, targetMp)
+    val streamed = if (bound != null && bound.pixels < requested.pixels) bound else requested
+    return PhotoResolutions.saved(streamed, aspect)
+}
+
+/**
+ * The small status icons along the top right while the pill is open, as on the stock camera:
+ * flash and photo size at a glance. Read as one line; the pill holds the controls themselves.
+ */
+@Composable
+private fun QuickStatus(flashIcon: ImageVector?, flashOn: Boolean, megapixels: Int?, lookOn: Boolean, onClick: () -> Unit) {
+    val turn = LocalIconRotation.current
+    val spoken = listOfNotNull(
+        flashIcon?.let { if (flashOn) "flash on" else "flash off" },
+        megapixels?.let { "$it megapixels" },
+        if (lookOn) "look on" else null,
+    ).joinToString(", ")
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 14.dp)
+            .clearAndSetSemantics { contentDescription = "Status: $spoken" },
+        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        flashIcon?.let {
+            Icon(it, contentDescription = null, tint = if (flashOn) CamColors.Accent else Color.White, modifier = Modifier.size(20.dp).rotateWithPhone(turn))
+        }
+        megapixels?.let {
+            Text("${it}M", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.rotateWithPhone(turn))
+        }
+        if (lookOn) {
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = CamColors.Accent, modifier = Modifier.size(20.dp).rotateWithPhone(turn).clickable(onClick = onClick))
+        }
+    }
+}
+
 /**
  * Photo size menu. Lists only the sizes the camera driver offers apps at the current aspect, and
  * says plainly what the largest one is, so a sensor's bigger native modes are never implied.
@@ -1347,10 +1429,8 @@ private fun QuickBarItems(
 private fun ResolutionPicker(choices: List<PhotoSize>, targetMp: Int, bound: PhotoSize?, aspect: PhotoAspect, enabled: Boolean, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val largest = choices.first()
-    val requested = if (targetMp == PhotoResolutions.LARGEST) largest else choices.firstOrNull { it.megapixels <= targetMp } ?: choices.last()
-    // The photo saved: the picked size (a larger bound stream is scaled down to it), cropped to the aspect.
-    val streamed = if (bound != null && bound.pixels < requested.pixels) bound else requested
-    val current = PhotoResolutions.saved(streamed, aspect)
+    val requested = requestedSize(choices, targetMp)
+    val current = savedSize(choices, targetMp, bound, aspect)
     Box {
         Text(
             "${current.megapixels}M",

@@ -17,8 +17,8 @@ data class CameraExtras(
     val hiddenPresets: Set<String> = emptySet(),
     /** The mode strip's order by mode name; modes not listed keep their place after the listed ones. */
     val modeOrder: List<String> = emptyList(),
-    /** Modes taken off the strip by name. Photo and Video can never be hidden. */
-    val hiddenModes: Set<String> = emptySet(),
+    /** Modes off the strip (in MORE) by name. Photo and Video can never be hidden. */
+    val hiddenModes: Set<String> = ModeOrder.IN_MORE,
     /** What the Video mode records. */
     val videoKind: VideoKind = VideoKind.NORMAL,
     /** Time-lapse speed-up, 0 = automatic (see [TimeLapsePlan]). */

@@ -566,3 +566,63 @@ private fun awbName(state: Int?): String = when (state) {
 
 /** How far left to slide a held shutter to lock hold-to-record. */
 private val HOLD_LOCK_DISTANCE = 56.dp
+
+/**
+ * Pro lenses as the stock Expert RAW names them, in one dark pill: UW (ultra wide), W (main),
+ * T and ST (telephotos, nearest first). Only the real lenses: crops are left to pinch and the ruler.
+ */
+@Composable
+fun LensPills(stops: List<ZoomStop>, current: Float, onSelect: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val lenses = stops.filter { it.kind == ZoomStop.Kind.LENS }
+    if (lenses.size < 2) return
+    val names = LensNames.of(lenses.map { it.zoom })
+    val active = lenses.lastOrNull { current >= it.zoom * 0.98f } ?: lenses.first()
+    val turn = LocalIconRotation.current
+    Row(
+        modifier = modifier.clip(CircleShape).background(CamColors.Pill).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        lenses.forEachIndexed { i, stop ->
+            val on = stop == active
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(if (on) CamColors.Accent else Color.Transparent)
+                    .clickable(role = Role.Button, onClickLabel = "Zoom ${LensMap.label(stop.zoom)}x") { onSelect(stop.zoom) }
+                    .semantics {
+                        contentDescription = "${names[i]} lens, zoom ${LensMap.label(stop.zoom)}x"
+                        selected = on
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    names[i],
+                    color = if (on) CamColors.OnAccent else Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.rotateWithPhone(turn),
+                )
+            }
+        }
+    }
+}
+
+/** Expert RAW lens names for lens zooms in order: UW below 1x, W at 1x, then T, ST, ST2… */
+internal object LensNames {
+    fun of(zooms: List<Float>): List<String> {
+        var teles = 0
+        return zooms.map { z ->
+            when {
+                z < 0.95f -> "UW"
+                z < 1.5f -> "W"
+                else -> when (teles++) {
+                    0 -> "T"
+                    1 -> "ST"
+                    else -> "ST$teles"
+                }
+            }
+        }
+    }
+}

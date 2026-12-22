@@ -3,6 +3,16 @@ package com.presetcam.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.outlined.Panorama
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.FaceRetouchingNatural
+import androidx.compose.material.icons.outlined.Portrait
+import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,6 +71,10 @@ fun ModeCarousel(
     onSelect: (ShootingMode) -> Unit,
     modifier: Modifier = Modifier,
     onArrange: (() -> Unit)? = null,
+    /** The trailing MORE label (the stock camera's grid of the other modes); null hides it. */
+    onMore: (() -> Unit)? = null,
+    /** MORE is open: its label reads as the selected one. */
+    moreOpen: Boolean = false,
 ) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = modes.indexOf(current).coerceAtLeast(0))
     val fling = rememberSnapFlingBehavior(listState)
@@ -154,6 +168,32 @@ fun ModeCarousel(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 )
             }
+            if (onMore != null) {
+                item(key = "MORE") {
+                    Text(
+                        text = "MORE",
+                        color = if (moreOpen) Color.White else if (enabled) CamColors.Secondary else CamColors.Secondary.copy(alpha = 0.4f),
+                        fontSize = 14.sp,
+                        fontWeight = if (moreOpen) FontWeight.Bold else FontWeight.SemiBold,
+                        letterSpacing = 0.6.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .combinedClickable(
+                                enabled = enabled,
+                                role = Role.Button,
+                                onClickLabel = if (moreOpen) "Close more modes" else "More modes",
+                                onLongClickLabel = if (onArrange != null) "Arrange modes" else null,
+                                onLongClick = onArrange,
+                                onClick = onMore,
+                            )
+                            .testTag("mode_more")
+                            .semantics { selected = moreOpen }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -195,3 +235,111 @@ private suspend fun LazyListState.centre(index: Int, animate: Boolean) {
     val offset = ModeCentring.centringOffset(size)
     if (animate && known != null) animateScrollToItem(index, offset) else scrollToItem(index, offset)
 }
+
+/**
+ * MORE: the other modes as a grid of round icons with their names, over the panel above the
+ * shutter, as on the stock camera. A tap switches to that mode and closes the grid; a long press
+ * adds it to the mode strip; the pencil arranges the strip.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun MoreModesPanel(
+    modes: List<ShootingMode>,
+    current: ShootingMode,
+    onSelect: (ShootingMode) -> Unit,
+    onAddToStrip: (ShootingMode) -> Unit,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val turn = LocalIconRotation.current
+    androidx.compose.foundation.layout.Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("more_modes")) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Text("More modes", color = CamColors.Secondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            androidx.compose.material3.IconButton(onClick = onEdit) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.material.icons.Icons.Outlined.Edit,
+                    contentDescription = "Arrange modes",
+                    tint = Color.White,
+                    modifier = Modifier.rotateWithPhone(turn),
+                )
+            }
+        }
+        if (modes.isEmpty()) {
+            Text(
+                "Every mode is on the strip. Use the pencil to move some back here.",
+                color = CamColors.Secondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(vertical = 16.dp),
+            )
+        }
+        modes.chunked(MORE_COLUMNS).forEach { row ->
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                row.forEach { mode ->
+                    val active = mode == current
+                    androidx.compose.foundation.layout.Column(
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .combinedClickable(
+                                role = Role.Button,
+                                onClickLabel = "Switch to ${mode.label}",
+                                onLongClickLabel = "Add ${mode.label} to the mode strip",
+                                onLongClick = { onAddToStrip(mode) },
+                                onClick = { onSelect(mode) },
+                            )
+                            .testTag("more_${mode.name.lowercase(Locale.ROOT)}")
+                            .semantics { selected = active }
+                            .padding(vertical = 6.dp),
+                    ) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier
+                                .size(56.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(if (active) CamColors.Accent else CamColors.RoundButton),
+                            contentAlignment = androidx.compose.ui.Alignment.Center,
+                        ) {
+                            val tint = if (active) CamColors.OnAccent else Color.White
+                            val icon = ModeIcons.of(mode)
+                            if (icon != null) {
+                                androidx.compose.material3.Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp).rotateWithPhone(turn))
+                            } else {
+                                Text(ModeIcons.badge(mode), color = tint, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.rotateWithPhone(turn))
+                            }
+                        }
+                        Text(
+                            mode.label,
+                            color = if (active) CamColors.Accent else Color.White,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+                // Keeps the last row's items the same width as the full rows above.
+                repeat(MORE_COLUMNS - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** The icon for each mode in MORE; Pro modes read as a text badge, as on the stock camera. */
+internal object ModeIcons {
+    fun of(mode: ShootingMode): androidx.compose.ui.graphics.vector.ImageVector? = when (mode) {
+        ShootingMode.NIGHT -> androidx.compose.material.icons.Icons.Outlined.NightsStay
+        ShootingMode.PORTRAIT -> androidx.compose.material.icons.Icons.Outlined.Portrait
+        ShootingMode.BEAUTY -> androidx.compose.material.icons.Icons.Outlined.FaceRetouchingNatural
+        ShootingMode.AUTO -> androidx.compose.material.icons.Icons.Outlined.AutoAwesome
+        ShootingMode.PHOTO -> androidx.compose.material.icons.Icons.Outlined.PhotoCamera
+        ShootingMode.VIDEO -> androidx.compose.material.icons.Icons.Outlined.Videocam
+        ShootingMode.PANORAMA -> androidx.compose.material.icons.Icons.Outlined.Panorama
+        ShootingMode.PRO, ShootingMode.PRO_VIDEO -> null
+    }
+
+    fun badge(mode: ShootingMode): String = if (mode == ShootingMode.PRO_VIDEO) "PRO\n▶" else "PRO"
+}
+
+private const val MORE_COLUMNS = 4
