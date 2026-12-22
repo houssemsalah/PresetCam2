@@ -546,18 +546,6 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /**
-     * For RAW or RAW+JPEG on a locked lens: the same lens with JPEG only, tried before the lens lock is
-     * dropped, so a lens that cannot stream RAW still gives its own photo instead of a 1x DNG (R3).
-     */
-    private fun jpegOnLens(key: BindKey): List<BindKey> =
-        if (key.lockedLensId != null && key.session.photoFormat.includesRaw) {
-            val jpeg = key.session.copy(photoFormat = PhotoFormat.JPEG)
-            listOf(key.copy(session = jpeg), key.copy(session = jpeg, ultraHdr = false))
-        } else {
-            emptyList()
-        }
-
-    /**
      * After unbinding, waits up to [CLOSE_WAIT_MS] for [previous] to close, so the next configuration
      * is not opened while the old session still holds the camera (both 5x refusals of R20 happened then).
      */
@@ -1009,19 +997,21 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             // the zoom pill or the preset, and the optical lens matters more than the HDR container:
             // dropping the lock first saved 5x + Ultra HDR photos from the 3x lens (R7).
             // Motion photos give way first (they are an extra); a panorama needs its frames and keeps them longest.
-            val withoutMotion = if (key.frameTap == FrameTap.MOTION) listOf(key.copy(frameTap = null)) else emptyList()
-            val all = listOf(
-                key,
-                key.copy(recorder = key.recorder.safe()),
-            ) + withoutMotion + listOf(
-                key.copy(ultraHdr = false),
-            ) + jpegOnLens(key) + listOf(
-                key.copy(lockedLensId = null),
-                key.copy(lockedLensId = null, ultraHdr = false),
-                key.copy(gpuFilter = false),
-                key.copy(lockedLensId = null, ultraHdr = false, gpuFilter = false),
-                key.copy(lockedLensId = null, ultraHdr = false, gpuFilter = false, frameTap = null),
-            ).distinct()
+            // The order itself is BindFallback's, unit-tested (R3: RAW becomes JPEG on the same lens before
+            // the lock goes; R7: Ultra HDR goes before the lock).
+            val all = com.presetcam.domain.BindFallback.order(
+                motionFrames = key.frameTap == FrameTap.MOTION,
+                rawOnLockedLens = key.lockedLensId != null && key.session.photoFormat.includesRaw,
+            ).map { f ->
+                var k = key
+                if (f.safeRecorder) k = k.copy(recorder = k.recorder.safe())
+                if (f.dropFrameTap) k = k.copy(frameTap = null)
+                if (f.dropUltraHdr) k = k.copy(ultraHdr = false)
+                if (f.jpegOnly) k = k.copy(session = k.session.copy(photoFormat = PhotoFormat.JPEG))
+                if (f.dropLensLock) k = k.copy(lockedLensId = null)
+                if (f.dropGpuFilter) k = k.copy(gpuFilter = false)
+                k
+            }.distinct()
             val candidates = all.filter { !refusals.isFailed(it) }.ifEmpty { listOf(all.last()) }
             val bound = candidates.firstOrNull { candidate ->
                 if (candidate != key) {
