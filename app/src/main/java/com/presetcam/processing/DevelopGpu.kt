@@ -467,6 +467,36 @@ internal class DevelopGpu private constructor(
         private const val EGL_OPENGL_ES3_BIT = 0x40
 
         /** Starts the GPU engine and checks it against the Kotlin reference. */
+        /**
+         * Where a failed start-up check comes from, in words for the report: the shader built without
+         * one stage at a time at default settings (a stage whose absence makes the GPU match is code
+         * its compiler gets wrong), each slider alone, GL errors while setting uniforms, and the
+         * kernel uniforms at defaults. Runs on the GL thread, before the test image is released.
+         */
+        private fun diagnose(gpu: DevelopGpu, bitmap: Bitmap, analysis: DevelopAnalysis): String {
+            val defaults = com.presetcam.domain.develop.DevelopSettings()
+            val atDefaults = DevelopUniforms(defaults, DevelopSelfCheck.frame)
+            val variants = runCatching {
+                val reference = DevelopSelfCheck.reference(analysis, defaults)
+                DevelopShaders.STAGE_SWITCHES.joinToString(" ") { sw ->
+                    val r = gpu.withMain(DevelopShaders.mainWithout(sw)) {
+                        DevelopSelfCheck.compare(reference, gpu.developPixels(bitmap, atDefaults, analysis))
+                    }
+                    "$sw:" + (if (r.passed) "MATCHES" else "%.0f%%".format(r.farShare * 100))
+                }
+            }.getOrElse { "failed: ${it.message}" }
+            val culprits = runCatching {
+                DevelopSelfCheck.culprits(analysis) { s -> gpu.developPixels(bitmap, DevelopUniforms(s, DevelopSelfCheck.frame), analysis) }
+            }.getOrElse { listOf("per-slider check failed: ${it.message}") }
+            val uniforms = DevelopShaders.mainUniforms(atDefaults, analysis, DevelopSelfCheck.WIDTH, DevelopSelfCheck.HEIGHT, 0, 0, 0, 0)
+                .filter { it.kind != GlUniform.Kind.FLOAT_ARRAY }
+                .joinToString(" ") { v -> v.name + "=" + (if (v.floats.isNotEmpty()) v.floats.joinToString(",") { "%.4g".format(it) } else v.ints.joinToString(",")) }
+            return "shader without one stage, at defaults: $variants; " +
+                (if (culprits.isEmpty()) "only with sliders combined" else culprits.joinToString("; ")) +
+                (if (gpu.uniformErrors.isEmpty()) "; no uniform errors" else "; uniform errors: ${gpu.uniformErrors.joinToString()}") +
+                "; kernel uniforms at defaults: $uniforms"
+        }
+
         suspend fun create(): Setup {
             val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "develop-gpu") }
             val dispatcher = executor.asCoroutineDispatcher()
@@ -483,38 +513,16 @@ internal class DevelopGpu private constructor(
                     val analysis = DevelopSelfCheck.analysis()
                     val u = DevelopUniforms(DevelopSelfCheck.settings, DevelopSelfCheck.frame)
                     val result = DevelopSelfCheck.compare(DevelopSelfCheck.reference(analysis), gpu.developPixels(bitmap, u, analysis))
-                    // On a mismatch, name the stages that differ (a few dozen tiny renders, only then).
-                    val culprits = if (result.passed) emptyList() else runCatching {
-                        DevelopSelfCheck.culprits(analysis) { s -> gpu.developPixels(bitmap, DevelopUniforms(s, DevelopSelfCheck.frame), analysis) }
-                    }.getOrElse { listOf("per-slider check failed: ${it.message}") }
+                    // On a mismatch, find where it comes from while the GL context and the test image still
+                    // exist: each slider alone, and the shader built without one stage at a time.
+                    val diagnosis = if (result.passed) null else diagnose(gpu, bitmap, analysis)
                     bitmap.recycle()
                     gpu.trim()
-                    if (result.passed) {
+                    if (diagnosis == null) {
                         Setup.Ready(gpu, gpu.renderer, result)
                     } else {
                         gpu.close()
-                        // Which stage, left out of the compiled shader, makes the GPU match at defaults (a compiler fault).
-                        val variants = runCatching {
-                            DevelopShaders.STAGE_SWITCHES.joinToString(" ") { sw ->
-                                val r = gpu.withMain(DevelopShaders.mainWithout(sw)) {
-                                    DevelopSelfCheck.compare(
-                                        DevelopSelfCheck.reference(analysis, com.presetcam.domain.develop.DevelopSettings()),
-                                        gpu.developPixels(bitmap, DevelopUniforms(com.presetcam.domain.develop.DevelopSettings(), DevelopSelfCheck.frame), analysis),
-                                    )
-                                }
-                                "$sw:" + (if (r.passed) "MATCHES" else "%.0f%%".format(r.farShare * 100))
-                            }
-                        }.getOrElse { "variants failed: ${it.message}" }
-                        val where = "shader without one stage, at defaults: $variants; " +
-                            (if (culprits.isEmpty()) "only with sliders combined" else culprits.joinToString("; ")) +
-                            (if (gpu.uniformErrors.isEmpty()) "; no uniform errors" else "; uniform errors: ${gpu.uniformErrors.joinToString()}") +
-                            "; kernel uniforms at defaults: " + DevelopShaders.mainUniforms(
-                                DevelopUniforms(com.presetcam.domain.develop.DevelopSettings(), DevelopSelfCheck.frame), analysis,
-                                DevelopSelfCheck.WIDTH, DevelopSelfCheck.HEIGHT, 0, 0, 0, 0,
-                            ).filter { it.kind != GlUniform.Kind.FLOAT_ARRAY }.joinToString(" ") { v ->
-                                v.name + "=" + (if (v.floats.isNotEmpty()) v.floats.joinToString(",") { "%.4g".format(it) } else v.ints.joinToString(","))
-                            }
-                        Setup.Failed("GPU result differs from the reference (${"%.2f".format(result.farShare * 100)}% off, worst ${result.worst}) on ${gpu.renderer}; differs in: $where")
+                        Setup.Failed("GPU result differs from the reference (${"%.2f".format(result.farShare * 100)}% off, worst ${result.worst}) on ${gpu.renderer}; differs in: $diagnosis")
                     }
                 }
             } catch (e: Throwable) {
