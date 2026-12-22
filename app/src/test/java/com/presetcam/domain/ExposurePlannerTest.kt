@@ -209,6 +209,26 @@ class ExposurePlannerTest {
     }
 
     @Test
+    fun `RAW on a locked lens is only dropped on evidence`() {
+        // R3 acts only when the lens's own RAW size is known and the logical list is known and lacks it:
+        // with no logical RAW list (unknown), the 3x RAW preset keeps RAW.
+        val lenses = S25_ULTRA_LENSES.map { lens ->
+            if (lens.id == "6") lens.copy(supportsRaw = true, maxRawSize = PhotoSize(4000, 3000)) else lens
+        }
+        val unknown = ExposurePlanner.plan(DefaultPresets.DAYLIGHT_RAW.copy(zoomRatio = 3f, lens = LensChoice.LOCK), s25UltraRear(lenses = lenses))
+        assertEquals("6", unknown.lens?.id)
+        assertEquals(PhotoFormat.RAW_JPEG, unknown.preset.photoFormat)
+        assertFalse(unknown.warnings.any { it is PlanWarning.RawNotOnLens })
+        // Listed: RAW stays, from the locked lens.
+        val listed = ExposurePlanner.plan(
+            DefaultPresets.DAYLIGHT_RAW.copy(zoomRatio = 3f, lens = LensChoice.LOCK),
+            s25UltraRear(lenses = lenses).copy(rawSizes = listOf(PhotoSize(4080, 3060), PhotoSize(4000, 3000))),
+        )
+        assertEquals("6", listed.lens?.id)
+        assertEquals(PhotoFormat.RAW_JPEG, listed.preset.photoFormat)
+    }
+
+    @Test
     fun `extension drops RAW and manual exposure`() {
         val preset = DefaultPresets.NIGHT.copy(photoFormat = PhotoFormat.RAW_JPEG, exposure = ExposureSettings(iso = 100))
         val plan = ExposurePlanner.plan(preset, caps)
