@@ -552,6 +552,18 @@ internal class DevelopGpu private constructor(
                         " (cpu/gpu " + at.joinToString(" ") { "%06x/%06x".format(expected[it] and 0xFFFFFF, got[it] and 0xFFFFFF) } + ")"
                 }.joinToString("; ")
             }.getOrElse { "probe failed: ${it.message}" }
+            // Inside the kernel with Highlights alone: the tone base, the highlight position and the stops.
+            val tone = runCatching {
+                val s = com.presetcam.domain.develop.DevelopSettings().with(com.presetcam.domain.develop.DevelopParam.HIGHLIGHTS, -55f)
+                val hu = DevelopUniforms(s, DevelopSelfCheck.frame)
+                val expected = DevelopShaders.toneDebugExpected(hu, analysis, DevelopSelfCheck.pixels(), DevelopSelfCheck.WIDTH, DevelopSelfCheck.HEIGHT)
+                val got = gpu.withMain(DevelopShaders.mainWithout("DEBUG_TONE")) { gpu.developPixels(bitmap, hu, analysis) }
+                val r = DevelopSelfCheck.compare(expected, got)
+                val n = expected.size
+                val at = intArrayOf(0, n / 4 + DevelopSelfCheck.WIDTH / 4, n / 2 + DevelopSelfCheck.WIDTH / 2, 3 * n / 4, n - 1)
+                (if (r.passed) "match" else "%.0f%% off, worst %d".format(r.farShare * 100, r.worst)) +
+                    " (cpu/gpu base,p,stops " + at.joinToString(" ") { "%06x/%06x".format(expected[it] and 0xFFFFFF, got[it] and 0xFFFFFF) } + ")"
+            }.getOrElse { "tone probe failed: ${it.message}" }
             val culprits = runCatching {
                 DevelopSelfCheck.culprits(analysis) { s -> gpu.developPixels(bitmap, DevelopUniforms(s, DevelopSelfCheck.frame), analysis) }
             }.getOrElse { listOf("per-slider check failed: ${it.message}") }
@@ -562,7 +574,7 @@ internal class DevelopGpu private constructor(
             val uniforms = DevelopShaders.mainUniforms(atDefaults, analysis, DevelopSelfCheck.WIDTH, DevelopSelfCheck.HEIGHT, 0, 0, 0, 0)
                 .filter { it.kind != GlUniform.Kind.FLOAT_ARRAY }
                 .joinToString(" ") { v -> v.name + "=" + (if (v.floats.isNotEmpty()) v.floats.joinToString(",") { "%.4g".format(it) } else v.ints.joinToString(",")) }
-            return "analysis read: $probes; uniforms: $readback; shader without one stage, at defaults: $variants; " +
+            return "highlights inside: $tone; analysis read: $probes; uniforms: $readback; shader without one stage, at defaults: $variants; " +
                 (if (culprits.isEmpty()) "only with sliders combined" else culprits.joinToString("; ")) +
                 (if (gpu.uniformErrors.isEmpty()) "; no uniform errors" else "; uniform errors: ${gpu.uniformErrors.joinToString()}") +
                 "; kernel uniforms at defaults: $uniforms"

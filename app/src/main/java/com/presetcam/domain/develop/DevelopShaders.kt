@@ -293,6 +293,36 @@ void main() {
             (0xFF shl 24) or (q[0] shl 16) or (q[1] shl 8) or q[2]
         }
 
+    /**
+     * Start-up diagnosis only: what [MAIN] built with DEBUG_TONE writes for Highlights alone at [u] on the
+     * self-check image [pixels]: the tone base (0.5 + v / 16), the highlight position p and the stops
+     * (0.5 + v / 4), computed the CPU kernel's way.
+     */
+    fun toneDebugExpected(u: DevelopUniforms, a: DevelopAnalysis, pixels: IntArray, width: Int, height: Int): IntArray =
+        IntArray(width * height) { i ->
+            val px = pixels[i]
+            val r = com.presetcam.domain.edit.ColorMath.srgbToLinearExact(((px shr 16) and 0xFF) / 255f)
+            val g = com.presetcam.domain.edit.ColorMath.srgbToLinearExact(((px shr 8) and 0xFF) / 255f)
+            val b = com.presetcam.domain.edit.ColorMath.srgbToLinearExact((px and 0xFF) / 255f)
+            val logY = kotlin.math.log2(maxOf(com.presetcam.domain.edit.ColorMath.luminance(r, g, b), DevelopKernel.MIN_LUM))
+            val pu = (i % width + 0.5f) / u.frame.scale / u.frame.photoWidth
+            val pv = (i / width + 0.5f) / u.frame.scale / u.frame.photoHeight
+            val ta = a.sample(a.toneA, a.guideCellsX, a.guideCellsY, pu, pv)
+            val tb = a.sample(a.toneB, a.guideCellsX, a.guideCellsY, pu, pv)
+            val base = DevelopKernel.toneAtEdge(ta * logY + tb + u.ev * (1f - ta), logY, ta)
+            val p = DevelopKernel.perceptual(base) / DevelopKernel.highlightRef(a.top, u.expGainP)
+            var stops = 0f
+            if (u.highlights < 0f) {
+                val w = com.presetcam.domain.edit.ColorMath.smoothstep(0.55f, 0.97f, p) *
+                    (1f - DevelopKernel.HIGHLIGHTS_TOP * com.presetcam.domain.edit.ColorMath.smoothstep(0.9f, 1f, p))
+                val detail = (logY - base).coerceIn(-1f, 1f)
+                stops = u.highlights * DevelopKernel.HIGHLIGHTS_DOWN * w - u.highlights * 0.25f * w * detail
+            }
+            val v = floatArrayOf(0.5f + base / 16f, p, 0.5f + stops / 4f)
+            val q = IntArray(3) { kotlin.math.floor(v[it].coerceIn(0f, 1f) * 255f + 0.5f).toInt() }
+            (0xFF shl 24) or (q[0] shl 16) or (q[1] shl 8) or q[2]
+        }
+
     val MAIN: String = HEADER + """
 const float MIN_LUM = ${f(DevelopKernel.MIN_LUM)};
 const float MIN_P = ${f(DevelopKernel.MIN_P)};
@@ -782,6 +812,13 @@ void main() {
     }
 #endif
     if (stops != 0.0) c *= exp2(stops);
+#ifdef DEBUG_TONE
+    {
+        vec3 dv = vec3(0.5 + toneBase / 16.0, perceptual(toneBase) / clamp(uTopNow, HIGHLIGHT_REF_MIN, 1.0), 0.5 + stops / 4.0);
+        outColor = vec4(floor(clamp(dv, 0.0, 1.0) * 255.0 + 0.5) / 255.0, 1.0);
+        return;
+    }
+#endif
 
     // 4. Texture and sharpening.
 #ifndef NO_DETAIL
