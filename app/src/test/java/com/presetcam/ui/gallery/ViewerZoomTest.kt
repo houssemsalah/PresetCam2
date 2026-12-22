@@ -27,3 +27,22 @@ class ViewerZoomTest {
         assertTrue(OwnPhotosQuery.projectionFor(37).toList().containsAll(OwnPhotosQuery.projection.toList()))
     }
 }
+
+class GalleryColumnsTest {
+    @Test
+    fun pinchChangesColumnsWithinLimits() {
+        assertEquals(3, GalleryColumns.afterPinch(4, 1.4f))
+        assertEquals(3, GalleryColumns.afterPinch(3, 2f))
+        assertEquals(5, GalleryColumns.afterPinch(4, 0.7f))
+        assertEquals(6, GalleryColumns.afterPinch(6, 0.5f))
+        assertEquals(4, GalleryColumns.afterPinch(4, 1.1f))
+    }
+
+    @Test
+    fun countUnderTheTitle() {
+        assertEquals("1 photo", GalleryColumns.count(1, 0))
+        assertEquals("2 photos, 1 video", GalleryColumns.count(3, 1))
+        assertEquals("1 video", GalleryColumns.count(1, 1))
+        assertEquals("", GalleryColumns.count(0, 0))
+    }
+}

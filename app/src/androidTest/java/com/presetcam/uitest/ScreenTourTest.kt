@@ -539,10 +539,10 @@ class ScreenTourTest {
         device.drag(fromX, b.centerY(), toX, b.centerY(), 40)
     }
 
-    /** The photo area on screen: between the top bar and the Undo row. */
+    /** The photo area on screen: between the top bar and the round buttons along its bottom (histogram). */
     private fun photoArea(): android.graphics.Rect {
         val back = device.findObject(By.desc("Back"))?.visibleBounds ?: error("No Back button")
-        val undo = device.findObject(By.desc("Undo"))?.visibleBounds ?: error("No Undo button")
+        val undo = device.findObject(By.desc(Pattern.compile("(Show|Hide) histogram")))?.visibleBounds ?: error("No histogram button")
         val dp = Gallery.target.resources.displayMetrics.density
         return android.graphics.Rect(0, back.bottom + (4 * dp).toInt(), device.displayWidth, undo.bottom + (12 * dp).toInt())
     }

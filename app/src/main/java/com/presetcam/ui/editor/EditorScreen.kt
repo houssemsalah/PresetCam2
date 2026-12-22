@@ -132,6 +132,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -340,6 +345,8 @@ fun EditorScreen(
                         onSave = viewModel::save,
                         shareEnabled = ready && shareAction != null && !state.saving,
                         onShare = share,
+                        onUndo = viewModel::undo,
+                        onRedo = viewModel::redo,
                     )
                     Box(Modifier.fillMaxWidth().weight(1f).background(EditorColors.PhotoBackground)) {
                         when {
@@ -553,6 +560,8 @@ private fun TopBar(
     onSave: () -> Unit,
     shareEnabled: Boolean,
     onShare: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -561,16 +570,38 @@ private fun TopBar(
         IconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
         }
-        Spacer(Modifier.weight(1f))
+        // Undo and redo in the middle of the bar, as in the stock photo editor.
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
+            IconButton(onClick = onUndo, enabled = state.canUndo && !state.saving) {
+                Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "Undo")
+            }
+            IconButton(onClick = onRedo, enabled = state.canRedo && !state.saving) {
+                Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = "Redo")
+            }
+        }
         IconButton(onClick = onHistory, enabled = state.source != null && !state.saving) {
             Icon(Icons.Outlined.History, contentDescription = "History and versions")
         }
-        IconButton(onClick = onImport, enabled = !state.saving) {
-            Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Open another photo")
-        }
-        // Sends the photo as it is, or the saved copy of the edit (saving it first when needed).
-        IconButton(onClick = onShare, enabled = shareEnabled) {
-            Icon(Icons.Outlined.Share, contentDescription = "Share")
+        Box {
+            var menu by remember { mutableStateOf(false) }
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = "More options")
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                // Sends the photo as it is, or the saved copy of the edit (saving it first when needed).
+                DropdownMenuItem(
+                    text = { Text("Share") },
+                    leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                    enabled = shareEnabled,
+                    onClick = { menu = false; onShare() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Open another photo") },
+                    leadingIcon = { Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null) },
+                    enabled = !state.saving,
+                    onClick = { menu = false; onImport() },
+                )
+            }
         }
         val canSave = state.source != null && !state.saving && (state.edited || state.session != null)
         Button(
@@ -912,13 +943,6 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
                 Label("Clipping shown", Modifier.align(Alignment.TopStart).padding(12.dp))
             }
 
-            Row(
-                Modifier.align(Alignment.BottomStart).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                RoundButton(Icons.AutoMirrored.Outlined.Undo, "Undo", state.canUndo && !state.saving, viewModel::undo)
-                RoundButton(Icons.AutoMirrored.Outlined.Redo, "Redo", state.canRedo && !state.saving, viewModel::redo)
-            }
             Row(
                 Modifier.align(Alignment.BottomEnd).padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1369,7 +1393,6 @@ private fun SectionTabs(selected: EditorSection, cropEnabled: Boolean, onSelect:
                 animationSpec = indicator,
                 label = "tab ${section.label}",
             )
-            val bar by animateColorAsState(if (on) EditorColors.Accent else Color.Transparent, indicator, label = "tab bar ${section.label}")
             Column(
                 Modifier
                     .weight(1f)
@@ -1378,16 +1401,27 @@ private fun SectionTabs(selected: EditorSection, cropEnabled: Boolean, onSelect:
                     .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                Icon(
+                    when (section) {
+                        EditorSection.LOOKS -> Icons.Outlined.AutoAwesome
+                        EditorSection.ADJUST -> Icons.Outlined.Tune
+                        EditorSection.PORTRAIT -> Icons.Outlined.Face
+                        EditorSection.AI -> Icons.Outlined.AutoFixHigh
+                        EditorSection.CROP -> Icons.Outlined.Crop
+                    },
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.height(4.dp))
                 Text(
                     section.label,
-                    fontSize = 13.sp,
+                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     color = tint,
                 )
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.size(width = 18.dp, height = 3.dp).clip(CircleShape).background(bar))
             }
         }
     }

@@ -13,6 +13,17 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +44,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -180,6 +190,11 @@ fun GalleryScreen(
     }
 }
 
+/**
+ * The grid as in the stock gallery: a large title that scrolls away under a small pinned bar,
+ * square photos with hairline gaps in 4 columns (pinch to show 3 to 6), bold date headings, and
+ * a heart on favourites.
+ */
 @Composable
 private fun GalleryGrid(
     state: GalleryViewModel.UiState,
@@ -191,18 +206,20 @@ private fun GalleryGrid(
     BackHandler(onBack = onClose)
     val now = remember { System.currentTimeMillis() }
     val groups = remember(state.items) { GalleryDays.group(state.items.withIndex().toList(), { it.value.timeMillis }, now) }
+    var columns by rememberSaveable { mutableIntStateOf(GalleryColumns.DEFAULT) }
+    val gridState = rememberLazyGridState()
+    // The small title shows in the pinned bar once the large one has scrolled away.
+    val titleGone by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the camera", tint = Color.White) }
-            Text(
-                "PresetCam photos",
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
+            Box(Modifier.weight(1f)) {
+                androidx.compose.animation.AnimatedVisibility(titleGone || state.items.isEmpty(), enter = fadeIn(), exit = fadeOut()) {
+                    Text(TITLE, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
             TextButton(onClick = onPickMore) {
-                Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 Text("  More photos", color = Color.White)
             }
         }
@@ -223,20 +240,56 @@ private fun GalleryGrid(
                 TextButton(onClick = onPickMore, modifier = Modifier.padding(top = 12.dp)) { Text("More photos") }
             }
             else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 104.dp),
-                contentPadding = PaddingValues(2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.fillMaxSize(),
+                state = gridState,
+                columns = GridCells.Fixed(columns),
+                horizontalArrangement = Arrangement.spacedBy(GAP),
+                verticalArrangement = Arrangement.spacedBy(GAP),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        // Two fingers apart or together change the column count; one finger still scrolls.
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var zoom = 1f
+                            do {
+                                val event = awaitPointerEvent()
+                                if (event.changes.count { it.pressed } >= 2) {
+                                    zoom *= event.calculateZoom()
+                                    val next = GalleryColumns.afterPinch(columns, zoom)
+                                    if (next != columns) {
+                                        columns = next
+                                        zoom = 1f
+                                    }
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    },
             ) {
+                // The large One UI title, part of the scrolling content.
+                item(key = "title", span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
+                    Column(
+                        Modifier.fillMaxWidth().height(LARGE_TITLE_HEIGHT).padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(TITLE, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Normal, modifier = Modifier.semantics { heading() })
+                        Text(
+                            GalleryColumns.count(state.items.size, state.items.count { it.isVideo }),
+                            color = CamColors.Secondary,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
                 groups.forEach { (header, entries) ->
                     item(key = "h-$header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                         Text(
                             header,
                             color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(start = 10.dp, top = 14.dp, bottom = 6.dp).semantics { heading() },
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 8.dp).semantics { heading() },
                         )
                     }
                     items(entries, key = { it.value.uri.toString() }, contentType = { "photo" }) { entry ->
@@ -256,7 +309,6 @@ private fun GridCell(library: MediaLibrary, item: GalleryItem, onClick: () -> Un
     Box(
         Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(2.dp))
             .background(CamColors.Card)
             .clickable(role = Role.Button, onClickLabel = "Open", onClick = onClick)
             .semantics { contentDescription = if (item.isVideo) "Video" else "Photo" },
@@ -267,15 +319,49 @@ private fun GridCell(library: MediaLibrary, item: GalleryItem, onClick: () -> Un
         }
         if (item.isVideo) {
             Row(
-                Modifier.align(Alignment.BottomStart).padding(4.dp).background(CamColors.RoundButton, RoundedCornerShape(6.dp)).padding(horizontal = 4.dp),
+                Modifier.align(Alignment.TopEnd).padding(5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (item.durationMs > 0) Text(duration(item.durationMs), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                if (item.durationMs > 0) Text(duration(item.durationMs), color = Color.White, fontSize = 11.sp)
             }
+        }
+        if (item.favourite) {
+            Icon(
+                Icons.Filled.Favorite,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).size(14.dp),
+            )
         }
     }
 }
+
+/** The grid's column count: 4 by default, pinched between 3 and 6, and the count under the title. */
+internal object GalleryColumns {
+    const val DEFAULT = 4
+    const val MIN = 3
+    const val MAX = 6
+
+    /** Fingers apart (zoom > 1.25) shows bigger photos (fewer columns); together (< 0.8) more. */
+    fun afterPinch(columns: Int, zoom: Float): Int = when {
+        zoom > 1.25f -> (columns - 1).coerceAtLeast(MIN)
+        zoom < 0.8f -> (columns + 1).coerceAtMost(MAX)
+        else -> columns
+    }
+
+    fun count(total: Int, videos: Int): String {
+        val photos = total - videos
+        return listOfNotNull(
+            photos.takeIf { it > 0 }?.let { if (it == 1) "1 photo" else "$it photos" },
+            videos.takeIf { it > 0 }?.let { if (it == 1) "1 video" else "$it videos" },
+        ).joinToString(", ")
+    }
+}
+
+private const val TITLE = "PresetCam photos"
+private val LARGE_TITLE_HEIGHT = 200.dp
+private val GAP = 1.5.dp
 
 private fun duration(ms: Long): String {
     val s = ms / 1000
