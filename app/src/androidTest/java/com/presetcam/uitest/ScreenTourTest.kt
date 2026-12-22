@@ -940,31 +940,34 @@ class ScreenTourTest {
      * Scrolls a vertical list down, then back up, looking at every stop, until [text] is on screen.
      * Looking on the way up matters: a list opened where it was left (at its end) has the row above.
      */
+    /**
+     * Finds the row whose text starts with [text] (a settings row merges its title and summary):
+     * back to the top first, then slow drags down that stop before the finger lifts, so a long
+     * list (Settings lists every preset) is searched to the end without flinging past a row.
+     */
     private fun scrollToText(text: String): UiObject2 {
-        device.findObject(By.text(text))?.let { return it }
-        val list = device.findObjects(By.scrollable(true)).maxByOrNull { it.visibleBounds.height() }
-        for (dir in listOf(androidx.test.uiautomator.Direction.DOWN, androidx.test.uiautomator.Direction.UP)) {
-            runCatching { list?.scrollUntil(dir, Until.findObject(By.text(text))) }.getOrNull()?.let { return it }
-            device.findObject(By.text(text))?.let { return it }
+        fun find(): UiObject2? = device.findObject(By.text(text)) ?: device.findObject(By.textStartsWith(text))
+        find()?.let { return it }
+        val w = device.displayWidth
+        val h = device.displayHeight
+        var last = ""
+        for (i in 0 until 60) {
+            val now = visibleText()
+            if (now == last) break
+            last = now
+            device.swipe(w / 2, (h * 0.35).toInt(), w / 2, (h * 0.75).toInt(), 15)
+            pause(500)
         }
-        // Each way until the page stops moving (its visible text no longer changes), so a list of
-        // any length (Settings lists every preset) is searched to both ends.
-        // A fast swipe flings the list and can carry a row past the screen between two looks, so
-        // each step is a scroll that stops before the finger lifts.
-        for (down in listOf(true, false)) {
-            var last = ""
-            for (i in 0 until 200) {
-                device.findObject(By.text(text))?.let { return it }
-                val now = visibleText()
-                if (now == last) break
-                last = now
-                val w = device.displayWidth
-                val h = device.displayHeight
-                if (down) noFlingSwipe(w / 2, (h * 0.70).toInt(), w / 2, (h * 0.35).toInt())
-                else noFlingSwipe(w / 2, (h * 0.35).toInt(), w / 2, (h * 0.70).toInt())
-            }
+        last = ""
+        for (i in 0 until 250) {
+            find()?.let { return it }
+            val now = visibleText()
+            if (now == last) break
+            last = now
+            device.swipe(w / 2, (h * 0.65).toInt(), w / 2, (h * 0.45).toInt(), 60)
+            pause(600)
         }
-        device.findObject(By.text(text))?.let { return it }
+        find()?.let { return it }
         error("'$text' not found after scrolling to both ends")
     }
 
