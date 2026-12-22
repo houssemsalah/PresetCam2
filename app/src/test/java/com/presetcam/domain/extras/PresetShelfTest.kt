@@ -60,4 +60,14 @@ class PresetShelfTest {
         val changed = PresetShelf.toggle(CameraExtras(), DefaultPresets.DAILY)
         assertEquals(CameraExtras(), PresetShelf.reset(changed))
     }
+
+    @Test
+    fun `unstarring a suggested built-in takes it off the strip and starring brings it back`() {
+        val daily = DefaultPresets.DAILY
+        val off = PresetShelf.favouriteChanged(CameraExtras(), daily, nowFavourite = false)
+        assertFalse(PresetShelf.onShelf(daily.copy(favourite = false), off))
+        val on = PresetShelf.favouriteChanged(off, daily, nowFavourite = true)
+        assertTrue(PresetShelf.onShelf(daily.copy(favourite = true), on))
+        assertTrue(PresetShelf.onShelf(daily.copy(favourite = false), on))
+    }
 }

@@ -2,6 +2,7 @@ package com.presetcam.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
@@ -67,6 +68,51 @@ fun SettingsGroup(title: String?, content: @Composable () -> Unit) {
         ) { content() }
     }
 }
+
+/**
+ * A One UI settings group laid out as lazy items: the small header is one item and every row is its
+ * own item, drawn as a slice of the rounded card (top corners on the first row, bottom corners on the
+ * last, a hairline between). Rows scroll in and out one by one, so a long group never sits in the list
+ * as one tall item that TalkBack and UI tests lose track of while it scrolls.
+ */
+fun LazyListScope.settingsGroup(title: String?, key: String, rows: Int, row: @Composable (index: Int) -> Unit) {
+    item(key = "$key:head") {
+        if (title != null) {
+            Text(
+                title,
+                color = CamColors.Accent,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 6.dp)
+                    .semantics { heading() },
+            )
+        } else {
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+    items(count = rows, key = { "$key:$it" }) { index ->
+        val first = index == 0
+        val last = index == rows - 1
+        val shape = RoundedCornerShape(
+            topStart = if (first) GROUP_CORNER else 0.dp,
+            topEnd = if (first) GROUP_CORNER else 0.dp,
+            bottomStart = if (last) GROUP_CORNER else 0.dp,
+            bottomEnd = if (last) GROUP_CORNER else 0.dp,
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = if (last) 6.dp else 0.dp)
+                .clip(shape)
+                .background(CamColors.Card),
+        ) {
+            if (!first) SettingsDivider()
+            row(index)
+        }
+    }
+}
+
+private val GROUP_CORNER = 26.dp
 
 /**
  * Title colour of a disabled row: dimmed but still readable (WCAG contrast on the card), because a

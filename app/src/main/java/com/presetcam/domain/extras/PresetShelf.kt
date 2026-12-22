@@ -70,6 +70,20 @@ object PresetShelf {
         }
     }
 
+    /**
+     * The user starred or unstarred [preset]. A star always puts it on the shelf; taking the star off a
+     * built-in takes it off the shelf too, even one of the suggested twenty, so the strip shows what was
+     * asked for. The user's own presets stay on the shelf either way.
+     */
+    fun favouriteChanged(extras: CameraExtras, preset: CameraPreset, nowFavourite: Boolean): CameraExtras {
+        val id = preset.id
+        return when {
+            nowFavourite -> extras.copy(hiddenPresets = extras.hiddenPresets - id)
+            isBuiltIn(id) -> extras.copy(hiddenPresets = extras.hiddenPresets + id, shownPresets = extras.shownPresets - id)
+            else -> extras
+        }
+    }
+
     /** Back to the built-in shelf. */
     fun reset(extras: CameraExtras): CameraExtras = extras.copy(shownPresets = emptySet(), hiddenPresets = emptySet())
 }

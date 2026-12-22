@@ -11,6 +11,7 @@ import com.presetcam.ui.components.MultiExposureBar
 import com.presetcam.ui.components.MultiExposureGhost
 import com.presetcam.ui.components.SnapshotButton
 import com.presetcam.ui.components.arrangedModes
+import com.presetcam.domain.extras.PresetShelf
 import com.presetcam.ui.components.shelfPresets
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -1012,7 +1013,7 @@ fun CameraScreen(
                         onSelect = { if (!isRecording && it.id != state.selectedPresetId) { tick(); viewModel.selectPreset(it.id) } },
                         onOpenAll = { if (!isRecording) showPresetBrowser = true },
                         limits = stripLimits,
-                        onLongPress = { tick(); viewModel.toggleFavourite(it.id) },
+                        onLongPress = { p -> tick(); extrasCtl.update { PresetShelf.favouriteChanged(it, p, !p.favourite) }; viewModel.toggleFavourite(p.id) },
                         modifier = Modifier.padding(vertical = 6.dp),
                     )
                     if (showPresetBrowser) {
@@ -1023,7 +1024,7 @@ fun CameraScreen(
                             capabilitiesFacing = capsFacing,
                             planContext = planCtx,
                             onSelect = { tick(); viewModel.selectPreset(it.id); showPresetBrowser = false },
-                            onToggleFavourite = { tick(); viewModel.toggleFavourite(it.id) },
+                            onToggleFavourite = { p -> tick(); extrasCtl.update { PresetShelf.favouriteChanged(it, p, !p.favourite) }; viewModel.toggleFavourite(p.id) },
                             onDismiss = { showPresetBrowser = false },
                         )
                     }

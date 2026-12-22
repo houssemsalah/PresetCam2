@@ -192,500 +192,562 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     onImportAll = { importLauncher.launch(arrayOf(JSON_MIME, "text/plain", "application/octet-stream")) },
                 )
             }
-            item {
-                SettingsGroup(null) {
-                    ActionRow(
-                        "Backup, sharing and battery",
-                        "Full backup with photo edits, Google Drive, presets as QR codes, battery and heat care",
-                    ) { showBackup = true }
+            settingsGroup(null, key = "group", rows = 1) { index ->
+                when (index) {
+                    0 -> {
+                        ActionRow(
+                            "Backup, sharing and battery",
+                            "Full backup with photo edits, Google Drive, presets as QR codes, battery and heat care",
+                        ) { showBackup = true }
+                    }
                 }
             }
-            item {
-                SettingsGroup("Camera Assistant") {
-                    ChoiceRow(
-                        title = "Sharpening",
-                        options = Sharpening.entries,
-                        selected = settings.sharpening,
-                        label = ::sharpeningLabel,
-                        description = {
-                            when (it) {
-                                Sharpening.OFF -> "No edge enhancement — most natural, best for editing"
-                                Sharpening.LIGHT -> "Fast edge mode — lighter than the stock camera"
-                                Sharpening.FULL -> "High-quality edge mode — crispest"
-                            }
-                        },
-                    ) { v -> update { it.copy(sharpening = v) } }
-                    SettingsDivider()
-                    ChoiceRow(
-                        title = "Noise reduction",
-                        options = NoiseReduction.entries,
-                        selected = settings.noiseReduction,
-                        label = ::noiseLabel,
-                        description = {
-                            when (it) {
-                                NoiseReduction.ADAPTIVE -> "Recommended. Follows ISO: keeps texture in good light, cleans high ISO, softer sharpening on faces"
-                                NoiseReduction.MINIMAL -> "Fixed: keeps fine detail and grain on every shot. Turns off the ISO and face rules of Adaptive"
-                                NoiseReduction.FAST -> "Fixed: light smoothing on every shot. Turns off the ISO and face rules of Adaptive"
-                                NoiseReduction.HIGH_QUALITY ->
-                                    "Fixed: strongest smoothing on every shot, daylight too, where it can soften fine texture. Turns off the ISO and face rules of Adaptive"
-                            }
-                        },
-                    ) { v -> update { it.copy(noiseReduction = v) } }
-                    SettingsDivider()
-                    SwitchRow(
-                        "Auto lens switching",
-                        capabilityNote(
-                            supported = caps?.let { it.lenses.isNotEmpty() },
-                            normal = if (settings.autoLensSwitching) {
-                                "The camera may use another lens in low light or close up"
-                            } else {
-                                "Off: at 0.6x, 1x, 3x and 5x the lens you chose is locked"
+            settingsGroup("Camera Assistant", key = "camera-assistant", rows = 11) { index ->
+                when (index) {
+                    0 -> {
+                        ChoiceRow(
+                            title = "Sharpening",
+                            options = Sharpening.entries,
+                            selected = settings.sharpening,
+                            label = ::sharpeningLabel,
+                            description = {
+                                when (it) {
+                                    Sharpening.OFF -> "No edge enhancement — most natural, best for editing"
+                                    Sharpening.LIGHT -> "Fast edge mode — lighter than the stock camera"
+                                    Sharpening.FULL -> "High-quality edge mode — crispest"
+                                }
                             },
-                            reason = NO_SEPARATE_LENSES,
-                        ),
-                        settings.autoLensSwitching,
-                        enabled = caps?.lenses?.isNotEmpty() == true,
-                    ) { v -> update { it.copy(autoLensSwitching = v) } }
-                    SettingsDivider()
-                    // This used to be titled "Shutter speed priority", but it never touched the shutter speed:
-                    // it picks CameraX's capture mode (MAXIMIZE_QUALITY or MINIMIZE_LATENCY).
-                    ChoiceRow(
-                        title = "Capture priority",
-                        options = CapturePriority.entries,
-                        selected = settings.capturePriority,
-                        label = ::capturePriorityLabel,
-                        summary = {
-                            if (it == CapturePriority.QUALITY) {
-                                "Best quality: the camera takes the time to process each photo fully. Presets can set their own"
-                            } else {
-                                "Fastest shot: less waiting between photos, a little less processing. Presets can set their own"
-                            }
-                        },
-                        description = {
-                            if (it == CapturePriority.QUALITY) {
-                                "Full processing on every photo; a short wait after each shot"
-                            } else {
-                                "Shorter delay from tap to photo and between photos, for action and street shots"
-                            }
-                        },
-                    ) { v -> update { it.copy(capturePriority = v) } }
-                    SettingsDivider()
-                    SwitchRow(
-                        "Auto HDR (Ultra HDR photos)",
-                        capabilityNote(caps?.supportsUltraHdr, "JPEG with an HDR gain map; looks normal on SDR screens", NO_ULTRA_HDR),
-                        settings.autoHdr,
-                        enabled = caps?.supportsUltraHdr == true,
-                    ) { v -> update { it.copy(autoHdr = v) } }
-                    SettingsDivider()
-                    ChoiceRow(
-                        title = "Ultra HDR priority",
-                        options = UltraHdrPriority.entries,
-                        selected = settings.ultraHdrPriority,
-                        label = ::ultraHdrPriorityLabel,
-                        description = {
-                            if (it == UltraHdrPriority.LENS) {
-                                "When the chosen lens can't save Ultra HDR, keep that lens and save a standard JPEG. Presets can set their own"
-                            } else {
-                                "When the chosen lens can't save Ultra HDR, the camera may use another sensor at the same zoom. Presets can set their own"
-                            }
-                        },
-                        enabled = settings.autoHdr && caps?.supportsUltraHdr == true,
-                        summary = { ultraHdrDependentNote(caps?.supportsUltraHdr, settings.autoHdr, ultraHdrPriorityLabel(it)) },
-                    ) { v -> update { it.copy(ultraHdrPriority = v) } }
-                    SettingsDivider()
-                    SwitchRow(
-                        "Keep Ultra HDR with looks",
-                        ultraHdrDependentNote(
-                            caps?.supportsUltraHdr,
+                        ) { v -> update { it.copy(sharpening = v) } }
+                    }
+                    1 -> {
+                        ChoiceRow(
+                            title = "Noise reduction",
+                            options = NoiseReduction.entries,
+                            selected = settings.noiseReduction,
+                            label = ::noiseLabel,
+                            description = {
+                                when (it) {
+                                    NoiseReduction.ADAPTIVE -> "Recommended. Follows ISO: keeps texture in good light, cleans high ISO, softer sharpening on faces"
+                                    NoiseReduction.MINIMAL -> "Fixed: keeps fine detail and grain on every shot. Turns off the ISO and face rules of Adaptive"
+                                    NoiseReduction.FAST -> "Fixed: light smoothing on every shot. Turns off the ISO and face rules of Adaptive"
+                                    NoiseReduction.HIGH_QUALITY ->
+                                        "Fixed: strongest smoothing on every shot, daylight too, where it can soften fine texture. Turns off the ISO and face rules of Adaptive"
+                                }
+                            },
+                        ) { v -> update { it.copy(noiseReduction = v) } }
+                    }
+                    2 -> {
+                        SwitchRow(
+                            "Auto lens switching",
+                            capabilityNote(
+                                supported = caps?.let { it.lenses.isNotEmpty() },
+                                normal = if (settings.autoLensSwitching) {
+                                    "The camera may use another lens in low light or close up"
+                                } else {
+                                    "Off: at 0.6x, 1x, 3x and 5x the lens you chose is locked"
+                                },
+                                reason = NO_SEPARATE_LENSES,
+                            ),
+                            settings.autoLensSwitching,
+                            enabled = caps?.lenses?.isNotEmpty() == true,
+                        ) { v -> update { it.copy(autoLensSwitching = v) } }
+                    }
+                    3 -> {
+                        // This used to be titled "Shutter speed priority", but it never touched the shutter speed:
+                        // it picks CameraX's capture mode (MAXIMIZE_QUALITY or MINIMIZE_LATENCY).
+                        ChoiceRow(
+                            title = "Capture priority",
+                            options = CapturePriority.entries,
+                            selected = settings.capturePriority,
+                            label = ::capturePriorityLabel,
+                            summary = {
+                                if (it == CapturePriority.QUALITY) {
+                                    "Best quality: the camera takes the time to process each photo fully. Presets can set their own"
+                                } else {
+                                    "Fastest shot: less waiting between photos, a little less processing. Presets can set their own"
+                                }
+                            },
+                            description = {
+                                if (it == CapturePriority.QUALITY) {
+                                    "Full processing on every photo; a short wait after each shot"
+                                } else {
+                                    "Shorter delay from tap to photo and between photos, for action and street shots"
+                                }
+                            },
+                        ) { v -> update { it.copy(capturePriority = v) } }
+                    }
+                    4 -> {
+                        SwitchRow(
+                            "Auto HDR (Ultra HDR photos)",
+                            capabilityNote(caps?.supportsUltraHdr, "JPEG with an HDR gain map; looks normal on SDR screens", NO_ULTRA_HDR),
                             settings.autoHdr,
-                            "With a look on, photos stay Ultra HDR: the look is applied to the saved photo and its HDR gain map is kept. " +
-                                "The viewfinder then shows the camera's own colours",
-                        ),
-                        settings.looksKeepUltraHdr,
-                        enabled = settings.autoHdr && caps?.supportsUltraHdr == true,
-                    ) { v -> update { it.copy(looksKeepUltraHdr = v) } }
-                    SettingsDivider()
-                    SwitchRow(
-                        "Looks on Night and Portrait photos",
-                        "The phone makes the Night or Portrait photo, then PresetCam applies the look's colours to it. " +
-                            "Background blur, faces and the night merge stay as the phone made them. The viewfinder shows the phone's colours",
-                        settings.gradeVendorPhotos,
-                    ) { v -> update { it.copy(gradeVendorPhotos = v) } }
-                    SettingsDivider()
-                    SwitchRow(
-                        "Protect skin tones",
-                        "Warmth, tint and split-toning adjustments keep faces the colour the camera saw. Looks always protect skin tones, whatever this is set to",
-                        settings.protectSkinTones,
-                    ) { v -> update { it.copy(protectSkinTones = v) } }
-                    SettingsDivider()
-                    ChoiceRow(
-                        title = "Anti-flicker",
-                        options = AntiBanding.entries,
-                        selected = settings.antiBanding,
-                        label = {
-                            when (it) {
-                                AntiBanding.AUTO -> "Auto"
-                                AntiBanding.HZ_50 -> "50 Hz"
-                                AntiBanding.HZ_60 -> "60 Hz"
-                                AntiBanding.OFF -> "Off"
-                            }
-                        },
-                        description = {
-                            when (it) {
-                                AntiBanding.AUTO -> "The camera detects flickering lights and avoids the dark bands they cause"
-                                AntiBanding.HZ_50 -> "For 50 Hz mains (Tunisia, Europe, Africa, most of Asia): auto exposure keeps to 1/50, 1/100 and other safe speeds"
-                                AntiBanding.HZ_60 -> "For 60 Hz mains (the Americas, parts of Japan): auto exposure keeps to 1/60, 1/120 and other safe speeds"
-                                AntiBanding.OFF -> "Auto exposure may use any shutter speed; LED and fluorescent lights can band"
-                            }
-                        },
-                    ) { v -> update { it.copy(antiBanding = v) } }
-                    SettingsDivider()
-                    SwitchRow(
-                        "Focus enhancer",
-                        capabilityNote(
-                            supported = caps?.let { it.lenses.isNotEmpty() },
-                            normal = "When the subject is closer than the locked lens can focus, the lock is released so the camera can use a lens that " +
-                                "focuses closer. The Close-up chip does it by hand",
-                            reason = NO_SEPARATE_LENSES,
-                            unknownIsSupported = true,
-                        ),
-                        settings.focusEnhancer,
-                        enabled = caps?.lenses?.isNotEmpty() != false,
-                    ) { v -> update { it.copy(focusEnhancer = v) } }
+                            enabled = caps?.supportsUltraHdr == true,
+                        ) { v -> update { it.copy(autoHdr = v) } }
+                    }
+                    5 -> {
+                        ChoiceRow(
+                            title = "Ultra HDR priority",
+                            options = UltraHdrPriority.entries,
+                            selected = settings.ultraHdrPriority,
+                            label = ::ultraHdrPriorityLabel,
+                            description = {
+                                if (it == UltraHdrPriority.LENS) {
+                                    "When the chosen lens can't save Ultra HDR, keep that lens and save a standard JPEG. Presets can set their own"
+                                } else {
+                                    "When the chosen lens can't save Ultra HDR, the camera may use another sensor at the same zoom. Presets can set their own"
+                                }
+                            },
+                            enabled = settings.autoHdr && caps?.supportsUltraHdr == true,
+                            summary = { ultraHdrDependentNote(caps?.supportsUltraHdr, settings.autoHdr, ultraHdrPriorityLabel(it)) },
+                        ) { v -> update { it.copy(ultraHdrPriority = v) } }
+                    }
+                    6 -> {
+                        SwitchRow(
+                            "Keep Ultra HDR with looks",
+                            ultraHdrDependentNote(
+                                caps?.supportsUltraHdr,
+                                settings.autoHdr,
+                                "With a look on, photos stay Ultra HDR: the look is applied to the saved photo and its HDR gain map is kept. " +
+                                    "The viewfinder then shows the camera's own colours",
+                            ),
+                            settings.looksKeepUltraHdr,
+                            enabled = settings.autoHdr && caps?.supportsUltraHdr == true,
+                        ) { v -> update { it.copy(looksKeepUltraHdr = v) } }
+                    }
+                    7 -> {
+                        SwitchRow(
+                            "Looks on Night and Portrait photos",
+                            "The phone makes the Night or Portrait photo, then PresetCam applies the look's colours to it. " +
+                                "Background blur, faces and the night merge stay as the phone made them. The viewfinder shows the phone's colours",
+                            settings.gradeVendorPhotos,
+                        ) { v -> update { it.copy(gradeVendorPhotos = v) } }
+                    }
+                    8 -> {
+                        SwitchRow(
+                            "Protect skin tones",
+                            "Warmth, tint and split-toning adjustments keep faces the colour the camera saw. Looks always protect skin tones, whatever this is set to",
+                            settings.protectSkinTones,
+                        ) { v -> update { it.copy(protectSkinTones = v) } }
+                    }
+                    9 -> {
+                        ChoiceRow(
+                            title = "Anti-flicker",
+                            options = AntiBanding.entries,
+                            selected = settings.antiBanding,
+                            label = {
+                                when (it) {
+                                    AntiBanding.AUTO -> "Auto"
+                                    AntiBanding.HZ_50 -> "50 Hz"
+                                    AntiBanding.HZ_60 -> "60 Hz"
+                                    AntiBanding.OFF -> "Off"
+                                }
+                            },
+                            description = {
+                                when (it) {
+                                    AntiBanding.AUTO -> "The camera detects flickering lights and avoids the dark bands they cause"
+                                    AntiBanding.HZ_50 -> "For 50 Hz mains (Tunisia, Europe, Africa, most of Asia): auto exposure keeps to 1/50, 1/100 and other safe speeds"
+                                    AntiBanding.HZ_60 -> "For 60 Hz mains (the Americas, parts of Japan): auto exposure keeps to 1/60, 1/120 and other safe speeds"
+                                    AntiBanding.OFF -> "Auto exposure may use any shutter speed; LED and fluorescent lights can band"
+                                }
+                            },
+                        ) { v -> update { it.copy(antiBanding = v) } }
+                    }
+                    10 -> {
+                        SwitchRow(
+                            "Focus enhancer",
+                            capabilityNote(
+                                supported = caps?.let { it.lenses.isNotEmpty() },
+                                normal = "When the subject is closer than the locked lens can focus, the lock is released so the camera can use a lens that " +
+                                    "focuses closer. The Close-up chip does it by hand",
+                                reason = NO_SEPARATE_LENSES,
+                                unknownIsSupported = true,
+                            ),
+                            settings.focusEnhancer,
+                            enabled = caps?.lenses?.isNotEmpty() != false,
+                        ) { v -> update { it.copy(focusEnhancer = v) } }
+                    }
                 }
             }
-            item {
-                SettingsGroup("Shooting") {
-                    val flashOverrides = presets.count { it.options.flash != null }
-                    ChoiceRow(
-                        title = "Flash",
-                        options = FlashSetting.entries,
-                        selected = settings.flash,
-                        label = ::flashLabel,
-                        summary = { flash ->
-                            when {
-                                caps?.hasFlash == false -> "${flashLabel(flash)}. $NO_FLASH"
-                                flashOverrides == 1 -> "${flashLabel(flash)}. 1 preset sets its own flash and overrides this"
-                                flashOverrides > 1 -> "${flashLabel(flash)}. $flashOverrides presets set their own flash and override this"
-                                else -> flashLabel(flash)
-                            }
-                        },
-                        description = {
-                            when (it) {
-                                FlashSetting.OFF -> "Never fires"
-                                FlashSetting.AUTO -> "Fires when the scene is too dark"
-                                FlashSetting.ON -> "Fires on every photo"
-                            }
-                        },
-                    ) { v -> update { it.copy(flash = v) } }
-                    SettingsDivider()
-                    ChoiceRow(
-                        title = "Photo aspect ratio",
-                        options = PhotoAspect.entries,
-                        selected = settings.photoAspect,
-                        label = { it.label },
-                        description = {
-                            if (it.isSensorRatio) "The sensor's own stream" else "An exact crop of the 3:4 photo; preview shows the same crop"
-                        },
-                    ) { v -> update { it.copy(photoAspect = v) } }
-                    SettingsDivider()
-                    ChoiceRow(
-                        title = "Volume keys",
-                        options = VolumeKeyAction.entries,
-                        selected = settings.volumeKeys,
-                        label = {
-                            when (it) {
-                                VolumeKeyAction.SHUTTER -> "Take photo / record"
-                                VolumeKeyAction.ZOOM -> "Zoom"
-                                VolumeKeyAction.SYSTEM_VOLUME -> "Volume"
-                            }
-                        },
-                    ) { v -> update { it.copy(volumeKeys = v) } }
-                    SettingsDivider()
-                    CameraExtrasShootingRows(presets, settings.burstOnHold) { v -> update { it.copy(burstOnHold = v) } }
-                    SettingsDivider()
-                    QuickShutterRow(settings.quickShutter) { v -> update { it.copy(quickShutter = v) } }
-                    SettingsDivider()
-                    SwitchRow("Focus before each photo", "Waits up to a second for focus to lock on the centre. Slower, but fewer soft photos", settings.focusFirst) { v ->
-                        update { it.copy(focusFirst = v) }
+            settingsGroup("Shooting", key = "shooting", rows = 12) { index ->
+                val flashOverrides = presets.count { it.options.flash != null }
+                when (index) {
+                    0 -> {
+                        ChoiceRow(
+                            title = "Flash",
+                            options = FlashSetting.entries,
+                            selected = settings.flash,
+                            label = ::flashLabel,
+                            summary = { flash ->
+                                when {
+                                    caps?.hasFlash == false -> "${flashLabel(flash)}. $NO_FLASH"
+                                    flashOverrides == 1 -> "${flashLabel(flash)}. 1 preset sets its own flash and overrides this"
+                                    flashOverrides > 1 -> "${flashLabel(flash)}. $flashOverrides presets set their own flash and override this"
+                                    else -> flashLabel(flash)
+                                }
+                            },
+                            description = {
+                                when (it) {
+                                    FlashSetting.OFF -> "Never fires"
+                                    FlashSetting.AUTO -> "Fires when the scene is too dark"
+                                    FlashSetting.ON -> "Fires on every photo"
+                                }
+                            },
+                        ) { v -> update { it.copy(flash = v) } }
                     }
-                    SettingsDivider()
-                    ChoiceRow(
-                        title = "Auto ISO limit",
-                        options = SettingsCatalog.AUTO_ISO_MAX_OPTIONS,
-                        selected = settings.autoIsoMax,
-                        label = { if (it == 0) "Camera decides" else "Up to ISO $it" },
-                        enabled = caps?.supportsManualSensor == true,
-                        summary = { capabilityNote(caps?.supportsManualSensor, if (it == 0) "Camera decides" else "Up to ISO $it", NO_MANUAL_SENSOR) },
-                        description = {
-                            if (it == 0) {
-                                "Auto exposure picks the ISO"
-                            } else {
-                                "Single photos stay at ISO $it or below; the shutter slows down to make up, and past the slowest shutter the photo is darker rather than noisier"
-                            }
-                        },
-                    ) { v -> update { it.copy(autoIsoMax = v) } }
-                    SettingsDivider()
-                    ChoiceRow(
-                        title = "Slowest auto shutter",
-                        options = SettingsCatalog.AUTO_SLOWEST_SHUTTER_OPTIONS,
-                        selected = settings.autoSlowestShutter,
-                        label = { if (it == 0) "Camera decides" else "1/$it s" },
-                        enabled = caps?.supportsManualSensor == true,
-                        summary = { capabilityNote(caps?.supportsManualSensor, if (it == 0) "Camera decides" else "1/$it s", NO_MANUAL_SENSOR) },
-                        description = {
-                            if (it == 0) {
-                                "Auto exposure picks the shutter"
-                            } else {
-                                "Single photos are never slower than 1/$it s: ISO rises instead, up to the Auto ISO limit. Faster keeps moving people and pets sharp"
-                            }
-                        },
-                    ) { v -> update { it.copy(autoSlowestShutter = v) } }
-                    SettingsDivider()
-                    CameraSoundRows(settings, update)
-                    SettingsDivider()
-                    SwitchRow("Save selfies as previewed", "Front camera photos and videos are mirrored like the viewfinder", settings.mirrorSelfies) { v ->
-                        update { it.copy(mirrorSelfies = v) }
+                    1 -> {
+                        ChoiceRow(
+                            title = "Photo aspect ratio",
+                            options = PhotoAspect.entries,
+                            selected = settings.photoAspect,
+                            label = { it.label },
+                            description = {
+                                if (it.isSensorRatio) "The sensor's own stream" else "An exact crop of the 3:4 photo; preview shows the same crop"
+                            },
+                        ) { v -> update { it.copy(photoAspect = v) } }
                     }
-                    SettingsDivider()
-                    SwitchRow(
-                        "Keep original of retouched photos",
-                        "Retouch saves the untouched photo too, as …_original",
-                        settings.keepRetouchOriginal,
-                    ) { v -> update { it.copy(keepRetouchOriginal = v) } }
-                    SettingsDivider()
-                    SwitchRow(
-                        "Location tags",
-                        "Adds where a photo or video was taken, from the phone's last known location. Asks for permission when turned on",
-                        settings.locationTags,
-                    ) { v ->
-                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                        if (v && !granted) {
-                            locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                        } else {
-                            update { it.copy(locationTags = v) }
+                    2 -> {
+                        ChoiceRow(
+                            title = "Volume keys",
+                            options = VolumeKeyAction.entries,
+                            selected = settings.volumeKeys,
+                            label = {
+                                when (it) {
+                                    VolumeKeyAction.SHUTTER -> "Take photo / record"
+                                    VolumeKeyAction.ZOOM -> "Zoom"
+                                    VolumeKeyAction.SYSTEM_VOLUME -> "Volume"
+                                }
+                            },
+                        ) { v -> update { it.copy(volumeKeys = v) } }
+                    }
+                    3 -> {
+                        CameraExtrasShootingRows(presets, settings.burstOnHold) { v -> update { it.copy(burstOnHold = v) } }
+                    }
+                    4 -> {
+                        QuickShutterRow(settings.quickShutter) { v -> update { it.copy(quickShutter = v) } }
+                    }
+                    5 -> {
+                        SwitchRow("Focus before each photo", "Waits up to a second for focus to lock on the centre. Slower, but fewer soft photos", settings.focusFirst) { v ->
+                            update { it.copy(focusFirst = v) }
+                        }
+                    }
+                    6 -> {
+                        ChoiceRow(
+                            title = "Auto ISO limit",
+                            options = SettingsCatalog.AUTO_ISO_MAX_OPTIONS,
+                            selected = settings.autoIsoMax,
+                            label = { if (it == 0) "Camera decides" else "Up to ISO $it" },
+                            enabled = caps?.supportsManualSensor == true,
+                            summary = { capabilityNote(caps?.supportsManualSensor, if (it == 0) "Camera decides" else "Up to ISO $it", NO_MANUAL_SENSOR) },
+                            description = {
+                                if (it == 0) {
+                                    "Auto exposure picks the ISO"
+                                } else {
+                                    "Single photos stay at ISO $it or below; the shutter slows down to make up, and past the slowest shutter the photo is darker rather than noisier"
+                                }
+                            },
+                        ) { v -> update { it.copy(autoIsoMax = v) } }
+                    }
+                    7 -> {
+                        ChoiceRow(
+                            title = "Slowest auto shutter",
+                            options = SettingsCatalog.AUTO_SLOWEST_SHUTTER_OPTIONS,
+                            selected = settings.autoSlowestShutter,
+                            label = { if (it == 0) "Camera decides" else "1/$it s" },
+                            enabled = caps?.supportsManualSensor == true,
+                            summary = { capabilityNote(caps?.supportsManualSensor, if (it == 0) "Camera decides" else "1/$it s", NO_MANUAL_SENSOR) },
+                            description = {
+                                if (it == 0) {
+                                    "Auto exposure picks the shutter"
+                                } else {
+                                    "Single photos are never slower than 1/$it s: ISO rises instead, up to the Auto ISO limit. Faster keeps moving people and pets sharp"
+                                }
+                            },
+                        ) { v -> update { it.copy(autoSlowestShutter = v) } }
+                    }
+                    8 -> {
+                        CameraSoundRows(settings, update)
+                    }
+                    9 -> {
+                        SwitchRow("Save selfies as previewed", "Front camera photos and videos are mirrored like the viewfinder", settings.mirrorSelfies) { v ->
+                            update { it.copy(mirrorSelfies = v) }
+                        }
+                    }
+                    10 -> {
+                        SwitchRow(
+                            "Keep original of retouched photos",
+                            "Retouch saves the untouched photo too, as …_original",
+                            settings.keepRetouchOriginal,
+                        ) { v -> update { it.copy(keepRetouchOriginal = v) } }
+                    }
+                    11 -> {
+                        SwitchRow(
+                            "Location tags",
+                            "Adds where a photo or video was taken, from the phone's last known location. Asks for permission when turned on",
+                            settings.locationTags,
+                        ) { v ->
+                            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                            if (v && !granted) {
+                                locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                            } else {
+                                update { it.copy(locationTags = v) }
+                            }
                         }
                     }
                 }
             }
-            item {
-                SettingsGroup("Video") {
-                    ChoiceRow(
-                        title = "Video stabilisation",
-                        options = VideoStabilization.entries,
-                        selected = settings.videoStabilization,
-                        label = ::stabilizationLabel,
-                        optionEnabled = {
-                            when (it) {
-                                VideoStabilization.OFF -> true
-                                VideoStabilization.STANDARD -> caps?.supportsVideoStabilization != false
-                                VideoStabilization.SUPER_STEADY -> caps?.supportsPreviewStabilization != false
-                            }
-                        },
-                        disabledReason = {
-                            if (it == VideoStabilization.SUPER_STEADY) {
-                                "This phone's camera can't stabilise the preview and recording together"
-                            } else {
-                                "This phone's camera can't stabilise video"
-                            }
-                        },
-                        description = {
-                            when (it) {
-                                VideoStabilization.OFF -> "Widest field of view"
-                                VideoStabilization.STANDARD -> "Electronic stabilisation of the recording"
-                                VideoStabilization.SUPER_STEADY -> "Preview and recording stabilised together; stronger crop"
-                            }
-                        },
-                    ) { v -> update { it.copy(videoStabilization = v) } }
-                    SettingsDivider()
-                    SwitchRow(
-                        "HDR10-bit video (HLG)",
-                        capabilityNote(caps?.supportsHlgVideo, "10-bit HLG recording for HDR screens and grading", NO_HLG),
-                        settings.hdrVideo,
-                        enabled = caps?.supportsHlgVideo == true,
-                    ) { v -> update { it.copy(hdrVideo = v) } }
-                    CameraExtrasVideoRows()
-                }
-            }
-            item {
-                SettingsGroup("Viewfinder") {
-                    ChoiceRow(
-                        title = "Grid lines",
-                        options = GridStyle.entries,
-                        selected = settings.grid,
-                        label = {
-                            when (it) {
-                                GridStyle.OFF -> "Off"
-                                GridStyle.THIRDS -> "3 × 3"
-                                GridStyle.SQUARE -> "Square"
-                                GridStyle.GOLDEN -> "Golden ratio"
-                            }
-                        },
-                    ) { v -> update { it.copy(grid = v) } }
-                    SettingsDivider()
-                    SwitchRow("Horizon level", "A line that turns yellow when the phone is level. Presets can also turn it on", settings.showLevel) { v ->
-                        update { it.copy(showLevel = v) }
+            settingsGroup("Video", key = "video", rows = 2) { index ->
+                when (index) {
+                    0 -> {
+                        ChoiceRow(
+                            title = "Video stabilisation",
+                            options = VideoStabilization.entries,
+                            selected = settings.videoStabilization,
+                            label = ::stabilizationLabel,
+                            optionEnabled = {
+                                when (it) {
+                                    VideoStabilization.OFF -> true
+                                    VideoStabilization.STANDARD -> caps?.supportsVideoStabilization != false
+                                    VideoStabilization.SUPER_STEADY -> caps?.supportsPreviewStabilization != false
+                                }
+                            },
+                            disabledReason = {
+                                if (it == VideoStabilization.SUPER_STEADY) {
+                                    "This phone's camera can't stabilise the preview and recording together"
+                                } else {
+                                    "This phone's camera can't stabilise video"
+                                }
+                            },
+                            description = {
+                                when (it) {
+                                    VideoStabilization.OFF -> "Widest field of view"
+                                    VideoStabilization.STANDARD -> "Electronic stabilisation of the recording"
+                                    VideoStabilization.SUPER_STEADY -> "Preview and recording stabilised together; stronger crop"
+                                }
+                            },
+                        ) { v -> update { it.copy(videoStabilization = v) } }
                     }
-                    SettingsDivider()
-                    SwitchRow("Histogram", "Brightness spread of the viewfinder, with warnings when highlights or shadows clip", settings.showHistogram) { v ->
-                        update { it.copy(showHistogram = v) }
-                    }
-                    SettingsDivider()
-                    SwitchRow("Floating shutter", "A second shutter you can drag anywhere over the viewfinder", settings.floatingShutter) { v ->
-                        update { it.copy(floatingShutter = v) }
-                    }
-                    SettingsDivider()
-                    SwitchRow("Motion photos", "Saves 1.5 seconds of video before and after each photo, played in Samsung Gallery and Google Photos. If someone blinked, a best-moment copy is saved too", settings.motionPhoto) { v ->
-                        update { it.copy(motionPhoto = v) }
-                    }
-                    SettingsDivider()
-                    SwitchRow("Palm shutter", "Hold an open palm up beside your head to start a 2-second timer", settings.palmShutter) { v ->
-                        update { it.copy(palmShutter = v) }
-                    }
-                    SettingsDivider()
-                    SwitchRow("Voice shutter", "Say \"cheese\", \"smile\", \"capture\" or \"shoot\" to take the photo, or \"record\" in video. Uses the microphone while the camera is open", settings.voiceShutter) { v ->
-                        update { it.copy(voiceShutter = v) }
-                    }
-                    SettingsDivider()
-                    SwitchRow("Haptic feedback", "Ticks on zoom stops, dials and the shutter", settings.haptics) { v ->
-                        update { it.copy(haptics = v) }
+                    1 -> {
+                        SwitchRow(
+                            "HDR10-bit video (HLG)",
+                            capabilityNote(caps?.supportsHlgVideo, "10-bit HLG recording for HDR screens and grading", NO_HLG),
+                            settings.hdrVideo,
+                            enabled = caps?.supportsHlgVideo == true,
+                        ) { v -> update { it.copy(hdrVideo = v) } }
+                        CameraExtrasVideoRows()
                     }
                 }
             }
-            item {
-                SettingsGroup("Smart camera") {
-                    SwitchRow("Tap to track", "Tap a person, pet or object and focus and exposure follow it as it moves. Tap the box to stop", smartSettings.tapToTrack) { v ->
-                        smartCamera.updateSettings { it.copy(tapToTrack = v) }
+            settingsGroup("Viewfinder", key = "viewfinder", rows = 8) { index ->
+                when (index) {
+                    0 -> {
+                        ChoiceRow(
+                            title = "Grid lines",
+                            options = GridStyle.entries,
+                            selected = settings.grid,
+                            label = {
+                                when (it) {
+                                    GridStyle.OFF -> "Off"
+                                    GridStyle.THIRDS -> "3 × 3"
+                                    GridStyle.SQUARE -> "Square"
+                                    GridStyle.GOLDEN -> "Golden ratio"
+                                }
+                            },
+                        ) { v -> update { it.copy(grid = v) } }
                     }
-                    SettingsDivider()
-                    SwitchRow("Scene suggestions", "Recognises food, sunsets, pets, stages and more on the phone, and offers a matching preset. It never switches by itself", smartSettings.sceneSuggestions) { v ->
-                        smartCamera.updateSettings { it.copy(sceneSuggestions = v) }
+                    1 -> {
+                        SwitchRow("Horizon level", "A line that turns yellow when the phone is level. Presets can also turn it on", settings.showLevel) { v ->
+                            update { it.copy(showLevel = v) }
+                        }
                     }
-                    SettingsDivider()
-                    SwitchRow("Group portraits", "With several faces in the frame, focus and exposure cover all of them, not just the nearest", smartSettings.groupPortrait) { v ->
-                        smartCamera.updateSettings { it.copy(groupPortrait = v) }
+                    2 -> {
+                        SwitchRow("Histogram", "Brightness spread of the viewfinder, with warnings when highlights or shadows clip", settings.showHistogram) { v ->
+                            update { it.copy(showHistogram = v) }
+                        }
+                    }
+                    3 -> {
+                        SwitchRow("Floating shutter", "A second shutter you can drag anywhere over the viewfinder", settings.floatingShutter) { v ->
+                            update { it.copy(floatingShutter = v) }
+                        }
+                    }
+                    4 -> {
+                        SwitchRow("Motion photos", "Saves 1.5 seconds of video before and after each photo, played in Samsung Gallery and Google Photos. If someone blinked, a best-moment copy is saved too", settings.motionPhoto) { v ->
+                            update { it.copy(motionPhoto = v) }
+                        }
+                    }
+                    5 -> {
+                        SwitchRow("Palm shutter", "Hold an open palm up beside your head to start a 2-second timer", settings.palmShutter) { v ->
+                            update { it.copy(palmShutter = v) }
+                        }
+                    }
+                    6 -> {
+                        SwitchRow("Voice shutter", "Say \"cheese\", \"smile\", \"capture\" or \"shoot\" to take the photo, or \"record\" in video. Uses the microphone while the camera is open", settings.voiceShutter) { v ->
+                            update { it.copy(voiceShutter = v) }
+                        }
+                    }
+                    7 -> {
+                        SwitchRow("Haptic feedback", "Ticks on zoom stops, dials and the shutter", settings.haptics) { v ->
+                            update { it.copy(haptics = v) }
+                        }
                     }
                 }
             }
-            item {
-                SettingsGroup("Reset") {
-                    ActionRow("Reset settings", "Camera Assistant and viewfinder options back to defaults") {
-                        update { AssistantSettings() }
+            settingsGroup("Smart camera", key = "smart-camera", rows = 3) { index ->
+                when (index) {
+                    0 -> {
+                        SwitchRow("Tap to track", "Tap a person, pet or object and focus and exposure follow it as it moves. Tap the box to stop", smartSettings.tapToTrack) { v ->
+                            smartCamera.updateSettings { it.copy(tapToTrack = v) }
+                        }
                     }
-                    SettingsDivider()
-                    ActionRow("Reset built-in presets", "Undo every change to the built-in presets. Your own presets stay") {
-                        confirmResetPresets = true
+                    1 -> {
+                        SwitchRow("Scene suggestions", "Recognises food, sunsets, pets, stages and more on the phone, and offers a matching preset. It never switches by itself", smartSettings.sceneSuggestions) { v ->
+                            smartCamera.updateSettings { it.copy(sceneSuggestions = v) }
+                        }
+                    }
+                    2 -> {
+                        SwitchRow("Group portraits", "With several faces in the frame, focus and exposure cover all of them, not just the nearest", smartSettings.groupPortrait) { v ->
+                            smartCamera.updateSettings { it.copy(groupPortrait = v) }
+                        }
                     }
                 }
             }
-            item {
-                SettingsGroup("Presets") {
-                    val custom = presets.count { !it.builtIn }
-                    val favourites = presets.count { it.favourite }
-                    ActionRow(
-                        "Presets (${presets.size})",
-                        "$custom of your own, $favourites favourites. Search, export, favourite or delete",
-                    ) { showPresets = true }
-                    SettingsDivider()
-                    ActionRow(
-                        "Import presets",
-                        "Lightroom presets (.xmp, .lrtemplate, DNG), .cube LUTs, PresetCam files, a .zip or a whole folder",
-                        onClick = onOpenImport,
-                    )
+            settingsGroup("Reset", key = "reset", rows = 2) { index ->
+                when (index) {
+                    0 -> {
+                        ActionRow("Reset settings", "Camera Assistant and viewfinder options back to defaults") {
+                            update { AssistantSettings() }
+                        }
+                    }
+                    1 -> {
+                        ActionRow("Reset built-in presets", "Undo every change to the built-in presets. Your own presets stay") {
+                            confirmResetPresets = true
+                        }
+                    }
                 }
             }
-            item {
-                SettingsGroup("Editing") {
-                    ActionRow(
-                        "Photo editor",
-                        "AI denoise and 2x detail, skin, eyes, teeth, face light. Saves a new copy; the original is never changed",
-                        onClick = onOpenEditor,
-                    )
+            settingsGroup("Presets", key = "presets", rows = 2) { index ->
+                val custom = presets.count { !it.builtIn }
+                val favourites = presets.count { it.favourite }
+                when (index) {
+                    0 -> {
+                        ActionRow(
+                            "Presets (${presets.size})",
+                            "$custom of your own, $favourites favourites. Search, export, favourite or delete",
+                        ) { showPresets = true }
+                    }
+                    1 -> {
+                        ActionRow(
+                            "Import presets",
+                            "Lightroom presets (.xmp, .lrtemplate, DNG), .cube LUTs, PresetCam files, a .zip or a whole folder",
+                            onClick = onOpenImport,
+                        )
+                    }
                 }
             }
-            item {
-                SettingsGroup("Diagnostics") {
-                    // "Send device profile" used to be a second row here; it only opened Camera Lab too,
-                    // so its one useful hint (how to share the profile) now lives in this summary.
-                    ActionRow(
-                        "Camera Lab",
-                        "What this phone exposes to third-party apps. Run the probe, then Share sends the camera profile (no photos or personal data)",
-                        onClick = onOpenLab,
-                    )
-                    SettingsDivider()
-                    ActionRow(
-                        "Share error report with AI",
-                        "${counts.errors} errors, ${counts.crashes} crashes saved. Sends the report as text to any app (ChatGPT, Claude, Gemini, email)",
-                    ) {
-                        scope.launch {
-                            val report = viewModel.diagnosticsReport(SHARE_MAX_CHARS)
-                            val send = Intent(Intent.ACTION_SEND)
-                                .setType("text/plain")
-                                .putExtra(Intent.EXTRA_SUBJECT, "PresetCam diagnostics report")
-                                .putExtra(Intent.EXTRA_TEXT, report)
-                            try {
-                                context.startActivity(Intent.createChooser(send, "Share error report"))
-                            } catch (e: ActivityNotFoundException) {
-                                viewModel.showMessage("No app can receive text")
+            settingsGroup("Editing", key = "editing", rows = 1) { index ->
+                when (index) {
+                    0 -> {
+                        ActionRow(
+                            "Photo editor",
+                            "AI denoise and 2x detail, skin, eyes, teeth, face light. Saves a new copy; the original is never changed",
+                            onClick = onOpenEditor,
+                        )
+                    }
+                }
+            }
+            settingsGroup("Diagnostics", key = "diagnostics", rows = 8) { index ->
+                val lab = remember(context) { com.presetcam.data.LabFlags(context) }
+                when (index) {
+                    0 -> {
+                        // "Send device profile" used to be a second row here; it only opened Camera Lab too,
+                        // so its one useful hint (how to share the profile) now lives in this summary.
+                        ActionRow(
+                            "Camera Lab",
+                            "What this phone exposes to third-party apps. Run the probe, then Share sends the camera profile (no photos or personal data)",
+                            onClick = onOpenLab,
+                        )
+                    }
+                    1 -> {
+                        ActionRow(
+                            "Share error report with AI",
+                            "${counts.errors} errors, ${counts.crashes} crashes saved. Sends the report as text to any app (ChatGPT, Claude, Gemini, email)",
+                        ) {
+                            scope.launch {
+                                val report = viewModel.diagnosticsReport(SHARE_MAX_CHARS)
+                                val send = Intent(Intent.ACTION_SEND)
+                                    .setType("text/plain")
+                                    .putExtra(Intent.EXTRA_SUBJECT, "PresetCam diagnostics report")
+                                    .putExtra(Intent.EXTRA_TEXT, report)
+                                try {
+                                    context.startActivity(Intent.createChooser(send, "Share error report"))
+                                } catch (e: ActivityNotFoundException) {
+                                    viewModel.showMessage("No app can receive text")
+                                }
                             }
                         }
                     }
-                    SettingsDivider()
-                    ActionRow("Save error report as file", "Everything: errors with stack traces, crashes, the full event timeline and current settings") {
-                        diagnosticsLauncher.launch("presetcam-diagnostics-${dateStamp()}.txt")
+                    2 -> {
+                        ActionRow("Save error report as file", "Everything: errors with stack traces, crashes, the full event timeline and current settings") {
+                            diagnosticsLauncher.launch("presetcam-diagnostics-${dateStamp()}.txt")
+                        }
                     }
-                    SettingsDivider()
-                    ActionRow(
-                        "Save Flat to standard LUT (.cube)",
-                        "For video shot with the Flat look: this LUT gives back the normal picture in any editor (Resolve, Premiere, LumaFusion, CapCut) as a start for your grade",
-                    ) {
-                        cubeLauncher.launch("presetcam-flat-to-standard.cube")
+                    3 -> {
+                        ActionRow(
+                            "Save Flat to standard LUT (.cube)",
+                            "For video shot with the Flat look: this LUT gives back the normal picture in any editor (Resolve, Premiere, LumaFusion, CapCut) as a start for your grade",
+                        ) {
+                            cubeLauncher.launch("presetcam-flat-to-standard.cube")
+                        }
                     }
-                    SettingsDivider()
-                    val lab = remember(context) { com.presetcam.data.LabFlags(context) }
-                    var ownRaw by remember { mutableStateOf(lab.ownRawDeveloper) }
-                    SwitchRow(
-                        "PresetCam RAW developer (lab)",
-                        "Opens DNGs in the editor with PresetCam's own developer (camera colour matrices, demosaic, highlight roll-off) instead of the phone's. Compare both before relying on it",
-                        ownRaw,
-                    ) { on ->
-                        ownRaw = on
-                        lab.ownRawDeveloper = on
+                    4 -> {
+                        var ownRaw by remember { mutableStateOf(lab.ownRawDeveloper) }
+                        SwitchRow(
+                            "PresetCam RAW developer (lab)",
+                            "Opens DNGs in the editor with PresetCam's own developer (camera colour matrices, demosaic, highlight roll-off) instead of the phone's. Compare both before relying on it",
+                            ownRaw,
+                        ) { on ->
+                            ownRaw = on
+                            lab.ownRawDeveloper = on
+                        }
                     }
-                    SettingsDivider()
-                    var superRes by remember { mutableStateOf(lab.superResolution) }
-                    SwitchRow(
-                        "Smart photo super-resolution (lab)",
-                        "Smart photo merges its 4 frames onto a finer grid using the hand's own movement: up to 25 MP of measured " +
-                            "detail instead of 12. Slower to save; hold steady but not on a tripod. Compare with it off",
-                        superRes,
-                    ) { on ->
-                        superRes = on
-                        lab.superResolution = on
+                    5 -> {
+                        var superRes by remember { mutableStateOf(lab.superResolution) }
+                        SwitchRow(
+                            "Smart photo super-resolution (lab)",
+                            "Smart photo merges its 4 frames onto a finer grid using the hand's own movement: up to 25 MP of measured " +
+                                "detail instead of 12. Slower to save; hold steady but not on a tripod. Compare with it off",
+                            superRes,
+                        ) { on ->
+                            superRes = on
+                            lab.superResolution = on
+                        }
                     }
-                    SettingsDivider()
-                    var keepBursts by remember { mutableStateOf(lab.keepRawBursts) }
-                    SwitchRow(
-                        "Keep RAW bursts (lab)",
-                        "Night RAW stacks also save every frame's DNG in Pictures/PresetCam/Bursts, to merge again later. About 24 MB per frame",
-                        keepBursts,
-                    ) { on ->
-                        keepBursts = on
-                        lab.keepRawBursts = on
+                    6 -> {
+                        var keepBursts by remember { mutableStateOf(lab.keepRawBursts) }
+                        SwitchRow(
+                            "Keep RAW bursts (lab)",
+                            "Night RAW stacks also save every frame's DNG in Pictures/PresetCam/Bursts, to merge again later. About 24 MB per frame",
+                            keepBursts,
+                        ) { on ->
+                            keepBursts = on
+                            lab.keepRawBursts = on
+                        }
                     }
-                    SettingsDivider()
-                    ActionRow("Clear diagnostics log", "Start a fresh log, e.g. before reproducing a bug") {
-                        confirmClear = true
+                    7 -> {
+                        ActionRow("Clear diagnostics log", "Start a fresh log, e.g. before reproducing a bug") {
+                            confirmClear = true
+                        }
                     }
                 }
             }
-            item {
-                SettingsGroup("About") {
-                    ActionRow("PresetCam ${BuildConfig.VERSION_NAME}", "Uses only what Android exposes; Samsung's own processing is reached only through the Night, Portrait and Retouch extensions") {}
+            settingsGroup("About", key = "about", rows = 1) { index ->
+                when (index) {
+                    0 -> {
+                        ActionRow("PresetCam ${BuildConfig.VERSION_NAME}", "Uses only what Android exposes; Samsung's own processing is reached only through the Night, Portrait and Retouch extensions") {}
+                    }
                 }
-                Spacer(Modifier.height(32.dp))
             }
+            item { Spacer(Modifier.height(32.dp)) }
         }
         SnackbarHost(snackbar)
     }
