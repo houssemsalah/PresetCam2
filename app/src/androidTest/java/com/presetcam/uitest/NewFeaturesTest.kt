@@ -327,7 +327,8 @@ class NewFeaturesTest {
                 // so only the other groups are counted.
                 val labels = listOf("Vivid", "Warm", "Soft", "Cinematic", "Black & white", "Pro")
                 val seen = linkedSetOf<String>()
-                val chip = device.findObject(By.text("Original").clickable(true)) ?: device.findObject(By.text("True tone"))
+                // The looks are picture thumbnails (look_<name>), the one in use named above it.
+                val chip = device.wait(Until.findObject(By.res(Pattern.compile("look_.*"))), 5_000)
                 // A group label sits above the look chips (the row labels the group in view), so
                 // a label counts when its text ends above the chips' top edge. Exact text, so
                 // "Vivid" does not match a "Vivid pop" chip; Pro carries a caption.
@@ -351,6 +352,15 @@ class NewFeaturesTest {
                 note("- Group headings seen: ${seen.joinToString()}")
                 if (seen.isEmpty()) error("no group heading (Vivid, Warm, …) in the looks row")
                 if (chip != null && seen.size < 3) error("only ${seen.size} heading(s) seen after scrolling the row: $seen")
+                // A thumbnail picks its look, and its name shows above it.
+                val thumb = device.findObjects(By.res(Pattern.compile("look_.*"))).firstOrNull { !it.isSelected }
+                    ?: error("no look thumbnail to tap")
+                val name = thumb.contentDescription
+                thumb.click()
+                waitFor("look '$name' chosen", 8_000) { camera().uiState.value.working.look.label == name }
+                device.wait(Until.findObject(By.text(name)), 5_000) ?: error("the chosen look's name '$name' is not shown above it")
+                shot("look-picked")
+                note("- Tapping the '$name' thumbnail chose it; its name shows above it")
                 device.findObject(By.desc("Hide looks"))?.click()
             }
         } finally {

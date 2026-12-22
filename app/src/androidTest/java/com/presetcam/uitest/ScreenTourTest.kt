@@ -1038,22 +1038,23 @@ class ScreenTourTest {
     }
 
     private fun scrollRowTo(text: String): UiObject2? {
-        // The row's height, read once from a chip that is on screen (any chip of the row will do).
+        // The looks are picture thumbnails (look_<name>) named by their description; the row's
+        // height is read once from any thumbnail on screen.
         val y = runCatching {
-            (device.findObject(By.text(Look.NONE.label)) ?: device.findObject(By.text(Look.NATURAL.label)))?.visibleCenter?.y
-        }.getOrNull() ?: looksRowY ?: return device.findObject(By.text(text))
+            device.findObject(By.res(Pattern.compile("look_.*")))?.visibleCenter?.y
+        }.getOrNull() ?: looksRowY ?: return device.findObject(By.desc(text))
         looksRowY = y
         val w = device.displayWidth
         // Forward first, then back: a row left scrolled past the chip (by the look before) has it behind.
         for (forward in listOf(true, false)) {
             repeat(12) {
-                device.findObject(By.text(text))?.let { return it }
+                device.findObject(By.desc(text))?.let { return it }
                 if (forward) device.swipe((w * 0.8).toInt(), y, (w * 0.3).toInt(), y, 20)
                 else device.swipe((w * 0.3).toInt(), y, (w * 0.8).toInt(), y, 20)
                 pause(500)
             }
         }
-        return device.findObject(By.text(text))
+        return device.findObject(By.desc(text))
     }
 
     /** The looks row's height on screen, kept once seen: after the row scrolls, None and Natural are off screen. */

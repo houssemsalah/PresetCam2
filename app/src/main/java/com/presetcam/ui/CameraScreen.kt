@@ -363,6 +363,25 @@ fun CameraScreen(
     // MORE: the modes off the strip, as a grid over the panel above the shutter.
     val moreModes = remember(state.availableModes, extras) { com.presetcam.domain.extras.ModeOrder.more(state.availableModes, extras) }
     var showMore by rememberSaveable { mutableStateOf(false) }
+    // The looks filmstrip pictures each look on a small copy of what the camera sees, refreshed
+    // every few seconds while it is open (and dropped when it closes).
+    var lookFrame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(showLooks, streaming) {
+        if (!showLooks || !streaming) {
+            lookFrame = null
+            return@LaunchedEffect
+        }
+        while (true) {
+            previewView.bitmap?.let { full ->
+                val w = LOOK_FRAME_WIDTH
+                val h = (full.height * w / full.width.coerceAtLeast(1)).coerceAtLeast(1)
+                val small = android.graphics.Bitmap.createScaledBitmap(full, w, h, true)
+                if (small !== full) full.recycle()
+                lookFrame = small
+            }
+            delay(LOOK_FRAME_EVERY_MS)
+        }
+    }
     androidx.activity.compose.BackHandler(enabled = showMore) { showMore = false }
     val currentModes by rememberUpdatedState(arranged)
     val currentMode by rememberUpdatedState(state.mode)
@@ -881,6 +900,7 @@ fun CameraScreen(
                             selected = preset.look,
                             onSelect = { tick(); viewModel.setLook(it) },
                             modifier = Modifier.padding(vertical = 6.dp),
+                            frame = lookFrame,
                         )
                     }
                     val hlg = plan?.hdrVideo == true
@@ -1091,6 +1111,9 @@ private val QUICK_ICON_SIZE = 38.dp
 private val QUICK_ICON_SIZE_COMPACT = 34.dp
 private val QUICK_PILL_HEIGHT = 50.dp
 private const val DIMMED_ALPHA: Float = 0.4f
+/** The looks filmstrip's source frame: small (each look is rendered from it), refreshed this often. */
+private const val LOOK_FRAME_WIDTH = 120
+private const val LOOK_FRAME_EVERY_MS = 2_500L
 /** One accessibility "Zoom in" / "Zoom out" step: about a third of a stop, like one pinch notch. */
 private const val ZOOM_STEP = 1.25f
 private val STRENGTH_LABEL_WIDTH = 72.dp
