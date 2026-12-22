@@ -121,7 +121,7 @@ private val GROUP_CORNER = 26.dp
 internal val DisabledTitle = Color.White.copy(alpha = 0.62f)
 
 @Composable
-fun SettingsDivider() = HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = CamColors.Divider)
+fun SettingsDivider() = HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 0.5.dp, color = CamColors.Divider)
 
 @Composable
 fun ActionRow(title: String, summary: String? = null, enabled: Boolean = true, trailing: @Composable (() -> Unit)? = null, onClick: () -> Unit) {

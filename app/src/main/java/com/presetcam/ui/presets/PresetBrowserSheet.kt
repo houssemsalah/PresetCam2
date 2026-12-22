@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Close
@@ -39,7 +41,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -53,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -186,11 +191,21 @@ fun PresetBrowser(
             Text("${presets.size}", style = MaterialTheme.typography.labelMedium, color = CamColors.Secondary)
         }
 
-        OutlinedTextField(
+        // One UI search: a filled pill with no outline or underline.
+        TextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("preset_search"),
             singleLine = true,
+            shape = CircleShape,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = CamColors.Card,
+                unfocusedContainerColor = CamColors.Card,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                cursorColor = CamColors.Accent,
+            ),
             placeholder = { Text("Search: name, raw, 4k, 60, night, zoom…") },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = if (searching) {
@@ -254,7 +269,6 @@ fun PresetBrowser(
         } else LazyColumn(
             modifier = Modifier.fillMaxWidth().fillMaxHeight(SHEET_LIST_HEIGHT),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             sections.forEach { (group, list) ->
                 if (group != null) {
@@ -262,7 +276,7 @@ fun PresetBrowser(
                         GroupHeader(group, list.size)
                     }
                 }
-                items(list, key = { it.id }, contentType = { "card" }) { preset ->
+                itemsIndexed(list, key = { _, p -> p.id }, contentType = { _, _ -> "card" }) { index, preset ->
                     PresetCard(
                         preset = preset,
                         selected = preset.id == selectedId,
@@ -270,6 +284,8 @@ fun PresetBrowser(
                         onSelect = { onSelect(preset) },
                         onToggleFavourite = { onToggleFavourite(preset) },
                         modifier = if (reduceMotion) Modifier else Modifier.animateItem(),
+                        first = index == 0,
+                        last = index == list.lastIndex,
                     )
                 }
             }
@@ -278,8 +294,10 @@ fun PresetBrowser(
 }
 
 /**
- * One preset as a card: icon, name, technical tags, this phone's limits in one line, and the
- * favourite star. The whole card selects; the star is its own 48 dp target.
+ * One preset as a row of a One UI list card: icon, name, technical tags, this phone's limits in one
+ * line, and the favourite star. Rows of one group share a rounded card ([first] and [last] carry its
+ * corners) with a hairline between them; the preset in use has the accent icon, an accent name and a
+ * tick instead of a heavy outline. The whole row selects; the star is its own 48 dp target.
  */
 @Composable
 fun PresetCard(
@@ -289,16 +307,24 @@ fun PresetCard(
     onSelect: () -> Unit,
     onToggleFavourite: () -> Unit,
     modifier: Modifier = Modifier,
+    first: Boolean = true,
+    last: Boolean = true,
 ) {
     val level = limits?.level ?: CompatLevel.CLEAN
-    val shape = RoundedCornerShape(16.dp)
+    val corner = 22.dp
+    val shape = RoundedCornerShape(
+        topStart = if (first) corner else 0.dp,
+        topEnd = if (first) corner else 0.dp,
+        bottomStart = if (last) corner else 0.dp,
+        bottomEnd = if (last) corner else 0.dp,
+    )
+    Column(modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)) {
+    if (!first) HorizontalDivider(Modifier.padding(start = 64.dp, end = 16.dp), thickness = 0.5.dp, color = CamColors.Divider)
     val limitLines = remember(limits) { limits?.let { l -> l.conflicts.map { it.text } + l.changes.map { it.describe() } }.orEmpty() }
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, shape)
-            .then(if (selected) Modifier.border(1.5.dp, CamColors.Accent, shape) else Modifier)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
             .testTag("preset_card_${preset.id}")
             .semantics {
@@ -328,6 +354,7 @@ fun PresetCard(
                     preset.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) CamColors.Accent else Color.Unspecified,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -351,6 +378,9 @@ fun PresetCard(
                 )
             }
         }
+        if (selected) {
+            Icon(Icons.Filled.Check, contentDescription = null, tint = CamColors.Accent, modifier = Modifier.size(20.dp))
+        }
         IconButton(onClick = onToggleFavourite) {
             Icon(
                 if (preset.favourite) Icons.Filled.Star else Icons.Outlined.StarBorder,
@@ -358,6 +388,7 @@ fun PresetCard(
                 tint = if (preset.favourite) CamColors.Accent else CamColors.Secondary,
             )
         }
+    }
     }
 }
 
@@ -512,7 +543,10 @@ private fun BrowserChip(label: String, selected: Boolean, onClick: () -> Unit, i
         label = { Text(label) },
         leadingIcon = icon,
         modifier = Modifier.heightIn(min = 48.dp),
+        shape = CircleShape,
+        border = null,
         colors = FilterChipDefaults.filterChipColors(
+            containerColor = CamColors.Card,
             selectedContainerColor = CamColors.Accent,
             selectedLabelColor = CamColors.OnAccent,
             selectedLeadingIconColor = CamColors.OnAccent,
@@ -523,7 +557,7 @@ private fun BrowserChip(label: String, selected: Boolean, onClick: () -> Unit, i
 @Composable
 private fun GroupHeader(group: PresetGroup, count: Int) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp).semantics(mergeDescendants = true) { heading() },
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 18.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
