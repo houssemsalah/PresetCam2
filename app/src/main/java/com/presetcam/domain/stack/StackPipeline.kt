@@ -33,11 +33,12 @@ object StackPipeline {
      */
     fun peakPlanes(prefetch: Boolean): Double = SUM_PLANES + 1.0 + PREPARE_PLANES + if (prefetch) 1.0 else 0.0
 
-    /** A prefetch holds one more frame and its prepare() work while the current frame is added. */
-    const val PREFETCH_PLANES: Double = 1.0 + PREPARE_PLANES
-
+    // Declared before PREFETCH_PLANES, which is computed from them.
     private const val SUM_PLANES: Double = 4.0
     private const val PREPARE_PLANES: Double = 2.0
+
+    /** A prefetch holds one more frame and its prepare() work while the current frame is added. */
+    const val PREFETCH_PLANES: Double = 1.0 + PREPARE_PLANES
 
     data class Output(
         val frame: ArgbFrame,
