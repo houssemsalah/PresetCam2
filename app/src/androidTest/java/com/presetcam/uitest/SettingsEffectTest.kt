@@ -795,19 +795,25 @@ class SettingsEffectTest {
         find()?.let { return it }
         val w = device.displayWidth
         val h = device.displayHeight
+        // The screen counts as still only after three looks in a row show the same text: one
+        // unchanged look can be a drag the list did not take (a frame dropped mid-gesture).
         var last = ""
+        var same = 0
         for (i in 0 until 60) {
             val now = visibleText()
-            if (now == last) break
+            same = if (now == last) same + 1 else 0
+            if (same >= 3) break
             last = now
             device.swipe(w / 2, (h * 0.35).toInt(), w / 2, (h * 0.75).toInt(), 15)
             pause(500)
         }
         last = ""
+        same = 0
         for (i in 0 until 250) {
             find()?.let { return it }
             val now = visibleText()
-            if (now == last) break
+            same = if (now == last) same + 1 else 0
+            if (same >= 3) break
             last = now
             device.swipe(w / 2, (h * 0.65).toInt(), w / 2, (h * 0.45).toInt(), 60)
             pause(600)
