@@ -57,14 +57,20 @@ object LutBaker {
      * turned that skin by 9-20 degrees. Past hue 88 the colour-amount gate tightens from 0.16-0.20 to
      * 0.11-0.16, which keeps what the wider hue gate would otherwise catch outside: lemons, yellow
      * shirts and bananas (chroma 0.16 and more). Up to hue 88 the gates are the ones skin always had.
+     * The lightness gate starts at L 0.08 (full from 0.16) and the colour gate at chroma 0.002 (full from
+     * 0.007) for the same lattice reason at the deep end: MST 10 (L 0.26, chroma 0.011) is read back from
+     * neighbours down to L 0.2 and chroma 0.005, which the former gates (L 0.15-0.24, chroma 0.004-0.010)
+     * left half unprotected, so a look's shadow toning cast the deepest skin twice as far as any other.
+     * Every complexion is now held to the same limit. True neutrals (chroma under 0.002) still take a
+     * look's shadow and highlight toning in full.
      * Neutral greys (no chroma), saturated colours, lips, sky and foliage stay outside.
      */
     fun skinWeight(lL: Double, c: Double, h: Double): Double {
         val hw = LookColor.smoothstep(20.0, 32.0, h) * (1.0 - LookColor.smoothstep(110.0, 126.0, h))
         val yellowish = LookColor.smoothstep(88.0, 100.0, h)
-        val cw = LookColor.smoothstep(0.004, 0.010, c) *
+        val cw = LookColor.smoothstep(0.002, 0.007, c) *
             (1.0 - LookColor.smoothstep(0.16 - 0.05 * yellowish, 0.20 - 0.04 * yellowish, c))
-        val lw = LookColor.smoothstep(0.15, 0.24, lL) * (1.0 - LookColor.smoothstep(0.96, 0.995, lL))
+        val lw = LookColor.smoothstep(0.08, 0.16, lL) * (1.0 - LookColor.smoothstep(0.96, 0.995, lL))
         return hw * cw * lw
     }
 
