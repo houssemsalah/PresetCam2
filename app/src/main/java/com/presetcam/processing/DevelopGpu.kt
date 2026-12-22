@@ -367,6 +367,19 @@ internal class DevelopGpu private constructor(
         GLES30.glBindVertexArray(0)
     }
 
+    /** Runs [block] with the kernel program built from [fragment] instead of the real one (start-up diagnosis only). */
+    private fun <T> withMain(fragment: String, block: () -> T): T {
+        val real = main
+        val variant = link(fragment)
+        main = variant
+        return try {
+            block()
+        } finally {
+            main = real
+            GLES30.glDeleteProgram(variant)
+        }
+    }
+
     private fun link(fragment: String): Int {
         val vs = compile(GLES30.GL_VERTEX_SHADER, DevelopShaders.VERTEX)
         val fs = compile(GLES30.GL_FRAGMENT_SHADER, fragment)
@@ -480,7 +493,20 @@ internal class DevelopGpu private constructor(
                         Setup.Ready(gpu, gpu.renderer, result)
                     } else {
                         gpu.close()
-                        val where = (if (culprits.isEmpty()) "only with sliders combined" else culprits.joinToString("; ")) +
+                        // Which stage, left out of the compiled shader, makes the GPU match at defaults (a compiler fault).
+                        val variants = runCatching {
+                            DevelopShaders.STAGE_SWITCHES.joinToString(" ") { sw ->
+                                val r = gpu.withMain(DevelopShaders.mainWithout(sw)) {
+                                    DevelopSelfCheck.compare(
+                                        DevelopSelfCheck.reference(analysis, com.presetcam.domain.develop.DevelopSettings()),
+                                        gpu.developPixels(bitmap, DevelopUniforms(com.presetcam.domain.develop.DevelopSettings(), DevelopSelfCheck.frame), analysis),
+                                    )
+                                }
+                                "$sw:" + (if (r.passed) "MATCHES" else "%.0f%%".format(r.farShare * 100))
+                            }
+                        }.getOrElse { "variants failed: ${it.message}" }
+                        val where = "shader without one stage, at defaults: $variants; " +
+                            (if (culprits.isEmpty()) "only with sliders combined" else culprits.joinToString("; ")) +
                             (if (gpu.uniformErrors.isEmpty()) "; no uniform errors" else "; uniform errors: ${gpu.uniformErrors.joinToString()}") +
                             "; kernel uniforms at defaults: " + DevelopShaders.mainUniforms(
                                 DevelopUniforms(com.presetcam.domain.develop.DevelopSettings(), DevelopSelfCheck.frame), analysis,

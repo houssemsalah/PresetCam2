@@ -209,6 +209,15 @@ vec2 valueAt(ivec2 p) { return texelFetch(uBlurH, p, 0).rg; }
 """ + BLUR_BODY
 
     /** Pass 4: the develop kernel. Mirrors [DevelopKernel.develop] and [DevelopKernel.quantize]. */
+    /**
+     * The switches [MAIN] understands, each leaving one stage out of the compiled shader. Used only
+     * to find which stage a GPU's compiler gets wrong (see DevelopSelfCheck.culprits); never in use.
+     */
+    val STAGE_SWITCHES: List<String> = listOf("NO_DEHAZE", "NO_TONE", "NO_CURVE", "NO_COLOUR", "NO_GRADE")
+
+    /** [MAIN] compiled with [switch] defined (one of [STAGE_SWITCHES]). */
+    fun mainWithout(switch: String): String = MAIN.replaceFirst("#version 300 es\n", "#version 300 es\n#define $switch\n")
+
     val MAIN: String = HEADER + """
 const float MIN_LUM = ${f(DevelopKernel.MIN_LUM)};
 const float MIN_P = ${f(DevelopKernel.MIN_P)};
@@ -660,13 +669,16 @@ void main() {
     }
 
     // 2. Dehaze.
+#ifndef NO_DEHAZE
     if (uDehaze != 0.0) {
         float t = bilinear4(uHaze, pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5).x;
         c = dehaze(uDehaze, t, skin, c);
     }
+#endif
 
     // 3. Highlights, shadows, clarity.
     float stops = 0.0;
+#ifndef NO_TONE
     if (uNeedTone == 1) {
         float p = perceptual(toneBase) / clamp(uTopNow, HIGHLIGHT_REF_MIN, 1.0);
         if (uHighlights < 0.0) {
@@ -690,6 +702,7 @@ void main() {
             * (1.0 - EDGE_CALM * sstep(EDGE_CALM_FROM, EDGE_CALM_TO, clarityEdge));
         stops += CLARITY_LIMIT * tanh(boost / CLARITY_LIMIT);
     }
+#endif
     if (stops != 0.0) c *= exp2(stops);
 
     // 4. Texture and sharpening.
@@ -712,6 +725,7 @@ void main() {
     }
 
     // 5. Contrast, whites, blacks.
+#ifndef NO_CURVE
     if (uNeedCurve == 1) {
         float y = lum(c);
         float v = pow(max(y, 0.0), INV_GAMMA);
@@ -734,6 +748,7 @@ void main() {
         }
     }
 
+#endif
     // 6. Vignette and shoulder.
     if (uVignette != 0.0) {
         float vs = vignetteStops(pu, pv);
@@ -747,8 +762,12 @@ void main() {
     c = clamp(c, 0.0, 1.0);
 
     // 7. Colour: black and white or the colour mixer, vibrance and saturation, then grading.
+#ifndef NO_COLOUR
     if (uNeedChroma == 1) c = colourAdjust(skin, c);
+#endif
+#ifndef NO_GRADE
     if (uGradeOn == 1) c = grade(c);
+#endif
 
     // 8. Encode and grain.
     c = clamp(c, 0.0, 1.0);
