@@ -29,11 +29,17 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
+        # Write the Gradle caches on this branch too (by default only the default branch writes them),
+        # so the next run reuses compiled classes and task outputs from the build cache.
+        with:
+          cache-read-only: false
 
       - name: Unit tests
         run: |
           set -o pipefail
-          ./gradlew --no-daemon :app:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
+          # Without GITHUB_SHA the commit stamp in BuildConfig stays "local", so the compiled classes are
+          # the same from commit to commit and come from the build cache (the APK jobs keep the stamp).
+          env -u GITHUB_SHA ./gradlew --no-daemon :app:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
 
       # Compile errors and failing tests as annotations, so they can be read through the API
       # without the log files.
@@ -75,9 +81,14 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
+        # Write the Gradle caches on this branch too (by default only the default branch writes them),
+        # so the next run reuses compiled classes and task outputs from the build cache.
+        with:
+          cache-read-only: false
 
       - name: Lint
-        run: ./gradlew --no-daemon :app:lintDebug
+        # No commit stamp, as in the unit tests: lint reuses cached outputs from commit to commit.
+        run: env -u GITHUB_SHA ./gradlew --no-daemon :app:lintDebug
 
       - name: Upload lint report
         if: always()
@@ -100,6 +111,10 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
+        # Write the Gradle caches on this branch too (by default only the default branch writes them),
+        # so the next run reuses compiled classes and task outputs from the build cache.
+        with:
+          cache-read-only: false
 
       # The test APK too: it runs the hardware checks on a real phone (tools/device-tests).
       - name: Build debug and test APKs
@@ -135,6 +150,10 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
+        # Write the Gradle caches on this branch too (by default only the default branch writes them),
+        # so the next run reuses compiled classes and task outputs from the build cache.
+        with:
+          cache-read-only: false
 
       # Release signing: add these repository secrets (Settings > Secrets and variables > Actions):
       #   PRESETCAM_KEYSTORE_BASE64  base64 of the .jks file

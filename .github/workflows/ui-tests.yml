@@ -16,6 +16,10 @@ on:
         description: 'Run only these, e.g. "DevelopGpuCheckTest:300". Commas start another emulator: "A:300, B#m:600" (empty: every test on its own emulator)'
         required: false
         default: ""
+      api:
+        description: "Android version of the emulator (API level)"
+        required: false
+        default: "34"
   push:
     branches:
       - claude/presetcam-ui-tests
@@ -75,6 +79,10 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
+        # Write the Gradle caches on this branch too (by default only the default branch writes them),
+        # so the next run reuses compiled classes and task outputs from the build cache.
+        with:
+          cache-read-only: false
 
       # Larger public-domain NASA portraits (works of the US government) for the face tools.
       # Optional: the tests use the bundled samples when a download fails.
@@ -91,7 +99,8 @@ jobs:
 
       - name: Build app and test APKs
         # The emulator is x86_64; the normal build ships arm64-v8a only (see app/build.gradle.kts).
-        run: ./gradlew --no-daemon -PallAbis=true :app:assembleDebug :app:assembleDebugAndroidTest
+        # No commit stamp (see android.yml): the emulator APKs come mostly from the build cache.
+        run: env -u GITHUB_SHA ./gradlew --no-daemon -PallAbis=true :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Keep the APKs for the emulator jobs
         uses: actions/upload-artifact@v5
@@ -136,13 +145,13 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-34-google_apis-x86_64-pixel_6-8192-virtualscene-v2
+          key: avd-${{ inputs.api || 34 }}-google_apis-x86_64-pixel_6-8192-virtualscene-v2
 
       - name: Create the emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ inputs.api || 34 }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -162,14 +171,14 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-34-google_apis-x86_64-pixel_6-8192-virtualscene-v2
+          key: avd-${{ inputs.api || 34 }}-google_apis-x86_64-pixel_6-8192-virtualscene-v2
 
       - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           UI_CLASSES: ${{ matrix.classes }}
         with:
-          api-level: 34
+          api-level: ${{ inputs.api || 34 }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
