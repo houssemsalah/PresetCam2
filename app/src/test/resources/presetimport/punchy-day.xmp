@@ -1,0 +1,16 @@
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   crs:PresetType="Normal"
+   crs:UUID="11112222333344445555666677778888"
+   crs:Exposure2012="+0.20"
+   crs:Contrast2012="+35"
+   crs:Vibrance="+30">
+   <crs:Name>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default">Punchy Day</rdf:li>
+    </rdf:Alt>
+   </crs:Name>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>

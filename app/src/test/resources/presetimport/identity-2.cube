@@ -1,0 +1,11 @@
+# Created by hand: the smallest identity LUT
+TITLE "Identity Two"
+LUT_3D_SIZE 2
+0 0 0
+1 0 0
+0 1 0
+1 1 0
+0 0 1
+1 0 1
+0 1 1
+1 1 1

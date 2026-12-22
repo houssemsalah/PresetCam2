@@ -1,0 +1,15 @@
+s = {
+	id = "0F0F0F0F-1111-2222-3333-444455556666",
+	internalName = "Quiet Matte",
+	title = "Quiet Matte",
+	type = "Develop",
+	value = {
+		settings = {
+			Contrast2012 = -10,
+			Saturation = -35,
+			ProcessVersion = "10.0",
+		},
+		uuid = "0F0F0F0F-1111-2222-3333-444455556666",
+	},
+	version = 0,
+}
