@@ -44,8 +44,8 @@ object DevelopSelfCheck {
         (0xFF shl 24) or (enc(rgb[0]) shl 16) or (enc(rgb[1]) shl 8) or enc(rgb[2])
     }
 
-    /** Settings that touch every stage of the kernel at once. */
-    val settings: DevelopSettings = listOf(
+    /** Every slider the check moves, with its value. */
+    val moves: List<Pair<DevelopParam, Float>> = listOf(
         DevelopParam.TEMPERATURE to 18f,
         DevelopParam.TINT to -9f,
         DevelopParam.EXPOSURE to 0.4f,
@@ -66,13 +66,29 @@ object DevelopSelfCheck {
         DevelopParam.VIGNETTE to -30f,
         DevelopParam.VIGNETTE_HIGHLIGHTS to 40f,
         DevelopParam.GRAIN to 20f,
-    ).fold(DevelopSettings()) { s, (p, v) -> s.with(p, v) }
+    )
 
-    /** The Kotlin reference result. */
-    fun reference(analysis: DevelopAnalysis = analysis()): IntArray {
+    /** Settings that touch every stage of the kernel at once. */
+    val settings: DevelopSettings = moves.fold(DevelopSettings()) { s, (p, v) -> s.with(p, v) }
+
+    /** The Kotlin reference result for [settings] (by default the check's own). */
+    fun reference(analysis: DevelopAnalysis = analysis(), settings: DevelopSettings = this.settings): IntArray {
         val out = IntArray(WIDTH * HEIGHT)
         DevelopCpu.develop(pixels(), WIDTH, HEIGHT, 0, 0, DevelopUniforms(settings, frame), analysis, out)
         return out
+    }
+
+    /**
+     * When the full check fails: the same check with every slider at its default, then with each
+     * slider alone, so the report names the stage the GPU gets wrong instead of only "it differs".
+     * [develop] renders settings on the GPU. Returns "name x% off, worst w" for each failing case.
+     */
+    fun culprits(analysis: DevelopAnalysis, develop: (DevelopSettings) -> IntArray): List<String> {
+        val cases = listOf("defaults" to DevelopSettings()) + moves.map { (p, v) -> p.name to DevelopSettings().with(p, v) }
+        return cases.mapNotNull { (name, s) ->
+            val r = compare(reference(analysis, s), develop(s))
+            if (r.passed) null else "$name ${"%.1f".format(r.farShare * 100)}% off, worst ${r.worst}"
+        }
     }
 
     fun analysis(): DevelopAnalysis = DevelopAnalysis.of(pixels(), WIDTH, HEIGHT)

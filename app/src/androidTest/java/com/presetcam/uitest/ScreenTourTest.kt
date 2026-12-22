@@ -170,7 +170,8 @@ class ScreenTourTest {
         val before = camera().uiState.value.lastCapture
         val started = SystemClock.elapsedRealtime()
         click(By.desc(Pattern.compile("Take photo.*")))
-        waitFor("photo saved", 30_000) { camera().uiState.value.lastCapture != before && !camera().uiState.value.busy }
+        // Smart modes merge several frames; the emulator renders in software and took 31 s on a good run.
+        waitFor("photo saved", 90_000) { camera().uiState.value.lastCapture != before && !camera().uiState.value.busy }
         val ms = SystemClock.elapsedRealtime() - started
         pause(800)
         shot("$name-after")
@@ -582,13 +583,16 @@ class ScreenTourTest {
             // The panel recomposes while it settles, so a found label can go stale: read bounds at once and retry.
             val found = runCatching {
                 val tabsTop = device.findObject(By.text("AI"))?.visibleBounds?.top ?: return null
+                // The slider list ends where the tab's tool row starts (its title), else at the tabs: a
+                // swipe over the tool row scrolls the row sideways, never the sliders.
+                val listBottom = device.findObject(By.textStartsWith("Local tools"))?.visibleBounds?.top ?: tabsTop
                 // Reset's touch area reaches down over the first label, so its centre marks the panel top.
                 val reset = device.findObject(By.text("Reset"))?.visibleBounds?.centerY() ?: 0
                 val hits = device.findObjects(By.text(label)).map { it.visibleBounds }.filter { b ->
-                    b.centerY() > reset && b.bottom < tabsTop && (below == null || b.top > below)
+                    b.centerY() > reset && b.bottom < listBottom && (below == null || b.top > below)
                 }
-                val full = hits.firstOrNull { it.height() >= 12 * dp && it.bottom + 30 * dp <= tabsTop }
-                Triple(full, reset, tabsTop)
+                val full = hits.firstOrNull { it.height() >= 12 * dp && it.bottom + 30 * dp <= listBottom }
+                Triple(full, reset, listBottom)
             }.getOrNull()
             if (found?.first != null) return found.first
             if (found != null) {
@@ -828,18 +832,27 @@ class ScreenTourTest {
         pause(800)
     }
 
-    /** Scrolls a vertical list (down, then up) until [text] is on screen. */
+    /**
+     * Scrolls a vertical list down, then back up, looking at every stop, until [text] is on screen.
+     * Looking on the way up matters: a list opened where it was left (at its end) has the row above.
+     */
     private fun scrollToText(text: String): UiObject2 {
         repeat(25) {
             device.findObject(By.text(text))?.let { return it }
             swipeUp()
         }
-        scrollToTop()
-        repeat(25) {
+        repeat(40) {
             device.findObject(By.text(text))?.let { return it }
-            swipeUp()
+            swipeDown()
         }
         error("'$text' not found after scrolling")
+    }
+
+    private fun swipeDown() {
+        val w = device.displayWidth
+        val h = device.displayHeight
+        device.swipe(w / 2, (h * 0.32).toInt(), w / 2, (h * 0.72).toInt(), 25)
+        pause(900)
     }
 
     /** Swipes the row holding the look chips left until [text] shows. */

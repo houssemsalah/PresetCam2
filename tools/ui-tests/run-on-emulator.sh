@@ -30,6 +30,8 @@ run_class() {
   local class=$1
   echo "::group::$class"
   adb logcat -c
+  # ART can dump the whole memory map into the log under memory pressure: keep room for the app's own lines.
+  adb logcat -G 16M >/dev/null 2>&1 || true
   # A hung class must not use up the whole job: give each one at most $2 seconds.
   timeout "$2" adb shell am instrument -w -r -e class "com.presetcam.uitest.$class" "$RUNNER" | tee "$OUT/$class.txt"
   [ "${PIPESTATUS[0]}" = 124 ] && echo "TIMED OUT after $2 s" | tee -a "$OUT/$class.txt" && status=1
@@ -40,7 +42,7 @@ run_class() {
   adb pull "/sdcard/Android/data/$APP/files/ui-gallery" "$OUT/" >/dev/null || echo "::warning::Nothing to pull after $class"
   echo "::endgroup::"
   # am instrument exits 0 even when tests fail; read its report instead.
-  if grep -q "FAILURES!!!\|INSTRUMENTATION_FAILED\|Process crashed" "$OUT/$class.txt"; then
+  if grep -q "FAILURES!!!\|INSTRUMENTATION_FAILED\|Process crashed\|TIMED OUT" "$OUT/$class.txt"; then
     echo "::warning::$class had failures, see $class.txt"
     status=1
   fi

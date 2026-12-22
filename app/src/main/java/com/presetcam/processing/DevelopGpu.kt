@@ -463,13 +463,18 @@ internal class DevelopGpu private constructor(
                     val analysis = DevelopSelfCheck.analysis()
                     val u = DevelopUniforms(DevelopSelfCheck.settings, DevelopSelfCheck.frame)
                     val result = DevelopSelfCheck.compare(DevelopSelfCheck.reference(analysis), gpu.developPixels(bitmap, u, analysis))
+                    // On a mismatch, name the stages that differ (a few dozen tiny renders, only then).
+                    val culprits = if (result.passed) emptyList() else runCatching {
+                        DevelopSelfCheck.culprits(analysis) { s -> gpu.developPixels(bitmap, DevelopUniforms(s, DevelopSelfCheck.frame), analysis) }
+                    }.getOrElse { listOf("per-slider check failed: ${it.message}") }
                     bitmap.recycle()
                     gpu.trim()
                     if (result.passed) {
                         Setup.Ready(gpu, gpu.renderer, result)
                     } else {
                         gpu.close()
-                        Setup.Failed("GPU result differs from the reference (${"%.2f".format(result.farShare * 100)}% off, worst ${result.worst}) on ${gpu.renderer}")
+                        val where = if (culprits.isEmpty()) "only with sliders combined" else culprits.joinToString("; ")
+                        Setup.Failed("GPU result differs from the reference (${"%.2f".format(result.farShare * 100)}% off, worst ${result.worst}) on ${gpu.renderer}; differs in: $where")
                     }
                 }
             } catch (e: Throwable) {
