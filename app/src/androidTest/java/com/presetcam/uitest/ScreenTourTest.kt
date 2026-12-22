@@ -149,10 +149,20 @@ class ScreenTourTest {
             pause(4000)
         }
         step("Live sensor info") {
-            click(By.desc("Show live sensor info"))
+            val show = device.wait(Until.findObject(By.desc("Show live sensor info")), 5_000) ?: error("No Show live sensor info button")
+            val at = show.visibleCenter
+            show.click()
             pause(2000)
             shot("sensor-info")
-            click(By.desc("Hide live sensor info"))
+            // The overlay updates every frame, and the accessibility tree can lag behind the icon's
+            // new description: use it when it is there, else tap the same button where it was.
+            val hide = device.wait(Until.findObject(By.desc("Hide live sensor info")), 5_000)
+            if (hide != null) hide.click() else {
+                Gallery.note(section, "- Live sensor info: 'Hide live sensor info' not in the accessibility tree; tapped the same button")
+                device.click(at.x, at.y)
+            }
+            // Off means the overlay (its 3A line: "AE …  AF …  AWB …") is gone from the viewfinder.
+            if (!device.wait(Until.gone(By.textContains("AWB ")), 5_000)) error("Live sensor info did not turn off")
         }
         step("Preset editor sheet") {
             click(By.desc("Edit preset"))
@@ -606,7 +616,9 @@ class ScreenTourTest {
             val hits = runCatching { device.findObjects(By.text(label)) }.getOrDefault(emptyList())
                 .mapNotNull { o -> runCatching { o.visibleBounds }.getOrNull() }
                 .filter { b -> b.centerY() > top && b.bottom < listBottom && (below == null || b.top > below) }
-            hits.firstOrNull { it.height() >= 12 * dp && it.bottom + 30 * dp <= listBottom }?.let { return it }
+            // The slider is drawn just under its label; it only needs to be inside the list to be touched.
+            hits.firstOrNull { it.height() >= 8 * dp && it.bottom + 24 * dp <= listBottom }?.let { return it }
+            lastLabelLook = "label '$label' at ${runCatching { device.findObjects(By.text(label)).map { it.visibleBounds.toShortString() } }.getOrDefault(emptyList<String>())}, list $top..$listBottom"
             if (scrolls >= 8) return null
             val toTop = scrolls < 4
             scrollPanel(toTop, top, listBottom)
@@ -665,15 +677,38 @@ class ScreenTourTest {
     private fun tryDevelopSlider(p: DevelopParam, keepAt: Float?) {
         val dp = Gallery.target.resources.displayMetrics.density
         // The panel can scroll or grow child rows between gestures, so find the slider's row again each time.
-        fun rowY(): Int = (labelRow(p.label) ?: error("No ${p.label} slider in the panel (shows: ${panelTexts()})")).bottom + (15 * dp).toInt()
+        fun rowY(): Int = (labelRow(p.label) ?: error("No ${p.label} slider in the panel (shows: ${panelTexts()}; $lastLabelLook)")).bottom + (15 * dp).toInt()
+        // A slider that comes into use shows its child sliders and the panel grows (Detail grows up to
+        // its height limit), so the row moves: wait for it to stand still before a tap lands on it.
+        fun settledRowY(): Int {
+            var y = rowY()
+            repeat(6) {
+                pause(300)
+                val again = rowY()
+                if (again == y) return y
+                y = again
+            }
+            return y
+        }
+        /** Double taps the slider to reset it; if the first double tap misses, one more is made and noted. */
+        fun resetSlider(): Boolean {
+            doubleTap(mid, settledRowY())
+            waitRendered()
+            if (editor().state.value.settings[p] == p.default) return true
+            missedTaps += p.label
+            pause(800)
+            doubleTap(mid, settledRowY())
+            waitRendered()
+            return editor().state.value.settings[p] == p.default
+        }
         val left = (16 * dp).toInt()
         val right = device.displayWidth - (16 * dp).toInt()
         val mid = (left + right) / 2
         val ends = if (p.bipolar) listOf(p.max to (mid to device.displayWidth - 2), p.min to (mid to 2)) else listOf(p.max to (left + 4 to device.displayWidth - 2))
         val got = ends.mapIndexed { i, (end, path) ->
             // The drag is relative to the current value, so start each end from the default.
-            if (i > 0) { doubleTap(mid, rowY()); waitRendered() }
-            val y = rowY()
+            if (i > 0) resetSlider()
+            val y = settledRowY()
             device.drag(path.first, y, path.second, y, 25)
             waitRendered()
             val v = editor().state.value.settings[p]
@@ -681,22 +716,24 @@ class ScreenTourTest {
             "${p.format(end)} -> ${p.format(v)}"
         }
         // A slow drag should move in fine steps: 0.2x the finger's travel.
-        doubleTap(mid, rowY())
-        waitRendered()
+        val missedBefore = missedTaps.size
+        resetSlider()
         val reset = editor().state.value.settings[p]
         val start = if (p.bipolar) mid else left + 4
-        val y2 = rowY()
+        val y2 = settledRowY()
         device.drag(start, y2, start + (60 * dp).toInt(), y2, 400)
         waitRendered()
         val fine = editor().state.value.settings[p]
-        doubleTap(mid, rowY())
-        waitRendered()
+        resetSlider()
         val after = editor().state.value.settings[p]
         val failed = after != p.default || reset != p.default
-        if (failed) shot("editor-slider-${p.name.lowercase()}-reset-failed")
+        val missed = missedTaps.size - missedBefore
+        if (failed || missed > 0) shot("editor-slider-${p.name.lowercase()}-reset-${if (failed) "failed" else "second-try"}")
         if (keepAt != null) editor().let { vm -> onMain { vm.setSlider(p, keepAt) } }
         waitRendered()
-        Gallery.note(section, "- ${p.group.label} / ${p.label}: drag to the ends ${got.joinToString()}; double tap reset to ${p.format(reset)}; slow 60 dp drag gave ${p.format(fine)}; reset again ${p.format(after)}${if (failed) " (FAIL double tap didn't reset)" else ""}")
+        Gallery.note(section, "- ${p.group.label} / ${p.label}: drag to the ends ${got.joinToString()}; double tap reset to ${p.format(reset)}; slow 60 dp drag gave ${p.format(fine)}; reset again ${p.format(after)}" +
+            (if (missed > 0) " ($missed double tap(s) missed the first time)" else "") + (if (failed) " (FAIL double tap didn't reset)" else ""))
+        if (failed) error("Double tap didn't reset ${p.label}: ${p.format(reset)} / ${p.format(after)}")
     }
 
     private fun doubleTap(x: Int, y: Int) {
@@ -876,6 +913,15 @@ class ScreenTourTest {
         }
     }
 
+    /**
+     * A swipe that holds still at its end before lifting, so the list moves exactly as far as the
+     * finger and does not fling on (a fling can carry the row being looked for past the screen).
+     */
+    private fun noFlingSwipe(x1: Int, y1: Int, x2: Int, y2: Int) {
+        device.swipe(arrayOf(android.graphics.Point(x1, y1), android.graphics.Point(x2, y2), android.graphics.Point(x2, y2)), 25)
+        pause(500)
+    }
+
     private fun swipeUp() {
         val w = device.displayWidth
         val h = device.displayHeight
@@ -903,16 +949,22 @@ class ScreenTourTest {
         }
         // Each way until the page stops moving (its visible text no longer changes), so a list of
         // any length (Settings lists every preset) is searched to both ends.
+        // A fast swipe flings the list and can carry a row past the screen between two looks, so
+        // each step is a scroll that stops before the finger lifts.
         for (down in listOf(true, false)) {
             var last = ""
-            for (i in 0 until 150) {
+            for (i in 0 until 200) {
                 device.findObject(By.text(text))?.let { return it }
                 val now = visibleText()
                 if (now == last) break
                 last = now
-                if (down) swipeUp() else swipeDown()
+                val w = device.displayWidth
+                val h = device.displayHeight
+                if (down) noFlingSwipe(w / 2, (h * 0.70).toInt(), w / 2, (h * 0.35).toInt())
+                else noFlingSwipe(w / 2, (h * 0.35).toInt(), w / 2, (h * 0.70).toInt())
             }
         }
+        device.findObject(By.text(text))?.let { return it }
         error("'$text' not found after scrolling to both ends")
     }
 
@@ -937,22 +989,24 @@ class ScreenTourTest {
         val dp = Gallery.target.resources.displayMetrics.density
         // The tool labels sit just above the tab row.
         // The tools sit in a horizontally scrolling row just above the tabs; scroll that row itself.
-        val row = device.findObjects(By.scrollable(true))
-            .filter { it.visibleBounds.bottom <= tabs.top + (4 * dp).toInt() && it.visibleBounds.height() < (160 * dp).toInt() }
-            .maxByOrNull { it.visibleBounds.bottom }
-        val y = row?.visibleCenter?.y ?: (tabs.top - (40 * dp).toInt())
+        fun row(): UiObject2? = runCatching {
+            device.findObjects(By.scrollable(true))
+                .filter { it.visibleBounds.bottom <= tabs.top + (4 * dp).toInt() && it.visibleBounds.height() < (160 * dp).toInt() }
+                .maxByOrNull { it.visibleBounds.bottom }
+        }.getOrNull()
+        val y = runCatching { row()?.visibleCenter?.y }.getOrNull() ?: (tabs.top - (40 * dp).toInt())
         val w = device.displayWidth
-        listOf(androidx.test.uiautomator.Direction.RIGHT, androidx.test.uiautomator.Direction.LEFT).forEach { dir ->
-            repeat(6) {
+        // Half a screen per step, without a fling (a fling skipped Slim, two tools after Eye size, in
+        // both directions): the row is searched to its end, then back to its start.
+        for (forward in listOf(true, false)) {
+            var last = ""
+            for (i in 0 until 14) {
                 device.findObject(By.text(text))?.let { return it }
-                val before = visibleText()
-                runCatching { row?.scroll(dir, 0.6f) }
-                pause(300)
-                if (visibleText() == before) {
-                    if (dir == androidx.test.uiautomator.Direction.RIGHT) device.swipe((w * 0.8).toInt(), y, (w * 0.25).toInt(), y, 20)
-                    else device.swipe((w * 0.25).toInt(), y, (w * 0.8).toInt(), y, 20)
-                }
-                pause(500)
+                val now = visibleText()
+                if (now == last) break
+                last = now
+                if (forward) noFlingSwipe((w * 0.75).toInt(), y, (w * 0.25).toInt(), y)
+                else noFlingSwipe((w * 0.25).toInt(), y, (w * 0.75).toInt(), y)
             }
         }
         return device.findObject(By.text(text))
@@ -979,6 +1033,12 @@ class ScreenTourTest {
 
     /** The looks row's height on screen, kept once seen: after the row scrolls, None and Natural are off screen. */
     private var looksRowY: Int? = null
+
+    /** Develop sliders whose first double tap did not reset them (each gets a second one). */
+    private val missedTaps = mutableListOf<String>()
+
+    /** What the last failed slider-label search saw, for the failure message. */
+    private var lastLabelLook = ""
 
     private fun waitFor(what: String, timeoutMs: Long, condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + timeoutMs

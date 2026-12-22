@@ -183,7 +183,11 @@ class SettingsEffectTest {
         changes.forEach { c ->
             val r = row(c.case, c.field)
             try {
-                val obj = findRow(c.title)
+                // One failed row (a stale node, a dialog left open) must not take the others with
+                // it: make sure the Settings screen is showing before each row.
+                if (device.hasObject(By.text("Cancel"))) { device.pressBack(); pause(500) }
+                if (!device.hasObject(By.textStartsWith("Camera settings"))) openSettings()
+                val obj = runCatching { findRow(c.title).also { it.visibleBounds } }.getOrElse { pause(800); findRow(c.title) }
                 // The node found by its title text can be the title Text rather than the row, and
                 // reports enabled either way, so the row's state comes from the same capability
                 // rule the Settings screen uses (SettingsScreen.kt), checked against the screen.
