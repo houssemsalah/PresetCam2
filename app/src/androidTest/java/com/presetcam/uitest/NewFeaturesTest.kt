@@ -381,7 +381,12 @@ class NewFeaturesTest {
                 // A thumbnail picks its look, and its name shows above it.
                 val thumb = device.findObjects(By.res(Pattern.compile("look_.*"))).firstOrNull { runCatching { !it.isSelected }.getOrDefault(false) }
                     ?: error("no look thumbnail to tap")
-                val name = thumb.contentDescription
+                // Read the look from the thumbnail's tag (look_<name>): its description can read null
+                // while the strip redraws as pictures arrive.
+                val tag = runCatching { thumb.resourceName }.getOrNull().orEmpty().substringAfterLast('/')
+                val name = Look.entries.firstOrNull { "look_" + it.name.lowercase(java.util.Locale.ROOT) == tag }?.label
+                    ?: runCatching { thumb.contentDescription }.getOrNull()
+                    ?: error("the thumbnail names no look (tag '$tag')")
                 thumb.click()
                 waitFor("look '$name' chosen", 8_000) { camera().uiState.value.working.look.label == name }
                 device.wait(Until.findObject(By.text(name)), 5_000) ?: error("the chosen look's name '$name' is not shown above it")
