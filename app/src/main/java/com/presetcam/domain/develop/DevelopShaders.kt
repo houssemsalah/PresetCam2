@@ -462,24 +462,8 @@ float valueNoise(float x, float y) {
     return top + (bottom - top) * sy;
 }
 
-vec4 bilinear4(sampler2D s, float gx, float gy) {
-    ivec2 size = textureSize(s, 0);
-    float x = clamp(gx, 0.0, float(size.x - 1));
-    float y = clamp(gy, 0.0, float(size.y - 1));
-    int x0 = int(floor(x));
-    int y0 = int(floor(y));
-    int x1 = min(x0 + 1, size.x - 1);
-    int y1 = min(y0 + 1, size.y - 1);
-    float fx = x - float(x0);
-    float fy = y - float(y0);
-    vec4 a = texelFetch(s, ivec2(x0, y0), 0);
-    vec4 b = texelFetch(s, ivec2(x1, y0), 0);
-    vec4 c = texelFetch(s, ivec2(x0, y1), 0);
-    vec4 d = texelFetch(s, ivec2(x1, y1), 0);
-    vec4 top = a + (b - a) * fx;
-    vec4 bottom = c + (d - c) * fx;
-    return top + (bottom - top) * fy;
-}
+${bilinearFor("guideAt", "uGuide")}
+${bilinearFor("hazeAt", "uHaze")}
 
 float cbrtPos(float v) { return v <= 0.0 ? 0.0 : pow(v, 1.0 / 3.0); }
 
@@ -749,8 +733,8 @@ void main() {
     // The analysis textures are read here, for every pixel, and only used inside the branches below:
     // the Android emulator's GLSL translator returned wrong values for these reads made inside a branch
     // (Highlights, Shadows, Clarity and Dehaze were off while the same reads outside one were exact).
-    vec4 guideHere = bilinear4(uGuide, pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
-    float hazeHere = bilinear4(uHaze, pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5).x;
+    vec4 guideHere = guideAt(pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
+    float hazeHere = hazeAt(pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5).x;
 
     vec3 c = base.rgb;
     // 1. White balance and exposure.
@@ -933,6 +917,33 @@ void main() {
     private fun mixCentres(): String = "float mixC(int k) {\n" +
         DevelopColour.CENTRES.dropLast(1).mapIndexed { i, c -> "    if (k == $i) return ${f(c)};\n" }.joinToString("") +
         "    return ${f(DevelopColour.CENTRES.last())};\n}"
+
+    /**
+     * Bilinear read of one analysis texture as [name](gx, gy), with clamped edges as
+     * DevelopAnalysis.bilinear. One function per texture, naming its sampler directly: the Android
+     * emulator's GLSL translator returned wrong values from a shared function taking the sampler as a
+     * parameter (Highlights, Shadows, Clarity and Dehaze off on API 35, depending on code layout on 34).
+     */
+    private fun bilinearFor(name: String, sampler: String): String = """
+vec4 $name(float gx, float gy) {
+    ivec2 size = textureSize($sampler, 0);
+    float x = clamp(gx, 0.0, float(size.x - 1));
+    float y = clamp(gy, 0.0, float(size.y - 1));
+    int x0 = int(floor(x));
+    int y0 = int(floor(y));
+    int x1 = min(x0 + 1, size.x - 1);
+    int y1 = min(y0 + 1, size.y - 1);
+    float fx = x - float(x0);
+    float fy = y - float(y0);
+    vec4 t00 = texelFetch($sampler, ivec2(x0, y0), 0);
+    vec4 t10 = texelFetch($sampler, ivec2(x1, y0), 0);
+    vec4 t01 = texelFetch($sampler, ivec2(x0, y1), 0);
+    vec4 t11 = texelFetch($sampler, ivec2(x1, y1), 0);
+    vec4 upper = t00 + (t10 - t00) * fx;
+    vec4 lower = t01 + (t11 - t01) * fx;
+    return upper + (lower - upper) * fy;
+}
+"""
 
     // --- Uniform values -------------------------------------------------------------------
 
