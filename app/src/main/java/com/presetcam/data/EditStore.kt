@@ -26,7 +26,7 @@ class EditStore(context: Context) {
     suspend fun save(uri: Uri, document: PhotoDocument) = withContext(Dispatchers.IO) {
         dir.mkdirs()
         val file = fileFor(uri)
-        if (document.entries.size == 1 && document.versions.isEmpty()) {
+        if (document.entries.size == 1 && document.versions.isEmpty() && document.look == null) {
             file.delete()
             return@withContext
         }
