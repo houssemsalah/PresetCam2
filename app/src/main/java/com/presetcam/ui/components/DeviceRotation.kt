@@ -1,0 +1,103 @@
+package com.presetcam.ui.components
+
+import android.view.OrientationEventListener
+import android.view.Surface
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+
+/**
+ * How the phone is held, for a screen locked to portrait (like the stock camera): the layout
+ * stays put and the icons turn to stay upright, while photos and videos are saved the right
+ * way up through [onSurfaceRotation].
+ */
+object DeviceRotation {
+    /**
+     * The quarter the phone is turned to, in degrees clockwise (0, 90, 180, 270), from an
+     * OrientationEventListener angle; within [HYSTERESIS] of a boundary the [previous] quarter holds.
+     */
+    fun quarter(orientation: Int, previous: Int): Int {
+        if (orientation < 0) return previous
+        val nearest = ((orientation + 45) / 90 % 4) * 90
+        val distance = minOf(Math.floorMod(orientation - nearest, 360), Math.floorMod(nearest - orientation, 360))
+        return if (nearest != previous && distance > 45 - HYSTERESIS) previous else nearest
+    }
+
+    /** The Surface.ROTATION_* the camera wants for a phone turned [quarter] degrees clockwise. */
+    fun surfaceRotation(quarter: Int): Int = when (quarter) {
+        90 -> Surface.ROTATION_270
+        180 -> Surface.ROTATION_180
+        270 -> Surface.ROTATION_90
+        else -> Surface.ROTATION_0
+    }
+
+    /**
+     * Icon angle for a phone turned [quarter] degrees: the opposite turn, so the icon stays
+     * upright. Upside down keeps the portrait angle, as the stock camera does.
+     */
+    fun iconAngle(quarter: Int): Float = when (quarter) {
+        90 -> -90f
+        270 -> 90f
+        else -> 0f
+    }
+
+    /** The angle to animate to from [current] that lands on [target] (mod 360) by the short way. */
+    fun shortestTo(current: Float, target: Float): Float {
+        var delta = (target - current) % 360f
+        if (delta > 180f) delta -= 360f
+        if (delta < -180f) delta += 360f
+        return current + delta
+    }
+
+    /** Degrees either side of a 45° boundary before the quarter changes, so it does not flicker. */
+    const val HYSTERESIS = 10
+}
+
+/** The icons' current angle (animated); read in a graphics layer so turning never recomposes. */
+val LocalIconRotation = staticCompositionLocalOf<State<Float>> { mutableStateOf(0f) }
+
+/** Turns this element with the phone (see [DeviceRotation]). */
+fun Modifier.rotateWithPhone(angle: State<Float>): Modifier = graphicsLayer { rotationZ = angle.value }
+
+/**
+ * Listens to the phone's orientation while composed. Returns the icon angle as animated state;
+ * [onSurfaceRotation] hears each new Surface.ROTATION_* value (for the capture streams).
+ */
+@Composable
+fun rememberIconRotation(onSurfaceRotation: (Int) -> Unit): State<Float> {
+    val context = LocalContext.current
+    var quarter by remember { mutableIntStateOf(0) }
+    val report by rememberUpdatedState(onSurfaceRotation)
+    DisposableEffect(context) {
+        val listener = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (orientation == ORIENTATION_UNKNOWN) return
+                val next = DeviceRotation.quarter(orientation, quarter)
+                if (next != quarter) quarter = next
+            }
+        }
+        if (listener.canDetectOrientation()) listener.enable()
+        onDispose { listener.disable() }
+    }
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(quarter) {
+        report(DeviceRotation.surfaceRotation(quarter))
+        angle.animateTo(DeviceRotation.shortestTo(angle.value, DeviceRotation.iconAngle(quarter)), tween(ROTATE_MS))
+    }
+    return angle.asState()
+}
+
+private const val ROTATE_MS = 280

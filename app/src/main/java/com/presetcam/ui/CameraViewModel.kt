@@ -629,6 +629,9 @@ class CameraViewModel(
         engine.screenFlash = flash
     }
 
+    /** How the phone is held (Surface.ROTATION_*), so photos and videos are saved the right way up. */
+    fun setDeviceRotation(rotation: Int) = engine.setDeviceRotation(rotation)
+
     /** Hold-to-compare: true shows the vendor image without the look, false restores it. */
     fun setBeforeView(on: Boolean) {
         beforeView.value = on

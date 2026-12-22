@@ -319,11 +319,20 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private var extensionsManager: ExtensionsManager? = null
 
     private var camera: Camera? = null
+    // Each new capture use case starts out facing the way the phone is held (see setDeviceRotation).
     private var imageCapture: ImageCapture? = null
+        set(value) {
+            field = value
+            value?.targetRotation = deviceRotation
+        }
 
     /** Viewfinder frames for panorama and motion photos (see FrameTap). */
     val frameHub = FrameHub()
     private var videoCapture: VideoCapture<Recorder>? = null
+        set(value) {
+            field = value
+            value?.targetRotation = deviceRotation
+        }
     private var activeRecording: Recording? = null
     private var boundKey: BindKey? = null
     /** What the caller last asked for; differs from [boundKey] when a fallback was bound. */
@@ -435,6 +444,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     /** The photo stream bound beside the video stream, for photos while recording. */
     private var snapshotCapture: ImageCapture? = null
+        set(value) {
+            field = value
+            value?.targetRotation = deviceRotation
+        }
 
     /** The last [apply] call, so hold-to-record can rebind the same session around its recording. */
     private class LastApply(
@@ -636,6 +649,23 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private var lastCaptureStartedAt: Long = 0L
     private var fpsWindowStart: Long = 0L
     private var fpsWindowFrames: Int = 0
+
+    /**
+     * How the phone is held, as a Surface.ROTATION_* value. The screen is locked to portrait, so
+     * the display never says this: without it a photo or video shot sideways is saved upright
+     * in portrait. A recording keeps the rotation it started with (CameraX reads it at start).
+     */
+    @Volatile
+    private var deviceRotation: Int = android.view.Surface.ROTATION_0
+
+    /** Called by the UI from an orientation listener; applies to the next photo or recording. */
+    fun setDeviceRotation(rotation: Int) {
+        if (rotation == deviceRotation) return
+        deviceRotation = rotation
+        imageCapture?.targetRotation = rotation
+        snapshotCapture?.targetRotation = rotation
+        if (activeRecording == null) videoCapture?.targetRotation = rotation
+    }
 
     /** Set by the UI (ScreenFlashView); used for FLASH_MODE_SCREEN on the front camera. */
     @Volatile

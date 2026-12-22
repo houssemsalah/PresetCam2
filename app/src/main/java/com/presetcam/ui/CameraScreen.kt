@@ -22,6 +22,20 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.presetcam.ui.components.rememberIconRotation
+import com.presetcam.ui.components.rotateWithPhone
+import com.presetcam.ui.components.LocalIconRotation
+import com.presetcam.ui.components.ZoomRuler
+import com.presetcam.ui.theme.Motion
+import com.presetcam.ui.theme.motionTween
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.Cached
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -53,7 +67,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.rememberScrollState
 import com.presetcam.domain.capture.SoundPolicy
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Cameraswitch
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.FlashAuto
@@ -262,6 +275,10 @@ fun CameraScreen(
     val snackbar = remember { SnackbarHostState() }
     var showOverlay by rememberSaveable { mutableStateOf(false) }
     var showLooks by rememberSaveable { mutableStateOf(false) }
+    // The quick-settings pill is open (over the bottom of the viewfinder) or folded into the top row.
+    var quickOpen by rememberSaveable { mutableStateOf(true) }
+    // The screen stays portrait; icons turn with the phone and captures are saved the right way up.
+    val iconTurn = rememberIconRotation(viewModel::setDeviceRotation)
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
     var focusKey by remember { mutableLongStateOf(0L) }
 
@@ -463,6 +480,7 @@ fun CameraScreen(
     }
 
     // Test tags double as resource ids, so UiAutomator finds "shutter", "thumbnail", "modes"... by id.
+    CompositionLocalProvider(LocalIconRotation provides iconTurn) {
     Box(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
         // Layer 1: viewfinder. 3:4 sits under the quick bar like the stock camera; 9:16 is centred full-bleed.
         Box(
@@ -641,7 +659,7 @@ fun CameraScreen(
 
         // Layer 2: controls.
         Column(Modifier.fillMaxSize()) {
-            QuickBar(
+            val quickBar: @Composable (Modifier) -> Unit = { placement -> QuickBar(
                 assistant = assistant,
                 options = preset.options,
                 isFront = state.facing == LensFacing.FRONT,
@@ -664,7 +682,15 @@ fun CameraScreen(
                 soundForcedReason = remember { SoundPolicy.forcedBySystem(viewModel.systemPlaysShutterSound()) },
                 onSoundsOn = { on -> tick(); viewModel.setAllSounds(on) },
                 onMessage = viewModel::showMessage,
-            )
+                expanded = quickOpen,
+                onExpanded = { quickOpen = it },
+                modifier = placement,
+            ) }
+            // The top row keeps its height either way, so the viewfinder never moves; it holds the
+            // folded controls, while the open pill floats over the bottom of the viewfinder.
+            Box(Modifier.fillMaxWidth().statusBarsPadding().height(QUICK_BAR_HEIGHT)) {
+                if (!quickOpen) quickBar(Modifier)
+            }
             Spacer(Modifier.weight(1f))
             // Chips, status line and zoom sit directly above the control panel, so they move up
             // when the looks or pro panel opens instead of being covered by it.
@@ -764,7 +790,11 @@ fun CameraScreen(
                 onBefore = viewModel::setBeforeView,
                 onFocusEnhancer = { tick(); viewModel.cycleFocusEnhancer() },
                 onZoom = { tick(); viewModel.setZoom(it) },
+                minZoom = caps?.minZoom ?: 1f,
+                maxZoom = caps?.maxZoom ?: 1f,
+                onFineZoom = { viewModel.setZoom(it) },
             )
+            if (quickOpen) quickBar(Modifier.padding(bottom = 10.dp))
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -886,15 +916,9 @@ fun CameraScreen(
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                 }
-                ModeCarousel(
-                    modes = arranged,
-                    current = state.mode,
-                    enabled = !isRecording && !panoramaBusy,
-                    onSelect = { tick(); viewModel.setShootingMode(it) },
-                    onArrange = { showModeOrder = true },
-                )
+                // Thumbnail, shutter and flip, with the mode names underneath (as on the stock camera).
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 36.dp, end = 36.dp, top = 12.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -957,18 +981,30 @@ fun CameraScreen(
                         },
                         fireOnPress = !isVideo && !holdRecords && assistant.quickShutter && preset.options.timerSeconds == 0 && state.countdown == null,
                     )
+                    // The flip turns half a circle each time it is used, like the stock camera's.
+                    var flips by remember { mutableIntStateOf(0) }
+                    val spin by animateFloatAsState(flips * 180f, motionTween(Motion.MEDIUM_MS), label = "flip")
                     IconButton(
-                        onClick = { tick(); viewModel.switchFacing() },
+                        onClick = { tick(); flips++; viewModel.switchFacing() },
                         enabled = state.hasFrontCamera && !isRecording,
-                        modifier = Modifier.size(52.dp).clip(CircleShape).background(CamColors.Card).testTag("switch_camera"),
+                        modifier = Modifier.size(52.dp).clip(CircleShape).background(CamColors.RoundButton).testTag("switch_camera"),
                     ) {
                         Icon(
-                            Icons.Outlined.Cameraswitch,
+                            Icons.Outlined.Cached,
                             contentDescription = if (state.facing == LensFacing.BACK) "Switch to front camera" else "Switch to back camera",
-                            tint = Color.White,
+                            tint = if (state.hasFrontCamera && !isRecording) Color.White else Color.White.copy(alpha = DIMMED_ALPHA),
+                            modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = spin + iconTurn.value },
                         )
                     }
                 }
+                ModeCarousel(
+                    modes = arranged,
+                    current = state.mode,
+                    enabled = !isRecording && !panoramaBusy,
+                    onSelect = { tick(); viewModel.setShootingMode(it) },
+                    onArrange = { showModeOrder = true },
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
             }
         }
 
@@ -1000,6 +1036,7 @@ fun CameraScreen(
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 210.dp))
     }
+    }
 
     if (state.editorOpen) {
         PresetEditorSheet(state = state, viewModel = viewModel, isRecording = isRecording)
@@ -1010,9 +1047,10 @@ fun CameraScreen(
 }
 
 private val QUICK_BAR_HEIGHT = 56.dp
-/** 40 dp each; the ten quick-bar controls fit side by side from [QUICK_BAR_MIN_WIDTH], else the bar scrolls. */
-private val QUICK_ICON_SIZE = 40.dp
-private val QUICK_BAR_MIN_WIDTH = 400.dp
+/** Quick controls: 38 dp each in the pill (it scrolls when they do not fit), 34 dp folded along the top. */
+private val QUICK_ICON_SIZE = 38.dp
+private val QUICK_ICON_SIZE_COMPACT = 34.dp
+private val QUICK_PILL_HEIGHT = 50.dp
 private const val DIMMED_ALPHA: Float = 0.4f
 /** One accessibility "Zoom in" / "Zoom out" step: about a third of a stop, like one pinch notch. */
 private const val ZOOM_STEP = 1.25f
@@ -1113,27 +1151,73 @@ private fun QuickBar(
     soundForcedReason: String?,
     onSoundsOn: (Boolean) -> Unit,
     onMessage: (String) -> Unit,
+    /** True: the floating pill over the bottom of the viewfinder; false: small icons along the top. */
+    expanded: Boolean,
+    onExpanded: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    // Ten controls fit side by side from about 400 dp; on narrower screens the bar scrolls
-    // sideways instead of squeezing the touch targets.
-    BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().height(QUICK_BAR_HEIGHT)) {
-        val fits = maxWidth >= QUICK_BAR_MIN_WIDTH
-        Row(
-            modifier = (if (fits) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()))
-                .height(QUICK_BAR_HEIGHT)
-                .padding(horizontal = 8.dp)
-                .testTag("quick_bar"),
-            horizontalArrangement = if (fits) Arrangement.SpaceBetween else Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            QuickBarItems(
-                assistant, options, isFront, isVideo, ultraHdrAvailable, hasFlash, showOverlay, enabled,
-                onSettings, onToggleOverlay, onEdit, onAssistant, onOptions, photoChoices, boundPhotoSize,
-                looksOpen, looksUsable, lookActive, onToggleLooks, soundForcedReason, onSoundsOn, onMessage,
-            )
+    val items: @Composable () -> Unit = {
+        QuickBarItems(
+            assistant, options, isFront, isVideo, ultraHdrAvailable, hasFlash, showOverlay, enabled,
+            onSettings, onToggleOverlay, onEdit, onAssistant, onOptions, photoChoices, boundPhotoSize,
+            looksOpen, looksUsable, lookActive, onToggleLooks, soundForcedReason, onSoundsOn, onMessage,
+        )
+    }
+    if (expanded) {
+        // The pill: a dark capsule with the controls spread across it and × at the end, which
+        // folds it into the top row. Too narrow for all of them, it scrolls instead of squeezing.
+        BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            // At least the pill's width (so the controls spread evenly), more when they need it (it scrolls).
+            val inner = maxWidth - 8.dp - 34.dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(QUICK_PILL_HEIGHT)
+                    .clip(CircleShape)
+                    .background(CamColors.Pill)
+                    .padding(horizontal = 4.dp)
+                    .testTag("quick_bar"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                    Row(
+                        modifier = Modifier.widthIn(min = inner),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { items() }
+                }
+                val turn = LocalIconRotation.current
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(CamColors.PillButton)
+                        .clickable(role = Role.Button, onClickLabel = "Fold quick settings") { onExpanded(false) }
+                        .semantics { contentDescription = "Fold quick settings" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp).rotateWithPhone(turn))
+                }
+            }
+        }
+    } else {
+        // Folded: the same controls, small, along the top right; the last one unfolds the pill.
+        CompositionLocalProvider(LocalQuickCompact provides true) {
+            Box(modifier.fillMaxWidth().height(QUICK_BAR_HEIGHT), contentAlignment = Alignment.CenterEnd) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp).testTag("quick_bar"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items()
+                    QuickIcon(Icons.Outlined.ExpandLess, "Show quick settings", tag = "quick_unfold") { onExpanded(true) }
+                }
+            }
         }
     }
 }
+
+/** True inside the folded top row: smaller icons, closer together. */
+private val LocalQuickCompact = staticCompositionLocalOf { false }
 
 @Composable
 private fun QuickBarItems(
@@ -1217,7 +1301,8 @@ private fun QuickBarItems(
                     .clickable(enabled = enabled, onClickLabel = "Change aspect ratio, now ${assistant.photoAspect.label}") {
                         onAssistant { it.copy(photoAspect = PhotoAspect.entries[(it.photoAspect.ordinal + 1) % PhotoAspect.entries.size]) }
                     }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .rotateWithPhone(LocalIconRotation.current),
             )
             if (photoChoices.isNotEmpty()) {
                 ResolutionPicker(
@@ -1274,7 +1359,8 @@ private fun ResolutionPicker(choices: List<PhotoSize>, targetMp: Int, bound: Pho
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(enabled = enabled, onClickLabel = "Change photo size, now ${current.megapixels} megapixels") { open = true }
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .rotateWithPhone(LocalIconRotation.current),
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             choices.forEachIndexed { index, size ->
@@ -1319,17 +1405,19 @@ private fun QuickIcon(
     tag: String? = null,
     onClick: () -> Unit,
 ) {
+    val compact = LocalQuickCompact.current
+    val turn = LocalIconRotation.current
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(QUICK_ICON_SIZE).then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        modifier = Modifier.size(if (compact) QUICK_ICON_SIZE_COMPACT else QUICK_ICON_SIZE).then(if (tag != null) Modifier.testTag(tag) else Modifier),
     ) {
         val tint = when {
             active -> CamColors.Accent
             !enabled || dimmed -> Color.White.copy(alpha = DIMMED_ALPHA)
             else -> Color.White
         }
-        Icon(icon, contentDescription = label, tint = tint)
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(if (compact) 20.dp else 22.dp).rotateWithPhone(turn))
     }
 }
 
@@ -1412,7 +1500,13 @@ private fun ViewfinderCluster(
     onBefore: (Boolean) -> Unit,
     onFocusEnhancer: () -> Unit,
     onZoom: (Float) -> Unit,
+    minZoom: Float = 1f,
+    maxZoom: Float = 1f,
+    /** Zoom from the fine ruler (no tick per step). */
+    onFineZoom: (Float) -> Unit = onZoom,
 ) {
+    // Holding a zoom stop opens the fine ruler in its place; × or a stop below it closes it.
+    var fine by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1439,7 +1533,20 @@ private fun ViewfinderCluster(
                 if (showFocusEnhancer) FocusEnhancerChip(focusEnhancer, onFocusEnhancer)
             }
         }
-        if (zoomStops.isNotEmpty()) ZoomPills(stops = zoomStops, current = zoom, onSelect = onZoom)
+        if (zoomStops.isNotEmpty()) {
+            if (fine && maxZoom > minZoom) {
+                ZoomRuler(
+                    stops = zoomStops,
+                    current = zoom,
+                    minZoom = minZoom,
+                    maxZoom = maxZoom,
+                    onZoom = onFineZoom,
+                    onClose = { fine = false },
+                )
+            } else {
+                ZoomPills(stops = zoomStops, current = zoom, onSelect = onZoom, onLongPress = { fine = true })
+            }
+        }
     }
 }
 

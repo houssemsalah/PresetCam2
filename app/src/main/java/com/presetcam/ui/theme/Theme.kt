@@ -23,6 +23,11 @@ object CamColors {
     val Scrim = Color(0x8C000000)
     val Record = Color(0xFFFF453A)
     val Switch = Color(0xFF3E91FF)
+
+    // The floating quick-settings pill, zoom ruler and round buttons over the viewfinder.
+    val Pill = Color(0xD91E1E20)
+    val PillButton = Color(0xFF3A3A3D)
+    val RoundButton = Color(0x99262628)
 }
 
 private val PresetCamColors = darkColorScheme(
