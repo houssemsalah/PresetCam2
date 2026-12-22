@@ -232,7 +232,14 @@ class SettingsEffectTest {
                     r.changedTo = option
                     // The summary under the title updates a moment after the dialog closes.
                     var text = rowText(findRow(c.title))
-                    repeat(6) { if (!text.contains(option)) { pause(500); text = rowText(findRow(c.title)) } }
+                    repeat(6) { i ->
+                        if (!text.contains(option)) {
+                            // A row at the screen's bottom edge can have its summary line cut off: lift the list a little.
+                            if (i == 2) device.swipe(device.displayWidth / 2, (device.displayHeight * 0.7).toInt(), device.displayWidth / 2, (device.displayHeight * 0.5).toInt(), 20)
+                            pause(500)
+                            text = rowText(findRow(c.title))
+                        }
+                    }
                     if (!text.contains(option)) fail(c.case, "${c.title}: row shows '$text', expected '$option'")
                 }
             } catch (e: Throwable) {
