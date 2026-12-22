@@ -6,6 +6,10 @@ name: PresetCam smoke (emulator)
 # - monkey: 5000 random events on the debug APK with a fixed seed; fails on a crash or ANR.
 on:
   workflow_dispatch:
+  # A workflow can be dispatched only once it is on the default branch; until then, a push here runs it.
+  push:
+    branches:
+      - claude/presetcam-0.14.0-smoke
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
