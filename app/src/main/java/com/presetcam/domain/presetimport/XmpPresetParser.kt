@@ -106,10 +106,11 @@ object XmpPresetParser {
     private fun readDocument(xml: String): Element {
         val factory = DocumentBuilderFactory.newInstance()
         factory.isNamespaceAware = true
-        factory.isExpandEntityReferences = false
-        factory.isXIncludeAware = false
-        // Not every parser knows every hardening switch (Android's knows few); the DOCTYPE
-        // refusal above already covers what they would.
+        // Not every parser knows every hardening switch: Android's DocumentBuilderFactory throws
+        // UnsupportedOperationException from setXIncludeAware even for false (it never does
+        // XInclude). The DOCTYPE refusal above already covers what these would.
+        runCatching { factory.isExpandEntityReferences = false }
+        runCatching { factory.isXIncludeAware = false }
         runCatching { factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
         runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
         runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) }

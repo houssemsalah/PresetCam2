@@ -48,7 +48,18 @@ data class ReviewItem(val candidate: StyleCandidate, val match: DuplicateMatch, 
 object StyleImporter {
     fun parseAll(sources: List<ImportSource>): List<ImportItem> = sources.flatMap { parse(it) }
 
-    fun parse(source: ImportSource, allowArchive: Boolean = true): List<ImportItem> {
+    fun parse(source: ImportSource, allowArchive: Boolean = true): List<ImportItem> =
+        try {
+            parseUnguarded(source, allowArchive)
+        } catch (e: OutOfMemoryError) {
+            listOf(ImportItem.Failed(source.name, "The file is too large to read."))
+        } catch (e: Exception) {
+            // A parser fault in one file (an unexpected format, a platform XML quirk) is that
+            // file's failure, never the batch's or the app's.
+            listOf(ImportItem.Failed(source.name, "Couldn't read this file (${e.message ?: e.javaClass.simpleName})."))
+        }
+
+    private fun parseUnguarded(source: ImportSource, allowArchive: Boolean): List<ImportItem> {
         val name = source.name
         val bytes = source.bytes
         if (bytes.isEmpty()) return listOf(ImportItem.Failed(name, "The file is empty."))
