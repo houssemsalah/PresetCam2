@@ -355,15 +355,18 @@ class NewFeaturesTest {
                 // A group label sits above the look chips (the row labels the group in view), so
                 // a label counts when its text ends above the chips' top edge. Exact text, so
                 // "Vivid" does not match a "Vivid pop" chip; Pro carries a caption.
-                val chipTop = chip?.visibleBounds?.top ?: Int.MAX_VALUE
+                // The strip redraws as each look's picture arrives: read the chip's place once, from a fresh node if it went stale.
+                val chipBounds = runCatching { chip?.visibleBounds }.getOrNull()
+                    ?: runCatching { device.findObject(By.res(Pattern.compile("look_.*")))?.visibleBounds }.getOrNull()
+                val chipTop = chipBounds?.top ?: Int.MAX_VALUE
                 fun look() = labels.filter { label ->
                     val selector = if (label == "Pro") By.textStartsWith("Pro") else By.text(label)
                     device.findObjects(selector).any { o -> runCatching { o.visibleBounds.bottom <= chipTop + 4 }.getOrDefault(false) }
                 }.forEach { seen += it }
                 look()
                 shot("looks-row")
-                if (chip != null) {
-                    val y = chip.visibleBounds.centerY()
+                if (chipBounds != null) {
+                    val y = chipBounds.centerY()
                     // Slow, short drags (no fling), so every group passes under the label.
                     repeat(16) {
                         device.swipe((device.displayWidth * 0.7).toInt(), y, (device.displayWidth * 0.3).toInt(), y, 60)
@@ -374,9 +377,9 @@ class NewFeaturesTest {
                 }
                 note("- Group headings seen: ${seen.joinToString()}")
                 if (seen.isEmpty()) error("no group heading (Vivid, Warm, …) in the looks row")
-                if (chip != null && seen.size < 3) error("only ${seen.size} heading(s) seen after scrolling the row: $seen")
+                if (chipBounds != null && seen.size < 3) error("only ${seen.size} heading(s) seen after scrolling the row: $seen")
                 // A thumbnail picks its look, and its name shows above it.
-                val thumb = device.findObjects(By.res(Pattern.compile("look_.*"))).firstOrNull { !it.isSelected }
+                val thumb = device.findObjects(By.res(Pattern.compile("look_.*"))).firstOrNull { runCatching { !it.isSelected }.getOrDefault(false) }
                     ?: error("no look thumbnail to tap")
                 val name = thumb.contentDescription
                 thumb.click()
