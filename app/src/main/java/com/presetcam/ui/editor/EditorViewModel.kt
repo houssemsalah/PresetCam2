@@ -67,6 +67,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -235,7 +237,22 @@ class EditorViewModel(
     private val _state = MutableStateFlow(EditorState())
     val state: StateFlow<EditorState> = _state.asStateFlow()
 
-    private var original: Bitmap? = null
+    /**
+     * The photo at working size (see [WorkingSize]): the previews, compares and tools are drawn
+     * from it. The full-size photo is not kept while the editor is open; it is decoded again
+     * only for what needs every pixel (the zoomed-in detail, the noise reading, the save), held
+     * while that lasts and then let go, so a 50 MP photo no longer sits in memory (about 200 MB)
+     * the whole time the editor is open.
+     */
+    private var working: Bitmap? = null
+
+    /** The size of the full photo, in pixels, as decoded. */
+    private var fullWidth = 0
+    private var fullHeight = 0
+
+    /** The full-size photo while something needs it, and the photo it is of. */
+    private var fullSize: Pair<Uri, Bitmap>? = null
+    private val fullSizeLock = Mutex()
     private var originalFaces: List<FaceLandmarks> = emptyList()
     private var renderJob: Job? = null
     private var detailJob: Job? = null
@@ -335,6 +352,8 @@ class EditorViewModel(
         detailJob?.cancel()
         compareJob?.cancel()
         previewBase = null
+        working = null
+        fullSize = null
         committed = null
         aiPrefix = null
         pixelBase = null
@@ -352,12 +371,18 @@ class EditorViewModel(
         viewModelScope.launch {
             try {
                 val bitmap = editor.load(uri)
-                original = bitmap
+                // Faces are found once on every pixel; their landmarks stay in full-size pixels.
                 originalFaces = editor.findFaces(bitmap)
+                fullWidth = bitmap.width
+                fullHeight = bitmap.height
+                val longSide = WorkingSize.longSide(bitmap.width, bitmap.height, screenLongSide(), PREVIEW_LONG_SIDE)
+                val small = withContext(Dispatchers.Default) { editor.downscale(bitmap, longSide) }
+                if (small !== bitmap) bitmap.recycle()
+                working = small
                 val document = edits.load(uri) ?: PhotoDocument()
                 _state.update {
                     it.copy(
-                        loading = false, faces = originalFaces.size, originalWidth = bitmap.width, originalHeight = bitmap.height,
+                        loading = false, faces = originalFaces.size, originalWidth = fullWidth, originalHeight = fullHeight,
                         document = document, settings = document.current.settings,
                     )
                 }
@@ -697,7 +722,7 @@ class EditorViewModel(
     private fun refreshCompare() {
         val s = _state.value
         val base = previewBase ?: return
-        val photo = original ?: return
+        if (working == null) return
         val name = s.compareWith
         val toOriginal = name == COMPARE_ORIGINAL
         val version = name?.takeIf { !toOriginal }?.let { n -> s.document.versions.firstOrNull { it.name == n } }
@@ -718,7 +743,7 @@ class EditorViewModel(
                         val steps = version.state.steps
                         val pixels = if (steps.isEmpty()) base else editor.render(base.bitmap, base.frame, base.faces, steps, s.installed, checkIdentity = false)
                         val k = EditHistory(steps).scale
-                        version.name to engine.develop(pixels.bitmap, version.state.settings, engine.analyse(pixels.bitmap), photo.width * k, photo.height * k)
+                        version.name to engine.develop(pixels.bitmap, version.state.settings, engine.analyse(pixels.bitmap), fullWidth * k, fullHeight * k)
                     }
                     // A tool is open: the photo with everything else, just without this tool.
                     session != null -> {
@@ -726,13 +751,13 @@ class EditorViewModel(
                         val pixels = committedRender(base, steps)
                         val k = EditHistory(steps).scale
                         val a = compareAnalysisOf(pixels.bitmap)
-                        "Before ${session.step.tool.label}" to engine.develop(pixels.bitmap, s.document.current.settings, a, photo.width * k, photo.height * k)
+                        "Before ${session.step.tool.label}" to engine.develop(pixels.bitmap, s.document.current.settings, a, fullWidth * k, fullHeight * k)
                     }
                     // A slider tab is open: the photo with every other change, without this tab's sliders.
                     group != null && developed != null -> {
                         val (steps, pixels) = developed
                         val k = EditHistory(steps).scale
-                        "Before ${s.tab.label}" to engine.develop(pixels.bitmap, s.document.current.settings.reset(group), analysisOf(pixels.bitmap), photo.width * k, photo.height * k)
+                        "Before ${s.tab.label}" to engine.develop(pixels.bitmap, s.document.current.settings.reset(group), analysisOf(pixels.bitmap), fullWidth * k, fullHeight * k)
                     }
                     else -> "Original" to base.bitmap
                 }
@@ -788,13 +813,20 @@ class EditorViewModel(
     private var toolInfo: String? = null
 
     private fun startDenoiseAtMeasuredNoise() {
-        val photo = original
-        if (photo == null) {
+        if (working == null) {
             rerender(0)
             return
         }
         viewModelScope.launch {
-            val reading = runCatching { editor.measureNoise(photo) }.getOrNull()
+            val reading = try {
+                editor.measureNoise(fullSize())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                null
+            } finally {
+                releaseFullSizeIfUnused()
+            }
             val session = _state.value.session
             if (reading != null && session != null && session.step.tool == EditTool.AI_DENOISE) {
                 diagnostics.event(TAG, "Noise luma %.4f chroma %.4f -> AI denoise %d".format(reading.luma, reading.chroma, reading.suggestedDenoise))
@@ -877,6 +909,7 @@ class EditorViewModel(
         detailJob?.cancel()
         if (area == null) {
             _state.update { it.copy(detail = null) }
+            releaseFullSizeIfUnused()
             return
         }
         renderDetail(DETAIL_DELAY_MS)
@@ -898,9 +931,9 @@ class EditorViewModel(
     private fun gateFor(tool: EditTool): String? {
         val task = tool.modelTask ?: return null
         val model = _state.value.installed[task] ?: return null
-        val photo = original ?: return null
+        if (working == null) return null
         val scale = _state.value.history.scale
-        return when (val d = DeviceGate.decide(model, profiler.profile(), photo.width * scale, photo.height * scale)) {
+        return when (val d = DeviceGate.decide(model, profiler.profile(), fullWidth * scale, fullHeight * scale)) {
             is GateDecision.Blocked -> d.reason
             is GateDecision.Allowed -> null
         }
@@ -910,7 +943,7 @@ class EditorViewModel(
 
     /** Runs the pixel steps (committed and open tool) on the preview, then develops it. */
     private fun rerender(delayMs: Long) {
-        val photo = original ?: return
+        val photo = working ?: return
         renderJob?.cancel()
         detailJob?.cancel()
         renderJob = viewModelScope.launch {
@@ -954,14 +987,14 @@ class EditorViewModel(
     /** Develops the pixel base with the settings on screen; one runs at a time, the newest wins. */
     private suspend fun runDevelop() {
         val (steps, pixels) = pixelBase ?: return
-        val photo = original ?: return
+        if (working == null) return
         val s = _state.value
         try {
             val a = analysisOf(pixels.bitmap)
             val clipping = s.showClipping || s.dragging in CLIPPING_WHILE_DRAGGING
             val k = EditHistory(steps).scale
             val target = outputFor(pixels.bitmap.width, pixels.bitmap.height)
-            val out = engine.develop(pixels.bitmap, s.settings, a, photo.width * k, photo.height * k, clipping, target = target)
+            val out = engine.develop(pixels.bitmap, s.settings, a, fullWidth * k, fullHeight * k, clipping, target = target)
             val histogram = if (clipping) null else withContext(Dispatchers.Default) {
                 val px = IntArray(out.width * out.height)
                 out.getPixels(px, 0, out.width, 0, 0, out.width, out.height)
@@ -1016,7 +1049,8 @@ class EditorViewModel(
 
     private fun previewBaseOf(photo: Bitmap): RenderResult = previewBase ?: run {
         val small = editor.downscale(photo, PREVIEW_LONG_SIDE)
-        val k = small.width.toFloat() / photo.width
+        // Faces are in full-size pixels, so the preview's scale is against the full photo.
+        val k = small.width.toFloat() / fullWidth
         RenderResult(small, originalFaces.map { FaceFinder.scaled(it, k) }, Frame(0f, 0f, k), emptyList()).also { previewBase = it }
     }
 
@@ -1025,13 +1059,29 @@ class EditorViewModel(
      * the same steps and settings as the save, so fine detail can be judged at 100% and beyond.
      */
     private fun renderDetail(delayMs: Long) {
-        val photo = original ?: return
+        if (working == null) return
         val area = detailArea ?: return
         detailJob?.cancel()
         detailJob = viewModelScope.launch {
             if (delayMs > 0) delay(delayMs)
             val s = _state.value
             if (s.dragging != null) return@launch
+            // Below 1.3x the preview already shows the detail: no patch needed, and no full-size decode.
+            val longest = max(area.right - area.left, area.bottom - area.top).coerceAtLeast(1f)
+            val previewScale = previewBase?.frame?.scale ?: 1f
+            if (min(1f, DETAIL_LONG_SIDE / longest) < previewScale * 1.3f) {
+                _state.update { it.copy(detail = null) }
+                return@launch
+            }
+            val photo = try {
+                fullSize()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                diagnostics.warn(TAG, "Detail render could not decode the full photo: ${e.message}")
+                return@launch
+            }
+            if (detailArea !== area) return@launch
             val left = area.left.roundToInt().coerceIn(0, photo.width - 1)
             val top = area.top.roundToInt().coerceIn(0, photo.height - 1)
             val right = area.right.roundToInt().coerceIn(left + 1, photo.width)
@@ -1039,12 +1089,6 @@ class EditorViewModel(
             val w = right - left
             val h = bottom - top
             val k = min(1f, DETAIL_LONG_SIDE.toFloat() / max(w, h))
-            // Below 1.3x the preview already shows the detail; no patch needed.
-            val previewScale = previewBase?.frame?.scale ?: 1f
-            if (k < previewScale * 1.3f) {
-                _state.update { it.copy(detail = null) }
-                return@launch
-            }
             try {
                 val steps = s.document.current.steps + listOfNotNull(s.session?.step?.takeIf { !it.isNoOp })
                 val scale = EditHistory(steps).scale
@@ -1084,7 +1128,7 @@ class EditorViewModel(
 
     /** Renders the full photo, saves it as a new picture and writes the edit report. */
     fun save() {
-        val photo = original ?: return
+        if (working == null) return
         val uri = _state.value.source ?: return
         if (_state.value.session != null) applyTool()
         val current = _state.value.document.current
@@ -1098,10 +1142,12 @@ class EditorViewModel(
         _state.update { it.copy(saving = true, busy = "Saving", progress = null) }
         viewModelScope.launch {
             try {
+                _state.update { it.copy(busy = "Full size: opening") }
+                val full = fullSize()
                 val result = if (history.steps.isEmpty()) {
-                    RenderResult(photo, originalFaces, Frame.IDENTITY, emptyList())
+                    RenderResult(full, originalFaces, Frame.IDENTITY, emptyList())
                 } else {
-                    editor.render(photo, Frame.IDENTITY, originalFaces, history.steps, _state.value.installed, checkIdentity = true) { label, f ->
+                    editor.render(full, Frame.IDENTITY, originalFaces, history.steps, _state.value.installed, checkIdentity = true) { label, f ->
                         _state.update { it.copy(busy = "Full size: $label", progress = f) }
                     }
                 }
@@ -1127,24 +1173,53 @@ class EditorViewModel(
                 // Spec B-28: the copy says in XMP when it holds generated, reconstructed or reshaped content.
                 val provenance = EditProvenance.of(applied.mapNotNull { runCatching { EditTool.valueOf(it.tool) }.getOrNull() })
                 val saved = editor.saveCopy(developed, uri, summary, provenance.xmp())
-                writeReport(uri, saved, photo, developed, history, result.reports, settings)
+                writeReport(uri, saved, full, developed, history, result.reports, settings)
                 val skipped = result.reports.filter { !it.applied }
                 val note = if (skipped.isEmpty()) "" else " Skipped: " + skipped.joinToString("; ") { "${EditTool.valueOf(it.tool).label} (${it.note})" }
                 _state.update {
                     it.copy(saving = false, busy = null, progress = null,
                         message = "Saved a copy in Pictures/PresetCam. Your original is unchanged.$note")
                 }
-                if (developed !== photo) developed.recycle()
-                if (result.bitmap !== photo && result.bitmap !== developed) result.bitmap.recycle()
+                if (developed !== full) developed.recycle()
+                if (result.bitmap !== full && result.bitmap !== developed) result.bitmap.recycle()
             } catch (e: CancellationException) {
                 _state.update { it.copy(saving = false, busy = null, progress = null) }
                 throw e
             } catch (e: Exception) {
                 diagnostics.warn(TAG, "Save failed: ${e.message}")
                 _state.update { it.copy(saving = false, busy = null, progress = null, message = "Could not save: ${e.message}") }
+            } catch (e: OutOfMemoryError) {
+                diagnostics.warn(TAG, "Save ran out of memory")
+                _state.update { it.copy(saving = false, busy = null, progress = null, message = "Could not save: not enough memory for the full-size photo") }
+            } finally {
+                releaseFullSizeIfUnused()
             }
         }
     }
+
+    /**
+     * The full-size photo, decoded from the source the first time something needs it and held
+     * until [releaseFullSizeIfUnused]. Throws when the photo can't be read.
+     */
+    private suspend fun fullSize(): Bitmap = fullSizeLock.withLock {
+        val uri = _state.value.source ?: throw IllegalStateException("No photo is open")
+        val kept = fullSize?.takeIf { it.first == uri && !it.second.isRecycled }?.second
+        if (kept != null) return@withLock kept
+        val bitmap = editor.load(uri)
+        if (bitmap.width != fullWidth || bitmap.height != fullHeight) {
+            diagnostics.warn(TAG, "Full photo decoded at ${bitmap.width}x${bitmap.height}, expected ${fullWidth}x$fullHeight")
+        }
+        // Another photo may have been opened while this one decoded: then it isn't kept.
+        if (_state.value.source == uri) fullSize = uri to bitmap
+        bitmap
+    }
+
+    /** Lets the full-size photo go unless the zoomed-in detail or a save still needs it. */
+    private fun releaseFullSizeIfUnused() {
+        if (detailArea == null && !_state.value.saving) fullSize = null
+    }
+
+    private fun screenLongSide(): Int = context.resources.displayMetrics.let { max(it.widthPixels, it.heightPixels) }
 
     private fun now(): Long = System.currentTimeMillis()
 
@@ -1224,4 +1299,31 @@ class EditorViewModel(
             }
         }
     }
+}
+
+/**
+ * How large the editor's working copy of a photo is: no larger than the preview the edits are
+ * drawn on, nor than 1.5 times the screen's long side (all a photo filling the screen can show),
+ * and never larger than the photo itself. Zooming in further draws the detail from the full-size
+ * photo, decoded for as long as the zoom lasts.
+ */
+internal object WorkingSize {
+    const val SCREEN_FACTOR: Float = 1.5f
+
+    fun longSide(sourceWidth: Int, sourceHeight: Int, screenLongSide: Int, previewLongSide: Int): Int {
+        val source = max(sourceWidth, sourceHeight).coerceAtLeast(1)
+        val screen = ceil(screenLongSide.coerceAtLeast(1) * SCREEN_FACTOR).toInt()
+        return minOf(source, screen, previewLongSide.coerceAtLeast(1))
+    }
+
+    /** Width and height for [longSide], in the photo's proportions, never larger than the photo. */
+    fun size(sourceWidth: Int, sourceHeight: Int, longSide: Int): Pair<Int, Int> {
+        val source = max(sourceWidth, sourceHeight).coerceAtLeast(1)
+        if (longSide >= source) return sourceWidth to sourceHeight
+        val k = longSide.toFloat() / source
+        return (sourceWidth * k).roundToInt().coerceAtLeast(1) to (sourceHeight * k).roundToInt().coerceAtLeast(1)
+    }
+
+    /** Bytes an ARGB_8888 bitmap of this size takes. */
+    fun bytes(width: Int, height: Int): Long = width.toLong() * height * 4
 }
