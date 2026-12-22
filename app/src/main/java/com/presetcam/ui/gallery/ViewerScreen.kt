@@ -41,7 +41,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -110,17 +109,8 @@ fun ViewerScreen(
     LaunchedEffect(state.consent) {
         state.consent?.let { (_, sender) -> consentLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
     }
-    // Delete with Undo: the photo is in the phone's trash until the snackbar goes.
-    LaunchedEffect(state.pendingDelete) {
-        val pending = state.pendingDelete ?: return@LaunchedEffect
-        val result = snackbar.showSnackbar(
-            message = if (pending.item.isVideo) "Video deleted" else "Photo deleted",
-            actionLabel = "Undo",
-            withDismissAction = false,
-            duration = SnackbarDuration.Long,
-        )
-        if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.finishDelete()
-    }
+    // Delete with Undo is shown by GalleryScreen, above both the viewer and the grid: deleting
+    // the last photo closes the viewer, and its Undo must not close with it.
     LaunchedEffect(state.message) {
         val text = state.message ?: return@LaunchedEffect
         viewModel.messageShown()

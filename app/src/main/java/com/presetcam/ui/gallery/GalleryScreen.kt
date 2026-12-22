@@ -47,6 +47,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -117,6 +122,21 @@ fun GalleryScreen(
     val list = if (source == ViewerSource.PICKED) state.picked else state.items
     val showViewer = viewerIndex >= 0 && list.isNotEmpty()
 
+    // Delete with Undo: the photo is in the phone's trash until this bar goes. It lives here, over
+    // both the viewer and the grid, because deleting the last photo closes the viewer.
+    val deleteBar = remember { SnackbarHostState() }
+    LaunchedEffect(state.pendingDelete) {
+        val pending = state.pendingDelete ?: return@LaunchedEffect
+        val result = deleteBar.showSnackbar(
+            message = if (pending.item.isVideo) "Video deleted" else "Photo deleted",
+            actionLabel = "Undo",
+            withDismissAction = false,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.finishDelete()
+    }
+
+    Box(Modifier.fillMaxSize()) {
     // §C6: the viewer grows out of the grid and shrinks back into it (a cheap fade and scale).
     AnimatedContent(
         targetState = showViewer,
@@ -154,6 +174,8 @@ fun GalleryScreen(
                 onClose = onClose,
             )
         }
+    }
+    SnackbarHost(deleteBar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 140.dp))
     }
 }
 
