@@ -60,6 +60,24 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/json" />
             </intent-filter>
+            <!-- Import presets: Lightroom .xmp, .cube LUTs or a .zip of them, opened or shared (one or many). -->
+            <intent-filter android:label="Import into PresetCam">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/rdf+xml" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter android:label="Import into PresetCam">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/rdf+xml" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
             <!-- Edit a photo from Gallery: "Edit with", "Open with" or "Share" to PresetCam. -->
             <intent-filter android:label="Edit in PresetCam">
                 <action android:name="android.intent.action.EDIT" />

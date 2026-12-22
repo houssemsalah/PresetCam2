@@ -40,6 +40,18 @@ import com.presetcam.ui.settings.SettingsScreen
 import com.presetcam.ui.gallery.GalleryScreen
 import com.presetcam.ui.gallery.GalleryViewModel
 import com.presetcam.ui.importing.ImportScreen
+import com.presetcam.ui.onboarding.FirstRun
+import com.presetcam.ui.onboarding.FirstRunStore
+import com.presetcam.ui.onboarding.FirstRunTour
+import com.presetcam.domain.CameraPreset
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import com.presetcam.ui.editor.crop.CropScreen
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.ui.theme.PresetCamTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -77,6 +89,18 @@ class MainActivity : ComponentActivity() {
     /** A Selfie or Video shortcut waiting for the camera to be ready. */
     private var pendingShortcut: Job? = null
 
+    private val firstRunStore by lazy { FirstRunStore(applicationContext) }
+
+    /** The tour version already seen; null until read, so the tour never flashes up on a returning user. */
+    private var firstRunSeen by mutableStateOf<Int?>(null)
+
+    /**
+     * Debug builds skip the tour when `adb shell settings put global presetcam_skip_first_run 1` is
+     * set, so UI tests on a fresh install start on the camera. Release builds always show it.
+     */
+    private fun skipFirstRunForTests(): Boolean = BuildConfig.DEBUG &&
+        android.provider.Settings.Global.getString(contentResolver, "presetcam_skip_first_run") == "1"
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -89,13 +113,36 @@ class MainActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) handleIncomingIntent(intent)
         publishShortcuts()
+        lifecycleScope.launch {
+            firstRunSeen = if (skipFirstRunForTests()) FirstRun.CURRENT_VERSION else firstRunStore.seenVersionNow()
+        }
         setContent {
             PresetCamTheme {
                 // A photo shared or sent to "Edit with" opens the editor without the camera, so it
                 // needs no camera permission. The gallery shows only PresetCam's own photos and the
                 // system picker, and importing reads only the files picked, so neither needs any.
                 if (screen == Screen.EDITOR) {
-                    EditorScreen(viewModel = editorViewModel, onBack = { screen = editorReturn })
+                    // Crop opens over the editor (whose own state stays as it was) on the whole,
+                    // uncropped picture; Apply adds one history step.
+                    var cropOpen by rememberSaveable { mutableStateOf(false) }
+                    Box(Modifier.fillMaxSize()) {
+                        EditorScreen(
+                            viewModel = editorViewModel,
+                            onBack = { screen = editorReturn },
+                            onOpenCrop = { if (editorViewModel.cropSource != null) cropOpen = true },
+                            hooks = editorViewModel,
+                        )
+                        val source = editorViewModel.cropSource
+                        if (cropOpen && source != null) {
+                            CropScreen(
+                                bitmap = source,
+                                geometry = editorViewModel.state.value.document.current.geometry,
+                                onApply = { g -> editorViewModel.setGeometry(g); cropOpen = false },
+                                onCancel = { cropOpen = false },
+                                modifier = Modifier.fillMaxSize().background(Color.Black),
+                            )
+                        }
+                    }
                 } else if (screen == Screen.GALLERY) {
                     GalleryScreen(
                         viewModel = galleryViewModel,
@@ -112,12 +159,29 @@ class MainActivity : ComponentActivity() {
                 } else {
                     PermissionGate { audioGranted ->
                         when (screen) {
-                            Screen.CAMERA -> CameraScreen(
-                                viewModel = viewModel,
-                                audioGranted = audioGranted,
-                                onOpenSettings = { screen = Screen.SETTINGS },
-                                onOpenGallery = { uri -> openGallery(uri) },
-                            )
+                            Screen.CAMERA -> Box(Modifier.fillMaxSize()) {
+                                CameraScreen(
+                                    viewModel = viewModel,
+                                    audioGranted = audioGranted,
+                                    onOpenSettings = { screen = Screen.SETTINGS },
+                                    onOpenGallery = { uri -> openGallery(uri) },
+                                )
+                                // First launch (camera already allowed, since this is inside the
+                                // permission gate): a short tour over the camera, once per version.
+                                val seen = firstRunSeen
+                                if (seen != null && FirstRun.shouldShow(seen, cameraGranted = true)) {
+                                    val presets by viewModel.presets.collectAsStateWithLifecycle()
+                                    FirstRunTour(
+                                        seenVersion = seen,
+                                        presets = presets,
+                                        onFavourites = { chosen -> applyTourFavourites(presets, chosen) },
+                                        onFinish = {
+                                            firstRunSeen = FirstRun.CURRENT_VERSION
+                                            lifecycleScope.launch { firstRunStore.markSeen() }
+                                        },
+                                    )
+                                }
+                            }
                             Screen.SETTINGS -> SettingsScreen(
                                 viewModel = viewModel,
                                 onBack = { screen = Screen.CAMERA },
@@ -143,6 +207,20 @@ class MainActivity : ComponentActivity() {
         outState.putString(KEY_EDITOR_RETURN, editorReturn.name)
         outState.putString(KEY_IMPORT_RETURN, importReturn.name)
         galleryStart?.let { outState.putString(KEY_GALLERY_START, it.toString()) }
+    }
+
+    /**
+     * The tour's favourites step offers the first [FirstRun.MAX_FAVOURITES] favourites ticked:
+     * stars the presets ticked and unstars only those offered and then unticked, so favourites
+     * beyond the ones shown are left alone.
+     */
+    private fun applyTourFavourites(presets: List<CameraPreset>, chosen: List<String>) {
+        val offered = presets.filter { it.favourite }.map { it.id }.take(FirstRun.MAX_FAVOURITES).toSet()
+        presets.forEach { p ->
+            val want = p.id in chosen
+            if (want && !p.favourite) viewModel.toggleFavourite(p.id)
+            if (!want && p.favourite && p.id in offered) viewModel.toggleFavourite(p.id)
+        }
     }
 
     /** Opens the in-app gallery, in the viewer on [uri] or on the grid when null. */
@@ -245,18 +323,33 @@ class MainActivity : ComponentActivity() {
                 return
             }
         }
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            // Several preset files at once: all go to the import screen, which reviews each.
+            val uris = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            if (uris.isNotEmpty()) openImport(from = Screen.CAMERA, uris = uris)
+            return
+        }
         val uri: Uri = when (intent.action) {
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             else -> null
         } ?: return
         val type = intent.type ?: contentResolver.getType(uri)
-        if (type?.startsWith("image/") == true) {
-            openEditor(uri, from = Screen.CAMERA)
-        } else {
-            viewModel.importConfig(uri, applySettings = false)
+        val name = displayName(uri)?.lowercase().orEmpty()
+        when {
+            type?.startsWith("image/") == true && !name.endsWith(".xmp") -> openEditor(uri, from = Screen.CAMERA)
+            // A PresetCam config or preset file keeps its own importer (it can carry settings too).
+            type == "application/json" || name.endsWith(".json") -> viewModel.importConfig(uri, applySettings = false)
+            else -> openImport(from = Screen.CAMERA, uris = listOf(uri))
         }
     }
+
+    /** The file name a content URI shows (for its extension), or null when the provider gives none. */
+    private fun displayName(uri: Uri): String? = runCatching {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull() ?: uri.lastPathSegment
 
     private companion object {
         const val ACTION_EDIT_PHOTO = "com.presetcam.action.EDIT_PHOTO"

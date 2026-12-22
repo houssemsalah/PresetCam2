@@ -24,6 +24,7 @@ adb uninstall "$APP.test" >/dev/null 2>&1 || true
 adb shell rm -rf "/sdcard/Android/data/$APP" || true
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell settings put global presetcam_skip_first_run 1  # debug builds then skip the first-run tour
 
 status=0
 run_class() {

@@ -2,6 +2,7 @@ package com.presetcam.domain.develop
 
 import com.presetcam.domain.Look
 import com.presetcam.domain.edit.EditStep
+import com.presetcam.domain.geometry.GeometrySettings
 import kotlinx.serialization.Serializable
 
 /**
@@ -13,8 +14,10 @@ import kotlinx.serialization.Serializable
 data class EditState(
     val settings: DevelopSettings = DevelopSettings.DEFAULT,
     val steps: List<EditStep> = emptyList(),
+    /** Crop, turns, flips and straighten, applied last. Older files have none and read back uncropped. */
+    val geometry: GeometrySettings = GeometrySettings.NONE,
 ) {
-    val isOriginal: Boolean get() = settings.isDefault && steps.isEmpty()
+    val isOriginal: Boolean get() = settings.isDefault && steps.isEmpty() && geometry == GeometrySettings.NONE
 }
 
 /** One entry of the history list: what changed, and the whole state after it. */

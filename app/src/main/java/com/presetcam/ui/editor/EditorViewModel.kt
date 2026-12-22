@@ -25,6 +25,10 @@ import com.presetcam.domain.develop.DevelopSettings
 import com.presetcam.domain.develop.DevelopUniforms
 import com.presetcam.domain.develop.Histogram
 import com.presetcam.domain.develop.PhotoDocument
+import com.presetcam.domain.Look
+import com.presetcam.domain.develop.EditState
+import com.presetcam.domain.geometry.GeometrySettings
+import com.presetcam.ui.editor.crop.GeometryBitmap
 import com.presetcam.domain.edit.BrushPoint
 import com.presetcam.domain.edit.EditHistory
 import com.presetcam.domain.edit.EditProvenance
@@ -233,9 +237,45 @@ class EditorViewModel(
     private val diagnostics: DiagnosticsLog,
     private val edits: EditStore,
     private val engine: DevelopEngine,
-) : ViewModel() {
+) : ViewModel(), EditorHooks {
     private val _state = MutableStateFlow(EditorState())
     val state: StateFlow<EditorState> = _state.asStateFlow()
+
+    // --- Looks and share (EditorHooks). The look is drawn over the preview by the screen, never
+    // into state.preview, so it is not applied twice; Save renders it into the full-size copy.
+    private val _look = MutableStateFlow(LookChoice())
+    override val lookChoice: StateFlow<LookChoice> = _look.asStateFlow()
+    private val _saved = MutableStateFlow<Uri?>(null)
+    override val savedCopy: StateFlow<Uri?> = _saved.asStateFlow()
+
+    /** What [savedCopy] was saved from, so Share re-saves only when the screen has changed since. */
+    private var savedFor: Pair<EditState, LookChoice>? = null
+    private var pendingShare: ((Uri) -> Unit)? = null
+
+    override fun previewLook(choice: LookChoice) {
+        _look.value = choice.clamped()
+    }
+
+    override fun commitLook(choice: LookChoice) {
+        val c = choice.clamped()
+        _look.value = c
+        _saved.value = null
+        val doc = _state.value.document.withLook(c.look.takeIf { c.active }, c.strength)
+        _state.update { it.copy(document = doc) }
+        val uri = _state.value.source ?: return
+        viewModelScope.launch { runCatching { edits.save(uri, doc) } }
+    }
+
+    override fun saveForShare(then: (Uri) -> Unit) {
+        val key = _state.value.document.current to _look.value
+        val saved = _saved.value
+        if (saved != null && savedFor == key) {
+            then(saved)
+        } else {
+            pendingShare = then
+            save()
+        }
+    }
 
     /**
      * The photo at working size (see [WorkingSize]): the previews, compares and tools are drawn
@@ -380,6 +420,9 @@ class EditorViewModel(
                 if (small !== bitmap) bitmap.recycle()
                 working = small
                 val document = edits.load(uri) ?: PhotoDocument()
+                _look.value = LookChoice(document.look ?: Look.NONE, document.lookStrength).clamped()
+                _saved.value = null
+                savedFor = null
                 _state.update {
                     it.copy(
                         loading = false, faces = originalFaces.size, originalWidth = fullWidth, originalHeight = fullHeight,
@@ -862,6 +905,19 @@ class EditorViewModel(
         updateSession(0) { it.addStroke(Stroke(points, radius, erase)) }
     }
 
+    /**
+     * The last developed preview before the crop, for the crop screen (which shows the whole
+     * picture with the crop box on it). Null until the photo has been drawn once.
+     */
+    var cropSource: android.graphics.Bitmap? = null
+        private set
+
+    /** The crop screen's result: one history step (undo and redo cover it), then the preview redrawn. */
+    fun setGeometry(g: GeometrySettings) {
+        val s = _state.value
+        commitDocument(s.document.commit("Crop & rotate", s.document.current.copy(geometry = g), now()))
+    }
+
     fun undo() {
         val s = _state.value
         if (s.session != null) updateSession(0) { it.undoStroke() } else commitDocument(s.document.undo())
@@ -994,7 +1050,16 @@ class EditorViewModel(
             val clipping = s.showClipping || s.dragging in CLIPPING_WHILE_DRAGGING
             val k = EditHistory(steps).scale
             val target = outputFor(pixels.bitmap.width, pixels.bitmap.height)
-            val out = engine.develop(pixels.bitmap, s.settings, a, fullWidth * k, fullHeight * k, clipping, target = target)
+            val developed = engine.develop(pixels.bitmap, s.settings, a, fullWidth * k, fullHeight * k, clipping, target = target)
+            cropSource = developed
+            // The crop shows on the preview except while a tool is open: tools take taps in the
+            // photo's own coordinates, so they work on the whole, uncropped picture.
+            val geometry = s.document.current.geometry
+            val out = if (s.session == null && !GeometryBitmap.isIdentity(geometry)) {
+                withContext(Dispatchers.Default) { GeometryBitmap.apply(developed, geometry) }
+            } else {
+                developed
+            }
             val histogram = if (clipping) null else withContext(Dispatchers.Default) {
                 val px = IntArray(out.width * out.height)
                 out.getPixels(px, 0, out.width, 0, 0, out.width, out.height)
@@ -1134,7 +1199,9 @@ class EditorViewModel(
         val current = _state.value.document.current
         val history = EditHistory(current.steps)
         val settings = current.settings
-        if (current.isOriginal) {
+        val look = _look.value
+        if (current.isOriginal && !look.active) {
+            pendingShare = null
             _state.update { it.copy(message = "Nothing to save yet") }
             return
         }
@@ -1152,7 +1219,8 @@ class EditorViewModel(
                     }
                 }
                 val applied = result.reports.filter { it.applied }
-                if (applied.isEmpty() && settings.isDefault) {
+                if (applied.isEmpty() && settings.isDefault && !look.active && GeometryBitmap.isIdentity(current.geometry)) {
+                    pendingShare = null
                     _state.update { it.copy(saving = false, busy = null, progress = null, message = "Nothing was applied, so nothing was saved") }
                     return@launch
                 }
@@ -1168,12 +1236,25 @@ class EditorViewModel(
                 } else {
                     engine.develop(result.bitmap, settings, a, result.bitmap.width, result.bitmap.height, tile = SAVE_TILE)
                 }
-                val parts = applied.map { "${EditTool.valueOf(it.tool).label} ${it.intensity}" } + listOfNotNull(settings.summary().takeIf { it.isNotEmpty() })
+                // Crop and rotate, then the look last, over the developed photo, as the screen draws it.
+                val framed = withContext(Dispatchers.Default) { GeometryBitmap.apply(developed, current.geometry) }
+                val finalBitmap = EditorLookRender.apply(framed, look)
+                if (framed !== developed && framed !== finalBitmap) framed.recycle()
+                val lookPart = look.takeIf { it.active }?.let { "Look ${EditorLookMath.label(it)}" }
+                val parts = applied.map { "${EditTool.valueOf(it.tool).label} ${it.intensity}" } +
+                    listOfNotNull(settings.summary().takeIf { it.isNotEmpty() }, "Crop & rotate".takeIf { !GeometryBitmap.isIdentity(current.geometry) }, lookPart)
                 val summary = "PresetCam edits: " + parts.joinToString(", ")
                 // Spec B-28: the copy says in XMP when it holds generated, reconstructed or reshaped content.
                 val provenance = EditProvenance.of(applied.mapNotNull { runCatching { EditTool.valueOf(it.tool) }.getOrNull() })
-                val saved = editor.saveCopy(developed, uri, summary, provenance.xmp())
-                writeReport(uri, saved, full, developed, history, result.reports, settings)
+                val saved = editor.saveCopy(finalBitmap, uri, summary, provenance.xmp())
+                writeReport(uri, saved, full, finalBitmap, history, result.reports, settings)
+                if (finalBitmap !== developed) finalBitmap.recycle()
+                _saved.value = saved
+                savedFor = current to look
+                pendingShare?.let { share ->
+                    pendingShare = null
+                    withContext(Dispatchers.Main) { share(saved) }
+                }
                 val skipped = result.reports.filter { !it.applied }
                 val note = if (skipped.isEmpty()) "" else " Skipped: " + skipped.joinToString("; ") { "${EditTool.valueOf(it.tool).label} (${it.note})" }
                 _state.update {
@@ -1183,12 +1264,15 @@ class EditorViewModel(
                 if (developed !== full) developed.recycle()
                 if (result.bitmap !== full && result.bitmap !== developed) result.bitmap.recycle()
             } catch (e: CancellationException) {
+                pendingShare = null
                 _state.update { it.copy(saving = false, busy = null, progress = null) }
                 throw e
             } catch (e: Exception) {
+                pendingShare = null
                 diagnostics.warn(TAG, "Save failed: ${e.message}")
                 _state.update { it.copy(saving = false, busy = null, progress = null, message = "Could not save: ${e.message}") }
             } catch (e: OutOfMemoryError) {
+                pendingShare = null
                 diagnostics.warn(TAG, "Save ran out of memory")
                 _state.update { it.copy(saving = false, busy = null, progress = null, message = "Could not save: not enough memory for the full-size photo") }
             } finally {
