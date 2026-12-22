@@ -2376,14 +2376,19 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         null
     }
 
-    /** The saved JPEG's zoom against the 1x lens: EXIF 35 mm-equivalent focal length (times any digital zoom). */
+    /**
+     * The saved JPEG's zoom against the 1x lens: EXIF 35 mm-equivalent focal length (times any digital
+     * zoom). Null (unknown) when either focal length is not one a phone camera can have: a camera
+     * that reports a wrong sensor size (the emulator gives a 1x lens of 0.01 mm) must not turn into
+     * a "framed at 2000x" warning on screen.
+     */
     private fun effectiveZoom(jpeg: ByteArray, oneXEquivalentMm: Float?): Float? {
-        val base = oneXEquivalentMm?.takeIf { it > 0f } ?: return null
+        val base = oneXEquivalentMm?.takeIf { it in PLAUSIBLE_ONE_X_MM } ?: return null
         return try {
             val exif = ExifInterface(java.io.ByteArrayInputStream(jpeg))
             val equivalent = exif.getAttributeInt(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, 0)
-            if (equivalent <= 0) return null
-            val digital = exif.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 1.0).takeIf { it >= 1.0 } ?: 1.0
+            if (equivalent.toFloat() !in PLAUSIBLE_EQUIVALENT_MM) return null
+            val digital = exif.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 1.0).takeIf { it in 1.0..MAX_DIGITAL_ZOOM } ?: 1.0
             (equivalent * digital / base).toFloat()
         } catch (e: java.io.IOException) {
             null
@@ -3821,6 +3826,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private fun timestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
 
     companion object {
+        /** 35 mm-equivalent focal lengths a phone's 1x (main) lens has, wide to short tele. */
+        private val PLAUSIBLE_ONE_X_MM = 10f..60f
+        /** Any phone lens, ultra-wide to the longest periscope at its digital limit. */
+        private val PLAUSIBLE_EQUIVALENT_MM = 8f..3000f
+        private const val MAX_DIGITAL_ZOOM = 100.0
         private const val TAG = "CameraEngine"
         private const val OPEN_WAIT_MS = 4000L
         private const val OPEN_POLL_MS = 50L

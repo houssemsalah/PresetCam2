@@ -837,16 +837,24 @@ class ScreenTourTest {
      * Looking on the way up matters: a list opened where it was left (at its end) has the row above.
      */
     private fun scrollToText(text: String): UiObject2 {
-        repeat(25) {
-            device.findObject(By.text(text))?.let { return it }
-            swipeUp()
+        // Each way until the page stops moving (its visible text no longer changes), so a list of
+        // any length (Settings lists every preset) is searched to both ends.
+        for (down in listOf(true, false)) {
+            var last = ""
+            for (i in 0 until 150) {
+                device.findObject(By.text(text))?.let { return it }
+                val now = visibleText()
+                if (now == last) break
+                last = now
+                if (down) swipeUp() else swipeDown()
+            }
         }
-        repeat(40) {
-            device.findObject(By.text(text))?.let { return it }
-            swipeDown()
-        }
-        error("'$text' not found after scrolling")
+        error("'$text' not found after scrolling to both ends")
     }
+
+    /** The text on screen, to tell whether a swipe still moved the page. */
+    private fun visibleText(): String =
+        runCatching { device.findObjects(By.textContains("")).joinToString("|") { it.text ?: "" } }.getOrDefault("")
 
     private fun swipeDown() {
         val w = device.displayWidth

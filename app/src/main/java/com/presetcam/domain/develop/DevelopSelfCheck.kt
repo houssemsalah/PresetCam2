@@ -86,10 +86,23 @@ object DevelopSelfCheck {
     fun culprits(analysis: DevelopAnalysis, develop: (DevelopSettings) -> IntArray): List<String> {
         val cases = listOf("defaults" to DevelopSettings()) + moves.map { (p, v) -> p.name to DevelopSettings().with(p, v) }
         return cases.mapNotNull { (name, s) ->
-            val r = compare(reference(analysis, s), develop(s))
-            if (r.passed) null else "$name ${"%.1f".format(r.farShare * 100)}% off, worst ${r.worst}"
+            val ref = reference(analysis, s)
+            val gpu = develop(s)
+            val r = compare(ref, gpu)
+            when {
+                r.passed -> null
+                // With no slider moved, show what the GPU wrote (black, flipped, shifted...) next to the reference.
+                name == "defaults" -> "$name ${"%.1f".format(r.farShare * 100)}% off, worst ${r.worst} (reference/GPU: ${samples(ref, gpu)})"
+                else -> "$name ${"%.1f".format(r.farShare * 100)}% off, worst ${r.worst}"
+            }
         }
     }
+
+    /** A few pixels of both images as RRGGBB, corners and centre. */
+    private fun samples(ref: IntArray, gpu: IntArray): String =
+        listOf(0, WIDTH - 1, (HEIGHT / 2) * WIDTH + WIDTH / 2, (HEIGHT - 1) * WIDTH, WIDTH * HEIGHT - 1).joinToString(" ") { i ->
+            "%06x/%06x".format(ref[i] and 0xFFFFFF, gpu[i] and 0xFFFFFF)
+        }
 
     fun analysis(): DevelopAnalysis = DevelopAnalysis.of(pixels(), WIDTH, HEIGHT)
 
