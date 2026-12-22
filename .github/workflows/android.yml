@@ -42,7 +42,7 @@ jobs:
         if: failure()
         run: |
           LOG="$RUNNER_TEMP/unit-tests.log"
-          MSG=$( { grep -E '^e: |FAILED$|Test.*FAILED|File being compiled|while generating code for|\.kt:[0-9]+' "$LOG" | head -20; grep -A6 'What went wrong' "$LOG"; } | grep -v '^> Task' | head -40 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
+          MSG=$( { grep -E '^e: |FAILED$|Test.*FAILED|File being compiled|while generating code for|\.kt:[0-9]+' "$LOG" | grep -v '^w: ' | head -20; grep -A6 'What went wrong' "$LOG"; } | grep -v '^> Task' | head -40 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
           [ -n "$MSG" ] && echo "::error title=Unit test build::$MSG" || true
           python3 - <<'EOF'
           import glob, xml.etree.ElementTree as ET
