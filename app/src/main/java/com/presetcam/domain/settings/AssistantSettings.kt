@@ -94,8 +94,19 @@ data class AssistantSettings(
     val autoIsoMax: Int = 0,
     /** Slowest shutter auto exposure may use for single photos, as 1/N s; 0 = the camera decides. */
     val autoSlowestShutter: Int = 0,
-    /** MediaActionSound on photo and recording; off by default, forced on where CameraInfo.mustPlayShutterSound(). */
+    /**
+     * Photo sound: MediaActionSound SHUTTER_CLICK on each photo. Off by default; Android plays it
+     * anyway where the law requires it (CameraInfo.mustPlayShutterSound()). The key keeps its old
+     * name so stored settings carry over.
+     */
     val shutterSound: Boolean = false,
+    /**
+     * Recording sounds: START/STOP_VIDEO_RECORDING beeps. Before the split one switch drove both,
+     * so settings saved before this field existed take the photo sound value (default = it).
+     */
+    val recordingSounds: Boolean = shutterSound,
+    /** No camera sounds while the phone is on silent or vibrate (unless the law requires them). */
+    val followSilentMode: Boolean = true,
     /** Save front-camera photos and videos as previewed (mirrored): ImageCapture.Metadata / VideoCapture mirror mode. */
     val mirrorSelfies: Boolean = true,
     /** Retouch Studio also saves the untouched photo ("…_original.jpg") next to the retouched one. */

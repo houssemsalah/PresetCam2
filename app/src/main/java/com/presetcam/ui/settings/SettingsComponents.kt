@@ -41,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.presetcam.ui.theme.CamColors
@@ -54,7 +56,7 @@ fun SettingsGroup(title: String?, content: @Composable () -> Unit) {
                 title,
                 color = CamColors.Accent,
                 fontSize = 13.sp,
-                modifier = Modifier.padding(start = 12.dp, bottom = 6.dp, top = 10.dp),
+                modifier = Modifier.padding(start = 12.dp, bottom = 6.dp, top = 10.dp).semantics { heading() },
             )
         }
         Column(
@@ -65,6 +67,13 @@ fun SettingsGroup(title: String?, content: @Composable () -> Unit) {
         ) { content() }
     }
 }
+
+@Composable
+/**
+ * Title colour of a disabled row: dimmed but still readable (WCAG contrast on the card), because a
+ * disabled row now carries its reason in the summary and has to be read, not just seen as grey.
+ */
+internal val DisabledTitle = Color.White.copy(alpha = 0.62f)
 
 @Composable
 fun SettingsDivider() = HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = CamColors.Divider)
@@ -79,9 +88,9 @@ fun ActionRow(title: String, summary: String? = null, enabled: Boolean = true, t
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = if (enabled) Color.White else Color.White.copy(alpha = 0.4f), style = MaterialTheme.typography.bodyLarge)
+            Text(title, color = if (enabled) Color.White else DisabledTitle, style = MaterialTheme.typography.bodyLarge)
             if (summary != null) {
-                Text(summary, color = if (enabled) CamColors.Switch else CamColors.Secondary.copy(alpha = 0.6f), fontSize = 13.sp)
+                Text(summary, color = if (enabled) CamColors.Switch else CamColors.Secondary, fontSize = 13.sp)
             }
         }
         trailing?.invoke()
@@ -99,7 +108,7 @@ fun SwitchRow(title: String, summary: String?, checked: Boolean, enabled: Boolea
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = if (enabled) Color.White else Color.White.copy(alpha = 0.4f), style = MaterialTheme.typography.bodyLarge)
+            Text(title, color = if (enabled) Color.White else DisabledTitle, style = MaterialTheme.typography.bodyLarge)
             if (summary != null) Text(summary, color = CamColors.Secondary, fontSize = 13.sp)
         }
         Switch(
@@ -111,7 +120,12 @@ fun SwitchRow(title: String, summary: String?, checked: Boolean, enabled: Boolea
     }
 }
 
-/** A row showing the current choice; tapping opens a single-choice dialog. Unsupported options are listed but disabled. */
+/**
+ * A row showing the current choice; tapping opens a single-choice dialog. Unsupported options are
+ * listed but disabled, with [disabledReason] under them so the user knows why. [summary] replaces
+ * the plain label under the title, e.g. to say why the row is disabled or what overrides it; it
+ * should still start with the label so the current value reads first.
+ */
 @Composable
 fun <T> ChoiceRow(
     title: String,
@@ -121,10 +135,12 @@ fun <T> ChoiceRow(
     enabled: Boolean = true,
     optionEnabled: (T) -> Boolean = { true },
     description: (T) -> String? = { null },
+    disabledReason: (T) -> String = { "This phone's camera doesn't offer it" },
+    summary: ((T) -> String)? = null,
     onSelect: (T) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    ActionRow(title = title, summary = label(selected), enabled = enabled) { open = true }
+    ActionRow(title = title, summary = summary?.invoke(selected) ?: label(selected), enabled = enabled) { open = true }
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },
@@ -150,8 +166,8 @@ fun <T> ChoiceRow(
                                 colors = RadioButtonDefaults.colors(selectedColor = CamColors.Switch),
                             )
                             Column(Modifier.padding(start = 12.dp)) {
-                                Text(label(option), color = if (on) Color.White else Color.White.copy(alpha = 0.4f))
-                                (if (on) description(option) else "Not supported on this camera")?.let {
+                                Text(label(option), color = if (on) Color.White else DisabledTitle)
+                                (if (on) description(option) else disabledReason(option))?.let {
                                     Text(it, color = CamColors.Secondary, fontSize = 12.sp)
                                 }
                             }

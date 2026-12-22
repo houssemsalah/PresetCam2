@@ -22,9 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,7 +48,8 @@ import com.presetcam.ui.components.CameraExtrasShootingRows
 import com.presetcam.ui.components.CameraExtrasVideoRows
 import com.presetcam.BuildConfig
 import com.presetcam.domain.CameraPreset
-import com.presetcam.domain.DefaultPresets
+import com.presetcam.domain.extras.HoldShutter
+import com.presetcam.domain.settings.FlashSetting
 import com.presetcam.domain.settings.AntiBanding
 import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.CapturePriority
@@ -81,6 +79,7 @@ import java.util.Locale
 fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: () -> Unit, onOpenEditor: () -> Unit) {
     // Backup, sharing and battery opens over the settings (its own task's screen).
     var showBackup by rememberSaveable { mutableStateOf(false) }
+    var showPresets by rememberSaveable { mutableStateOf(false) }
     if (showBackup) {
         BackupScreen(onBack = { showBackup = false })
         return
@@ -120,6 +119,20 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
         val preset = exportTarget
         if (uri != null && preset != null) viewModel.exportPreset(uri, preset)
         exportTarget = null
+    }
+    // The preset list opens as its own screen over the settings; Back returns here.
+    if (showPresets) {
+        PresetManagerScreen(
+            presets = presets,
+            onBack = { showPresets = false },
+            onExport = { preset ->
+                exportTarget = preset
+                exportPresetLauncher.launch("preset-${preset.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-")}.json")
+            },
+            onDelete = { preset -> viewModel.deletePreset(preset.id) },
+            onToggleFavourite = { preset -> viewModel.toggleFavourite(preset.id) },
+        )
+        return
     }
     val extractLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(JSON_MIME)) { uri ->
         if (uri != null) viewModel.exportExtract(uri)
@@ -221,26 +234,45 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     SettingsDivider()
                     SwitchRow(
                         "Auto lens switching",
-                        if (settings.autoLensSwitching) {
-                            "The camera may use another lens in low light or close up"
-                        } else {
-                            "Off: at 0.6x, 1x, 3x and 5x the lens you chose is locked"
-                        },
+                        capabilityNote(
+                            supported = caps?.let { it.lenses.isNotEmpty() },
+                            normal = if (settings.autoLensSwitching) {
+                                "The camera may use another lens in low light or close up"
+                            } else {
+                                "Off: at 0.6x, 1x, 3x and 5x the lens you chose is locked"
+                            },
+                            reason = NO_SEPARATE_LENSES,
+                        ),
                         settings.autoLensSwitching,
                         enabled = caps?.lenses?.isNotEmpty() == true,
                     ) { v -> update { it.copy(autoLensSwitching = v) } }
                     SettingsDivider()
+                    // This used to be titled "Shutter speed priority", but it never touched the shutter speed:
+                    // it picks CameraX's capture mode (MAXIMIZE_QUALITY or MINIMIZE_LATENCY).
                     ChoiceRow(
-                        title = "Shutter speed priority",
+                        title = "Capture priority",
                         options = CapturePriority.entries,
                         selected = settings.capturePriority,
-                        label = { if (it == CapturePriority.QUALITY) "Prioritise quality" else "Prioritise speed" },
-                        description = { "Default for presets that don't set their own" },
+                        label = ::capturePriorityLabel,
+                        summary = {
+                            if (it == CapturePriority.QUALITY) {
+                                "Best quality: the camera takes the time to process each photo fully. Presets can set their own"
+                            } else {
+                                "Fastest shot: less waiting between photos, a little less processing. Presets can set their own"
+                            }
+                        },
+                        description = {
+                            if (it == CapturePriority.QUALITY) {
+                                "Full processing on every photo; a short wait after each shot"
+                            } else {
+                                "Shorter delay from tap to photo and between photos, for action and street shots"
+                            }
+                        },
                     ) { v -> update { it.copy(capturePriority = v) } }
                     SettingsDivider()
                     SwitchRow(
                         "Auto HDR (Ultra HDR photos)",
-                        if (caps?.supportsUltraHdr == true) "JPEG with an HDR gain map; looks normal on SDR screens" else "Not supported on this camera",
+                        capabilityNote(caps?.supportsUltraHdr, "JPEG with an HDR gain map; looks normal on SDR screens", NO_ULTRA_HDR),
                         settings.autoHdr,
                         enabled = caps?.supportsUltraHdr == true,
                     ) { v -> update { it.copy(autoHdr = v) } }
@@ -249,7 +281,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         title = "Ultra HDR priority",
                         options = UltraHdrPriority.entries,
                         selected = settings.ultraHdrPriority,
-                        label = { if (it == UltraHdrPriority.LENS) "Lens first" else "Ultra HDR first" },
+                        label = ::ultraHdrPriorityLabel,
                         description = {
                             if (it == UltraHdrPriority.LENS) {
                                 "When the chosen lens can't save Ultra HDR, keep that lens and save a standard JPEG. Presets can set their own"
@@ -258,16 +290,17 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                             }
                         },
                         enabled = settings.autoHdr && caps?.supportsUltraHdr == true,
+                        summary = { ultraHdrDependentNote(caps?.supportsUltraHdr, settings.autoHdr, ultraHdrPriorityLabel(it)) },
                     ) { v -> update { it.copy(ultraHdrPriority = v) } }
                     SettingsDivider()
                     SwitchRow(
                         "Keep Ultra HDR with looks",
-                        if (caps?.supportsUltraHdr == true) {
+                        ultraHdrDependentNote(
+                            caps?.supportsUltraHdr,
+                            settings.autoHdr,
                             "With a look on, photos stay Ultra HDR: the look is applied to the saved photo and its HDR gain map is kept. " +
-                                "The viewfinder then shows the camera's own colours"
-                        } else {
-                            "Not supported on this camera"
-                        },
+                                "The viewfinder then shows the camera's own colours",
+                        ),
                         settings.looksKeepUltraHdr,
                         enabled = settings.autoHdr && caps?.supportsUltraHdr == true,
                     ) { v -> update { it.copy(looksKeepUltraHdr = v) } }
@@ -309,7 +342,13 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     SettingsDivider()
                     SwitchRow(
                         "Focus enhancer",
-                        "When the subject is closer than the locked lens can focus, the lock is released so the camera can use a lens that focuses closer. The Close-up chip does it by hand",
+                        capabilityNote(
+                            supported = caps?.let { it.lenses.isNotEmpty() },
+                            normal = "When the subject is closer than the locked lens can focus, the lock is released so the camera can use a lens that " +
+                                "focuses closer. The Close-up chip does it by hand",
+                            reason = NO_SEPARATE_LENSES,
+                            unknownIsSupported = true,
+                        ),
                         settings.focusEnhancer,
                         enabled = caps?.lenses?.isNotEmpty() != false,
                     ) { v -> update { it.copy(focusEnhancer = v) } }
@@ -317,6 +356,29 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             }
             item {
                 SettingsGroup("Shooting") {
+                    val flashOverrides = presets.count { it.options.flash != null }
+                    ChoiceRow(
+                        title = "Flash",
+                        options = FlashSetting.entries,
+                        selected = settings.flash,
+                        label = ::flashLabel,
+                        summary = { flash ->
+                            when {
+                                caps?.hasFlash == false -> "${flashLabel(flash)}. $NO_FLASH"
+                                flashOverrides == 1 -> "${flashLabel(flash)}. 1 preset sets its own flash and overrides this"
+                                flashOverrides > 1 -> "${flashLabel(flash)}. $flashOverrides presets set their own flash and override this"
+                                else -> flashLabel(flash)
+                            }
+                        },
+                        description = {
+                            when (it) {
+                                FlashSetting.OFF -> "Never fires"
+                                FlashSetting.AUTO -> "Fires when the scene is too dark"
+                                FlashSetting.ON -> "Fires on every photo"
+                            }
+                        },
+                    ) { v -> update { it.copy(flash = v) } }
+                    SettingsDivider()
                     ChoiceRow(
                         title = "Photo aspect ratio",
                         options = PhotoAspect.entries,
@@ -342,9 +404,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     SettingsDivider()
                     CameraExtrasShootingRows(presets, settings.burstOnHold) { v -> update { it.copy(burstOnHold = v) } }
                     SettingsDivider()
-                    SwitchRow("Quick shutter", "The photo is taken the moment you touch the shutter, not when you lift your finger", settings.quickShutter) { v ->
-                        update { it.copy(quickShutter = v) }
-                    }
+                    QuickShutterRow(settings.quickShutter) { v -> update { it.copy(quickShutter = v) } }
                     SettingsDivider()
                     SwitchRow("Focus before each photo", "Waits up to a second for focus to lock on the centre. Slower, but fewer soft photos", settings.focusFirst) { v ->
                         update { it.copy(focusFirst = v) }
@@ -356,6 +416,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         selected = settings.autoIsoMax,
                         label = { if (it == 0) "Camera decides" else "Up to ISO $it" },
                         enabled = caps?.supportsManualSensor == true,
+                        summary = { capabilityNote(caps?.supportsManualSensor, if (it == 0) "Camera decides" else "Up to ISO $it", NO_MANUAL_SENSOR) },
                         description = {
                             if (it == 0) {
                                 "Auto exposure picks the ISO"
@@ -371,6 +432,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         selected = settings.autoSlowestShutter,
                         label = { if (it == 0) "Camera decides" else "1/$it s" },
                         enabled = caps?.supportsManualSensor == true,
+                        summary = { capabilityNote(caps?.supportsManualSensor, if (it == 0) "Camera decides" else "1/$it s", NO_MANUAL_SENSOR) },
                         description = {
                             if (it == 0) {
                                 "Auto exposure picks the shutter"
@@ -380,13 +442,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         },
                     ) { v -> update { it.copy(autoSlowestShutter = v) } }
                     SettingsDivider()
-                    val forcedSound = androidx.camera.core.CameraInfo.mustPlayShutterSound()
-                    SwitchRow(
-                        "Shutter sound",
-                        if (forcedSound) "Required in this region: the camera always plays it" else "Sound on photos and when recording starts and stops",
-                        settings.shutterSound || forcedSound,
-                        enabled = !forcedSound,
-                    ) { v -> update { it.copy(shutterSound = v) } }
+                    CameraSoundRows(settings, update)
                     SettingsDivider()
                     SwitchRow("Save selfies as previewed", "Front camera photos and videos are mirrored like the viewfinder", settings.mirrorSelfies) { v ->
                         update { it.copy(mirrorSelfies = v) }
@@ -427,6 +483,13 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                                 VideoStabilization.SUPER_STEADY -> caps?.supportsPreviewStabilization != false
                             }
                         },
+                        disabledReason = {
+                            if (it == VideoStabilization.SUPER_STEADY) {
+                                "This phone's camera can't stabilise the preview and recording together"
+                            } else {
+                                "This phone's camera can't stabilise video"
+                            }
+                        },
                         description = {
                             when (it) {
                                 VideoStabilization.OFF -> "Widest field of view"
@@ -438,7 +501,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     SettingsDivider()
                     SwitchRow(
                         "HDR10-bit video (HLG)",
-                        if (caps?.supportsHlgVideo == true) "10-bit HLG recording for HDR screens and grading" else "Not supported on this camera",
+                        capabilityNote(caps?.supportsHlgVideo, "10-bit HLG recording for HDR screens and grading", NO_HLG),
                         settings.hdrVideo,
                         enabled = caps?.supportsHlgVideo == true,
                     ) { v -> update { it.copy(hdrVideo = v) } }
@@ -518,18 +581,12 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             }
             item {
                 SettingsGroup("Presets") {
-                    presets.forEachIndexed { index, preset ->
-                        if (index > 0) SettingsDivider()
-                        PresetRow(
-                            preset = preset,
-                            edited = preset.builtIn && DefaultPresets.ALL.firstOrNull { it.id == preset.id } != preset,
-                            onExport = {
-                                exportTarget = preset
-                                exportPresetLauncher.launch("preset-${preset.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-")}.json")
-                            },
-                            onDelete = { viewModel.deletePreset(preset.id) },
-                        )
-                    }
+                    val custom = presets.count { !it.builtIn }
+                    val favourites = presets.count { it.favourite }
+                    ActionRow(
+                        "Presets (${presets.size})",
+                        "$custom of your own, $favourites favourites. Search, export, favourite or delete",
+                    ) { showPresets = true }
                 }
             }
             item {
@@ -543,11 +600,11 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             }
             item {
                 SettingsGroup("Diagnostics") {
-                    ActionRow("Camera Lab", "What this phone exposes to third-party apps", onClick = onOpenLab)
-                    SettingsDivider()
+                    // "Send device profile" used to be a second row here; it only opened Camera Lab too,
+                    // so its one useful hint (how to share the profile) now lives in this summary.
                     ActionRow(
-                        "Send device profile",
-                        "Opens Camera Lab: run the probe, then Share sends this phone's camera capabilities (no photos or personal data)",
+                        "Camera Lab",
+                        "What this phone exposes to third-party apps. Run the probe, then Share sends the camera profile (no photos or personal data)",
                         onClick = onOpenLab,
                     )
                     SettingsDivider()
@@ -686,46 +743,122 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
     }
 }
 
+/**
+ * Quick shutter (fire on press). The camera screen turns it off while "Hold the shutter" records
+ * a video, because a press can't both take a photo and start holding. Instead of the switch
+ * silently doing nothing, the summary says so and a row under it opens the fix. The switch row
+ * itself still toggles, so it behaves like every other switch (and for TalkBack).
+ */
 @Composable
-private fun PresetRow(preset: CameraPreset, edited: Boolean, onExport: () -> Unit, onDelete: () -> Unit) {
-    var confirm by rememberSaveable { mutableStateOf(false) }
-    val builtIn = DefaultPresets.ALL.any { it.id == preset.id }
-    ActionRow(
-        title = preset.name,
-        summary = when {
-            builtIn && edited -> "Built-in, edited"
-            builtIn -> "Built-in"
-            else -> "Custom"
+private fun QuickShutterRow(quickShutter: Boolean, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val controller = remember(context) { (context.applicationContext as PresetCamApp).container.cameraExtras }
+    val extras by controller.extras.collectAsStateWithLifecycle()
+    val blocked = quickShutter && extras.holdShutter == HoldShutter.RECORD_VIDEO
+    SwitchRow(
+        "Quick shutter",
+        if (blocked) {
+            "Not working now: holding the shutter records a video, so the photo waits until you lift your finger"
+        } else {
+            "The photo is taken the moment you touch the shutter, not when you lift your finger"
         },
-        trailing = {
-            IconButton(onClick = onExport) { Icon(Icons.Outlined.FileUpload, contentDescription = "Export ${preset.name}", tint = Color.White) }
-            if (!builtIn || edited) {
-                IconButton(onClick = { confirm = true }) {
-                    Icon(
-                        if (builtIn) Icons.Outlined.Restore else Icons.Outlined.Delete,
-                        contentDescription = if (builtIn) "Reset ${preset.name}" else "Delete ${preset.name}",
-                        tint = Color.White,
-                    )
-                }
-            }
-        },
-        onClick = onExport,
+        quickShutter,
+        onChange = onChange,
     )
-    if (confirm) {
+    if (!blocked) return
+    var fixOpen by rememberSaveable { mutableStateOf(false) }
+    SettingsDivider()
+    ActionRow("Make Quick shutter work", "Change what holding the shutter does") { fixOpen = true }
+    if (fixOpen) {
         AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(if (builtIn) "Reset “${preset.name}”?" else "Delete “${preset.name}”?") },
+            onDismissRequest = { fixOpen = false },
+            title = { Text("Hold the shutter") },
+            text = { Text("Quick shutter takes the photo the moment you touch the shutter, so holding it can't also start a video. Choose which one to keep. " +
+                    "\"Hold the shutter\" above can also take a burst instead.") },
             confirmButton = {
                 TextButton(onClick = {
-                    confirm = false
-                    onDelete()
-                }) { Text(if (builtIn) "Reset" else "Delete") }
+                    fixOpen = false
+                    controller.update { it.copy(holdShutter = HoldShutter.NOTHING) }
+                }) { Text("Holding does nothing") }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    fixOpen = false
+                    onChange(false)
+                }) { Text("Turn off Quick shutter") }
+            },
             containerColor = CamColors.Card,
         )
     }
 }
+
+/**
+ * Camera sounds: the photo click, the recording start/stop beeps and silent mode. Where the law
+ * requires the shutter sound (CameraInfo.mustPlayShutterSound(), e.g. Japan and Korea) Android
+ * plays it whatever the app asks, so the rows are shown on and greyed with that reason.
+ */
+@Composable
+private fun CameraSoundRows(settings: AssistantSettings, update: ((AssistantSettings) -> AssistantSettings) -> Unit) {
+    val forced = remember { androidx.camera.core.CameraInfo.mustPlayShutterSound() }
+    SwitchRow(
+        "Photo sound",
+        if (forced) LEGALLY_REQUIRED_SOUND else "A camera click on each photo",
+        settings.shutterSound || forced,
+        enabled = !forced,
+    ) { v -> update { it.copy(shutterSound = v) } }
+    SettingsDivider()
+    SwitchRow(
+        "Recording sounds",
+        if (forced) LEGALLY_REQUIRED_SOUND else "A beep when a video starts and stops",
+        settings.recordingSounds || forced,
+        enabled = !forced,
+    ) { v -> update { it.copy(recordingSounds = v) } }
+    SettingsDivider()
+    SwitchRow(
+        "Follow silent mode",
+        when {
+            forced -> LEGALLY_REQUIRED_SOUND
+            settings.followSilentMode -> "No camera sounds while the phone is on silent or vibrate"
+            else -> "Camera sounds play even when the phone is on silent or vibrate"
+        },
+        settings.followSilentMode && !forced,
+        enabled = !forced,
+    ) { v -> update { it.copy(followSilentMode = v) } }
+}
+
+/**
+ * Summary for a row that depends on a camera capability: the normal text when supported (or not
+ * known yet, if [unknownIsSupported]), otherwise [reason], so a greyed row always says why.
+ */
+private fun capabilityNote(supported: Boolean?, normal: String, reason: String, unknownIsSupported: Boolean = false): String = when (supported) {
+    true -> normal
+    false -> reason
+    null -> if (unknownIsSupported) normal else "$normal. Open the camera once so PresetCam can check this phone"
+}
+
+/** Rows under Auto HDR: they need both Ultra HDR support and Auto HDR on. */
+private fun ultraHdrDependentNote(supported: Boolean?, autoHdr: Boolean, normal: String): String = when {
+    supported == false -> NO_ULTRA_HDR
+    !autoHdr -> "$normal. Turn on Auto HDR first"
+    else -> capabilityNote(supported, normal, NO_ULTRA_HDR)
+}
+
+private fun flashLabel(value: FlashSetting): String = when (value) {
+    FlashSetting.OFF -> "Off"
+    FlashSetting.AUTO -> "Auto"
+    FlashSetting.ON -> "On"
+}
+
+private fun capturePriorityLabel(value: CapturePriority): String = if (value == CapturePriority.QUALITY) "Best quality" else "Fastest shot"
+
+private fun ultraHdrPriorityLabel(value: UltraHdrPriority): String = if (value == UltraHdrPriority.LENS) "Lens first" else "Ultra HDR first"
+
+private const val NO_SEPARATE_LENSES = "Needs a camera with separate lenses — not on this phone"
+private const val NO_ULTRA_HDR = "This phone's camera can't save Ultra HDR photos"
+private const val NO_MANUAL_SENSOR = "This phone's camera doesn't let apps set ISO and shutter speed"
+private const val NO_HLG = "This phone's camera can't record 10-bit HLG video"
+private const val NO_FLASH = "The camera in use has no flash"
+private const val LEGALLY_REQUIRED_SOUND = "Required by law in this region: Android always plays camera sounds here"
 
 private const val JSON_MIME = "application/json"
 

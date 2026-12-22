@@ -156,7 +156,7 @@ class SettingsEffectTest {
             it.noiseReduction == (if (start.noiseReduction == NoiseReduction.MINIMAL) NoiseReduction.HIGH_QUALITY else NoiseReduction.MINIMAL)
         },
         Change("ST03", "autoLensSwitching", "Auto lens switching", null) { it.autoLensSwitching != start.autoLensSwitching },
-        Change("ST04", "capturePriority", "Shutter speed priority", if (start.capturePriority == CapturePriority.SPEED) "Prioritise quality" else "Prioritise speed") {
+        Change("ST04", "capturePriority", "Capture priority", if (start.capturePriority == CapturePriority.SPEED) "Best quality" else "Fastest shot") {
             it.capturePriority != start.capturePriority
         },
         Change("ST06", "ultraHdrPriority", "Ultra HDR priority", null) { it.ultraHdrPriority != start.ultraHdrPriority },

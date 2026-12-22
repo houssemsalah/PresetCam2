@@ -25,7 +25,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { prefs ->
             if (prefs[KEY_SHUTTER_SOUND_OFF_V1] == true) return@edit
             prefs[KEY_ASSISTANT]?.let(::decode)?.let { stored ->
-                prefs[KEY_ASSISTANT] = PresetCodec.json.encodeToString(AssistantSettings.serializer(), stored.copy(shutterSound = false))
+                prefs[KEY_ASSISTANT] = PresetCodec.json.encodeToString(AssistantSettings.serializer(), stored.copy(shutterSound = false, recordingSounds = false))
             }
             prefs[KEY_SHUTTER_SOUND_OFF_V1] = true
         }
