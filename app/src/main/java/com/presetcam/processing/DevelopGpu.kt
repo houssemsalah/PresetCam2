@@ -538,6 +538,20 @@ internal class DevelopGpu private constructor(
                     "$name:" + (if (r.passed) "MATCHES" else "%.0f%%".format(r.farShare * 100))
                 }
             }.getOrElse { "failed: ${it.message}" }
+            // The analysis values as the GPU reads them, against the CPU's.
+            val probes = runCatching {
+                listOf("tone slope/offset, clarity slope", "clarity offset, haze").mapIndexed { kind, name ->
+                    val expected = DevelopShaders.probeExpected(
+                        kind, analysis, DevelopSelfCheck.WIDTH, DevelopSelfCheck.HEIGHT,
+                        DevelopSelfCheck.frame.scale, DevelopSelfCheck.frame.photoWidth, DevelopSelfCheck.frame.photoHeight,
+                    )
+                    val got = gpu.withMain(DevelopShaders.probe(kind)) { gpu.developPixels(bitmap, atDefaults, analysis) }
+                    val r = DevelopSelfCheck.compare(expected, got)
+                    val at = intArrayOf(0, DevelopSelfCheck.WIDTH * DevelopSelfCheck.HEIGHT / 2 + DevelopSelfCheck.WIDTH / 2, expected.size - 1)
+                    "$name: " + (if (r.passed) "match" else "%.0f%% off, worst %d".format(r.farShare * 100, r.worst)) +
+                        " (cpu/gpu " + at.joinToString(" ") { "%06x/%06x".format(expected[it] and 0xFFFFFF, got[it] and 0xFFFFFF) } + ")"
+                }.joinToString("; ")
+            }.getOrElse { "probe failed: ${it.message}" }
             val culprits = runCatching {
                 DevelopSelfCheck.culprits(analysis) { s -> gpu.developPixels(bitmap, DevelopUniforms(s, DevelopSelfCheck.frame), analysis) }
             }.getOrElse { listOf("per-slider check failed: ${it.message}") }
@@ -548,7 +562,7 @@ internal class DevelopGpu private constructor(
             val uniforms = DevelopShaders.mainUniforms(atDefaults, analysis, DevelopSelfCheck.WIDTH, DevelopSelfCheck.HEIGHT, 0, 0, 0, 0)
                 .filter { it.kind != GlUniform.Kind.FLOAT_ARRAY }
                 .joinToString(" ") { v -> v.name + "=" + (if (v.floats.isNotEmpty()) v.floats.joinToString(",") { "%.4g".format(it) } else v.ints.joinToString(",")) }
-            return "uniforms: $readback; shader without one stage, at defaults: $variants; " +
+            return "analysis read: $probes; uniforms: $readback; shader without one stage, at defaults: $variants; " +
                 (if (culprits.isEmpty()) "only with sliders combined" else culprits.joinToString("; ")) +
                 (if (gpu.uniformErrors.isEmpty()) "; no uniform errors" else "; uniform errors: ${gpu.uniformErrors.joinToString()}") +
                 "; kernel uniforms at defaults: $uniforms"

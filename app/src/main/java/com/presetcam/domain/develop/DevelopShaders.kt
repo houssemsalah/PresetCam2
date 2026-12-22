@@ -233,6 +233,66 @@ void main() {
 }
 """
 
+    /**
+     * Start-up diagnosis only: writes the analysis values the kernel reads at each pixel, so a GPU
+     * that reads the guide or haze textures wrongly shows up apart from the kernel's arithmetic.
+     * [kind] 0 writes the tone slope, tone offset and clarity slope; 1 the clarity offset and haze.
+     * Offsets are written as 0.5 + v / 16. [probeExpected] is the same on the CPU.
+     */
+    fun probe(kind: Int): String = HEADER + """
+uniform sampler2D uGuide;
+uniform sampler2D uHaze;
+uniform ivec2 uOrigin;
+uniform ivec2 uCore;
+uniform float uScale;
+uniform vec2 uPhoto;
+uniform vec2 uGuideCells;
+uniform vec2 uHazeCells;
+out vec4 outColor;
+vec4 bilinear4(sampler2D s, float gx, float gy) {
+    ivec2 size = textureSize(s, 0);
+    float x = clamp(gx, 0.0, float(size.x - 1));
+    float y = clamp(gy, 0.0, float(size.y - 1));
+    int x0 = int(floor(x));
+    int y0 = int(floor(y));
+    int x1 = min(x0 + 1, size.x - 1);
+    int y1 = min(y0 + 1, size.y - 1);
+    float fx = x - float(x0);
+    float fy = y - float(y0);
+    vec4 a = texelFetch(s, ivec2(x0, y0), 0);
+    vec4 b = texelFetch(s, ivec2(x1, y0), 0);
+    vec4 c = texelFetch(s, ivec2(x0, y1), 0);
+    vec4 d = texelFetch(s, ivec2(x1, y1), 0);
+    vec4 top = a + (b - a) * fx;
+    vec4 bottom = c + (d - c) * fx;
+    return top + (bottom - top) * fy;
+}
+void main() {
+    ivec2 g = uOrigin + ivec2(gl_FragCoord.xy) + uCore;
+    float pu = (float(g.x) + 0.5) / uScale / uPhoto.x;
+    float pv = (float(g.y) + 0.5) / uScale / uPhoto.y;
+    vec4 gd = bilinear4(uGuide, pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
+    float t = bilinear4(uHaze, pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5).x;
+    vec3 v = ${if (kind == 0) "vec3(gd.x, 0.5 + gd.y / 16.0, gd.z)" else "vec3(0.5 + gd.w / 16.0, t, 0.0)"};
+    outColor = vec4(floor(clamp(v, 0.0, 1.0) * 255.0 + 0.5) / 255.0, 1.0);
+}
+"""
+
+    /** What [probe] of [kind] should write for a [width] x [height] image developed whole at [scale] of a [photoWidth] x [photoHeight] photo. */
+    fun probeExpected(kind: Int, a: DevelopAnalysis, width: Int, height: Int, scale: Float, photoWidth: Float, photoHeight: Float): IntArray =
+        IntArray(width * height) { i ->
+            val pu = (i % width + 0.5f) / scale / photoWidth
+            val pv = (i / width + 0.5f) / scale / photoHeight
+            fun guide(p: com.presetcam.domain.image.Plane) = DevelopAnalysis.bilinear(p, pu * a.guideCellsX - 0.5f, pv * a.guideCellsY - 0.5f)
+            val v = if (kind == 0) {
+                floatArrayOf(guide(a.toneA), 0.5f + guide(a.toneB) / 16f, guide(a.clarityA))
+            } else {
+                floatArrayOf(0.5f + guide(a.clarityB) / 16f, DevelopAnalysis.bilinear(a.haze, pu * a.hazeCellsX - 0.5f, pv * a.hazeCellsY - 0.5f), 0f)
+            }
+            val q = IntArray(3) { kotlin.math.floor(v[it].coerceIn(0f, 1f) * 255f + 0.5f).toInt() }
+            (0xFF shl 24) or (q[0] shl 16) or (q[1] shl 8) or q[2]
+        }
+
     val MAIN: String = HEADER + """
 const float MIN_LUM = ${f(DevelopKernel.MIN_LUM)};
 const float MIN_P = ${f(DevelopKernel.MIN_P)};
