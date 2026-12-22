@@ -11,6 +11,11 @@ name: PresetCam UI tests (emulator)
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Run only these classes on one emulator, e.g. "DevelopGpuCheckTest:300" (empty: all three groups)'
+        required: false
+        default: ""
   push:
     branches:
       - claude/presetcam-ui-tests
@@ -71,14 +76,9 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      # With the "only" input, one emulator runs just those classes (a quick check while fixing one thing).
       matrix:
-        include:
-          - group: tour
-            classes: "ScreenTourTest:2700"
-          - group: processing
-            classes: "ProcessingGalleryTest:1800 LookRenderTest:600"
-          - group: quality
-            classes: "EditorQualityTest:2400"
+        include: ${{ fromJSON(inputs.only && format('[{{"group":"only","classes":"{0}"}}]', inputs.only) || '[{"group":"tour","classes":"ScreenTourTest:2700"},{"group":"processing","classes":"ProcessingGalleryTest:1800 LookRenderTest:600 DevelopGpuCheckTest:300"},{"group":"quality","classes":"EditorQualityTest:2400"}]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -161,7 +161,8 @@ jobs:
 
   publish:
     needs: emulator
-    if: always()
+    # A quick "only" run does not replace the published gallery.
+    if: always() && !inputs.only
     runs-on: ubuntu-latest
     # Write access only to push the gallery branch.
     permissions:

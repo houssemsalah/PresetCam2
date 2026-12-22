@@ -50,7 +50,7 @@ run_class() {
 
 # UI_CLASSES picks the classes for this emulator ("Class:seconds ..."); the workflow runs the
 # three groups on three emulators at once. With no value, run them all here one after another.
-for entry in ${UI_CLASSES:-ScreenTourTest:2700 ProcessingGalleryTest:1800 LookRenderTest:600 EditorQualityTest:2400}; do
+for entry in ${UI_CLASSES:-ScreenTourTest:2700 ProcessingGalleryTest:1800 LookRenderTest:600 DevelopGpuCheckTest:300 EditorQualityTest:2400}; do
   run_class "${entry%%:*}" "${entry##*:}"
 done
 
