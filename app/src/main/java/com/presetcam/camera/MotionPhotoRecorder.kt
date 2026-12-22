@@ -22,6 +22,7 @@ import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.motion.BestMoment
+import com.presetcam.domain.motion.ClipWindow
 import com.presetcam.domain.motion.EncodedSample
 import com.presetcam.domain.motion.FaceScore
 import com.presetcam.domain.motion.MotionClip
@@ -108,18 +109,20 @@ class MotionPhotoRecorder(
         val jpegUri = uris.lastOrNull { resolver.getType(it) == "image/jpeg" } ?: return@withContext MotionResult(false)
         val waited = SystemClock.elapsedRealtime()
         while ((synchronized(lock) { clip.latestUs } ?: 0L) < shutterUs + AFTER_US && SystemClock.elapsedRealtime() - waited < WAIT_MS) delay(POLL_MS)
-        val (samples, format) = synchronized(lock) { clip.slice(shutterUs - BEFORE_US, shutterUs + AFTER_US) to outputFormat }
-        if (samples.size < MIN_SAMPLES || format == null) {
-            diagnostics.warn(TAG, "Too little video around the shutter (${samples.size} samples); saved as a plain photo")
+        val (cut, format) = synchronized(lock) { clip.cut(shutterUs, BEFORE_US, AFTER_US) to outputFormat }
+        val count = cut?.samples?.size ?: 0
+        if (cut == null || count < MIN_SAMPLES || format == null) {
+            diagnostics.warn(TAG, "Too little video around the shutter ($count samples); saved as a plain photo")
             return@withContext MotionResult(false)
         }
+        val samples = cut.samples
         val temp = File(context.cacheDir, "motion_${System.nanoTime()}.mp4")
         try {
-            val firstUs = samples.first().ptsUs
+            val firstUs = cut.firstUs
             // How much video really precedes the shutter (ST32 found none): logged with its likely cause.
-            val preRollMs = (shutterUs - firstUs) / 1000
+            val preRollMs = cut.preRollUs / 1000
             val encoderAgeMs = SystemClock.elapsedRealtime() - encoderStartedAt
-            if (preRollMs < BEFORE_US / 1000 * 2 / 3) {
+            if (ClipWindow.shortPreRoll(cut.preRollUs, BEFORE_US)) {
                 diagnostics.warn(
                     TAG,
                     "Motion photo pre-roll only $preRollMs ms of ${BEFORE_US / 1000} ms: " +
@@ -133,13 +136,13 @@ class MotionPhotoRecorder(
             mux(temp, format, samples, firstUs)
             val video = temp.readBytes()
             val photo = resolver.openInputStream(jpegUri)?.use { it.readBytes() } ?: throw IOException("Photo unreadable")
-            val presentationUs = (shutterUs - firstUs).coerceAtLeast(0L)
+            val presentationUs = cut.presentationUs
             val motion = MotionPhotoWriter.write(photo, video, presentationUs)
             resolver.openOutputStream(jpegUri, "wt")?.use { it.write(motion) } ?: throw IOException("Photo not writable")
             diagnostics.event(
                 TAG,
                 "Motion photo: ${samples.size} frames, ${video.size / 1024} KB video, still at ${presentationUs / 1000} ms " +
-                    "(pre-roll $preRollMs ms, clip ${(samples.last().ptsUs - firstUs) / 1000} ms)",
+                    "(pre-roll $preRollMs ms, clip ${cut.lengthUs / 1000} ms)",
             )
             val best = if (bestMoment) pickBestMoment(photo, temp, presentationUs, jpegUri) else null
             MotionResult(true, best)

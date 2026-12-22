@@ -33,10 +33,13 @@ class MotionClip(private val keepUs: Long) {
     @Synchronized
     fun slice(fromUs: Long, toUs: Long): List<EncodedSample> {
         val list = samples.toList()
-        val startIndex = list.indexOfLast { it.keyFrame && it.ptsUs <= fromUs }.let { if (it < 0) list.indexOfFirst { s -> s.keyFrame } else it }
-        if (startIndex < 0) return emptyList()
-        return list.subList(startIndex, list.size).filter { it.ptsUs <= toUs }
+        return ClipWindow.slice(list.map { it.ptsUs }, list.map { it.keyFrame }, fromUs, toUs).map { list[it] }
     }
+
+    /** The clip around a shutter press at [shutterUs] ([ClipWindow.cut]), or null when nothing qualifies. */
+    @Synchronized
+    fun cut(shutterUs: Long, beforeUs: Long, afterUs: Long): ClipWindow.Cut<EncodedSample>? =
+        ClipWindow.cut(samples.toList(), { it.ptsUs }, { it.keyFrame }, shutterUs, beforeUs, afterUs)
 
     private fun trim(nowUs: Long) {
         // Drop a group of pictures only when the next one still starts early enough.
