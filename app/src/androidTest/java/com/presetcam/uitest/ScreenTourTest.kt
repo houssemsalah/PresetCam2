@@ -600,7 +600,9 @@ class ScreenTourTest {
      */
     private fun tabTo(label: String) {
         val segment = label in setOf("Light", "Colour", "Effects", "Detail")
-        val tabsTop = device.findObject(By.text("AI"))?.visibleBounds?.top ?: error("No tab row")
+        // After a tool's Apply the tool panel slides away first: wait for the tab row to come back.
+        freshTree()
+        val tabsTop = device.wait(Until.findObject(By.text("AI")), 6_000)?.visibleBounds?.top ?: error("No tab row")
         val tabLabel = if (segment) "Adjust" else label
         val tab = device.findObjects(By.text(tabLabel)).filter { it.visibleCenter.y >= tabsTop - 4 }.maxByOrNull { it.visibleCenter.y }
             ?: error("No $tabLabel tab")
