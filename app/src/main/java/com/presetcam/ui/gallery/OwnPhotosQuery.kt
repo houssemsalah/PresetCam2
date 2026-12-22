@@ -1,0 +1,55 @@
+package com.presetcam.ui.gallery
+
+/**
+ * The MediaStore query for PresetCam's own photos and videos (UX analysis §B7, option A). It needs
+ * no storage permission: since Android 10 an app always sees the files it saved itself, and the
+ * folders below are where the camera and the editor save. Photos from other apps come through
+ * the system photo picker instead, which needs no permission either.
+ *
+ * Column names are written out (they are MediaStore's documented names) so this stays a pure
+ * object that the JVM unit tests can check.
+ */
+object OwnPhotosQuery {
+    const val COLUMN_ID: String = "_id"
+    const val COLUMN_MEDIA_TYPE: String = "media_type"
+    const val COLUMN_RELATIVE_PATH: String = "relative_path"
+    const val COLUMN_DATE_TAKEN: String = "datetaken"
+    const val COLUMN_DATE_ADDED: String = "date_added"
+    const val COLUMN_MIME_TYPE: String = "mime_type"
+    const val COLUMN_WIDTH: String = "width"
+    const val COLUMN_HEIGHT: String = "height"
+    const val COLUMN_DURATION: String = "duration"
+
+    /** MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE and MEDIA_TYPE_VIDEO. */
+    const val MEDIA_TYPE_IMAGE: Int = 1
+    const val MEDIA_TYPE_VIDEO: Int = 3
+
+    /** Where PresetCam saves: photos (camera and editor copies) and videos. */
+    const val PHOTO_FOLDER: String = "Pictures/PresetCam"
+    const val VIDEO_FOLDER: String = "Movies/PresetCam"
+
+    val projection: Array<String> = arrayOf(
+        COLUMN_ID, COLUMN_MEDIA_TYPE, COLUMN_DATE_TAKEN, COLUMN_DATE_ADDED, COLUMN_MIME_TYPE,
+        COLUMN_WIDTH, COLUMN_HEIGHT, COLUMN_DURATION,
+    )
+
+    /**
+     * Images and videos in PresetCam's folders. The trailing "%" also takes sub-folders and the
+     * "/" MediaStore adds to the end of every relative path.
+     */
+    fun selection(includeVideos: Boolean): String {
+        val types = if (includeVideos) "$COLUMN_MEDIA_TYPE IN ($MEDIA_TYPE_IMAGE, $MEDIA_TYPE_VIDEO)" else "$COLUMN_MEDIA_TYPE = $MEDIA_TYPE_IMAGE"
+        val folders = if (includeVideos) "($COLUMN_RELATIVE_PATH LIKE ? OR $COLUMN_RELATIVE_PATH LIKE ?)" else "$COLUMN_RELATIVE_PATH LIKE ?"
+        return "$types AND $folders"
+    }
+
+    fun selectionArgs(includeVideos: Boolean): Array<String> =
+        if (includeVideos) arrayOf("$PHOTO_FOLDER%", "$VIDEO_FOLDER%") else arrayOf("$PHOTO_FOLDER%")
+
+    /** Newest first; photos taken in the same second keep the order they were added. */
+    const val SORT_ORDER: String = "$COLUMN_DATE_ADDED DESC, $COLUMN_ID DESC"
+
+    /** A photo's time for the date headers: when it was taken, else when it was saved. */
+    fun timeMillis(dateTakenMs: Long, dateAddedSeconds: Long): Long =
+        if (dateTakenMs > 0L) dateTakenMs else dateAddedSeconds * 1_000L
+}

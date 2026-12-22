@@ -1,0 +1,206 @@
+package com.presetcam.ui.gallery
+
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.content.IntentSender
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.util.LruCache
+import android.util.Size
+import com.presetcam.diagnostics.DiagnosticsLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** One photo or video in PresetCam's own gallery. */
+data class GalleryItem(
+    val id: Long,
+    val uri: Uri,
+    val isVideo: Boolean,
+    val timeMillis: Long,
+    val mimeType: String?,
+    val width: Int,
+    val height: Int,
+    val durationMs: Long,
+)
+
+/** What a delete asked of the system. */
+sealed interface TrashOutcome {
+    /** Moved to the phone's trash (Android 11+), so Undo can bring it back. */
+    data object Trashed : TrashOutcome
+
+    /** Android 10 has no trash: the item is hidden now and deleted once the Undo window closes. */
+    data object Deferred : TrashOutcome
+
+    /** The file is not PresetCam's (e.g. after a reinstall): the system has to ask the user. */
+    data class NeedsConsent(val request: IntentSender) : TrashOutcome
+
+    data class Failed(val reason: String) : TrashOutcome
+}
+
+/**
+ * PresetCam's own photos and videos through MediaStore, with no storage permission (UX analysis
+ * §B7): the list, thumbnails, screen-size decodes, and delete with Undo through the phone's trash.
+ */
+class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
+    private val app = context.applicationContext
+    private val resolver = app.contentResolver
+
+    /** Thumbnails by uri, sized in kilobytes; an eighth of the app's memory at most. */
+    private val thumbnails = object : LruCache<String, Bitmap>(thumbnailCacheKb()) {
+        override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)
+    }
+
+    suspend fun loadOwn(includeVideos: Boolean = true): List<GalleryItem> = withContext(Dispatchers.IO) {
+        val items = ArrayList<GalleryItem>()
+        try {
+            resolver.query(
+                MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                OwnPhotosQuery.projection,
+                OwnPhotosQuery.selection(includeVideos),
+                OwnPhotosQuery.selectionArgs(includeVideos),
+                OwnPhotosQuery.SORT_ORDER,
+            )?.use { c ->
+                val idCol = c.getColumnIndexOrThrow(OwnPhotosQuery.COLUMN_ID)
+                val typeCol = c.getColumnIndexOrThrow(OwnPhotosQuery.COLUMN_MEDIA_TYPE)
+                val takenCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_DATE_TAKEN)
+                val addedCol = c.getColumnIndexOrThrow(OwnPhotosQuery.COLUMN_DATE_ADDED)
+                val mimeCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_MIME_TYPE)
+                val widthCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_WIDTH)
+                val heightCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_HEIGHT)
+                val durationCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_DURATION)
+                while (c.moveToNext()) {
+                    val id = c.getLong(idCol)
+                    val video = c.getInt(typeCol) == OwnPhotosQuery.MEDIA_TYPE_VIDEO
+                    val base = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    items += GalleryItem(
+                        id = id,
+                        uri = ContentUris.withAppendedId(base, id),
+                        isVideo = video,
+                        timeMillis = OwnPhotosQuery.timeMillis(
+                            if (takenCol >= 0 && !c.isNull(takenCol)) c.getLong(takenCol) else 0L,
+                            c.getLong(addedCol),
+                        ),
+                        mimeType = if (mimeCol >= 0) c.getString(mimeCol) else null,
+                        width = if (widthCol >= 0) c.getInt(widthCol) else 0,
+                        height = if (heightCol >= 0) c.getInt(heightCol) else 0,
+                        durationMs = if (durationCol >= 0 && !c.isNull(durationCol)) c.getLong(durationCol) else 0L,
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            diagnostics.warn(TAG, "Gallery list failed: ${e.message.orEmpty()}")
+        }
+        items
+    }
+
+    /** A square-ish thumbnail for the grid and the strip, cached. Null when the file is gone. */
+    suspend fun thumbnail(uri: Uri, sizePx: Int): Bitmap? {
+        val key = "$uri@$sizePx"
+        thumbnails.get(key)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            try {
+                resolver.loadThumbnail(uri, Size(sizePx, sizePx), null).also { thumbnails.put(key, it) }
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    /**
+     * The photo decoded for the screen, upright, with its long edge at most [maxEdge] pixels.
+     * [mutableSoftware] gives a bitmap the CPU can read and grade (the looks view); otherwise
+     * the decoder may use hardware memory, which draws fastest.
+     */
+    suspend fun decodeForScreen(uri: Uri, maxEdge: Int, mutableSoftware: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
+        try {
+            val source = ImageDecoder.createSource(resolver, uri)
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val w = info.size.width
+                val h = info.size.height
+                val scale = fitScale(w, h, maxEdge)
+                if (scale < 1f) decoder.setTargetSize(max(1, (w * scale).roundToInt()), max(1, (h * scale).roundToInt()))
+                if (mutableSoftware) {
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.isMutableRequired = true
+                }
+            }
+        } catch (e: Exception) {
+            diagnostics.warn(TAG, "Photo decode failed: ${e.message.orEmpty()}")
+            null
+        } catch (e: OutOfMemoryError) {
+            diagnostics.warn(TAG, "Photo too large to show")
+            null
+        }
+    }
+
+    /**
+     * Moves [uri] to the phone's trash. PresetCam's own files go straight there (no dialog, so
+     * Undo is one tap); anything else needs the system's consent dialog. On Android 10, which
+     * has no trash, the caller hides the item and calls [deleteNow] when the Undo window closes.
+     */
+    suspend fun trash(uri: Uri): TrashOutcome = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) trashOnR(uri) else TrashOutcome.Deferred
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    private fun trashOnR(uri: Uri): TrashOutcome {
+        return try {
+            val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, 1) }
+            if (resolver.update(uri, values, null, null) > 0) TrashOutcome.Trashed else TrashOutcome.Failed("Nothing was deleted")
+        } catch (e: SecurityException) {
+            try {
+                TrashOutcome.NeedsConsent(MediaStore.createTrashRequest(resolver, listOf(uri), true).intentSender)
+            } catch (inner: Exception) {
+                TrashOutcome.Failed(inner.message ?: "Delete not allowed")
+            }
+        } catch (e: Exception) {
+            TrashOutcome.Failed(e.message ?: "Delete failed")
+        }
+    }
+
+    /** Undo: takes [uri] back out of the trash. False when it could not (then it stays in the phone's trash). */
+    suspend fun restore(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) restoreOnR(uri) else true
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    private fun restoreOnR(uri: Uri): Boolean = try {
+        val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, 0) }
+        resolver.update(uri, values, null, null) > 0
+    } catch (e: Exception) {
+        diagnostics.warn(TAG, "Undo delete failed: ${e.message.orEmpty()}")
+        false
+    }
+
+    /** Android 10: the real delete, once Undo is no longer offered. */
+    suspend fun deleteNow(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            resolver.delete(uri, null, null) > 0
+        } catch (e: Exception) {
+            diagnostics.warn(TAG, "Delete failed: ${e.message.orEmpty()}")
+            false
+        }
+    }
+
+    fun forget(uri: Uri) {
+        thumbnails.snapshot().keys.filter { it.startsWith("$uri@") }.forEach { thumbnails.remove(it) }
+    }
+
+    companion object {
+        private const val TAG = "Gallery"
+
+        /** The scale that brings a [w]×[h] image's long edge to at most [maxEdge] (never up). */
+        fun fitScale(w: Int, h: Int, maxEdge: Int): Float {
+            val long = max(w, h)
+            return if (long <= 0 || long <= maxEdge) 1f else maxEdge.toFloat() / long
+        }
+
+        private fun thumbnailCacheKb(): Int = (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceAtLeast(4 * 1024)
+    }
+}

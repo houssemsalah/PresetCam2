@@ -1,5 +1,6 @@
 package com.presetcam.domain.develop
 
+import com.presetcam.domain.Look
 import com.presetcam.domain.edit.EditStep
 import kotlinx.serialization.Serializable
 
@@ -34,6 +35,13 @@ data class PhotoDocument(
     val entries: List<HistoryEntry> = listOf(HistoryEntry(ORIGINAL, EditState())),
     val position: Int = 0,
     val versions: List<Version> = emptyList(),
+    /**
+     * The look last picked by swiping on this photo in the viewer (UX analysis §B8), with its
+     * strength 0..1 (the intensity slider only lowers a look). Null when none was picked. Older
+     * files have neither field and read back as null and full strength.
+     */
+    val look: Look? = null,
+    val lookStrength: Float = 1f,
 ) {
     init {
         require(entries.isNotEmpty()) { "History needs the original" }
@@ -74,6 +82,10 @@ data class PhotoDocument(
 
     /** Applies [version] as a new history step, so going back to it can be undone too. */
     fun restore(version: Version, at: Long = 0L): PhotoDocument = commit("Restored ${version.name}", version.state, at)
+
+    /** Remembers the swiped [look] and its [strength] (clamped to 0..1); null forgets it. */
+    fun withLook(look: Look?, strength: Float): PhotoDocument =
+        copy(look = look, lookStrength = if (strength.isNaN()) 1f else strength.coerceIn(0f, 1f))
 
     companion object {
         const val ORIGINAL: String = "Original"
