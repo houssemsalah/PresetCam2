@@ -34,7 +34,7 @@ Effort figures are estimates. "Emulator" means the item can be tested on the And
 | Request | Proposal in short | Section |
 |---|---|---|
 | Gallery access (thumbnail opens the editor today) | Tap opens a PresetCam viewer of recent shots (own photos need no permission; the system photo picker for others); Edit, Share, delete with Undo, open in phone gallery | 1 §8, 3 §B7 |
-| Apply presets/filters to a gallery photo by swiping | One GPU view blends the current and next look along the finger; under 20 MB extra; save as copy at full size. Looks, grade, retouch and finish apply to a taken photo; exposure, ISO, lens, HDR and RAW cannot | 3 §B8 |
+| Apply presets/filters to a gallery photo by swiping | One GPU view blends the current and next look along the finger; under 20 MB extra; save as copy at full size. An **Intensity slider (0–100 %, can only reduce the look, never add more)** sets how strong the chosen look is, live, and is saved with the photo. Looks, grade, retouch and finish apply to a taken photo; exposure, ISO, lens, HDR and RAW cannot | 3 §B8 |
 | Presets and filters fill the screen | One strip of favourites with a colour preview dot, an "All" sheet with category tabs, search and cards; filters move into an "Adjust" sheet | 1 §7, 2 §B1 |
 | Camera view looks small / black around it | Zone layout and centred preview; mockups | 1 §0, §1 |
 | Icons on presets and filters | Category icons from the icon set already in the app; live mini previews for looks | 2 §B3 |
@@ -1862,6 +1862,43 @@ peaks at decode size (12 MP ≈ 48 MB; 50 MP ≈ 200 MB → tile like the editor
 **Also in the editor:** add a **Looks** tab (first tab) using the same component, so a look stacks
 with slider edits (look applied after develop, matching camera order). Store `look` + `strength`
 in `PhotoDocument` so it is part of history/versions.
+
+**Intensity slider (requested 22 Dec).** Under the photo, while a look or preset style is shown, an
+**Intensity** slider runs from **0 % to 100 %**, starting at 100 % (the designed look). It can only
+**reduce** the look towards the original photo, never push it past the designed amount, so a
+style can't be overdone and skin can't be pushed beyond what the look was tuned for.
+
+```
+┌─────────────────────────────┐
+│                             │
+│        (photo, live)        │
+│                             │
+│   ‹  Warm film · Film   ›   │   ← swipe changes look; name + group
+├─────────────────────────────┤
+│ Intensity  ────────●  100 % │   ← 0–100 %, double tap = 100 %
+│ [mini previews of looks …]  │
+│        Cancel     Save copy │
+└─────────────────────────────┘
+```
+
+- **Behaviour:** dragging updates the photo live (GPU mix of original and look, same as the camera's
+  strength). Double tap resets to 100 %. Swiping to another look keeps the chosen intensity,
+  so comparing looks at 60 % compares like with like; a "reset to 100 % on each look" option is not
+  needed. The value is shown while dragging and read out by TalkBack ("Intensity 60 percent").
+- **Saved with the photo:** `look` + `strength` (0–1) are stored in `PhotoDocument`, so the edit
+  can be reopened and changed later, and the saved copy's EXIF/XMP records "Warm film 60 %".
+- **Existing engine:** looks already have a strength from 0 to 1.5 (`LookLuts.kt:16`, applied per
+  pixel by `effectiveStrength`, `LookLuts.kt:60`, which already holds skin at the designed amount).
+  This screen just clamps the range to 0–1; the camera's 0–150 % slider is unchanged unless you
+  want it capped too (open question).
+- **Imported styles (Lightroom/.cube):** same slider; 100 % = the style as imported, lower values mix
+  towards the original. For Lightroom presets the mix is done on the result (not by scaling each
+  slider), so every kind of style behaves the same.
+- **Tests (Android 17):** at 0 % the saved copy equals the original (ΔE < 0.5); at 100 % it equals the
+  look at full strength (ΔE < 2, as today's preview-vs-save test); values in between are monotonic
+  (ΔE from the original grows with intensity); the slider cannot go above 100 %; the value survives
+  reopening the photo.
+- **Effort:** S (≈ 4–5 h on top of B8).
 
 **Effort:** L (≈ 28-36 h: GL split-swipe view 10, mini-previews 5, save-as-copy path 5, editor Looks
 tab + document field 8, batch job 6, tests 6).
