@@ -692,12 +692,12 @@ class ScreenTourTest {
         }
         /** Double taps the slider to reset it; if the first double tap misses, one more is made and noted. */
         fun resetSlider(): Boolean {
-            doubleTap(mid, settledRowY())
+            doubleTap(device.displayWidth / 2, settledRowY())
             waitRendered()
             if (editor().state.value.settings[p] == p.default) return true
             missedTaps += p.label
             pause(800)
-            doubleTap(mid, settledRowY())
+            doubleTap(device.displayWidth / 2, settledRowY())
             waitRendered()
             return editor().state.value.settings[p] == p.default
         }
