@@ -52,13 +52,17 @@ private val PresetCamColors = darkColorScheme(
 )
 
 private val PresetCamTypography = Typography(
+    // The large titles that open a screen and scroll away (gallery, settings), as in One UI.
+    headlineLarge = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp, lineHeight = 38.sp),
     displaySmall = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
     titleLarge = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
     titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium),
+    titleSmall = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
     bodyLarge = TextStyle(fontSize = 16.sp),
     bodyMedium = TextStyle(fontSize = 14.sp),
     labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
     labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
 )
 
 /**
@@ -72,7 +76,8 @@ object CamShapes {
 }
 
 private val PresetCamShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
+    // Menus take extraSmall: well rounded, like the stock apps' pop-up menus.
+    extraSmall = RoundedCornerShape(18.dp),
     small = CamShapes.Small,
     medium = RoundedCornerShape(18.dp),
     large = CamShapes.Card,
