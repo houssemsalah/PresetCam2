@@ -968,18 +968,22 @@ class ScreenTourTest {
         val w = device.displayWidth
         val h = device.displayHeight
         var last = ""
+        var same = 0
         for (i in 0 until 60) {
             val now = visibleText()
-            if (now == last) break
+            same = if (now == last) same + 1 else 0
+            if (same >= 3) break
             last = now
             device.swipe(w / 2, (h * 0.35).toInt(), w / 2, (h * 0.75).toInt(), 15)
             pause(500)
         }
         last = ""
+        same = 0
         for (i in 0 until 250) {
             find()?.let { return it }
             val now = visibleText()
-            if (now == last) break
+            same = if (now == last) same + 1 else 0
+            if (same >= 3) break
             last = now
             device.swipe(w / 2, (h * 0.65).toInt(), w / 2, (h * 0.45).toInt(), 60)
             pause(600)
@@ -990,7 +994,8 @@ class ScreenTourTest {
 
     /** The text on screen, to tell whether a swipe still moved the page. */
     private fun visibleText(): String =
-        runCatching { device.findObjects(By.textContains("")).joinToString("|") { it.text ?: "" } }.getOrDefault("")
+        // Positions too: a drag inside a tall card moves the page without changing which text shows.
+        runCatching { device.findObjects(By.textContains("")).joinToString("|") { o -> "${o.text}@${runCatching { o.visibleBounds.top }.getOrDefault(-1)}" } }.getOrDefault("")
 
     private fun swipeDown() {
         val w = device.displayWidth

@@ -870,7 +870,8 @@ class SettingsEffectTest {
     }
 
     private fun visibleText(): String =
-        runCatching { device.findObjects(By.textContains("")).joinToString("|") { it.text ?: "" } }.getOrDefault("")
+        // Positions too: a drag inside a tall card moves the page without changing which text shows.
+        runCatching { device.findObjects(By.textContains("")).joinToString("|") { o -> "${o.text}@${runCatching { o.visibleBounds.top }.getOrDefault(-1)}" } }.getOrDefault("")
 
     private fun swipe(down: Boolean) {
         val w = device.displayWidth
