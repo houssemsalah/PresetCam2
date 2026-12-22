@@ -98,6 +98,28 @@ object DevelopSelfCheck {
         }
     }
 
+    /**
+     * When every slider passes alone but the full set does not: the sliders added one at a time (the
+     * first prefix that fails names the one that breaks it with those before it), and the full set
+     * with each slider left out (leaving out a culprit makes it pass).
+     */
+    fun combinations(analysis: DevelopAnalysis, develop: (DevelopSettings) -> IntArray): String {
+        fun check(s: DevelopSettings): Result = compare(reference(analysis, s), develop(s))
+        fun fmt(r: Result) = if (r.passed) "ok" else "%.0f%%/%d".format(r.farShare * 100, r.worst)
+        var prefix = DevelopSettings()
+        var firstFail = "none"
+        for ((p, v) in moves) {
+            prefix = prefix.with(p, v)
+            val r = check(prefix)
+            if (!r.passed) { firstFail = "${p.name} (${fmt(r)})"; break }
+        }
+        val leaveOut = moves.joinToString(" ") { (left, _) ->
+            val s = moves.filter { it.first != left }.fold(DevelopSettings()) { acc, (p, v) -> acc.with(p, v) }
+            "-${left.name}:${fmt(check(s))}"
+        }
+        return "first failing as added: $firstFail; leave one out: $leaveOut"
+    }
+
     /** A few pixels of both images as RRGGBB, corners and centre. */
     private fun samples(ref: IntArray, gpu: IntArray): String =
         listOf(0, WIDTH - 1, (HEIGHT / 2) * WIDTH + WIDTH / 2, (HEIGHT - 1) * WIDTH, WIDTH * HEIGHT - 1).joinToString(" ") { i ->

@@ -575,7 +575,9 @@ internal class DevelopGpu private constructor(
                 .filter { it.kind != GlUniform.Kind.FLOAT_ARRAY }
                 .joinToString(" ") { v -> v.name + "=" + (if (v.floats.isNotEmpty()) v.floats.joinToString(",") { "%.4g".format(it) } else v.ints.joinToString(",")) }
             return "highlights inside: $tone; analysis read: $probes; uniforms: $readback; shader without one stage, at defaults: $variants; " +
-                (if (culprits.isEmpty()) "only with sliders combined" else culprits.joinToString("; ")) +
+                (if (culprits.isEmpty()) "only with sliders combined: " + runCatching {
+                    DevelopSelfCheck.combinations(analysis) { s -> gpu.developPixels(bitmap, DevelopUniforms(s, DevelopSelfCheck.frame), analysis) }
+                }.getOrElse { "combination check failed: ${it.message}" } else culprits.joinToString("; ")) +
                 (if (gpu.uniformErrors.isEmpty()) "; no uniform errors" else "; uniform errors: ${gpu.uniformErrors.joinToString()}") +
                 "; kernel uniforms at defaults: $uniforms"
         }
