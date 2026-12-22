@@ -30,7 +30,30 @@ object RawDevelop {
         val shoulder: Double = 0.8,
         /** White balance as camera-space neutral; null = the camera's AsShotNeutral. */
         val neutral: DoubleArray? = null,
+        /**
+         * Base tone curve strength in stops of shadow lift (see [baseCurve]); used only for DNGs that
+         * carry no BaselineExposure, which is what Android's DngCreator writes. 0 turns it off.
+         */
+        val baseCurveStops: Double = DEFAULT_BASE_CURVE_STOPS,
     )
+
+    /**
+     * Default base curve: the camera's JPEG renders mid-tones about 1 EV brighter than plain linear
+     * sRGB (D19: this developer was 0.55 EV darker in encoded values, mean 82 against the camera's
+     * 120, about 1.1 EV in linear light). 1.4 stops of shadow lift is +1.0 EV at middle grey and
+     * +1.2 EV at the measured mean, with white staying white.
+     */
+    const val DEFAULT_BASE_CURVE_STOPS: Double = 1.4
+
+    /**
+     * A brightening tone curve in linear light with slope 2^[stops] at black that still maps white to
+     * white: kx / (1 + (k - 1)x). No hard clip, so highlights roll into white instead of blowing out.
+     */
+    internal fun baseCurve(x: Double, stops: Double): Double {
+        if (stops <= 0.0 || x <= 0.0) return x
+        val k = 2.0.pow(stops)
+        return x * k / (1.0 + x * (k - 1.0))
+    }
 
     /** A developed image: [argb] is upright (EXIF orientation applied), row by row. */
     class Result(val argb: IntArray, val width: Int, val height: Int)
@@ -249,6 +272,8 @@ object RawDevelop {
         // Each balanced channel clips where its photosites reached the sensor's white: 1 / neutral.
         val clip = FloatArray(3) { c -> (1.0 / neutral[c].coerceAtLeast(1e-6)).toFloat() }
         val gain = 2.0.pow(colour.baselineExposure + settings.exposureEv)
+        // A DNG with its own BaselineExposure already says how bright it should render.
+        val curveStops = if (colour.baselineExposure == 0.0) settings.baseCurveStops else 0.0
         val px = FloatArray(3)
         val argb = IntArray(w * h)
         val m = toSrgb.map { it.toFloat() }.toFloatArray()
@@ -262,9 +287,19 @@ object RawDevelop {
                 val peak = max(px[0], max(px[1], px[2]))
                 for (c in 0 until 3) px[c] = px[c] + (peak - px[c]) * t
             }
-            val r = (m[0] * px[0] + m[1] * px[1] + m[2] * px[2]) * gain
-            val g = (m[3] * px[0] + m[4] * px[1] + m[5] * px[2]) * gain
-            val b = (m[6] * px[0] + m[7] * px[1] + m[8] * px[2]) * gain
+            var r = (m[0] * px[0] + m[1] * px[1] + m[2] * px[2]) * gain
+            var g = (m[3] * px[0] + m[4] * px[1] + m[5] * px[2]) * gain
+            var b = (m[6] * px[0] + m[7] * px[1] + m[8] * px[2]) * gain
+            if (curveStops > 0.0) {
+                // On luminance, so colour keeps its ratios.
+                val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                if (lum > 1e-9) {
+                    val scale = baseCurve(lum, curveStops) / lum
+                    r *= scale
+                    g *= scale
+                    b *= scale
+                }
+            }
             argb[y * w + x] = pack(
                 srgbEncode(shoulder(max(0.0, r), settings.shoulder)),
                 srgbEncode(shoulder(max(0.0, g), settings.shoulder)),

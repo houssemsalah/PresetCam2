@@ -17,6 +17,8 @@ import java.util.Locale
 fun PlanWarning.describe(): String = when (this) {
     is PlanWarning.ExtensionUnavailable -> "${kind.label()} processing isn't offered on this camera, so a standard photo is taken"
     PlanWarning.ExtensionIgnoredForVideo -> "Night, Portrait and HDR processing are for photos only, so this video records normally"
+    is PlanWarning.ExtensionDroppedForZoom ->
+        "${kind.label()} processing on this camera works at 1x only, so this ${zoom(this.zoom)} photo is taken with the ${zoom(this.zoom)} lens without it"
     PlanWarning.RawDroppedForExtension -> "Night and Portrait processing save JPEG only, so RAW is off"
     PlanWarning.ManualIgnoredWithExtension -> "Night and Portrait processing set the exposure themselves, so your ISO and shutter are not used"
     PlanWarning.RawUnsupported -> "This camera doesn't give RAW to apps, so a JPEG is saved"
@@ -52,8 +54,12 @@ fun PlanWarning.describe(): String = when (this) {
         "Too dark for these settings: the photo will be about ${stops(stops)} dark. Use a tripod preset or Night"
     is PlanWarning.Overexposed ->
         "Too bright for this shutter: about ${stops(stops)} too much light. An ND filter of ${ndStrength(stops)} keeps the motion look"
+    // The camera's own pipeline may still add a gain map on this lens (C04: locked 1x and 3x photos
+    // carried one), so the app does not promise a standard JPEG; the read-back records which it was.
     is PlanWarning.UltraHdrNotOnLens ->
-        "The ${zoom(lensZoom)} lens can't save Ultra HDR. The lens comes first here, so this photo is a standard JPEG"
+        "Ultra HDR is decided by the camera on the ${zoom(lensZoom)} lens: PresetCam keeps this lens, and the photo may be saved with or without HDR"
+    is PlanWarning.RawNotOnLens ->
+        "The ${zoom(lensZoom)} lens can't give RAW to apps here, so this photo is JPEG only, taken with that lens"
     is PlanWarning.LensUnlockedForUltraHdr ->
         "The ${zoom(lensZoom)} lens can't save Ultra HDR. Ultra HDR comes first here, so at the same zoom " +
             "the camera may use another sensor. Set Ultra HDR priority to Lens to keep this lens"

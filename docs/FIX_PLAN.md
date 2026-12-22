@@ -4,6 +4,8 @@ Source: `docs/test-cases.csv` / `docs/TEST_TABLE.md` after the full phone round 
 (Galaxy S25 Ultra, rear and front). Register at the time of writing: 29 Pass, 178 Partial, 38 Fail,
 6 Blocked, 3 Skipped.
 
+Fix state as of 22 Dec: every item below is written in code (uncommitted, not yet built or installed); see the summary table.
+
 This plan groups every failure and every defect hidden inside a Partial by **root cause**, states how
 sure we are of that cause, and gives for each: the fix, the unit test that locks it, and the device
 test that proves it. Nothing here is fixed yet unless marked *written*.
@@ -57,30 +59,30 @@ Register after the second look: 29 Pass, 144 Partial, 71 Fail, 7 Blocked, 3 Skip
 
 | # | Root cause | Tests it explains | Severity | Confidence | Fix state |
 |---|---|---|---|---|---|
-| **R23** | **Photos with a colour look save the LUT atlas, not the picture** | P09 P13 P17 P19 P20 P22 P32–P39, L03–L05, L07–L20 | **P0** | Confirmed (D14, D15) | not written |
-| R24 | Portrait 3x (Bokeh extension) saves a 1x photo; read-back ignores zoom | P03 | P1 | Confirmed (D17) | not written |
-| R1 | Out of memory in three paths (finishing, merging, face retouch) + 2 app crashes | F04 F05 F09 M02 M06 C01 P49 P50 N02 N13 M08, editor crash | P0 | Confirmed (D1, D2) | finishing written (9f1c406); merging and retouch not written |
-| R2 | Editor hides the tab tools behind the develop sliders | N16 N17 N18 N19 (E06 remark) | P0 | Confirmed | written (59c4825), not installed |
-| R3 | Locked 3x lens refused for RAW: asked a size it does not stream | C03 N27 | P0 | Strong | partly written (939ae2f, cd6c89f logs the size) |
-| R4 | R4a manual still hangs 54 s until Auto returns; R4b slowest-shutter clamp bug | C07 ST23 | P1 | Confirmed (D3, D4) | not written |
-| R5 | Video label and saved file disagree; no fallback warning | V01 V10 N11 P08 | P0 | Open | not written |
-| R6 | Slow motion encodes too few frames | V04 | P1 | Open | not written |
-| R7 | Refused bind drops the lens lock before Ultra HDR; Ultra HDR promise wrong | C04 | P1 | Confirmed | not written |
-| R8 | Megapixel choice falls back to 1920x1440 | C06 ST17 | P2 | Strong | not written |
-| R9 | Capture sent while the camera is still reopening | P05 (earlier run) | P1 | Confirmed | written, **uncommitted** |
-| R10 | Front camera exposes no accessibility tree | C14 (and blocked automation) | P1 | Open | not written |
-| R11 | Hold-for-burst ends after 0 photos | ST19 | P2 | Strong | not written |
-| R12 | ~~Read-back missing~~ withdrawn: logged late (retouch 11 s) / killed by the test script | P05 P22 | — | Rejected (D10) | none |
-| R13 | Looks move skin hue/chroma beyond the clamp | L21 (L22) | P1 | Open (measurement vs real output) | not written |
-| R14 | Smaller defects: one-file re-merge silent, focus enhancer never lights, motion photo has no pre-roll, error-log noise | N15 C18 ST32 N26 | P2 | mixed | not written |
-| R15 | RAW developer: platform path sideways; own developer 0.55 EV darker than the camera JPEG | N05 | P1 | Confirmed (D19) | not written |
-| R16 | ~~Looks clip~~ withdrawn (measured on LUT atlases, D16); 5x darker/more saturated note stays | Q18 | P2 | — | re-measure after R23 |
-| R17 | Heat guard warns at normal temperature and flaps | R04, most presets' warnings | P2 | Confirmed | not written |
-| R18 | Long recordings stop early on a phantom release | V09 | P1 | Open | not written |
+| **R23** | **Photos with a colour look save the LUT atlas, not the picture** | P09 P13 P17 P19 P20 P22 P32–P39, L03–L05, L07–L20 | **P0** | Confirmed (D14, D15) | written 22 Dec, not yet built: LUT bound on unit 1, GPU output checked against the photo with a CPU fallback, unit and device tests |
+| R24 | Portrait 3x (Bokeh extension) saves a 1x photo; read-back ignores zoom | P03 | P1 | Confirmed (D17) | written 22 Dec, not yet built: a 1x-only vendor extension gives way to the zoom lens (warned); read-back compares zoom |
+| R1 | Out of memory in three paths (finishing, merging, face retouch) + 2 app crashes | F04 F05 F09 M02 M06 C01 P49 P50 N02 N13 M08, editor crash | P0 | Confirmed (D1, D2) | written 22 Dec, not yet built: streamed finishing, memory budget per merge, live prefetch check, one merge at a time, proxy face retouch, editor OOM fallback, peak heap logged, fallback shown |
+| R2 | Editor hides the tab tools behind the develop sliders | N16 N17 N18 N19 (E06 remark) | P0 | Confirmed | written 22 Dec, not yet built: tools labelled as local tools, reachability unit test |
+| R3 | Locked 3x lens refused for RAW: asked a size it does not stream | C03 N27 | P0 | Strong | written 22 Dec, not yet built: lens list loaded before a locked bind, RAW refused on a lens whose RAW size the library cannot pick (JPEG from that lens, warned), JPEG-on-lens fallback |
+| R4 | R4a manual still hangs 54 s until Auto returns; R4b slowest-shutter clamp bug | C07 ST23 | P1 | Confirmed (D3, D4) | written 22 Dec, not yet built: manual stills skip the AE precapture, flash off, 3 s watchdog deletes late files, slowest-shutter clamp fixed, live options set before the request, visible read-back |
+| R5 | Video label and saved file disagree; no fallback warning | V01 V10 N11 P08 | P0 | Open | written 22 Dec, not yet built: bound size and real frame rate on the label and in warnings, finished file measured |
+| R6 | Slow motion encodes too few frames | V04 | P1 | Open | written 22 Dec, not yet built: camera and encoder frame counts logged, encoder chosen by declared 240 fps support, short clips reported |
+| R7 | Refused bind drops the lens lock before Ultra HDR; Ultra HDR promise wrong | C04 | P1 | Confirmed | written 22 Dec, not yet built: Ultra HDR dropped before the lens lock, gain map recorded in read-back, warning reworded |
+| R8 | Megapixel choice falls back to 1920x1440 | C06 ST17 | P2 | Strong | written 22 Dec, not yet built: picked size falls back upward and is scaled down to the pick, crops labelled with real megapixels |
+| R9 | Capture sent while the camera is still reopening | P05 (earlier run) | P1 | Confirmed | written 22 Dec, not yet built (photo and video start) |
+| R10 | Front camera exposes no accessibility tree | C14 (and blocked automation) | P1 | Open | written 22 Dec, not yet built: screen-flash view only while flash is on, kept out of accessibility; tour checks both cameras |
+| R11 | Hold-for-burst ends after 0 photos | ST19 | P2 | Strong | written 22 Dec, not yet built: release stops after the frame in flight, burst frames skip the focus wait |
+| R12 | ~~Read-back missing~~ withdrawn: logged late (retouch 11 s) / killed by the test script | P05 P22 | — | Rejected (D10) | none (withdrawn) |
+| R13 | Looks move skin hue/chroma beyond the clamp | L21 (L22) | P1 | Open (measurement vs real output) | written 22 Dec, not yet built: skin mask covers the whole Monk scale, Monk test at 100% and 150% (L22: skin held at the design) |
+| R14 | Smaller defects: one-file re-merge silent, focus enhancer never lights, motion photo has no pre-roll, error-log noise | N15 C18 ST32 N26 | P2 | mixed | written 22 Dec, not yet built: N15 message, C18 tolerant trigger with logging, ST32 rotation keeps the clip and pre-roll logged, N26 levels and zoom race; F02/F03 to measure |
+| R15 | RAW developer: platform path sideways; own developer 0.55 EV darker than the camera JPEG | N05 | P1 | Confirmed (D19) | written 22 Dec, not yet built: platform-decoded DNGs turned upright, base tone curve (+1 EV mid-tones) in the own developer |
+| R16 | ~~Looks clip~~ withdrawn (measured on LUT atlases, D16); 5x darker/more saturated note stays | Q18 | P2 | — | re-measure after R23; no extra 5x colour stage in code |
+| R17 | Heat guard warns at normal temperature and flaps | R04, most presets' warnings | P2 | Confirmed | written 22 Dec, not yet built: levels from thermal status, headroom guard 0.95 for 30 s, 60 s cool-down, test with the 51 recorded readings |
+| R18 | Long recordings stop early on a phantom release | V09 | P1 | Open | written 22 Dec, not yet built: every start and stop logged with its source, recorder-ended takes logged with the reason, hold-release only stops a hold take |
 | R19 | Works, but the core claim is unproven (needs real scene/person) | G02 G08–G21 C12 K06 ST33 ST34 V03 C08 | — | — | test only |
-| R20 | A transient camera refusal (rebind race, CAMERA_IN_USE) is remembered as permanent; the lens lock is lost for the session | C04 5x, P07/P45 fallbacks | P1 | Confirmed (D6) | not written |
-| R21 | Face retouch takes 11 s on a 12 MP photo | P22, G-tools | P2 | Confirmed (D10) | not written |
-| R22 | Settings Extract writes `null` for a boolean and its own import rejects it | K05 N23 | P2 | Confirmed on 19 Dec build (D11) | re-check, then fix |
+| R20 | A transient camera refusal (rebind race, CAMERA_IN_USE) is remembered as permanent; the lens lock is lost for the session | C04 5x, P07/P45 fallbacks | P1 | Confirmed (D6) | written 22 Dec, not yet built: wait for the old camera to close, one retry per refusal, failures expire unless repeated |
+| R21 | Face retouch takes 11 s on a 12 MP photo | P22, G-tools | P2 | Confirmed (D10) | written 22 Dec, not yet built: face tools run at a 720 px face and add their change at full size |
+| R22 | Settings Extract writes `null` for a boolean and its own import rejects it | K05 N23 | P2 | Confirmed on 19 Dec build (D11) | written 22 Dec, not yet built: import reads null as the default; null-field import test |
 
 **Corrections from the data:** R1 covers three code paths and two app crashes (D1, D2). R4 splits into
 R4a, where a manual still capture hangs until Auto returns (D3), and R4b, the slowest-shutter clamp bug

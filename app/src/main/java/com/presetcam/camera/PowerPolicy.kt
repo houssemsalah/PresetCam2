@@ -36,37 +36,50 @@ data class PowerPlan(
 )
 
 /**
- * Battery and heat rules, pure so they can be tested. PresetCam acts before Android does: the
- * thermal headroom forecast passes 0.7 well before the phone reaches its throttling point (1.0),
- * so lowering the viewfinder rate and pausing background extras there keeps photos and video at
- * full quality for longer. Stepping down needs the reading to drop clearly below the threshold
- * and the level to have held for [COOL_DOWN_MS], so the viewfinder doesn't flip back and forth.
+ * Battery and heat rules, pure so they can be tested.
+ *
+ * Heat levels follow Android's own thermal status: SAVING from MODERATE (2), COOLING from SEVERE (3),
+ * CRITICAL from CRITICAL (4). The headroom forecast is only an early guard: SAVING when it stays at
+ * or above [HEADROOM_EARLY] for [HEADROOM_SUSTAIN_MS]. The old forecast thresholds (0.70 / 0.85) sat
+ * inside ordinary use on a Galaxy S25 Ultra: in one test day the headroom ranged 0.62-0.86 at status 0
+ * and 0.76-0.91 at status 1, and the guard switched 51 times without the phone ever reaching status 2
+ * (R17). A level is left only after the reading has asked for less for [COOL_DOWN_MS].
  */
 object PowerPolicy {
     const val NORMAL_LABEL_EVERY: Int = 3
+
+    /** How long a reading must ask for a lower level before the level steps down. */
     const val COOL_DOWN_MS: Long = 60_000L
+
+    /** Headroom forecast at which the early guard arms, and how long it must stay there. */
+    const val HEADROOM_EARLY: Float = 0.95f
+    const val HEADROOM_SUSTAIN_MS: Long = 30_000L
+
+    /** The early guard, once on, holds until the headroom drops below this. */
+    const val HEADROOM_EARLY_RELEASE: Float = 0.90f
 
     private const val STATUS_MODERATE = 2
     private const val STATUS_SEVERE = 3
     private const val STATUS_CRITICAL = 4
 
-    private const val HEADROOM_SAVING = 0.70f
-    private const val HEADROOM_COOLING = 0.85f
-    private const val HEADROOM_CRITICAL = 1.0f
-    private const val STEP_DOWN_MARGIN = 0.08f
     private const val LOW_BATTERY_PERCENT = 15
     private const val LOW_BATTERY_RELEASE_PERCENT = 20
 
-    /** The level a reading asks for. [margin] lowers every threshold when testing a step down. */
-    fun target(reading: PowerReading, margin: Float = 0f, batteryRelease: Boolean = false): Pair<PowerLevel, PowerCause> {
-        val h = reading.headroom
-        fun over(limit: Float) = h != null && h >= limit - margin
-        val heat = when {
-            reading.thermalStatus >= STATUS_CRITICAL || over(HEADROOM_CRITICAL) -> PowerLevel.CRITICAL
-            reading.thermalStatus >= STATUS_SEVERE || over(HEADROOM_COOLING) -> PowerLevel.COOLING
-            reading.thermalStatus >= STATUS_MODERATE || over(HEADROOM_SAVING) -> PowerLevel.SAVING
-            else -> PowerLevel.NORMAL
-        }
+    /** The heat level Android's thermal status alone asks for. */
+    fun heatLevel(thermalStatus: Int): PowerLevel = when {
+        thermalStatus >= STATUS_CRITICAL -> PowerLevel.CRITICAL
+        thermalStatus >= STATUS_SEVERE -> PowerLevel.COOLING
+        thermalStatus >= STATUS_MODERATE -> PowerLevel.SAVING
+        else -> PowerLevel.NORMAL
+    }
+
+    /**
+     * The level a reading asks for. [headroomGuard] is true while the forecast has been high for long
+     * enough (see [PowerGovernor]); [batteryRelease] uses the higher battery limit to leave a low-battery level.
+     */
+    fun target(reading: PowerReading, headroomGuard: Boolean = false, batteryRelease: Boolean = false): Pair<PowerLevel, PowerCause> {
+        val status = heatLevel(reading.thermalStatus)
+        val heat = if (status == PowerLevel.NORMAL && headroomGuard) PowerLevel.SAVING else status
         if (heat != PowerLevel.NORMAL) return heat to PowerCause.HEAT
         val batteryLimit = if (batteryRelease) LOW_BATTERY_RELEASE_PERCENT else LOW_BATTERY_PERCENT
         val battery = reading.batteryPercent
@@ -109,40 +122,67 @@ object PowerPolicy {
 }
 
 /**
- * The level with memory: goes up at once, comes down one step at a time once the reading has
- * dropped clearly below the threshold and the level has held for [PowerPolicy.COOL_DOWN_MS].
+ * The level with memory: goes up at once, comes down one step at a time, each step only after every
+ * reading for [PowerPolicy.COOL_DOWN_MS] has asked for less. Also times the headroom early guard
+ * ([PowerPolicy.HEADROOM_EARLY] held for [PowerPolicy.HEADROOM_SUSTAIN_MS]).
  */
-class PowerGovernor(startMs: Long = 0L) {
+class PowerGovernor {
     var level: PowerLevel = PowerLevel.NORMAL
         private set
     var cause: PowerCause = PowerCause.NONE
         private set
-    private var sinceMs: Long = startMs
+
+    /** Since when every reading has asked for a lower level; null while one asked for this level or more. */
+    private var lowerSinceMs: Long? = null
+
+    /** Since when the headroom has stayed at or above the early threshold; null when it is below. */
+    private var highHeadroomSinceMs: Long? = null
+
+    /** True while the early guard holds (armed after the sustain time, released below the release level). */
+    var headroomGuard: Boolean = false
+        private set
 
     fun update(reading: PowerReading, nowMs: Long): PowerLevel {
-        val (wanted, wantedCause) = PowerPolicy.target(reading)
+        updateGuard(reading.headroom, nowMs)
+        val (wanted, wantedCause) = PowerPolicy.target(reading, headroomGuard, batteryRelease = cause == PowerCause.LOW_BATTERY)
         when {
-            wanted > level -> set(wanted, wantedCause, nowMs)
-            wanted < level && nowMs - sinceMs >= PowerPolicy.COOL_DOWN_MS -> {
-                // Step down only if the reading is below the threshold with a margin to spare.
-                val (strict, strictCause) = PowerPolicy.target(reading, STEP_DOWN_MARGIN, batteryRelease = cause == PowerCause.LOW_BATTERY)
-                if (strict < level) {
-                    val next = PowerLevel.entries[level.ordinal - 1]
-                    set(maxOf(next, strict), if (strict == next) strictCause else cause, nowMs)
+            wanted > level -> {
+                set(wanted, wantedCause)
+                lowerSinceMs = null
+            }
+            wanted < level -> {
+                val since = lowerSinceMs ?: nowMs.also { lowerSinceMs = it }
+                if (nowMs - since >= PowerPolicy.COOL_DOWN_MS) {
+                    val next = maxOf(PowerLevel.entries[level.ordinal - 1], wanted)
+                    set(next, if (next == wanted) wantedCause else cause)
+                    // The next step down needs its own full cool-down.
+                    lowerSinceMs = if (next > wanted) nowMs else null
                 }
             }
-            wanted == level && wantedCause != cause && level != PowerLevel.NORMAL -> cause = wantedCause
+            else -> {
+                lowerSinceMs = null
+                if (wantedCause != cause && level != PowerLevel.NORMAL) cause = wantedCause
+            }
         }
         return level
     }
 
-    private fun set(next: PowerLevel, nextCause: PowerCause, nowMs: Long) {
-        level = next
-        cause = if (next == PowerLevel.NORMAL) PowerCause.NONE else nextCause
-        sinceMs = nowMs
+    private fun updateGuard(headroom: Float?, nowMs: Long) {
+        when {
+            headroom != null && headroom >= PowerPolicy.HEADROOM_EARLY -> {
+                val since = highHeadroomSinceMs ?: nowMs.also { highHeadroomSinceMs = it }
+                if (nowMs - since >= PowerPolicy.HEADROOM_SUSTAIN_MS) headroomGuard = true
+            }
+            headroom != null && headroom >= PowerPolicy.HEADROOM_EARLY_RELEASE && headroomGuard -> highHeadroomSinceMs = null
+            else -> {
+                highHeadroomSinceMs = null
+                headroomGuard = false
+            }
+        }
     }
 
-    private companion object {
-        const val STEP_DOWN_MARGIN = 0.08f
+    private fun set(next: PowerLevel, nextCause: PowerCause) {
+        level = next
+        cause = if (next == PowerLevel.NORMAL) PowerCause.NONE else nextCause
     }
 }

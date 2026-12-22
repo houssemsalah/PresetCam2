@@ -22,6 +22,7 @@ import com.presetcam.camera.GestureTrigger
 import com.presetcam.camera.GestureUiState
 import com.presetcam.camera.PanoramaPhase
 import com.presetcam.camera.PanoramaUiState
+import com.presetcam.camera.ShutterSource
 import com.presetcam.camera.CaptureOutcome
 import com.presetcam.camera.DeviceStatus
 import com.presetcam.camera.HighSpeedPreview
@@ -660,7 +661,7 @@ class CameraViewModel(
         return when (state.assistant.volumeKeys) {
             VolumeKeyAction.SYSTEM_VOLUME -> false
             VolumeKeyAction.SHUTTER -> {
-                shutter(audioGranted)
+                shutter(audioGranted, source = ShutterSource.VOLUME_KEY)
                 true
             }
             VolumeKeyAction.ZOOM -> {
@@ -929,8 +930,12 @@ class CameraViewModel(
         return ". Skipped “${first.presetName}”$more: ${first.conflicts.first().text}"
     }
 
-    /** Shutter press: honours the preset's self-timer for photos; a second press cancels a running countdown. */
-    fun shutter(withAudio: Boolean, timerSeconds: Int? = null) {
+    /**
+     * Shutter press: honours the preset's self-timer for photos; a second press cancels a running
+     * countdown. [source] is what pressed it (button, volume key, voice...), logged with every
+     * recording start and stop.
+     */
+    fun shutter(withAudio: Boolean, timerSeconds: Int? = null, source: ShutterSource = ShutterSource.BUTTON) {
         val state = uiState.value
         val plan = state.plan ?: return
         if (state.countdown != null) {
@@ -959,11 +964,13 @@ class CameraViewModel(
             }
             CaptureMode.VIDEO -> {
                 if (recording.value is RecordingState.Recording) {
-                    engine.stopRecording(settings.shutterSound)
+                    engine.stopRecording(settings.shutterSound, source)
                 } else {
                     val location = if (settings.locationTags) locationTagger.current() else null
-                    if (!engine.startRecording(withAudio && plan.preset.video.audio, location, settings.shutterSound)) {
-                        fail("Recording", "Recorder is not ready")
+                    viewModelScope.launch {
+                        if (!engine.startRecording(withAudio && plan.preset.video.audio, location, settings.shutterSound, source)) {
+                            fail("Recording", "Recorder is not ready")
+                        }
                     }
                 }
             }
@@ -1002,7 +1009,11 @@ class CameraViewModel(
      * camera has the frames (true) so the next photo can be taken; the photo finishes in the
      * background and updates the thumbnail when saved. False when nothing was captured.
      */
-    private suspend fun capture(plan: ExposurePlan, settings: AssistantSettings, motion: Boolean = true): Boolean {
+    /**
+     * [burstFrame] marks the second and later frames of a hold-burst: they skip the focus-first wait
+     * (continuous autofocus already holds focus; the wait took 418 ms per frame, R11).
+     */
+    private suspend fun capture(plan: ExposurePlan, settings: AssistantSettings, motion: Boolean = true, burstFrame: Boolean = false): Boolean {
         val motionMark = if (motion && settings.motionPhoto) extras.motion.markShutter() else null
         val tags = CameraEngine.PhotoTags(
             presetName = plan.preset.name,
@@ -1014,7 +1025,7 @@ class CameraViewModel(
             multiFrame = plan.multiFrame,
             onTripod = plan.preset.onTripod,
             ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
-            focusFirst = settings.focusFirst,
+            focusFirst = settings.focusFirst && !burstFrame,
             autoIsoMax = settings.autoIsoMax,
             autoSlowestNanos = if (settings.autoSlowestShutter > 0) 1_000_000_000L / settings.autoSlowestShutter else 0L,
             planned = com.presetcam.domain.PlannedCapture.of(plan),
@@ -1031,13 +1042,23 @@ class CameraViewModel(
                     edit.update { it.copy(lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture, message = outcome.note ?: it.message) }
                     if (motionMark != null) attachMotion(motionMark, outcome.uris)
                 }
-                is CaptureOutcome.Failed -> fail("Capture", outcome.message)
+                is CaptureOutcome.Failed -> {
+                    if (burstFrame) diagnostics.warn("CameraViewModel", "Burst frame failed: ${outcome.message}")
+                    fail("Capture", outcome.message)
+                }
             }
             refreshStorage()
         }
     }
 
     private var burstJob: Job? = null
+
+    /**
+     * Set when the finger lifts: the burst stops after the frame being captured instead of being
+     * cancelled in the middle of it. Cancelling dropped the frame from the count (R11: "Burst ended
+     * after 0 photos" 0.9 s in, while that first photo was still being saved).
+     */
+    @Volatile private var burstStopRequested = false
 
     /**
      * Hold the shutter: photos one after another until release (at most [BURST_MAX]). Each
@@ -1050,14 +1071,18 @@ class CameraViewModel(
         val firstShot = timerJob?.takeIf { it.isActive && state.countdown == null }
         if (!state.assistant.burstOnHold || plan.preset.mode != CaptureMode.PHOTO || burstJob != null) return
         if (state.busy && firstShot == null) return
+        burstStopRequested = false
         burstJob = viewModelScope.launch {
             firstShot?.join()
             edit.update { it.copy(busy = true) }
             burst.value = if (firstShot != null) 1 else 0
             try {
-                while (burst.value < BURST_MAX) {
+                while (burst.value < BURST_MAX && !burstStopRequested) {
                     val current = uiState.value.plan ?: break
-                    if (!capture(current, uiState.value.assistant, motion = false)) break
+                    if (!capture(current, uiState.value.assistant, motion = false, burstFrame = burst.value > 0)) {
+                        diagnostics.warn("CameraViewModel", "Burst stopped: frame ${burst.value + 1} was not captured")
+                        break
+                    }
                     burst.update { it + 1 }
                 }
             } finally {
@@ -1070,8 +1095,9 @@ class CameraViewModel(
         }
     }
 
+    /** Finger lifted: the frame being captured completes and counts, then the burst ends. */
     fun stopBurst() {
-        burstJob?.cancel()
+        burstStopRequested = true
     }
 
     /** Panorama guide state, palm and voice shutter state, and whether motion photos are recording. */
@@ -1128,16 +1154,18 @@ class CameraViewModel(
                 )
             }
         }
+        // The engine's after-the-fact notices (a video saved differently from its label, R5).
+        viewModelScope.launch { engine.notices.collect { showMessage(it) } }
         viewModelScope.launch {
             extras.gestures.triggers.collect { trigger ->
                 val state = uiState.value
                 if (state.countdown != null || state.busy || state.editorOpen) return@collect
                 val recordingNow = recording.value is RecordingState.Recording
                 when (trigger) {
-                    GestureTrigger.PALM -> if (!state.mode.isVideo) shutter(withAudio = false, timerSeconds = PALM_TIMER_SECONDS)
-                    GestureTrigger.VOICE_PHOTO -> if (!state.mode.isVideo) shutter(withAudio = false)
-                    GestureTrigger.VOICE_START_VIDEO -> if (state.mode.isVideo && !recordingNow) shutter(withAudio = true)
-                    GestureTrigger.VOICE_STOP_VIDEO -> if (recordingNow) shutter(withAudio = true)
+                    GestureTrigger.PALM -> if (!state.mode.isVideo) shutter(withAudio = false, timerSeconds = PALM_TIMER_SECONDS, source = ShutterSource.PALM)
+                    GestureTrigger.VOICE_PHOTO -> if (!state.mode.isVideo) shutter(withAudio = false, source = ShutterSource.VOICE)
+                    GestureTrigger.VOICE_START_VIDEO -> if (state.mode.isVideo && !recordingNow) shutter(withAudio = true, source = ShutterSource.VOICE)
+                    GestureTrigger.VOICE_STOP_VIDEO -> if (recordingNow) shutter(withAudio = true, source = ShutterSource.VOICE)
                 }
             }
         }

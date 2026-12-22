@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 class CameraPowerManager(context: Context, private val diagnostics: DiagnosticsLog) {
     private val power: android.os.PowerManager = context.getSystemService(android.os.PowerManager::class.java)
     private val battery: BatteryManager? = context.getSystemService(BatteryManager::class.java)
-    private val governor = PowerGovernor(SystemClock.elapsedRealtime())
+    private val governor = PowerGovernor()
     private val _plan = MutableStateFlow(PowerPlan())
     val plan: StateFlow<PowerPlan> = _plan.asStateFlow()
     private val _reading = MutableStateFlow<PowerReading?>(null)

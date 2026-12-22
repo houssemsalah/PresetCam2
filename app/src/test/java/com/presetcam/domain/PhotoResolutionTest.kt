@@ -42,4 +42,24 @@ class PhotoResolutionTest {
     fun `no listed sizes means no choice`() {
         assertNull(PhotoResolutions.pick(emptyList(), PhotoAspect.RATIO_4_3, PhotoResolutions.LARGEST))
     }
+
+    @Test
+    fun `crops are labelled with the megapixels really saved`() {
+        val stream = PhotoSize(4080, 3060)
+        // C06: "12M" at 1:1 saved 3060x3060 (9.4 MP); 3:2 saved 4080x2720.
+        assertEquals(PhotoSize(3060, 3060), PhotoResolutions.saved(stream, PhotoAspect.RATIO_1_1))
+        assertEquals("9 MP", PhotoResolutions.label(stream, PhotoAspect.RATIO_1_1))
+        assertEquals(PhotoSize(4080, 2720), PhotoResolutions.saved(stream, PhotoAspect.RATIO_3_2))
+        assertEquals(stream, PhotoResolutions.saved(stream, PhotoAspect.RATIO_4_3))
+        assertEquals(PhotoSize(3060, 4080), PhotoResolutions.saved(PhotoSize(3060, 4080), PhotoAspect.RATIO_4_3))
+    }
+
+    @Test
+    fun `a larger bound stream is scaled down to the picked size`() {
+        // C06: 10 MP picked, the session bound the full 12.5 MP stream: scale 3648/4080.
+        assertEquals(3648f / 4080f, PhotoResolutions.downscale(PhotoSize(3648, 2736), PhotoSize(4080, 3060))!!, 1e-6f)
+        assertNull(PhotoResolutions.downscale(PhotoSize(4080, 3060), PhotoSize(4080, 3060)))
+        assertNull(PhotoResolutions.downscale(PhotoSize(3648, 2736), PhotoSize(1920, 1440)))
+        assertNull(PhotoResolutions.downscale(null, PhotoSize(4080, 3060)))
+    }
 }

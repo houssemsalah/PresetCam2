@@ -51,8 +51,12 @@ object RetouchEngine {
     /** Faces narrower than this (in pixels) are too small to retouch without visible artefacts. */
     const val MIN_FACE_PX: Float = 48f
 
-    /** Retouches the face [face] (in [image] coordinates) in place. */
-    fun retouch(image: RgbImage, face: FaceLandmarks, settings: RetouchSettings): RetouchResult {
+    /**
+     * Retouches the face [face] (in [image] coordinates) in place. With [shape] false the shape warps
+     * (slimmer face, larger eyes) are left out, so a caller can run the colour tools on a reduced copy
+     * ([ProxyRender]) and the warps at full resolution with [reshapeFace].
+     */
+    fun retouch(image: RgbImage, face: FaceLandmarks, settings: RetouchSettings, shape: Boolean = true): RetouchResult {
         val s = settings.normalized()
         if (s.isNoOp) return RetouchResult(applied = false, steps = emptyList(), reason = "Retouch is off")
         val contours = face.contours?.takeIf { it.isComplete }
@@ -87,17 +91,25 @@ object RetouchEngine {
                 whitenTeeth(image, contours, s.teeth / MAXF)
                 steps += "teeth"
             }
-            if (s.slimFace > 0 || s.enlargeEyes > 0) {
-                // Slimming runs under Background Lock, so walls and door frames beside the jaw stay straight.
-                if (s.slimFace > 0) FaceReshaper.slim(image, contours, s.slimFace / MAXF)
-                if (s.enlargeEyes > 0) reshape(image, contours, 0f, s.enlargeEyes / MAXF)
-                steps += "shape"
-            }
+            if (shape && reshapeFace(image, contours, s)) steps += "shape"
         } else if (s.underEye > 0 || s.eyes > 0 || s.teeth > 0 || s.slimFace > 0 || s.enlargeEyes > 0) {
             steps += "skin only (no face outline for this face)"
         }
         image.channels.forEach { plane -> for (i in 0 until plane.size) plane.values[i] = plane.values[i].coerceIn(0f, 1f) }
         return RetouchResult(applied = true, steps = steps)
+    }
+
+    /**
+     * The shape warps of [settings] on the face with outline [contours]: slimming (under Background
+     * Lock, so walls and door frames beside the jaw stay straight), then larger eyes. True when one ran.
+     */
+    fun reshapeFace(image: RgbImage, contours: FaceContours, settings: RetouchSettings): Boolean {
+        val s = settings.normalized()
+        if (s.slimFace <= 0 && s.enlargeEyes <= 0) return false
+        if (s.slimFace > 0) FaceReshaper.slim(image, contours, s.slimFace / MAXF)
+        if (s.enlargeEyes > 0) reshape(image, contours, 0f, s.enlargeEyes / MAXF)
+        image.channels.forEach { plane -> for (i in 0 until plane.size) plane.values[i] = plane.values[i].coerceIn(0f, 1f) }
+        return true
     }
 
     // --- Masks ------------------------------------------------------------------------------

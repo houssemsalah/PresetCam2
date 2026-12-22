@@ -204,7 +204,8 @@ private fun BurstBenchSection(viewModel: CameraLabViewModel) {
 private fun RemergeSection(viewModel: CameraLabViewModel) {
     val state by viewModel.remerge.collectAsStateWithLifecycle()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.size >= 2) viewModel.remergeBurst(uris)
+        // Nothing picked is a cancel; one frame gets a message from the view model.
+        if (uris.isNotEmpty()) viewModel.remergeBurst(uris)
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle("Re-merge a kept burst")

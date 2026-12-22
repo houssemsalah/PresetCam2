@@ -47,16 +47,24 @@ object FrameStats {
      * Laplacian estimator, robust to image content.
      */
     fun noiseSigma(plane: Plane): Float {
-        val w = plane.width
-        val h = plane.height
+        val v = plane.values
+        return noiseSigmaOf(plane.width, plane.height) { v[it] }
+    }
+
+    /**
+     * [noiseSigma] of a [width] x [height] image whose pixel `i` (row-major) is [value]`(i)`, for a
+     * channel that is never built as a full plane (the merge's luma at finishing time).
+     */
+    inline fun noiseSigmaOf(width: Int, height: Int, value: (Int) -> Float): Float {
+        val w = width
+        val h = height
         if (w < 3 || h < 3) return 0f
         var sum = 0.0
-        val v = plane.values
         for (y in 1 until h - 1) {
             for (x in 1 until w - 1) {
                 val i = y * w + x
-                val l = v[i - w - 1] - 2f * v[i - w] + v[i - w + 1] - 2f * v[i - 1] + 4f * v[i] - 2f * v[i + 1] +
-                    v[i + w - 1] - 2f * v[i + w] + v[i + w + 1]
+                val l = value(i - w - 1) - 2f * value(i - w) + value(i - w + 1) - 2f * value(i - 1) + 4f * value(i) -
+                    2f * value(i + 1) + value(i + w - 1) - 2f * value(i + w) + value(i + w + 1)
                 sum += abs(l)
             }
         }

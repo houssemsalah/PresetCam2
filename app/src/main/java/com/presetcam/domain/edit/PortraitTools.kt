@@ -11,6 +11,7 @@ import com.presetcam.domain.retouch.HairTools
 import com.presetcam.domain.retouch.Makeup
 import com.presetcam.domain.retouch.OneTapRetouch
 import com.presetcam.domain.retouch.PortraitExtra
+import com.presetcam.domain.retouch.ProxyRender
 import com.presetcam.domain.retouch.RetouchEngine
 import com.presetcam.domain.retouch.RgbImage
 import com.presetcam.domain.retouch.SkinHealer
@@ -28,8 +29,35 @@ object PortraitTools {
      * segmenter's person and hair coverage of the same crop, when the app has them: reshape
      * tools then lock everything outside the person, and Hair works on real hair only.
      */
-    fun apply(image: RgbImage, face: FaceLandmarks, step: EditStep, people: Plane? = null, hair: Plane? = null): Result {
+    fun apply(image: RgbImage, face: FaceLandmarks, step: EditStep, people: Plane? = null, hair: Plane? = null, minFactor: Int = 1): Result {
         require(step.tool.kind == ToolKind.PORTRAIT || step.tool.kind == ToolKind.RESHAPE) { "${step.tool.label} is not a portrait tool" }
+        val factor = workFactor(face, step, minFactor)
+        if (factor > 1) {
+            // Colour tools on a large face run on a reduced copy; their change is added back at full
+            // size ([ProxyRender]), so the photo's own pores stay and memory stays small.
+            val k = 1f / factor
+            return ProxyRender.run(image, factor) { small ->
+                applyAtSize(small, face.scaled(k), step, people?.let { Raster.downsample(it, factor) }, hair?.let { Raster.downsample(it, factor) })
+            }
+        }
+        return applyAtSize(image, face, step, people, hair)
+    }
+
+    /**
+     * The reduction a tool works at on [face]: above 1 only for colour tools on a face wider than
+     * [ProxyRender.WORK_FACE_PX] (or when [minFactor] asks for it, after running out of memory).
+     * Tools that move pixels (reshape, slimming) or work on single-pixel detail (teeth gaps) always
+     * run at full size.
+     */
+    fun workFactor(face: FaceLandmarks, step: EditStep, minFactor: Int = 1): Int {
+        val extra = PortraitExtra.of(step.tool.name)
+        val colourOnly = if (extra != null) extra in COLOUR_EXTRAS else step.tool in COLOUR_TOOLS
+        if (!colourOnly) return 1
+        val faceWidth = face.contours?.takeIf { it.isComplete }?.faceWidth ?: face.bounds.width
+        return ProxyRender.factorFor(faceWidth, minFactor)
+    }
+
+    private fun applyAtSize(image: RgbImage, face: FaceLandmarks, step: EditStep, people: Plane?, hair: Plane?): Result {
         val amount = step.amount
         if (amount == 0f) return Result(false, "Intensity is 0")
         PortraitExtra.of(step.tool.name)?.let { return applyExtra(image, face, it, amount, people, hair) }
@@ -167,6 +195,13 @@ object PortraitTools {
     }
 
     private val OUTLINE_TOOLS = setOf(EditTool.DARK_CIRCLES, EditTool.EYES, EditTool.TEETH, EditTool.CONTOUR, EditTool.EYE_SIZE, EditTool.SLIM)
+
+    /** Tools that only change colour and brightness, in bands wider than a few pixels: safe to run reduced. */
+    private val COLOUR_TOOLS = setOf(
+        EditTool.SKIN_SMOOTH, EditTool.BLEMISHES, EditTool.SKIN_TONE, EditTool.REDNESS, EditTool.DARK_CIRCLES,
+        EditTool.EYES, EditTool.TEETH, EditTool.FACE_LIGHT, EditTool.CONTOUR,
+    )
+    private val COLOUR_EXTRAS = setOf(PortraitExtra.RETOUCH, PortraitExtra.MAKEUP, PortraitExtra.HAIR)
     private const val OFF_SKIN = 0.3f
     private const val TEXTURE_DROP = 0.7f
     private const val EYE_PER_FACE = 0.22f

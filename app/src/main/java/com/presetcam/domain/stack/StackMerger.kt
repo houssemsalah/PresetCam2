@@ -240,76 +240,95 @@ data class StackTone(val shadowLift: Float, val sharpen: Float) {
         /** Smart photo: same look as a single frame, just cleaner. */
         fun smart(): StackTone = StackTone(shadowLift = 0f, sharpen = 0.25f)
 
+        /**
+         * Finishes the merged colour planes [r], [g], [b] (0..1, consumed) into 8-bit pixels.
+         *
+         * Streams the work in strips of rows: luma is computed per strip from the colour planes, the
+         * detail filters run on the strip plus a halo as wide as their largest radius, and the shadow
+         * lift reads the guided filter's coefficients kept at 1/[BASE_FACTOR] resolution. The result is
+         * the same as filtering whole planes, but the only full-size buffers are the three colour
+         * planes and the output pixels: no luma, output or filter planes (12.5 MP: 4 planes, 200 MB,
+         * instead of up to 8 planes, which ran out of memory at finishing — R1).
+         */
         fun apply(width: Int, height: Int, r: FloatArray, g: FloatArray, b: FloatArray, tone: StackTone): ArgbFrame {
             val n = width * height
-            if (tone.shadowLift > 0f || tone.sharpen > 0f) {
-                val luma = Plane(width, height, FloatArray(n) { 0.299f * r[it] + 0.587f * g[it] + 0.114f * b[it] })
-                val out = luma.values.copyOf()
-                if (tone.sharpen > 0f) sharpen(luma, out, tone.sharpen)
-                if (tone.shadowLift > 0f) liftShadows(luma, out, tone.shadowLift)
-                for (i in 0 until n) {
-                    val y = luma.values[i]
-                    val ratio = if (y > 1e-4f) out[i] / y else 1f
-                    val add = if (y > 1e-4f) 0f else out[i] - y
-                    r[i] = r[i] * ratio + add
-                    g[i] = g[i] * ratio + add
-                    b[i] = b[i] * ratio + add
-                }
+            val pixels = IntArray(n)
+            if (tone.shadowLift <= 0f && tone.sharpen <= 0f) {
+                for (i in 0 until n) pixels[i] = pack(r[i], g[i], b[i])
+                return ArgbFrame(width, height, pixels)
             }
-            val pixels = IntArray(n) { i ->
-                val rr = (r[i] * 255f + 0.5f).toInt().coerceIn(0, 255)
-                val gg = (g[i] * 255f + 0.5f).toInt().coerceIn(0, 255)
-                val bb = (b[i] * 255f + 0.5f).toInt().coerceIn(0, 255)
-                OPAQUE or (rr shl 16) or (gg shl 8) or bb
+            val sharpen = tone.sharpen > 0f
+            val lift = tone.shadowLift > 0f
+            val core = if (sharpen) CORE_SIGMAS * FrameStats.noiseSigmaOf(width, height) { luma(r, g, b, it) } else 0f
+            val base = if (lift) {
+                val radius = max(BASE_MIN_RADIUS, min(width, height) / BASE_DIVISOR)
+                val small = Raster.downsampleOf(width, height, BASE_FACTOR) { luma(r, g, b, it) }
+                Raster.guidedCoefficients(small, radius, BASE_EPS, BASE_FACTOR, width, height)
+            } else {
+                null
             }
-            return ArgbFrame(width, height, pixels)
-        }
-
-        private fun sharpen(luma: Plane, out: FloatArray, amount: Float) {
-            val core = CORE_SIGMAS * FrameStats.noiseSigma(luma)
-            // In strips of rows with a halo as wide as the largest filter radius: the result is the
-            // same as on the whole plane, but the filtered planes are a few MB instead of 4 x 50 MB.
-            val w = luma.width
-            val h = luma.height
-            val halo = MEDIUM_RADIUS
+            val halo = if (sharpen) MEDIUM_RADIUS else 0
             var y0 = 0
-            while (y0 < h) {
-                val y1 = min(h, y0 + SHARPEN_STRIP)
+            while (y0 < height) {
+                val y1 = min(height, y0 + STRIP_ROWS)
                 val a0 = max(0, y0 - halo)
-                val a1 = min(h, y1 + halo)
-                val sub = Plane(w, a1 - a0, luma.values.copyOfRange(a0 * w, a1 * w))
-                val fine = Raster.boxBlur(sub, 1).values
-                val medium = Raster.boxBlur(sub, MEDIUM_RADIUS).values
-                val low = Raster.minFilter(sub, 1).values
-                val high = Raster.maxFilter(sub, 1).values
+                val a1 = min(height, y1 + halo)
+                val first = a0 * width
+                val sub = Plane(width, a1 - a0, FloatArray((a1 - a0) * width) { luma(r, g, b, first + it) })
                 val s = sub.values
+                val fine = if (sharpen) Raster.boxBlur(sub, 1).values else null
+                val medium = if (sharpen) Raster.boxBlur(sub, MEDIUM_RADIUS).values else null
+                val low = if (sharpen) Raster.minFilter(sub, 1).values else null
+                val high = if (sharpen) Raster.maxFilter(sub, 1).values else null
                 for (y in y0 until y1) {
-                    val row = (y - a0) * w
-                    for (x in 0 until w) {
+                    val row = (y - a0) * width
+                    for (x in 0 until width) {
                         val j = row + x
-                        val i = y * w + x
-                        val boost = coring(s[j] - fine[j], core) + MEDIUM_WEIGHT * coring(fine[j] - medium[j], core * MEDIUM_CORE)
-                        out[i] = (out[i] + amount * boost).coerceIn(low[j] - OVERSHOOT, high[j] + OVERSHOOT)
+                        val i = y * width + x
+                        val lum = s[j]
+                        var out = lum
+                        if (fine != null && medium != null && low != null && high != null) {
+                            val boost = coring(s[j] - fine[j], core) + MEDIUM_WEIGHT * coring(fine[j] - medium[j], core * MEDIUM_CORE)
+                            out = (out + tone.sharpen * boost).coerceIn(low[j] - OVERSHOOT, high[j] + OVERSHOOT)
+                        }
+                        if (base != null) out = lifted(out, base.at(x, y, lum), tone.shadowLift)
+                        val ratio = if (lum > 1e-4f) out / lum else 1f
+                        val add = if (lum > 1e-4f) 0f else out - lum
+                        pixels[i] = pack(r[i] * ratio + add, g[i] * ratio + add, b[i] * ratio + add)
                     }
                 }
                 y0 = y1
             }
+            return ArgbFrame(width, height, pixels)
         }
 
-        private fun liftShadows(luma: Plane, out: FloatArray, lift: Float) {
-            val radius = max(BASE_MIN_RADIUS, min(luma.width, luma.height) / BASE_DIVISOR)
-            val base = Raster.guidedFilter(luma, radius, BASE_EPS, BASE_FACTOR)
-            for (i in out.indices) {
-                val shade = 1f - base.values[i].coerceIn(0f, 1f)
-                val before = out[i]
-                var lifted = before * (1f + lift * shade * shade)
-                if (lifted > KNEE) {
-                    val t = (lifted - KNEE) / (1f - KNEE)
-                    lifted = max(before, KNEE + (1f - KNEE) * (1f - exp(-t)))
-                }
-                out[i] = lifted
-            }
+        /** Rec. 601 luma of pixel [i] of the colour planes, exactly as the finishing has always measured it. */
+        private fun luma(r: FloatArray, g: FloatArray, b: FloatArray, i: Int): Float = 0.299f * r[i] + 0.587f * g[i] + 0.114f * b[i]
+
+        private fun pack(r: Float, g: Float, b: Float): Int {
+            val rr = (r * 255f + 0.5f).toInt().coerceIn(0, 255)
+            val gg = (g * 255f + 0.5f).toInt().coerceIn(0, 255)
+            val bb = (b * 255f + 0.5f).toInt().coerceIn(0, 255)
+            return OPAQUE or (rr shl 16) or (gg shl 8) or bb
         }
+
+        /** Shadow lift of one tone [before] whose local base (guided filter) is [base]; rolls off above [KNEE]. */
+        private fun lifted(before: Float, base: Float, lift: Float): Float {
+            val shade = 1f - base.coerceIn(0f, 1f)
+            var lifted = before * (1f + lift * shade * shade)
+            if (lifted > KNEE) {
+                val t = (lifted - KNEE) / (1f - KNEE)
+                lifted = max(before, KNEE + (1f - KNEE) * (1f - exp(-t)))
+            }
+            return lifted
+        }
+
+        /**
+         * Full-resolution float planes the finishing of a [width] x [height] merge holds at its peak:
+         * the three colour planes plus the output pixels. Strip buffers and the low-resolution guided
+         * coefficients add a few MB on top ([STRIP_ROWS] rows of a handful of planes).
+         */
+        const val PEAK_PLANES: Int = 4
 
         /** Shrinks [d] towards zero by [threshold]: noise-sized differences are not sharpened. */
         private fun coring(d: Float, threshold: Float): Float = when {
@@ -321,7 +340,7 @@ data class StackTone(val shadowLift: Float, val sharpen: Float) {
         private const val OPAQUE: Int = -0x1000000
         private const val CORE_SIGMAS: Float = 1f
         private const val MEDIUM_RADIUS: Int = 3
-        private const val SHARPEN_STRIP: Int = 256
+        private const val STRIP_ROWS: Int = 256
         private const val MEDIUM_WEIGHT: Float = 0.5f
         private const val MEDIUM_CORE: Float = 0.5f
         /** Sharpening may go this far (0..1 luma) beyond the 3x3 neighbourhood's range. */

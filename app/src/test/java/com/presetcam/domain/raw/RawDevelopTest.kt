@@ -161,6 +161,7 @@ class RawDevelopTest {
         val r = (p shr 16) and 0xFF
         val g = (p shr 8) and 0xFF
         val b = p and 0xFF
-        assertTrue("grey came out $r $g $b", abs(r - g) <= 3 && abs(b - g) <= 3 && g in 60..200)
+        // The default base curve renders about a stop brighter than plain linear sRGB, like the camera's JPEG.
+        assertTrue("grey came out $r $g $b", abs(r - g) <= 3 && abs(b - g) <= 3 && g in 60..235)
     }
 }

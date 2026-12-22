@@ -183,7 +183,12 @@ class CameraLabViewModel(private val appContext: Context) : ViewModel() {
      * saves the result as a new DNG in Pictures/PresetCam.
      */
     fun remergeBurst(uris: List<Uri>) {
-        if (uris.size < 2 || _remerge.value is BenchState.Running) return
+        if (_remerge.value is BenchState.Running) return
+        // One frame is nothing to merge: say so instead of returning silently (N15).
+        if (uris.size < 2) {
+            _remerge.value = BenchState.Failed("Pick at least two frames (${uris.size} picked): the first is the reference, the others merge into it")
+            return
+        }
         _remerge.value = BenchState.Running("Merging ${uris.size} frames")
         viewModelScope.launch {
             _remerge.value = try {

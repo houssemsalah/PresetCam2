@@ -76,7 +76,7 @@ jobs:
           - group: tour
             classes: "ScreenTourTest:2700"
           - group: processing
-            classes: "ProcessingGalleryTest:1800"
+            classes: "ProcessingGalleryTest:1800 LookRenderTest:600"
           - group: quality
             classes: "EditorQualityTest:2400"
     steps:

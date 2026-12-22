@@ -12,6 +12,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.capture.BracketPlanner
 import com.presetcam.domain.hdr.HighlightGainMap
+import com.presetcam.domain.image.MemoryBudget
 import com.presetcam.domain.stack.ArgbFrame
 import com.presetcam.domain.stack.ExposureFusion
 import com.presetcam.domain.stack.FocusStack
@@ -82,8 +83,21 @@ class StackProcessor(
         data class Failed(val reason: String) : Result
     }
 
+    /**
+     * One merge at a time: merges run outside the camera's session lock, so a second burst could start
+     * merging while the first still held its planes, and two merges at once exhausted the heap (the
+     * 16:53 crash of R1 came 30 s after such a merge ran out of memory).
+     */
+    private val mergeLock = kotlinx.coroutines.sync.Mutex()
+
     suspend fun process(mode: MultiFrame, shots: List<Shot>, target: Target, progress: (String) -> Unit): Result {
         if (shots.isEmpty()) return Result.Failed("No frames were captured")
+        if (mergeLock.isLocked) progress("Waiting for the previous merge")
+        return mergeLock.withLock { processAlone(mode, shots, target, progress) }
+    }
+
+    private suspend fun processAlone(mode: MultiFrame, shots: List<Shot>, target: Target, progress: (String) -> Unit): Result {
+        val heap = HeapMonitor.start()
         return try {
             val started = System.currentTimeMillis()
             val (merged, reference, note, out) = when {
@@ -112,11 +126,11 @@ class StackProcessor(
             val stops = if (mode == MultiFrame.HDR) HighlightGainMap.HDR_STOPS else HighlightGainMap.DEFAULT_STOPS
             val uri = save(merged, reference, target, stops) ?: return Result.Failed("The photo could not be saved")
             val saveMs = System.currentTimeMillis() - saveStarted
-            diagnostics.event(TAG, "$mode timings: merge ${report.durationMs} ms, encode and save $saveMs ms")
+            diagnostics.event(TAG, "$mode timings: merge ${report.durationMs} ms, encode and save $saveMs ms, ${heap.summary()}")
             Result.Saved(uri, shots.size, note, report.durationMs, saveMs)
         } catch (e: OutOfMemoryError) {
-            diagnostics.event(TAG, "Merge out of memory", e)
-            saveFallback(shots, target, "Not enough memory to merge: the sharpest single frame was saved")
+            diagnostics.error(TAG, "$mode merge out of memory (${heap.summary()})", e)
+            saveFallback(shots, target, "Saved one frame: not enough memory to merge")
         } catch (e: IOException) {
             diagnostics.event(TAG, "Merge I/O failed", e)
             Result.Failed("The photo could not be saved: ${e.message.orEmpty()}")
@@ -124,8 +138,48 @@ class StackProcessor(
             diagnostics.event(TAG, "Merge failed", e)
             saveFallback(shots, target, "Frames could not be merged: one frame was saved")
         } finally {
+            heap.close()
             shots.forEach(Shot::discard)
         }
+    }
+
+    /** A job's memory plan for frames of [width] x [height]; [bytes] sizes extra buffers at the plan's scale. */
+    private class Budgeted(val plan: MemoryBudget.Plan, val width: Int, val height: Int) {
+        val scale: Int get() = plan.scale
+
+        fun bytes(planes: Double): Long = MemoryBudget.bytes(width / scale, height / scale, planes)
+
+        /** Shown with the photo when the merge had to run below full size. */
+        val note: String? get() = if (plan.reduced) "Merged at 1/$scale size: not enough memory for full size" else null
+    }
+
+    /**
+     * Plans [mode]'s merge before any frame is decoded: full size with read-ahead if the heap allows,
+     * otherwise without read-ahead, otherwise at half or quarter size ([MemoryBudget.plan]). [planes]
+     * is the engine's peak in full-resolution planes.
+     */
+    private fun budget(mode: MultiFrame, shot: Shot, planes: (prefetch: Boolean) -> Double): Budgeted {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val jpeg = shot.jpeg
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("Frame could not be decoded")
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        var plan = MemoryBudget.plan(w, h, MemoryBudget.Heap.runtime(), planes = planes)
+        if (plan.reduced || !plan.prefetch) {
+            // "Used" heap includes garbage not yet collected: collect once and decide again before
+            // giving up read-ahead or resolution.
+            Runtime.getRuntime().gc()
+            plan = MemoryBudget.plan(w, h, MemoryBudget.Heap.runtime(), planes = planes)
+        }
+        val free = MemoryBudget.Heap.runtime().free
+        diagnostics.event(
+            TAG,
+            "$mode memory plan: ${w}x$h at 1/${plan.scale}, read-ahead ${plan.prefetch}, needs ${MemoryBudget.mb(plan.bytes)} MB, " +
+                "free ${MemoryBudget.mb(free)} MB",
+        )
+        if (plan.reduced) diagnostics.warn(TAG, "$mode merges at 1/${plan.scale} size: ${MemoryBudget.mb(free)} MB free is not enough for full size")
+        return Budgeted(plan, w, h)
     }
 
     /**
@@ -134,12 +188,16 @@ class StackProcessor(
      */
     private suspend fun timeStack(mode: MultiFrame, shots: List<Shot>, progress: (String) -> Unit): Merged = coroutineScope {
         val blend = if (mode == MultiFrame.LIGHT_TRAILS) TimeStack.Blend.LIGHTEN else TimeStack.Blend.MEAN
-        val stack = withContext(Dispatchers.Default) { TimeStack(decode(shots.first()), blend) }
-        var next = shots.getOrNull(1)?.let { shot -> async(Dispatchers.Default) { decode(shot) } }
+        val budget = budget(mode, shots.first()) { TimeStack.peakPlanes(it) }
+        val scale = budget.scale
+        val stack = withContext(Dispatchers.Default) { TimeStack(decode(shots.first(), scale), blend) }
+        // Read the next frame ahead of the blend when the plan has room for a second frame.
+        fun ahead(index: Int) = shots.getOrNull(index)?.takeIf { budget.plan.prefetch }?.let { shot -> async(Dispatchers.Default) { decode(shot, scale) } }
+        var next = ahead(1)
         for (n in 1 until shots.size) {
             progress("Merging ${n + 1}/${shots.size}")
-            val frame = requireNotNull(next).await()
-            next = shots.getOrNull(n + 1)?.let { shot -> async(Dispatchers.Default) { decode(shot) } }
+            val frame = next?.await() ?: withContext(Dispatchers.Default) { decode(shots[n], scale) }
+            next = ahead(n + 1)
             withContext(Dispatchers.Default) { stack.add(frame) }
         }
         val tone = when (mode) {
@@ -152,20 +210,23 @@ class StackProcessor(
         // up to two stops, now that averaging has cut the noise.
         val gain = if (mode == MultiFrame.ASTRO) BracketPlanner.astroGainFromEv(shots.first().ev) else 0f
         val frame = withContext(Dispatchers.Default) { stack.result(tone, gain) }
-        val note = if (stack.skipped > 0) "${stack.skipped} of ${shots.size} frames moved too much and were left out" else null
+        val skippedNote = if (stack.skipped > 0) "${stack.skipped} of ${shots.size} frames moved too much and were left out" else null
+        val note = listOfNotNull(skippedNote, budget.note).joinToString(". ").ifEmpty { null }
         diagnostics.event(TAG, "$mode blended ${stack.frames} frames, ${stack.skipped} left out")
         Merged(frame, shots.first(), note, StackPipeline.Output(frame, 0, stack.frames, 1f, note))
     }
 
     /** Focus stack: each part of the photo from the frame where it is sharpest. */
     private suspend fun focusStack(shots: List<Shot>, progress: (String) -> Unit): Merged = withContext(Dispatchers.Default) {
-        val stack = FocusStack(decode(shots.first()))
+        val budget = budget(MultiFrame.FOCUS_STACK, shots.first()) { FOCUS_STACK_PLANES }
+        val stack = FocusStack(decode(shots.first(), budget.scale))
         shots.drop(1).forEachIndexed { n, shot ->
             progress("Merging ${n + 2}/${shots.size}")
-            stack.add(decode(shot))
+            stack.add(decode(shot, budget.scale))
         }
         val frame = stack.result()
-        val note = if (stack.skipped > 0) "${stack.skipped} frames could not be used" else null
+        val skippedNote = if (stack.skipped > 0) "${stack.skipped} frames could not be used" else null
+        val note = listOfNotNull(skippedNote, budget.note).joinToString(". ").ifEmpty { null }
         diagnostics.event(TAG, "Focus stack merged ${stack.frames} frames")
         Merged(frame, shots.first(), note, StackPipeline.Output(frame, 0, stack.frames, 1f, note))
     }
@@ -181,9 +242,14 @@ class StackProcessor(
         if (mode == MultiFrame.SMART && shots.size > 1 && com.presetcam.data.LabFlags(context).superResolution) {
             return superResolve(shots, referenceIndex, progress)
         }
-        val out = StackPipeline.stack(mode, shots.size, referenceIndex, THREADS, progress) { decode(shots[it]) }
+        val budget = budget(mode, shots[referenceIndex]) { StackPipeline.peakPlanes(it) }
+        val prefetchBytes = budget.bytes(StackPipeline.PREFETCH_PLANES)
+        // Checked before every read-ahead with the live heap, not only once at the start.
+        val canPrefetch = { budget.plan.prefetch && MemoryBudget.fits(prefetchBytes, MemoryBudget.Heap.runtime()) }
+        val out = StackPipeline.stack(mode, shots.size, referenceIndex, THREADS, progress, canPrefetch) { decode(shots[it], budget.scale) }
         diagnostics.event(TAG, "$mode merged ${out.framesMerged} frames, reference #$referenceIndex, used ${(out.acceptance * 100).toInt()}%")
-        return Merged(out.frame, shots[referenceIndex], out.note, out)
+        val note = listOfNotNull(out.note, budget.note).joinToString(". ").ifEmpty { null }
+        return Merged(out.frame, shots[referenceIndex], note, out.copy(note = note))
     }
 
     /**
@@ -222,18 +288,23 @@ class StackProcessor(
 
     private suspend fun fuse(shots: List<Shot>, progress: (String) -> Unit): Merged {
         progress("Merging ${shots.size} exposures")
+        // Every exposure is held at once, plus the fused output and the small weight planes.
+        val budget = budget(MultiFrame.HDR, shots.first()) { shots.size + HDR_EXTRA_PLANES }
         // The exposures decode side by side; the bracket is only three frames.
         val exposures = coroutineScope {
-            shots.map { shot -> async(Dispatchers.Default) { ExposureFusion.Exposure(decode(shot), shot.ev) } }.awaitAll()
+            shots.map { shot -> async(Dispatchers.Default) { ExposureFusion.Exposure(decode(shot, budget.scale), shot.ev) } }.awaitAll()
         }
         val out = StackPipeline.fuse(exposures)
         diagnostics.event(TAG, "HDR fused ${shots.size} exposures ${shots.map { it.ev }}")
-        return Merged(out.frame, shots[out.referenceIndex], null, out)
+        return Merged(out.frame, shots[out.referenceIndex], budget.note, out.copy(note = budget.note))
     }
 
-    private fun decode(shot: Shot): ArgbFrame {
-        val bitmap = BitmapFactory.decodeByteArray(shot.jpeg, 0, shot.jpeg.size, BitmapFactory.Options().apply {
+    /** Decodes [shot] at 1/[scale] of its size per side (the memory plan's working scale). */
+    private fun decode(shot: Shot, scale: Int = 1): ArgbFrame {
+        val jpeg = shot.jpeg
+        val bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
+            inSampleSize = scale.coerceAtLeast(1)
         }) ?: throw IllegalArgumentException("Frame could not be decoded")
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
@@ -271,8 +342,16 @@ class StackProcessor(
         write(bytes, reference.rotationDegrees, target, frame.width, frame.height)
     }
 
+    /** The sharpest of the first frames (small decodes, so this works even when memory ran out), else the first. */
+    private fun sharpestShot(shots: List<Shot>): Shot = try {
+        val candidates = shots.take(StackPipeline.REFERENCE_CANDIDATES)
+        candidates[StackPipeline.referenceIndex(candidates.map { sharpness(it) })]
+    } catch (e: OutOfMemoryError) {
+        shots.first()
+    }
+
     private suspend fun saveFallback(shots: List<Shot>, target: Target, note: String): Result = withContext(Dispatchers.IO) {
-        val shot = shots.first()
+        val shot = sharpestShot(shots)
         val uri = try {
             write(shot.jpeg, shot.rotationDegrees, target)
         } catch (e: IOException) {
@@ -332,6 +411,10 @@ class StackProcessor(
         const val MIME_JPEG = "image/jpeg"
         const val JPEG_QUALITY = 95
         const val SHARPNESS_SAMPLE = 8
+        /** Focus stack peak: the merged frame, the reference and the frame being added. */
+        const val FOCUS_STACK_PLANES = 3.0
+        /** HDR peak on top of one plane per exposure: the fused output and its half-resolution weights. */
+        const val HDR_EXTRA_PLANES = 1.5
         /** Long exposure keeps static detail crisp after averaging; moving parts stay smooth. */
         const val LONG_EXPOSURE_SHARPEN = 0.15f
         const val ROTATE_90 = 90

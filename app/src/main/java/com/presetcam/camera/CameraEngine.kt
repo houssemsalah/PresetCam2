@@ -93,6 +93,7 @@ import com.presetcam.domain.LensMap
 import com.presetcam.domain.Look
 import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.PhotoResolutions
+import com.presetcam.domain.BoundSession
 import com.presetcam.domain.PhotoSize
 import com.presetcam.domain.PhysicalLens
 import com.presetcam.domain.SceneMetering
@@ -142,6 +143,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -241,6 +243,10 @@ data class ActiveSession(
     val dualVideo: Boolean = false,
     /** The session records for a time-lapse. */
     val timeLapse: Boolean = false,
+    /** Size of the video stream CameraX really bound (VideoCapture.resolutionInfo); null in photo mode. */
+    val videoSize: PhotoSize? = null,
+    /** Frame rate the camera runs, from the capture results' AE target range; null until the first frame. */
+    val measuredFps: Int? = null,
 )
 
 sealed interface ApplyResult {
@@ -274,6 +280,11 @@ private data class BindKey(
     val previewFpsCap: Int? = null,
     /** Viewfinder frames for panorama or motion photos; only in plain photo sessions. */
     val frameTap: FrameTap? = null,
+    /**
+     * Photos with manual exposure: the still is taken without CameraX's auto-exposure precapture,
+     * which waits for AE to converge and never does with AE off (R4a: a manual still hung 54 s).
+     */
+    val manualStill: Boolean = false,
 )
 
 /**
@@ -386,11 +397,20 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private val _cameraIssue = MutableStateFlow<String?>(null)
     val cameraIssue: StateFlow<String?> = _cameraIssue.asStateFlow()
     /**
-     * Configurations the camera opened but refused to stream (CameraState ERROR_STREAM_CONFIG).
-     * On the S25 Ultra, Ultra HDR JPEG with the main lens locked by physical id is refused
-     * (diagnostics 2026-12-18 10:02). Kept for the app run so the fallback is chosen up front.
+     * Configurations the camera opened but refused to stream (CameraState ERROR_STREAM_CONFIG). A
+     * refusal is retried once before the configuration is given up, and given-up configurations
+     * expire once another one streams, unless they keep failing ([BindRefusals], R20). On the S25
+     * Ultra, Ultra HDR JPEG with the main lens locked by physical id is always refused (diagnostics
+     * 2026-12-18 10:02): that one becomes permanent for the run.
      */
-    private val failedKeys: MutableSet<BindKey> = mutableSetOf()
+    private val refusals = BindRefusals<BindKey>()
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** When the last bind started (elapsed realtime): a CAMERA_IN_USE soon after it is our own rebind race. */
+    private var lastBindAt: Long = 0L
+
+    /** [lastBindAt] of the bind whose refusal was already counted. */
+    private var refusalHandledForBind: Long = -1L
     private val _recorderSpec = MutableStateFlow(RecorderSpec.DEFAULT)
     /** Pro video's recorder settings; a change rebinds a video session that isn't recording. */
     val recorderSpec: StateFlow<RecorderSpec> = _recorderSpec.asStateFlow()
@@ -436,6 +456,27 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private set
     private var stateSource: androidx.lifecycle.LiveData<CameraState>? = null
     private var lastStateLog: String? = null
+    /**
+     * Waits up to [OPEN_WAIT_MS] for the bound camera to report OPEN; returns at once if it already is
+     * or if no CameraX camera is bound (the slow-motion path drives Camera2 itself). Right after the
+     * app comes back (screen on, unlock) the camera is still reopening, and a capture sent then fails
+     * with "Camera is closed" and loses a whole burst (R9).
+     */
+    private suspend fun awaitCameraOpen() {
+        val started = SystemClock.elapsedRealtime()
+        while (true) {
+            val bound = camera ?: return
+            if (bound.cameraInfo.cameraState.value?.type == CameraState.Type.OPEN) break
+            if (SystemClock.elapsedRealtime() - started > OPEN_WAIT_MS) {
+                diagnostics.warn(TAG, "Camera still not open after $OPEN_WAIT_MS ms; sending the request anyway")
+                return
+            }
+            kotlinx.coroutines.delay(OPEN_POLL_MS)
+        }
+        val waited = SystemClock.elapsedRealtime() - started
+        if (waited > 0) diagnostics.event(TAG, "Capture waited $waited ms for the camera to open")
+    }
+
     private val stateObserver = androidx.lifecycle.Observer<CameraState> { state ->
         val error = state.error
         val line = "Camera state ${state.type}" + (error?.let { " error=${it.code} ${cameraErrorName(it.code)}" } ?: "")
@@ -445,19 +486,88 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
         cameraHeldElsewhere = error?.code in HELD_ELSEWHERE_ERRORS
         val refused = boundKey
-        if (error?.code == CameraState.ERROR_STREAM_CONFIG && refused != null && failedKeys.add(refused)) {
-            diagnostics.warn(
-                TAG,
-                "Camera refused to stream lens=${refused.lockedLensId ?: "auto"} uhdr=${refused.ultraHdr} gpu=${refused.gpuFilter}; " +
-                    "switching to a configuration it accepts",
-            )
-            _configFailures.update { it + 1 }
-        }
+        if (error != null && refused != null) onRefusal(refused, error.code)
         _cameraIssue.value = when {
             error != null -> cameraErrorText(error.code)
             state.type == CameraState.Type.OPEN -> null
             else -> _cameraIssue.value
         }
+    }
+
+    /**
+     * A bound configuration was refused. STREAM_CONFIG is a strike against the configuration: retried
+     * once after [REFUSAL_RETRY_MS], given up after a second refusal in a row. CAMERA_IN_USE within
+     * [REBIND_RACE_MS] of our own bind is the previous session still closing: retried, never counted.
+     */
+    private fun onRefusal(key: BindKey, code: Int) {
+        if (code != CameraState.ERROR_STREAM_CONFIG && code != CameraState.ERROR_CAMERA_IN_USE) return
+        // CameraX may report the same error state more than once: one refusal per bind.
+        if (refusalHandledForBind == lastBindAt) return
+        refusalHandledForBind = lastBindAt
+        val describe = "lens=${key.lockedLensId ?: "auto"} uhdr=${key.ultraHdr} gpu=${key.gpuFilter} fmt=${key.session.photoFormat}"
+        when {
+            code == CameraState.ERROR_STREAM_CONFIG -> when (refusals.refused(key)) {
+                BindRefusals.Verdict.RETRY -> {
+                    diagnostics.warn(TAG, "Camera refused to stream $describe; retrying the same configuration in $REFUSAL_RETRY_MS ms")
+                    retrySameKey(key)
+                }
+                BindRefusals.Verdict.GIVE_UP -> {
+                    diagnostics.warn(
+                        TAG,
+                        "Camera refused $describe twice in a row; gave up on it" +
+                            (if (refusals.isPermanent(key)) " for this run" else " until another configuration streams") +
+                            ", switching to one it accepts",
+                    )
+                    _configFailures.update { it + 1 }
+                }
+            }
+            code == CameraState.ERROR_CAMERA_IN_USE && SystemClock.elapsedRealtime() - lastBindAt < REBIND_RACE_MS -> {
+                diagnostics.warn(TAG, "Camera in use right after our rebind ($describe): the previous session is still closing; retrying")
+                retrySameKey(key)
+            }
+        }
+    }
+
+    /** Rebinds [key] after [REFUSAL_RETRY_MS] if it is still the bound configuration. */
+    private fun retrySameKey(key: BindKey) {
+        mainHandler.postDelayed({
+            if (boundKey == key && activeRecording == null) {
+                requestedKey = null
+                _configFailures.update { it + 1 }
+            }
+        }, REFUSAL_RETRY_MS)
+    }
+
+    /**
+     * For RAW or RAW+JPEG on a locked lens: the same lens with JPEG only, tried before the lens lock is
+     * dropped, so a lens that cannot stream RAW still gives its own photo instead of a 1x DNG (R3).
+     */
+    private fun jpegOnLens(key: BindKey): List<BindKey> =
+        if (key.lockedLensId != null && key.session.photoFormat.includesRaw) {
+            val jpeg = key.session.copy(photoFormat = PhotoFormat.JPEG)
+            listOf(key.copy(session = jpeg), key.copy(session = jpeg, ultraHdr = false))
+        } else {
+            emptyList()
+        }
+
+    /**
+     * After unbinding, waits up to [CLOSE_WAIT_MS] for [previous] to close, so the next configuration
+     * is not opened while the old session still holds the camera (both 5x refusals of R20 happened then).
+     */
+    private suspend fun awaitClosed(previous: Camera?) {
+        previous ?: return
+        val started = SystemClock.elapsedRealtime()
+        while (true) {
+            val type = previous.cameraInfo.cameraState.value?.type
+            if (type == null || type == CameraState.Type.CLOSED || type == CameraState.Type.PENDING_OPEN) break
+            if (SystemClock.elapsedRealtime() - started > CLOSE_WAIT_MS) {
+                diagnostics.warn(TAG, "Previous camera still $type after $CLOSE_WAIT_MS ms; binding anyway")
+                return
+            }
+            kotlinx.coroutines.delay(OPEN_POLL_MS)
+        }
+        val waited = SystemClock.elapsedRealtime() - started
+        if (waited > 0) diagnostics.event(TAG, "Waited $waited ms for the previous camera to close")
     }
 
     private val _active = MutableStateFlow<ActiveSession?>(null)
@@ -530,6 +640,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     /** Set by the UI (ScreenFlashView); used for FLASH_MODE_SCREEN on the front camera. */
     @Volatile
     var screenFlash: ImageCapture.ScreenFlash? = null
+        set(value) {
+            field = value
+            // The flash view appears only once screen flash is turned on, after the session applied
+            // the setting without it: apply it again now that the screen can light up.
+            lastFlash?.let { (flash, caps) -> applyFlash(flash, caps) }
+        }
+
+    /** The flash setting last applied, so a late screen-flash view can take effect at once. */
+    private var lastFlash: Pair<FlashSetting, CameraCapabilities>? = null
 
     private val shutterSound: MediaActionSound by lazy {
         MediaActionSound().apply {
@@ -600,6 +719,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 .filter { manager.isExtensionAvailable(selector, it.toExtensionMode()) }
                 .toSet()
         }.orEmpty()
+        val zoomableExtensions = zoomableExtensionsOf(c2.cameraId, extensions)
 
         // CameraX reports frame-rate ranges per camera, not per quality, so each quality is
         // capped with the Camera2 stream configuration map: the fastest MediaRecorder-compatible
@@ -634,6 +754,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             equivalentFocalMmAt1x = equivalent,
             zoomStops = stops,
             extensions = extensions,
+            zoomableExtensions = zoomableExtensions,
             videoFps = videoFps,
             highSpeedFps = highSpeedFps,
             lenses = lenses,
@@ -648,6 +769,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             sensorDiagonalMm = sensorSize?.let { sqrt(it.width * it.width + it.height * it.height) } ?: 0f,
             isFront = facing == LensFacing.FRONT,
             photoSizes = streamMap?.let { photoSizesOf(it) }.orEmpty(),
+            rawSizes = streamMap?.getOutputSizes(ImageFormat.RAW_SENSOR).orEmpty().map { PhotoSize(it.width, it.height) },
             focusCalibration = when (c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION)) {
                 CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_CALIBRATED -> FocusCalibration.CALIBRATED
                 CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_APPROXIMATE -> FocusCalibration.APPROXIMATE
@@ -655,6 +777,39 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 else -> FocusCalibration.UNKNOWN
             },
         )
+    }
+
+    /**
+     * The extensions among [available] that accept a zoom ratio on camera [cameraId]: Camera2 lists
+     * CONTROL_ZOOM_RATIO among each extension's capture request keys (Android 13+). Empty below
+     * Android 13 or when the query fails, so zoomed extension presets fall back to the optical lens.
+     */
+    private fun zoomableExtensionsOf(cameraId: String, available: Set<ExtensionKind>): Set<ExtensionKind> {
+        if (available.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptySet()
+        return try {
+            val manager = appContext.getSystemService(CameraManager::class.java) ?: return emptySet()
+            val chars = manager.getCameraExtensionCharacteristics(cameraId)
+            val supported = chars.supportedExtensions.toSet()
+            available.filter { kind ->
+                val mode = kind.toCamera2Extension() ?: return@filter false
+                mode in supported && android.hardware.camera2.CaptureRequest.CONTROL_ZOOM_RATIO in chars.getAvailableCaptureRequestKeys(mode)
+            }.toSet().also { diagnostics.event(TAG, "Extensions that zoom on camera $cameraId: ${it.ifEmpty { "none" }}") }
+        } catch (e: android.hardware.camera2.CameraAccessException) {
+            diagnostics.warn(TAG, "Extension zoom support unknown: ${e.message.orEmpty()}")
+            emptySet()
+        } catch (e: IllegalArgumentException) {
+            diagnostics.warn(TAG, "Extension zoom support unknown: ${e.message.orEmpty()}")
+            emptySet()
+        }
+    }
+
+    private fun ExtensionKind.toCamera2Extension(): Int? = when (this) {
+        ExtensionKind.AUTO -> android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_AUTOMATIC
+        ExtensionKind.FACE_RETOUCH -> android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH
+        ExtensionKind.BOKEH -> android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_BOKEH
+        ExtensionKind.HDR -> android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_HDR
+        ExtensionKind.NIGHT -> android.hardware.camera2.CameraExtensionCharacteristics.EXTENSION_NIGHT
+        ExtensionKind.NONE -> null
     }
 
     /** JPEG sizes from the stream map: the normal list, then the slower high-resolution list. */
@@ -704,6 +859,20 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         )
         if (lenses.isNotEmpty()) lensCache[facing] = lenses
         return lenses
+    }
+
+    /**
+     * The physical lenses of [facing], read now when the cache is still empty: a locked bind must
+     * never ask for the logical camera's size only because the lens list was not loaded yet (R3).
+     */
+    private fun lensesNow(facing: LensFacing): List<PhysicalLens> = lensCache[facing] ?: run {
+        val info = cameraInfoFor(facing) ?: return emptyList()
+        val c2 = Camera2CameraInfo.from(info)
+        val equivalent = equivalentFocal(
+            c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull(),
+            c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE),
+        ) ?: DEFAULT_EQUIVALENT_FOCAL_MM
+        lensesFor(facing, info, equivalent)
     }
 
     /** One physical lens with its own limits; null when it does not report a focal length and sensor size. */
@@ -816,7 +985,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val key = bindKeyFor(plan, assistant, facing, caps, frameTap)
         val highSpeedRunning = highSpeedConfig != null && key == requestedKey
         val needsRebind = (camera == null && !highSpeedRunning) || key != requestedKey || surfaceProvider !== boundSurfaceProvider ||
-            boundKey in failedKeys
+            refusals.isFailed(boundKey)
         if (needsRebind) {
             if (activeRecording != null) return@withLock ApplyResult.BusyRecording
             diagnostics.event(
@@ -828,22 +997,25 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 },
             )
             beforeRebind()
-            // Try what was asked, then drop the lens lock (keeping Ultra HDR), then Ultra HDR,
-            // then the GPU filter; skip anything the camera already refused to stream.
+            // Try what was asked, then drop Ultra HDR (keeping the lens lock), then the lens lock,
+            // then the GPU filter; skip anything the camera refused to stream. The lens comes from
+            // the zoom pill or the preset, and the optical lens matters more than the HDR container:
+            // dropping the lock first saved 5x + Ultra HDR photos from the 3x lens (R7).
             // Motion photos give way first (they are an extra); a panorama needs its frames and keeps them longest.
             val withoutMotion = if (key.frameTap == FrameTap.MOTION) listOf(key.copy(frameTap = null)) else emptyList()
             val all = listOf(
                 key,
                 key.copy(recorder = key.recorder.safe()),
             ) + withoutMotion + listOf(
-                key.copy(lockedLensId = null),
                 key.copy(ultraHdr = false),
+            ) + jpegOnLens(key) + listOf(
+                key.copy(lockedLensId = null),
                 key.copy(lockedLensId = null, ultraHdr = false),
                 key.copy(gpuFilter = false),
                 key.copy(lockedLensId = null, ultraHdr = false, gpuFilter = false),
                 key.copy(lockedLensId = null, ultraHdr = false, gpuFilter = false, frameTap = null),
             ).distinct()
-            val candidates = all.filter { it !in failedKeys }.ifEmpty { listOf(all.last()) }
+            val candidates = all.filter { !refusals.isFailed(it) }.ifEmpty { listOf(all.last()) }
             val bound = candidates.firstOrNull { candidate ->
                 if (candidate != key) {
                     diagnostics.warn(
@@ -852,10 +1024,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                             (if (candidate.lockedLensId == null && key.lockedLensId != null) " lens lock ${key.lockedLensId}" else "") +
                             (if (!candidate.ultraHdr && key.ultraHdr) " Ultra HDR" else "") +
                             (if (!candidate.gpuFilter && key.gpuFilter) " GPU filter" else "") +
+                            (if (!candidate.session.photoFormat.includesRaw && key.session.photoFormat.includesRaw) " RAW" else "") +
                             (if (candidate.frameTap == null && key.frameTap != null) " ${key.frameTap} frames" else ""),
                     )
                 }
                 bind(lifecycleOwner, surfaceProvider, plan, candidate)
+            }
+            if (bound != null && !bound.session.photoFormat.includesRaw && key.session.photoFormat.includesRaw && bound.lockedLensId != null) {
+                // Never a silent 1x DNG for a RAW preset on a locked lens: say the lens gives JPEG only (R3).
+                _notices.tryEmit("This lens can't stream RAW here: photos are JPEG only, still from this lens")
             }
             if (bound == null && key.slowMotion && startHighSpeed(key, plan, caps, assistant)) {
                 requestedKey = key
@@ -894,7 +1071,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * largest size (RAW size for RAW and RAW+JPEG), since a locked lens streams only sizes of its own map.
      */
     private fun selectorSize(key: BindKey): PhotoSize? = key.photoSize ?: key.lockedLensId?.let { id ->
-        lensCache[key.facing]?.firstOrNull { it.id == id }?.let { lens ->
+        lensesNow(key.facing).firstOrNull { it.id == id }?.let { lens ->
             if (key.session.photoFormat == PhotoFormat.JPEG) lens.maxPhotoSize else lens.maxRawSize ?: lens.maxPhotoSize
         }
     }
@@ -908,9 +1085,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             },
         )
         selectorSize(key)?.let { size ->
-            builder.setResolutionStrategy(
-                ResolutionStrategy(Size(size.width, size.height), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
-            )
+            // A size the user picked falls back upward (and the photo is scaled down to it afterwards):
+            // falling back downward turned 10 MP and 3 MP into 1920x1440 (R8). A locked lens's own
+            // size falls back downward, since the lens refuses anything larger than its own map.
+            val rule = if (key.photoSize != null && key.lockedLensId == null) {
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+            } else {
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+            }
+            builder.setResolutionStrategy(ResolutionStrategy(Size(size.width, size.height), rule))
             if (size.highResolution) builder.setAllowedResolutionMode(ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
         }
         return builder.build()
@@ -965,6 +1148,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 _recorderSpec.value.copy(extras = extras).let { if (hlg && !gpu) it else it.copy(sdrMonitor = false) }
             },
             frameTap = frameTap.takeIf { isPhoto && preset.extension == ExtensionKind.NONE },
+            manualStill = isPhoto && plan.manual != null && preset.extension == ExtensionKind.NONE,
         )
     }
 
@@ -992,7 +1176,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         null
     }
 
-    private fun bind(
+    private suspend fun bind(
         lifecycleOwner: LifecycleOwner,
         surfaceProvider: Preview.SurfaceProvider,
         plan: ExposurePlan,
@@ -1000,9 +1184,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     ): Boolean {
         val cameraProvider = provider ?: return false
         stopHighSpeed()
-        camera?.let { clearOverrides(it) }
+        val previous = camera
+        previous?.let { clearOverrides(it) }
         cameraProvider.unbindAll()
         camera = null
+        awaitClosed(previous)
+        lastBindAt = SystemClock.elapsedRealtime()
         dropMetering(newSession = true)
         _sensorFrame.value = null
         adaptiveDetail = null
@@ -1138,13 +1325,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             videoSnapshots = snapshotCapture != null,
             dualVideo = key.recorder.extras.dual != null && key.session.mode == CaptureMode.VIDEO,
             timeLapse = key.recorder.extras.timeLapse && key.session.mode == CaptureMode.VIDEO,
+            videoSize = videoCapture?.resolutionInfo?.resolution?.let { PhotoSize(it.width, it.height) },
         )
         diagnostics.event(
             TAG,
             "Bound ${key.session.mode} ext=${key.session.extension} fmt=${key.session.photoFormat} " +
                 "q=${key.session.videoQuality}@${boundFps ?: "-"} lens=${key.lockedLensId ?: "auto"} uhdr=${key.ultraHdr} " +
                 "hlg=${key.hlgVideo} stab=${key.stabilization} gpu=${key.gpuFilter} zoom=${plan.preset.zoomRatio} " +
-                "photo=${_active.value?.photoSize?.let { "${it.width}x${it.height}" } ?: "-"} asked=${selectorSize(key)?.let { "${it.width}x${it.height}" } ?: "largest"} lensCache=${lensCache[key.facing]?.size ?: 0}",
+                "photo=${_active.value?.photoSize?.let { "${it.width}x${it.height}" } ?: "-"} asked=${selectorSize(key)?.let { "${it.width}x${it.height}" } ?: "largest"} lensCache=${lensCache[key.facing]?.size ?: 0}" +
+                (_active.value?.videoSize?.let { " video=${it.width}x${it.height}" } ?: ""),
         )
         return true
     }
@@ -1156,6 +1345,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      */
     @SuppressLint("UnsafeOptInUsageError")
     private fun captureModeFor(key: BindKey, extension: ExtensionKind): Int = when {
+        // Manual exposure: no AE precapture to wait for (the sensor values are already set).
+        key.manualStill -> ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
         key.capturePriority == CapturePriority.QUALITY -> ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
         extension == ExtensionKind.NONE && !key.ultraHdr && key.session.photoFormat == PhotoFormat.JPEG ->
             ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG
@@ -1325,7 +1516,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         return try {
             cameraProvider.bindToLifecycle(lifecycleOwner, selector, config).also { videoCapture = capture }
         } catch (e: IllegalArgumentException) {
-            diagnostics.event(TAG, "Slow-motion session rejected at $fps fps", e)
+            diagnostics.warn(TAG, "Slow-motion session rejected at $fps fps: ${e.message.orEmpty()}")
             null
         } catch (e: IllegalStateException) {
             diagnostics.event(TAG, "Slow-motion bind failed", e)
@@ -1369,13 +1560,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }.build()
         cameraProvider.bindToLifecycle(lifecycleOwner, selector, group)
     } catch (e: IllegalArgumentException) {
-        diagnostics.event(TAG, "Use case combination rejected", e)
+        // The caller tries the next configuration: a warning, not an error (N26).
+        diagnostics.warn(TAG, "Use case combination rejected: ${e.message.orEmpty()}")
         null
     } catch (e: IllegalStateException) {
-        diagnostics.event(TAG, "Bind failed", e)
+        diagnostics.warn(TAG, "Bind failed: ${e.message.orEmpty()}")
         null
     } catch (e: UnsupportedOperationException) {
-        diagnostics.event(TAG, "Bind unsupported", e)
+        diagnostics.warn(TAG, "Bind unsupported: ${e.message.orEmpty()}")
         null
     }
 
@@ -1405,7 +1597,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
         // The planner snapped nominal zooms to the lens ("3x" is 2.74x), so a locked lens runs at its own base.
         val zoom = (plan.lens?.zoomBase ?: preset.zoomRatio).coerceIn(caps.minZoom, caps.maxZoom)
-        guarded("Zoom") { boundCamera.cameraControl.setZoomRatio(zoom).await() }
+        val zoomToSet = zoomWithinRange(boundCamera, zoom)
+        guarded("Zoom") { boundCamera.cameraControl.setZoomRatio(zoomToSet).await() }
 
         val exposureState = boundCamera.cameraInfo.exposureState
         presetEvThirds = preset.exposure.evThirds
@@ -1413,7 +1606,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             guarded("EV") { boundCamera.cameraControl.setExposureCompensationIndex(evIndex(exposureState, presetEvThirds + highlightBiasThirds)).await() }
         }
 
-        val flash = preset.options.flash ?: assistant.flash
+        // A flash needs an auto-exposure precapture, which never converges with manual exposure.
+        val wantedFlash = preset.options.flash ?: assistant.flash
+        val flash = if (plan.manual != null && preset.mode == CaptureMode.PHOTO && wantedFlash != FlashSetting.OFF) {
+            diagnostics.event(TAG, "Flash $wantedFlash is off for a photo with manual exposure")
+            FlashSetting.OFF
+        } else {
+            wantedFlash
+        }
         applyFlash(flash, caps)
         if (caps.hasFlash) {
             val torch = preset.mode == CaptureMode.VIDEO && flash == FlashSetting.ON
@@ -1476,17 +1676,21 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         faceDetectMode(boundCamera)?.let { builder.setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, it) }
 
         val control = Camera2CameraControl.from(boundCamera.cameraControl)
+        // The single source of truth for what the session should run is recorded *before* the
+        // request goes out: any restore (metering override released, a burst finishing) that runs
+        // while this request is in flight puts back these options, never the previous (auto) set (R4).
+        liveOptions = builder.build()
         guarded("Camera2 options") {
             control.setCaptureRequestOptions(builder.build()).await()
             if (wb == WhiteBalance.Locked) {
                 // Let AWB converge on the scene before freezing it.
                 if (lastAppliedWb != WhiteBalance.Locked) delay(AWB_CONVERGE_MS)
                 builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
+                liveOptions = builder.build()
                 control.setCaptureRequestOptions(builder.build()).await()
             }
             lastAppliedWb = wb
         }
-        liveOptions = builder.build()
         meteringAllowed = preset.focus == FocusSetting.Auto || preset.focus == FocusSetting.Hyperfocal
         // The options above replaced everything: put the smart camera's regions back on top.
         val override = meteringOverride
@@ -1577,6 +1781,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 override fun onError(message: String, error: Throwable?) {
                     diagnostics.error(TAG, message, error)
                     _cameraIssue.value = message
+                }
+
+                override fun onNote(message: String) {
+                    diagnostics.warn(TAG, message)
+                    _notices.tryEmit(message)
                 }
             },
         )
@@ -1687,6 +1896,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * the UI has provided its screen-flash view; AUTO cannot meter for a screen, so it stays off.
      */
     private fun applyFlash(flash: FlashSetting, caps: CameraCapabilities) {
+        lastFlash = flash to caps
         val capture = imageCapture ?: return
         if (caps.isFront) {
             val screen = screenFlash
@@ -1968,6 +2178,25 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         guarded("Highlight priority") { boundCamera.cameraControl.setExposureCompensationIndex(evIndex(state, presetEvThirds + thirds)).await() }
     }
 
+    /**
+     * [zoom] once the bound camera's own zoom range allows it. Right after a bind the new camera's
+     * zoom state can still hold a default range ([1.0, 8.0] while the ultra-wide's 0.6 was asked: N26),
+     * so this waits up to [ZOOM_RANGE_WAIT_MS] for the real range, then clamps to whatever it is.
+     */
+    private suspend fun zoomWithinRange(target: Camera, zoom: Float): Float {
+        val started = SystemClock.elapsedRealtime()
+        while (true) {
+            val state = target.cameraInfo.zoomState.value
+            if (state != null && zoom in state.minZoomRatio..state.maxZoomRatio) return zoom
+            if (SystemClock.elapsedRealtime() - started > ZOOM_RANGE_WAIT_MS) {
+                val clamped = state?.let { zoom.coerceIn(it.minZoomRatio, it.maxZoomRatio) } ?: zoom
+                diagnostics.warn(TAG, "Zoom $zoom outside the camera's range ${state?.minZoomRatio}..${state?.maxZoomRatio} after $ZOOM_RANGE_WAIT_MS ms; using $clamped")
+                return clamped
+            }
+            delay(OPEN_POLL_MS)
+        }
+    }
+
     private suspend fun guarded(what: String, block: suspend () -> Unit) {
         try {
             block()
@@ -2017,16 +2246,25 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      */
     suspend fun takePhoto(format: PhotoFormat, tags: PhotoTags, onCaptured: () -> Unit = {}): CaptureOutcome {
         val pressedAt = SystemClock.elapsedRealtime()
+        // 35 mm-equivalent focal length of the 1x lens, for the read-back's zoom check.
+        var oneXEquivalentMm: Float? = null
         if (!tags.focusFirst) _perf.update { it.copy(focusWaitMs = null) }
         var filter: GradeParams? = null
         var finishing = FinishSettings.NONE
+        // A picked photo size the session could only bind larger: the photo is scaled down to it (R8).
+        var downscale: Float? = null
         var burst: List<StackProcessor.Shot>? = null
         var keptRaw: android.net.Uri? = null
         var rawFrames: List<java.io.File> = emptyList()
         val stamp = timestamp()
         val captured = sessionLock.withLock {
             val capture = imageCapture ?: return@withLock CaptureOutcome.Failed("Camera is not ready")
+            // Right after the app comes back (screen on, unlock) the camera is still reopening; a
+            // capture sent then fails with "Camera is closed" and loses a whole night burst.
+            awaitCameraOpen()
             if (tags.focusFirst) camera?.let { focusBeforeShot(it) }
+            oneXEquivalentMm = lensCache[boundKey?.facing ?: LensFacing.BACK]?.minByOrNull { kotlin.math.abs(it.zoomBase - 1f) }?.equivalentFocalMm
+            downscale = PhotoResolutions.downscale(boundKey?.photoSize, _active.value?.photoSize)
             val ultraHdr = boundKey?.ultraHdr == true
             // Photos get the filter when the viewfinder showed it, or when the plan moved the look
             // to the saved photo (Night/Portrait, or Ultra HDR kept with a look).
@@ -2059,7 +2297,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // The stage timings are cleared and read under the lock, so each photo's line has its own numbers.
         return processingLock.withLock {
             _perf.update { it.copy(processingMs = null, mergeMs = null, saveMs = null, lookMs = null) }
-            val finished = finish(captured, burst, keptRaw, rawFrames, filter, finishing, tags, stamp)
+            val finished = finish(captured, burst, keptRaw, rawFrames, filter, finishing, tags, stamp, downscale.takeIf { burst == null })
             val processing = SystemClock.elapsedRealtime() - capturedAt
             val stats = _perf.updateAndGet { it.copy(processingMs = processing) }
             val stages = listOfNotNull(
@@ -2070,8 +2308,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             )
             val detail = if (stages.isEmpty()) "" else " (${stages.joinToString(", ")})"
             diagnostics.event(TAG, "Photo $kind: frames in ${capturedAt - pressedAt} ms, finished in $processing ms$detail")
-            tags.planned?.let { recordReadback(it, actual, finished) }
-            finished
+            val warning = tags.planned?.let { recordReadback(it, actual, finished, oneXEquivalentMm) }
+            if (warning != null && finished is CaptureOutcome.Saved) {
+                finished.copy(note = listOfNotNull(finished.note, warning).joinToString(". "))
+            } else {
+                finished
+            }
         }
     }
 
@@ -2080,16 +2322,34 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * reported values and the differences into each plain JPEG as XMP. Files that already carry
      * XMP (Ultra HDR, motion photos) are left untouched; their read-back is in the log only.
      */
-    private suspend fun recordReadback(planned: PlannedCapture, actual: ActualCapture, outcome: CaptureOutcome) {
-        val saved = outcome as? CaptureOutcome.Saved ?: return
-        val differences = CaptureReadback.differences(planned, actual)
-        diagnostics.event(TAG, "Read-back ${planned.presetName}: ${differences.joinToString("; ").ifEmpty { "as planned" }}")
-        val xmp = CaptureReadback.xmp(planned, actual, differences)
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    /**
+     * Also measures the saved photo itself: its framing (35 mm-equivalent focal length against the 1x
+     * lens's [oneXEquivalentMm], R24) and whether it carries a gain map (R7). Returns the difference to
+     * show on screen, or null when the photo is as planned.
+     */
+    private suspend fun recordReadback(planned: PlannedCapture, atShutter: ActualCapture, outcome: CaptureOutcome, oneXEquivalentMm: Float?): String? {
+        val saved = outcome as? CaptureOutcome.Saved ?: return null
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val resolver = appContext.contentResolver
-            saved.uris.filter { resolver.getType(it) == MIME_JPEG }.forEach { uri ->
+            val jpegs = saved.uris.filter { resolver.getType(it) == MIME_JPEG }
+            val contents = jpegs.associateWith { uri -> readOrNull(uri) }
+            // The last JPEG is the photo itself (a merge's result follows any kept frames).
+            val photo = jpegs.lastOrNull()?.let { contents[it] }
+            val actual = atShutter.copy(
+                effectiveZoom = photo?.let { effectiveZoom(it, oneXEquivalentMm) },
+                gainMap = photo?.let { com.presetcam.domain.hdr.GainMapDetector.present(it) },
+            )
+            val differences = CaptureReadback.differences(planned, actual)
+            diagnostics.event(
+                TAG,
+                "Read-back ${planned.presetName}: ${differences.joinToString("; ").ifEmpty { "as planned" }}" +
+                    " (zoom ${actual.effectiveZoom?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "?"}x of ${planned.zoom}x, " +
+                    "gain map ${actual.gainMap ?: "?"} uhdr planned ${planned.ultraHdr})",
+            )
+            val xmp = CaptureReadback.xmp(planned, actual, differences)
+            jpegs.forEach { uri ->
                 try {
-                    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@forEach
+                    val bytes = contents[uri] ?: return@forEach
                     if (JpegXmp.hasXmp(bytes)) return@forEach
                     val tagged = JpegXmp.insert(bytes, xmp)
                     if (tagged.size <= bytes.size) return@forEach
@@ -2102,6 +2362,31 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     diagnostics.warn(TAG, "Read-back not written to $uri: ${e.message.orEmpty()}")
                 }
             }
+            CaptureReadback.visibleWarning(planned, actual)
+        }
+    }
+
+    private fun readOrNull(uri: android.net.Uri): ByteArray? = try {
+        appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+    } catch (e: java.io.IOException) {
+        diagnostics.warn(TAG, "Read-back could not read $uri: ${e.message.orEmpty()}")
+        null
+    } catch (e: SecurityException) {
+        diagnostics.warn(TAG, "Read-back could not read $uri: ${e.message.orEmpty()}")
+        null
+    }
+
+    /** The saved JPEG's zoom against the 1x lens: EXIF 35 mm-equivalent focal length (times any digital zoom). */
+    private fun effectiveZoom(jpeg: ByteArray, oneXEquivalentMm: Float?): Float? {
+        val base = oneXEquivalentMm?.takeIf { it > 0f } ?: return null
+        return try {
+            val exif = ExifInterface(java.io.ByteArrayInputStream(jpeg))
+            val equivalent = exif.getAttributeInt(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, 0)
+            if (equivalent <= 0) return null
+            val digital = exif.getAttributeDouble(ExifInterface.TAG_DIGITAL_ZOOM_RATIO, 1.0).takeIf { it >= 1.0 } ?: 1.0
+            (equivalent * digital / base).toFloat()
+        } catch (e: java.io.IOException) {
+            null
         }
     }
 
@@ -2137,7 +2422,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             var outcome: CaptureOutcome = CaptureOutcome.Failed("The photo could not be captured")
             withRequestOverrides { control ->
                 setExposure(control, exposure)
-                outcome = saveFormat(capture, format, metadata, stamp)
+                // The exposure is set by hand for this shot: guard against a capture stuck waiting for 3A.
+                outcome = saveFormat(capture, format, metadata, stamp, stillWatchdogMs(exposure.shutterNanos))
             }
             val saved = outcome
             return if (saved is CaptureOutcome.Saved && darker >= AUTO_ISO_NOTE_STOPS) {
@@ -2146,8 +2432,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 saved
             }
         }
-        return saveFormat(capture, format, metadata, stamp)
+        return saveFormat(capture, format, metadata, stamp, tags.planned?.manual?.let { stillWatchdogMs(it.shutterNanos) })
     }
+
+    /**
+     * How long a still with auto exposure off may take before it is abandoned: [STILL_WATCHDOG_MS]
+     * on top of twice the exposure. Long enough for any real exposure, short enough that a capture
+     * stuck waiting for 3A does not finish a minute later with other settings (R4a).
+     */
+    private fun stillWatchdogMs(shutterNanos: Long): Long = STILL_WATCHDOG_MS + 2 * shutterNanos / 1_000_000L
 
     /**
      * The exposure for a single photo under the Auto ISO limits, with how many stops darker than
@@ -2164,15 +2457,49 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         return exposure to darker
     }
 
-    private suspend fun saveFormat(capture: ImageCapture, format: PhotoFormat, metadata: ImageCapture.Metadata, stamp: String): CaptureOutcome {
-        return when (format) {
-            PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG, metadata))
-            PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG, metadata))
+    /** [watchdogMs], when set, abandons a capture that has not finished in time ([withStillWatchdog]). */
+    private suspend fun saveFormat(
+        capture: ImageCapture,
+        format: PhotoFormat,
+        metadata: ImageCapture.Metadata,
+        stamp: String,
+        watchdogMs: Long? = null,
+    ): CaptureOutcome = withStillWatchdog(watchdogMs) { late ->
+        when (format) {
+            PhotoFormat.JPEG -> saveSingle(capture, photoOptions("PC_$stamp", MIME_JPEG, metadata), late)
+            PhotoFormat.RAW -> saveSingle(capture, photoOptions("PC_$stamp", MIME_DNG, metadata), late)
             PhotoFormat.RAW_JPEG -> saveRawPlusJpeg(
                 capture,
                 photoOptions("PC_$stamp", MIME_DNG, metadata),
                 photoOptions("PC_$stamp", MIME_JPEG, metadata),
+                late,
             )
+        }
+    }
+
+    /**
+     * Runs a still capture with a watchdog: when it has not finished after [watchdogMs], it is logged
+     * and abandoned, the user is told, and a file the camera still saves afterwards (with whatever
+     * settings it ended up with) is deleted instead of being kept as if it were the planned photo.
+     */
+    private suspend fun withStillWatchdog(
+        watchdogMs: Long?,
+        capture: suspend (onLate: (List<android.net.Uri>) -> Unit) -> CaptureOutcome,
+    ): CaptureOutcome {
+        if (watchdogMs == null) return capture { }
+        val late: (List<android.net.Uri>) -> Unit = { uris ->
+            diagnostics.warn(TAG, "Abandoned capture finished late; deleting ${uris.size} file(s) saved with other settings")
+            uris.forEach { uri ->
+                try {
+                    appContext.contentResolver.delete(uri, null, null)
+                } catch (e: SecurityException) {
+                    diagnostics.warn(TAG, "Late capture $uri not deleted: ${e.message.orEmpty()}")
+                }
+            }
+        }
+        return kotlinx.coroutines.withTimeoutOrNull(watchdogMs) { capture(late) } ?: run {
+            diagnostics.error(TAG, "Still capture stuck for $watchdogMs ms (auto exposure off, waiting for 3A); abandoned")
+            CaptureOutcome.Failed("The camera did not take the photo with these exposure settings. Try again")
         }
     }
 
@@ -2186,6 +2513,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         finishing: FinishSettings,
         tags: PhotoTags,
         stamp: String,
+        downscale: Float? = null,
     ): CaptureOutcome {
         // A RAW night stack merges its DNGs into the kept one first, so the gallery's DNG is the clean one.
         val rawNote = if (keptRaw != null) {
@@ -2216,7 +2544,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // photo, outside the session lock so the viewfinder keeps responding.
         val lookStarted = SystemClock.elapsedRealtime()
         val notes = jpegs.mapNotNull { uri ->
-            if (applied == null && retouch == null && !addGainmap && !finish.worthAPass) {
+            if (applied == null && retouch == null && !addGainmap && !finish.worthAPass && downscale == null) {
                 tagPreset(uri, tags.presetName)
                 return@mapNotNull null
             }
@@ -2226,7 +2554,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 null
             }
             val filterStarted = SystemClock.elapsedRealtime()
-            when (val result = photoFilter.apply(uri, applied, retouch, save, addGainmap = addGainmap, presetName = tags.presetName, finish = finish)) {
+            when (val result = photoFilter.apply(uri, applied, retouch, save, addGainmap = addGainmap, presetName = tags.presetName, finish = finish, downscale = downscale)) {
                 is PhotoFilter.Result.Processed -> {
                     diagnostics.event(
                         TAG,
@@ -2244,8 +2572,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 }
             }
         }
-        if (applied != null || retouch != null || addGainmap || finish.worthAPass) _perf.update { it.copy(lookMs = SystemClock.elapsedRealtime() - lookStarted) }
-        return outcome.copy(note = notes.firstOrNull() ?: outcome.note)
+        if (applied != null || retouch != null || addGainmap || finish.worthAPass || downscale != null) _perf.update { it.copy(lookMs = SystemClock.elapsedRealtime() - lookStarted) }
+        // The capture's own note (a merge that fell back to one frame for lack of memory, heavy
+        // movement) must stay visible next to a processing note such as "no face found".
+        val note = listOfNotNull(outcome.note, notes.firstOrNull()).distinct().joinToString(". ").ifEmpty { null }
+        return outcome.copy(note = note)
     }
 
     /** Writes the preset name into the JPEG's EXIF (image description and user comment). */
@@ -2882,14 +3213,25 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
-    private suspend fun saveSingle(capture: ImageCapture, options: ImageCapture.OutputFileOptions): CaptureOutcome =
+    /** [onLate] gets the files of a capture that finished after its caller stopped waiting (see [withStillWatchdog]). */
+    private suspend fun saveSingle(
+        capture: ImageCapture,
+        options: ImageCapture.OutputFileOptions,
+        onLate: (List<android.net.Uri>) -> Unit = {},
+    ): CaptureOutcome =
         suspendCancellableCoroutine { cont ->
             capture.takePicture(
                 options,
                 mainExecutor,
                 TimedCallback(
                     SystemClock.elapsedRealtime(),
-                    onSaved = { results -> if (cont.isActive) cont.resume(CaptureOutcome.Saved(listOfNotNull(results.savedUri))) },
+                    onSaved = { results ->
+                        if (cont.isActive) {
+                            cont.resume(CaptureOutcome.Saved(listOfNotNull(results.savedUri)))
+                        } else {
+                            onLate(listOfNotNull(results.savedUri))
+                        }
+                    },
                     onFailed = { exception ->
                         diagnostics.event(TAG, "Capture failed (code ${exception.imageCaptureError})", exception)
                         if (cont.isActive) cont.resume(CaptureOutcome.Failed(exception.message ?: "Capture failed"))
@@ -2902,6 +3244,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         capture: ImageCapture,
         raw: ImageCapture.OutputFileOptions,
         jpeg: ImageCapture.OutputFileOptions,
+        onLate: (List<android.net.Uri>) -> Unit = {},
     ): CaptureOutcome = suspendCancellableCoroutine { cont ->
         val saved = mutableListOf<android.net.Uri>()
         var callbacks = 0
@@ -2912,10 +3255,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             TimedCallback(
                 SystemClock.elapsedRealtime(),
                 onSaved = { results ->
-                    results.savedUri?.let { saved += it }
                     // RAW + JPEG delivers one callback per file; count callbacks so a missing uri cannot hang the shutter.
                     callbacks += 1
-                    if (callbacks >= 2 && cont.isActive) cont.resume(CaptureOutcome.Saved(saved.toList()))
+                    results.savedUri?.let { saved += it }
+                    if (callbacks >= 2) {
+                        // Abandoned by the watchdog in the meantime: both files go to onLate.
+                        if (cont.isActive) cont.resume(CaptureOutcome.Saved(saved.toList())) else onLate(saved.toList())
+                    }
                 },
                 onFailed = { exception ->
                     diagnostics.event(TAG, "RAW+JPEG capture failed (code ${exception.imageCaptureError})", exception)
@@ -2925,11 +3271,40 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         )
     }
 
+    /** Background work that outlives a call (measuring a finished video file). */
+    private val ioScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    private val _notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    /** Messages for the user about something that already happened (a video saved differently from its label). */
+    val notices: kotlinx.coroutines.flow.SharedFlow<String> = _notices
+
+    /** What started the current recording, for the stop policy and the log (R18). */
+    private var recordingStartedBy: ShutterSource? = null
+
+    /** When the current recording started (elapsed realtime), for the stop log line. */
+    private var recordingStartedAt: Long = 0L
+
+    /** What asked the current recording to stop, or null while nothing has. */
+    private var recordingStopSource: ShutterSource? = null
+
+    private fun recordingSeconds(): String =
+        String.format(java.util.Locale.US, "%.1f s", (SystemClock.elapsedRealtime() - recordingStartedAt) / 1000.0)
+
+    /**
+     * Starts a video. Waits (up to a few seconds) for the camera to finish reopening first: right
+     * after the app comes back the camera is still opening, and a recording started then fails (R9).
+     * [source] is what asked for it, for the log and the stop policy.
+     */
     @SuppressLint("MissingPermission") // RECORD_AUDIO is checked right before withAudioEnabled().
-    fun startRecording(withAudio: Boolean, location: Location?, sound: Boolean): Boolean {
+    suspend fun startRecording(withAudio: Boolean, location: Location?, sound: Boolean, source: ShutterSource = ShutterSource.BUTTON): Boolean {
         if (highSpeedConfig != null) {
             if (!_highSpeedStreaming.value || _recording.value != RecordingState.Idle) return false
             if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.START_VIDEO_RECORDING)
+            recordingStartedBy = source
+            recordingStartedAt = SystemClock.elapsedRealtime()
+            recordingStopSource = null
+            diagnostics.event(TAG, "Slow motion recording started by ${source.label}")
             _recording.value = RecordingState.Recording(0L)
             highSpeed.start { started ->
                 if (!started) {
@@ -2939,6 +3314,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
             return true
         }
+        if (videoCapture == null || activeRecording != null) return false
+        awaitCameraOpen()
+        // Checked again after the wait: the session may have changed, or a second press started one.
         val capture = videoCapture ?: return false
         if (activeRecording != null) return false
         val displayName = "PC_${timestamp()}"
@@ -2976,6 +3354,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         if (withAudio && audioGranted && timeLapseFile == null) pending = pending.withAudioEnabled()
         val finished = CompletableDeferred<Unit>()
         recordingFinished = finished
+        // What the viewfinder label promised, for the read-back of the finished file.
+        val plannedQuality = boundKey?.session?.videoQuality
+        val plannedFps = boundKey?.session?.fps
+        recordingStartedBy = source
+        recordingStartedAt = SystemClock.elapsedRealtime()
+        recordingStopSource = null
         activeRecording = pending.start(mainExecutor) { event ->
             when (event) {
                 is VideoRecordEvent.Start -> hook?.onStarted()
@@ -2984,11 +3368,28 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     hook?.onAudioAmplitude(event.recordingStats.audioStats.audioAmplitude)
                 }
                 is VideoRecordEvent.Finalize -> {
+                    // Only the number goes through format(): the URI and the cause are free text.
+                    val duration = String.format(java.util.Locale.US, "%.1f s", event.recordingStats.recordedDurationNanos / 1_000_000_000.0)
+                    val stoppedBy = recordingStopSource
+                    val reason = RecordingStopPolicy.finalizeErrorName(event.error)
+                    // A recording the app did not ask to stop ended by itself: say why, so an early
+                    // end (R18: two ten-minute takes ended at 305 s) is never silent again.
+                    val cause = stoppedBy?.let { "stopped by ${it.label}" } ?: "ended by the recorder ($reason)"
                     if (event.hasError()) {
-                        diagnostics.error(TAG, "Recording finalized with error ${event.error}", event.cause)
+                        diagnostics.error(TAG, "Recording finalized with error ${event.error} ($reason) after $duration, $cause", event.cause)
                     } else {
-                        diagnostics.event(TAG, "Recording saved ${event.outputResults.outputUri}")
+                        diagnostics.event(TAG, "Recording saved ${event.outputResults.outputUri} after $duration, $cause")
                     }
+                    if (stoppedBy == null && !event.hasError()) {
+                        diagnostics.warn(TAG, "Recording ended without a stop request after $duration")
+                    }
+                    val output = event.outputResults.outputUri
+                    // Gallery recordings only: a pro-audio take's cache file is remuxed and deleted right away.
+                    if (timeLapseFile == null && proFile == null && plannedQuality != null && plannedFps != null && output != android.net.Uri.EMPTY) {
+                        ioScope.launch { readBackVideo(output, plannedQuality, plannedFps) }
+                    }
+                    recordingStartedBy = null
+                    recordingStopSource = null
                     activeRecording = null
                     _recording.value = RecordingState.Idle
                     if (timeLapseFile != null) {
@@ -3009,7 +3410,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         _recording.value = RecordingState.Recording(0L)
         diagnostics.event(
             TAG,
-            "Recording started audio=${withAudio && audioGranted && timeLapseFile == null} proAudio=${proFile != null} " +
+            "Recording started by ${source.label} audio=${withAudio && audioGranted && timeLapseFile == null} proAudio=${proFile != null} " +
                 "timeLapse=${timeLapseFile != null} quickTake=${_quickTake.value}",
         )
         return true
@@ -3077,17 +3478,20 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             true
         }
         if (!started) return false
-        if (!startRecording(withAudio, location, sound)) {
-            stopQuickTake(sound = false)
+        if (!startRecording(withAudio, location, sound, ShutterSource.HOLD)) {
+            stopQuickTake(sound = false, source = ShutterSource.HOLD)
             return false
         }
         return true
     }
 
-    /** Ends a hold-to-record video and goes back to the photo session once the file is saved. */
-    suspend fun stopQuickTake(sound: Boolean) {
+    /**
+     * Ends a hold-to-record video and goes back to the photo session once the file is saved. A finger
+     * lifted ([ShutterSource.HOLD_RELEASE]) is ignored when the take was locked or not started by a hold.
+     */
+    suspend fun stopQuickTake(sound: Boolean, source: ShutterSource = ShutterSource.BUTTON) {
         if (!_quickTake.value) return
-        stopRecording(sound)
+        if (activeRecording != null && !stopRecording(sound, source)) return
         withTimeoutOrNull(QUICK_TAKE_FINISH_MS) { recordingFinished?.await() }
         sessionLock.withLock {
             if (!_quickTake.value) return@withLock
@@ -3145,20 +3549,68 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
-    fun stopRecording(sound: Boolean) {
-        if (highSpeedConfig != null) {
-            if (_recording.value == RecordingState.Idle) return
-            highSpeed.stop()
-            if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.STOP_VIDEO_RECORDING)
-            return
+    /**
+     * Stops the recording when [source] may stop it ([RecordingStopPolicy]); logs who asked and after
+     * how long. False when there was nothing to stop or the request was ignored.
+     */
+    fun stopRecording(sound: Boolean, source: ShutterSource = ShutterSource.BUTTON): Boolean {
+        val recordingNow = if (highSpeedConfig != null) _recording.value != RecordingState.Idle else activeRecording != null
+        if (!recordingNow) return false
+        if (!RecordingStopPolicy.accepts(recordingStartedBy, source)) {
+            diagnostics.event(TAG, "Recording stop from ${source.label} ignored after ${recordingSeconds()}: it was started by ${recordingStartedBy?.label}")
+            return false
         }
-        val recording = activeRecording ?: return
-        recording.stop()
+        recordingStopSource = source
+        diagnostics.event(TAG, "Recording stop requested by ${source.label} after ${recordingSeconds()}")
+        if (highSpeedConfig != null) {
+            highSpeed.stop()
+        } else {
+            activeRecording?.stop()
+        }
         if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.STOP_VIDEO_RECORDING)
+        return true
+    }
+
+    /**
+     * Measures a finished recording from its file (size, video samples over duration) and compares it
+     * with what the viewfinder label promised; a difference is logged and shown (R5: Smooth 60 saved
+     * 30 fps and Cinematic 4K24 saved 1080p at 30, each without a word).
+     */
+    private fun readBackVideo(uri: android.net.Uri, plannedQuality: VideoQuality, plannedFps: Int) {
+        val retriever = android.media.MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(appContext, uri)
+            fun int(key: Int): Int? = retriever.extractMetadata(key)?.toIntOrNull()
+            val rotation = int(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) ?: 0
+            val w = int(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) ?: return
+            val h = int(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT) ?: return
+            val frames = int(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)
+            val durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            val (width, height) = if (rotation % 180 != 0) h to w else w to h
+            val fps = BoundSession.measuredFps(frames, durationMs)
+            val differences = BoundSession.recordedDifferences(plannedQuality, plannedFps, width, height, frames, durationMs)
+            diagnostics.event(
+                TAG,
+                "Video read-back: ${width}x$height, ${frames ?: "?"} frames in ${durationMs ?: "?"} ms " +
+                    "(${fps?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "?"} fps), planned ${plannedQuality.name}@$plannedFps: " +
+                    differences.joinToString("; ").ifEmpty { "as planned" },
+            )
+            if (differences.isNotEmpty()) _notices.tryEmit("Video ${differences.joinToString(" and ")}")
+        } catch (e: IllegalArgumentException) {
+            diagnostics.warn(TAG, "Video read-back failed for $uri: ${e.message.orEmpty()}")
+        } catch (e: RuntimeException) {
+            diagnostics.warn(TAG, "Video read-back failed for $uri: ${e.message.orEmpty()}")
+        } finally {
+            retriever.release()
+        }
     }
 
     /** Stops recording and frees the camera, e.g. when the viewfinder leaves the screen. */
     fun release() {
+        if (activeRecording != null) {
+            recordingStopSource = ShutterSource.LIFECYCLE
+            diagnostics.event(TAG, "Recording stopped because the camera was released after ${recordingSeconds()}")
+        }
         stopHighSpeed()
         activeRecording?.stop()
         activeRecording = null
@@ -3189,6 +3641,23 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 val elapsed = now - started
                 _perf.update { it.copy(bindToFirstFrameMs = elapsed) }
                 diagnostics.event(TAG, "First frame ${elapsed} ms after bind")
+                // Frames are flowing: this configuration works (its strikes go, passing failures expire).
+                val streaming = boundKey
+                if (streaming != null) mainExecutor.execute { if (boundKey == streaming) refusals.streamed(streaming) }
+                // Video: the rate the camera really runs, so the label and warnings say what is recorded (R5).
+                val fpsRange = result.get(CaptureResult.CONTROL_AE_TARGET_FPS_RANGE)
+                if (streaming != null && streaming.session.mode == CaptureMode.VIDEO && fpsRange != null) {
+                    mainExecutor.execute {
+                        if (boundKey != streaming) return@execute
+                        val session = _active.value ?: return@execute
+                        _active.value = session.copy(measuredFps = fpsRange.upper)
+                        diagnostics.event(
+                            TAG,
+                            "Video session got=${session.videoSize?.let { "${it.width}x${it.height}" } ?: "?"}@${fpsRange.lower}-${fpsRange.upper} " +
+                                "(asked ${streaming.session.videoQuality}@${streaming.session.fps})",
+                        )
+                    }
+                }
             }
             countFrame(now)
             val iso = result.get(CaptureResult.SENSOR_SENSITIVITY)
@@ -3249,12 +3718,25 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             activeMinFocus = active.minFocusDiopters,
             normalMinFocus = watch.requested.minFocusDiopters,
             closeUpActive = watch.closeUpActive,
-        ) ?: return
+        )
+        // What the trigger sees while the evidence builds (C18: it never switched at 6 cm), at most every few seconds.
+        val now = SystemClock.elapsedRealtime()
+        if (decision == null && watch.detector.score > 0 && now - lastEnhancerLogAt > ENHANCER_LOG_MS) {
+            lastEnhancerLogAt = now
+            diagnostics.event(
+                TAG,
+                "Focus enhancer check: lens ${active.id} focus $focus D of closest ${active.minFocusDiopters} D, af=$afState, score ${watch.detector.score}",
+            )
+        }
+        decision ?: return
         if (decision != _closeUp.value) {
             diagnostics.event(TAG, "Focus enhancer: close-up ${if (decision) "on" else "off"} (lens ${active.id}, focus $focus D)")
             _closeUp.value = decision
         }
     }
+
+    /** When the focus enhancer's inputs were last logged (elapsed realtime). */
+    @Volatile private var lastEnhancerLogAt: Long = 0L
 
     /**
      * Which physical lenses report optical stabilisation ON, from the logical result (for the
@@ -3301,14 +3783,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 try {
                     future.get()
                 } catch (e: java.util.concurrent.ExecutionException) {
-                    // A newer request replacing this one is normal while ISO moves: not an error.
-                    if (e.cause is CameraControl.OperationCanceledException) {
+                    // A newer request replacing this one is normal while ISO moves: not an error. The
+                    // cancel can sit deeper in the cause chain (D12: all 63 "not applied" were this).
+                    if (generateSequence<Throwable>(e) { it.cause }.any { it is CameraControl.OperationCanceledException }) {
                         diagnostics.event(TAG, "Adaptive detail superseded by a newer request")
                     } else {
                         diagnostics.event(TAG, "Adaptive detail not applied", e)
                     }
                 } catch (e: java.util.concurrent.CancellationException) {
-                    diagnostics.event(TAG, "Adaptive detail superseded", e)
+                    diagnostics.event(TAG, "Adaptive detail superseded")
                 }
             }, mainExecutor)
             diagnostics.event(TAG, "Adaptive detail band=${state.tuner.band} iso=$iso faces=$faces nr=${modes.noiseReduction} edge=${modes.edge}")
@@ -3339,6 +3822,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     companion object {
         private const val TAG = "CameraEngine"
+        private const val OPEN_WAIT_MS = 4000L
+        private const val OPEN_POLL_MS = 50L
+        private const val STILL_WATCHDOG_MS = 3000L
+        private const val ENHANCER_LOG_MS = 3000L
+        private const val ZOOM_RANGE_WAIT_MS = 1500L
+        private const val CLOSE_WAIT_MS = 1500L
+        private const val REFUSAL_RETRY_MS = 300L
+        private const val REBIND_RACE_MS = 3000L
         private const val MIME_JPEG = "image/jpeg"
         private const val MIME_DNG = "image/x-adobe-dng"
         private const val FULL_FRAME_DIAGONAL_MM = 43.27f

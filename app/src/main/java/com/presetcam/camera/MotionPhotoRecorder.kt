@@ -63,6 +63,9 @@ class MotionPhotoRecorder(
     private var active = false
     private val info = MediaCodec.BufferInfo()
 
+    /** When the encoder (and so the kept clip) last started, elapsed realtime ms. */
+    @Volatile private var encoderStartedAt: Long = 0L
+
     /** Smallest arrival-minus-timestamp seen lately: maps the app clock onto frame timestamps. */
     private var minOffsetNs = Long.MAX_VALUE
     private var offsetSamples = 0
@@ -113,13 +116,31 @@ class MotionPhotoRecorder(
         val temp = File(context.cacheDir, "motion_${System.nanoTime()}.mp4")
         try {
             val firstUs = samples.first().ptsUs
+            // How much video really precedes the shutter (ST32 found none): logged with its likely cause.
+            val preRollMs = (shutterUs - firstUs) / 1000
+            val encoderAgeMs = SystemClock.elapsedRealtime() - encoderStartedAt
+            if (preRollMs < BEFORE_US / 1000 * 2 / 3) {
+                diagnostics.warn(
+                    TAG,
+                    "Motion photo pre-roll only $preRollMs ms of ${BEFORE_US / 1000} ms: " +
+                        if (encoderAgeMs < (BEFORE_US + AFTER_US) / 1000 + WAIT_MS) {
+                            "the clip had started only ${encoderAgeMs} ms before (motion photos just turned on or the camera rebound)"
+                        } else {
+                            "the shutter time ${shutterUs / 1000} ms maps before the kept video (clock offset ${minOffsetNs / 1_000_000} ms)"
+                        },
+                )
+            }
             mux(temp, format, samples, firstUs)
             val video = temp.readBytes()
             val photo = resolver.openInputStream(jpegUri)?.use { it.readBytes() } ?: throw IOException("Photo unreadable")
             val presentationUs = (shutterUs - firstUs).coerceAtLeast(0L)
             val motion = MotionPhotoWriter.write(photo, video, presentationUs)
             resolver.openOutputStream(jpegUri, "wt")?.use { it.write(motion) } ?: throw IOException("Photo not writable")
-            diagnostics.event(TAG, "Motion photo: ${samples.size} frames, ${video.size / 1024} KB video, still at ${presentationUs / 1000} ms")
+            diagnostics.event(
+                TAG,
+                "Motion photo: ${samples.size} frames, ${video.size / 1024} KB video, still at ${presentationUs / 1000} ms " +
+                    "(pre-roll $preRollMs ms, clip ${(samples.last().ptsUs - firstUs) / 1000} ms)",
+            )
             val best = if (bestMoment) pickBestMoment(photo, temp, presentationUs, jpegUri) else null
             MotionResult(true, best)
         } catch (e: IOException) {
@@ -143,9 +164,13 @@ class MotionPhotoRecorder(
             val offset = arrival - image.imageInfo.timestamp
             // Let the minimum drift upwards slowly so a clock change is picked up.
             minOffsetNs = if (offsetSamples++ % OFFSET_RESET_FRAMES == 0) offset else minOf(minOffsetNs, offset)
-            if (codec == null || image.width != width || image.height != height || image.imageInfo.rotationDegrees != rotation) {
+            if (codec == null || image.width != width || image.height != height) {
                 release()
                 configure(image.width, image.height, image.imageInfo.rotationDegrees)
+            } else if (image.imageInfo.rotationDegrees != rotation) {
+                // Turning the phone changes only the clip's orientation tag, not its frames: keep the
+                // encoder and the last seconds of video (restarting here threw the pre-roll away, ST32).
+                rotation = image.imageInfo.rotationDegrees
             }
             val c = codec ?: return
             try {
@@ -184,6 +209,7 @@ class MotionPhotoRecorder(
             }
             clip.clear()
             outputFormat = null
+            encoderStartedAt = SystemClock.elapsedRealtime()
             diagnostics.event(TAG, "Motion encoder ${w}x$h rotation $rot")
         } catch (e: IOException) {
             diagnostics.error(TAG, "No H.264 encoder for motion photos", e)

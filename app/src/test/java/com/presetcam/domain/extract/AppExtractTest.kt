@@ -144,6 +144,18 @@ class AppExtractTest {
     }
 
     @Test
+    fun `an extract with null for a boolean option still imports (R22)`() {
+        val text = AppExtractBuilder.encode(AppExtractBuilder.build(inputs(front = true), describe))
+        // What an older build wrote for presets[0].preset.options.showLevel.
+        val damaged = text.replaceFirst(Regex("\"showLevel\"\s*:\s*(true|false)"), "\"showLevel\": null")
+        assertTrue("the test must have replaced a value", damaged != text)
+        val result = ConfigCodec.decode(damaged)
+        assertTrue(result.toString(), result is ConfigDecodeResult.Success)
+        val first = (result as ConfigDecodeResult.Success).config.presets.first()
+        assertEquals(false, first.options.showLevel)
+    }
+
+    @Test
     fun `extract file restores presets and settings through import`() {
         val text = AppExtractBuilder.encode(AppExtractBuilder.build(inputs(front = true), describe))
         val result = ConfigCodec.decode(text)

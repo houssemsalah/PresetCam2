@@ -15,6 +15,7 @@ import com.presetcam.domain.image.Plane
 import com.presetcam.domain.retouch.Box
 import com.presetcam.domain.retouch.FaceContours
 import com.presetcam.domain.retouch.FaceLandmarks
+import com.presetcam.domain.retouch.ProxyRender
 import com.presetcam.domain.retouch.Pt
 import com.presetcam.domain.retouch.RetouchEngine
 import com.presetcam.domain.retouch.RetouchResult
@@ -91,7 +92,8 @@ class PhotoRetoucher(private val diagnostics: DiagnosticsLog) {
             Plane(w, h, FloatArray(w * h) { ((pixels[it] shr 8) and 0xFF) / 255f }),
             Plane(w, h, FloatArray(w * h) { (pixels[it] and 0xFF) / 255f }),
         )
-        val result = RetouchEngine.retouch(image, face.translated(-left.toFloat(), -top.toFloat()), settings)
+        val local = face.translated(-left.toFloat(), -top.toFloat())
+        val result = retouchCrop(image, local, settings)
         if (!result.applied) return result
         for (i in pixels.indices) {
             val r = (image.r.values[i] * 255f + 0.5f).toInt().coerceIn(0, 255)
@@ -101,6 +103,37 @@ class PhotoRetoucher(private val diagnostics: DiagnosticsLog) {
         }
         bitmap.setPixels(pixels, 0, w, left, top, w, h)
         return result
+    }
+
+    /**
+     * The colour tools on a crop reduced to a [ProxyRender.WORK_FACE_PX] face (their change is added
+     * back at full resolution, so pores stay the photo's own), then the shape warps at full size.
+     * A warp that does not fit in memory is skipped and said so; the colour retouch is kept.
+     */
+    private fun retouchCrop(image: RgbImage, face: FaceLandmarks, settings: RetouchSettings): RetouchResult {
+        val started = android.os.SystemClock.elapsedRealtime()
+        val contours = face.contours?.takeIf { it.isComplete }
+        val faceWidth = contours?.faceWidth ?: face.bounds.width
+        val factor = ProxyRender.factorFor(faceWidth)
+        val colour = ProxyRender.run(image, factor) { small ->
+            RetouchEngine.retouch(small, if (factor > 1) face.scaled(1f / factor) else face, settings, shape = false)
+        }
+        if (!colour.applied || contours == null) return colour.also { logTime(started, factor, image) }
+        val shaped = try {
+            if (RetouchEngine.reshapeFace(image, contours, settings)) listOf("shape") else emptyList()
+        } catch (e: OutOfMemoryError) {
+            diagnostics.error(TAG, "Face shape skipped: not enough memory for a ${image.width}x${image.height} warp", e)
+            listOf("shape skipped (not enough memory)")
+        }
+        logTime(started, factor, image)
+        return colour.copy(steps = colour.steps + shaped)
+    }
+
+    private fun logTime(started: Long, factor: Int, image: RgbImage) {
+        diagnostics.event(
+            TAG,
+            "Face retouched in ${android.os.SystemClock.elapsedRealtime() - started} ms (crop ${image.width}x${image.height}, tools at 1/$factor)",
+        )
     }
 
     private suspend fun detect(bitmap: Bitmap): List<Face> = suspendCancellableCoroutine { cont ->

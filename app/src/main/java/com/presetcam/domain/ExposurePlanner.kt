@@ -81,6 +81,11 @@ enum class AfterCaptureGrade {
 /** Every adjustment or caution the planner reports. The UI renders each one; none is silent. */
 sealed interface PlanWarning {
     data class ExtensionUnavailable(val kind: ExtensionKind) : PlanWarning
+    /**
+     * The vendor extension shoots at 1x only, so a zoomed preset takes its photo with the lens of
+     * that zoom instead, without the extension's processing (R24: Portrait 3x saved a 1x photo).
+     */
+    data class ExtensionDroppedForZoom(val kind: ExtensionKind, val zoom: Float) : PlanWarning
     data object ExtensionIgnoredForVideo : PlanWarning
     data object RawDroppedForExtension : PlanWarning
     data object ManualIgnoredWithExtension : PlanWarning
@@ -116,6 +121,11 @@ sealed interface PlanWarning {
     data class Overexposed(val stops: Float) : PlanWarning
     /** The locked lens cannot save Ultra HDR; photos are standard JPEG. */
     data class UltraHdrNotOnLens(val lensZoom: Float) : PlanWarning
+    /**
+     * The locked lens cannot stream RAW through the camera library (its own RAW size is not one the
+     * logical camera offers), so the photo is JPEG only, from that lens (R3: a 3x RAW preset saved a 1x DNG).
+     */
+    data class RawNotOnLens(val lensZoom: Float) : PlanWarning
     /** The lens is not locked so photos keep Ultra HDR, which the lens of this stop cannot save. */
     data class LensUnlockedForUltraHdr(val lensZoom: Float) : PlanWarning
     /** Requested stabilisation is not available on this camera; [applied] is used. */
@@ -168,6 +178,8 @@ object ExposurePlanner {
     /** Circle of confusion as a fraction of the sensor diagonal (the d/1500 convention). */
     private const val COC_DIAGONAL_FRACTION: Double = 1.0 / 1500.0
     private const val NANOS_PER_SECOND: Double = 1_000_000_000.0
+    /** Zoom ratios this close to 1x are what a 1x-only vendor extension delivers anyway. */
+    private const val EXTENSION_ZOOM_TOLERANCE: Float = 0.05f
     private const val FALLBACK_ISO: Int = MAIN_SENSOR_ISO_LIMIT
 
     fun plan(
@@ -201,6 +213,7 @@ object ExposurePlanner {
         val keepUltraHdr = gpu && ultraHdrCandidate && context.looksKeepUltraHdr
         val ultraHdrPossible = ultraHdrCandidate && (!gpu || keepUltraHdr)
         val lens = if (slowMotion) null else resolveLens(resolved, caps, context, ultraHdrPossible, warnings)
+        resolved = resolveRawOnLens(resolved, caps, lens, warnings)
         val ultraHdr = ultraHdrPossible && (lens == null || lens.supportsUltraHdr)
         var afterCapture: AfterCaptureGrade? = null
         if (keepUltraHdr && ultraHdr) {
@@ -335,6 +348,12 @@ object ExposurePlanner {
             warnings += PlanWarning.ExtensionUnavailable(preset.extension)
             return preset.copy(extension = ExtensionKind.NONE)
         }
+        // A vendor extension that ignores the zoom ratio would save a 1x photo for a zoomed preset:
+        // the optical lens of that zoom (locked like any photo) matters more than the vendor processing.
+        if (abs(preset.zoomRatio - 1f) > EXTENSION_ZOOM_TOLERANCE && preset.extension !in caps.zoomableExtensions) {
+            warnings += PlanWarning.ExtensionDroppedForZoom(preset.extension, preset.zoomRatio)
+            return preset.copy(extension = ExtensionKind.NONE)
+        }
         var result = preset
         if (result.photoFormat.includesRaw) {
             warnings += PlanWarning.RawDroppedForExtension
@@ -345,6 +364,21 @@ object ExposurePlanner {
             result = result.copy(exposure = result.exposure.copy(iso = null, shutterNanos = null))
         }
         return result
+    }
+
+    /**
+     * RAW on a locked lens needs a RAW size the camera library can pick: it picks from the logical
+     * camera's RAW list, so a lens whose own RAW size is missing there (the S25 Ultra 3x lens streams
+     * 4000x3000, the logical list offers 4080x3060) is refused and the photo would come from another
+     * lens. The lens wins: the photo is JPEG only, from the lens the preset asked for, with a warning.
+     */
+    private fun resolveRawOnLens(preset: CameraPreset, caps: CameraCapabilities, lens: PhysicalLens?, warnings: MutableList<PlanWarning>): CameraPreset {
+        if (lens == null || preset.mode != CaptureMode.PHOTO || !preset.photoFormat.includesRaw) return preset
+        // Acts only on evidence: the lens's own RAW size is known and the logical list lacks it.
+        val rawSize = lens.maxRawSize ?: return preset
+        if (caps.rawSizes.isEmpty() || caps.rawSizes.any { it.width == rawSize.width && it.height == rawSize.height }) return preset
+        warnings += PlanWarning.RawNotOnLens(lens.zoomBase)
+        return preset.copy(photoFormat = PhotoFormat.JPEG)
     }
 
     private fun resolveFormat(

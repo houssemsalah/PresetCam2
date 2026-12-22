@@ -25,7 +25,11 @@ class ExposurePlannerTest {
         DefaultPresets.ALL.forEach { preset ->
             val plan = ExposurePlanner.plan(preset, caps)
             assertEquals("${preset.name} mode", preset.mode, plan.preset.mode)
-            assertEquals("${preset.name} extension", preset.sessionKey().extension, plan.preset.extension)
+            // The S25 Ultra's extensions shoot at 1x only: a zoomed extension preset uses its lens instead (R24).
+            val asked = preset.sessionKey().extension
+            val zoomed = kotlin.math.abs(preset.zoomRatio - 1f) > 0.05f && asked !in caps.zoomableExtensions
+            val expected = if (asked != ExtensionKind.NONE && zoomed) ExtensionKind.NONE else asked
+            assertEquals("${preset.name} extension", expected, plan.preset.extension)
             assertEquals("${preset.name} format", preset.photoFormat, plan.preset.photoFormat)
         }
     }
@@ -163,6 +167,45 @@ class ExposurePlannerTest {
         val plan = ExposurePlanner.plan(DefaultPresets.NIGHT, s25UltraRear(extensions = emptySet()))
         assertEquals(ExtensionKind.NONE, plan.preset.extension)
         assertTrue(plan.warnings.contains(PlanWarning.ExtensionUnavailable(ExtensionKind.NIGHT)))
+    }
+
+    @Test
+    fun `a zoomed portrait uses its optical lens when the vendor extension cannot zoom`() {
+        val plan = ExposurePlanner.plan(DefaultPresets.PORTRAIT_3X, caps)
+        assertEquals(ExtensionKind.NONE, plan.preset.extension)
+        assertTrue(plan.warnings.contains(PlanWarning.ExtensionDroppedForZoom(ExtensionKind.BOKEH, 3f)))
+        // The lens of that zoom, not the 1x the extension saved (P03: 6.3 mm, 23 mm equivalent).
+        val lens = requireNotNull(plan.lens)
+        assertTrue("lens ${lens.id} at ${lens.zoomBase}x", lens.zoomBase > 2f)
+    }
+
+    @Test
+    fun `a zoomed portrait keeps the extension where it honours zoom, and 1x portraits keep it everywhere`() {
+        val zoomable = ExposurePlanner.plan(DefaultPresets.PORTRAIT_3X, s25UltraRear().copy(zoomableExtensions = setOf(ExtensionKind.BOKEH)))
+        assertEquals(ExtensionKind.BOKEH, zoomable.preset.extension)
+        val oneX = ExposurePlanner.plan(DefaultPresets.PORTRAIT_3X.copy(zoomRatio = 1f), caps)
+        assertEquals(ExtensionKind.BOKEH, oneX.preset.extension)
+    }
+
+    @Test
+    fun `a RAW preset on a lens whose RAW size the camera library cannot pick saves JPEG from that lens`() {
+        val lenses = S25_ULTRA_LENSES.map { lens ->
+            when (lens.id) {
+                "5" -> lens.copy(supportsRaw = true, maxRawSize = PhotoSize(4080, 3060))
+                "6" -> lens.copy(supportsRaw = true, maxRawSize = PhotoSize(4000, 3000))
+                else -> lens
+            }
+        }
+        val rawCaps = s25UltraRear(lenses = lenses).copy(rawSizes = listOf(PhotoSize(4080, 3060)))
+        val tele = ExposurePlanner.plan(DefaultPresets.DAYLIGHT_RAW.copy(zoomRatio = 3f, lens = LensChoice.LOCK), rawCaps)
+        assertEquals("6", tele.lens?.id)
+        assertEquals(PhotoFormat.JPEG, tele.preset.photoFormat)
+        assertTrue(tele.warnings.any { it is PlanWarning.RawNotOnLens })
+        // The main lens's RAW size is in the logical list: RAW stays.
+        val main = ExposurePlanner.plan(DefaultPresets.DAYLIGHT_RAW.copy(lens = LensChoice.LOCK), rawCaps)
+        assertEquals("5", main.lens?.id)
+        assertEquals(PhotoFormat.RAW_JPEG, main.preset.photoFormat)
+        assertFalse(main.warnings.any { it is PlanWarning.RawNotOnLens })
     }
 
     @Test

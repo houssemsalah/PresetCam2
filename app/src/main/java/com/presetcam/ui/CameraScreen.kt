@@ -100,6 +100,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -550,7 +551,7 @@ fun CameraScreen(
             if (assistant.floatingShutter && !isVideo) {
                 FloatingShutter(
                     enabled = state.cameraReady && plan != null && !state.busy,
-                    onClick = { viewModel.shutter(withAudio = audioGranted) },
+                    onClick = { viewModel.shutter(withAudio = audioGranted, source = com.presetcam.camera.ShutterSource.FLOATING_BUTTON) },
                 )
             }
             if (!isVideo) MultiExposureGhost(multi?.preview, Modifier.fillMaxSize())
@@ -610,8 +611,10 @@ fun CameraScreen(
                 warnings = BoundSession.warnings(
                     planned = plan?.warnings.orEmpty(),
                     plannedFps = plan?.preset?.takeIf { it.mode == CaptureMode.VIDEO }?.video?.fps,
-                    boundFps = state.active?.fps,
+                    boundFps = state.active?.let { it.measuredFps ?: it.fps },
                     timeLapse = state.active?.timeLapse == true,
+                    plannedQuality = plan?.preset?.takeIf { it.mode == CaptureMode.VIDEO }?.video?.quality,
+                    boundQuality = state.active?.videoSize?.let { BoundSession.qualityOf(it.width, it.height) },
                 ),
                 caveats = remember(preset, caps) { PresetCaveats.of(preset, caps) },
                 limitsKey = preset.id,
@@ -853,7 +856,7 @@ fun CameraScreen(
                             else -> null
                         },
                         onHoldEnd = if (holdRecords) {
-                            { extrasCtl.stopQuickTake(assistant.shutterSound) }
+                            { extrasCtl.stopQuickTake(assistant.shutterSound, com.presetcam.camera.ShutterSource.HOLD_RELEASE) }
                         } else {
                             viewModel::stopBurst
                         },
@@ -884,12 +887,23 @@ fun CameraScreen(
             InfoTag("Burst ${state.burstCount}", Modifier.align(Alignment.Center), highlight = true)
         }
         // Front-camera flash: the screen lights up white at full brightness during the capture.
-        if (state.facing == LensFacing.FRONT && !isVideo) {
+        // The full-screen flash view sits on top of every control, so it exists only while screen
+        // flash is on, and it is kept out of accessibility: with it always present the front camera
+        // showed TalkBack and UI automation an empty screen (R10, C14).
+        val screenFlashOn = state.facing == LensFacing.FRONT && !isVideo && (preset.options.flash ?: assistant.flash) == FlashSetting.ON
+        if (screenFlashOn) {
             val activity = context.findActivity()
             if (activity != null) {
                 AndroidView(
-                    factory = { ctx -> ScreenFlashView(ctx).apply { setScreenFlashWindow(activity.window) } },
-                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        ScreenFlashView(ctx).apply {
+                            setScreenFlashWindow(activity.window)
+                            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                            isFocusable = false
+                            isClickable = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize().clearAndSetSemantics { },
                     update = { view -> viewModel.setScreenFlash(view.screenFlash) },
                 )
                 DisposableEffect(Unit) { onDispose { viewModel.setScreenFlash(null) } }
@@ -1057,6 +1071,7 @@ private fun QuickBar(
                     choices = photoChoices,
                     targetMp = assistant.photoMegapixels,
                     bound = boundPhotoSize,
+                    aspect = assistant.photoAspect,
                     enabled = enabled,
                     onPick = { mp -> onAssistant { it.copy(photoMegapixels = mp) } },
                 )
@@ -1091,11 +1106,13 @@ private fun QuickBar(
  * says plainly what the largest one is, so a sensor's bigger native modes are never implied.
  */
 @Composable
-private fun ResolutionPicker(choices: List<PhotoSize>, targetMp: Int, bound: PhotoSize?, enabled: Boolean, onPick: (Int) -> Unit) {
+private fun ResolutionPicker(choices: List<PhotoSize>, targetMp: Int, bound: PhotoSize?, aspect: PhotoAspect, enabled: Boolean, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val largest = choices.first()
     val requested = if (targetMp == PhotoResolutions.LARGEST) largest else choices.firstOrNull { it.megapixels <= targetMp } ?: choices.last()
-    val current = bound ?: requested
+    // The photo saved: the picked size (a larger bound stream is scaled down to it), cropped to the aspect.
+    val streamed = if (bound != null && bound.pixels < requested.pixels) bound else requested
+    val current = PhotoResolutions.saved(streamed, aspect)
     Box {
         Text(
             "${current.megapixels}M",
@@ -1110,10 +1127,11 @@ private fun ResolutionPicker(choices: List<PhotoSize>, targetMp: Int, bound: Pho
             choices.forEachIndexed { index, size ->
                 val value = if (index == 0) PhotoResolutions.LARGEST else size.megapixels
                 val selected = size == requested
+                val saved = PhotoResolutions.saved(size, aspect)
                 DropdownMenuItem(
                     text = {
                         Text(
-                            "${PhotoResolutions.label(size)}  ·  ${size.width}×${size.height}" + if (size.highResolution) "  (slower)" else "",
+                            "${PhotoResolutions.label(saved)}  ·  ${saved.width}×${saved.height}" + if (size.highResolution) "  (slower)" else "",
                             color = if (selected) CamColors.Accent else Color.Unspecified,
                         )
                     },
@@ -1172,13 +1190,15 @@ private fun SessionTags(state: CameraUiState) {
         if (active.ultraHdr) add("Ultra HDR")
         if (preset.mode == CaptureMode.PHOTO && preset.photoFormat.includesRaw) add(if (preset.photoFormat == PhotoFormat.RAW) "RAW" else "RAW+JPEG")
         if (preset.mode == CaptureMode.VIDEO) {
-            val quality = when (preset.video.quality) {
+            // What the session really runs (stream size and the camera's frame rate), not what the
+            // preset asked for: Smooth 60 once said "FHD 60" while recording 30 fps (R5).
+            val quality = active.videoSize?.let { BoundSession.sizeLabel(it.width, it.height) } ?: when (preset.video.quality) {
                 VideoQuality.UHD -> "4K"
                 VideoQuality.FHD -> "FHD"
                 VideoQuality.HD -> "HD"
                 VideoQuality.SD -> "SD"
             }
-            add("$quality ${active.fps ?: preset.video.fps}")
+            add("$quality ${active.measuredFps ?: active.fps ?: preset.video.fps}")
             if (active.hlgVideo) add("HLG")
         }
     }

@@ -162,12 +162,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.domain.develop.DevelopParam
 import com.presetcam.domain.edit.BrushPoint
 import com.presetcam.ui.theme.CamColors
 import com.presetcam.domain.edit.EditTool
+import com.presetcam.domain.edit.EditorTools
 import com.presetcam.domain.edit.EditorTab
 import com.presetcam.domain.edit.ToolKind
 import com.presetcam.domain.edit.ToolMode
@@ -255,8 +258,9 @@ fun EditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                         group != null -> {
                             DevelopPanel(state, group, viewModel)
                             // The tab's tools (area-limited adjustments, Defringe, Moire, Halation)
-                            // sit under the global sliders; without this row they were unreachable.
-                            if (EditTool.entries.any { it.tab == state.tab }) ToolPicker(state, viewModel)
+                            // sit under the global sliders, labelled as local tools so a slider and a
+                            // tool of the same name are not confused; without this row they were unreachable.
+                            if (EditorTools.rowShown(state.tab)) ToolPicker(state, viewModel, EditorTools.rowTitle(state.tab))
                             TabsRow(state, viewModel)
                         }
                         else -> {
@@ -985,16 +989,24 @@ private fun EditTool.paintHint(): String = when (this) {
 
 /** The tool row and the tab bar, shown when no tool is open. */
 @Composable
-private fun ToolPicker(state: EditorState, viewModel: EditorViewModel) {
+private fun ToolPicker(state: EditorState, viewModel: EditorViewModel, title: String? = null) {
     val applied = remember(state.history.steps) { state.history.steps.map { it.tool }.toSet() }
     Column(Modifier.fillMaxWidth().background(EditorColors.Panel)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
+        title?.let {
+            Text(
+                it,
+                color = EditorColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp).semantics { heading() },
+            )
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            items(EditTool.entries.filter { it.tab == state.tab }, key = { it.name }) { tool ->
+            items(EditorTools.onTab(state.tab), key = { it.name }) { tool ->
                 ToolItem(
                     icon = tool.icon(),
                     label = tool.label,

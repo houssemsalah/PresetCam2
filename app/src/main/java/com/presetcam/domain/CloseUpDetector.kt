@@ -4,12 +4,22 @@ package com.presetcam.domain
  * Focus enhancer decision, fed one capture result at a time. Pure so the thresholds can be
  * unit tested; the AF state values are Camera2's CONTROL_AF_STATE constants.
  *
- * Enter close-up when the active lens sits at its minimum focus distance without reaching
- * focus for [enterFrames] frames in a row. Leave when the close-up lens reports a subject
- * comfortably beyond the normal lens's limit for [exitFrames] frames.
+ * Enter close-up when the active lens sits at its closest focus distance: each such frame adds to a
+ * score (more while autofocus has not reached focus, less while it claims focus there anyway, which
+ * a lens pinned at its limit can do), each frame away from the limit drains it, and close-up starts
+ * at [enterFrames] unfocused frames' worth. A strict run of unfocused frames never completed at 6 cm
+ * on the S25 Ultra (C18): autofocus hunts between scan and "focused" at its closest distance, and
+ * every focused frame restarted the count. Leave when the close-up lens reports a subject comfortably
+ * beyond the normal lens's limit for [exitFrames] frames in a row.
  */
 class CloseUpDetector(private val enterFrames: Int = 20, private val exitFrames: Int = 30) {
-    private var streak: Int = 0
+    private var exitStreak: Int = 0
+
+    /** Evidence for entering close-up, 0..[enterScore]. Exposed for the diagnostics log. */
+    var score: Int = 0
+        private set
+
+    private val enterScore: Int get() = enterFrames * UNFOCUSED_POINTS
 
     /**
      * @param focusDiopters LENS_FOCUS_DISTANCE of the frame.
@@ -19,23 +29,33 @@ class CloseUpDetector(private val enterFrames: Int = 20, private val exitFrames:
      */
     fun update(afState: Int?, focusDiopters: Float?, activeMinFocus: Float, normalMinFocus: Float, closeUpActive: Boolean): Boolean? {
         if (afState == null || focusDiopters == null || activeMinFocus <= 0f) {
-            streak = 0
+            score = 0
+            exitStreak = 0
             return null
         }
-        val condition = if (!closeUpActive) {
-            focusDiopters >= activeMinFocus * NEAR_LIMIT && afState !in FOCUSED_STATES
-        } else {
-            afState in FOCUSED_STATES && focusDiopters <= normalMinFocus * FAR_ENOUGH
+        if (!closeUpActive) {
+            exitStreak = 0
+            val pinned = focusDiopters >= activeMinFocus * NEAR_LIMIT
+            score = when {
+                pinned && afState !in FOCUSED_STATES -> score + UNFOCUSED_POINTS
+                pinned -> score + FOCUSED_AT_LIMIT_POINTS
+                else -> maxOf(0, score - DRAIN_POINTS)
+            }
+            if (score < enterScore) return null
+            score = 0
+            return true
         }
-        streak = if (condition) streak + 1 else 0
-        val needed = if (closeUpActive) exitFrames else enterFrames
-        if (streak < needed) return null
-        streak = 0
-        return !closeUpActive
+        score = 0
+        val farEnough = afState in FOCUSED_STATES && focusDiopters <= normalMinFocus * FAR_ENOUGH
+        exitStreak = if (farEnough) exitStreak + 1 else 0
+        if (exitStreak < exitFrames) return null
+        exitStreak = 0
+        return false
     }
 
     fun reset() {
-        streak = 0
+        score = 0
+        exitStreak = 0
     }
 
     companion object {
@@ -44,5 +64,8 @@ class CloseUpDetector(private val enterFrames: Int = 20, private val exitFrames:
         private val FOCUSED_STATES: Set<Int> = setOf(AF_PASSIVE_FOCUSED, AF_FOCUSED_LOCKED)
         private const val NEAR_LIMIT: Float = 0.95f
         private const val FAR_ENOUGH: Float = 0.6f
+        private const val UNFOCUSED_POINTS: Int = 2
+        private const val FOCUSED_AT_LIMIT_POINTS: Int = 1
+        private const val DRAIN_POINTS: Int = 4
     }
 }

@@ -56,8 +56,9 @@ jobs:
       - name: Lint
         run: ./gradlew --no-daemon :app:lintDebug
 
-      - name: Build debug APK
-        run: ./gradlew --no-daemon :app:assembleDebug
+      # The test APK too: it runs the hardware checks on a real phone (tools/device-tests).
+      - name: Build debug and test APKs
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Check the debug APK installs
         run: |
@@ -91,6 +92,7 @@ jobs:
           name: presetcam-apks
           path: |
             app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/androidTest/debug/*.apk
             app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 

@@ -253,3 +253,25 @@ data class ToolSession(val step: EditStep, val redoStrokes: List<Stroke> = empty
     /** Only Light, Colour and Detail tools take an area. */
     fun withArea(area: EditArea): ToolSession = if (step.tool.kind == ToolKind.ADJUST) copy(step = step.copy(area = area)) else this
 }
+
+/**
+ * Which tools each editor tab shows, and where (R2). The develop tabs (Light, Colour, Effects, Detail)
+ * show their global sliders with the tab's local tools in a labelled row underneath; Portrait and AI
+ * show only tools. Every tool must be reachable from its own tab: tools on a develop tab were hidden
+ * behind the sliders until build 59c4825, so Defringe, Moire, Halation and the area tools could not be opened.
+ */
+object EditorTools {
+    /** The tools listed on [tab], in their declared order. */
+    fun onTab(tab: EditorTab): List<EditTool> = EditTool.entries.filter { it.tab == tab }
+
+    /** True when [tab] shows a row of tools (AI always does: it carries the Models entry). */
+    fun rowShown(tab: EditorTab): Boolean = tab == EditorTab.AI || onTab(tab).isNotEmpty()
+
+    /** True for the tabs that show develop sliders above their tools. */
+    fun hasSliders(tab: EditorTab): Boolean = tab != EditorTab.PORTRAIT && tab != EditorTab.AI
+
+    /** The heading of the tool row: on a develop tab it says these are local tools, unlike the sliders above. */
+    fun rowTitle(tab: EditorTab): String? = if (hasSliders(tab)) LOCAL_TOOLS_TITLE else null
+
+    const val LOCAL_TOOLS_TITLE: String = "Local tools: limit an adjustment to an area, or fix fringes, moiré and glow"
+}

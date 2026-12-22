@@ -51,4 +51,37 @@ object PhotoResolutions {
     }
 
     fun label(size: PhotoSize): String = "${size.megapixels} MP"
+
+    /** The label of [size] for [aspect]: the megapixels of the photo really saved (1:1 and 3:2 are crops). */
+    fun label(size: PhotoSize, aspect: PhotoAspect): String = label(saved(size, aspect))
+
+    /**
+     * The photo saved from a stream of [size] at [aspect]. 4:3 and 16:9 are the stream itself; 1:1 and
+     * 3:2 are centre crops of the 4:3 stream, so a "12M" 4:3 stream saves a 9.4 MP square (C06).
+     */
+    fun saved(size: PhotoSize, aspect: PhotoAspect): PhotoSize {
+        val long = max(size.width, size.height)
+        val short = min(size.width, size.height)
+        val (cropLong, cropShort) = when (aspect) {
+            PhotoAspect.RATIO_1_1 -> short to short
+            PhotoAspect.RATIO_3_2 -> if (long * 2 / 3 <= short) long to long * 2 / 3 else short * 3 / 2 to short
+            else -> long to short
+        }
+        return if (size.width >= size.height) size.copy(width = cropLong, height = cropShort) else size.copy(width = cropShort, height = cropLong)
+    }
+
+    /**
+     * How much a photo captured from a [bound] stream must be scaled down to be the [picked] size, or
+     * null when no scaling is needed. The camera library may bind a larger size than the one picked
+     * (it falls back upward when the picked one is not allowed in the session); the finishing step
+     * then scales the photo to the size the user chose instead of saving the bigger one.
+     */
+    fun downscale(picked: PhotoSize?, bound: PhotoSize?): Float? {
+        if (picked == null || bound == null || bound.pixels <= picked.pixels) return null
+        val k = max(picked.width, picked.height).toFloat() / max(bound.width, bound.height)
+        return k.takeIf { it < DOWNSCALE_MIN_CHANGE }
+    }
+
+    /** Scale factors this close to 1 are left alone (rounding between neighbouring sizes). */
+    private const val DOWNSCALE_MIN_CHANGE: Float = 0.98f
 }

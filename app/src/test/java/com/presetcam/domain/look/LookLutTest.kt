@@ -177,7 +177,8 @@ class LookLutTest {
             LookColor.linearToOklab(LookColor.srgbDecode(px[i].toDouble()), LookColor.srgbDecode(px[i + 1].toDouble()), LookColor.srgbDecode(px[i + 2].toDouble()), lab)
             val c = hypot(lab[1], lab[2])
             val h = LookColor.hueDegrees(lab[1], lab[2])
-            if (LutBaker.skinWeight(lab[0], c, h) > 0.8) {
+            // Mid skin with a real colour: the hue of a near-neutral pixel is noise, not skin tone.
+            if (LutBaker.skinWeight(lab[0], c, h) > 0.8 && c >= 0.025 && lab[0] >= 0.3) {
                 skin += i
                 srcHue[i] = h
                 srcChroma[i] = c

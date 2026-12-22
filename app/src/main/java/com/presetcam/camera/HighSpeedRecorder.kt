@@ -63,6 +63,9 @@ class HighSpeedRecorder(private val context: Context, private val diagnostics: D
         fun onRecording(durationNanos: Long?)
         fun onSaved(uri: Uri?)
         fun onError(message: String, error: Throwable?)
+
+        /** Something the user should know about the saved clip (it holds fewer frames than its rate). */
+        fun onNote(message: String) = Unit
     }
 
     private val thread = HandlerThread("PresetCamHighSpeed").apply { start() }
@@ -81,6 +84,19 @@ class HighSpeedRecorder(private val context: Context, private val diagnostics: D
     private var outputUri: Uri? = null
     private var recordingStartedAt: Long = 0L
     private var closed = false
+
+    /** Frames the camera completed into the encoder surface during the current recording (R6). */
+    private var deliveredFrames: Long = 0L
+
+    /** Counts each high-speed frame the camera completes while recording (each request is one frame). */
+    private val frameCounter = object : CameraCaptureSession.CaptureCallback() {
+        override fun onCaptureCompleted(session: CameraCaptureSession, request: android.hardware.camera2.CaptureRequest, result: android.hardware.camera2.TotalCaptureResult) {
+            deliveredFrames++
+        }
+    }
+
+    /** Encoder per size and rate, chosen once ([videoEncoderFor]). */
+    private val encoders = mutableMapOf<Pair<Size, Int>, Int>()
 
     /**
      * Opens the camera and starts the viewfinder on [texture]. Calling it again with another
@@ -213,7 +229,7 @@ class HighSpeedRecorder(private val context: Context, private val diagnostics: D
         (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()).apply {
             setVideoSource(MediaRecorder.VideoSource.SURFACE)
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+            setVideoEncoder(videoEncoderFor(config.size, config.fps))
             setVideoSize(config.size.width, config.size.height)
             setVideoEncodingBitRate(bitrateFor(config.size))
             // Captured at the sensor rate, written for 30 fps playback: a slow-motion file.
@@ -222,6 +238,43 @@ class HighSpeedRecorder(private val context: Context, private val diagnostics: D
             setOrientationHint(config.orientationHint)
             setInputSurface(surface)
         }
+
+    /**
+     * An encoder that says it can take [size] at [fps] in real time: H.264 first, then HEVC. 1080p at
+     * 240 fps is beyond many H.264 encoders, and an encoder that cannot keep up drops frames (R6: FHD240
+     * clips held about 97 frames per captured second). Uses the codecs' performance points (Android 10+)
+     * and falls back to their declared size and rate support.
+     */
+    private fun videoEncoderFor(size: Size, fps: Int): Int = encoders.getOrPut(size to fps) {
+        val candidates = listOf(
+            android.media.MediaFormat.MIMETYPE_VIDEO_AVC to MediaRecorder.VideoEncoder.H264,
+            android.media.MediaFormat.MIMETYPE_VIDEO_HEVC to MediaRecorder.VideoEncoder.HEVC,
+        )
+        val chosen = candidates.firstOrNull { (mime, _) -> encoderHandles(mime, size, fps) }
+        if (chosen == null) {
+            diagnostics.warn(TAG, "No encoder declares ${size.width}x${size.height}@$fps; using H.264 (frames may drop)")
+            MediaRecorder.VideoEncoder.H264
+        } else {
+            diagnostics.event(TAG, "Slow motion encoder ${chosen.first} for ${size.width}x${size.height}@$fps")
+            chosen.second
+        }
+    }
+
+    private fun encoderHandles(mime: String, size: Size, fps: Int): Boolean = try {
+        android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
+            .filter { it.isEncoder && it.supportedTypes.any { t -> t.equals(mime, ignoreCase = true) } }
+            .any { info ->
+                val video = info.getCapabilitiesForType(mime).videoCapabilities ?: return@any false
+                val points = video.supportedPerformancePoints
+                if (!points.isNullOrEmpty()) {
+                    points.any { it.covers(android.media.MediaCodecInfo.VideoCapabilities.PerformancePoint(size.width, size.height, fps)) }
+                } else {
+                    video.areSizeAndRateSupported(size.width, size.height, fps.toDouble())
+                }
+            }
+    } catch (e: IllegalArgumentException) {
+        false
+    }
 
     private fun repeat(recording: Boolean) {
         val camera = device ?: return
@@ -242,7 +295,7 @@ class HighSpeedRecorder(private val context: Context, private val diagnostics: D
                 set(CaptureRequest.FLASH_MODE, if (config.torch) CameraMetadata.FLASH_MODE_TORCH else CameraMetadata.FLASH_MODE_OFF)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) set(CaptureRequest.CONTROL_ZOOM_RATIO, config.zoomRatio)
             }.build()
-            current.setRepeatingBurst(current.createHighSpeedRequestList(request), null, handler)
+            current.setRepeatingBurst(current.createHighSpeedRequestList(request), if (recording) frameCounter else null, handler)
         } catch (e: Exception) {
             listener?.onError("Slow motion stopped streaming", e)
         }
@@ -291,6 +344,7 @@ class HighSpeedRecorder(private val context: Context, private val diagnostics: D
             outputUri = uri
             output = fd
             recorder = next
+            deliveredFrames = 0L
             repeat(recording = true)
             next.start()
             recordingStartedAt = SystemClock.elapsedRealtimeNanos()
@@ -322,6 +376,8 @@ class HighSpeedRecorder(private val context: Context, private val diagnostics: D
     private fun stopInternal(publish: Boolean) {
         val active = recorder ?: return
         handler.removeCallbacks(progressTick)
+        val wallNanos = SystemClock.elapsedRealtimeNanos() - recordingStartedAt
+        val delivered = deliveredFrames
         // Feed only the viewfinder before the encoder stops, so no frame is sent to a stopped recorder.
         repeat(recording = false)
         val ok = try {
@@ -343,12 +399,50 @@ class HighSpeedRecorder(private val context: Context, private val diagnostics: D
             if (ok && publish) {
                 resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
                 diagnostics.event(TAG, "Slow motion saved $uri")
+                config?.let { readBack(uri, it.fps, wallNanos, delivered) }
             } else {
                 resolver.delete(uri, null, null)
             }
         }
         listener?.onRecording(null)
         listener?.onSaved(if (ok && publish) uri else null)
+    }
+
+    /**
+     * Where frames went missing, if they did: the camera's completed frames per second of recording
+     * against the encoded samples in the file. A clip under [MIN_FRAME_SHARE] of its rate is reported.
+     */
+    private fun readBack(uri: Uri, fps: Int, wallNanos: Long, delivered: Long) {
+        val seconds = wallNanos / 1e9
+        if (seconds <= 0.5) return
+        val encoded = try {
+            android.media.MediaMetadataRetriever().run {
+                try {
+                    setDataSource(context, uri)
+                    extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toLongOrNull()
+                } finally {
+                    release()
+                }
+            }
+        } catch (e: RuntimeException) {
+            diagnostics.warn(TAG, "Slow motion read-back failed: ${e.message.orEmpty()}")
+            null
+        }
+        val cameraRate = delivered / seconds
+        val encodedRate = encoded?.let { it / seconds }
+        diagnostics.event(
+            TAG,
+            String.format(
+                java.util.Locale.US,
+                "Slow motion read-back: %.1f s, camera %d frames (%.1f fps), file %s frames (%s fps) of %d fps",
+                seconds, delivered, cameraRate, encoded?.toString() ?: "?", encodedRate?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "?", fps,
+            ),
+        )
+        val rate = encodedRate ?: cameraRate
+        if (rate < fps * MIN_FRAME_SHARE) {
+            val where = if (cameraRate < fps * MIN_FRAME_SHARE) "the camera delivered" else "the encoder kept"
+            listener?.onNote(String.format(java.util.Locale.US, "Slow motion: %s about %.0f of %d frames per second", where, if (where.startsWith("the camera")) cameraRate else rate, fps))
+        }
     }
 
     private fun closeInternal() {
@@ -373,6 +467,8 @@ class HighSpeedRecorder(private val context: Context, private val diagnostics: D
         private const val TAG = "HighSpeed"
         private const val PLAYBACK_FPS = 30
         private const val PROGRESS_MS = 500L
+        /** A clip with fewer than this share of its frame rate is reported as short of frames. */
+        private const val MIN_FRAME_SHARE = 0.9
 
         /** Slow-motion files encode every captured frame, so they need more than a normal clip. */
         fun bitrateFor(size: Size): Int = if (size.height >= 1080) 40_000_000 else 20_000_000

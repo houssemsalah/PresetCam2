@@ -136,8 +136,9 @@ class CameraExtrasController(
         }
     }
 
-    fun stopQuickTake(sound: Boolean) {
-        scope.launch { engine.stopQuickTake(sound) }
+    /** [source] is a tap ([ShutterSource.BUTTON]) or the finger lifted after the hold ([ShutterSource.HOLD_RELEASE]). */
+    fun stopQuickTake(sound: Boolean, source: ShutterSource = ShutterSource.BUTTON) {
+        scope.launch { engine.stopQuickTake(sound, source) }
     }
 
     // Photos while recording -----------------------------------------------------------------

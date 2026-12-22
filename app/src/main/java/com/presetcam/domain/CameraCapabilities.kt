@@ -35,6 +35,12 @@ data class CameraCapabilities(
     /** Zoom pills: each lens's own field of view, plus in-sensor crops marked as such. */
     val zoomStops: List<ZoomStop>,
     val extensions: Set<ExtensionKind>,
+    /**
+     * Vendor extensions that honour a zoom ratio (CONTROL_ZOOM_RATIO among the extension's capture
+     * request keys, Android 13+). Empty when unknown: an extension is then assumed to shoot at 1x, as
+     * the S25 Ultra's Portrait (Bokeh) did with a 2.74x plan (R24).
+     */
+    val zoomableExtensions: Set<ExtensionKind> = emptySet(),
     /** For each supported recording quality, the fixed frame rates (e.g. 30, 60) available. */
     val videoFps: Map<VideoQuality, Set<Int>>,
     /**
@@ -60,6 +66,11 @@ data class CameraCapabilities(
     val isFront: Boolean = false,
     /** JPEG sizes the camera lists for apps, high-resolution ones included; empty when unknown. */
     val photoSizes: List<PhotoSize> = emptyList(),
+    /**
+     * RAW_SENSOR sizes of the logical camera's stream map: the only RAW sizes CameraX can pick, also
+     * for a locked lens. A lens whose own RAW size is not among them cannot stream RAW (R3).
+     */
+    val rawSizes: List<PhotoSize> = emptyList(),
     /** LENS_INFO_FOCUS_DISTANCE_CALIBRATION: whether focus distances are real metres. */
     val focusCalibration: FocusCalibration = FocusCalibration.UNKNOWN,
 ) {

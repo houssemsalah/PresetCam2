@@ -15,12 +15,31 @@ class CloseUpDetectorTest {
     }
 
     @Test
-    fun `a focused frame or a farther subject restarts the count`() {
+    fun `hunting between scan and focused at the closest distance still enters (C18)`() {
+        val detector = CloseUpDetector()
+        var entered = false
+        for (frame in 0 until 40) {
+            val af = if (frame % 3 == 0) CloseUpDetector.AF_PASSIVE_FOCUSED else searching
+            if (detector.update(af, 10f, 10f, 10f, closeUpActive = false) == true) entered = true
+        }
+        assertEquals(true, entered)
+    }
+
+    @Test
+    fun `focus claimed at the limit enters, but more slowly`() {
+        val detector = CloseUpDetector()
+        repeat(39) { assertNull(detector.update(CloseUpDetector.AF_PASSIVE_FOCUSED, 10f, 10f, 10f, closeUpActive = false)) }
+        assertEquals(true, detector.update(CloseUpDetector.AF_PASSIVE_FOCUSED, 10f, 10f, 10f, closeUpActive = false))
+    }
+
+    @Test
+    fun `a farther subject drains the evidence`() {
         val detector = CloseUpDetector()
         repeat(15) { detector.update(searching, 10f, 10f, 10f, closeUpActive = false) }
-        assertNull(detector.update(CloseUpDetector.AF_PASSIVE_FOCUSED, 10f, 10f, 10f, closeUpActive = false))
+        // Ten frames focused well beyond the limit: the subject moved away.
+        repeat(10) { assertNull(detector.update(CloseUpDetector.AF_PASSIVE_FOCUSED, 5f, 10f, 10f, closeUpActive = false)) }
+        assertEquals(0, detector.score)
         repeat(19) { assertNull(detector.update(searching, 10f, 10f, 10f, closeUpActive = false)) }
-        assertNull(detector.update(searching, 5f, 10f, 10f, closeUpActive = false))
     }
 
     @Test

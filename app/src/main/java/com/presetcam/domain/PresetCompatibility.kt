@@ -89,6 +89,7 @@ object PresetCompatibility {
 val PlanWarning.isHardwareAdjustment: Boolean
     get() = when (this) {
         is PlanWarning.ExtensionUnavailable,
+        is PlanWarning.ExtensionDroppedForZoom,
         PlanWarning.ExtensionIgnoredForVideo,
         PlanWarning.RawDroppedForExtension,
         PlanWarning.ManualIgnoredWithExtension,
@@ -103,6 +104,7 @@ val PlanWarning.isHardwareAdjustment: Boolean
         PlanWarning.SlowMotionAutoOnly,
         is PlanWarning.WhiteBalanceUnavailable,
         is PlanWarning.UltraHdrNotOnLens,
+        is PlanWarning.RawNotOnLens,
         is PlanWarning.LensUnlockedForUltraHdr,
         is PlanWarning.StabilizationUnavailable,
         PlanWarning.HdrVideoUnavailable,

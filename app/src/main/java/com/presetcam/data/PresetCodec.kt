@@ -32,12 +32,19 @@ object PresetCodec {
         classDiscriminator = "type"
     }
 
+    /**
+     * For reading files: a `null` (or an enum value this version does not know) where a field has a
+     * default reads as that default instead of failing the whole file. A Settings Extract written by
+     * an older build had `"showLevel": null`, and the app's own import rejected it as damaged (R22).
+     */
+    val importJson: Json = Json(json) { coerceInputValues = true }
+
     fun encode(presets: List<CameraPreset>): String = json.encodeToString(PresetBundle.serializer(), PresetBundle(presets = presets))
 
     fun encodePreset(preset: CameraPreset): String = json.encodeToString(CameraPreset.serializer(), preset)
 
     fun decodePreset(text: String): CameraPreset? = try {
-        json.decodeFromString(CameraPreset.serializer(), text)
+        importJson.decodeFromString(CameraPreset.serializer(), text)
     } catch (e: SerializationException) {
         null
     } catch (e: IllegalArgumentException) {
@@ -46,7 +53,7 @@ object PresetCodec {
 
     fun decode(text: String): PresetDecodeResult {
         val bundle = try {
-            json.decodeFromString(PresetBundle.serializer(), text)
+            importJson.decodeFromString(PresetBundle.serializer(), text)
         } catch (e: SerializationException) {
             return PresetDecodeResult.Failure("Not a PresetCam preset file: ${e.message.orEmpty()}")
         } catch (e: IllegalArgumentException) {

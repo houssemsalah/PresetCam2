@@ -115,7 +115,7 @@ object ConfigCodec {
 
     private fun decodeConfig(text: String): ConfigDecodeResult {
         val bundle = try {
-            PresetCodec.json.decodeFromString(ConfigBundle.serializer(), text)
+            PresetCodec.importJson.decodeFromString(ConfigBundle.serializer(), text)
         } catch (e: SerializationException) {
             return ConfigDecodeResult.Failure("Config file is damaged: ${e.message.orEmpty()}")
         } catch (e: IllegalArgumentException) {
@@ -133,7 +133,7 @@ object ConfigCodec {
 
     private fun decodeExtract(text: String): ConfigDecodeResult {
         val restore = try {
-            PresetCodec.json.decodeFromString(ExtractRestore.serializer(), text)
+            PresetCodec.importJson.decodeFromString(ExtractRestore.serializer(), text)
         } catch (e: SerializationException) {
             return ConfigDecodeResult.Failure("Extract file is damaged: ${e.message.orEmpty()}")
         } catch (e: IllegalArgumentException) {
@@ -148,7 +148,7 @@ object ConfigCodec {
         }
         val assistant = restore.assistant ?: restore.settings.takeIf { it.isNotEmpty() }?.let { entries ->
             try {
-                AppExtractBuilder.settingsFrom(entries.associate { it.key to it.value }, PresetCodec.json)
+                AppExtractBuilder.settingsFrom(entries.associate { it.key to it.value }, PresetCodec.importJson)
             } catch (e: SerializationException) {
                 return ConfigDecodeResult.Failure("Extract settings are damaged: ${e.message.orEmpty()}")
             } catch (e: IllegalArgumentException) {

@@ -141,7 +141,7 @@ class PhotoEditor(
 
     private fun loadDecoded(uri: Uri): Bitmap {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
-        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.isMutableRequired = true
             val pixels = info.size.width.toLong() * info.size.height
@@ -150,6 +150,33 @@ class PhotoEditor(
                 decoder.setTargetSize((info.size.width * k).toInt(), (info.size.height * k).toInt())
             }
         }.let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, true).also { _ -> it.recycle() } }
+        return if (isDng(uri)) uprightDng(uri, decoded) else decoded
+    }
+
+    private fun isDng(uri: Uri): Boolean =
+        context.contentResolver.getType(uri) == "image/x-adobe-dng" || uri.lastPathSegment?.endsWith(".dng", ignoreCase = true) == true
+
+    /**
+     * The platform decoder ignores a DNG's Orientation tag (R15: an edited DNG exported sideways next to
+     * the camera's JPEG). Reads the tag and turns [decoded] upright when it is not yet.
+     */
+    private fun uprightDng(uri: Uri, decoded: Bitmap): Bitmap {
+        val orientation = try {
+            context.contentResolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
+        } catch (e: java.io.IOException) {
+            diagnostics.warn(TAG, "DNG orientation unreadable: ${e.message.orEmpty()}")
+            null
+        } ?: return decoded
+        val fix = com.presetcam.domain.raw.DecodedOrientation.correction(orientation, decoded.width, decoded.height) ?: return decoded
+        val matrix = android.graphics.Matrix().apply {
+            if (fix.mirror) postScale(-1f, 1f)
+            postRotate(fix.degrees.toFloat())
+        }
+        val upright = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        val mutable = if (upright.isMutable) upright else upright.copy(Bitmap.Config.ARGB_8888, true).also { upright.recycle() }
+        if (mutable !== decoded) decoded.recycle()
+        diagnostics.event(TAG, "DNG turned upright: orientation $orientation (${fix.degrees} degrees${if (fix.mirror) ", mirrored" else ""})")
+        return mutable
     }
 
     /** A copy of [bitmap] no longer than [longSide], for fast previews. */
@@ -282,9 +309,9 @@ class PhotoEditor(
             val bottom = min(bitmap.height, (b.bottom + my).roundToInt())
             if (right - left < 2 || bottom - top < 2) return@forEach
             val region = Region(left, top, right - left, bottom - top)
-            val (pixels, image) = read(bitmap, region)
-            val result = PortraitTools.apply(image, face.translated(-left.toFloat(), -top.toFloat()), step)
-            if (!result.applied) {
+            val local = face.translated(-left.toFloat(), -top.toFloat())
+            val (pixels, image, result) = portraitWithMemoryFallback(bitmap, region, local, step)
+            if (!result.applied || pixels == null || image == null) {
                 note = result.note
                 return@forEach
             }
@@ -294,6 +321,34 @@ class PhotoEditor(
         }
         val done = if (applied > 0) "$applied of ${faces.size} faces" + (detail?.let { ", $it" } ?: "") else note
         return StepReport(step.tool.name, step.intensity, applied > 0, done)
+    }
+
+    private data class PortraitRun(val pixels: IntArray?, val image: RgbImage?, val result: PortraitTools.Result)
+
+    /**
+     * Runs one portrait tool on the crop [region]. A tool that runs out of memory (a large face on a
+     * 12 MP photo crashed the editor in R1) is retried on a fresh read of the crop at the smallest
+     * working size; a tool that cannot work reduced (it moves pixels) reports it instead of crashing.
+     */
+    private fun portraitWithMemoryFallback(bitmap: Bitmap, region: Region, face: FaceLandmarks, step: EditStep): PortraitRun {
+        try {
+            val (pixels, image) = read(bitmap, region)
+            return PortraitRun(pixels, image, PortraitTools.apply(image, face, step))
+        } catch (e: OutOfMemoryError) {
+            val first = PortraitTools.workFactor(face, step)
+            val retry = PortraitTools.workFactor(face, step, minFactor = com.presetcam.domain.retouch.ProxyRender.MAX_FACTOR)
+            diagnostics.error(TAG, "${step.tool.name} out of memory on a ${region.width}x${region.height} face crop at 1/$first", e)
+            if (retry <= first) return PortraitRun(null, null, PortraitTools.Result(false, "Not enough memory for this tool on a face this large"))
+            return try {
+                // The bitmap is written only after a tool succeeds, so a fresh read is the untouched crop.
+                val (pixels, image) = read(bitmap, region)
+                PortraitRun(pixels, image, PortraitTools.apply(image, face, step, minFactor = retry))
+                    .also { diagnostics.event(TAG, "${step.tool.name} retried at 1/$retry after running out of memory") }
+            } catch (again: OutOfMemoryError) {
+                diagnostics.error(TAG, "${step.tool.name} out of memory again at 1/$retry", again)
+                PortraitRun(null, null, PortraitTools.Result(false, "Not enough memory for this tool on a face this large"))
+            }
+        }
     }
 
     /** Manual portrait tools: only inside the painted area. */

@@ -35,6 +35,22 @@ class Plane(val width: Int, val height: Int, val values: FloatArray = FloatArray
     }
 }
 
+/**
+ * A fast guided filter's smoothed coefficients at low resolution, for an output of [width] x
+ * [height]. [at] samples them bilinearly (pixel centres aligned, as [Raster.upsample]) for one pixel.
+ */
+class GuidedCoefficients(private val meanA: Plane, private val meanB: Plane, val width: Int, val height: Int) {
+    private val sx = meanA.width.toFloat() / width
+    private val sy = meanA.height.toFloat() / height
+
+    /** The filtered value of full-resolution pixel ([x], [y]) whose guide (input) value is [input]. */
+    fun at(x: Int, y: Int, input: Float): Float {
+        val fx = (x + 0.5f) * sx - 0.5f
+        val fy = (y + 0.5f) * sy - 0.5f
+        return meanA.sample(fx, fy) * input + meanB.sample(fx, fy)
+    }
+}
+
 /** Fast O(1)-per-pixel filters on [Plane]s. All are edge-clamped and never allocate per pixel. */
 object Raster {
     /** Mean over a (2r+1)² square, edge-clamped. Two separable running-sum passes. */
@@ -108,16 +124,26 @@ object Raster {
     /** Area-average downscale by an integer [factor]. */
     fun downsample(src: Plane, factor: Int): Plane {
         if (factor <= 1) return src.copy()
-        val w = max(1, src.width / factor)
-        val h = max(1, src.height / factor)
+        return downsampleOf(src.width, src.height, factor) { src.values[it] }
+    }
+
+    /**
+     * Area-average downscale by an integer [factor] of a [width] x [height] image whose pixel `i`
+     * (row-major) is [value]`(i)`. Lets a caller downscale a derived channel (e.g. luma of three colour
+     * planes) without building it at full resolution first. Same result as [downsample].
+     */
+    inline fun downsampleOf(width: Int, height: Int, factor: Int, value: (Int) -> Float): Plane {
+        if (factor <= 1) return Plane(width, height, FloatArray(width * height) { value(it) })
+        val w = max(1, width / factor)
+        val h = max(1, height / factor)
         val out = FloatArray(w * h)
         val norm = 1f / (factor * factor)
         for (y in 0 until h) {
             for (x in 0 until w) {
                 var sum = 0f
                 for (dy in 0 until factor) {
-                    val row = min(y * factor + dy, src.height - 1) * src.width
-                    for (dx in 0 until factor) sum += src.values[row + min(x * factor + dx, src.width - 1)]
+                    val row = min(y * factor + dy, height - 1) * width
+                    for (dx in 0 until factor) sum += value(row + min(x * factor + dx, width - 1))
                 }
                 out[y * w + x] = sum * norm
             }
@@ -146,7 +172,23 @@ object Raster {
      * [radius] whose variance is below [eps], keeps strong edges.
      */
     fun guidedFilter(input: Plane, radius: Int, eps: Float, factor: Int): Plane {
-        val small = downsample(input, factor)
+        val c = guidedCoefficients(downsample(input, factor), radius, eps, factor, input.width, input.height)
+        val out = FloatArray(input.size)
+        val w = input.width
+        for (y in 0 until input.height) {
+            val row = y * w
+            for (x in 0 until w) out[row + x] = c.at(x, y, input.values[row + x])
+        }
+        return Plane(input.width, input.height, out)
+    }
+
+    /**
+     * The guided filter's linear coefficients, computed on [small] (the input downscaled by [factor])
+     * and kept at that size. [GuidedCoefficients.at] evaluates the filter for one full-resolution pixel
+     * with exactly the numbers [guidedFilter] gives, so a caller can stream the result row by row
+     * instead of holding three extra full-resolution planes (12.5 MP: 150 MB).
+     */
+    fun guidedCoefficients(small: Plane, radius: Int, eps: Float, factor: Int, width: Int, height: Int): GuidedCoefficients {
         val r = max(1, radius / max(1, factor))
         val mean = boxBlur(small, r)
         val sq = Plane(small.width, small.height, FloatArray(small.size) { small.values[it] * small.values[it] })
@@ -160,11 +202,12 @@ object Raster {
             a[i] = ai
             b[i] = m - ai * m
         }
-        val meanA = upsample(boxBlur(Plane(small.width, small.height, a), r), input.width, input.height)
-        val meanB = upsample(boxBlur(Plane(small.width, small.height, b), r), input.width, input.height)
-        val out = FloatArray(input.size)
-        for (i in 0 until input.size) out[i] = meanA.values[i] * input.values[i] + meanB.values[i]
-        return Plane(input.width, input.height, out)
+        return GuidedCoefficients(
+            boxBlur(Plane(small.width, small.height, a), r),
+            boxBlur(Plane(small.width, small.height, b), r),
+            width,
+            height,
+        )
     }
 
     /**

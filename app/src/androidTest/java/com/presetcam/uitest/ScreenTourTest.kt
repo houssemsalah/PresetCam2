@@ -126,9 +126,14 @@ class ScreenTourTest {
             pause(1000)
         }
         step("Front camera") {
+            // The shutter must be visible to accessibility on both cameras (R10: on the front camera
+            // a full-screen flash view hid every control from TalkBack and UI automation).
+            check(device.findObject(By.descStartsWith("Take photo")) != null) { "Back camera: the shutter has no accessible description" }
             click(By.desc("Switch to front camera"))
             pause(4000)
             shot("front-camera")
+            check(device.findObject(By.descStartsWith("Take photo")) != null) { "Front camera: the shutter has no accessible description" }
+            check(device.findObject(By.desc("Switch to back camera")) != null) { "Front camera: the camera switch is not accessible" }
             click(By.desc("Switch to back camera"))
             pause(4000)
         }

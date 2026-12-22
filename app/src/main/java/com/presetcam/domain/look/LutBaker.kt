@@ -46,11 +46,17 @@ object LutBaker {
         internal val weights = DoubleArray(LookRecipe.BANDS)
     }
 
-    /** How much of skin's colour range a source colour is in, 0..1 (OKLab L, chroma, hue). */
+    /**
+     * How much of skin's colour range a source colour is in, 0..1 (OKLab L, chroma, hue). Covers every
+     * complexion of the Monk Skin Tone scale fully (R13): the deepest tones (L 0.26-0.32, chroma
+     * 0.011-0.018) and the lightest (chroma 0.015) fell outside the former lightness and chroma gates
+     * and got no protection at all, and light skin with a yellow undertone (hue 85) only two thirds.
+     * Neutral greys (no chroma), saturated colours, lips, sky and foliage stay outside.
+     */
     fun skinWeight(lL: Double, c: Double, h: Double): Double {
-        val hw = LookColor.smoothstep(25.0, 40.0, h) * (1.0 - LookColor.smoothstep(78.0, 95.0, h))
-        val cw = LookColor.smoothstep(0.018, 0.035, c) * (1.0 - LookColor.smoothstep(0.16, 0.2, c))
-        val lw = LookColor.smoothstep(0.3, 0.42, lL) * (1.0 - LookColor.smoothstep(0.93, 0.98, lL))
+        val hw = LookColor.smoothstep(20.0, 32.0, h) * (1.0 - LookColor.smoothstep(88.0, 100.0, h))
+        val cw = LookColor.smoothstep(0.004, 0.010, c) * (1.0 - LookColor.smoothstep(0.16, 0.2, c))
+        val lw = LookColor.smoothstep(0.15, 0.24, lL) * (1.0 - LookColor.smoothstep(0.96, 0.995, lL))
         return hw * cw * lw
     }
 

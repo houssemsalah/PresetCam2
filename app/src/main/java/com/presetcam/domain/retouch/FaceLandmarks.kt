@@ -36,6 +36,12 @@ data class FaceLandmarks(val bounds: Box, val contours: FaceContours?) {
         Box(bounds.left + dx, bounds.top + dy, bounds.right + dx, bounds.bottom + dy),
         contours?.translated(dx, dy),
     )
+
+    /** The same face in an image scaled by [k] (pixel coordinates multiplied by [k]). */
+    fun scaled(k: Float): FaceLandmarks = FaceLandmarks(
+        Box(bounds.left * k, bounds.top * k, bounds.right * k, bounds.bottom * k),
+        contours?.scaled(k),
+    )
 }
 
 /**
@@ -96,6 +102,16 @@ data class FaceContours(
             oval.t(), leftEye.t(), rightEye.t(), leftBrowTop.t(), leftBrowBottom.t(), rightBrowTop.t(),
             rightBrowBottom.t(), upperLipTop.t(), upperLipBottom.t(), lowerLipTop.t(), lowerLipBottom.t(),
             noseBridge.t(), noseBottom.t(),
+        )
+    }
+
+    /** The same outlines in an image scaled by [k]. */
+    fun scaled(k: Float): FaceContours {
+        fun List<Pt>.s(): List<Pt> = map { Pt(it.x * k, it.y * k) }
+        return FaceContours(
+            oval.s(), leftEye.s(), rightEye.s(), leftBrowTop.s(), leftBrowBottom.s(), rightBrowTop.s(),
+            rightBrowBottom.s(), upperLipTop.s(), upperLipBottom.s(), lowerLipTop.s(), lowerLipBottom.s(),
+            noseBridge.s(), noseBottom.s(),
         )
     }
 

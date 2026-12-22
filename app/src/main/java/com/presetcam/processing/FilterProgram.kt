@@ -43,10 +43,20 @@ internal class FilterProgram(external: Boolean) {
     /** One GPU texture per look LUT used in this context, uploaded on first use. */
     private val lutTextures: MutableMap<Look, Int> = mutableMapOf()
 
+    /**
+     * The LUT texture for [look], uploaded on first use. The upload binds on [LUT_UNIT] and then
+     * restores that unit's previous binding and the active unit, so it can never replace the input
+     * bound on unit 0. On the photo path the input is also a GL_TEXTURE_2D; binding a new LUT on
+     * unit 0 made the first photo of every look sample the LUT atlas instead of the picture (R23).
+     */
     private fun lutTexture(look: Look): Int? {
         lutTextures[look]?.let { return it }
         val atlas = LookLuts.atlas(look) ?: return null
         val n = LookLuts.SIZE
+        val saved = IntArray(2)
+        GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE, saved, 0)
+        GLES20.glActiveTexture(LUT_UNIT)
+        GLES20.glGetIntegerv(GLES20.GL_TEXTURE_BINDING_2D, saved, 1)
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
@@ -57,6 +67,8 @@ internal class FilterProgram(external: Boolean) {
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
         val buffer = ByteBuffer.allocateDirect(atlas.size).order(ByteOrder.nativeOrder()).put(atlas).apply { position(0) }
         GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, n * n, n, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, saved[1])
+        GLES20.glActiveTexture(saved[0])
         checkGl("lutTexture")
         lutTextures[look] = ids[0]
         return ids[0]
@@ -85,8 +97,8 @@ internal class FilterProgram(external: Boolean) {
     fun draw(texture: Int, texMatrix: FloatArray, grade: GradeParams, seed: Float, width: Int, height: Int, peaking: Boolean = false) {
         GLES20.glViewport(0, 0, width, height)
         GLES20.glUseProgram(program)
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(textureTarget, texture)
+        // Resolve (and on first use upload) the LUT before anything is bound for this draw.
+        val lutTex = grade.lut?.takeIf { grade.lutOn }?.let { lutTexture(it) }
         GLES20.glUniform1i(uTexture, 0)
         GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
         GLES20.glUniform3f(uGains, grade.gains.r, grade.gains.g, grade.gains.b)
@@ -112,18 +124,19 @@ internal class FilterProgram(external: Boolean) {
             GLES20.glUniform1fv(uTone, toneValues.size, toneValues, 0)
         }
 
-        // sLut always reads unit 1, so it never shares unit 0 with the camera's external sampler.
+        // sLut always reads unit 1, so it never shares unit 0 with the input sampler.
         GLES20.glUniform1i(uLut, 1)
-        val lutTex = grade.lut?.takeIf { grade.lutOn }?.let { lutTexture(it) }
         if (lutTex != null) {
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glActiveTexture(LUT_UNIT)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTex)
             GLES20.glUniform1f(uLutSize, LookLuts.SIZE.toFloat())
             GLES20.glUniform1f(uLutStrength, grade.lutStrength)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         } else {
             GLES20.glUniform1f(uLutStrength, 0f)
         }
+        // The input is bound last, on unit 0, right before the draw; nothing below may rebind unit 0.
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(textureTarget, texture)
 
         GLES20.glUniform1f(uSmooth, grade.skinSmooth)
         val smoothStep = FilterShaders.SMOOTH_STEP_SHORT_SIDE * minOf(width, height)
@@ -149,6 +162,7 @@ internal class FilterProgram(external: Boolean) {
 
     private companion object {
         const val VERTEX_COUNT = 4
+        const val LUT_UNIT = GLES20.GL_TEXTURE1
         const val PEAKING_RADIUS = 1.5f
         val positions: FloatBuffer = floatBuffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
         val texCoords: FloatBuffer = floatBuffer(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f))

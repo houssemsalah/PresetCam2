@@ -14,7 +14,9 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.exifinterface.media.ExifInterface
 import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.domain.GradeCpu
 import com.presetcam.domain.GradeParams
+import com.presetcam.domain.ImageResemblance
 import com.presetcam.domain.Rgb
 import com.presetcam.domain.hdr.GainMapHandling
 import com.presetcam.domain.hdr.GainMapMath
@@ -34,6 +36,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /**
  * Post-capture processing of a saved JPEG, decoded once and encoded once:
@@ -65,6 +68,16 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
 
     private var gl: GlSession? = null
 
+    /** Set when a GPU render was rejected; the next render starts from a fresh context. */
+    @Volatile private var glSuspect: Boolean = false
+
+    /** Which renderer applied the look to the last photo; tests use it to prove the GPU path itself is right. */
+    enum class LookRenderer { NONE, GPU, CPU_FALLBACK }
+
+    @Volatile
+    var lastLookRenderer: LookRenderer = LookRenderer.NONE
+        private set
+
     sealed interface Result {
         /**
          * The photo was processed; [note] tells the user about a step that did not apply (e.g. no
@@ -81,7 +94,8 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
      * (Android 14+). [presetName] goes into EXIF when the photo is written again; when it isn't,
      * the caller tags it ([Result.Processed.rewritten] is false). [finish] is the capture
      * finishing pass (detail, natural skin, highlight roll-off), after the retouch and before the
-     * look; its highlight step alone never makes a photo be decoded.
+     * look; its highlight step alone never makes a photo be decoded. [downscale] (0..1) scales the
+     * photo down to the size the user picked when the session could only bind a larger one (R8).
      */
     suspend fun apply(
         uri: Uri,
@@ -91,11 +105,13 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
         addGainmap: Boolean = false,
         presetName: String? = null,
         finish: FinishSettings = FinishSettings.NONE,
+        downscale: Float? = null,
     ): Result {
         val grade = filter?.takeIf { !it.isIdentity }
         val face = retouch?.takeIf { !it.isNoOp }
         val gainmapWanted = addGainmap && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-        if (grade == null && face == null && !gainmapWanted && !finish.worthAPass) return Result.Processed(null)
+        val shrink = downscale?.takeIf { it > 0f && it < 1f }
+        if (grade == null && face == null && !gainmapWanted && !finish.worthAPass && shrink == null) return Result.Processed(null)
         val finishing = finish.takeIf { !it.isNoOp }
         return try {
             val original = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
@@ -130,13 +146,29 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
                 val rotation = exif!!.rotationDegrees
                 if (withContext(Dispatchers.Default) { finisher.finish(decoded, rotation, finishing) }) changed = true
             }
-            val output = if (grade != null) {
-                withContext(glDispatcher) { render(decoded, grade) }?.also { changed = true } ?: run {
-                    note = note ?: "Saved without filter: photo is larger than the GPU can filter in one pass"
+            var output = if (grade != null) {
+                val gpu = try {
+                    withContext(glDispatcher) { render(decoded, grade) }
+                } catch (e: IllegalStateException) {
+                    diagnostics.error(TAG, "GPU look render failed; applying it on the CPU", e)
+                    null
+                }
+                val checked = gpu?.let { withContext(Dispatchers.Default) { verified(decoded, it, grade) } }
+                lastLookRenderer = if (checked != null) LookRenderer.GPU else LookRenderer.CPU_FALLBACK
+                (checked ?: withContext(Dispatchers.Default) { cpuRender(decoded, grade) })?.also { changed = true } ?: run {
+                    lastLookRenderer = LookRenderer.NONE
+                    note = note ?: "Saved without filter: not enough memory to apply the look"
                     decoded
                 }
             } else {
                 decoded
+            }
+            if (shrink != null) {
+                val scaled = withContext(Dispatchers.Default) { scaledDown(output, shrink) }
+                diagnostics.event(TAG, "Photo ${output.width}x${output.height} scaled to the picked size ${scaled.width}x${scaled.height}")
+                if (output !== decoded) output.recycle()
+                output = scaled
+                changed = true
             }
             if (!changed) {
                 if (output !== decoded) output.recycle()
@@ -152,10 +184,15 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
                     out.toByteArray()
                 }
             }
+            val savedSize = if (shrink != null) output.width to output.height else null
             if (output !== decoded) output.recycle()
             decoded.recycle()
             val withExif = JpegExif.extract(original)?.let { JpegExif.insert(encoded, it) } ?: encoded
-            val final = presetName?.let { withContext(Dispatchers.IO) { tagged(withExif, it) } } ?: withExif
+            val final = if (presetName != null || savedSize != null) {
+                withContext(Dispatchers.IO) { tagged(withExif, presetName, savedSize) }
+            } else {
+                withExif
+            }
             withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(final) } }
                 ?: return Result.Skipped("Photo could not be written")
             Result.Processed(note, rewritten = presetName != null)
@@ -227,18 +264,27 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
     private fun FloatArray.toRgb(): Rgb = Rgb(this[0], this[1], this[2])
 
     /**
-     * [jpeg] with the preset name in its EXIF. ExifInterface edits a file, so this goes through a
-     * small file in the app's cache (fast internal storage) rather than rewriting the gallery
-     * file a second time. Falls back to [jpeg] untagged if that fails.
+     * [jpeg] with the preset name in its EXIF, and the pixel size when the photo was scaled ([size]).
+     * ExifInterface edits a file, so this goes through a small file in the app's cache (fast internal
+     * storage) rather than rewriting the gallery file a second time. Falls back to [jpeg] untagged if
+     * that fails.
      */
-    private fun tagged(jpeg: ByteArray, presetName: String): ByteArray {
+    private fun tagged(jpeg: ByteArray, presetName: String?, size: Pair<Int, Int>? = null): ByteArray {
         val file = File.createTempFile("tag", ".jpg", context.cacheDir)
         return try {
             file.writeBytes(jpeg)
             ExifInterface(file).apply {
-                setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "PresetCam preset: $presetName")
-                setAttribute(ExifInterface.TAG_USER_COMMENT, "PresetCam preset: $presetName")
-                setAttribute(ExifInterface.TAG_SOFTWARE, "PresetCam")
+                if (presetName != null) {
+                    setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "PresetCam preset: $presetName")
+                    setAttribute(ExifInterface.TAG_USER_COMMENT, "PresetCam preset: $presetName")
+                    setAttribute(ExifInterface.TAG_SOFTWARE, "PresetCam")
+                }
+                size?.let { (w, h) ->
+                    setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, w.toString())
+                    setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, h.toString())
+                    setAttribute(ExifInterface.TAG_IMAGE_WIDTH, w.toString())
+                    setAttribute(ExifInterface.TAG_IMAGE_LENGTH, h.toString())
+                }
                 saveAttributes()
             }
             file.readBytes()
@@ -248,6 +294,25 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
         } finally {
             file.delete()
         }
+    }
+
+    /**
+     * [source] scaled by [k] (0..1) with good quality: halved with filtering while it is more than
+     * twice the target, then one filtered step to the exact size, so a large reduction does not alias.
+     */
+    private fun scaledDown(source: Bitmap, k: Float): Bitmap {
+        val targetW = (source.width * k).roundToInt().coerceAtLeast(1)
+        val targetH = (source.height * k).roundToInt().coerceAtLeast(1)
+        var current = source
+        while (current.width / 2 >= targetW && current.height / 2 >= targetH) {
+            val half = Bitmap.createScaledBitmap(current, current.width / 2, current.height / 2, true)
+            if (current !== source) current.recycle()
+            current = half
+        }
+        if (current.width == targetW && current.height == targetH) return current
+        val exact = Bitmap.createScaledBitmap(current, targetW, targetH, true)
+        if (current !== source) current.recycle()
+        return exact
     }
 
     /** The kept GL session, made on first use. Runs on [glDispatcher]. */
@@ -275,10 +340,61 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
         }
     }
 
+    /**
+     * [gpu] when it still shows the picture in [source], else null (and [gpu] is recycled). A GPU
+     * render that bound the wrong texture (R23 saved the LUT atlas for 24 photos, each logged as a
+     * clean save) or read back garbage is caught here and redone on the CPU.
+     */
+    private fun verified(source: Bitmap, gpu: Bitmap, grade: GradeParams): Bitmap? {
+        val before = ImageResemblance.thumbnail(source.width, source.height) { x, y -> source.getPixel(x, y) }
+        val after = ImageResemblance.thumbnail(gpu.width, gpu.height) { x, y -> gpu.getPixel(x, y) }
+        if (ImageResemblance.resembles(before, after)) return gpu
+        val r = ImageResemblance.correlation(before, after)
+        diagnostics.error(
+            TAG,
+            "GPU look render does not resemble the photo (look=${grade.lut} correlation=${r?.let { "%.2f".format(it) } ?: "flat"}); " +
+                "redone on the CPU",
+        )
+        gpu.recycle()
+        // The context may be in a bad state: the GL thread rebuilds it before the next photo.
+        glSuspect = true
+        return null
+    }
+
+    /**
+     * The look on the CPU ([GradeCpu]), in row strips so only one strip of pixels is held at a time;
+     * null when even that does not fit in memory. Used when the GPU render is too large or rejected.
+     */
+    private fun cpuRender(source: Bitmap, grade: GradeParams): Bitmap? = try {
+        val started = android.os.SystemClock.elapsedRealtime()
+        val width = source.width
+        val height = source.height
+        val out = createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val strip = IntArray(width * CPU_STRIP_ROWS)
+        var row = 0
+        while (row < height) {
+            val rows = minOf(CPU_STRIP_ROWS, height - row)
+            source.getPixels(strip, 0, width, 0, row, width, rows)
+            GradeCpu.apply(strip, width, height, row, rows, grade, PHOTO_SEED)
+            out.setPixels(strip, 0, width, 0, row, width, rows)
+            row += rows
+        }
+        diagnostics.event(TAG, "Look applied on the CPU in ${android.os.SystemClock.elapsedRealtime() - started} ms (${width}x$height)")
+        out
+    } catch (e: OutOfMemoryError) {
+        diagnostics.error(TAG, "CPU look render out of memory", e)
+        null
+    }
+
     /** Draws [source] through the shader into an offscreen framebuffer and reads it back. */
     private fun render(source: Bitmap, filter: GradeParams): Bitmap? {
         val width = source.width
         val height = source.height
+        if (glSuspect) {
+            glSuspect = false
+            gl?.release()
+            gl = null
+        }
         val session = session()
         try {
             session.egl.makeCurrent(session.surface)
@@ -331,6 +447,8 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
         const val MATRIX_SIZE = 16
         const val BYTES_PER_PIXEL = 4
         const val PHOTO_SEED = 7.31f
+        /** Rows per strip of the CPU look fallback: about 4 MB of pixels for a 4000-pixel-wide photo. */
+        const val CPU_STRIP_ROWS = 256
         val IDENTITY: FloatArray = FloatArray(MATRIX_SIZE).also { Matrix.setIdentityM(it, 0) }
     }
 }

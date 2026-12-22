@@ -72,10 +72,11 @@ object BracketPlanner {
 
     /**
      * Auto ISO limits for one shot: when the metered ISO is above [maxIso] the shutter gets slower
-     * to make up (never slower than [ExposureLimits.slowestNanos] or the metered shutter), and
-     * whatever is left makes the photo darker rather than noisier. When the metered shutter is
-     * slower than [ExposureLimits.slowestNanos], ISO rises instead, up to [maxIso]. Null when the
-     * metered exposure already fits.
+     * to make up, but never slower than [ExposureLimits.slowestNanos], and whatever is left makes the
+     * photo darker rather than noisier. When the metered shutter is slower than
+     * [ExposureLimits.slowestNanos], ISO rises instead, up to [maxIso]. Null when the metered exposure
+     * already fits. Both limits always hold: a metered shutter slower than the limit is shortened even
+     * when ISO is also capped (R4b: ISO 343 at 30 ms with a 200 cap and 1/125 s limit kept 30 ms).
      */
     fun limitAutoIso(metered: ManualExposure, maxIso: Int?, limits: ExposureLimits): ManualExposure? {
         val isoCap = (maxIso ?: limits.isoRange.last).coerceIn(limits.isoRange.first, limits.isoRange.last)
@@ -83,7 +84,7 @@ object BracketPlanner {
         if (metered.iso <= isoCap && metered.shutterNanos <= slowest) return null
         val target = metered.product
         return if (metered.iso > isoCap) {
-            val time = (target / isoCap).roundToLong().coerceIn(limits.exposureNanosRange.first, maxOf(slowest, metered.shutterNanos))
+            val time = (target / isoCap).roundToLong().coerceIn(limits.exposureNanosRange.first, slowest)
             ManualExposure(isoCap, time)
         } else {
             val iso = (target / slowest).roundToInt().coerceIn(limits.isoRange.first, isoCap)

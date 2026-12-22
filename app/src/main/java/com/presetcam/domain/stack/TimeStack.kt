@@ -19,7 +19,9 @@ import kotlin.math.min
  * Sums are kept as unsigned 16-bit per channel, so a mean takes up to [MAX_FRAMES] frames.
  */
 class TimeStack(
-    private val reference: ArgbFrame,
+    // Not kept: its 50 MB of pixels are copied into the sums (or the brightest frame) at once, and
+    // must be collectable before the finishing step needs its planes (M06 ran out of memory there).
+    reference: ArgbFrame,
     val blend: Blend,
     private val align: Boolean = true,
 ) {
@@ -28,7 +30,9 @@ class TimeStack(
     val width: Int = reference.width
     val height: Int = reference.height
     private val count: Int = width * height
-    private val sums: ShortArray? = if (blend == Blend.MEAN) ShortArray(count * 3) else null
+    // var: result() turns the sums into colour planes and drops them before the finishing step.
+    private var sums: ShortArray? = if (blend == Blend.MEAN) ShortArray(count * 3) else null
+    private var consumed = false
     private val brightest: IntArray? = if (blend == Blend.LIGHTEN) reference.pixels.copyOf() else null
     private val referenceLuma = if (align) reference.luma(ALIGN_SCALE) else null
 
@@ -58,6 +62,7 @@ class TimeStack(
 
     /** Adds one frame; false when it was left out. */
     fun add(frame: ArgbFrame): Boolean {
+        check(!consumed) { "Frames cannot be added after result()" }
         if (frame.width != width || frame.height != height || frames >= MAX_FRAMES) {
             skipped++
             return false
@@ -140,18 +145,41 @@ class TimeStack(
      * highlights roll off instead of clipping, and colour ratios stay as captured.
      */
     fun result(tone: StackTone = StackTone.NONE, gainStops: Float = 0f): ArgbFrame {
-        val s = sums ?: return ArgbFrame(width, height, brightest!!.copyOf())
+        check(!consumed) { "result() consumes the sums and can be called once" }
+        if (sums == null) return ArgbFrame(width, height, brightest!!.copyOf())
+        consumed = true
+        val (r, g, b) = meanPlanes()
+        if (gainStops > 0f) brighten(r, g, b, gainStops)
+        return StackTone.apply(width, height, r, g, b, tone)
+    }
+
+    /**
+     * The mean as three colour planes, dropping the 16-bit sums (75 MB at 12.5 MP). In its own
+     * function so that no local of [result] still points at the sums while the finishing runs.
+     */
+    private fun meanPlanes(): Triple<FloatArray, FloatArray, FloatArray> {
+        val s = checkNotNull(sums)
+        sums = null
         val inv = 1f / (frames * 255f)
         val r = FloatArray(count) { (s[it * 3].toInt() and MASK) * inv }
         val g = FloatArray(count) { (s[it * 3 + 1].toInt() and MASK) * inv }
         val b = FloatArray(count) { (s[it * 3 + 2].toInt() and MASK) * inv }
-        if (gainStops > 0f) brighten(r, g, b, gainStops)
-        return StackTone.apply(width, height, r, g, b, tone)
+        return Triple(r, g, b)
     }
 
     companion object {
         /** 255 x 257 fits an unsigned 16-bit sum. */
         const val MAX_FRAMES: Int = 257
+
+        /**
+         * Full-resolution 4-byte planes at the peak (see com.presetcam.domain.image.MemoryBudget): while
+         * blending, the 16-bit sums (1.5 planes) and the frame being added, plus the read-ahead frame
+         * when [prefetch] is on; at [result], the sums next to the three colour planes, then the
+         * colour planes and the output pixels. The result step is the larger one.
+         */
+        fun peakPlanes(prefetch: Boolean): Double = maxOf(SUM_PLANES + 1.0 + if (prefetch) 1.0 else 0.0, SUM_PLANES + 3.0)
+
+        private const val SUM_PLANES: Double = 1.5
         const val ALIGN_SCALE: Int = 4
         /** A frame shifted by more than this share of the image is a different view: left out. */
         const val MAX_SHIFT: Float = 0.05f

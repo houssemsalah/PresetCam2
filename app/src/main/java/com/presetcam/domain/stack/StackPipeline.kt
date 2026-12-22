@@ -25,6 +25,20 @@ object StackPipeline {
     /** Frames up to this size (16.8 MP) are decoded and aligned one ahead of the merge. */
     const val PREFETCH_MAX_PIXELS: Long = 16_800_000L
 
+    /**
+     * Full-resolution planes a Smart/Night stack holds at its peak (see [com.presetcam.domain.image.MemoryBudget]):
+     * the merger's four sums, the frame being added and the next frame's prepare() work (about two
+     * planes of half-resolution buffers), plus the read-ahead frame when [prefetch] is on. The
+     * finishing step needs only four ([StackTone.PEAK_PLANES]).
+     */
+    fun peakPlanes(prefetch: Boolean): Double = SUM_PLANES + 1.0 + PREPARE_PLANES + if (prefetch) 1.0 else 0.0
+
+    /** A prefetch holds one more frame and its prepare() work while the current frame is added. */
+    const val PREFETCH_PLANES: Double = 1.0 + PREPARE_PLANES
+
+    private const val SUM_PLANES: Double = 4.0
+    private const val PREPARE_PLANES: Double = 2.0
+
     data class Output(
         val frame: ArgbFrame,
         val referenceIndex: Int,
@@ -50,7 +64,10 @@ object StackPipeline {
      * Stacks [count] frames for SMART or NIGHT. [frame] decodes one on demand and may be called from
      * a background thread. While one frame is added on [threads] workers, the next one is already
      * decoded and aligned, so decoding and alignment no longer wait for the merge; frames above
-     * [PREFETCH_MAX_PIXELS] go one at a time to keep memory down.
+     * [PREFETCH_MAX_PIXELS] go one at a time to keep memory down. [canPrefetch] is asked before
+     * every read-ahead (the app checks the free heap: R1 saw prepare() run out of memory while the
+     * next frame was prefetched); when it says no, that frame is loaded after the current one is
+     * merged and released.
      */
     suspend fun stack(
         mode: MultiFrame,
@@ -58,6 +75,7 @@ object StackPipeline {
         referenceIndex: Int,
         threads: Int = 1,
         progress: (String) -> Unit = {},
+        canPrefetch: () -> Boolean = { true },
         frame: (Int) -> ArgbFrame,
     ): Output = withContext(Dispatchers.Default) {
         require(mode == MultiFrame.SMART || mode == MultiFrame.NIGHT) { "Only Smart and Night stack frames" }
@@ -78,15 +96,18 @@ object StackPipeline {
 
         coroutineScope {
             var pending: Deferred<Loaded>? = others.firstOrNull()?.let { first -> async { load(first) } }
-            others.forEachIndexed { n, _ ->
+            for (n in others.indices) {
                 progress("Merging ${n + 2}/$count")
-                val current = pending!!.await()
+                var current: Loaded? = pending!!.await()
                 pending = null
                 val nextIndex = others.getOrNull(n + 1)
-                // Prefetch the next frame while this one is merged, unless frames are very large.
-                if (nextIndex != null && prefetch) pending = async { load(nextIndex) }
-                add(current, merger, records, workers)
-                if (nextIndex != null && !prefetch) pending = async { load(nextIndex) }
+                // Read the next frame ahead while this one is merged, when frames are not very large
+                // and the heap has room for a second frame; otherwise load it once this one is gone.
+                val ahead = nextIndex != null && prefetch && canPrefetch()
+                if (ahead) pending = async { load(nextIndex!!) }
+                add(current!!, merger, records, workers)
+                current = null
+                if (nextIndex != null && !ahead) pending = async { load(nextIndex) }
             }
         }
         val tone = if (mode == MultiFrame.NIGHT) StackTone.night(merger.frames) else StackTone.smart()

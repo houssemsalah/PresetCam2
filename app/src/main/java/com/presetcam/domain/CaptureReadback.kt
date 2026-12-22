@@ -19,6 +19,8 @@ data class PlannedCapture(
     val multiFrame: MultiFrame,
     val zoom: Float,
     val look: String,
+    /** The plan promised an Ultra HDR photo (gain map). */
+    val ultraHdr: Boolean = false,
 ) {
     companion object {
         fun of(plan: ExposurePlan): PlannedCapture = PlannedCapture(
@@ -29,32 +31,82 @@ data class PlannedCapture(
             multiFrame = plan.multiFrame,
             zoom = plan.preset.zoomRatio,
             look = plan.preset.look.name,
+            ultraHdr = plan.ultraHdr,
         )
     }
 }
 
-/** What the camera reported at the shutter press: the lens in use and the sensor values. */
-data class ActualCapture(val lensId: String?, val iso: Int?, val shutterNanos: Long?)
+/**
+ * What the camera reported at the shutter press (the lens in use and the sensor values) and what the
+ * saved file shows: [effectiveZoom] from its 35 mm-equivalent focal length against the 1x lens, and
+ * [gainMap] whether it carries an Ultra HDR gain map. Null where unknown.
+ */
+data class ActualCapture(
+    val lensId: String?,
+    val iso: Int?,
+    val shutterNanos: Long?,
+    val effectiveZoom: Float? = null,
+    val gainMap: Boolean? = null,
+)
 
 object CaptureReadback {
     /** Exposure differences smaller than this (in stops) are rounding, not a change. */
     const val EXPOSURE_TOLERANCE_STOPS: Double = 1.0 / 6.0
 
+    /** Exposure differences beyond this (in stops) are shown to the user, not only logged. */
+    const val VISIBLE_EXPOSURE_STOPS: Double = 1.0 / 3.0
+
+    /**
+     * Zoom differences beyond this share are a different framing (P03 saved a 1x photo for a 3x plan);
+     * smaller ones are the lenses' rounding (a "3x" lens is 2.9x-3.1x).
+     */
+    const val ZOOM_TOLERANCE: Float = 0.15f
+
     /** Plain-language differences between [planned] and [actual]; empty when they agree. */
-    fun differences(planned: PlannedCapture, actual: ActualCapture): List<String> = buildList {
+    fun differences(planned: PlannedCapture, actual: ActualCapture): List<String> = findings(planned, actual).map { it.text }
+
+    /**
+     * The difference worth showing on screen next to the saved photo, or null: a different lens or
+     * framing, an exposure more than [VISIBLE_EXPOSURE_STOPS] off a manual plan, or Ultra HDR promised
+     * and not saved.
+     */
+    fun visibleWarning(planned: PlannedCapture, actual: ActualCapture): String? =
+        findings(planned, actual).firstOrNull { it.visible }?.let { "Saved differently from the preset: ${it.text}" }
+
+    private class Finding(val text: String, val visible: Boolean)
+
+    private fun findings(planned: PlannedCapture, actual: ActualCapture): List<Finding> = buildList {
         if (planned.lensId != null && actual.lensId != null && planned.lensId != actual.lensId) {
-            add("Lens ${actual.lensId} was in use instead of the planned lens ${planned.lensId}")
+            add(Finding("Lens ${actual.lensId} was in use instead of the planned lens ${planned.lensId}", visible = true))
+        }
+        actual.effectiveZoom?.let { zoom ->
+            if (planned.zoom > 0f && abs(zoom / planned.zoom - 1f) > ZOOM_TOLERANCE) {
+                add(Finding(String.format(Locale.US, "Framed at %.1fx instead of %.1fx", zoom, planned.zoom), visible = true))
+            }
         }
         val manual = planned.manual
         if (manual != null) {
             actual.iso?.let { iso ->
-                if (stops(iso.toDouble(), manual.iso.toDouble()) > EXPOSURE_TOLERANCE_STOPS) add("ISO $iso instead of ${manual.iso}")
+                val off = stops(iso.toDouble(), manual.iso.toDouble())
+                if (off > EXPOSURE_TOLERANCE_STOPS) add(Finding("ISO $iso instead of ${manual.iso}", visible = off > VISIBLE_EXPOSURE_STOPS))
             }
             actual.shutterNanos?.let { ns ->
-                if (stops(ns.toDouble(), manual.shutterNanos.toDouble()) > EXPOSURE_TOLERANCE_STOPS) {
-                    add("Shutter ${PresetCaveats.shutterLabel(ns)} instead of ${PresetCaveats.shutterLabel(manual.shutterNanos)}")
+                val off = stops(ns.toDouble(), manual.shutterNanos.toDouble())
+                if (off > EXPOSURE_TOLERANCE_STOPS) {
+                    add(
+                        Finding(
+                            "Shutter ${PresetCaveats.shutterLabel(ns)} instead of ${PresetCaveats.shutterLabel(manual.shutterNanos)}",
+                            visible = off > VISIBLE_EXPOSURE_STOPS,
+                        ),
+                    )
                 }
             }
+        }
+        when (actual.gainMap) {
+            false -> if (planned.ultraHdr) add(Finding("Saved without Ultra HDR", visible = true))
+            // Some lenses add a gain map on their own; that is no fault, only worth recording (R7).
+            true -> if (!planned.ultraHdr) add(Finding("Ultra HDR was added by the camera on this lens", visible = false))
+            null -> Unit
         }
     }
 
@@ -81,6 +133,9 @@ object CaptureReadback {
             append(attr("ActualLens", actual.lensId))
             append(attr("ActualIso", actual.iso))
             append(attr("ActualShutterNs", actual.shutterNanos))
+            append(attr("PlannedUltraHdr", planned.ultraHdr))
+            append(attr("ActualGainMap", actual.gainMap))
+            append(attr("ActualZoom", actual.effectiveZoom?.let { String.format(Locale.US, "%.2f", it) }))
             append(attr("Differences", differences.joinToString("; ").ifEmpty { "none" }))
             append("/></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>")
         }

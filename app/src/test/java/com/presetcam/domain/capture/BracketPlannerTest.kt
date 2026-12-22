@@ -67,6 +67,17 @@ class BracketPlannerTest {
     }
 
     @Test
+    fun bothLimitsHoldWhenIsoIsCappedAndTheMeteredShutterIsTooSlow() {
+        // R4b (D4): ISO 343 at 30 ms, cap ISO 200, slowest 1/125 s. The old clamp kept 30 ms.
+        val metered = ManualExposure(343, 30_000_000L)
+        val limited = BracketPlanner.limitAutoIso(metered, 200, limits.copy(slowestNanos = 8_000_000L))!!
+        assertEquals(200, limited.iso)
+        assertEquals(8_000_000L, limited.shutterNanos)
+        // The remainder goes into a darker photo: log2(343 * 30 / (200 * 8)) = 2.7 stops.
+        assertEquals(-2.68f, limited.stopsFrom(metered), 0.02f)
+    }
+
+    @Test
     fun slowestShutterLimitRaisesIso() {
         val slow = ManualExposure(400, 100_000_000L) // 1/10 s
         val fixed = BracketPlanner.limitAutoIso(slow, null, limits)!!
