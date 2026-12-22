@@ -13,12 +13,11 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  # Four jobs side by side (none needs another): the run takes as long as the slowest one, the
+  # release build, instead of the sum of all. Every check of the former single job is still here.
+  unit-tests:
     runs-on: ubuntu-latest
-    # Write access only to publish the debug APK as a pre-release (see the last steps).
-    permissions:
-      contents: write
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -53,8 +52,54 @@ jobs:
                       print(f"::error title={case.get('classname')}.{case.get('name')}::{msg}")
           EOF
 
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: presetcam-test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Lint
         run: ./gradlew --no-daemon :app:lintDebug
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: presetcam-lint-report
+          path: app/build/reports/
+
+  apks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       # The test APK too: it runs the hardware checks on a real phone (tools/device-tests).
       - name: Build debug and test APKs
@@ -66,6 +111,30 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | head -3
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: presetcam-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       # Release signing: add these repository secrets (Settings > Secrets and variables > Actions):
       #   PRESETCAM_KEYSTORE_BASE64  base64 of the .jks file
@@ -86,20 +155,32 @@ jobs:
           PRESETCAM_KEY_PASSWORD: ${{ secrets.PRESETCAM_KEY_PASSWORD }}
         run: ./gradlew --no-daemon :app:assembleRelease
 
-      - name: Upload APKs
+      - name: Upload the release APK
         uses: actions/upload-artifact@v4
         with:
-          name: presetcam-apks
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/androidTest/debug/*.apk
-            app/build/outputs/apk/release/*.apk
+          name: presetcam-release-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+  # The debug APK goes out only once every check of this commit has passed.
+  publish:
+    needs: [unit-tests, lint, apks, release]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: presetcam-apks
+          path: apks
 
       # One pre-release per branch, replaced on every push, holding the debug APK as a single file:
       # tap it on the phone and install, no zip to extract.
       - name: Publish the debug APK
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}
@@ -107,17 +188,8 @@ jobs:
           VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
           TAG="apk-$(echo "$BRANCH" | tr '/' '-')"
           FILE="PresetCam-$VERSION-debug.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/$FILE"
+          cp apks/debug/app-debug.apk "$RUNNER_TEMP/$FILE"
           gh release delete "$TAG" --cleanup-tag --yes || true
           gh release create "$TAG" "$RUNNER_TEMP/$FILE" --prerelease --target "$GITHUB_SHA" \
             --title "PresetCam $VERSION debug ($BRANCH)" \
             --notes "Debug build of $BRANCH at ${GITHUB_SHA::7}. Every debug build from 0.10.0 on is signed with the same key and installs over the previous one. Builds older than 0.10.0 used a different key each time: uninstall those once first."
-
-      - name: Upload test and lint reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: presetcam-reports
-          path: |
-            app/build/reports/
-            app/build/test-results/
