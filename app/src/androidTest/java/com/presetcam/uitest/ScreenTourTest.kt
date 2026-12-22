@@ -787,8 +787,15 @@ class ScreenTourTest {
 
     private fun shot(name: String) {
         device.waitForIdle(2_000)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: error("Screenshot failed")
-        Gallery.save(section, String.format(java.util.Locale.US, "%03d-%s", ++index, name), bitmap)
+        val label = String.format(java.util.Locale.US, "%03d-%s", ++index, name)
+        // The emulator's screenshot fails now and then while the screen redraws: retry, then use the
+        // device's own capture, which goes through a different path.
+        repeat(5) {
+            instrumentation.uiAutomation.takeScreenshot()?.let { Gallery.save(section, label, it); return }
+            pause(400)
+        }
+        val file = File(Gallery.dir(section), "$label.png")
+        if (!device.takeScreenshot(file)) error("Screenshot failed")
     }
 
     /** Screenshots of a scrolling screen, page by page, until it stops moving. */
@@ -837,6 +844,12 @@ class ScreenTourTest {
      * Looking on the way up matters: a list opened where it was left (at its end) has the row above.
      */
     private fun scrollToText(text: String): UiObject2 {
+        device.findObject(By.text(text))?.let { return it }
+        val list = device.findObjects(By.scrollable(true)).maxByOrNull { it.visibleBounds.height() }
+        for (dir in listOf(androidx.test.uiautomator.Direction.DOWN, androidx.test.uiautomator.Direction.UP)) {
+            runCatching { list?.scrollUntil(dir, Until.findObject(By.text(text))) }.getOrNull()?.let { return it }
+            device.findObject(By.text(text))?.let { return it }
+        }
         // Each way until the page stops moving (its visible text no longer changes), so a list of
         // any length (Settings lists every preset) is searched to both ends.
         for (down in listOf(true, false)) {
@@ -881,8 +894,10 @@ class ScreenTourTest {
         listOf(androidx.test.uiautomator.Direction.RIGHT, androidx.test.uiautomator.Direction.LEFT).forEach { dir ->
             repeat(6) {
                 device.findObject(By.text(text))?.let { return it }
-                val moved = runCatching { row?.scroll(dir, 0.6f) }.getOrNull()
-                if (moved == null) {
+                val before = visibleText()
+                runCatching { row?.scroll(dir, 0.6f) }
+                pause(300)
+                if (visibleText() == before) {
                     if (dir == androidx.test.uiautomator.Direction.RIGHT) device.swipe((w * 0.8).toInt(), y, (w * 0.25).toInt(), y, 20)
                     else device.swipe((w * 0.25).toInt(), y, (w * 0.8).toInt(), y, 20)
                 }
