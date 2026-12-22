@@ -68,7 +68,6 @@ fun SettingsGroup(title: String?, content: @Composable () -> Unit) {
     }
 }
 
-@Composable
 /**
  * Title colour of a disabled row: dimmed but still readable (WCAG contrast on the card), because a
  * disabled row now carries its reason in the summary and has to be read, not just seen as grey.
