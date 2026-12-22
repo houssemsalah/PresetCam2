@@ -630,10 +630,14 @@ class NewFeaturesTest {
 
     /** The browser's tab for [label] (clickable; the group headers are not), swiping the tab row if needed. */
     private fun findGroupChip(label: String): UiObject2? {
-        fun find() = device.findObject(By.text(label).clickable(true))
-        find()?.let { return it }
-        val all = device.findObject(By.text("All").clickable(true)) ?: return null
+        // A FilterChip's text sits in a child node and the clickable parent carries none, so the
+        // tab is told from the group headers by its row: the same height as the "All" tab.
+        val all = device.findObject(By.text("All")) ?: return null
         val y = all.visibleBounds.centerY()
+        fun find(): UiObject2? = device.findObjects(By.text(label)).firstOrNull { o ->
+            runCatching { kotlin.math.abs(o.visibleBounds.centerY() - y) < all.visibleBounds.height() }.getOrDefault(false)
+        }
+        find()?.let { return it }
         repeat(5) {
             device.swipe((device.displayWidth * 0.8).toInt(), y, (device.displayWidth * 0.25).toInt(), y, 30)
             pause(600)
