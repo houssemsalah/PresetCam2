@@ -356,9 +356,10 @@ private fun ViewerAction(icon: ImageVector, label: String, tint: Color = Color.W
 /** Keeps a zoomed photo covering the screen: it can pan only as far as its enlarged edges. */
 internal object ViewerZoom {
     fun clamp(offset: Offset, scale: Float, width: Float, height: Float): Offset {
+        if (scale <= 1f) return Offset.Zero
         val maxX = width * (scale - 1f) / 2f
         val maxY = height * (scale - 1f) / 2f
-        return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
+        return Offset(offset.x.coerceIn(-maxX, maxX) + 0f, offset.y.coerceIn(-maxY, maxY) + 0f) // + 0f turns -0f into 0f
     }
 }
 
