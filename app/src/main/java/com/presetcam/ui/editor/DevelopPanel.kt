@@ -142,7 +142,8 @@ internal fun DevelopPanel(
                 .fillMaxWidth()
                 .weight(1f, fill = true)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 4.dp),
+                // Room under the last slider, so it never sits flush on the tab row.
+                .padding(bottom = 16.dp),
         ) {
             val onType: (DevelopParam) -> Unit = { typing = it }
             when (section) {
