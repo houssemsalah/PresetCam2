@@ -1,0 +1,127 @@
+# Screen tour on the emulator
+
+- ok: Camera opens
+Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Panorama
+- Beauty: label not on screen, set directly
+- capture-beauty: saved 1280×960 in 57039 ms. Message: none
+- ok: Mode Beauty
+- Auto: label not on screen, set directly
+- capture-auto: saved 1280×960 in 46571 ms. Message: none
+- ok: Mode Auto
+- capture-photo: saved 1280×960 in 19951 ms. Message: none
+- ok: Mode Photo
+- Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
+- ok: Mode Video
+- Pro: label not on screen, set directly
+- capture-pro: saved 1280×960 in 15051 ms. Message: none
+- ok: Mode Pro
+- Pro video: label not on screen, set directly
+- ok: Mode Pro video
+- Panorama: label not on screen, set directly
+- ok: Mode Panorama
+- Warm film: chip not reachable by swiping, set directly
+- Teal & orange: chip not reachable by swiping, set directly
+- Mono red filter: chip not reachable by swiping, set directly
+- Vivid pop: chip not reachable by swiping, set directly
+- capture-look-mono-red-teal: saved 1280×960 in 11267 ms. Message: none
+- FAIL: Looks panel: IllegalStateException: Not on screen: BySelector [DESC='\QHide looks\E']
+- ok: Front camera
+- FAIL: Live sensor info: IllegalStateException: No Show live sensor info button
+- FAIL: Preset editor sheet: IllegalStateException: Not on screen: BySelector [DESC='\QEdit preset\E']
+- FAIL: Settings pages: IllegalStateException: Not on screen: BySelector [DESC='\QSettings\E']
+- FAIL: Camera Lab: IllegalStateException: Not on screen: BySelector [DESC='\QSettings\E']
+- capture-for-editor: saved 1280×960 in 12251 ms. Message: none
+- Editor from the camera thumbnail: opened with 960x1280
+- ok: Gallery opens from the camera thumbnail, Edit opens the editor
+- ok: Editor opens from Settings
+- Editor: artemis2-crew 1920x2400, faces found by the editor: 4
+- ok: Editor loads a portrait
+- ok: Portrait tab
+- Smooth (Auto) slider to the right end: 100
+- ok: Portrait tool Smooth
+- Acne (Auto) slider to the right end: 100
+- ok: Portrait tool Acne
+- Skin tone (Auto) slider to the right end: 100
+- ok: Portrait tool Skin tone
+- Redness (Auto) slider to the right end: 100
+- ok: Portrait tool Redness
+- Dark circles (Auto) slider to the right end: 100
+- ok: Portrait tool Dark circles
+- Whiten (Auto) slider to the right end: 100
+- ok: Portrait tool Whiten
+- Eyes (Auto) slider to the right end: 100
+- ok: Portrait tool Eyes
+- Eye size (Auto) slider to the right end: 100
+- ok: Portrait tool Eye size
+- Slim (Auto) slider to the right end: 100
+- ok: Portrait tool Slim
+- Face light (Auto) slider to the right end: 100
+- ok: Portrait tool Face light
+- FAIL: Portrait tool Contour: IllegalStateException: No Contour in the tool row
+- FAIL: Portrait Manual brush and eraser (Smooth): IllegalStateException: No Smooth tool
+- ok: Light tab
+- Light / Exposure: drag to the ends +5.00 -> +5.00, -5.00 -> -5.00; double tap reset to 0.00; slow 60 dp drag gave +0.27; reset again 0.00
+- ok: Light slider Exposure
+- Light / Contrast: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Light slider Contrast
+- Light / Highlights: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Light slider Highlights
+- Light / Shadows: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Light slider Shadows
+- FAIL: Light slider Whites: IllegalStateException: No Whites slider in the panel (shows: Area & fixes…, Reset, 0, Highlights, 0, Shadows, +30; label 'Whites' at [], list 1523..2266)
+- FAIL: Light slider Blacks: IllegalStateException: No Blacks slider in the panel (shows: Area & fixes…, Reset, 0, Highlights, 0, Shadows, +30; label 'Blacks' at [], list 1523..2266)
+- ok: Light sub-sliders appear under a used slider
+- ok: Colour tab
+- FAIL: Colour slider Temp: IllegalStateException: No Temp slider in the panel (shows: Area & fixes…, Reset, 0, Tint, 0, Vibrance, 0, Saturation, 0; label 'Temp' at [], list 1523..2266)
+- FAIL: Colour slider Tint: IllegalStateException: No Tint slider in the panel (shows: Area & fixes…, Reset, 0, Tint, 0, Vibrance, 0, Saturation, 0; label 'Tint' at [], list 1523..2266)
+- FAIL: Colour slider Vibrance: IllegalStateException: No Vibrance slider in the panel (shows: Area & fixes…, Reset, 0, Tint, 0, Vibrance, 0, Saturation, 0; label 'Vibrance' at [], list 1523..2266)
+- FAIL: Colour slider Saturation: IllegalStateException: No Saturation slider in the panel (shows: Area & fixes…, Reset, 0, Tint, 0, Vibrance, 0, Saturation, 0; label 'Saturation' at [], list 1523..2266)
+- ok: Colour sub-sliders appear under a used slider
+- ok: Effects tab
+- FAIL: Effects slider Texture: IllegalStateException: No Texture slider in the panel (shows: Reset, 0, Clarity, 0, Dehaze, 0, Vignette, 0; label 'Texture' at [], list 1523..2266)
+- FAIL: Effects slider Clarity: IllegalStateException: No Clarity slider in the panel (shows: Reset, 0, Clarity, 0, Dehaze, 0, Vignette, 0; label 'Clarity' at [], list 1523..2266)
+- FAIL: Effects slider Dehaze: IllegalStateException: No Dehaze slider in the panel (shows: Reset, 0, Clarity, 0, Dehaze, 0, Vignette, 0; label 'Dehaze' at [], list 1523..2266)
+- FAIL: Effects slider Vignette: IllegalStateException: No Vignette slider in the panel (shows: Reset, 0, Clarity, 0, Dehaze, 0, Vignette, 0; label 'Vignette' at [], list 1523..2266)
+- FAIL: Effects slider Grain: IllegalStateException: No Grain slider in the panel (shows: Reset, 0, Clarity, 0, Dehaze, 0, Vignette, 0; label 'Grain' at [], list 1523..2266)
+- Vignette used: 1 of 6 sub-sliders show (Midpoint, Feather, Roundness, Highlights, Size, Roughness)
+- ok: Effects sub-sliders appear under a used slider
+- ok: Detail tab
+- Detail / Sharpening: drag to the ends 150 -> 150; double tap reset to 0; slow 60 dp drag gave 4; reset again 0
+- ok: Detail slider Sharpening
+- FAIL: Detail slider Noise reduction: IllegalStateException: No Noise reduction slider in the panel (shows: Reset, Sharpening, 45, Noise reduction, 0; label 'Noise reduction' at [[42,2153][950,2171]], list 1534..2266)
+- FAIL: Detail slider Colour noise: IllegalStateException: No Colour noise slider in the panel (shows: Reset, Sharpening, 45, Noise reduction, 0; label 'Colour noise' at [], list 1534..2266)
+- Sharpening used: 0 of 5 sub-sliders show (Radius, Detail, Masking, Detail, Detail)
+- ok: Detail sub-sliders appear under a used slider
+- FAIL: Type a value: tap the Exposure value: IllegalStateException: No Exposure slider (shows: Reset, Exposure, +1.50 EV)
+- Effects Reset: Effects is default again: true
+- ok: Group Reset button
+- AI denoise without a model says: AI denoise needs a 63 MB download. It runs on the phone after that.; models sheet open: true
+- Denoise model downloaded from the app in 16 s
+- AI denoise preview took 151 s on the emulator's CPU; note: Kept the photo: the model changed colours or shapes too much
+- ok: AI tab: download the denoise model and run it
+- Compare mode now SIDE_BY_SIDE, against: Original
+- ok: Compare: split, side by side, off
+- Histogram shown: true; shadows clipped 0.09106356, highlights clipped 0.10567533
+- Clipping view on: true, label shown: false
+- ok: Histogram and clipping
+- Long press on the photo shows: no Before label
+- ok: Hold to compare (button and long press on the photo)
+- History: 42 entries (Sharpening 0, Sharpening 45, Sharpening 75, Vignette -40, Grain 30, Reset Effects), at 41
+- Saved a version, jumped to step 21, restored the version: settings back to 3 changed sliders; versions [Test version]
+- ok: History and versions
+- Detail patch while zoomed in: false
+- Detail patch after zooming out: false
+- ok: Pinch zoom and full-size detail
+- Undo changed the photo: true; Redo brought it back: true
+- ok: Editor undo and redo
+- Before save: tools Smooth 100 Auto, Whiten 100 Auto, Eye size 100 Auto, Slim 100 Auto; sliders Exposure +1.50, Shadows +30, Sharpening 75
+- Save says: Saved a copy in Pictures/PresetCam. Your original is unchanged.
+- ok: Editor save
+- PresetCam offered for SEND of a photo: true
+- Gallery Share to PresetCam: editor opened 512x512
+- ok: Gallery Share to PresetCam
+- PresetCam offered for EDIT of a photo: false
+- Gallery Edit with PresetCam: editor opened 512x512
+- ok: Gallery Edit with PresetCam
+
+21 step(s) failed.
