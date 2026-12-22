@@ -224,12 +224,12 @@ internal object EditorColors {
     val Ink = Color.White
     val Muted = CamColors.Secondary
     val Panel = Color.Black
-    val PhotoBackground = Color(0xFF0A0A0B)
+    val PhotoBackground = Color.Black
     val Chip = CamColors.Card
     val ChipPressed = CamColors.CardPressed
     val Track = CamColors.Divider
-    val Overlay = Color.Black.copy(alpha = 0.55f)
-    val Danger = Color(0xFFFF6B6B)
+    val Overlay = CamColors.Scrim
+    val Danger = CamColors.Record
 }
 
 private val EditorScheme = darkColorScheme(

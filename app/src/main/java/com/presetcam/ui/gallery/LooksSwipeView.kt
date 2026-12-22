@@ -53,6 +53,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.presetcam.ui.theme.CamColors
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -271,7 +272,7 @@ fun LooksSwipeView(
                         modifier = Modifier
                             .align(if (drag < 0f) Alignment.CenterEnd else Alignment.CenterStart)
                             .padding(16.dp)
-                            .background(Color(0x88000000), RoundedCornerShape(12.dp))
+                            .background(CamColors.RoundButton, RoundedCornerShape(12.dp))
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
@@ -330,7 +331,7 @@ fun LooksSwipeView(
                         Modifier
                             .size(56.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF222222))
+                            .background(CamColors.Card)
                             .then(if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(8.dp)) else Modifier),
                     ) {
                         if (mini != null) {
@@ -340,7 +341,7 @@ fun LooksSwipeView(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         look.label,
-                        color = if (selected) Color.White else Color(0xFFBBBBBB),
+                        color = if (selected) Color.White else CamColors.Secondary,
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

@@ -52,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.presetcam.ui.theme.CamColors
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -153,7 +154,7 @@ fun ViewerScreen(
         }
 
         Row(
-            Modifier.fillMaxWidth().background(Color(0x66000000)).statusBarsPadding().padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().background(CamColors.Scrim).statusBarsPadding().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
@@ -165,7 +166,7 @@ fun ViewerScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text("${page + 1} of ${items.size}", color = Color(0xFFBBBBBB), fontSize = 12.sp)
+                Text("${page + 1} of ${items.size}", color = CamColors.Secondary, fontSize = 12.sp)
             }
             if (onShowAll != null) {
                 IconButton(onClick = onShowAll) { Icon(Icons.Filled.GridView, "All photos", tint = Color.White) }
@@ -173,7 +174,7 @@ fun ViewerScreen(
         }
 
         Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x66000000)).navigationBarsPadding().padding(vertical = 6.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(CamColors.Scrim).navigationBarsPadding().padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             if (!item.isVideo) {
@@ -218,7 +219,7 @@ private fun ViewerPage(library: MediaLibrary, item: GalleryItem, context: Contex
             Box(
                 Modifier
                     .size(72.dp)
-                    .background(Color(0x99000000), CircleShape)
+                    .background(CamColors.RoundButton, CircleShape)
                     .clickable(role = Role.Button, onClickLabel = "Play video") { openExternally(context, item) },
                 contentAlignment = Alignment.Center,
             ) {

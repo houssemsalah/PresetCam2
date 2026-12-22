@@ -117,6 +117,15 @@ class MainActivity : ComponentActivity() {
             firstRunSeen = if (skipFirstRunForTests()) FirstRun.CURRENT_VERSION else firstRunStore.seenVersionNow()
         }
         setContent {
+            // The camera stays portrait (its icons turn instead, and captures follow the phone);
+            // the gallery follows the phone so a landscape photo fills the screen sideways.
+            LaunchedEffect(screen) {
+                requestedOrientation = if (screen == Screen.GALLERY) {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                } else {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
+            }
             PresetCamTheme {
                 // A photo shared or sent to "Edit with" opens the editor without the camera, so it
                 // needs no camera permission. The gallery shows only PresetCam's own photos and the

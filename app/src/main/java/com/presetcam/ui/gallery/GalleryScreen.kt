@@ -54,6 +54,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.presetcam.ui.theme.CamColors
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -215,7 +216,7 @@ private fun GalleryGrid(
                 Text("No PresetCam photos yet", color = Color.White, fontSize = 18.sp)
                 Text(
                     "Photos you take with PresetCam show here. Use More photos to open others.",
-                    color = Color(0xFFBBBBBB),
+                    color = CamColors.Secondary,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -256,7 +257,7 @@ private fun GridCell(library: MediaLibrary, item: GalleryItem, onClick: () -> Un
         Modifier
             .aspectRatio(1f)
             .clip(RoundedCornerShape(2.dp))
-            .background(Color(0xFF1C1C1C))
+            .background(CamColors.Card)
             .clickable(role = Role.Button, onClickLabel = "Open", onClick = onClick)
             .semantics { contentDescription = if (item.isVideo) "Video" else "Photo" },
     ) {
@@ -266,7 +267,7 @@ private fun GridCell(library: MediaLibrary, item: GalleryItem, onClick: () -> Un
         }
         if (item.isVideo) {
             Row(
-                Modifier.align(Alignment.BottomStart).padding(4.dp).background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 4.dp),
+                Modifier.align(Alignment.BottomStart).padding(4.dp).background(CamColors.RoundButton, RoundedCornerShape(6.dp)).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))

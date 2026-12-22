@@ -1,12 +1,15 @@
 package com.presetcam.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
@@ -58,7 +61,25 @@ private val PresetCamTypography = Typography(
     labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
 )
 
+/**
+ * One set of rounded corners for every screen (camera, gallery, editor, settings): soft, large
+ * radii like the stock camera and gallery. Cards, sheets, dialogs and menus take them from here.
+ */
+object CamShapes {
+    val Small = RoundedCornerShape(12.dp)
+    val Card = RoundedCornerShape(22.dp)
+    val Sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+}
+
+private val PresetCamShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = CamShapes.Small,
+    medium = RoundedCornerShape(18.dp),
+    large = CamShapes.Card,
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
 @Composable
 fun PresetCamTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = PresetCamColors, typography = PresetCamTypography, content = content)
+    MaterialTheme(colorScheme = PresetCamColors, typography = PresetCamTypography, shapes = PresetCamShapes, content = content)
 }
