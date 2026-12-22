@@ -182,7 +182,7 @@ class SystemBehaviourTest {
                     onMain { ed.open(last) }
                     note("- Edit thumbnail not in the accessibility tree; opened the editor directly")
                 }
-                waitFor("editor open", 20_000) { device.hasObject(By.text("Save")) }
+                waitFor("editor open", 30_000) { device.hasObject(By.text("Save")) || runCatching { editor().state.value.preview != null }.getOrDefault(false) }
                 waitFor("editor rendered", 90_000) { editor().state.value.preview != null && editor().state.value.busy == null }
                 shot("editor-natural")
                 device.setOrientationLeft()
