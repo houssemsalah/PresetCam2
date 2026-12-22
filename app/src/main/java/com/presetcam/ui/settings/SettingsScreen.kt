@@ -281,7 +281,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     SettingsDivider()
                     SwitchRow(
                         "Protect skin tones",
-                        "Looks that shift colours (warm, cool, teal and orange) keep faces the colour the camera saw. Neutral and black-and-white looks are not affected",
+                        "Warmth, tint and split-toning adjustments keep faces the colour the camera saw. Looks always protect skin tones, whatever this is set to",
                         settings.protectSkinTones,
                     ) { v -> update { it.copy(protectSkinTones = v) } }
                     SettingsDivider()

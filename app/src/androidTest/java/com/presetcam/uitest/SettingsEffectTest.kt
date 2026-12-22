@@ -30,6 +30,7 @@ import com.presetcam.data.PresetCodec
 import com.presetcam.data.SettingsRepository
 import com.presetcam.domain.Look
 import com.presetcam.domain.ShootingMode
+import com.presetcam.domain.extras.HoldShutter
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.settings.AntiBanding
 import com.presetcam.domain.settings.AssistantSettings
@@ -183,11 +184,25 @@ class SettingsEffectTest {
             val r = row(c.case, c.field)
             try {
                 val obj = findRow(c.title)
-                if (!obj.isEnabled) {
+                // The node found by its title text can be the title Text rather than the row, and
+                // reports enabled either way, so the row's state comes from the same capability
+                // rule the Settings screen uses (SettingsScreen.kt), checked against the screen.
+                val ruleEnabled = enabledByScreenRule(c.field, start)
+                if (!ruleEnabled || !enabledOf(obj)) {
+                    val stored = runBlocking { repository().settings.first() }
+                    obj.click()
+                    pause(700)
+                    val after = runBlocking { repository().settings.first() }
                     r.changedTo = "row disabled"
-                    r.verdict = "N/A on emulator"
                     r.persisted = "-"
-                    r.effect = "Row is disabled here: ${rowText(obj).take(140)}"
+                    r.effect = "Row is disabled here (${disabledReason(c.field)}); a tap changed the setting: ${if (after != stored) "YES" else "no"}. " +
+                        rowText(obj).take(120)
+                    if (after != stored) {
+                        r.verdict = "FAIL"
+                        fail(c.case, "${c.title}: the row is shown disabled but a tap changed the setting")
+                    } else {
+                        r.verdict = "N/A on emulator"
+                    }
                     return@forEach
                 }
                 val option = if (c.field == "ultraHdrPriority") ultraHdrOption(start) else c.option
@@ -351,18 +366,25 @@ class SettingsEffectTest {
 
     private fun skinProtection() {
         val r = row("ST13", "protectSkinTones")
-        onMain { camera().setLook(Look.TEAL_ORANGE) }
+        // Looks carry their skin protection inside their baked LUT (always on, checked by the
+        // MonkSkinTest unit tests); the GPU stage's skin weight, which this setting drives, only
+        // comes into play for a hue-shifting filter (GradeParams.combine: warmth/tint/split). So
+        // the probe is a warm filter with no look.
+        val originalFilter = camera().uiState.value.working.filter
+        onMain { camera().setLook(Look.NONE) }
+        onMain { camera().setFilter { it.copy(warmth = 0.6f, intensity = 1f) } }
         pause(1500)
         setStored { it.copy(protectSkinTones = true) }
         pollUntil(10_000) { skinProtect()?.let { it > 0f } == true }
         val on = skinProtect()
-        shot("skin-protect-on-teal-orange")
+        shot("skin-protect-on-warm-filter")
         setStored { it.copy(protectSkinTones = false) }
         pollUntil(10_000) { skinProtect() == 0f }
         val off = skinProtect()
-        shot("skin-protect-off-teal-orange")
-        onMain { camera().setLook(Look.NONE) }
-        r.effect = "Viewfinder GPU grade with Teal & orange: skin protection weight on=$on, off=$off"
+        shot("skin-protect-off-warm-filter")
+        onMain { camera().setFilter { originalFilter } }
+        r.effect = "Viewfinder GPU grade with a warm filter (warmth 0.6): skin protection weight on=$on, off=$off. " +
+            "Looks keep skin protection in their LUT whatever this setting says"
         if (on == null || off == null) fail("ST13", "GPU grade not readable (on=$on, off=$off)")
         else if (!(on > 0f && off < on)) fail("ST13", "Skin protection weight did not follow the setting (on=$on, off=$off)")
         r.verdict = verdictFor("ST13", 1)
@@ -380,6 +402,11 @@ class SettingsEffectTest {
         }
         val seen = mutableListOf<String>()
         var ok = true
+        // The quick-bar flash icon is shown only when the back camera has a flash unit
+        // (CameraScreen: hasFlash || front photo). The emulator's back camera has none, so there
+        // the icon must be absent and only the bound ImageCapture flash mode is checked.
+        val hasFlash = camera().uiState.value.capabilities?.hasFlash == true
+        if (!hasFlash) seen += "camera has no flash unit: icon hidden by design, ImageCapture mode checked"
         listOf(
             FlashSetting.OFF to ImageCapture.FLASH_MODE_OFF,
             FlashSetting.ON to ImageCapture.FLASH_MODE_ON,
@@ -389,13 +416,17 @@ class SettingsEffectTest {
             val bound = pollUntil(10_000) { imageCapture()?.flashMode == mode }
             val icon = device.wait(Until.findObject(By.desc(Pattern.compile("(Flash|Torch|Screen flash) .* for this preset"))), 3_000)?.contentDescription
             seen += "$setting→flashMode ${imageCapture()?.flashMode}, icon '$icon'"
-            val iconOk = icon?.startsWith(
-                when (setting) {
-                    FlashSetting.OFF -> "Flash off"
-                    FlashSetting.ON -> "Flash on"
-                    FlashSetting.AUTO -> "Flash auto"
-                },
-            ) == true
+            val iconOk = if (!hasFlash) {
+                icon == null
+            } else {
+                icon?.startsWith(
+                    when (setting) {
+                        FlashSetting.OFF -> "Flash off"
+                        FlashSetting.ON -> "Flash on"
+                        FlashSetting.AUTO -> "Flash auto"
+                    },
+                ) == true
+            }
             if (!bound) fail("ST12", "Global flash $setting: ImageCapture flash mode ${imageCapture()?.flashMode}, expected $mode")
             if (!iconOk) fail("ST12", "Global flash $setting: camera screen icon '$icon'")
             ok = ok && bound && iconOk
@@ -439,9 +470,18 @@ class SettingsEffectTest {
 
     private fun quickShutter() {
         val r = row("ST20", "quickShutter")
-        // Hold-for-burst would take over a long press; this check is about the first photo only.
+        // Quick shutter fires the photo on touch-down (ShutterButton fireOnPress), but only when
+        // holding the shutter does nothing else: by default a hold in photo mode records a quick
+        // video (CameraExtras.holdShutter = RECORD_VIDEO), which turns fireOnPress off and makes a
+        // long press a video. So hold is set to "Nothing" (and hold-for-burst off) for this check:
+        // then quick on = the photo starts while the finger is down, quick off = on release.
+        val extras = container().cameraExtras
+        val originalHold = extras.extras.value.holdShutter
+        extras.update { it.copy(holdShutter = HoldShutter.NOTHING) }
+        pollUntil(5_000) { extras.extras.value.holdShutter == HoldShutter.NOTHING }
         val seen = mutableListOf<String>()
         var ok = true
+        try {
         for (quick in listOf(false, true)) {
             setStored { it.copy(quickShutter = quick, burstOnHold = false) }
             pause(1500)
@@ -470,6 +510,10 @@ class SettingsEffectTest {
                 fail("ST20", "Quick shutter $quick: no photo saved after the press")
             }
         }
+        } finally {
+            extras.update { it.copy(holdShutter = originalHold) }
+        }
+        seen += "hold the shutter set to Nothing for the check (was $originalHold), restored"
         r.effect = seen.joinToString("; ")
         r.verdict = if (ok) "PASS" else "FAIL"
     }
@@ -765,6 +809,34 @@ class SettingsEffectTest {
     }
 
     /** Checked state of a switch row: on the row itself or on its parent or children. */
+    /**
+     * Whether the Settings screen enables the row for [field], by the same rule as SettingsScreen.kt:
+     * auto lens switching needs physical lenses; focus enhancer is off only when the lens list is
+     * known to be empty; Ultra HDR rows need Ultra HDR capture with Auto HDR on.
+     */
+    private fun enabledByScreenRule(field: String, start: AssistantSettings): Boolean {
+        val caps = camera().uiState.value.capabilities
+        return when (field) {
+            "autoLensSwitching" -> caps?.lenses?.isNotEmpty() == true
+            "focusEnhancer" -> caps?.lenses?.isNotEmpty() != false
+            "ultraHdrPriority", "looksKeepUltraHdr" -> start.autoHdr && caps?.supportsUltraHdr == true
+            else -> true
+        }
+    }
+
+    private fun disabledReason(field: String): String = when (field) {
+        "autoLensSwitching", "focusEnhancer" -> "the emulator camera lists no physical lenses"
+        "ultraHdrPriority", "looksKeepUltraHdr" -> "the emulator camera cannot save Ultra HDR"
+        else -> "disabled on this camera"
+    }
+
+    /**
+     * False when the found node or a switch inside it reports disabled. Ancestors are not read: above
+     * the row is the whole card, whose other rows may be disabled.
+     */
+    private fun enabledOf(obj: UiObject2): Boolean =
+        obj.isEnabled && (obj.findObject(By.checkable(true))?.isEnabled ?: true)
+
     private fun checkedOf(obj: UiObject2): Boolean? {
         if (obj.isCheckable) return obj.isChecked
         obj.parent?.let { if (it.isCheckable) return it.isChecked }
