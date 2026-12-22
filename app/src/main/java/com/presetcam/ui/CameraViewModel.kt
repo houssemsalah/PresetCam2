@@ -428,6 +428,10 @@ class CameraViewModel(
     }
 
     init {
+        // "Follow silent mode" is read by the engine each time it is about to play a sound.
+        viewModelScope.launch {
+            assistant.collect { engine.followSilentMode = it.followSilentMode }
+        }
         viewModelScope.launch {
             val saved = sessionRepository.load()
             if (saved != null) {
@@ -743,6 +747,12 @@ class CameraViewModel(
         viewModelScope.launch { settingsRepository.update(transform) }
     }
 
+    /** The camera screen's speaker toggle: the photo click and the record beeps together. */
+    fun setAllSounds(on: Boolean) = updateAssistant { it.copy(shutterSound = on, recordingSounds = on) }
+
+    /** Whether Android plays the shutter sound itself here, so the app cannot mute it. */
+    fun systemPlaysShutterSound(): Boolean = engine.systemPlaysShutterSound()
+
     fun focusAt(point: MeteringPoint) {
         viewModelScope.launch { engine.focusAt(point) }
     }
@@ -964,11 +974,11 @@ class CameraViewModel(
             }
             CaptureMode.VIDEO -> {
                 if (recording.value is RecordingState.Recording) {
-                    engine.stopRecording(settings.shutterSound, source)
+                    engine.stopRecording(settings.recordingSounds, source)
                 } else {
                     val location = if (settings.locationTags) locationTagger.current() else null
                     viewModelScope.launch {
-                        if (!engine.startRecording(withAudio && plan.preset.video.audio, location, settings.shutterSound, source)) {
+                        if (!engine.startRecording(withAudio && plan.preset.video.audio, location, settings.recordingSounds, source)) {
                             fail("Recording", "Recorder is not ready")
                         }
                     }

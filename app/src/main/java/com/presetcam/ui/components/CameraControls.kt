@@ -48,9 +48,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -167,8 +170,12 @@ fun ShutterButton(
                     }
                 }
             }
+            .testTag("shutter")
             .semantics {
+                // Changes only when what the button does changes (photo, start, stop), never with
+                // the processing ring or the recording time, so TalkBack does not re-read it.
                 contentDescription = label + if (onHoldStart != null) ". $holdHint" else ""
+                if (busy) stateDescription = "Busy"
                 role = Role.Button
                 onClick(label) {
                     if (enabled) currentClick()
@@ -257,7 +264,14 @@ fun formatZoom(zoom: Float): String = if (abs(zoom - zoom.roundToInt()) < 0.05f)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun GalleryThumbnail(uri: Uri?, onLongClick: (() -> Unit)? = null, showEditBadge: Boolean = false, finishing: Int = 0, onClick: () -> Unit) {
+fun GalleryThumbnail(
+    uri: Uri?,
+    onLongClick: (() -> Unit)? = null,
+    showEditBadge: Boolean = false,
+    finishing: Int = 0,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val context = LocalContext.current
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(uri) {
@@ -271,7 +285,7 @@ fun GalleryThumbnail(uri: Uri?, onLongClick: (() -> Unit)? = null, showEditBadge
             }
         }
     }
-    Box(Modifier.size(56.dp)) {
+    Box(modifier.size(56.dp)) {
         Box(
             modifier = Modifier
                 .size(52.dp)
@@ -279,8 +293,19 @@ fun GalleryThumbnail(uri: Uri?, onLongClick: (() -> Unit)? = null, showEditBadge
                 .clip(CircleShape)
                 .background(CamColors.Card)
                 .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
-                .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
-                .semantics { contentDescription = if (showEditBadge) "Edit last photo. Long press to open the gallery" else "Open a photo to edit" },
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClickLabel = if (onLongClick != null) "Open the gallery" else null,
+                    onLongClick = onLongClick,
+                )
+                .testTag("thumbnail")
+                .semantics {
+                    // One node with a fixed name; the photos still finishing are its state, so the
+                    // spinner beside it never takes focus or re-announces.
+                    contentDescription = if (showEditBadge) "Edit last photo" else "Open a photo to edit"
+                    if (finishing > 0) stateDescription = if (finishing == 1) "Finishing 1 photo" else "Finishing $finishing photos"
+                },
             contentAlignment = Alignment.Center,
         ) {
             val image = bitmap
@@ -296,7 +321,7 @@ fun GalleryThumbnail(uri: Uri?, onLongClick: (() -> Unit)? = null, showEditBadge
                 modifier = Modifier
                     .size(56.dp)
                     .align(Alignment.Center)
-                    .semantics { contentDescription = if (finishing == 1) "Finishing 1 photo" else "Finishing $finishing photos" },
+                    .clearAndSetSemantics { },
                 color = CamColors.Accent,
                 strokeWidth = 2.dp,
             )

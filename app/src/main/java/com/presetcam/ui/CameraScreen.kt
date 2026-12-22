@@ -46,6 +46,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import com.presetcam.domain.capture.SoundPolicy
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cameraswitch
 import androidx.compose.material.icons.outlined.CenterFocusStrong
@@ -71,9 +77,14 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,11 +110,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -183,7 +202,10 @@ import com.presetcam.ui.components.ProMonitorToggles
 import com.presetcam.ui.components.ProVideoSheet
 import com.presetcam.ui.components.ZoomPills
 import com.presetcam.ui.components.rememberRollDegrees
+import com.presetcam.ui.components.Notices
+import com.presetcam.ui.components.RecordingClock
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.motionSpring
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -192,6 +214,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun CameraScreen(
     viewModel: CameraViewModel,
@@ -200,8 +223,12 @@ fun CameraScreen(
     onOpenEditor: (Uri?) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val live3A by viewModel.live3A.collectAsStateWithLifecycle()
-    val recording by viewModel.recording.collectAsStateWithLifecycle()
+    // Live 3A (about 30 times a second) and the recording time (every second) are kept as State
+    // and read only inside the small composables that show them, so their updates don't recompose
+    // the whole screen; TalkBack lost its place on every recomposition.
+    val live3AState = viewModel.live3A.collectAsStateWithLifecycle()
+    val recordingState = viewModel.recording.collectAsStateWithLifecycle()
+    val isRecording by remember { derivedStateOf { recordingState.value is RecordingState.Recording } }
     val suggestion by viewModel.suggestion.collectAsStateWithLifecycle()
     val thermal by viewModel.thermal.collectAsStateWithLifecycle()
     val powerPlan by viewModel.powerPlan.collectAsStateWithLifecycle()
@@ -293,7 +320,6 @@ fun CameraScreen(
     val looksUsable = preset.extension == ExtensionKind.NONE && plan?.slowMotion != true
     val assistant = state.assistant
     val isVideo = preset.mode == CaptureMode.VIDEO
-    val isRecording = recording is RecordingState.Recording
     val panoramaBusy = panorama.phase is PanoramaPhase.Sweeping || panorama.phase is PanoramaPhase.Stitching
     val caps = state.capabilities
     val tick: () -> Unit = { if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
@@ -428,7 +454,8 @@ fun CameraScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // Test tags double as resource ids, so UiAutomator finds "shutter", "thumbnail", "modes"... by id.
+    Box(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
         // Layer 1: viewfinder. 3:4 sits under the quick bar like the stock camera; 9:16 is centred full-bleed.
         Box(
             modifier = Modifier
@@ -483,7 +510,31 @@ fun CameraScreen(
         ) {
             AndroidView(
                 factory = { previewView },
-                modifier = Modifier.fillMaxSize().semantics { contentDescription = "Camera viewfinder. Tap to focus, pinch to zoom, swipe to change mode" },
+                modifier = Modifier.fillMaxSize().testTag("viewfinder").semantics {
+                    contentDescription = "Camera viewfinder"
+                    // The tap, pinch and swipe gestures, as actions TalkBack and switch access can reach.
+                    customActions = buildList {
+                        add(CustomAccessibilityAction("Focus on the centre") {
+                            val x = previewView.width / 2f
+                            val y = previewView.height / 2f
+                            focusPoint = Offset(x, y)
+                            focusKey = System.nanoTime()
+                            viewModel.focusAt(previewView.meteringPointFactory.createPoint(x, y))
+                            true
+                        })
+                        add(CustomAccessibilityAction("Zoom in") { viewModel.setZoom(currentZoom * ZOOM_STEP); true })
+                        add(CustomAccessibilityAction("Zoom out") { viewModel.setZoom(currentZoom / ZOOM_STEP); true })
+                        if (!isRecording && !panoramaBusyNow) {
+                            val index = currentModes.indexOf(currentMode)
+                            currentModes.getOrNull(index + 1)?.let { next ->
+                                add(CustomAccessibilityAction("Next mode: ${next.label}") { viewModel.setShootingMode(next); true })
+                            }
+                            currentModes.getOrNull(index - 1)?.let { previous ->
+                                add(CustomAccessibilityAction("Previous mode: ${previous.label}") { viewModel.setShootingMode(previous); true })
+                            }
+                        }
+                    }
+                },
             )
             // Slow motion at 120/240 fps runs on its own Camera2 session, so it gets its own surface.
             if (highSpeedPreview != null) {
@@ -533,7 +584,7 @@ fun CameraScreen(
 
             Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SessionTags(state)
-                if (showOverlay) Live3AOverlay(live3A)
+                if (showOverlay) LiveSensorInfo(live3AState)
                 if (assistant.showHistogram) HistogramView(histogram)
                 // Battery and heat care speaks first (it forecasts throttling); else the system's own heat note.
                 (powerPlan.warning ?: thermal.warning)?.let { InfoTag(it, highlight = powerPlan.urgent || thermal >= ThermalLevel.SEVERE) }
@@ -556,7 +607,7 @@ fun CameraScreen(
             }
             if (!isVideo) MultiExposureGhost(multi?.preview, Modifier.fillMaxSize())
             if (isRecording) {
-                RecordingTimer((recording as RecordingState.Recording).elapsedNanos, Modifier.align(Alignment.TopCenter).padding(top = 10.dp))
+                RecordingTimer(recordingState, Modifier.align(Alignment.TopCenter).padding(top = 10.dp))
             }
             extrasWorking?.let { InfoTag(it, Modifier.align(Alignment.Center), highlight = true) }
             multi?.let { m ->
@@ -602,6 +653,9 @@ fun CameraScreen(
                 looksUsable = looksUsable,
                 lookActive = looksUsable && (preset.look != Look.NONE || !preset.filter.isIdentity || preset.filter.intensity < 1f),
                 onToggleLooks = { showLooks = !showLooks },
+                soundForcedReason = remember { SoundPolicy.forcedBySystem(viewModel.systemPlaysShutterSound()) },
+                onSoundsOn = { on -> tick(); viewModel.setAllSounds(on) },
+                onMessage = viewModel::showMessage,
             )
             Spacer(Modifier.weight(1f))
             // Chips, status line and zoom sit directly above the control panel, so they move up
@@ -618,7 +672,11 @@ fun CameraScreen(
                 ),
                 caveats = remember(preset, caps) { PresetCaveats.of(preset, caps) },
                 limitsKey = preset.id,
-                status = if (caps != null && plan != null && streaming) statusLine(plan, live3A, caps) else null,
+                status = if (caps != null && plan != null && streaming) {
+                    { statusLine(plan, live3AState.value, caps) }
+                } else {
+                    null
+                },
                 showBefore = (preset.look != Look.NONE || !preset.filter.isIdentity || !preset.retouch.isNoOp) && !isRecording,
                 showFocusEnhancer = caps != null && !isVideo && caps.lenses.isNotEmpty() && preset.extension == ExtensionKind.NONE,
                 focusEnhancer = when {
@@ -838,7 +896,7 @@ fun CameraScreen(
                         onClick = {
                             if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             if (quickTake) {
-                                extrasCtl.stopQuickTake(assistant.shutterSound)
+                                extrasCtl.stopQuickTake(assistant.recordingSounds)
                             } else {
                                 viewModel.shutter(withAudio = audioGranted)
                             }
@@ -847,7 +905,7 @@ fun CameraScreen(
                             holdRecords -> {
                                 {
                                     if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    extrasCtl.startQuickTake(audioGranted, assistant.locationTags, assistant.shutterSound)
+                                    extrasCtl.startQuickTake(audioGranted, assistant.locationTags, assistant.recordingSounds)
                                 }
                             }
                             holdBursts -> {
@@ -856,7 +914,7 @@ fun CameraScreen(
                             else -> null
                         },
                         onHoldEnd = if (holdRecords) {
-                            { extrasCtl.stopQuickTake(assistant.shutterSound, com.presetcam.camera.ShutterSource.HOLD_RELEASE) }
+                            { extrasCtl.stopQuickTake(assistant.recordingSounds, com.presetcam.camera.ShutterSource.HOLD_RELEASE) }
                         } else {
                             viewModel::stopBurst
                         },
@@ -871,7 +929,7 @@ fun CameraScreen(
                     IconButton(
                         onClick = { tick(); viewModel.switchFacing() },
                         enabled = state.hasFrontCamera && !isRecording,
-                        modifier = Modifier.size(52.dp).clip(CircleShape).background(CamColors.Card),
+                        modifier = Modifier.size(52.dp).clip(CircleShape).background(CamColors.Card).testTag("switch_camera"),
                     ) {
                         Icon(
                             Icons.Outlined.Cameraswitch,
@@ -921,9 +979,12 @@ fun CameraScreen(
 }
 
 private val QUICK_BAR_HEIGHT = 56.dp
-/** 40 dp each, so all nine quick-bar controls fit on a 360 dp-wide screen. */
+/** 40 dp each; the ten quick-bar controls fit side by side from [QUICK_BAR_MIN_WIDTH], else the bar scrolls. */
 private val QUICK_ICON_SIZE = 40.dp
+private val QUICK_BAR_MIN_WIDTH = 400.dp
 private const val DIMMED_ALPHA: Float = 0.4f
+/** One accessibility "Zoom in" / "Zoom out" step: about a third of a stop, like one pinch notch. */
+private const val ZOOM_STEP = 1.25f
 private val STRENGTH_LABEL_WIDTH = 72.dp
 private const val HISTOGRAM_SAMPLE_W = 72
 private const val HISTOGRAM_SAMPLE_H = 96
@@ -1017,13 +1078,74 @@ private fun QuickBar(
     looksUsable: Boolean,
     lookActive: Boolean,
     onToggleLooks: () -> Unit,
+    /** Why the sounds cannot be muted here (the law makes the phone play them), or null. */
+    soundForcedReason: String?,
+    onSoundsOn: (Boolean) -> Unit,
+    onMessage: (String) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().statusBarsPadding().height(QUICK_BAR_HEIGHT).padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    // Ten controls fit side by side from about 400 dp; on narrower screens the bar scrolls
+    // sideways instead of squeezing the touch targets.
+    BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().height(QUICK_BAR_HEIGHT)) {
+        val fits = maxWidth >= QUICK_BAR_MIN_WIDTH
+        Row(
+            modifier = (if (fits) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()))
+                .height(QUICK_BAR_HEIGHT)
+                .padding(horizontal = 8.dp)
+                .testTag("quick_bar"),
+            horizontalArrangement = if (fits) Arrangement.SpaceBetween else Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QuickBarItems(
+                assistant, options, isFront, isVideo, ultraHdrAvailable, hasFlash, showOverlay, enabled,
+                onSettings, onToggleOverlay, onEdit, onAssistant, onOptions, photoChoices, boundPhotoSize,
+                looksOpen, looksUsable, lookActive, onToggleLooks, soundForcedReason, onSoundsOn, onMessage,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickBarItems(
+    assistant: AssistantSettings,
+    options: PresetOptions,
+    isFront: Boolean,
+    isVideo: Boolean,
+    ultraHdrAvailable: Boolean,
+    hasFlash: Boolean,
+    showOverlay: Boolean,
+    enabled: Boolean,
+    onSettings: () -> Unit,
+    onToggleOverlay: () -> Unit,
+    onEdit: () -> Unit,
+    onAssistant: ((AssistantSettings) -> AssistantSettings) -> Unit,
+    onOptions: ((PresetOptions) -> PresetOptions) -> Unit,
+    photoChoices: List<PhotoSize>,
+    boundPhotoSize: PhotoSize?,
+    looksOpen: Boolean,
+    looksUsable: Boolean,
+    lookActive: Boolean,
+    onToggleLooks: () -> Unit,
+    soundForcedReason: String?,
+    onSoundsOn: (Boolean) -> Unit,
+    onMessage: (String) -> Unit,
+) {
+    run {
         QuickIcon(Icons.Outlined.Settings, "Settings", enabled = enabled, onClick = onSettings)
+        // Speaker: mutes or unmutes every app sound (photo click and record beeps) in one tap. Where
+        // the law makes the phone play the click, it stays greyed and a tap says why.
+        val soundsOn = soundForcedReason != null || SoundPolicy.anyOn(assistant.shutterSound, assistant.recordingSounds)
+        QuickIcon(
+            if (soundsOn) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+            when {
+                soundForcedReason != null -> "Camera sounds on, required here (tap for why)"
+                soundsOn -> "Camera sounds on. Tap to mute"
+                else -> "Camera sounds off. Tap to turn on"
+            },
+            dimmed = soundForcedReason != null,
+            tag = "sounds",
+        ) {
+            if (soundForcedReason != null) onMessage(soundForcedReason) else onSoundsOn(!soundsOn)
+        }
         // Flash belongs to the preset (it falls back to the global setting until changed here).
         // The front camera has a screen flash: on or off, since a screen cannot meter for auto.
         if (hasFlash || (isFront && !isVideo)) {
@@ -1097,7 +1219,7 @@ private fun QuickBar(
             onClick = onToggleLooks,
         )
         QuickIcon(Icons.Outlined.Info, if (showOverlay) "Hide live sensor info" else "Show live sensor info", active = showOverlay, onClick = onToggleOverlay)
-        QuickIcon(Icons.Outlined.Tune, "Edit preset", enabled = enabled, onClick = onEdit)
+        QuickIcon(Icons.Outlined.Tune, "Edit preset", enabled = enabled, tag = "edit_preset", onClick = onEdit)
     }
 }
 
@@ -1163,9 +1285,14 @@ private fun QuickIcon(
     active: Boolean = false,
     enabled: Boolean = true,
     dimmed: Boolean = false,
+    tag: String? = null,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(QUICK_ICON_SIZE)) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(QUICK_ICON_SIZE).then(if (tag != null) Modifier.testTag(tag) else Modifier),
+    ) {
         val tint = when {
             active -> CamColors.Accent
             !enabled || dimmed -> Color.White.copy(alpha = DIMMED_ALPHA)
@@ -1228,21 +1355,37 @@ private fun PresetStrip(state: CameraUiState, enabled: Boolean, onSelect: (Strin
     ) {
         items(shown, key = { it.id }) { preset ->
             val selected = preset.id == state.selectedPresetId
-            val label = (if (preset.favourite) "★ " else "") + preset.name + if (selected && state.isModified) " •" else ""
+            val modified = selected && state.isModified
+            val label = (if (preset.favourite) "★ " else "") + preset.name + if (modified) " •" else ""
             Text(
                 label,
                 color = if (selected) CamColors.OnAccent else Color.White,
                 fontSize = 12.sp,
                 modifier = Modifier
+                    // 48 dp touch target around the same small chip.
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (selected) CamColors.Accent else Color.White.copy(alpha = 0.1f))
                     .combinedClickable(
                         enabled = enabled,
-                        onClickLabel = "Use preset ${preset.name}",
+                        role = Role.Tab,
+                        onClickLabel = if (selected) null else "Use preset ${preset.name}",
                         onLongClickLabel = if (preset.favourite) "Remove ${preset.name} from favourites" else "Add ${preset.name} to favourites",
                         onLongClick = { onToggleFavourite(preset.id) },
                         onClick = { if (!selected) onSelect(preset.id) },
                     )
+                    .testTag("preset_${preset.id}")
+                    // The star and the dot are drawn, not read: TalkBack speaks the description
+                    // (the name) instead of the text, then "Favourite" / "Modified" as state, and
+                    // whether it is the selected tab. The visible text stays for UI automation.
+                    .semantics {
+                        contentDescription = preset.name
+                        this.selected = selected
+                        listOfNotNull(
+                            if (preset.favourite) "Favourite" else null,
+                            if (modified) "Modified" else null,
+                        ).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString(", ") }
+                    }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
@@ -1253,8 +1396,10 @@ private fun PresetStrip(state: CameraUiState, enabled: Boolean, onSelect: (Strin
                     color = CamColors.Accent,
                     fontSize = 12.sp,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClickLabel = if (showAll) "Show favourites only" else "Show all presets") { expanded = !expanded }
+                        .clickable(role = Role.Button, onClickLabel = if (showAll) "Show favourites only" else "Show all presets") { expanded = !expanded }
+                        .testTag("presets_all")
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
@@ -1269,9 +1414,10 @@ private fun SuggestionChip(text: String, onClick: () -> Unit) {
         color = CamColors.OnAccent,
         fontSize = 12.sp,
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(14.dp))
             .background(CamColors.Accent)
-            .clickable(onClickLabel = text, onClick = onClick)
+            .clickable(role = Role.Button, onClickLabel = text, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
     )
@@ -1285,7 +1431,8 @@ private fun ViewfinderCluster(
     warnings: List<PlanWarning>,
     caveats: List<String>,
     limitsKey: String,
-    status: Pair<String, String?>?,
+    /** Read inside [LiveStatusLine] only, so live 3A updates recompose just the status line. */
+    status: (() -> Pair<String, String?>)?,
     showBefore: Boolean,
     showFocusEnhancer: Boolean,
     focusEnhancer: FocusEnhancerState,
@@ -1327,13 +1474,8 @@ private fun ViewfinderCluster(
         val limits = caveats + risks.map { it.describe() }
         if (limits.isNotEmpty()) LimitsCard(key = limitsKey, lines = limits)
         val others = warnings.filterNot { it.isResultRisk }
-        others.firstOrNull()?.let { warning ->
-            WarningChip(
-                text = warning.describe() + if (others.size > 1) "  (+${others.size - 1})" else "",
-                onClick = onWarnings,
-            )
-        }
-        status?.let { (line, limit) -> StatusLine(line, limit) }
+        if (others.isNotEmpty()) NoticesChip(lines = others.map { it.describe() }, onEditPreset = onWarnings)
+        status?.let { LiveStatusLine(it) }
         if (showBefore || showFocusEnhancer) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (showBefore) HoldChip("Before", onHold = onBefore)
@@ -1437,9 +1579,17 @@ private fun LookStrip(current: Look, available: Boolean, onSelect: (Look) -> Uni
                 color = if (selected) CamColors.OnAccent else Color.White,
                 fontSize = 12.sp,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (selected) CamColors.Accent else Color.White.copy(alpha = 0.1f))
-                    .clickable(enabled = !selected, onClickLabel = "Use look ${look.label}: ${look.description}") { onSelect(look) }
+                    // Stays enabled when chosen (a tap then does nothing), so TalkBack says
+                    // "selected" for the active look instead of "disabled".
+                    .clickable(
+                        role = Role.Tab,
+                        onClickLabel = if (selected) null else "Use look ${look.label}: ${look.description}",
+                    ) { if (!selected) onSelect(look) }
+                    .testTag("look_${look.name.lowercase(Locale.ROOT)}")
+                    .semantics { this.selected = selected }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
@@ -1456,9 +1606,11 @@ private fun LimitsCard(key: String, lines: List<String>) {
     Column(
         modifier = Modifier
             .padding(horizontal = 16.dp)
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(14.dp))
             .background(CamColors.Scrim)
             .clickable(onClickLabel = if (open) "Fold the limits" else "Show the limits") { open = !open }
+            .testTag("limits")
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1480,37 +1632,105 @@ private fun LimitsCard(key: String, lines: List<String>) {
 
 private const val MAX_LIMIT_LINES = 4
 
+/**
+ * Notices about the running session (a fallback, a lower frame rate...). Folded it shows the first
+ * notice and how many more; a tap opens the full list with an "Edit preset" action. Left alone it
+ * shrinks to an icon and the count after [Notices.COMPACT_AFTER_MS], so it stops covering the
+ * frame; a new set of notices shows the text again. Replaces the old "(+1)" chip, whose other
+ * notices could not be read anywhere.
+ */
 @Composable
-private fun WarningChip(text: String, onClick: () -> Unit) {
-    Row(
+private fun NoticesChip(lines: List<String>, onEditPreset: () -> Unit) {
+    var open by remember(lines) { mutableStateOf(false) }
+    var compact by remember(lines) { mutableStateOf(false) }
+    LaunchedEffect(lines, open) {
+        if (open) return@LaunchedEffect
+        delay(Notices.COMPACT_AFTER_MS)
+        compact = true
+    }
+    Column(
         modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(14.dp))
             .background(CamColors.Scrim)
-            .clickable(onClickLabel = "Open preset editor", onClick = onClick)
+            .animateContentSize(motionSpring())
+            .clickable(onClickLabel = if (open) "Fold the notices" else "Read all notices") {
+                open = !open
+                compact = false
+            }
             .padding(horizontal = 10.dp, vertical = 6.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
+            .testTag("notices")
+            .semantics {
+                contentDescription = Notices.spoken(lines)
+                stateDescription = if (open) "Open" else "Folded"
+                liveRegion = LiveRegionMode.Polite
+            },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = CamColors.Accent, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.size(6.dp))
-        Text(text, color = Color.White, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = CamColors.Accent, modifier = Modifier.size(16.dp))
+            if (!compact || open) {
+                Spacer(Modifier.size(6.dp))
+                Text(if (open) "Notices (${lines.size})" else Notices.folded(lines).orEmpty(), color = Color.White, fontSize = 12.sp)
+            } else if (lines.size > 1) {
+                Spacer(Modifier.size(4.dp))
+                Text("${lines.size}", color = Color.White, fontSize = 12.sp)
+            }
+        }
+        if (open) {
+            lines.forEach { line -> Text("• $line", color = Color.White, fontSize = 12.sp) }
+            Text(
+                "Edit preset",
+                color = CamColors.Accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button, onClick = onEditPreset)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 
+/**
+ * The recording time. Its own accessibility node: the time shown ticks every second, but what
+ * TalkBack hears (a polite live region) changes only every ten seconds ([RecordingClock]).
+ * Reads the recording state itself, so the tick recomposes only this chip.
+ */
 @Composable
-private fun RecordingTimer(elapsedNanos: Long, modifier: Modifier) {
-    val totalSeconds = elapsedNanos / 1_000_000_000L
-    val text = String.format(Locale.US, "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
+private fun RecordingTimer(recording: State<RecordingState>, modifier: Modifier) {
+    val elapsed = (recording.value as? RecordingState.Recording)?.elapsedNanos ?: return
+    val spoken = RecordingClock.spoken(elapsed)
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(CamColors.Scrim)
             .padding(horizontal = 10.dp, vertical = 4.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Recording $text" },
+            .testTag("recording_timer")
+            .clearAndSetSemantics {
+                contentDescription = spoken
+                liveRegion = LiveRegionMode.Polite
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(CamColors.Record))
         Spacer(Modifier.size(6.dp))
-        Text(text, color = Color.White, fontSize = 14.sp)
+        Text(RecordingClock.display(elapsed), color = Color.White, fontSize = 14.sp)
     }
+}
+
+/** The 3A debug overlay, reading live 3A in its own scope (it changes about 30 times a second). */
+@Composable
+private fun LiveSensorInfo(live: State<Live3AState>) {
+    Live3AOverlay(live.value)
+}
+
+/** The status line (lens, ISO, shutter), computed in its own scope from the live 3A state. */
+@Composable
+private fun LiveStatusLine(status: () -> Pair<String, String?>) {
+    val (line, limit) = status()
+    StatusLine(line, limit)
 }

@@ -44,10 +44,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,7 +100,9 @@ fun LevelIndicator(rollDegrees: Float?, modifier: Modifier = Modifier) {
     val level = abs(roll) <= LEVEL_TOLERANCE_DEGREES
     Box(
         modifier.fillMaxSize().semantics {
-            contentDescription = if (level) "Level" else "Tilted ${abs(roll).roundToInt()} degrees"
+            // Level is shown by colour; the state says it in words too.
+            contentDescription = "Horizon level"
+            stateDescription = if (level) "Level" else "Tilted ${abs(roll).roundToInt()} degrees"
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -151,7 +152,7 @@ fun HistogramView(histogram: Histogram?, modifier: Modifier = Modifier) {
             }
         }
         if (warn != null) {
-            Text(warn, color = CamColors.Record, fontSize = 9.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp))
+            Text(warn, color = CamColors.Record, fontSize = 11.sp, maxLines = 2, modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp))
         }
     }
 }
@@ -191,12 +192,16 @@ fun StatusLine(text: String, limit: String?, modifier: Modifier = Modifier) {
         text + (limit?.let { "  ·  $it" } ?: ""),
         color = if (limit != null) CamColors.Accent else Color.White,
         fontSize = 11.sp,
-        maxLines = 1,
+        // Two lines at large font sizes instead of cutting the limit off.
+        maxLines = 2,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         modifier = modifier
+            .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(CamColors.Scrim)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        // No live region: the line follows live ISO and shutter many times a second, and TalkBack
+        // re-announced every change. It is read when focused.
     )
 }
 

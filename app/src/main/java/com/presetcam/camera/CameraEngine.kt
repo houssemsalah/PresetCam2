@@ -16,6 +16,7 @@ import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.StreamConfigurationMap
 import android.location.Location
+import android.media.AudioManager
 import android.media.MediaActionSound
 import android.media.MediaRecorder
 import android.os.Build
@@ -99,6 +100,9 @@ import com.presetcam.domain.PhysicalLens
 import com.presetcam.domain.SceneMetering
 import com.presetcam.domain.ManualExposure
 import com.presetcam.domain.capture.BracketPlanner
+import com.presetcam.domain.capture.CameraSound
+import com.presetcam.domain.capture.Ringer
+import com.presetcam.domain.capture.SoundPolicy
 import com.presetcam.domain.capture.ExposureLimits
 import com.presetcam.domain.capture.RawJpegPair
 import com.presetcam.domain.capture.stopsFrom
@@ -652,6 +656,33 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             load(MediaActionSound.START_VIDEO_RECORDING)
             load(MediaActionSound.STOP_VIDEO_RECORDING)
         }
+    }
+
+    /**
+     * "Follow silent mode" from the settings: no app sounds while the phone is on vibrate or
+     * silent. Set by the view model.
+     */
+    @Volatile var followSilentMode: Boolean = true
+
+    /** Whether Android plays the shutter sound itself here, whatever the app asks (the law in some countries). */
+    fun systemPlaysShutterSound(): Boolean = CameraInfo.mustPlayShutterSound()
+
+    /** Plays [kind] when [wanted] and [SoundPolicy] allow it; true when it played. */
+    private fun playSound(kind: CameraSound, wanted: Boolean): Boolean {
+        val ringer = when (appContext.getSystemService(AudioManager::class.java)?.ringerMode) {
+            AudioManager.RINGER_MODE_SILENT -> Ringer.SILENT
+            AudioManager.RINGER_MODE_VIBRATE -> Ringer.VIBRATE
+            else -> Ringer.NORMAL
+        }
+        if (!SoundPolicy.shouldPlay(wanted, followSilentMode, ringer, systemPlaysShutterSound())) return false
+        shutterSound.play(
+            when (kind) {
+                CameraSound.PHOTO -> MediaActionSound.SHUTTER_CLICK
+                CameraSound.RECORD_START -> MediaActionSound.START_VIDEO_RECORDING
+                CameraSound.RECORD_STOP -> MediaActionSound.STOP_VIDEO_RECORDING
+            },
+        )
+        return true
     }
 
     suspend fun initialize() {
@@ -2438,7 +2469,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         onRaw: (android.net.Uri?, List<java.io.File>) -> Unit,
     ): CaptureOutcome {
         // CameraX plays the sound itself where the law requires it; otherwise it follows the setting.
-        if (tags.shutterSound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.SHUTTER_CLICK)
+        playSound(CameraSound.PHOTO, tags.shutterSound)
         if (tags.multiFrame.savesEachFrame) return captureAeb(capture, tags.multiFrame, format, metadata, stamp)
         if (tags.multiFrame != MultiFrame.OFF && format == PhotoFormat.JPEG) {
             val shots = captureBurst(capture, tags.multiFrame, tags.onTripod)
@@ -3400,7 +3431,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     suspend fun startRecording(withAudio: Boolean, location: Location?, sound: Boolean, source: ShutterSource = ShutterSource.BUTTON): Boolean {
         if (highSpeedConfig != null) {
             if (!_highSpeedStreaming.value || _recording.value != RecordingState.Idle) return false
-            if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.START_VIDEO_RECORDING)
+            playSound(CameraSound.RECORD_START, sound)
             recordingStartedBy = source
             recordingStartedAt = SystemClock.elapsedRealtime()
             recordingStopSource = null
@@ -3416,7 +3447,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
         if (videoCapture == null || activeRecording != null) return false
         awaitCameraOpen()
-        // Checked again after the wait: the session may have changed, or a second press started one.
+        // The beep finishes before the recorder opens the microphone, so it isn't in the video.
+        if (playSound(CameraSound.RECORD_START, sound)) delay(SoundPolicy.START_BEEP_MS)
+        // Checked again after the waits: the session may have changed, or a second press started one.
         val capture = videoCapture ?: return false
         if (activeRecording != null) return false
         val displayName = "PC_${timestamp()}"
@@ -3449,7 +3482,6 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 .build()
             capture.output.prepareRecording(appContext, output)
         }
-        if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.START_VIDEO_RECORDING)
         var pending = pendingBase
         if (withAudio && audioGranted && timeLapseFile == null) pending = pending.withAudioEnabled()
         val finished = CompletableDeferred<Unit>()
@@ -3631,7 +3663,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             this.location = location
             isReversedHorizontal = boundKey?.mirror == true
         }
-        if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.SHUTTER_CLICK)
+        playSound(CameraSound.PHOTO, sound)
         return suspendCancellableCoroutine { cont ->
             still.takePicture(
                 photoOptions("PC_${timestamp()}_still", MIME_JPEG, metadata),
@@ -3669,7 +3701,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         } else {
             activeRecording?.stop()
         }
-        if (sound && !CameraInfo.mustPlayShutterSound()) shutterSound.play(MediaActionSound.STOP_VIDEO_RECORDING)
+        playSound(CameraSound.RECORD_STOP, sound)
         return true
     }
 

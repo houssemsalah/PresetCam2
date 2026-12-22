@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -222,7 +223,8 @@ private fun <T : Comparable<T>> StopControl(
             value?.let(label) ?: "Auto",
             color = Color.White,
             fontSize = 13.sp,
-            modifier = Modifier.width(92.dp).padding(start = 8.dp),
+            // At least 92 dp so the slider doesn't jump between values; wider at large font sizes.
+            modifier = Modifier.widthIn(min = 92.dp).padding(start = 8.dp),
             maxLines = 1,
         )
     }
