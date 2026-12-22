@@ -450,6 +450,21 @@ fun PresetFavouritesStrip(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // "All N" comes first, so the full list is one tap away without scrolling past every chip.
+        item(key = "all") {
+            StripChip(
+                tag = "presets_all",
+                label = "All $allCount",
+                selected = false,
+                outlinedOnly = true,
+                onClick = onOpenAll,
+                onLongClick = null,
+                icon = null,
+                dot = {},
+                state = "",
+                description = "All presets, $allCount",
+            )
+        }
         items(entries, key = { it.preset.id }) { entry ->
             val preset = entry.preset
             val level = limits[preset.id]?.level ?: CompatLevel.CLEAN
@@ -463,20 +478,6 @@ fun PresetFavouritesStrip(
                 icon = { Icon(PresetIcons.of(preset), contentDescription = null, modifier = Modifier.size(18.dp)) },
                 dot = { PresetCompatDot(level) },
                 state = listOfNotNull(if (entry.starred) "Favourite" else null, compatStateDescription(level)).joinToString(", "),
-            )
-        }
-        item(key = "all") {
-            StripChip(
-                tag = "presets_all",
-                label = "All $allCount",
-                selected = false,
-                outlinedOnly = true,
-                onClick = onOpenAll,
-                onLongClick = null,
-                icon = null,
-                dot = {},
-                state = "",
-                description = "All presets, $allCount",
             )
         }
     }
