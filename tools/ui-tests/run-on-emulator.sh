@@ -32,6 +32,13 @@ run_class() {
   adb logcat -c
   # ART can dump the whole memory map into the log under memory pressure: keep room for the app's own lines.
   adb logcat -G 16M >/dev/null 2>&1 || true
+  # The first-launch test needs the app as a new user meets it: no camera or microphone
+  # permission. Revoking from inside the test would kill its own process, so do it here.
+  case "$class" in *firstLaunchPermissions*)
+    adb shell pm revoke "$APP" android.permission.CAMERA || true
+    adb shell pm revoke "$APP" android.permission.RECORD_AUDIO || true
+    adb shell am force-stop "$APP" || true ;;
+  esac
   # A hung class must not use up the whole job: give each one at most $2 seconds.
   timeout "$2" adb shell am instrument -w -r -e class "com.presetcam.uitest.$class" "$RUNNER" | tee "$OUT/$class.txt"
   [ "${PIPESTATUS[0]}" = 124 ] && echo "TIMED OUT after $2 s" | tee -a "$OUT/$class.txt" && status=1

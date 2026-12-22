@@ -170,8 +170,8 @@ class SystemBehaviourTest {
                 pause(1500)
             }
             check("Editor survives turning") {
-                device.wait(Until.hasObject(By.desc(Pattern.compile("Edit last photo.*"))), 20_000)
-                click(By.desc(Pattern.compile("Edit last photo.*")))
+                device.wait(Until.hasObject(By.descContains("Edit last photo")), 20_000)
+                click(By.descContains("Edit last photo"))
                 waitFor("editor open", 20_000) { device.hasObject(By.text("Save")) }
                 waitFor("editor rendered", 90_000) { editor().state.value.preview != null && editor().state.value.busy == null }
                 shot("editor-natural")
@@ -286,7 +286,8 @@ class SystemBehaviourTest {
             }
             check("No crash in the log") { assertNoCrash() }
         } finally {
-            sh("rm -f /data/local/tmp/presetcam-fill-*.bin")
+            fills.forEach { sh("rm -f $it") }
+            fills.clear()
             pause(1500)
             note("- Free after cleaning up: ${mb(free())} MB")
             runCatching {
@@ -623,6 +624,7 @@ class SystemBehaviourTest {
             val need = free() - target
             if (need < 8 * MB) return
             val path = "/data/local/tmp/presetcam-fill-${System.nanoTime()}-${part++}.bin"
+            fills += path
             val out = sh("fallocate -l $need $path")
             pause(1000)
             if (free() > target + need / 2) {
@@ -664,7 +666,11 @@ class SystemBehaviourTest {
         return out
     }
 
+    /** Filler files made by [fillTo]; the shell runs without globbing, so each is removed by name. */
+    private val fills = mutableListOf<String>()
+
     private fun capture(name: String): File {
+        if (!onCamera()) backToCamera()
         val before = camera().uiState.value.lastCapture
         val started = SystemClock.elapsedRealtime()
         click(By.desc(Pattern.compile("Take photo.*")))
@@ -738,18 +744,18 @@ class SystemBehaviourTest {
     }
 
     private fun scrollToText(text: String): UiObject2 {
-        device.findObject(By.text(text))?.let { return it }
+        device.findObject(By.textStartsWith(text))?.let { return it }
         val list = device.findObjects(By.scrollable(true)).maxByOrNull { it.visibleBounds.height() }
         for (dir in listOf(androidx.test.uiautomator.Direction.DOWN, androidx.test.uiautomator.Direction.UP)) {
-            runCatching { list?.scrollUntil(dir, Until.findObject(By.text(text))) }.getOrNull()?.let { return it }
-            device.findObject(By.text(text))?.let { return it }
+            runCatching { list?.scrollUntil(dir, Until.findObject(By.textStartsWith(text))) }.getOrNull()?.let { return it }
+            device.findObject(By.textStartsWith(text))?.let { return it }
         }
         val w = device.displayWidth
         val h = device.displayHeight
         for (down in listOf(true, false)) {
             var last = ""
             for (i in 0 until 150) {
-                device.findObject(By.text(text))?.let { return it }
+                device.findObject(By.textStartsWith(text))?.let { return it }
                 val now = visibleText()
                 if (now == last) break
                 last = now
