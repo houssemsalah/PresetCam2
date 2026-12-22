@@ -367,6 +367,51 @@ internal class DevelopGpu private constructor(
         GLES30.glBindVertexArray(0)
     }
 
+    /**
+     * Reads every kernel uniform back from the GL after [run] set it (the program is still in use) and
+     * lists those that do not hold what was set: a driver or translator that maps uniform names to the
+     * wrong places would make one setting land in another. Samplers are checked against their units.
+     */
+    private fun uniformReadback(uniforms: List<GlUniform>): String {
+        val wrong = ArrayList<String>()
+        val samplers = listOf("uLin" to 0, "uBlur" to 1, "uGuide" to 2, "uHaze" to 3)
+        val f = FloatArray(16)
+        val i = IntArray(16)
+        for ((name, unit) in samplers) {
+            val loc = GLES30.glGetUniformLocation(main, name)
+            if (loc < 0) continue
+            GLES30.glGetUniformiv(main, loc, i, 0)
+            if (i[0] != unit) wrong += "$name=${i[0]} (set $unit)"
+        }
+        for (u in uniforms) {
+            val loc = GLES30.glGetUniformLocation(main, u.name)
+            if (loc < 0) continue
+            when (u.kind) {
+                GlUniform.Kind.INT, GlUniform.Kind.IVEC2 -> {
+                    GLES30.glGetUniformiv(main, loc, i, 0)
+                    val n = if (u.kind == GlUniform.Kind.INT) 1 else 2
+                    if ((0 until n).any { i[it] != u.ints[it] }) wrong += "${u.name}=${i.take(n)} (set ${u.ints.toList()})"
+                }
+                GlUniform.Kind.FLOAT_ARRAY -> {
+                    for (k in u.floats.indices) {
+                        val lk = GLES30.glGetUniformLocation(main, "${u.name}[$k]")
+                        if (lk < 0) continue
+                        GLES30.glGetUniformfv(main, lk, f, 0)
+                        if (kotlin.math.abs(f[0] - u.floats[k]) > 1e-4f) wrong += "${u.name}[$k]=${f[0]} (set ${u.floats[k]})"
+                    }
+                }
+                else -> {
+                    GLES30.glGetUniformfv(main, loc, f, 0)
+                    if (u.floats.indices.any { kotlin.math.abs(f[it] - u.floats[it]) > 1e-4f * maxOf(1f, kotlin.math.abs(u.floats[it])) }) {
+                        wrong += "${u.name}=${f.take(u.floats.size)} (set ${u.floats.toList()})"
+                    }
+                }
+            }
+        }
+        val active = IntArray(1).also { GLES30.glGetProgramiv(main, GLES30.GL_ACTIVE_UNIFORMS, it, 0) }[0]
+        return "$active active uniforms; " + (if (wrong.isEmpty()) "all read back as set" else "read back wrong: " + wrong.take(12).joinToString())
+    }
+
     /** Runs [block] with the kernel program built from [fragment] instead of the real one (start-up diagnosis only). */
     private fun <T> withMain(fragment: String, block: () -> T): T {
         val real = main
@@ -496,10 +541,14 @@ internal class DevelopGpu private constructor(
             val culprits = runCatching {
                 DevelopSelfCheck.culprits(analysis) { s -> gpu.developPixels(bitmap, DevelopUniforms(s, DevelopSelfCheck.frame), analysis) }
             }.getOrElse { listOf("per-slider check failed: ${it.message}") }
+            val readback = runCatching {
+                gpu.developPixels(bitmap, atDefaults, analysis)
+                gpu.uniformReadback(DevelopShaders.mainUniforms(atDefaults, analysis, DevelopSelfCheck.WIDTH, DevelopSelfCheck.HEIGHT, 0, 0, 0, 0))
+            }.getOrElse { "read-back failed: ${it.message}" }
             val uniforms = DevelopShaders.mainUniforms(atDefaults, analysis, DevelopSelfCheck.WIDTH, DevelopSelfCheck.HEIGHT, 0, 0, 0, 0)
                 .filter { it.kind != GlUniform.Kind.FLOAT_ARRAY }
                 .joinToString(" ") { v -> v.name + "=" + (if (v.floats.isNotEmpty()) v.floats.joinToString(",") { "%.4g".format(it) } else v.ints.joinToString(",")) }
-            return "shader without one stage, at defaults: $variants; " +
+            return "uniforms: $readback; shader without one stage, at defaults: $variants; " +
                 (if (culprits.isEmpty()) "only with sliders combined" else culprits.joinToString("; ")) +
                 (if (gpu.uniformErrors.isEmpty()) "; no uniform errors" else "; uniform errors: ${gpu.uniformErrors.joinToString()}") +
                 "; kernel uniforms at defaults: $uniforms"
