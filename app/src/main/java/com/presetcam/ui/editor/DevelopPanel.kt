@@ -133,11 +133,31 @@ internal fun DevelopPanel(state: EditorState, group: DevelopGroup, viewModel: Ed
 /** [params] as sliders, each child slider shown only once its parent is used. */
 @Composable
 internal fun ParamSliders(params: List<DevelopParam>, state: EditorState, viewModel: EditorViewModel, onType: (DevelopParam) -> Unit) {
+    // Whether each parent's children were showing when its current drag began. A plain map, not
+    // state: it is only read back in the pass that a drag or a value change recomposes anyway.
+    val shownAtDragStart = remember { HashMap<DevelopParam, Boolean>() }
     params.forEach { p ->
         val parent = p.parent
-        if (parent != null && state.settings[parent] == parent.default && state.dragging != parent) return@forEach
+        if (parent != null) {
+            val used = state.settings[parent] != parent.default
+            val dragging = state.dragging == parent
+            val visible = ChildSliders.visible(used, dragging, shownAtDragStart[parent] ?: used)
+            if (!dragging) shownAtDragStart[parent] = used
+            if (!visible) return@forEach
+        }
         ParamSlider(p, state, viewModel, onType)
     }
+}
+
+/**
+ * When a parent's child sliders (sharpening radius, vignette midpoint ...) show. They follow the
+ * parent's value, but never change while the parent is being dragged: the panel keeps the layout
+ * it had when the finger went down, so the slider never moves under the finger. They appear or
+ * go once it lifts.
+ */
+internal object ChildSliders {
+    fun visible(parentUsed: Boolean, draggingParent: Boolean, shownWhenDragStarted: Boolean): Boolean =
+        if (draggingParent) shownWhenDragStarted else parentUsed
 }
 
 /** One develop setting's slider, wired to the editor; [track] colours the track (Temp, Tint, the mixers). */
