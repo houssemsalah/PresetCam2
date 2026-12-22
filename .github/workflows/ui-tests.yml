@@ -17,9 +17,9 @@ on:
         required: false
         default: ""
       api:
-        description: "Android version of the emulator (API level)"
+        description: "Android version of the emulator (API level; 37.2 = Android 17, the phone under test)"
         required: false
-        default: "34"
+        default: "37.2"
   push:
     branches:
       - claude/presetcam-ui-tests
@@ -145,13 +145,13 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ inputs.api || 34 }}-google_apis-x86_64-pixel_6-8192-virtualscene-v2
+          key: avd-${{ inputs.api || '37.2' }}-google_apis-x86_64-pixel_6-8192-virtualscene-v2
 
       - name: Create the emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.api || 34 }}
+          api-level: ${{ inputs.api || '37.2' }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -171,14 +171,14 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ inputs.api || 34 }}-google_apis-x86_64-pixel_6-8192-virtualscene-v2
+          key: avd-${{ inputs.api || '37.2' }}-google_apis-x86_64-pixel_6-8192-virtualscene-v2
 
       - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           UI_CLASSES: ${{ matrix.classes }}
         with:
-          api-level: ${{ inputs.api || 34 }}
+          api-level: ${{ inputs.api || '37.2' }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
