@@ -23,6 +23,25 @@ status section below.
 | Zoom read-back | **Done.** `effectiveZoom` ignores implausible focal lengths and digital ratios (the emulator reported 2222.6x). | 8f7aae1 |
 | Needs a phone | R16 re-measure, F02/F03 timing, R17/R18 10-minute recording and heat, R21 timing (proxy render built and unit-tested; GPU skin smoothing not built, the proxy alone meets the < 3 s target on paper), visual judgement of every look and tool. | — |
 
+### Android 17 emulator round (22 Dec, evening)
+
+Emulator CI now runs on Android 17 (API 37.2, the phone's version; the image is `android-37.2`, there is
+no plain `android-37`). Register after this round: 29 Pass, 65 Fixed - verified in CI, 34 Fixed - awaiting
+device, 117 Partial, 2 Fail (F02/F03 timing, phone only), 4 Blocked, 3 Skipped.
+
+| Area | Result on Android 17 | Commits |
+|---|---|---|
+| Video presets P24, P26-P31, P40-P43 | **Pass.** One tap starts, one stops (the app's real mechanism: the 9 phone-run Fails were the old script). Each clip read back; the emulator falls back to 720p 30 and tells the user. 4K, 60/120/240 fps and HLG need the phone. | 624c9ef |
+| Photo presets (15 back, 4 front) | **Pass** after the RAW fix: saved, decodes, preset tag in EXIF, no new errors. P12 and P25 (Blocked by the old strip finder/OCR) verified. Looks still to judge by eye. | d51306a, cf09218 |
+| **App bug: RAW+JPEG lost shot** | **Fixed.** A DNG the camera cannot write (emulator: `BaselineExposure` missing) made `saveRawPlusJpeg` fail on its first report and drop the JPEG saved a moment later; the shot hung. Both reports are now collected (`RawJpegPair`, 6 unit tests), the JPEG is finished and the user told, and RAW is no longer offered on that camera for the session. Tripod night RAW (burst path) still fails its first shot on such a camera. | d51306a |
+| **App bug: sliders jumping mid-drag** | **Fixed.** A parent slider's children (sharpening radius/detail ...) appeared as the drag began and moved the slider ~225 px under the finger; they now appear when the finger lifts (`ChildSliders`, unit test). | 02cd4ca |
+| Protect skin tones text | **Fixed.** Looks always protect skin; the switch covers warmth, tint and split toning. Text says so. | 9170aa9 |
+| System (S03, R02, R03, K04, C15/ST27/E09, C17) | **Pass.** First-launch permission flow, rotation/lock/split screen (app is portrait-locked by design), low storage on a throwaway emulator (R03 was Blocked), backup/restore/undo, location tags incl. edited copies, favourites both ways. | 3217d4d-1ecfb92 |
+| Settings ST01-ST28 | Effects verified where the emulator allows (capture priority, grid, skin weight, anti-flicker Off/Auto, quick shutter, retouch original); lens and Ultra HDR rows correctly disabled. Gap: no Settings row for the global flash. | 9170aa9, f5cc636 |
+| GPU develop self-check | **Pass** on Android 17 (far share 0, worst 1) with the per-texture bilinear functions. | a7a5890 |
+| Original suite, release smoke, monkey | **Pass:** LookRenderTest, ProcessingGalleryTest (5), EditorQualityTest (3); R8 release launch and 5000 random events. | 7bc874e |
+| Screen tour | Re-run in progress with the settings-row search fixed; tour-dependent cases unchanged. | 262593b |
+
 This plan groups every failure and every defect hidden inside a Partial by **root cause**, states how
 sure we are of that cause, and gives for each: the fix, the unit test that locks it, and the device
 test that proves it. Nothing here is fixed yet unless marked *written*.
