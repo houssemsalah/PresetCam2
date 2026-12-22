@@ -215,6 +215,9 @@ vec2 valueAt(ivec2 p) { return texelFetch(uBlurH, p, 0).rg; }
      */
     val STAGE_SWITCHES: List<String> = listOf("NO_DEHAZE", "NO_TONE", "NO_CURVE", "NO_COLOUR", "NO_GRADE")
 
+    /** Switches for the stages that were there before (on top of all of [STAGE_SWITCHES] in the diagnosis). */
+    val BASE_SWITCHES: List<String> = listOf("NO_EXPOSURE", "NO_GUIDE", "NO_DETAIL", "NO_VIGNETTE", "NO_GRAIN", "NO_DITHER")
+
     /** [MAIN] compiled with each of [switches] defined (from [STAGE_SWITCHES]). */
     fun mainWithout(vararg switches: String): String =
         MAIN.replaceFirst("#version 300 es\n", "#version 300 es\n" + switches.joinToString("") { "#define $it\n" })
@@ -657,10 +660,12 @@ void main() {
 
     vec3 c = base.rgb;
     // 1. White balance and exposure.
+#ifndef NO_EXPOSURE
     if (uWbOn == 1) {
         c = liftNegative(vec3(dot(uWb0, c), dot(uWb1, c), dot(uWb2, c)));
     }
     c *= uExpGain;
+#endif
 
     float skin = uNeedSkin == 1 ? skinWeight(c) : 0.0;
     float y0 = lum(c);
@@ -668,6 +673,7 @@ void main() {
     float toneBase = 0.0;
     float clarityBase = 0.0;
     float clarityEdge = 0.0;
+#ifndef NO_GUIDE
     if (uNeedTone == 1 || uNeedClarity == 1) {
         vec4 gd = bilinear4(uGuide, pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
         if (uNeedTone == 1) {
@@ -679,6 +685,7 @@ void main() {
             clarityEdge = gd.z;
         }
     }
+#endif
 
     // 2. Dehaze.
 #ifndef NO_DEHAZE
@@ -718,6 +725,7 @@ void main() {
     if (stops != 0.0) c *= exp2(stops);
 
     // 4. Texture and sharpening.
+#ifndef NO_DETAIL
     if (uNeedDetail == 1 && ip > MIN_P) {
         float delta = 0.0;
         if (uTexture != 0.0) {
@@ -735,6 +743,7 @@ void main() {
         }
         if (delta != 0.0) c *= pow(max(ip + delta, 0.0) / ip, 2.2);
     }
+#endif
 
     // 5. Contrast, whites, blacks.
 #ifndef NO_CURVE
@@ -762,6 +771,7 @@ void main() {
 
 #endif
     // 6. Vignette and shoulder.
+#ifndef NO_VIGNETTE
     if (uVignette != 0.0) {
         float vs = vignetteStops(pu, pv);
         if (uVignette < 0.0 && uVigHighlights > 0.0) {
@@ -771,6 +781,7 @@ void main() {
         c *= exp2(vs);
     }
     if (uShoulderOn == 1) c = shoulder(c);
+#endif
     c = clamp(c, 0.0, 1.0);
 
     // 7. Colour: black and white or the colour mixer, vibrance and saturation, then grading.
@@ -784,6 +795,7 @@ void main() {
     // 8. Encode and grain.
     c = clamp(c, 0.0, 1.0);
     vec3 e = vec3(linearToSrgb(c.r), linearToSrgb(c.g), linearToSrgb(c.b));
+#ifndef NO_GRAIN
     if (uGrain > 0.0) {
         float gx = (float(g.x) + 0.5) / uGrainCell;
         float gy = (float(g.y) + 0.5) / uGrainCell;
@@ -794,10 +806,15 @@ void main() {
         float d = uGrain * GRAIN_STRENGTH * (0.3 + 0.7 * clamp(4.0 * l * (1.0 - l), 0.0, 1.0)) * n;
         e += d;
     }
+#endif
     e = clamp(e, 0.0, 1.0);
 
     // Quantize with dither, and the clipping warning.
+#ifdef NO_DITHER
+    float dt = 0.0;
+#else
     float dt = hash(g.x + 7919, g.y + 104729) * DITHER;
+#endif
     vec3 q = clamp(e + dt, 0.0, 1.0);
     if (uClipping == 1) {
         float peak = max(e.r, max(e.g, e.b));

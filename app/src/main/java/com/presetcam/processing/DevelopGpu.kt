@@ -482,7 +482,10 @@ internal class DevelopGpu private constructor(
                     listOf(
                         "ALL_STAGES_OUT" to DevelopShaders.mainWithout(*DevelopShaders.STAGE_SWITCHES.toTypedArray()),
                         "PASS_THROUGH" to DevelopShaders.PASS_THROUGH,
-                    )
+                    ) +
+                    // With every new stage out, also one older section, then all of them.
+                    DevelopShaders.BASE_SWITCHES.map { b -> "ALL+$b" to DevelopShaders.mainWithout(*(DevelopShaders.STAGE_SWITCHES + b).toTypedArray()) } +
+                    listOf("EVERYTHING_OUT" to DevelopShaders.mainWithout(*(DevelopShaders.STAGE_SWITCHES + DevelopShaders.BASE_SWITCHES).toTypedArray()))
                 cases.joinToString(" ") { (name, source) ->
                     val r = gpu.withMain(source) {
                         DevelopSelfCheck.compare(reference, gpu.developPixels(bitmap, atDefaults, analysis))
