@@ -1,0 +1,41 @@
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ScreenTourTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.ScreenTourTest:
+INSTRUMENTATION_STATUS: test=tour
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ScreenTourTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Steps failed: Portrait tab, Portrait tool Smooth, Portrait tool Acne, Portrait tool Skin tone, Portrait tool Redness, Portrait tool Dark circles, Portrait tool Whiten, Portrait tool Eyes, Portrait tool Eye size, Portrait tool Slim, Portrait tool Face light, Portrait tool Contour, Portrait Manual brush and eraser (Smooth), Light slider Whites, Light slider Blacks, Colour slider Temp, Colour slider Tint, Colour slider Vibrance, Colour slider Saturation, Effects slider Texture, Effects slider Clarity, Effects slider Dehaze, Effects slider Vignette, Effects slider Grain, Detail slider Sharpening, Detail slider Noise reduction, Detail slider Colour noise
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:77)
+
+INSTRUMENTATION_STATUS: stream=
+Error in tour(com.presetcam.uitest.ScreenTourTest):
+java.lang.AssertionError: Steps failed: Portrait tab, Portrait tool Smooth, Portrait tool Acne, Portrait tool Skin tone, Portrait tool Redness, Portrait tool Dark circles, Portrait tool Whiten, Portrait tool Eyes, Portrait tool Eye size, Portrait tool Slim, Portrait tool Face light, Portrait tool Contour, Portrait Manual brush and eraser (Smooth), Light slider Whites, Light slider Blacks, Colour slider Temp, Colour slider Tint, Colour slider Vibrance, Colour slider Saturation, Effects slider Texture, Effects slider Clarity, Effects slider Dehaze, Effects slider Vignette, Effects slider Grain, Detail slider Sharpening, Detail slider Noise reduction, Detail slider Colour noise
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:77)
+
+INSTRUMENTATION_STATUS: test=tour
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 2,083.293
+There was 1 failure:
+1) tour(com.presetcam.uitest.ScreenTourTest)
+java.lang.AssertionError: Steps failed: Portrait tab, Portrait tool Smooth, Portrait tool Acne, Portrait tool Skin tone, Portrait tool Redness, Portrait tool Dark circles, Portrait tool Whiten, Portrait tool Eyes, Portrait tool Eye size, Portrait tool Slim, Portrait tool Face light, Portrait tool Contour, Portrait Manual brush and eraser (Smooth), Light slider Whites, Light slider Blacks, Colour slider Temp, Colour slider Tint, Colour slider Vibrance, Colour slider Saturation, Effects slider Texture, Effects slider Clarity, Effects slider Dehaze, Effects slider Vignette, Effects slider Grain, Detail slider Sharpening, Detail slider Noise reduction, Detail slider Colour noise
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:77)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
