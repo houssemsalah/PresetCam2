@@ -161,16 +161,12 @@ data class CameraUiState(
     val closeUpForced: Boolean = false,
     /** True while "hold to see before" shows the image without the look. */
     val beforeView: Boolean = false,
-    /** Up to [FAVOURITE_LIMIT] favourite presets of the current camera and mode, for the top row. */
+    /** Favourite presets of the current camera and mode (no limit), for the top row. */
     val favourites: List<CameraPreset> = emptyList(),
     val burstCount: Int = 0,
     /** Smart Auto's current choice, when the working preset is in Auto. */
     val autoDecision: AutoDecision? = null,
-) {
-    companion object {
-        const val FAVOURITE_LIMIT: Int = 5
-    }
-}
+)
 
 /** The inputs of one camera session update; equal values never re-apply. */
 private data class SessionRequest(
@@ -309,8 +305,7 @@ class CameraViewModel(
             closeUp = closeUp,
             closeUpForced = facts.forced,
             beforeView = facts.live.beforeView,
-            favourites = list.filter { it.favourite && (it.mode == CaptureMode.VIDEO) == wantVideo && it.facing == wantFacing }
-                .take(CameraUiState.FAVOURITE_LIMIT),
+            favourites = list.filter { it.favourite && (it.mode == CaptureMode.VIDEO) == wantVideo && it.facing == wantFacing },
             burstCount = facts.burst,
             autoDecision = facts.auto.takeIf { e.working.smartAuto },
         )

@@ -76,7 +76,8 @@ class StyleImportTest {
     @Test
     fun amountOnlyReduces() {
         val c = style("punchy-day.xmp")
-        assertEquals(17.5f, c.settingsAt(0.5f)[DevelopParam.CONTRAST], 1e-4f)
+        // 35 × 50 % = 17.5, snapped to contrast's whole-number step.
+        assertEquals(18f, c.settingsAt(0.5f)[DevelopParam.CONTRAST], 1e-4f)
         assertEquals(35f, c.settingsAt(1.8f)[DevelopParam.CONTRAST], 1e-4f)
     }
 

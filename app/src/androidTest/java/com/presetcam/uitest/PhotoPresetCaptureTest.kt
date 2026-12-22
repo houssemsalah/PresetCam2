@@ -247,26 +247,41 @@ class PhotoPresetCaptureTest {
         row(case, preset, strip, saved, dims, "-", problems, notes)
     }
 
+    /**
+     * Stars or unstars [preset]: a long press on its strip chip when it is on the strip, otherwise
+     * the star button on its card in the "All" browser. Then checks the strip itself: a favourite
+     * is always on it, an unstarred preset only while it is the one in use.
+     */
     private fun toggleByLongPress(case: String, preset: CameraPreset, expectFavourite: Boolean) {
         val what = "${preset.name} → ${if (expectFavourite) "favourite" else "not favourite"}"
         try {
             if (camera().uiState.value.mode.isVideo) selectMode(ShootingMode.PHOTO)
-            val chip = findChip(preset.name) ?: error("chip '${preset.name}' not on the strip")
-            chip.longClick()
+            val onStrip = device.findObject(By.res(stripTag(preset)))
+            val how: String
+            if (onStrip != null) {
+                onStrip.longClick()
+                how = "long-press"
+            } else {
+                openBrowserOn(preset)
+                val star = if (expectFavourite) "Add ${preset.name} to favourites" else "Remove ${preset.name} from favourites"
+                (device.wait(Until.findObject(By.desc(star)), 5_000) ?: error("star button '$star' not in the browser")).click()
+                how = "browser star"
+            }
             waitFor("favourite to become $expectFavourite", 8_000) {
                 camera().presets.value.firstOrNull { it.id == preset.id }?.favourite == expectFavourite
             }
-            // A new favourite moves to the front of the strip, so the chip may have scrolled out of
-            // view: wait for the label, then look the chip up again before reading its star.
-            val label = By.text(Pattern.compile((if (expectFavourite) "★ " else "") + Pattern.quote(preset.name) + "( •)?"))
-            val shown = device.wait(Until.findObject(label), 5_000) ?: findChip(preset.name)
-            val starred = shown?.text?.startsWith("★") == true
-            if (starred != expectFavourite) error("the strip label ${if (expectFavourite) "has no" else "still has a"} star")
+            closeBrowser()
+            val inUse = camera().uiState.value.selectedPresetId == preset.id
+            val shown = device.wait(Until.findObject(By.res(stripTag(preset))), if (expectFavourite || inUse) 5_000 else 1_500) != null
+            if (shown != (expectFavourite || inUse)) {
+                error(if (shown) "still on the strip after unstarring" else "not on the strip after starring")
+            }
             shot("$case-${slug(preset.name)}-${if (expectFavourite) "starred" else "unstarred"}")
-            Gallery.note(section, "| $case | ${preset.name} | back | long-press | - | - | - | PASS | $what |")
+            Gallery.note(section, "| $case | ${preset.name} | back | $how | - | - | - | PASS | $what |")
         } catch (e: Throwable) {
             failures += "$case $what: ${e.message}"
-            Gallery.note(section, "| $case | ${preset.name} | back | long-press | - | - | - | FAIL | $what: ${e.message} |")
+            Gallery.note(section, "| $case | ${preset.name} | back | - | - | - | - | FAIL | $what: ${e.message} |")
+            runCatching { closeBrowser() }
             runCatching { shot("$case-FAIL") }
         }
     }
@@ -303,7 +318,7 @@ class PhotoPresetCaptureTest {
         var tapped = false
         for (attempt in 0 until 3) {
             try {
-                val chip = findChip(preset.name) ?: break
+                val chip = findChip(preset) ?: break
                 chip.click()
                 tapped = true
                 break
@@ -321,37 +336,44 @@ class PhotoPresetCaptureTest {
         return how
     }
 
-    /** The strip chip whose label is [name] (with an optional star or modified dot), swiping the strip both ways. */
-    private fun findChip(name: String): UiObject2? {
-        val selector = By.text(Pattern.compile("(★ )?" + Pattern.quote(name) + "( •)?"))
-        device.findObject(selector)?.let { return it }
-        // Only favourites show until "All N" is opened.
-        device.findObject(By.text(Pattern.compile("All \\d+")))?.let {
-            it.click()
-            pause(1000)
-        }
-        device.findObject(selector)?.let { return it }
-        val y = stripY() ?: return null
-        val w = device.displayWidth
-        for (forward in listOf(true, false)) {
-            repeat(14) {
-                device.findObject(selector)?.let { return it }
-                if (forward) device.swipe((w * 0.8).toInt(), y, (w * 0.3).toInt(), y, 20)
-                else device.swipe((w * 0.3).toInt(), y, (w * 0.8).toInt(), y, 20)
-                pause(500)
-            }
-        }
-        return device.findObject(selector)
+    /**
+     * The control that chooses [preset]: its strip chip (favourites and the preset in use), or else
+     * its card in the "All" browser, found with the browser's search.
+     */
+    private fun findChip(preset: CameraPreset): UiObject2? {
+        device.findObject(By.res(stripTag(preset)))?.let { return it }
+        openBrowserOn(preset)
+        return device.wait(Until.findObject(By.res("preset_card_${preset.id}")), 5_000)
     }
 
-    /** The strip's height on screen, from any chip of the current camera and mode that is showing. */
-    private fun stripY(): Int? {
-        val names = camera().uiState.value.visiblePresets.map { it.name } + listOf("Fewer")
-        for (n in names) {
-            val obj = device.findObject(By.text(Pattern.compile("(★ )?" + Pattern.quote(n) + "( •)?"))) ?: continue
-            return runCatching { obj.visibleCenter.y }.getOrNull() ?: continue
+    private fun stripTag(preset: CameraPreset) = "preset_${preset.id}"
+
+    /** Opens "All N" and searches for [preset] by name, so its card is on screen. */
+    private fun openBrowserOn(preset: CameraPreset) {
+        if (device.findObject(By.res("preset_search")) == null) {
+            (device.wait(Until.findObject(By.res("presets_all")), 5_000) ?: error("no 'All' chip on the strip")).click()
         }
-        return device.findObject(By.text(Pattern.compile("All \\d+|Fewer")))?.visibleCenter?.y
+        val search = device.wait(Until.findObject(By.res("preset_search")), 5_000) ?: error("preset browser did not open")
+        search.click()
+        search.text = preset.name
+        pause(800)
+        device.pressBack() // hide the keyboard; the sheet stays open
+        pause(500)
+        if (device.findObject(By.res("preset_search")) == null) {
+            // Back closed the sheet instead (no keyboard was up): open it again and search.
+            device.findObject(By.res("presets_all"))?.click()
+            (device.wait(Until.findObject(By.res("preset_search")), 5_000) ?: error("preset browser did not reopen")).text = preset.name
+            pause(800)
+        }
+    }
+
+    /** Closes the "All" browser if it is open. */
+    private fun closeBrowser() {
+        if (device.findObject(By.res("preset_search")) != null) {
+            device.pressBack()
+            if (device.findObject(By.res("preset_search")) != null) device.pressBack()
+            device.wait(Until.gone(By.res("preset_search")), 3_000)
+        }
     }
 
     private fun selectMode(mode: ShootingMode) {

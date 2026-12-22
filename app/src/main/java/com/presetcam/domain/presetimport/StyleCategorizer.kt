@@ -25,7 +25,7 @@ enum class StyleGroup(val label: String) {
 object StyleCategorizer {
     private val NAME_RULES: List<Pair<Regex, StyleGroup>> = listOf(
         Regex("""\b(b\s*&\s*w|b/w|bw|black\s*(&|and)\s*white|mono(chrome)?|noir|grey|gray)\b""") to StyleGroup.BW,
-        Regex("""\b(film|kodak|portra|fuji|ektar|cinestill|analog(ue)?|35\s?mm|vintage|retro|polaroid)""") to StyleGroup.FILM,
+        Regex("""\b(film|kodak|portra\b|fuji|ektar|cinestill|analog(ue)?|35\s?mm|vintage|retro|polaroid)""") to StyleGroup.FILM,
         Regex("""\b(cinematic|cinema|movie|teal|cool|cold|blue|moody|winter)""") to StyleGroup.COOL,
         Regex("""\b(warm|golden|sunset|autumn|fall|summer|amber)""") to StyleGroup.WARM,
         Regex("""\b(portrait|skin|wedding|people|selfie)""") to StyleGroup.PORTRAIT,

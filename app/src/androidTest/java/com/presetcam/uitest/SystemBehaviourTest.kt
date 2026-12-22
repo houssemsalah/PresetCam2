@@ -172,8 +172,9 @@ class SystemBehaviourTest {
             check("Editor survives turning") {
                 // The thumbnail is drawn but not always in the accessibility tree right after a
                 // rotation; open the editor the way the thumbnail does if it cannot be found.
-                val thumb = device.wait(Until.findObject(By.descContains("Edit last photo")), 10_000)
-                if (thumb != null) thumb.click() else {
+                val thumb = device.wait(Until.findObject(By.desc("Gallery, last capture")), 10_000)
+                val viewerEdit = thumb?.let { it.click(); device.wait(Until.findObject(By.desc("Edit")), 10_000) }
+                if (viewerEdit != null) viewerEdit.click() else {
                     val cam = camera()
                     val last = cam.uiState.value.lastCapture ?: error("No last photo to edit")
                     onMain { cam.openEditor() }

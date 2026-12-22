@@ -213,6 +213,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.presetcam.domain.CameraFacing
+import com.presetcam.domain.PhoneLimits
+import com.presetcam.domain.planContext
+import com.presetcam.ui.presets.LookBrowser
+import com.presetcam.ui.presets.PresetBrowserSheet
+import com.presetcam.ui.presets.PresetFavouritesStrip
+import androidx.compose.runtime.produceState
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -220,9 +227,10 @@ fun CameraScreen(
     viewModel: CameraViewModel,
     audioGranted: Boolean,
     onOpenSettings: () -> Unit,
-    onOpenEditor: (Uri?) -> Unit,
+    onOpenGallery: (Uri?) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showPresetBrowser by rememberSaveable { mutableStateOf(false) }
     // Live 3A (about 30 times a second) and the recording time (every second) are kept as State
     // and read only inside the small composables that show them, so their updates don't recompose
     // the whole screen; TalkBack lost its place on every recomposition.
@@ -800,11 +808,15 @@ fun CameraScreen(
                     }
                 }
                 if (showLooks) {
-                    LookStrip(
-                        current = preset.look,
-                        available = looksUsable,
-                        onSelect = { tick(); viewModel.setLook(it) },
-                    )
+                    // Looks grouped (Natural, Vivid, Warm…); the filter panel below says why they are
+                    // off when they are, so nothing shows here then.
+                    if (looksUsable) {
+                        LookBrowser(
+                            selected = preset.look,
+                            onSelect = { tick(); viewModel.setLook(it) },
+                            modifier = Modifier.padding(vertical = 6.dp),
+                        )
+                    }
                     val hlg = plan?.hdrVideo == true
                     val blocked = if (plan?.slowMotion == true) {
                         "Looks and filters are off in slow motion: high-speed sessions only run automatic exposure, colour and focus"
@@ -832,12 +844,38 @@ fun CameraScreen(
                         onChange = viewModel::setFilter,
                     )
                 } else {
-                    PresetStrip(
-                        state = state.copy(visiblePresets = shelfPresets(state.visiblePresets, extras, state.selectedPresetId)),
-                        enabled = !isRecording,
-                        onSelect = { tick(); viewModel.selectPreset(it) },
-                        onToggleFavourite = { tick(); viewModel.toggleFavourite(it) },
+                    // Favourites (no limit) plus the preset in use; "All N" opens the grouped,
+                    // searchable browser. Badges come from the same check run after choosing.
+                    val shelf = remember(state.visiblePresets, extras, state.selectedPresetId) {
+                        shelfPresets(state.visiblePresets, extras, state.selectedPresetId)
+                    }
+                    val capsFacing = if (state.facing == LensFacing.FRONT) CameraFacing.FRONT else CameraFacing.BACK
+                    val planCtx = remember(assistant) { assistant.planContext() }
+                    val stripLimits by produceState(emptyMap<String, PhoneLimits>(), shelf, caps, planCtx, capsFacing) {
+                        value = withContext(Dispatchers.Default) { PhoneLimits.forAll(shelf, caps, planCtx, capsFacing) }
+                    }
+                    PresetFavouritesStrip(
+                        visible = shelf,
+                        selectedId = state.selectedPresetId,
+                        allCount = state.presets.size,
+                        onSelect = { if (!isRecording && it.id != state.selectedPresetId) { tick(); viewModel.selectPreset(it.id) } },
+                        onOpenAll = { if (!isRecording) showPresetBrowser = true },
+                        limits = stripLimits,
+                        onLongPress = { tick(); viewModel.toggleFavourite(it.id) },
+                        modifier = Modifier.padding(vertical = 6.dp),
                     )
+                    if (showPresetBrowser) {
+                        PresetBrowserSheet(
+                            presets = state.presets,
+                            selectedId = state.selectedPresetId,
+                            capabilities = caps,
+                            capabilitiesFacing = capsFacing,
+                            planContext = planCtx,
+                            onSelect = { tick(); viewModel.selectPreset(it.id); showPresetBrowser = false },
+                            onToggleFavourite = { tick(); viewModel.toggleFavourite(it.id) },
+                            onDismiss = { showPresetBrowser = false },
+                        )
+                    }
                 }
                 if (extrasContext.videoKinds && !isRecording) {
                     VideoKindChips(
@@ -861,7 +899,6 @@ fun CameraScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val last = state.lastCapture
-                    val lastIsPhoto = remember(last) { last != null && context.contentResolver.getType(last)?.startsWith("image/") == true }
                     val openInGallery = {
                         if (last != null) {
                             try {
@@ -871,20 +908,14 @@ fun CameraScreen(
                             }
                         }
                     }
-                    // A tap edits the last photo in PresetCam's editor; a long press, or a video,
-                    // opens the phone's gallery. With nothing captured yet, a tap picks a photo.
+                    // A tap opens PresetCam's gallery on the last capture (the grid when there is
+                    // none yet); a long press opens the phone's own gallery.
                     GalleryThumbnail(
                         uri = last,
                         onLongClick = if (last != null) openInGallery else null,
-                        showEditBadge = lastIsPhoto,
+                        showEditBadge = false,
                         finishing = finishing,
-                    ) {
-                        when {
-                            last == null -> onOpenEditor(null)
-                            lastIsPhoto -> onOpenEditor(last)
-                            else -> openInGallery()
-                        }
-                    }
+                    ) { onOpenGallery(last) }
                     val holdRecords = !isVideo && state.mode != ShootingMode.PANORAMA && extras.holdShutter == HoldShutter.RECORD_VIDEO && preset.options.timerSeconds == 0
                     val holdBursts = !isVideo && state.mode != ShootingMode.PANORAMA && extras.holdShutter == HoldShutter.BURST && assistant.burstOnHold && preset.options.timerSeconds == 0
                     ShutterButton(
@@ -1333,80 +1364,6 @@ private fun SessionTags(state: CameraUiState) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { tags.forEach { InfoTag(it) } }
 }
 
-/**
- * Presets of the current camera and mode. Favourites (star) come first; the rest fold away behind
- * "All" so the strip stays short. Long-press a preset to star or unstar it.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PresetStrip(state: CameraUiState, enabled: Boolean, onSelect: (String) -> Unit, onToggleFavourite: (String) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val favourites = state.favourites
-    val showAll = expanded || favourites.isEmpty()
-    val shown = if (showAll) {
-        favourites + state.visiblePresets.filter { p -> favourites.none { it.id == p.id } }
-    } else {
-        val selected = state.visiblePresets.firstOrNull { it.id == state.selectedPresetId }
-        if (selected != null && favourites.none { it.id == selected.id }) favourites + selected else favourites
-    }
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        items(shown, key = { it.id }) { preset ->
-            val selected = preset.id == state.selectedPresetId
-            val modified = selected && state.isModified
-            val label = (if (preset.favourite) "★ " else "") + preset.name + if (modified) " •" else ""
-            Text(
-                label,
-                color = if (selected) CamColors.OnAccent else Color.White,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    // 48 dp touch target around the same small chip.
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) CamColors.Accent else Color.White.copy(alpha = 0.1f))
-                    .combinedClickable(
-                        enabled = enabled,
-                        role = Role.Tab,
-                        onClickLabel = if (selected) null else "Use preset ${preset.name}",
-                        onLongClickLabel = if (preset.favourite) "Remove ${preset.name} from favourites" else "Add ${preset.name} to favourites",
-                        onLongClick = { onToggleFavourite(preset.id) },
-                        onClick = { if (!selected) onSelect(preset.id) },
-                    )
-                    .testTag("preset_${preset.id}")
-                    // The star and the dot are drawn, not read: TalkBack speaks the description
-                    // (the name) instead of the text, then "Favourite" / "Modified" as state, and
-                    // whether it is the selected tab. The visible text stays for UI automation.
-                    .semantics {
-                        contentDescription = preset.name
-                        this.selected = selected
-                        listOfNotNull(
-                            if (preset.favourite) "Favourite" else null,
-                            if (modified) "Modified" else null,
-                        ).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString(", ") }
-                    }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        }
-        if (favourites.isNotEmpty()) {
-            item(key = "__all") {
-                Text(
-                    if (showAll) "Fewer" else "All ${state.visiblePresets.size}",
-                    color = CamColors.Accent,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(role = Role.Button, onClickLabel = if (showAll) "Show favourites only" else "Show all presets") { expanded = !expanded }
-                        .testTag("presets_all")
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun SuggestionChip(text: String, onClick: () -> Unit) {
     Text(
@@ -1560,39 +1517,6 @@ private fun StrengthSlider(strength: ExtensionStrength, onChange: (Int) -> Unit)
             valueRange = 0f..PresetOptions.MAX_EXTENSION_STRENGTH.toFloat(),
             modifier = Modifier.weight(1f).semantics { contentDescription = "${strength.label} strength" },
         )
-    }
-}
-
-/** Looks are ISP tone curves, so the viewfinder shows exactly what is saved. Vendor extensions ignore them. */
-@Composable
-private fun LookStrip(current: Look, available: Boolean, onSelect: (Look) -> Unit) {
-    // The filter panel below states why looks are off; repeating it here only doubled the message.
-    if (!available) return
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        items(Look.entries, key = { it.name }) { look ->
-            val selected = look == current
-            Text(
-                look.label,
-                color = if (selected) CamColors.OnAccent else Color.White,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) CamColors.Accent else Color.White.copy(alpha = 0.1f))
-                    // Stays enabled when chosen (a tap then does nothing), so TalkBack says
-                    // "selected" for the active look instead of "disabled".
-                    .clickable(
-                        role = Role.Tab,
-                        onClickLabel = if (selected) null else "Use look ${look.label}: ${look.description}",
-                    ) { if (!selected) onSelect(look) }
-                    .testTag("look_${look.name.lowercase(Locale.ROOT)}")
-                    .semantics { this.selected = selected }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        }
     }
 }
 

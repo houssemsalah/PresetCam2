@@ -296,14 +296,14 @@ fun GalleryThumbnail(
                 .combinedClickable(
                     role = Role.Button,
                     onClick = onClick,
-                    onLongClickLabel = if (onLongClick != null) "Open the gallery" else null,
+                    onLongClickLabel = if (onLongClick != null) "Open in the phone's gallery" else null,
                     onLongClick = onLongClick,
                 )
                 .testTag("thumbnail")
                 .semantics {
                     // One node with a fixed name; the photos still finishing are its state, so the
                     // spinner beside it never takes focus or re-announces.
-                    contentDescription = if (showEditBadge) "Edit last photo" else "Open a photo to edit"
+                    contentDescription = if (uri != null) "Gallery, last capture" else "Gallery"
                     if (finishing > 0) stateDescription = if (finishing == 1) "Finishing 1 photo" else "Finishing $finishing photos"
                 },
             contentAlignment = Alignment.Center,

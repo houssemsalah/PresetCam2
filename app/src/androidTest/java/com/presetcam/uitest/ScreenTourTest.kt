@@ -231,13 +231,17 @@ class ScreenTourTest {
     private var face: android.graphics.RectF? = null
 
     private fun editorTour() {
-        step("Editor opens from the camera thumbnail") {
+        step("Gallery opens from the camera thumbnail, Edit opens the editor") {
             backToCamera()
             selectMode(ShootingMode.PHOTO)
             capture("capture-for-editor")
-            // The thumbnail's label switches to "Edit last photo" only once the new photo is indexed.
-            device.wait(Until.hasObject(By.desc(Pattern.compile("Edit last photo.*"))), 20_000)
-            click(By.desc(Pattern.compile("Edit last photo.*")))
+            // The thumbnail is labelled "Gallery, last capture" once the new photo is indexed.
+            device.wait(Until.hasObject(By.desc("Gallery, last capture")), 20_000)
+            click(By.desc("Gallery, last capture"))
+            waitFor("gallery viewer open", 15_000) { device.hasObject(By.desc("Edit")) }
+            pause(1500)
+            shot("gallery-viewer")
+            click(By.desc("Edit"))
             waitFor("editor open", 15_000) { device.hasObject(By.text("Save")) }
             pause(1500)
             shot("editor-from-thumbnail")
@@ -589,13 +593,26 @@ class ScreenTourTest {
         send(MotionEvent.ACTION_UP, 1, toGap, t)
     }
 
-    /** Selects the editor tab [label] in the tab row (the panel header can carry the same word). */
+    /**
+     * Selects the editor tab [label]. Looks, Adjust, Portrait, AI and Crop are in the tab bar at the
+     * bottom; Light, Colour, Effects and Detail are segments of Adjust, at the top of its panel.
+     */
     private fun tabTo(label: String) {
+        val segment = label in setOf("Light", "Colour", "Effects", "Detail")
         val tabsTop = device.findObject(By.text("AI"))?.visibleBounds?.top ?: error("No tab row")
-        val tab = device.findObjects(By.text(label)).filter { it.visibleCenter.y >= tabsTop - 4 }.maxByOrNull { it.visibleCenter.y }
-            ?: error("No $label tab")
+        val tabLabel = if (segment) "Adjust" else label
+        val tab = device.findObjects(By.text(tabLabel)).filter { it.visibleCenter.y >= tabsTop - 4 }.maxByOrNull { it.visibleCenter.y }
+            ?: error("No $tabLabel tab")
         tab.click()
         pause(600)
+        if (segment) {
+            // The segment row is the panel's top row; a "Colour" back chip can sit lower down.
+            device.wait(Until.hasObject(By.text(label)), 3_000)
+            val seg = device.findObjects(By.text(label)).filter { it.visibleCenter.y < tabsTop }.minByOrNull { it.visibleCenter.y }
+                ?: error("No $label segment in Adjust")
+            seg.click()
+            pause(600)
+        }
     }
 
     /** Bounds of the label of slider [label] in the develop panel, scrolled into view; [below] skips labels above that y. */

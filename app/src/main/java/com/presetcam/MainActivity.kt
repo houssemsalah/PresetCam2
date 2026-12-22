@@ -37,12 +37,15 @@ import com.presetcam.ui.editor.EditorViewModel
 import com.presetcam.ui.lab.CameraLabScreen
 import com.presetcam.ui.lab.CameraLabViewModel
 import com.presetcam.ui.settings.SettingsScreen
+import com.presetcam.ui.gallery.GalleryScreen
+import com.presetcam.ui.gallery.GalleryViewModel
+import com.presetcam.ui.importing.ImportScreen
 import com.presetcam.ui.theme.PresetCamTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-private enum class Screen { CAMERA, SETTINGS, LAB, EDITOR }
+private enum class Screen { CAMERA, SETTINGS, LAB, EDITOR, GALLERY, IMPORT }
 
 class MainActivity : ComponentActivity() {
 
@@ -56,9 +59,20 @@ class MainActivity : ComponentActivity() {
         EditorViewModel.factory(applicationContext, (application as PresetCamApp).container.diagnostics)
     }
 
-    /** The screen on show, and where the editor's back button returns to. */
+    private val galleryViewModel: GalleryViewModel by viewModels {
+        GalleryViewModel.factory(applicationContext, (application as PresetCamApp).container.diagnostics)
+    }
+
+    /** The screen on show, and where the editor's and import screen's back buttons return to. */
     private var screen by mutableStateOf(Screen.CAMERA)
     private var editorReturn = Screen.CAMERA
+    private var importReturn = Screen.CAMERA
+
+    /** The photo the gallery viewer opens on (null: the grid). */
+    private var galleryStart: Uri? = null
+
+    /** Preset files shared or opened with PresetCam, handed to the import screen once. */
+    private var importUris by mutableStateOf<List<Uri>>(emptyList())
 
     /** A Selfie or Video shortcut waiting for the camera to be ready. */
     private var pendingShortcut: Job? = null
@@ -70,15 +84,31 @@ class MainActivity : ComponentActivity() {
         savedInstanceState?.let { saved ->
             screen = saved.getString(KEY_SCREEN)?.let { name -> Screen.entries.firstOrNull { it.name == name } } ?: Screen.CAMERA
             editorReturn = saved.getString(KEY_EDITOR_RETURN)?.let { name -> Screen.entries.firstOrNull { it.name == name } } ?: Screen.CAMERA
+            importReturn = saved.getString(KEY_IMPORT_RETURN)?.let { name -> Screen.entries.firstOrNull { it.name == name } } ?: Screen.CAMERA
+            galleryStart = saved.getString(KEY_GALLERY_START)?.let(Uri::parse)
         }
         if (savedInstanceState == null) handleIncomingIntent(intent)
         publishShortcuts()
         setContent {
             PresetCamTheme {
                 // A photo shared or sent to "Edit with" opens the editor without the camera, so it
-                // needs no camera permission.
+                // needs no camera permission. The gallery shows only PresetCam's own photos and the
+                // system picker, and importing reads only the files picked, so neither needs any.
                 if (screen == Screen.EDITOR) {
                     EditorScreen(viewModel = editorViewModel, onBack = { screen = editorReturn })
+                } else if (screen == Screen.GALLERY) {
+                    GalleryScreen(
+                        viewModel = galleryViewModel,
+                        onOpenEditor = { uri -> galleryStart = uri; openEditor(uri, from = Screen.GALLERY) },
+                        onClose = { screen = Screen.CAMERA },
+                        startUri = galleryStart,
+                    )
+                } else if (screen == Screen.IMPORT) {
+                    BackHandler { screen = importReturn }
+                    ImportScreen(
+                        onDone = { importUris = emptyList(); screen = importReturn },
+                        initialUris = importUris,
+                    )
                 } else {
                     PermissionGate { audioGranted ->
                         when (screen) {
@@ -86,19 +116,20 @@ class MainActivity : ComponentActivity() {
                                 viewModel = viewModel,
                                 audioGranted = audioGranted,
                                 onOpenSettings = { screen = Screen.SETTINGS },
-                                onOpenEditor = { uri -> openEditor(uri, from = Screen.CAMERA) },
+                                onOpenGallery = { uri -> openGallery(uri) },
                             )
                             Screen.SETTINGS -> SettingsScreen(
                                 viewModel = viewModel,
                                 onBack = { screen = Screen.CAMERA },
                                 onOpenLab = { screen = Screen.LAB },
                                 onOpenEditor = { openEditor(null, from = Screen.SETTINGS) },
+                                onOpenImport = { openImport(from = Screen.SETTINGS) },
                             )
                             Screen.LAB -> {
                                 BackHandler { screen = Screen.SETTINGS }
                                 CameraLabScreen(viewModel = labViewModel, onBack = { screen = Screen.SETTINGS })
                             }
-                            Screen.EDITOR -> Unit
+                            Screen.EDITOR, Screen.GALLERY, Screen.IMPORT -> Unit
                         }
                     }
                 }
@@ -110,6 +141,21 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_SCREEN, screen.name)
         outState.putString(KEY_EDITOR_RETURN, editorReturn.name)
+        outState.putString(KEY_IMPORT_RETURN, importReturn.name)
+        galleryStart?.let { outState.putString(KEY_GALLERY_START, it.toString()) }
+    }
+
+    /** Opens the in-app gallery, in the viewer on [uri] or on the grid when null. */
+    private fun openGallery(uri: Uri?) {
+        galleryStart = uri
+        screen = Screen.GALLERY
+    }
+
+    /** Opens the import screen, optionally with files already chosen (shared or opened with PresetCam). */
+    private fun openImport(from: Screen, uris: List<Uri> = emptyList()) {
+        importUris = uris
+        importReturn = from
+        screen = Screen.IMPORT
     }
 
     private fun openEditor(uri: Uri?, from: Screen) {
@@ -121,7 +167,7 @@ class MainActivity : ComponentActivity() {
     /**
      * A long press on the app icon offers Selfie, Video, Gallery and Edit a photo. The list is
      * replaced as a whole so old shortcuts never linger, and is cut to what the launcher allows
-     * (usually 4 or 5). Gallery opens the editor's photo picker until a gallery screen exists.
+     * (usually 4 or 5).
      */
     private fun publishShortcuts() {
         runCatching {
@@ -185,8 +231,12 @@ class MainActivity : ComponentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
-            ACTION_EDIT_PHOTO, ACTION_GALLERY -> {
+            ACTION_EDIT_PHOTO -> {
                 openEditor(null, from = Screen.CAMERA)
+                return
+            }
+            ACTION_GALLERY -> {
+                openGallery(null)
                 return
             }
             ACTION_SELFIE, ACTION_VIDEO -> {
@@ -215,6 +265,8 @@ class MainActivity : ComponentActivity() {
         const val ACTION_GALLERY = "com.presetcam.action.GALLERY"
         const val KEY_SCREEN = "screen"
         const val KEY_EDITOR_RETURN = "editor_return"
+        const val KEY_IMPORT_RETURN = "import_return"
+        const val KEY_GALLERY_START = "gallery_start"
     }
 }
 

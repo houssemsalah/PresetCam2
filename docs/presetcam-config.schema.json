@@ -129,6 +129,12 @@
                 "shutterSound": {
                     "type": "boolean"
                 },
+                "recordingSounds": {
+                    "type": "boolean"
+                },
+                "followSilentMode": {
+                    "type": "boolean"
+                },
                 "mirrorSelfies": {
                     "type": "boolean"
                 },

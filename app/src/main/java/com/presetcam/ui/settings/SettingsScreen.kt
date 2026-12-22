@@ -76,7 +76,7 @@ import java.util.Locale
  * and grouped rounded cards. Every option maps to a real control (see [AssistantSettings]).
  */
 @Composable
-fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: () -> Unit, onOpenEditor: () -> Unit) {
+fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: () -> Unit, onOpenEditor: () -> Unit, onOpenImport: () -> Unit = {}) {
     // Backup, sharing and battery opens over the settings (its own task's screen).
     var showBackup by rememberSaveable { mutableStateOf(false) }
     var showPresets by rememberSaveable { mutableStateOf(false) }
@@ -587,6 +587,12 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         "Presets (${presets.size})",
                         "$custom of your own, $favourites favourites. Search, export, favourite or delete",
                     ) { showPresets = true }
+                    SettingsDivider()
+                    ActionRow(
+                        "Import presets",
+                        "Lightroom presets (.xmp, .lrtemplate, DNG), .cube LUTs, PresetCam files, a .zip or a whole folder",
+                        onClick = onOpenImport,
+                    )
                 }
             }
             item {

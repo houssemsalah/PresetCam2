@@ -54,11 +54,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,7 +108,7 @@ private sealed interface BrowserFilter {
  * @param onSelect a card was tapped. The sheet does not close itself: close it from here.
  * @param onToggleFavourite the star was tapped. There is no limit on favourites.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun PresetBrowserSheet(
     presets: List<CameraPreset>,
@@ -120,7 +122,7 @@ fun PresetBrowserSheet(
     planContext: PlanContext = PlanContext(),
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = modifier) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = modifier.semantics { testTagsAsResourceId = true }) {
         PresetBrowser(
             presets = presets,
             selectedId = selectedId,
@@ -187,7 +189,7 @@ fun PresetBrowser(
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("preset_search"),
             singleLine = true,
             placeholder = { Text("Search: name, raw, 4k, 60, night, zoom…") },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
@@ -298,6 +300,7 @@ fun PresetCard(
             .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, shape)
             .then(if (selected) Modifier.border(1.5.dp, CamColors.Accent, shape) else Modifier)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .testTag("preset_card_${preset.id}")
             .semantics {
                 val words = listOfNotNull(if (selected) "In use" else null, compatStateDescription(level))
                 if (words.isNotEmpty()) stateDescription = words.joinToString(", ")
@@ -420,6 +423,7 @@ fun PresetFavouritesStrip(
             val preset = entry.preset
             val level = limits[preset.id]?.level ?: CompatLevel.CLEAN
             StripChip(
+                tag = "preset_${preset.id}",
                 label = preset.name,
                 selected = preset.id == selectedId,
                 outlinedOnly = !entry.starred,
@@ -432,6 +436,7 @@ fun PresetFavouritesStrip(
         }
         item(key = "all") {
             StripChip(
+                tag = "presets_all",
                 label = "All $allCount",
                 selected = false,
                 outlinedOnly = true,
@@ -449,6 +454,7 @@ fun PresetFavouritesStrip(
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun StripChip(
+    tag: String,
     label: String,
     selected: Boolean,
     outlinedOnly: Boolean,
@@ -464,6 +470,7 @@ private fun StripChip(
     Row(
         modifier = Modifier
             .heightIn(min = 44.dp)
+            .testTag(tag)
             .background(
                 when {
                     selected -> CamColors.Accent
