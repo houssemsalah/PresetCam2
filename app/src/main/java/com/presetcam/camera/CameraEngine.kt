@@ -1655,6 +1655,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             is WhiteBalance.Preset -> builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, wb.illuminant.toAwbMode())
         }
         applyAntiBanding(builder, boundCamera, assistant.antiBanding)
+        // Slowest shutter in auto exposure (R4 item 4): a frame-rate floor holds every frame to it.
+        if (manual == null && preset.mode == CaptureMode.PHOTO) applySlowestShutter(builder, boundCamera, assistant.autoSlowestShutter)
 
         when (val focus = preset.focus) {
             FocusSetting.Auto -> Unit
@@ -1801,6 +1803,19 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /** CONTROL_AE_ANTIBANDING_MODE from the Anti-flicker setting, only when the camera lists that mode. */
+    /**
+     * Sets the auto-exposure frame-rate range that keeps exposures at or faster than 1/[slowestPerSecond] s
+     * ([AeFrameRate]); nothing when there is no limit or the camera lists no fitting range.
+     */
+    private fun applySlowestShutter(builder: CaptureRequestOptions.Builder, target: Camera, slowestPerSecond: Int) {
+        if (slowestPerSecond <= 0) return
+        val ranges = Camera2CameraInfo.from(target.cameraInfo)
+            .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: return
+        val (lower, upper) = com.presetcam.domain.AeFrameRate.forSlowestShutter(slowestPerSecond, ranges.map { it.lower to it.upper }) ?: return
+        builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, android.util.Range(lower, upper))
+        diagnostics.event(TAG, "Slowest shutter 1/$slowestPerSecond s: auto exposure frame rate $lower-$upper fps")
+    }
+
     private fun applyAntiBanding(builder: CaptureRequestOptions.Builder, target: Camera, setting: AntiBanding) {
         val modes = Camera2CameraInfo.from(target.cameraInfo)
             .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_ANTIBANDING_MODES) ?: return
