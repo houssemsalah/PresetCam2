@@ -1025,7 +1025,7 @@ class CameraViewModel(
             multiFrame = plan.multiFrame,
             onTripod = plan.preset.onTripod,
             ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
-            focusFirst = settings.focusFirst && !burstFrame,
+            focusFirst = com.presetcam.domain.capture.BurstPolicy.focusFirst(settings.focusFirst, burstFrame),
             autoIsoMax = settings.autoIsoMax,
             autoSlowestNanos = if (settings.autoSlowestShutter > 0) 1_000_000_000L / settings.autoSlowestShutter else 0L,
             planned = com.presetcam.domain.PlannedCapture.of(plan),
@@ -1075,11 +1075,12 @@ class CameraViewModel(
         burstJob = viewModelScope.launch {
             firstShot?.join()
             edit.update { it.copy(busy = true) }
-            burst.value = if (firstShot != null) 1 else 0
+            burst.value = com.presetcam.domain.capture.BurstPolicy.startCount(firstShotTaken = firstShot != null)
             try {
-                while (burst.value < BURST_MAX && !burstStopRequested) {
+                while (com.presetcam.domain.capture.BurstPolicy.takeAnother(burst.value, BURST_MAX, burstStopRequested)) {
                     val current = uiState.value.plan ?: break
-                    if (!capture(current, uiState.value.assistant, motion = false, burstFrame = burst.value > 0)) {
+                    val frame = com.presetcam.domain.capture.BurstPolicy.isBurstFrame(burst.value)
+                    if (!capture(current, uiState.value.assistant, motion = false, burstFrame = frame)) {
                         diagnostics.warn("CameraViewModel", "Burst stopped: frame ${burst.value + 1} was not captured")
                         break
                     }

@@ -465,17 +465,24 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private suspend fun awaitCameraOpen() {
         val started = SystemClock.elapsedRealtime()
         while (true) {
-            val bound = camera ?: return
-            if (bound.cameraInfo.cameraState.value?.type == CameraState.Type.OPEN) break
-            if (SystemClock.elapsedRealtime() - started > OPEN_WAIT_MS) {
-                diagnostics.warn(TAG, "Camera still not open after $OPEN_WAIT_MS ms; sending the request anyway")
-                return
+            val bound = camera
+            val open = bound?.cameraInfo?.cameraState?.value?.type == CameraState.Type.OPEN
+            when (openWait.step(bound != null, open, SystemClock.elapsedRealtime() - started)) {
+                com.presetcam.domain.capture.CameraOpenWait.Step.NO_CAMERA -> return
+                com.presetcam.domain.capture.CameraOpenWait.Step.OPEN -> break
+                com.presetcam.domain.capture.CameraOpenWait.Step.GIVE_UP -> {
+                    diagnostics.warn(TAG, "Camera still not open after ${com.presetcam.domain.capture.CameraOpenWait.TIMEOUT_MS} ms; sending the request anyway")
+                    return
+                }
+                com.presetcam.domain.capture.CameraOpenWait.Step.WAIT -> kotlinx.coroutines.delay(com.presetcam.domain.capture.CameraOpenWait.POLL_MS)
             }
-            kotlinx.coroutines.delay(OPEN_POLL_MS)
         }
         val waited = SystemClock.elapsedRealtime() - started
-        if (waited > 0) diagnostics.event(TAG, "Capture waited $waited ms for the camera to open")
+        if (openWait.worthLogging(waited)) diagnostics.event(TAG, "Capture waited $waited ms for the camera to open")
     }
+
+    /** The R9 wait for the camera to open before a capture (pure, unit-tested). */
+    private val openWait = com.presetcam.domain.capture.CameraOpenWait()
 
     private val stateObserver = androidx.lifecycle.Observer<CameraState> { state ->
         val error = state.error
@@ -1257,6 +1264,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         var progress = false
         var boundFps: Int? = null
         bindStartedAt = SystemClock.elapsedRealtime()
+        rejectedCombinations.clear()
         val boundCamera: Camera? = when (key.session.mode) {
             CaptureMode.PHOTO -> {
                 val captureBuilder = ImageCapture.Builder()
@@ -1293,6 +1301,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 boundFps = fps
             }?.first
         }
+        reportRejections(bound = boundCamera != null)
         if (boundCamera == null) {
             boundKey = null
             return false
@@ -1545,6 +1554,21 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
+    /** Use case combinations CameraX rejected during the current bind, reported once it ends (N26). */
+    private val rejectedCombinations = mutableListOf<String>()
+
+    /**
+     * Logs the combinations rejected while binding: events when a later one [bound] (the fallback did
+     * its job), warnings when nothing bound.
+     */
+    private fun reportRejections(bound: Boolean) {
+        for (message in rejectedCombinations) {
+            val line = "Use case combination rejected: $message" + if (bound) " (a fallback bound)" else ""
+            if (bound) diagnostics.event(TAG, line) else diagnostics.warn(TAG, line)
+        }
+        rejectedCombinations.clear()
+    }
+
     private fun tryBind(
         cameraProvider: ProcessCameraProvider,
         lifecycleOwner: LifecycleOwner,
@@ -1560,8 +1584,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }.build()
         cameraProvider.bindToLifecycle(lifecycleOwner, selector, group)
     } catch (e: IllegalArgumentException) {
-        // The caller tries the next configuration: a warning, not an error (N26).
-        diagnostics.warn(TAG, "Use case combination rejected: ${e.message.orEmpty()}")
+        // The caller tries the next configuration. Logged as an event once a later one binds, as a
+        // warning only when none does (N26: a handled fallback is not a problem).
+        rejectedCombinations += e.message.orEmpty()
         null
     } catch (e: IllegalStateException) {
         diagnostics.warn(TAG, "Bind failed: ${e.message.orEmpty()}")
@@ -3484,8 +3509,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             } else {
                 null
             }
+            rejectedCombinations.clear()
             val bound = tryBind(cameraProvider, owner, selector, listOf(preview, capture), effect, null)
                 ?: tryBind(cameraProvider, owner, selector, listOf(preview, capture), null, null)
+            reportRejections(bound = bound != null)
             if (bound == null) {
                 diagnostics.warn(TAG, "Hold-to-record: the video session could not be bound; back to photos")
                 rebindPhotoLocked(owner, surface, last)
