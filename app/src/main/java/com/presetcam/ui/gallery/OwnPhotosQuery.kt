@@ -20,6 +20,9 @@ object OwnPhotosQuery {
     const val COLUMN_HEIGHT: String = "height"
     const val COLUMN_DURATION: String = "duration"
 
+    /** MediaStore.MediaColumns.IS_FAVORITE: Android 11 and later only (see [projectionFor]). */
+    const val COLUMN_FAVORITE: String = "is_favorite"
+
     /** MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE and MEDIA_TYPE_VIDEO. */
     const val MEDIA_TYPE_IMAGE: Int = 1
     const val MEDIA_TYPE_VIDEO: Int = 3
@@ -32,6 +35,9 @@ object OwnPhotosQuery {
         COLUMN_ID, COLUMN_MEDIA_TYPE, COLUMN_DATE_TAKEN, COLUMN_DATE_ADDED, COLUMN_MIME_TYPE,
         COLUMN_WIDTH, COLUMN_HEIGHT, COLUMN_DURATION,
     )
+
+    /** [projection], plus the favourite flag where the phone has it (Android 11+). */
+    fun projectionFor(sdk: Int): Array<String> = if (sdk >= 30) projection + COLUMN_FAVORITE else projection
 
     /**
      * Images and videos in PresetCam's folders. The trailing "%" also takes sub-folders and the

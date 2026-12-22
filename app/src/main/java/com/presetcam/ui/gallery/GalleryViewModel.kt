@@ -45,7 +45,11 @@ class GalleryViewModel(
         val message: String? = null,
         /** The copy just saved, so the viewer can jump to it. */
         val savedCopy: Uri? = null,
+        /** A heart on a file that is not PresetCam's: the system asks first. */
+        val favouriteConsent: FavouriteConsent? = null,
     )
+
+    data class FavouriteConsent(val uri: Uri, val on: Boolean, val request: IntentSender)
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -129,6 +133,30 @@ class GalleryViewModel(
     }
 
     fun messageShown() = _state.update { it.copy(message = null, savedCopy = null) }
+
+    /** The viewer's heart: adds the photo to the phone's Favourites or takes it out. */
+    fun toggleFavourite(item: GalleryItem) {
+        val on = !item.favourite
+        viewModelScope.launch {
+            when (val outcome = library.setFavourite(item.uri, on)) {
+                FavouriteOutcome.Done -> markFavourite(item.uri, on)
+                is FavouriteOutcome.NeedsConsent -> _state.update { it.copy(favouriteConsent = FavouriteConsent(item.uri, on, outcome.request)) }
+                is FavouriteOutcome.Failed -> _state.update { it.copy(message = "Not changed: ${outcome.reason}") }
+            }
+        }
+    }
+
+    /** The system dialog's answer for a file that is not PresetCam's. */
+    fun onFavouriteConsent(granted: Boolean) {
+        val asked = _state.value.favouriteConsent ?: return
+        _state.update { it.copy(favouriteConsent = null) }
+        if (granted) markFavourite(asked.uri, asked.on)
+    }
+
+    private fun markFavourite(uri: Uri, on: Boolean) = _state.update { s ->
+        val mark = { item: GalleryItem -> if (item.uri == uri) item.copy(favourite = on) else item }
+        s.copy(items = s.items.map(mark), picked = s.picked.map(mark))
+    }
 
     /** The look and strength last swiped on [uri], so the looks view opens where it was left. */
     suspend fun rememberedLook(uri: Uri): Pair<Look?, Float> {

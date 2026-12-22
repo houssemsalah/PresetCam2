@@ -91,13 +91,36 @@ class NewFeaturesTest {
         try {
             launchCamera()
             check("Take a photo") { photo = capture() }
-            check("Thumbnail opens the viewer with Looks, Edit, Share, Delete, Phone gallery") {
+            check("Thumbnail opens the viewer with Favourite, Looks, Edit, Share, Delete, and Phone gallery under ⋮") {
                 val uri = photo ?: error("no photo was taken")
                 openViewerOn(uri)
-                val missing = listOf("Looks", "Edit", "Share", "Delete", "Phone gallery").filter { device.wait(Until.findObject(By.desc(it)), 3_000) == null }
+                val missing = listOf("Add to favourites", "Looks", "Edit", "Share", "Delete", "More options").filter { device.wait(Until.findObject(By.desc(it)), 3_000) == null }
                 shot("viewer")
-                if (missing.isNotEmpty()) error("viewer actions missing: $missing (expected all five for an own photo)")
+                if (missing.isNotEmpty()) error("viewer actions missing: $missing (expected all six for an own photo)")
                 if (!device.hasObject(By.text(Pattern.compile("1 of \\d+")))) error("expected the viewer on page '1 of N' (the newest photo), saw: ${visibleText().take(200)}")
+                click(By.desc("More options"))
+                device.wait(Until.findObject(By.text("Open in phone's gallery")), 3_000) ?: error("⋮ has no 'Open in phone's gallery'")
+                device.pressBack()
+                pause(400)
+            }
+            check("The heart adds the photo to the phone's Favourites and takes it out") {
+                val uri = photo ?: error("no photo was taken")
+                click(By.desc("Add to favourites"))
+                waitFor("favourite in MediaStore", 8_000) { isFavourite(uri) }
+                device.wait(Until.findObject(By.desc("Remove from favourites")), 5_000) ?: error("the heart did not turn on")
+                shot("favourite")
+                click(By.desc("Remove from favourites"))
+                waitFor("favourite cleared in MediaStore", 8_000) { !isFavourite(uri) }
+                note("- Heart: IS_FAVORITE set to 1 and back to 0 in MediaStore, no system dialog for an own photo")
+            }
+            check("A tap hides the bars and another brings them back") {
+                val w = device.displayWidth
+                val h = device.displayHeight
+                device.click(w / 2, h / 2)
+                waitFor("bars hidden", 4_000) { !device.hasObject(By.desc("Delete")) }
+                shot("bars-hidden")
+                device.click(w / 2, h / 2)
+                device.wait(Until.findObject(By.desc("Delete")), 4_000) ?: error("a second tap did not bring the bars back")
             }
             check("Grid button shows the grid with a 'Today' header") {
                 click(By.desc("All photos"))
@@ -567,6 +590,12 @@ class NewFeaturesTest {
 
     private fun percentShown(): Int? =
         device.findObject(By.text(Pattern.compile("\\d+ %")))?.text?.substringBefore(' ')?.toIntOrNull()
+
+    /** The photo's IS_FAVORITE flag in MediaStore. */
+    private fun isFavourite(uri: Uri): Boolean =
+        Gallery.target.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.IS_FAVORITE), null, null, null)?.use { c ->
+            c.moveToFirst() && c.getInt(0) == 1
+        } ?: false
 
     /**
      * True when [uri] is in MediaStore and not in the trash. A query on one item's address also

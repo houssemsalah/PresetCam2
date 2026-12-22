@@ -27,7 +27,17 @@ data class GalleryItem(
     val width: Int,
     val height: Int,
     val durationMs: Long,
+    /** In the phone's Favourites (the heart in the viewer); always false before Android 11. */
+    val favourite: Boolean = false,
 )
+
+/** What adding to or taking out of Favourites came to. */
+sealed interface FavouriteOutcome {
+    data object Done : FavouriteOutcome
+    /** Not PresetCam's file: the system asks the user first. */
+    data class NeedsConsent(val request: IntentSender) : FavouriteOutcome
+    data class Failed(val reason: String) : FavouriteOutcome
+}
 
 /** What a delete asked of the system. */
 sealed interface TrashOutcome {
@@ -61,7 +71,7 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
         try {
             resolver.query(
                 MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
-                OwnPhotosQuery.projection,
+                OwnPhotosQuery.projectionFor(Build.VERSION.SDK_INT),
                 OwnPhotosQuery.selection(includeVideos),
                 OwnPhotosQuery.selectionArgs(includeVideos),
                 OwnPhotosQuery.SORT_ORDER,
@@ -74,6 +84,7 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
                 val widthCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_WIDTH)
                 val heightCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_HEIGHT)
                 val durationCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_DURATION)
+                val favouriteCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_FAVORITE)
                 while (c.moveToNext()) {
                     val id = c.getLong(idCol)
                     val video = c.getInt(typeCol) == OwnPhotosQuery.MEDIA_TYPE_VIDEO
@@ -90,6 +101,7 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
                         width = if (widthCol >= 0) c.getInt(widthCol) else 0,
                         height = if (heightCol >= 0) c.getInt(heightCol) else 0,
                         durationMs = if (durationCol >= 0 && !c.isNull(durationCol)) c.getLong(durationCol) else 0L,
+                        favourite = favouriteCol >= 0 && !c.isNull(favouriteCol) && c.getInt(favouriteCol) == 1,
                     )
                 }
             }
@@ -161,6 +173,30 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
             }
         } catch (e: Exception) {
             TrashOutcome.Failed(e.message ?: "Delete failed")
+        }
+    }
+
+    /**
+     * Adds [uri] to the phone's Favourites or takes it out (Android 11+). PresetCam's own files
+     * change at once; others need the system's dialog, returned as [FavouriteOutcome.NeedsConsent].
+     */
+    suspend fun setFavourite(uri: Uri, on: Boolean): FavouriteOutcome = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) favouriteOnR(uri, on) else FavouriteOutcome.Failed("Favourites need Android 11")
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    private fun favouriteOnR(uri: Uri, on: Boolean): FavouriteOutcome {
+        return try {
+            val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_FAVORITE, if (on) 1 else 0) }
+            if (resolver.update(uri, values, null, null) > 0) FavouriteOutcome.Done else FavouriteOutcome.Failed("Not changed")
+        } catch (e: SecurityException) {
+            try {
+                FavouriteOutcome.NeedsConsent(MediaStore.createFavoriteRequest(resolver, listOf(uri), on).intentSender)
+            } catch (inner: Exception) {
+                FavouriteOutcome.Failed(inner.message ?: "Not allowed")
+            }
+        } catch (e: Exception) {
+            FavouriteOutcome.Failed(e.message ?: "Not changed")
         }
     }
 

@@ -11,6 +11,33 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,13 +55,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -147,47 +168,91 @@ fun ViewerScreen(
         return
     }
 
+    val favouriteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        viewModel.onFavouriteConsent(result.resultCode == Activity.RESULT_OK)
+    }
+    LaunchedEffect(state.favouriteConsent) {
+        state.favouriteConsent?.let { favouriteLauncher.launch(IntentSenderRequest.Builder(it.request).build()) }
+    }
+
     BackHandler(onBack = onBack)
+    // As in the stock gallery: a tap on the photo hides the bars (photo alone on black), another brings them back.
+    var chrome by rememberSaveable { mutableStateOf(true) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { items[it].uri.toString() }, beyondViewportPageCount = 1) { index ->
-            ViewerPage(viewModel.library, items[index], context)
+            ViewerPage(viewModel.library, items[index], context, onTap = { chrome = !chrome })
         }
 
-        Row(
-            Modifier.fillMaxWidth().background(CamColors.Scrim).statusBarsPadding().padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.timeMillis)),
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text("${page + 1} of ${items.size}", color = CamColors.Secondary, fontSize = 12.sp)
-            }
-            if (onShowAll != null) {
-                IconButton(onClick = onShowAll) { Icon(Icons.Filled.GridView, "All photos", tint = Color.White) }
-            }
-        }
-
-        Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(CamColors.Scrim).navigationBarsPadding().padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            if (!item.isVideo) {
-                ViewerAction(Icons.Filled.AutoAwesome, "Looks") {
-                    looksStart = null
-                    looksUri = item.uri
+        AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
+                    .statusBarsPadding()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.timeMillis)),
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text("${page + 1} of ${items.size}", color = CamColors.Secondary, fontSize = 12.sp)
                 }
-                ViewerAction(Icons.Filled.Edit, "Edit") { onOpenEditor(item.uri) }
+                if (onShowAll != null) {
+                    IconButton(onClick = onShowAll) { Icon(Icons.Outlined.GridView, "All photos", tint = Color.White) }
+                }
+                // ⋮ holds what the stock gallery keeps there: open in the phone's own gallery.
+                Box {
+                    var menu by remember { mutableStateOf(false) }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More options", tint = Color.White) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Open in phone's gallery") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                if (!openExternally(context, item)) scope.launch { snackbar.showSnackbar("No app can open this file") }
+                            },
+                            modifier = Modifier.semantics { contentDescription = "Phone gallery" },
+                        )
+                    }
+                }
             }
-            ViewerAction(Icons.Filled.Share, "Share") { share(context, item) }
-            if (item.id >= 0) ViewerAction(Icons.Filled.Delete, "Delete") { viewModel.delete(item) }
-            ViewerAction(Icons.Filled.OpenInNew, "Phone gallery") {
-                if (!openExternally(context, item)) scope.launch { snackbar.showSnackbar("No app can open this file") }
+        }
+
+        // The stock gallery's bottom bar: plain outline icons, no labels (each is named for TalkBack).
+        AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
+                    .navigationBarsPadding()
+                    .padding(top = 18.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (item.id >= 0 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    ViewerAction(
+                        if (item.favourite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        if (item.favourite) "Remove from favourites" else "Add to favourites",
+                        tint = if (item.favourite) CamColors.Record else Color.White,
+                    ) { viewModel.toggleFavourite(item) }
+                }
+                if (!item.isVideo) {
+                    ViewerAction(Icons.Outlined.AutoAwesome, "Looks") {
+                        looksStart = null
+                        looksUri = item.uri
+                    }
+                    ViewerAction(Icons.Outlined.Edit, "Edit") { onOpenEditor(item.uri) }
+                }
+                ViewerAction(Icons.Outlined.Share, "Share") { share(context, item) }
+                if (item.id >= 0) ViewerAction(Icons.Outlined.Delete, "Delete") { viewModel.delete(item) }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
@@ -195,7 +260,7 @@ fun ViewerScreen(
 }
 
 @Composable
-private fun ViewerPage(library: MediaLibrary, item: GalleryItem, context: Context) {
+private fun ViewerPage(library: MediaLibrary, item: GalleryItem, context: Context, onTap: () -> Unit) {
     var bitmap by remember(item.uri) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(item.uri) { mutableStateOf(false) }
     LaunchedEffect(item.uri) {
@@ -203,14 +268,59 @@ private fun ViewerPage(library: MediaLibrary, item: GalleryItem, context: Contex
         bitmap = decoded
         failed = decoded == null
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // Pinch to zoom and double tap (2.5x on the tapped point, again to fit), as in the stock gallery.
+    // At fit, one finger is left to the pager; zoomed in, it pans the photo instead.
+    var scale by remember(item.uri) { mutableStateOf(1f) }
+    var offset by remember(item.uri) { mutableStateOf(Offset.Zero) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .pointerInput(item.uri) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = { at ->
+                        if (scale > 1.01f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = DOUBLE_TAP_ZOOM
+                            val centre = Offset(size.width / 2f, size.height / 2f)
+                            offset = ViewerZoom.clamp((centre - at) * (DOUBLE_TAP_ZOOM - 1f), DOUBLE_TAP_ZOOM, size.width.toFloat(), size.height.toFloat())
+                        }
+                    },
+                )
+            }
+            .pointerInput(item.uri) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val fingers = event.changes.count { it.pressed }
+                        if (fingers >= 2 || scale > 1.01f) {
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            scale = (scale * zoom).coerceIn(1f, MAX_ZOOM)
+                            offset = if (scale <= 1.01f) Offset.Zero else ViewerZoom.clamp(offset + pan, scale, size.width.toFloat(), size.height.toFloat())
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         val shown = bitmap
         when {
             shown != null -> Image(
                 bitmap = remember(shown) { shown.asImageBitmap() },
                 contentDescription = if (item.isVideo) "Video" else "Photo",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                },
             )
             failed -> Text("This file can't be shown", color = Color.White)
             else -> CircularProgressIndicator(color = Color.White)
@@ -230,18 +340,30 @@ private fun ViewerPage(library: MediaLibrary, item: GalleryItem, context: Contex
 }
 
 @Composable
-private fun ViewerAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun ViewerAction(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
+    Box(
         modifier = Modifier
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .size(52.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White)
-        Text(label, color = Color.White, fontSize = 11.sp)
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
     }
 }
+
+/** Keeps a zoomed photo covering the screen: it can pan only as far as its enlarged edges. */
+internal object ViewerZoom {
+    fun clamp(offset: Offset, scale: Float, width: Float, height: Float): Offset {
+        val maxX = width * (scale - 1f) / 2f
+        val maxY = height * (scale - 1f) / 2f
+        return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
+    }
+}
+
+private const val DOUBLE_TAP_ZOOM = 2.5f
+private const val MAX_ZOOM = 6f
 
 private fun share(context: Context, item: GalleryItem) {
     val type = item.mimeType ?: context.contentResolver.getType(item.uri) ?: if (item.isVideo) "video/*" else "image/*"
