@@ -791,7 +791,7 @@ class SettingsEffectTest {
      * stop before the finger lifts, so no row is flung past between two looks.
      */
     private fun findRow(title: String): UiObject2 {
-        fun find(): UiObject2? = device.findObject(By.textStartsWith(title))
+        fun find(): UiObject2? = device.wait(Until.findObject(By.textStartsWith(title)), ROW_SETTLE_MS) // waits for the list to settle; a lone look can catch it mid-drag
         find()?.let { return it }
         val w = device.displayWidth
         val h = device.displayHeight
@@ -923,5 +923,6 @@ class SettingsEffectTest {
 
     private companion object {
         const val APP_PACKAGE = "com.presetcam.debug"
+        const val ROW_SETTLE_MS = 1_200L
     }
 }

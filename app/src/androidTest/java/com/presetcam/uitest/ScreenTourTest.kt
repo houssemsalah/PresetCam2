@@ -963,7 +963,7 @@ class ScreenTourTest {
      * list (Settings lists every preset) is searched to the end without flinging past a row.
      */
     private fun scrollToText(text: String): UiObject2 {
-        fun find(): UiObject2? = device.findObject(By.text(text)) ?: device.findObject(By.textStartsWith(text))
+        fun find(): UiObject2? = device.findObject(By.text(text)) ?: device.wait(Until.findObject(By.textStartsWith(text)), 1_200L) // waits for the list to settle
         find()?.let { return it }
         val w = device.displayWidth
         val h = device.displayHeight

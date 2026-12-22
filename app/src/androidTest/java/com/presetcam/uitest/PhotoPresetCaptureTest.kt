@@ -272,7 +272,10 @@ class PhotoPresetCaptureTest {
             }
             closeBrowser()
             val inUse = camera().uiState.value.selectedPresetId == preset.id
-            val shown = device.wait(Until.findObject(By.res(stripTag(preset))), if (expectFavourite || inUse) 5_000 else 1_500) != null
+            val shouldShow = expectFavourite || inUse
+            // A chip leaving the strip animates out and stays in the tree until it has gone: wait for that.
+            val shown = if (shouldShow) device.wait(Until.findObject(By.res(stripTag(preset))), 5_000) != null
+            else device.wait(Until.gone(By.res(stripTag(preset))), 5_000) != true
             if (shown != (expectFavourite || inUse)) {
                 error(if (shown) "still on the strip after unstarring" else "not on the strip after starring")
             }

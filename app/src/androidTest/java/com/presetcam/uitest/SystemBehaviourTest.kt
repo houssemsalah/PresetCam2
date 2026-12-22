@@ -194,8 +194,12 @@ class SystemBehaviourTest {
                 device.setOrientationNatural()
                 pause(2000)
                 shot("editor-back")
-                device.pressBack()
-                pause(1500)
+                // Back leaves the editor for the viewer it was opened from, then the camera.
+                for (step in 0 until 3) {
+                    if (onCamera()) break
+                    device.pressBack()
+                    pause(1500)
+                }
                 waitFor("back on the camera", 10_000) { onCamera() }
             }
             check("Lock screen and back") {
@@ -756,23 +760,27 @@ class SystemBehaviourTest {
 
     /** Finds a row whose text starts with [text]: back to the top, then slow drags down (no fling, so no row is skipped). */
     private fun scrollToText(text: String): UiObject2 {
-        fun find(): UiObject2? = device.findObject(By.textStartsWith(text))
+        fun find(): UiObject2? = device.wait(Until.findObject(By.textStartsWith(text)), ROW_SETTLE_MS) // waits for the list to settle; a lone look can catch it mid-drag
         find()?.let { return it }
         val w = device.displayWidth
         val h = device.displayHeight
         var last = ""
+        var same = 0
         for (i in 0 until 40) {
             val now = visibleText()
-            if (now == last) break
+            same = if (now == last) same + 1 else 0
+            if (same >= 3) break
             last = now
             device.swipe(w / 2, (h * 0.35).toInt(), w / 2, (h * 0.75).toInt(), 15)
             pause(500)
         }
         last = ""
+        same = 0
         for (i in 0 until 120) {
             find()?.let { return it }
             val now = visibleText()
-            if (now == last) break
+            same = if (now == last) same + 1 else 0
+            if (same >= 3) break
             last = now
             device.swipe(w / 2, (h * 0.65).toInt(), w / 2, (h * 0.45).toInt(), 60)
             pause(700)
@@ -822,5 +830,6 @@ class SystemBehaviourTest {
         /** Any fixed point works; the test only compares what it set with what the photo carries. */
         const val LAT = 36.8065
         const val LON = 10.1815
+        const val ROW_SETTLE_MS = 1_200L
     }
 }

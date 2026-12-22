@@ -148,6 +148,9 @@ class VideoPresetRecordingTest {
 
             // Start: one tap on the shutter, as a person would.
             val start = device.wait(Until.findObject(By.desc(Pattern.compile("Start recording.*"))), 10_000)
+                // Right after a high-speed or Pro video session starts the shutter can be drawn but missing its
+                // label in the accessibility tree; its id is there, and the mode says it records.
+                ?: device.findObject(By.res("shutter"))?.takeIf { camera().uiState.value.mode.isVideo }
                 ?: error("No 'Start recording' shutter in ${state.mode.label} mode")
             start.click()
             if (!waitUntil(15_000) { camera().recording.value is RecordingState.Recording }) {
