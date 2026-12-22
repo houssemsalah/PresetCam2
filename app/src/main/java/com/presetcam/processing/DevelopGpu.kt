@@ -339,7 +339,11 @@ internal class DevelopGpu private constructor(
         if (loc >= 0) GLES30.glUniform1i(loc, unit)
     }
 
+    /** GL errors raised while setting uniforms ("name 0x502"), kept for the start-up check's report. */
+    private val uniformErrors = LinkedHashSet<String>()
+
     private fun set(program: Int, uniforms: List<GlUniform>) {
+        while (GLES30.glGetError() != GLES30.GL_NO_ERROR) Unit
         for (u in uniforms) {
             val loc = GLES30.glGetUniformLocation(program, u.name)
             if (loc < 0) continue
@@ -351,6 +355,9 @@ internal class DevelopGpu private constructor(
                 GlUniform.Kind.INT -> GLES30.glUniform1i(loc, u.ints[0])
                 GlUniform.Kind.IVEC2 -> GLES30.glUniform2i(loc, u.ints[0], u.ints[1])
             }
+            // A type that does not match the shader's declaration leaves the uniform unset (0).
+            val err = GLES30.glGetError()
+            if (err != GLES30.GL_NO_ERROR && uniformErrors.size < 20) uniformErrors += "${u.name} 0x${Integer.toHexString(err)}"
         }
     }
 
@@ -473,7 +480,14 @@ internal class DevelopGpu private constructor(
                         Setup.Ready(gpu, gpu.renderer, result)
                     } else {
                         gpu.close()
-                        val where = if (culprits.isEmpty()) "only with sliders combined" else culprits.joinToString("; ")
+                        val where = (if (culprits.isEmpty()) "only with sliders combined" else culprits.joinToString("; ")) +
+                            (if (gpu.uniformErrors.isEmpty()) "; no uniform errors" else "; uniform errors: ${gpu.uniformErrors.joinToString()}") +
+                            "; kernel uniforms at defaults: " + DevelopShaders.mainUniforms(
+                                DevelopUniforms(com.presetcam.domain.develop.DevelopSettings(), DevelopSelfCheck.frame), analysis,
+                                DevelopSelfCheck.WIDTH, DevelopSelfCheck.HEIGHT, 0, 0, 0, 0,
+                            ).filter { it.kind != GlUniform.Kind.FLOAT_ARRAY }.joinToString(" ") { v ->
+                                v.name + "=" + (if (v.floats.isNotEmpty()) v.floats.joinToString(",") { "%.4g".format(it) } else v.ints.joinToString(","))
+                            }
                         Setup.Failed("GPU result differs from the reference (${"%.2f".format(result.farShare * 100)}% off, worst ${result.worst}) on ${gpu.renderer}; differs in: $where")
                     }
                 }
