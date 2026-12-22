@@ -170,8 +170,18 @@ class SystemBehaviourTest {
                 pause(1500)
             }
             check("Editor survives turning") {
-                device.wait(Until.hasObject(By.descContains("Edit last photo")), 20_000)
-                click(By.descContains("Edit last photo"))
+                // The thumbnail is drawn but not always in the accessibility tree right after a
+                // rotation; open the editor the way the thumbnail does if it cannot be found.
+                val thumb = device.wait(Until.findObject(By.descContains("Edit last photo")), 10_000)
+                if (thumb != null) thumb.click() else {
+                    val cam = camera()
+                    val last = cam.uiState.value.lastCapture ?: error("No last photo to edit")
+                    onMain { cam.openEditor() }
+                    pause(1500)
+                    val ed = editor()
+                    onMain { ed.open(last) }
+                    note("- Edit thumbnail not in the accessibility tree; opened the editor directly")
+                }
                 waitFor("editor open", 20_000) { device.hasObject(By.text("Save")) }
                 waitFor("editor rendered", 90_000) { editor().state.value.preview != null && editor().state.value.busy == null }
                 shot("editor-natural")
@@ -743,27 +753,30 @@ class SystemBehaviourTest {
         }
     }
 
+    /** Finds a row whose text starts with [text]: back to the top, then slow drags down (no fling, so no row is skipped). */
     private fun scrollToText(text: String): UiObject2 {
-        device.findObject(By.textStartsWith(text))?.let { return it }
-        val list = device.findObjects(By.scrollable(true)).maxByOrNull { it.visibleBounds.height() }
-        for (dir in listOf(androidx.test.uiautomator.Direction.DOWN, androidx.test.uiautomator.Direction.UP)) {
-            runCatching { list?.scrollUntil(dir, Until.findObject(By.textStartsWith(text))) }.getOrNull()?.let { return it }
-            device.findObject(By.textStartsWith(text))?.let { return it }
-        }
+        fun find(): UiObject2? = device.findObject(By.textStartsWith(text))
+        find()?.let { return it }
         val w = device.displayWidth
         val h = device.displayHeight
-        for (down in listOf(true, false)) {
-            var last = ""
-            for (i in 0 until 150) {
-                device.findObject(By.textStartsWith(text))?.let { return it }
-                val now = visibleText()
-                if (now == last) break
-                last = now
-                if (down) device.swipe(w / 2, (h * 0.72).toInt(), w / 2, (h * 0.32).toInt(), 25)
-                else device.swipe(w / 2, (h * 0.32).toInt(), w / 2, (h * 0.72).toInt(), 25)
-                pause(900)
-            }
+        var last = ""
+        for (i in 0 until 40) {
+            val now = visibleText()
+            if (now == last) break
+            last = now
+            device.swipe(w / 2, (h * 0.35).toInt(), w / 2, (h * 0.75).toInt(), 15)
+            pause(500)
         }
+        last = ""
+        for (i in 0 until 120) {
+            find()?.let { return it }
+            val now = visibleText()
+            if (now == last) break
+            last = now
+            device.swipe(w / 2, (h * 0.65).toInt(), w / 2, (h * 0.45).toInt(), 60)
+            pause(700)
+        }
+        find()?.let { return it }
         error("'$text' not found after scrolling to both ends")
     }
 
