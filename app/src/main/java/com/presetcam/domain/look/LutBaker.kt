@@ -63,10 +63,16 @@ object LutBaker {
      * left half unprotected, so a look's shadow toning cast the deepest skin twice as far as any other.
      * Every complexion is now held to the same limit. True neutrals (chroma under 0.002) still take a
      * look's shadow and highlight toning in full.
+     * Below chroma 0.02 (fading out by 0.035) the hue gate also opens down through red to 320 degrees:
+     * the lattice points around MST 9-10 are dim reddish and pinkish near-greys (hues 18, 326, 348),
+     * whose hue says little at so little colour. Lips and red objects carry far more colour and stay out.
      * Neutral greys (no chroma), saturated colours, lips, sky and foliage stay outside.
      */
     fun skinWeight(lL: Double, c: Double, h: Double): Double {
-        val hw = LookColor.smoothstep(20.0, 32.0, h) * (1.0 - LookColor.smoothstep(110.0, 126.0, h))
+        val upper = 1.0 - LookColor.smoothstep(110.0, 126.0, h)
+        val signedHue = if (h > 180.0) h - 360.0 else h
+        val nearNeutral = 1.0 - LookColor.smoothstep(0.02, 0.035, c)
+        val hw = maxOf(LookColor.smoothstep(20.0, 32.0, h), nearNeutral * LookColor.smoothstep(-40.0, -25.0, signedHue)) * upper
         val yellowish = LookColor.smoothstep(88.0, 100.0, h)
         val cw = LookColor.smoothstep(0.002, 0.007, c) *
             (1.0 - LookColor.smoothstep(0.16 - 0.05 * yellowish, 0.20 - 0.04 * yellowish, c))
