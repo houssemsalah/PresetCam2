@@ -1,0 +1,704 @@
+--------- beginning of main
+12-22 09:55:41.900  6878  6878 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-22 09:55:41.903  6878  6878 I AndroidRuntime: Using default boot image
+12-22 09:55:41.903  6878  6878 I AndroidRuntime: Leaving lock profiling enabled
+12-22 09:55:41.905  6878  6878 I app_process: Core platform API reporting enabled, enforcing=false
+12-22 09:55:41.905  6878  6878 I app_process: Using CollectorTypeCC GC.
+12-22 09:55:41.947  6878  6878 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-22 09:55:41.953  6878  6878 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-22 09:55:41.954  6878  6878 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+12-22 09:55:41.957  6878  6878 W app_process: Unexpected CPU variant for x86: x86_64.
+12-22 09:55:41.957  6878  6878 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-22 09:55:41.964  6878  6878 W main    : type=1400 audit(0.0:65): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+12-22 09:55:41.970  6878  6878 W libc    : Access denied finding property "ro.product.name_for_attestation"
+12-22 09:55:41.968  6878  6878 W main    : type=1400 audit(0.0:66): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+12-22 09:55:41.974  6878  6878 W libc    : Access denied finding property "ro.product.brand_for_attestation"
+12-22 09:55:41.974  6878  6878 W libc    : Access denied finding property "ro.product.model_for_attestation"
+12-22 09:55:41.975  6878  6878 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-22 09:55:41.972  6878  6878 W main    : type=1400 audit(0.0:67): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+12-22 09:55:41.980  6878  6878 D UiAutomationConnection: Created on user UserHandle{0}
+--------- beginning of system
+12-22 09:55:41.981   520  1765 I ActivityManager: Force stopping com.presetcam.debug appid=10192 user=0: start instr
+12-22 09:55:41.982   520   541 D DisplayManagerService: Drop pending events for gone uid 10192
+12-22 09:55:41.983   520  1765 I ActivityManager: Killing 3745:com.presetcam.debug/u0a192 (adj 0): stop com.presetcam.debug due to start instr
+12-22 09:55:41.983   520  1765 W ActivityManager: Crash of app com.presetcam.debug running instrumentation ComponentInfo{com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner}
+12-22 09:55:41.984   520  1765 I ActivityManager: Force stopping com.presetcam.debug appid=10192 user=0: finished inst
+12-22 09:55:41.985   520  1765 I ActivityManager: Killing 902:com.android.settings/1000 (adj 985): empty #17
+12-22 09:55:41.985   520  1765 W ProcessStats: Tracking association SourceState{f6d8c1f com.google.android.googlequicksearchbox:search/10132 BTop #15789} whose proc state 2 is better than process ProcessState{15562a9 com.google.android.googlequicksearchbox:interactor/10132 pkg=com.google.android.googlequicksearchbox} proc state 4 (1 skipped)
+12-22 09:55:41.986   520  1765 D CompatibilityChangeReporter: Compat change id reported: 135634846; UID 10192; state: DISABLED
+--------- beginning of kernel
+12-22 09:55:42.185     0     0 W binder_debug: 60 callbacks suppressed
+12-22 09:55:42.185     0     0 I binder  : 551:520 cannot find target node
+12-22 09:55:42.187     0     0 I binder  : 520:551 transaction async to 0:0 failed 659727/29189/-22, size 88-0 line 3210
+12-22 09:55:41.988   520   552 D CompatibilityChangeReporter: Compat change id reported: 143937733; UID 10192; state: ENABLED
+12-22 09:55:41.992   334   334 D Zygote  : Forked child process 6892
+12-22 09:55:41.996   520   600 D CompatibilityChangeReporter: Compat change id reported: 265195908; UID 10192; state: ENABLED
+12-22 09:55:41.996   520   552 I ActivityManager: Start proc 6892:com.presetcam.debug/u0a192 for added application com.presetcam.debug
+12-22 09:55:41.996   520   553 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 902 in 9ms
+12-22 09:55:41.996   520   551 E IPCThreadState: Binder transaction failure: 659727/29189/-22
+12-22 09:55:41.996   520   551 W ActivityManager: Error shutting down UiAutomationConnection
+12-22 09:55:42.005  6892  6892 I presetcam.debug: Late-enabling -Xcheck:jni
+12-22 09:55:42.007   520  1881 I MR2ServiceImpl: unregisterManager | package: com.android.settings, user: 0, manager: 2
+12-22 09:55:42.007   334   334 I Zygote  : Process 902 exited due to signal 9 (Killed)
+12-22 09:55:42.208     0     0 I binder  : undelivered transaction 643723, process died.
+12-22 09:55:42.008   520   543 W ActivityManager: setHasOverlayUi called on unknown pid: 902
+12-22 09:55:42.011   520  6891 E IPCThreadState: Binder transaction failure: 659744/29189/-22
+12-22 09:55:42.210     0     0 I binder  : 6891:520 cannot find target node
+12-22 09:55:42.211     0     0 I binder  : 520:6891 transaction call to 0:0 failed 659744/29189/-22, size 320-0 line 3210
+12-22 09:55:42.012   520  6891 I ActivityManager: Failure reporting to instrumentation watcher: comp=ComponentInfo{com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner} results=Bundle[{shortMsg=Process crashed.}]
+12-22 09:55:42.017  6892  6892 I presetcam.debug: Using CollectorTypeCC GC.
+12-22 09:55:42.017  6892  6892 W presetcam.debug: Unexpected CPU variant for x86: x86_64.
+12-22 09:55:42.017  6892  6892 W presetcam.debug: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-22 09:55:42.026   413   427 I adbd    : jdwp connection from 6892
+12-22 09:55:42.028   520   589 D CompatibilityChangeReporter: Compat change id reported: 168419799; UID 10192; state: DISABLED
+12-22 09:55:42.028   520   589 D CompatibilityChangeReporter: Compat change id reported: 273564678; UID 10192; state: DISABLED
+12-22 09:55:42.032  6892  6892 D CompatibilityChangeReporter: Compat change id reported: 171979766; UID 10192; state: ENABLED
+12-22 09:55:42.033  6892  6892 D CompatibilityChangeReporter: Compat change id reported: 242716250; UID 10192; state: ENABLED
+12-22 09:55:42.035   520   589 D CompatibilityChangeReporter: Compat change id reported: 170503758; UID 10192; state: ENABLED
+12-22 09:55:42.038  6892  6892 W ActivityThread: Package uses different ABI(s) than its instrumentation: package[com.presetcam.debug]: x86_64, null instrumentation[com.presetcam.debug.test]: null, null
+12-22 09:55:42.040  6892  6892 W presetcam.debug: ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+12-22 09:55:42.041  6892  6892 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*4168958247])
+12-22 09:55:42.041  6892  6892 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*4168958247:/system/framework/android.test.mock.jar*3186112116])
+12-22 09:55:42.041  6892  6892 W ziparchive: Unable to open '/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.dm': No such file or directory
+12-22 09:55:42.041  6892  6892 W ziparchive: Unable to open '/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.dm': No such file or directory
+12-22 09:55:42.045  6892  6892 W ziparchive: Unable to open '/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.dm': No such file or directory
+12-22 09:55:42.045  6892  6892 W ziparchive: Unable to open '/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.dm': No such file or directory
+12-22 09:55:42.069   520   589 V ActivityManager: Got obituary of 3745:com.presetcam.debug
+12-22 09:55:42.070   334   334 I Zygote  : Process 3745 exited due to signal 9 (Killed)
+12-22 09:55:42.233  6892  6892 D nativeloader: Configuring clns-6 for other apk /system/framework/android.test.runner.jar:/system/framework/android.test.mock.jar:/system/framework/android.test.base.jar:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/lib/x86_64:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/lib/x86_64:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk!/lib/x86_64:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.presetcam.debug
+12-22 09:55:42.233   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4792bf2 com.android.cts.priv.ctsshim/10184} BLOCKED
+12-22 09:55:42.233   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{79b2b9c com.google.android.youtube/10139} BLOCKED
+12-22 09:55:42.233   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{122b0c0 com.android.internal.display.cutout.emulation.corner/10025} BLOCKED
+12-22 09:55:42.233   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{21ff1f9 com.android.internal.display.cutout.emulation.double/10048} BLOCKED
+12-22 09:55:42.233   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b5be326 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-22 09:55:42.233   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c181f9f com.google.android.onetimeinitializer/10127} BLOCKED
+12-22 09:55:42.233   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3e218ec com.google.android.ext.shared/10101} BLOCKED
+12-22 09:55:42.233   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d64b4b5 com.android.internal.systemui.navbar.gestural_wide_back/10007} BLOCKED
+12-22 09:55:42.233   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bee474a com.android.virtualmachine.res/10181} BLOCKED
+12-22 09:55:42.233   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b6916bb com.google.android.federatedcompute/10190} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4dd7d8 com.android.managedprovisioning.auto_generated_rro_product__/10024} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1f8e731 com.android.carrierconfig.auto_generated_rro_vendor__/10078} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e518e16 com.android.systemui.emulation.pixel_3_xl/10034} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d086397 com.android.systemui.emulation.pixel_4_xl/10059} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8b49984 com.android.systemui.emulation.pixel_fold/10009} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bc3c56d com.android.simappdialog.auto_generated_rro_product__/10030} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{7d075a2 com.android.htmlviewer/10114} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4e5a233 com.google.android.health.connect.backuprestore/10176} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3a3c9f0 com.android.systemui.auto_generated_rro_product__/10031} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{50211ac com.google.android.apps.messaging/10130} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{36449ee com.google.android.soundpicker/10137} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c4e2e8f com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{113951c com.google.android.configupdater/10129} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c6d3525 com.android.internal.emulation.pixel_3a_xl/10044} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4f16fa com.android.internal.emulation.pixel_6_pro/10018} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a0924ab com.android.internal.emulation.pixel_7_pro/10004} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{652e708 com.android.internal.emulation.pixel_8_pro/10058} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{be0fea1 com.android.internal.emulation.pixel_3a/10053} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{de7a8c6 com.android.internal.emulation.pixel_4a/10011} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{336087 com.android.internal.emulation.pixel_6a/10023} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cb36bb4 com.android.internal.emulation.pixel_7a/10033} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{46de3dd com.google.android.overlay.googlewebview/10049} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8258b52 com.google.android.hotspot2.osulogin/10180} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bdb7e23 com.android.simappdialog/10111} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ef58f20 com.android.internal.display.cutout.emulation.hole/10073} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2e9e0d9 com.android.internal.display.cutout.emulation.tall/10065} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ed0a9e com.android.internal.systemui.navbar.threebutton/10068} BLOCKED
+12-22 09:55:42.234   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{25dd97f com.android.camera2/10147} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1747d4c com.android.systemui.auto_generated_rro_vendor__/10076} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{18eb195 com.google.android.deskclock/10154} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{21b32aa com.android.internal.systemui.navbar.twobutton/10020} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a4c1e75 com.google.android.as/10124} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1122238 com.google.android.gm/10144} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a75d211 com.android.internal.systemui.navbar.gestural_extra_wide_back/10045} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{451cf76 com.android.systemui.emulation.pixel_3/10015} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f4f7977 com.android.systemui.emulation.pixel_4/10037} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4e329e4 com.android.systemui.emulation.pixel_5/10071} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5d47e4d com.android.systemui.emulation.pixel_6/10074} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6836d02 com.android.systemui.emulation.pixel_7/10072} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2b83613 com.android.systemui.emulation.pixel_8/10070} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e9b0050 com.android.nfc.auto_generated_rro_product__/10027} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ff7b249 com.android.printspooler/10104} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{23f574e com.android.emergency.auto_generated_rro_product__/10041} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5e6206f com.google.android.connectivity.resources.goldfish.overlay/10079} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5b7d17c com.android.dreams.basic/10103} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3002a05 com.google.android.networkstack.tethering.emulator/10022} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8bd9a5a com.android.providers.settings.auto_generated_rro_product__/10002} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{95e548b com.google.android.as.oss/10122} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{96e8968 com.android.traceur.auto_generated_rro_product__/10005} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5e6181 com.google.android.devicelockcontroller/10170} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4ab0226 com.google.android.dialer/10128} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6dbae67 com.android.internal.emulation.pixel_3/10046} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{556d414 com.android.internal.emulation.pixel_4/10060} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{60e94bd com.android.internal.emulation.pixel_5/10012} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cb51ab2 com.android.internal.emulation.pixel_6/10038} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{eeaca03 com.android.internal.emulation.pixel_7/10067} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4d71d80 com.android.internal.emulation.pixel_8/10039} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b94bfb9 com.google.android.captiveportallogin/10116} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2d62ffe com.android.musicfx/10088} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{446035f com.google.android.apps.docs/10153} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bf24c7e com.google.android.apps.maps/10155} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{15091ac com.google.android.modulemetadata/10146} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2b89e75 com.google.android.markup/10135} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c614e0a com.android.providers.settings.auto_generated_rro_vendor__/10080} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f1767b com.google.android.webview/10134} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{70b1c98 com.google.android.rkpdapp/10177} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2a00e4 com.google.android.contacts/10152} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ece40d6 com.android.server.telecom.auto_generated_rro_product__/10032} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{116ff57 com.google.android.overlay.googleconfig/10055} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ce16a44 com.android.chrome/10149} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ef3272d com.android.bips.auto_generated_rro_product__/10035} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d459462 com.google.android.apps.customization.pixel/10145} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{fa239f3 com.google.android.tag/10083} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{aace6b0 com.google.android.overlay.permissioncontroller/10003} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6080929 com.google.android.partnersetup/10125} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2ec94ae com.google.android.apps.wallpaper.nexus/10141} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9c824f com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a71bddc com.google.android.nearby.halfsheet/10174} BLOCKED
+12-22 09:55:42.235   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e6f0ee5 com.android.theme.font.notoserifsource/10066} BLOCKED
+12-22 09:55:42.236   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5f14dba com.google.android.safetycenter.resources/10187} BLOCKED
+12-22 09:55:42.236   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{548f46b com.android.internal.display.cutout.emulation.waterfall/10040} BLOCKED
+12-22 09:55:42.237   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4adbc8 com.android.internal.systemui.navbar.transparent/10029} BLOCKED
+12-22 09:55:42.237   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{386b461 com.google.android.connectivity.resources/10173} BLOCKED
+12-22 09:55:42.237   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f568b86 com.android.providers.contacts.auto_generated_rro_product__/10019} BLOCKED
+12-22 09:55:42.237   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6006c47 com.google.android.feedback/10162} BLOCKED
+12-22 09:55:42.237   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{515ec74 com.google.android.printservice.recommendation/10108} BLOCKED
+12-22 09:55:42.237   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e19359d com.google.android.apps.photos/10140} BLOCKED
+12-22 09:55:42.237   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f25b2b3 com.google.android.calendar/10143} BLOCKED
+12-22 09:55:42.237   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{37fda12 com.google.android.documentsui/10098} BLOCKED
+12-22 09:55:42.237   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{dcd85e3 com.android.systemui.emulation.pixel_3a_xl/10021} BLOCKED
+12-22 09:55:42.237   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{fdf5be0 com.android.systemui.emulation.pixel_6_pro/10063} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f588e99 com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{77d855e com.android.systemui.emulation.pixel_8_pro/10001} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3c89d3f com.google.mainline.telemetry/10151} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a0e560c com.android.carrierconfig.auto_generated_rro_product__/10064} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f9a7b55 com.android.providers.partnerbookmarks/10100} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f18996a com.android.wallpaper.livepicker/10090} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e33ce5b com.android.providers.telephony.auto_generated_rro_product__/10062} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a50c6f8 com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cd477d1 com.google.mainline.adservices/10136} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f9ee236 com.android.imsserviceentitlement/10117} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b56f537 com.google.android.healthconnect.controller/10175} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2475aa4 com.android.internal.emulation.pixel_2_xl/10016} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4d7c00d com.android.internal.emulation.pixel_3_xl/10056} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{36eebc2 com.android.internal.emulation.pixel_4_xl/10047} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c1badd3 com.android.internal.emulation.pixel_fold/10006} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{af17d10 com.android.bookmarkprovider/10113} BLOCKED
+12-22 09:55:42.238   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{74d5009 com.google.android.overlay.pixelconfigcommon/10014} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a44020e com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10050} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c69542f com.android.systemui.emulation.pixel_3a/10013} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bd95a3c com.android.systemui.emulation.pixel_4a/10000} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b71e3c5 com.android.systemui.emulation.pixel_6a/10042} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{242311a com.android.systemui.emulation.pixel_7a/10017} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a012607 com.google.android.settings.intelligence/10118} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6a2af82 com.google.android.projection.gearhead/10123} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8ffde28 com.google.android.uwb.resources/10183} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{54a8693 com.android.cts.ctsshim/10185} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{591f741 com.google.android.wifi.resources/10178} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5c244e6 com.google.android.wifi.dialog/10179} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4999a27 com.google.android.apps.wallpaper/10160} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{388b4d4 com.google.android.odad/10121} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{845c67d com.android.settings.auto_generated_rro_product__/10028} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9ddc972 com.android.internal.systemui.navbar.gestural/10051} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ffd6588 com.google.android.apps.youtube.music/10156} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9264a40 com.android.bluetoothmidiservice/10107} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d6d4d79 com.android.storagemanager.auto_generated_rro_product__/10026} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9bb0abe com.google.android.cellbroadcastreceiver/10182} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{edda71f com.android.phone.auto_generated_rro_product__/10061} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e45ca6c android.auto_generated_rro_product__/10069} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2ec4835 com.android.internal.systemui.navbar.gestural_narrow_back/10052} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a9914ca com.google.android.inputmethod.latin/10142} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5bf963b android.auto_generated_rro_vendor__/10075} BLOCKED
+12-22 09:55:42.239   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{efb2158 com.google.android.apps.restore/10120} BLOCKED
+12-22 09:55:42.242  6892  6892 V GraphicsEnvironment: Currently set values for:
+12-22 09:55:42.242  6892  6892 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-22 09:55:42.242  6892  6892 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-22 09:55:42.243  6892  6892 V GraphicsEnvironment: ANGLE GameManagerService for com.presetcam.debug: false
+12-22 09:55:42.243  6892  6892 V GraphicsEnvironment: com.presetcam.debug is not listed in per-application setting
+12-22 09:55:42.243  6892  6892 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-22 09:55:42.245  6892  6892 D ApplicationLoaders: Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-22 09:55:42.246  6892  6892 D nativeloader: Configuring clns-7 for other apk /system/framework/android.test.mock.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/lib/x86_64:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/lib/x86_64, permitted_path=/data:/mnt/expand
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4792bf2 com.android.cts.priv.ctsshim/10184} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{79b2b9c com.google.android.youtube/10139} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{122b0c0 com.android.internal.display.cutout.emulation.corner/10025} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{21ff1f9 com.android.internal.display.cutout.emulation.double/10048} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b5be326 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c181f9f com.google.android.onetimeinitializer/10127} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3e218ec com.google.android.ext.shared/10101} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d64b4b5 com.android.internal.systemui.navbar.gestural_wide_back/10007} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bee474a com.android.virtualmachine.res/10181} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b6916bb com.google.android.federatedcompute/10190} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4dd7d8 com.android.managedprovisioning.auto_generated_rro_product__/10024} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1f8e731 com.android.carrierconfig.auto_generated_rro_vendor__/10078} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e518e16 com.android.systemui.emulation.pixel_3_xl/10034} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d086397 com.android.systemui.emulation.pixel_4_xl/10059} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8b49984 com.android.systemui.emulation.pixel_fold/10009} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bc3c56d com.android.simappdialog.auto_generated_rro_product__/10030} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{7d075a2 com.android.htmlviewer/10114} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4e5a233 com.google.android.health.connect.backuprestore/10176} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3a3c9f0 com.android.systemui.auto_generated_rro_product__/10031} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{50211ac com.google.android.apps.messaging/10130} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{36449ee com.google.android.soundpicker/10137} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c4e2e8f com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{113951c com.google.android.configupdater/10129} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c6d3525 com.android.internal.emulation.pixel_3a_xl/10044} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4f16fa com.android.internal.emulation.pixel_6_pro/10018} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a0924ab com.android.internal.emulation.pixel_7_pro/10004} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{652e708 com.android.internal.emulation.pixel_8_pro/10058} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{be0fea1 com.android.internal.emulation.pixel_3a/10053} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{de7a8c6 com.android.internal.emulation.pixel_4a/10011} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{336087 com.android.internal.emulation.pixel_6a/10023} BLOCKED
+12-22 09:55:42.246   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cb36bb4 com.android.internal.emulation.pixel_7a/10033} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{46de3dd com.google.android.overlay.googlewebview/10049} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8258b52 com.google.android.hotspot2.osulogin/10180} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bdb7e23 com.android.simappdialog/10111} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ef58f20 com.android.internal.display.cutout.emulation.hole/10073} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2e9e0d9 com.android.internal.display.cutout.emulation.tall/10065} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ed0a9e com.android.internal.systemui.navbar.threebutton/10068} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{25dd97f com.android.camera2/10147} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1747d4c com.android.systemui.auto_generated_rro_vendor__/10076} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{18eb195 com.google.android.deskclock/10154} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{21b32aa com.android.internal.systemui.navbar.twobutton/10020} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a4c1e75 com.google.android.as/10124} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1122238 com.google.android.gm/10144} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a75d211 com.android.internal.systemui.navbar.gestural_extra_wide_back/10045} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{451cf76 com.android.systemui.emulation.pixel_3/10015} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f4f7977 com.android.systemui.emulation.pixel_4/10037} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4e329e4 com.android.systemui.emulation.pixel_5/10071} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5d47e4d com.android.systemui.emulation.pixel_6/10074} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6836d02 com.android.systemui.emulation.pixel_7/10072} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2b83613 com.android.systemui.emulation.pixel_8/10070} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e9b0050 com.android.nfc.auto_generated_rro_product__/10027} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ff7b249 com.android.printspooler/10104} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{23f574e com.android.emergency.auto_generated_rro_product__/10041} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5e6206f com.google.android.connectivity.resources.goldfish.overlay/10079} BLOCKED
+12-22 09:55:42.247  6892  6892 D ApplicationLoaders: Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5b7d17c com.android.dreams.basic/10103} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3002a05 com.google.android.networkstack.tethering.emulator/10022} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8bd9a5a com.android.providers.settings.auto_generated_rro_product__/10002} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{95e548b com.google.android.as.oss/10122} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{96e8968 com.android.traceur.auto_generated_rro_product__/10005} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5e6181 com.google.android.devicelockcontroller/10170} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4ab0226 com.google.android.dialer/10128} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6dbae67 com.android.internal.emulation.pixel_3/10046} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{556d414 com.android.internal.emulation.pixel_4/10060} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{60e94bd com.android.internal.emulation.pixel_5/10012} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cb51ab2 com.android.internal.emulation.pixel_6/10038} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{eeaca03 com.android.internal.emulation.pixel_7/10067} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4d71d80 com.android.internal.emulation.pixel_8/10039} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b94bfb9 com.google.android.captiveportallogin/10116} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2d62ffe com.android.musicfx/10088} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{446035f com.google.android.apps.docs/10153} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bf24c7e com.google.android.apps.maps/10155} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{15091ac com.google.android.modulemetadata/10146} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2b89e75 com.google.android.markup/10135} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c614e0a com.android.providers.settings.auto_generated_rro_vendor__/10080} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f1767b com.google.android.webview/10134} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{70b1c98 com.google.android.rkpdapp/10177} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2a00e4 com.google.android.contacts/10152} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ece40d6 com.android.server.telecom.auto_generated_rro_product__/10032} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{116ff57 com.google.android.overlay.googleconfig/10055} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ce16a44 com.android.chrome/10149} BLOCKED
+12-22 09:55:42.247   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ef3272d com.android.bips.auto_generated_rro_product__/10035} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d459462 com.google.android.apps.customization.pixel/10145} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{fa239f3 com.google.android.tag/10083} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{aace6b0 com.google.android.overlay.permissioncontroller/10003} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6080929 com.google.android.partnersetup/10125} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2ec94ae com.google.android.apps.wallpaper.nexus/10141} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9c824f com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a71bddc com.google.android.nearby.halfsheet/10174} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e6f0ee5 com.android.theme.font.notoserifsource/10066} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5f14dba com.google.android.safetycenter.resources/10187} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{548f46b com.android.internal.display.cutout.emulation.waterfall/10040} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4adbc8 com.android.internal.systemui.navbar.transparent/10029} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{386b461 com.google.android.connectivity.resources/10173} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f568b86 com.android.providers.contacts.auto_generated_rro_product__/10019} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6006c47 com.google.android.feedback/10162} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{515ec74 com.google.android.printservice.recommendation/10108} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e19359d com.google.android.apps.photos/10140} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f25b2b3 com.google.android.calendar/10143} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{37fda12 com.google.android.documentsui/10098} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{dcd85e3 com.android.systemui.emulation.pixel_3a_xl/10021} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{fdf5be0 com.android.systemui.emulation.pixel_6_pro/10063} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f588e99 com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{77d855e com.android.systemui.emulation.pixel_8_pro/10001} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3c89d3f com.google.mainline.telemetry/10151} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a0e560c com.android.carrierconfig.auto_generated_rro_product__/10064} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f9a7b55 com.android.providers.partnerbookmarks/10100} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f18996a com.android.wallpaper.livepicker/10090} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e33ce5b com.android.providers.telephony.auto_generated_rro_product__/10062} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a50c6f8 com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cd477d1 com.google.mainline.adservices/10136} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f9ee236 com.android.imsserviceentitlement/10117} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b56f537 com.google.android.healthconnect.controller/10175} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2475aa4 com.android.internal.emulation.pixel_2_xl/10016} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4d7c00d com.android.internal.emulation.pixel_3_xl/10056} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{36eebc2 com.android.internal.emulation.pixel_4_xl/10047} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c1badd3 com.android.internal.emulation.pixel_fold/10006} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{af17d10 com.android.bookmarkprovider/10113} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{74d5009 com.google.android.overlay.pixelconfigcommon/10014} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a44020e com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10050} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c69542f com.android.systemui.emulation.pixel_3a/10013} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bd95a3c com.android.systemui.emulation.pixel_4a/10000} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b71e3c5 com.android.systemui.emulation.pixel_6a/10042} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{242311a com.android.systemui.emulation.pixel_7a/10017} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a012607 com.google.android.settings.intelligence/10118} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6a2af82 com.google.android.projection.gearhead/10123} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8ffde28 com.google.android.uwb.resources/10183} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{54a8693 com.android.cts.ctsshim/10185} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{591f741 com.google.android.wifi.resources/10178} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5c244e6 com.google.android.wifi.dialog/10179} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4999a27 com.google.android.apps.wallpaper/10160} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{388b4d4 com.google.android.odad/10121} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{845c67d com.android.settings.auto_generated_rro_product__/10028} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9ddc972 com.android.internal.systemui.navbar.gestural/10051} BLOCKED
+12-22 09:55:42.248   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ffd6588 com.google.android.apps.youtube.music/10156} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9264a40 com.android.bluetoothmidiservice/10107} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d6d4d79 com.android.storagemanager.auto_generated_rro_product__/10026} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9bb0abe com.google.android.cellbroadcastreceiver/10182} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{edda71f com.android.phone.auto_generated_rro_product__/10061} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e45ca6c android.auto_generated_rro_product__/10069} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2ec4835 com.android.internal.systemui.navbar.gestural_narrow_back/10052} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a9914ca com.google.android.inputmethod.latin/10142} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5bf963b android.auto_generated_rro_vendor__/10075} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{efb2158 com.google.android.apps.restore/10120} BLOCKED
+12-22 09:55:42.249  6892  6892 D nativeloader: Configuring clns-8 for other apk /system/framework/android.test.runner.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/lib/x86_64:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/lib/x86_64, permitted_path=/data:/mnt/expand
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4792bf2 com.android.cts.priv.ctsshim/10184} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{79b2b9c com.google.android.youtube/10139} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{122b0c0 com.android.internal.display.cutout.emulation.corner/10025} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{21ff1f9 com.android.internal.display.cutout.emulation.double/10048} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b5be326 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-22 09:55:42.249   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c181f9f com.google.android.onetimeinitializer/10127} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3e218ec com.google.android.ext.shared/10101} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d64b4b5 com.android.internal.systemui.navbar.gestural_wide_back/10007} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bee474a com.android.virtualmachine.res/10181} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b6916bb com.google.android.federatedcompute/10190} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4dd7d8 com.android.managedprovisioning.auto_generated_rro_product__/10024} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1f8e731 com.android.carrierconfig.auto_generated_rro_vendor__/10078} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e518e16 com.android.systemui.emulation.pixel_3_xl/10034} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d086397 com.android.systemui.emulation.pixel_4_xl/10059} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8b49984 com.android.systemui.emulation.pixel_fold/10009} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bc3c56d com.android.simappdialog.auto_generated_rro_product__/10030} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{7d075a2 com.android.htmlviewer/10114} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4e5a233 com.google.android.health.connect.backuprestore/10176} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3a3c9f0 com.android.systemui.auto_generated_rro_product__/10031} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{50211ac com.google.android.apps.messaging/10130} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{36449ee com.google.android.soundpicker/10137} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c4e2e8f com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{113951c com.google.android.configupdater/10129} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c6d3525 com.android.internal.emulation.pixel_3a_xl/10044} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4f16fa com.android.internal.emulation.pixel_6_pro/10018} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a0924ab com.android.internal.emulation.pixel_7_pro/10004} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{652e708 com.android.internal.emulation.pixel_8_pro/10058} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{be0fea1 com.android.internal.emulation.pixel_3a/10053} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{de7a8c6 com.android.internal.emulation.pixel_4a/10011} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{336087 com.android.internal.emulation.pixel_6a/10023} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cb36bb4 com.android.internal.emulation.pixel_7a/10033} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{46de3dd com.google.android.overlay.googlewebview/10049} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8258b52 com.google.android.hotspot2.osulogin/10180} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bdb7e23 com.android.simappdialog/10111} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ef58f20 com.android.internal.display.cutout.emulation.hole/10073} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2e9e0d9 com.android.internal.display.cutout.emulation.tall/10065} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ed0a9e com.android.internal.systemui.navbar.threebutton/10068} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{25dd97f com.android.camera2/10147} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1747d4c com.android.systemui.auto_generated_rro_vendor__/10076} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{18eb195 com.google.android.deskclock/10154} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{21b32aa com.android.internal.systemui.navbar.twobutton/10020} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a4c1e75 com.google.android.as/10124} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1122238 com.google.android.gm/10144} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a75d211 com.android.internal.systemui.navbar.gestural_extra_wide_back/10045} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{451cf76 com.android.systemui.emulation.pixel_3/10015} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f4f7977 com.android.systemui.emulation.pixel_4/10037} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4e329e4 com.android.systemui.emulation.pixel_5/10071} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5d47e4d com.android.systemui.emulation.pixel_6/10074} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6836d02 com.android.systemui.emulation.pixel_7/10072} BLOCKED
+12-22 09:55:42.250   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2b83613 com.android.systemui.emulation.pixel_8/10070} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e9b0050 com.android.nfc.auto_generated_rro_product__/10027} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ff7b249 com.android.printspooler/10104} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{23f574e com.android.emergency.auto_generated_rro_product__/10041} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5e6206f com.google.android.connectivity.resources.goldfish.overlay/10079} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5b7d17c com.android.dreams.basic/10103} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3002a05 com.google.android.networkstack.tethering.emulator/10022} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8bd9a5a com.android.providers.settings.auto_generated_rro_product__/10002} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{95e548b com.google.android.as.oss/10122} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{96e8968 com.android.traceur.auto_generated_rro_product__/10005} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5e6181 com.google.android.devicelockcontroller/10170} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4ab0226 com.google.android.dialer/10128} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6dbae67 com.android.internal.emulation.pixel_3/10046} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{556d414 com.android.internal.emulation.pixel_4/10060} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{60e94bd com.android.internal.emulation.pixel_5/10012} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cb51ab2 com.android.internal.emulation.pixel_6/10038} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{eeaca03 com.android.internal.emulation.pixel_7/10067} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4d71d80 com.android.internal.emulation.pixel_8/10039} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b94bfb9 com.google.android.captiveportallogin/10116} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2d62ffe com.android.musicfx/10088} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{446035f com.google.android.apps.docs/10153} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bf24c7e com.google.android.apps.maps/10155} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{15091ac com.google.android.modulemetadata/10146} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2b89e75 com.google.android.markup/10135} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c614e0a com.android.providers.settings.auto_generated_rro_vendor__/10080} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f1767b com.google.android.webview/10134} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{70b1c98 com.google.android.rkpdapp/10177} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2a00e4 com.google.android.contacts/10152} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ece40d6 com.android.server.telecom.auto_generated_rro_product__/10032} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{116ff57 com.google.android.overlay.googleconfig/10055} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ce16a44 com.android.chrome/10149} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ef3272d com.android.bips.auto_generated_rro_product__/10035} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d459462 com.google.android.apps.customization.pixel/10145} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{fa239f3 com.google.android.tag/10083} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{aace6b0 com.google.android.overlay.permissioncontroller/10003} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6080929 com.google.android.partnersetup/10125} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2ec94ae com.google.android.apps.wallpaper.nexus/10141} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9c824f com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a71bddc com.google.android.nearby.halfsheet/10174} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e6f0ee5 com.android.theme.font.notoserifsource/10066} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5f14dba com.google.android.safetycenter.resources/10187} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{548f46b com.android.internal.display.cutout.emulation.waterfall/10040} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4adbc8 com.android.internal.systemui.navbar.transparent/10029} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{386b461 com.google.android.connectivity.resources/10173} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f568b86 com.android.providers.contacts.auto_generated_rro_product__/10019} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6006c47 com.google.android.feedback/10162} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{515ec74 com.google.android.printservice.recommendation/10108} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e19359d com.google.android.apps.photos/10140} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f25b2b3 com.google.android.calendar/10143} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{37fda12 com.google.android.documentsui/10098} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{dcd85e3 com.android.systemui.emulation.pixel_3a_xl/10021} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{fdf5be0 com.android.systemui.emulation.pixel_6_pro/10063} BLOCKED
+12-22 09:55:42.251   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f588e99 com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{77d855e com.android.systemui.emulation.pixel_8_pro/10001} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3c89d3f com.google.mainline.telemetry/10151} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a0e560c com.android.carrierconfig.auto_generated_rro_product__/10064} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f9a7b55 com.android.providers.partnerbookmarks/10100} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f18996a com.android.wallpaper.livepicker/10090} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e33ce5b com.android.providers.telephony.auto_generated_rro_product__/10062} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a50c6f8 com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cd477d1 com.google.mainline.adservices/10136} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f9ee236 com.android.imsserviceentitlement/10117} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b56f537 com.google.android.healthconnect.controller/10175} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2475aa4 com.android.internal.emulation.pixel_2_xl/10016} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4d7c00d com.android.internal.emulation.pixel_3_xl/10056} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{36eebc2 com.android.internal.emulation.pixel_4_xl/10047} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c1badd3 com.android.internal.emulation.pixel_fold/10006} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{af17d10 com.android.bookmarkprovider/10113} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{74d5009 com.google.android.overlay.pixelconfigcommon/10014} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a44020e com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10050} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c69542f com.android.systemui.emulation.pixel_3a/10013} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bd95a3c com.android.systemui.emulation.pixel_4a/10000} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b71e3c5 com.android.systemui.emulation.pixel_6a/10042} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{242311a com.android.systemui.emulation.pixel_7a/10017} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a012607 com.google.android.settings.intelligence/10118} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6a2af82 com.google.android.projection.gearhead/10123} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8ffde28 com.google.android.uwb.resources/10183} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{54a8693 com.android.cts.ctsshim/10185} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{591f741 com.google.android.wifi.resources/10178} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5c244e6 com.google.android.wifi.dialog/10179} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4999a27 com.google.android.apps.wallpaper/10160} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{388b4d4 com.google.android.odad/10121} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{845c67d com.android.settings.auto_generated_rro_product__/10028} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9ddc972 com.android.internal.systemui.navbar.gestural/10051} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ffd6588 com.google.android.apps.youtube.music/10156} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9264a40 com.android.bluetoothmidiservice/10107} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d6d4d79 com.android.storagemanager.auto_generated_rro_product__/10026} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9bb0abe com.google.android.cellbroadcastreceiver/10182} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{edda71f com.android.phone.auto_generated_rro_product__/10061} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e45ca6c android.auto_generated_rro_product__/10069} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2ec4835 com.android.internal.systemui.navbar.gestural_narrow_back/10052} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a9914ca com.google.android.inputmethod.latin/10142} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5bf963b android.auto_generated_rro_vendor__/10075} BLOCKED
+12-22 09:55:42.252   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{efb2158 com.google.android.apps.restore/10120} BLOCKED
+12-22 09:55:42.252  6892  6892 W presetcam.debug: ClassLoaderContext shared library size mismatch. Expected=2, found=3 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]#PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}};PCL[/system/framework/android.test.runner.jar*4168958247:/system/framework/android.test.mock.jar*3186112116:/system/framework/android.test.base.jar*836642756:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk*1281107701:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk!classes2.dex*3046356926:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk!classes3.dex*3669609536:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk!classes4.dex*441989644:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk*2620136886:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes2.dex*2477232429:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes3.dex*200577597:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes4.dex*459870603:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes5.dex*3138339475:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes6.dex*2524343177:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes7.dex*579884723:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes8.dex*428512418:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes9.dex*3886037887:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes10.dex*2667058063:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes11.dex*718648484:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes12.dex*1171368960:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes13.dex*1313617355:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes14.dex*1278713434:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes15.dex*1756652330:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes16.dex*539602920:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes17.dex*200929656:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes18.dex*2188940808:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes19.dex*712876767:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes20.dex*2508992214])
+12-22 09:55:42.259  6892  6892 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]#PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}};PCL[/system/framework/android.test.runner.jar*4168958247:/system/framework/android.test.mock.jar*3186112116:/system/framework/android.test.base.jar*836642756:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk*1281107701:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk!classes2.dex*3046356926:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk!classes3.dex*3669609536:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk!classes4.dex*441989644:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk*2620136886:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes2.dex*2477232429:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes3.dex*200577597:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes4.dex*459870603:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes5.dex*3138339475:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes6.dex*2524343177:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes7.dex*579884723:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes8.dex*428512418:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes9.dex*3886037887:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes10.dex*2667058063:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes11.dex*718648484:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes12.dex*1171368960:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes13.dex*1313617355:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes14.dex*1278713434:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes15.dex*1756652330:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes16.dex*539602920:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes17.dex*200929656:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes18.dex*2188940808:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes19.dex*712876767:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes20.dex*2508992214])
+12-22 09:55:42.261  6892  6892 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*4168958247:/system/framework/android.test.mock.jar*3186112116]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]#PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}};PCL[/system/framework/android.test.runner.jar*4168958247:/system/framework/android.test.mock.jar*3186112116:/system/framework/android.test.base.jar*836642756:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk*1281107701:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk!classes2.dex*3046356926:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk!classes3.dex*3669609536:/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.apk!classes4.dex*441989644:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk*2620136886:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes2.dex*2477232429:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes3.dex*200577597:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes4.dex*459870603:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes5.dex*3138339475:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes6.dex*2524343177:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes7.dex*579884723:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes8.dex*428512418:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes9.dex*3886037887:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes10.dex*2667058063:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes11.dex*718648484:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes12.dex*1171368960:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes13.dex*1313617355:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes14.dex*1278713434:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes15.dex*1756652330:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes16.dex*539602920:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes17.dex*200929656:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes18.dex*2188940808:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes19.dex*712876767:/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.apk!classes20.dex*2508992214])
+12-22 09:55:42.261  6892  6892 W ziparchive: Unable to open '/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.dm': No such file or directory
+12-22 09:55:42.261  6892  6892 W ziparchive: Unable to open '/data/app/~~NpHd8fd0zam-e84-vvQw-w==/com.presetcam.debug.test-Ysqbz-w6RF5AypAyU3z1Gw==/base.dm': No such file or directory
+12-22 09:55:42.265  6892  6892 W ziparchive: Unable to open '/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.dm': No such file or directory
+12-22 09:55:42.265  6892  6892 W ziparchive: Unable to open '/data/app/~~dVXs5CpY6L83OiesZ3Eqsw==/com.presetcam.debug-VSv5PYIbFnjFi7bQXB0bQw==/base.dm': No such file or directory
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4792bf2 com.android.cts.priv.ctsshim/10184} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{79b2b9c com.google.android.youtube/10139} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{122b0c0 com.android.internal.display.cutout.emulation.corner/10025} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{21ff1f9 com.android.internal.display.cutout.emulation.double/10048} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b5be326 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c181f9f com.google.android.onetimeinitializer/10127} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3e218ec com.google.android.ext.shared/10101} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d64b4b5 com.android.internal.systemui.navbar.gestural_wide_back/10007} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bee474a com.android.virtualmachine.res/10181} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b6916bb com.google.android.federatedcompute/10190} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4dd7d8 com.android.managedprovisioning.auto_generated_rro_product__/10024} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1f8e731 com.android.carrierconfig.auto_generated_rro_vendor__/10078} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e518e16 com.android.systemui.emulation.pixel_3_xl/10034} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d086397 com.android.systemui.emulation.pixel_4_xl/10059} BLOCKED
+12-22 09:55:42.443   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8b49984 com.android.systemui.emulation.pixel_fold/10009} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bc3c56d com.android.simappdialog.auto_generated_rro_product__/10030} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{7d075a2 com.android.htmlviewer/10114} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4e5a233 com.google.android.health.connect.backuprestore/10176} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3a3c9f0 com.android.systemui.auto_generated_rro_product__/10031} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{50211ac com.google.android.apps.messaging/10130} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{36449ee com.google.android.soundpicker/10137} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c4e2e8f com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{113951c com.google.android.configupdater/10129} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c6d3525 com.android.internal.emulation.pixel_3a_xl/10044} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4f16fa com.android.internal.emulation.pixel_6_pro/10018} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a0924ab com.android.internal.emulation.pixel_7_pro/10004} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{652e708 com.android.internal.emulation.pixel_8_pro/10058} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{be0fea1 com.android.internal.emulation.pixel_3a/10053} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{de7a8c6 com.android.internal.emulation.pixel_4a/10011} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{336087 com.android.internal.emulation.pixel_6a/10023} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cb36bb4 com.android.internal.emulation.pixel_7a/10033} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{46de3dd com.google.android.overlay.googlewebview/10049} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8258b52 com.google.android.hotspot2.osulogin/10180} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bdb7e23 com.android.simappdialog/10111} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ef58f20 com.android.internal.display.cutout.emulation.hole/10073} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2e9e0d9 com.android.internal.display.cutout.emulation.tall/10065} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ed0a9e com.android.internal.systemui.navbar.threebutton/10068} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{25dd97f com.android.camera2/10147} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1747d4c com.android.systemui.auto_generated_rro_vendor__/10076} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{18eb195 com.google.android.deskclock/10154} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{21b32aa com.android.internal.systemui.navbar.twobutton/10020} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a4c1e75 com.google.android.as/10124} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{1122238 com.google.android.gm/10144} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a75d211 com.android.internal.systemui.navbar.gestural_extra_wide_back/10045} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{451cf76 com.android.systemui.emulation.pixel_3/10015} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f4f7977 com.android.systemui.emulation.pixel_4/10037} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4e329e4 com.android.systemui.emulation.pixel_5/10071} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5d47e4d com.android.systemui.emulation.pixel_6/10074} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6836d02 com.android.systemui.emulation.pixel_7/10072} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2b83613 com.android.systemui.emulation.pixel_8/10070} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e9b0050 com.android.nfc.auto_generated_rro_product__/10027} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ff7b249 com.android.printspooler/10104} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{23f574e com.android.emergency.auto_generated_rro_product__/10041} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5e6206f com.google.android.connectivity.resources.goldfish.overlay/10079} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5b7d17c com.android.dreams.basic/10103} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3002a05 com.google.android.networkstack.tethering.emulator/10022} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8bd9a5a com.android.providers.settings.auto_generated_rro_product__/10002} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{95e548b com.google.android.as.oss/10122} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{96e8968 com.android.traceur.auto_generated_rro_product__/10005} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5e6181 com.google.android.devicelockcontroller/10170} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4ab0226 com.google.android.dialer/10128} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6dbae67 com.android.internal.emulation.pixel_3/10046} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{556d414 com.android.internal.emulation.pixel_4/10060} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{60e94bd com.android.internal.emulation.pixel_5/10012} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cb51ab2 com.android.internal.emulation.pixel_6/10038} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{eeaca03 com.android.internal.emulation.pixel_7/10067} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4d71d80 com.android.internal.emulation.pixel_8/10039} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b94bfb9 com.google.android.captiveportallogin/10116} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2d62ffe com.android.musicfx/10088} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{446035f com.google.android.apps.docs/10153} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bf24c7e com.google.android.apps.maps/10155} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{15091ac com.google.android.modulemetadata/10146} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2b89e75 com.google.android.markup/10135} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c614e0a com.android.providers.settings.auto_generated_rro_vendor__/10080} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f1767b com.google.android.webview/10134} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{70b1c98 com.google.android.rkpdapp/10177} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2a00e4 com.google.android.contacts/10152} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ece40d6 com.android.server.telecom.auto_generated_rro_product__/10032} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{116ff57 com.google.android.overlay.googleconfig/10055} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ce16a44 com.android.chrome/10149} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ef3272d com.android.bips.auto_generated_rro_product__/10035} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d459462 com.google.android.apps.customization.pixel/10145} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{fa239f3 com.google.android.tag/10083} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{aace6b0 com.google.android.overlay.permissioncontroller/10003} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6080929 com.google.android.partnersetup/10125} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2ec94ae com.google.android.apps.wallpaper.nexus/10141} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9c824f com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a71bddc com.google.android.nearby.halfsheet/10174} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e6f0ee5 com.android.theme.font.notoserifsource/10066} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5f14dba com.google.android.safetycenter.resources/10187} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{548f46b com.android.internal.display.cutout.emulation.waterfall/10040} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4adbc8 com.android.internal.systemui.navbar.transparent/10029} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{386b461 com.google.android.connectivity.resources/10173} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f568b86 com.android.providers.contacts.auto_generated_rro_product__/10019} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6006c47 com.google.android.feedback/10162} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{515ec74 com.google.android.printservice.recommendation/10108} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e19359d com.google.android.apps.photos/10140} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f25b2b3 com.google.android.calendar/10143} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{37fda12 com.google.android.documentsui/10098} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{dcd85e3 com.android.systemui.emulation.pixel_3a_xl/10021} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{fdf5be0 com.android.systemui.emulation.pixel_6_pro/10063} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f588e99 com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{77d855e com.android.systemui.emulation.pixel_8_pro/10001} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{3c89d3f com.google.mainline.telemetry/10151} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a0e560c com.android.carrierconfig.auto_generated_rro_product__/10064} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f9a7b55 com.android.providers.partnerbookmarks/10100} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f18996a com.android.wallpaper.livepicker/10090} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e33ce5b com.android.providers.telephony.auto_generated_rro_product__/10062} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a50c6f8 com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{cd477d1 com.google.mainline.adservices/10136} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{f9ee236 com.android.imsserviceentitlement/10117} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b56f537 com.google.android.healthconnect.controller/10175} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2475aa4 com.android.internal.emulation.pixel_2_xl/10016} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4d7c00d com.android.internal.emulation.pixel_3_xl/10056} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{36eebc2 com.android.internal.emulation.pixel_4_xl/10047} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c1badd3 com.android.internal.emulation.pixel_fold/10006} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{af17d10 com.android.bookmarkprovider/10113} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{74d5009 com.google.android.overlay.pixelconfigcommon/10014} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a44020e com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10050} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{c69542f com.android.systemui.emulation.pixel_3a/10013} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{bd95a3c com.android.systemui.emulation.pixel_4a/10000} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{b71e3c5 com.android.systemui.emulation.pixel_6a/10042} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{242311a com.android.systemui.emulation.pixel_7a/10017} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a012607 com.google.android.settings.intelligence/10118} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{6a2af82 com.google.android.projection.gearhead/10123} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{8ffde28 com.google.android.uwb.resources/10183} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{54a8693 com.android.cts.ctsshim/10185} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{591f741 com.google.android.wifi.resources/10178} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5c244e6 com.google.android.wifi.dialog/10179} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{4999a27 com.google.android.apps.wallpaper/10160} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{388b4d4 com.google.android.odad/10121} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{845c67d com.android.settings.auto_generated_rro_product__/10028} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9ddc972 com.android.internal.systemui.navbar.gestural/10051} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{ffd6588 com.google.android.apps.youtube.music/10156} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9264a40 com.android.bluetoothmidiservice/10107} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{d6d4d79 com.android.storagemanager.auto_generated_rro_product__/10026} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{9bb0abe com.google.android.cellbroadcastreceiver/10182} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{edda71f com.android.phone.auto_generated_rro_product__/10061} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{e45ca6c android.auto_generated_rro_product__/10069} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{2ec4835 com.android.internal.systemui.navbar.gestural_narrow_back/10052} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{a9914ca com.google.android.inputmethod.latin/10142} BLOCKED
+12-22 09:55:42.444   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{5bf963b android.auto_generated_rro_vendor__/10075} BLOCKED
+12-22 09:55:42.445   520   589 I AppsFilter: interaction: PackageSetting{96c21d3 com.presetcam.debug/10192} -> PackageSetting{efb2158 com.google.android.apps.restore/10120} BLOCKED
+12-22 09:55:42.451  6892  6892 I AndroidJUnitRunner: newApplication com.presetcam.PresetCamApp
+12-22 09:55:42.469  6892  6892 D WM-WrkMgrInitializer: Initializing WorkManager with default configuration.
+12-22 09:55:42.479  6892  6892 I AndroidJUnitRunner: onCreate Bundle[mParcelledData.dataSize=100]
+12-22 09:55:42.480  6892  6892 D AndroidJUnitRunner: Use the raw file system for managing file I/O.
+12-22 09:55:42.485  6892  6892 V TestEventClient: No service name argument was given (testDiscoveryService, testRunEventService or orchestratorService)
+12-22 09:55:42.491  6892  6911 D AndroidJUnitRunner: onStart is called.
+12-22 09:55:42.492  6892  6910 D CompatibilityChangeReporter: Compat change id reported: 160794467; UID 10192; state: ENABLED
+12-22 09:55:42.585  6892  6892 I PresetCamDiag: === App start: PresetCam 0.14.0 (17, debug) ===
+12-22 09:55:42.586   520  2290 I ActivityManager: Flag disabled. Ignoring finishAttachApplication from uid: 10192. pid: 6892
+12-22 09:55:42.592   520  2290 D CompatibilityChangeReporter: Compat change id reported: 161145287; UID 10192; state: ENABLED
+12-22 09:55:42.592  6892  6911 I InstrConnection: Could not send broadcast or register receiver (isolatedProcess?)
+12-22 09:55:42.601  6892  6911 I TestRunner: run started: 1 tests
+12-22 09:55:42.602  6892  6911 I TestRunner: started: everyLookOnTheGpuMatchesTheCpuReferenceOnFirstAndSecondUse(com.presetcam.uitest.LookRenderTest)
+12-22 09:55:42.746  6892  6925 D libEGL  : loaded /vendor/lib64/egl/libEGL_emulation.so
+12-22 09:55:42.747  6892  6925 D libEGL  : loaded /vendor/lib64/egl/libGLESv1_CM_emulation.so
+12-22 09:55:42.748  6892  6925 D libEGL  : loaded /vendor/lib64/egl/libGLESv2_emulation.so
+12-22 09:55:47.827   738   738 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-22 09:55:48.553  6892  6926 D ProfileInstaller: Installing profile for com.presetcam.debug
+12-22 09:55:48.867  1010  1034 I IPCThreadState: oneway function results for code 2 on binder at 0x7169b8dcc240 will be dropped but finished with status UNKNOWN_TRANSACTION
+12-22 09:55:48.949  1010  1034 I IPCThreadState: oneway function results for code 2 on binder at 0x7169b8de5fb0 will be dropped but finished with status UNKNOWN_TRANSACTION
+12-22 09:55:52.034   520   607 D ActivityManager: freezing 1365 android.process.acore
+12-22 09:55:57.827   738   738 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-22 09:56:00.030   738   827 D EGL_emulation: app_time_stats: avg=59999.87ms min=59999.87ms max=59999.87ms count=1
+12-22 09:56:00.032  1446  1891 I AiAiEcho: Predicting[0]: 
+12-22 09:56:00.032  1446  1891 I AiAiEcho: EchoTargets: 
+12-22 09:56:00.032  1446  1891 I AiAiEcho: Filtered by AiAi flag check: 
+12-22 09:56:00.033  1446  1891 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-22 09:56:00.033  1446  1891 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-22 09:56:00.057   738   738 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-22 09:56:07.827   738   738 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-22 09:56:08.825     0     0 W healthd : battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=3000000 cc=10 chg=a
+12-22 09:56:17.783  6892  6911 I TestRunner: finished: everyLookOnTheGpuMatchesTheCpuReferenceOnFirstAndSecondUse(com.presetcam.uitest.LookRenderTest)
+12-22 09:56:17.785  6892  6911 I TestRunner: run finished: 1 tests, 0 failed, 0 ignored
+12-22 09:56:17.787   520   537 I ActivityManager: Force stopping com.presetcam.debug appid=10192 user=0: finished inst
+12-22 09:56:17.788  6878  6878 I app_process: System.exit called, status: 0
+12-22 09:56:17.788  6878  6878 I AndroidRuntime: VM exiting with result code 0.
+12-22 09:56:17.790   520   537 E ActivityManager: Unable to freeze binder for 6892: -11
+12-22 09:56:17.791   520   541 D DisplayManagerService: Drop pending events for gone uid 10192
+12-22 09:56:17.989     0     0 I binder  : 520:537 ioctl 400c620e 71682d58e930 returned -11
+12-22 09:56:17.990     0     0 I binder  : 520:537 ioctl 400c620e 71682d58e930 returned -11
+12-22 09:56:17.792   520   537 I ActivityManager: Killing 6892:com.presetcam.debug/u0a192 (adj 0): stop com.presetcam.debug due to finished inst
+12-22 09:56:17.793   520   537 W ProcessStats: Tracking association SourceState{f6d8c1f com.google.android.googlequicksearchbox:search/10132 BTop #15800} whose proc state 2 is better than process ProcessState{15562a9 com.google.android.googlequicksearchbox:interactor/10132 pkg=com.google.android.googlequicksearchbox} proc state 4 (16 skipped)
+12-22 09:56:18.007     0     0 I binder  : undelivered TRANSACTION_COMPLETE
+12-22 09:56:18.008     0     0 I binder  : undelivered transaction 660313, process died.
+12-22 09:56:18.010     0     0 I logd    : logdr: UID=2000 GID=2000 PID=6931 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-22 09:56:17.808   520  2290 V ActivityManager: Got obituary of 6892:com.presetcam.debug
+12-22 09:56:17.810   334   334 I Zygote  : Process 6892 exited due to signal 9 (Killed)

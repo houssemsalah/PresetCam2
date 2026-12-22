@@ -1,0 +1,130 @@
+# Screen tour on the emulator
+
+- ok: Camera opens
+Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Panorama
+- capture-beauty: saved 1280×960 in 27837 ms. Message: No face found: saved without retouch
+- ok: Mode Beauty
+- FAIL: Mode Auto: IllegalStateException: Timed out after 30s waiting for photo saved
+- FAIL: Mode Photo: IllegalStateException: Screenshot failed
+- Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
+- ok: Mode Video
+- capture-pro: saved 1280×960 in 17377 ms. Message: none
+- ok: Mode Pro
+- ok: Mode Pro video
+- ok: Mode Panorama
+- Photo: label not on screen, set directly
+- Teal & orange: chip not reachable by swiping, set directly
+- FAIL: Looks panel: StaleObjectException: null
+- ok: Front camera
+- ok: Live sensor info
+- ok: Preset editor sheet
+- ok: Settings pages
+- FAIL: Camera Lab: IllegalStateException: 'Camera Lab' not found after scrolling
+- capture-for-editor: saved 1280×960 in 7164 ms. Message: none
+- Editor from the camera thumbnail: opened with 960x1280
+- ok: Editor opens from the camera thumbnail
+- ok: Editor opens from Settings
+- Editor: artemis2-crew 1920x2400, faces found by the editor: 4
+- ok: Editor loads a portrait
+- ok: Portrait tab
+- Smooth (Auto) slider to the right end: 100
+- ok: Portrait tool Smooth
+- Acne (Auto) slider to the right end: 100
+- ok: Portrait tool Acne
+- Skin tone (Auto) slider to the right end: 100
+- ok: Portrait tool Skin tone
+- Redness (Auto) slider to the right end: 100
+- ok: Portrait tool Redness
+- Dark circles (Auto) slider to the right end: 100
+- ok: Portrait tool Dark circles
+- Whiten (Auto) slider to the right end: 100
+- ok: Portrait tool Whiten
+- Eyes (Auto) slider to the right end: 100
+- ok: Portrait tool Eyes
+- Eye size (Auto) slider to the right end: 100
+- ok: Portrait tool Eye size
+- Slim (Auto) slider to the right end: 100
+- ok: Portrait tool Slim
+- Face light (Auto) slider to the right end: 100
+- ok: Portrait tool Face light
+- Contour (Auto) slider to the right end: 100
+- ok: Portrait tool Contour
+- Manual Smooth: strokes after one drag over the cheek: 1
+- Manual Smooth: eraser strokes: 1
+- Manual Smooth: Undo inside the tool leaves 1 stroke(s)
+- ok: Portrait Manual brush and eraser (Smooth)
+- ok: Light tab
+- Light / Exposure: drag to the ends +5.00 -> +5.00, -5.00 -> -5.00; double tap reset to 0.00; slow 60 dp drag gave +0.27; reset again 0.00
+- ok: Light slider Exposure
+- Light / Contrast: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Light slider Contrast
+- Light / Highlights: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Light slider Highlights
+- Light / Shadows: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Light slider Shadows
+- FAIL: Light slider Whites: IllegalStateException: No Whites slider in the panel
+- FAIL: Light slider Blacks: IllegalStateException: No Blacks slider in the panel
+- ok: Light sub-sliders appear under a used slider
+- ok: Colour tab
+- Colour / Temp: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Colour slider Temp
+- Colour / Tint: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Colour slider Tint
+- FAIL: Colour slider Vibrance: IllegalStateException: No Vibrance slider in the panel
+- FAIL: Colour slider Saturation: IllegalStateException: No Saturation slider in the panel
+- ok: Colour sub-sliders appear under a used slider
+- ok: Effects tab
+- Effects / Texture: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Effects slider Texture
+- Effects / Clarity: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Effects slider Clarity
+- Effects / Dehaze: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Effects slider Dehaze
+- Effects / Vignette: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- ok: Effects slider Vignette
+- Effects / Grain: drag to the ends 100 -> 100; double tap reset to 0; slow 60 dp drag gave 3; reset again 0
+- ok: Effects slider Grain
+- Vignette used: 3 of 6 sub-sliders show (Midpoint, Feather, Roundness, Highlights, Size, Roughness)
+- ok: Effects sub-sliders appear under a used slider
+- ok: Detail tab
+- Detail / Sharpening: drag to the ends 150 -> 150; double tap reset to 0; slow 60 dp drag gave 4; reset again 0
+- ok: Detail slider Sharpening
+- Detail / Noise reduction: drag to the ends 100 -> 100; double tap reset to 0; slow 60 dp drag gave 3; reset again 0
+- ok: Detail slider Noise reduction
+- FAIL: Detail slider Colour noise: IllegalStateException: No Colour noise slider in the panel
+- Sharpening used: 5 of 5 sub-sliders show (Radius, Detail, Masking, Detail, Detail)
+- ok: Detail sub-sliders appear under a used slider
+- Typed 1.25 into Exposure: slider now 1.25
+- ok: Type a value: tap the Exposure value
+- Effects Reset: Effects is default again: true
+- ok: Group Reset button
+- AI denoise without a model says: AI denoise needs a 63 MB download. It runs on the phone after that.; models sheet open: true
+- Denoise model downloaded from the app in 18 s
+- AI denoise preview took 169 s on the emulator's CPU; note: Kept the photo: the model changed colours or shapes too much
+- ok: AI tab: download the denoise model and run it
+- Compare mode now SIDE_BY_SIDE, against: Original
+- ok: Compare: split, side by side, off
+- Histogram shown: true; shadows clipped 0.08886272, highlights clipped 0.08665382
+- Clipping view on: true, label shown: false
+- ok: Histogram and clipping
+- Long press on the photo shows: Original
+- ok: Hold to compare (button and long press on the photo)
+- History: 90 entries (Noise reduction 0, Sharpening 75, Exposure +1.25, Vignette -40, Grain 30, Reset Effects), at 89
+- Saved a version, jumped to step 45, restored the version: settings back to 4 changed sliders; versions [Test version]
+- ok: History and versions
+- Detail patch while zoomed in: false
+- Detail patch after zooming out: false
+- ok: Pinch zoom and full-size detail
+- Undo changed the photo: true; Redo brought it back: true
+- ok: Editor undo and redo
+- Before save: tools Smooth 100 Auto, Whiten 100 Auto, Eye size 100 Auto, Slim 100 Auto, Smooth 55 Manual; sliders Exposure +1.25, Shadows +30, Temp +30, Sharpening 75
+- Save says: Saved a copy in Pictures/PresetCam. Your original is unchanged.
+- ok: Editor save
+- PresetCam offered for SEND of a photo: true
+- Gallery Share to PresetCam: editor opened 512x512
+- ok: Gallery Share to PresetCam
+- PresetCam offered for EDIT of a photo: false
+- Gallery Edit with PresetCam: editor opened 512x512
+- ok: Gallery Edit with PresetCam
+
+9 step(s) failed.
