@@ -26,6 +26,7 @@ import android.util.Range
 import android.util.Size
 import android.view.Surface
 import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.domain.motion.SlowMotionEncoder
 import java.io.File
 import java.util.concurrent.Executor
 
@@ -242,38 +243,44 @@ class HighSpeedRecorder(private val context: Context, private val diagnostics: D
     /**
      * An encoder that says it can take [size] at [fps] in real time: H.264 first, then HEVC. 1080p at
      * 240 fps is beyond many H.264 encoders, and an encoder that cannot keep up drops frames (R6: FHD240
-     * clips held about 97 frames per captured second). Uses the codecs' performance points (Android 10+)
-     * and falls back to their declared size and rate support.
+     * clips held about 97 frames per captured second). The choice is [SlowMotionEncoder.choose]; this
+     * reads each encoder's performance points (Android 10+) and declared size and rate support for it.
      */
     private fun videoEncoderFor(size: Size, fps: Int): Int = encoders.getOrPut(size to fps) {
-        val candidates = listOf(
-            android.media.MediaFormat.MIMETYPE_VIDEO_AVC to MediaRecorder.VideoEncoder.H264,
-            android.media.MediaFormat.MIMETYPE_VIDEO_HEVC to MediaRecorder.VideoEncoder.HEVC,
-        )
-        val chosen = candidates.firstOrNull { (mime, _) -> encoderHandles(mime, size, fps) }
+        val caps = SlowMotionEncoder.Codec.entries.flatMap { encoderCaps(it.mime, size, fps) }
+        val chosen = SlowMotionEncoder.choose(caps)
         if (chosen == null) {
             diagnostics.warn(TAG, "No encoder declares ${size.width}x${size.height}@$fps; using H.264 (frames may drop)")
             MediaRecorder.VideoEncoder.H264
         } else {
-            diagnostics.event(TAG, "Slow motion encoder ${chosen.first} for ${size.width}x${size.height}@$fps")
-            chosen.second
+            diagnostics.event(TAG, "Slow motion encoder ${chosen.mime} for ${size.width}x${size.height}@$fps")
+            when (chosen) {
+                SlowMotionEncoder.Codec.H264 -> MediaRecorder.VideoEncoder.H264
+                SlowMotionEncoder.Codec.HEVC -> MediaRecorder.VideoEncoder.HEVC
+            }
         }
     }
 
-    private fun encoderHandles(mime: String, size: Size, fps: Int): Boolean = try {
+    /** What every [mime] encoder says about [size] at [fps]; none when the codec list can't be read for it. */
+    private fun encoderCaps(mime: String, size: Size, fps: Int): List<SlowMotionEncoder.Caps> = try {
         android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
             .filter { it.isEncoder && it.supportedTypes.any { t -> t.equals(mime, ignoreCase = true) } }
-            .any { info ->
-                val video = info.getCapabilitiesForType(mime).videoCapabilities ?: return@any false
+            .mapNotNull { info ->
+                val video = info.getCapabilitiesForType(mime).videoCapabilities ?: return@mapNotNull null
                 val points = video.supportedPerformancePoints
-                if (!points.isNullOrEmpty()) {
-                    points.any { it.covers(android.media.MediaCodecInfo.VideoCapabilities.PerformancePoint(size.width, size.height, fps)) }
+                val covers = if (points.isNullOrEmpty()) {
+                    null
                 } else {
-                    video.areSizeAndRateSupported(size.width, size.height, fps.toDouble())
+                    points.any { it.covers(android.media.MediaCodecInfo.VideoCapabilities.PerformancePoint(size.width, size.height, fps)) }
                 }
+                SlowMotionEncoder.Caps(
+                    mime = mime,
+                    performancePointCovers = covers,
+                    declaresSizeAndRate = covers == null && video.areSizeAndRateSupported(size.width, size.height, fps.toDouble()),
+                )
             }
     } catch (e: IllegalArgumentException) {
-        false
+        emptyList()
     }
 
     private fun repeat(recording: Boolean) {
