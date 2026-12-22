@@ -115,8 +115,19 @@ class ScreenTourTest {
             pause(1500)
             shot("looks-open")
             listOf(Look.WARM_FILM, Look.TEAL_ORANGE, Look.MONO_RED, Look.VIVID_POP).forEach { look ->
-                val chip = scrollRowTo(look.label)
-                if (chip != null) chip.click() else camera().let { vm -> onMain { vm.setLook(look) } }.also { Gallery.note(section, "- ${look.label}: chip not reachable by swiping, set directly") }
+                var tapped = false
+                for (attempt in 0 until 3) {
+                    try {
+                        val chip = scrollRowTo(look.label) ?: break
+                        chip.click()
+                        tapped = true
+                        break
+                    } catch (e: androidx.test.uiautomator.StaleObjectException) {
+                        // The row redrew under the tap (the preview restyles as a look is chosen): find the chip again.
+                        pause(700)
+                    }
+                }
+                if (!tapped) camera().let { vm -> onMain { vm.setLook(look) } }.also { Gallery.note(section, "- ${look.label}: chip not reachable by swiping, set directly") }
                 pause(2000)
                 shot("look-${look.name.lowercase()}")
             }
@@ -310,7 +321,8 @@ class ScreenTourTest {
         }
         step("Type a value: tap the Exposure value") {
             tabTo("Light")
-            val label = labelRow("Exposure") ?: error("No Exposure slider")
+            waitRendered()
+            val label = labelRow("Exposure") ?: error("No Exposure slider (shows: ${panelTexts()})")
             val value = device.findObjects(By.text(Pattern.compile("[+-]?[0-9.]+ EV")))
                 .minByOrNull { abs(it.visibleCenter.y - label.centerY()) } ?: error("No Exposure value")
             value.click()
@@ -579,32 +591,71 @@ class ScreenTourTest {
     /** Bounds of the label of slider [label] in the develop panel, scrolled into view; [below] skips labels above that y. */
     private fun labelRow(label: String, below: Int? = null): android.graphics.Rect? {
         val dp = Gallery.target.resources.displayMetrics.density
-        repeat(6) { attempt ->
-            // The panel recomposes while it settles, so a found label can go stale: read bounds at once and retry.
-            val found = runCatching {
-                val tabsTop = device.findObject(By.text("AI"))?.visibleBounds?.top ?: return null
-                // The slider list ends where the tab's tool row starts (its title), else at the tabs: a
-                // swipe over the tool row scrolls the row sideways, never the sliders.
-                val listBottom = device.findObject(By.textStartsWith("Local tools"))?.visibleBounds?.top ?: tabsTop
-                // Reset's touch area reaches down over the first label, so its centre marks the panel top.
-                val reset = device.findObject(By.text("Reset"))?.visibleBounds?.centerY() ?: 0
-                val hits = device.findObjects(By.text(label)).map { it.visibleBounds }.filter { b ->
-                    b.centerY() > reset && b.bottom < listBottom && (below == null || b.top > below)
-                }
-                val full = hits.firstOrNull { it.height() >= 12 * dp && it.bottom + 30 * dp <= listBottom }
-                Triple(full, reset, listBottom)
-            }.getOrNull()
-            if (found?.first != null) return found.first
-            if (found != null) {
-                // Scroll the panel: down the list first, then back up.
-                val x = device.displayWidth / 2
-                val top = found.second + (24 * dp).toInt()
-                val bottom = found.third - (20 * dp).toInt()
-                if (attempt < 3) device.swipe(x, bottom, x, top, 20) else device.swipe(x, top, x, bottom, 20)
+        // The panel is scrolled towards its top first (where most sliders are), then towards its end.
+        var scrolls = 0
+        repeat(16) {
+            // The panel recomposes while the photo renders: a node can go stale between finding it and
+            // reading it, so each read stands alone, and a stale or half-built screen is just looked at
+            // again (it is not a reason to scroll).
+            val area = panelArea()
+            if (area == null) {
+                pause(600)
+                return@repeat
             }
+            val (top, listBottom) = area
+            val hits = runCatching { device.findObjects(By.text(label)) }.getOrDefault(emptyList())
+                .mapNotNull { o -> runCatching { o.visibleBounds }.getOrNull() }
+                .filter { b -> b.centerY() > top && b.bottom < listBottom && (below == null || b.top > below) }
+            hits.firstOrNull { it.height() >= 12 * dp && it.bottom + 30 * dp <= listBottom }?.let { return it }
+            if (scrolls >= 8) return null
+            val toTop = scrolls < 4
+            scrollPanel(toTop, top, listBottom)
+            scrolls++
             pause(500)
         }
         return null
+    }
+
+    /** The develop panel's slider list on screen: (Reset's centre, top of the tool row or the tabs), or null while it isn't laid out. */
+    private fun panelArea(): Pair<Int, Int>? = runCatching {
+        val tabsTop = device.findObject(By.text("AI"))?.visibleBounds?.top ?: return null
+        // The slider list ends where the tab's tool row starts (its title), else at the tabs: a
+        // swipe over the tool row scrolls the row sideways, never the sliders.
+        val listBottom = device.findObject(By.textStartsWith("Local tools"))?.visibleBounds?.top ?: tabsTop
+        // Reset's touch area reaches down over the first label, so its centre marks the panel top.
+        val reset = device.findObject(By.text("Reset"))?.visibleBounds?.centerY() ?: 0
+        reset to listBottom
+    }.getOrNull()
+
+    /**
+     * Scrolls the slider list one step towards its top ([toTop]) or its end. The list scrolls itself when
+     * UI automation sees it as scrollable; else a swipe at the left margin, clear of the slider thumbs
+     * (they sit in the middle at their default) so no slider is dragged by the scroll.
+     */
+    private fun scrollPanel(toTop: Boolean, top: Int, listBottom: Int) {
+        val dp = Gallery.target.resources.displayMetrics.density
+        val list = runCatching {
+            device.findObjects(By.scrollable(true)).filter { o ->
+                val b = o.visibleBounds
+                b.top >= top - (40 * dp).toInt() && b.bottom <= listBottom + (8 * dp).toInt() && b.height() > (60 * dp).toInt()
+            }.maxByOrNull { it.visibleBounds.height() }
+        }.getOrNull()
+        val dir = if (toTop) androidx.test.uiautomator.Direction.UP else androidx.test.uiautomator.Direction.DOWN
+        if (list != null && runCatching { list.scroll(dir, 0.7f); true }.getOrDefault(false)) return
+        val x = (40 * dp).toInt().coerceAtMost(device.displayWidth / 4)
+        val upper = top + (24 * dp).toInt()
+        val lower = listBottom - (20 * dp).toInt()
+        if (toTop) device.swipe(x, upper, x, lower, 20) else device.swipe(x, lower, x, upper, 20)
+    }
+
+    /** The texts in the develop panel, for a failure message that shows what was there instead. */
+    private fun panelTexts(): String {
+        val area = panelArea() ?: return "no panel"
+        return runCatching {
+            device.findObjects(By.textContains("")).mapNotNull { o ->
+                runCatching { if (o.visibleBounds.centerY() in area.first..area.second) o.text else null }.getOrNull()
+            }.joinToString(", ")
+        }.getOrDefault("?")
     }
 
     /**
@@ -614,7 +665,7 @@ class ScreenTourTest {
     private fun tryDevelopSlider(p: DevelopParam, keepAt: Float?) {
         val dp = Gallery.target.resources.displayMetrics.density
         // The panel can scroll or grow child rows between gestures, so find the slider's row again each time.
-        fun rowY(): Int = (labelRow(p.label) ?: error("No ${p.label} slider in the panel")).bottom + (15 * dp).toInt()
+        fun rowY(): Int = (labelRow(p.label) ?: error("No ${p.label} slider in the panel (shows: ${panelTexts()})")).bottom + (15 * dp).toInt()
         val left = (16 * dp).toInt()
         val right = device.displayWidth - (16 * dp).toInt()
         val mid = (left + right) / 2
@@ -908,16 +959,26 @@ class ScreenTourTest {
     }
 
     private fun scrollRowTo(text: String): UiObject2? {
-        val anchor = device.findObject(By.text(Look.NONE.label)) ?: device.findObject(By.text(Look.NATURAL.label))
-        val y = anchor?.visibleCenter?.y ?: return device.findObject(By.text(text))
+        // The row's height, read once from a chip that is on screen (any chip of the row will do).
+        val y = runCatching {
+            (device.findObject(By.text(Look.NONE.label)) ?: device.findObject(By.text(Look.NATURAL.label)))?.visibleCenter?.y
+        }.getOrNull() ?: looksRowY ?: return device.findObject(By.text(text))
+        looksRowY = y
         val w = device.displayWidth
-        repeat(12) {
-            device.findObject(By.text(text))?.let { return it }
-            device.swipe((w * 0.8).toInt(), y, (w * 0.3).toInt(), y, 20)
-            pause(500)
+        // Forward first, then back: a row left scrolled past the chip (by the look before) has it behind.
+        for (forward in listOf(true, false)) {
+            repeat(12) {
+                device.findObject(By.text(text))?.let { return it }
+                if (forward) device.swipe((w * 0.8).toInt(), y, (w * 0.3).toInt(), y, 20)
+                else device.swipe((w * 0.3).toInt(), y, (w * 0.8).toInt(), y, 20)
+                pause(500)
+            }
         }
         return device.findObject(By.text(text))
     }
+
+    /** The looks row's height on screen, kept once seen: after the row scrolls, None and Natural are off screen. */
+    private var looksRowY: Int? = null
 
     private fun waitFor(what: String, timeoutMs: Long, condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + timeoutMs
