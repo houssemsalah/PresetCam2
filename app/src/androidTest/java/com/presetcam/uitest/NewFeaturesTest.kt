@@ -254,6 +254,9 @@ class NewFeaturesTest {
                 val p = candidate ?: error("no non-favourite back photo preset outside group ${currentGroup.label}")
                 val group = PresetGroups.groupOf(p)
                 openBrowser()
+                // Group tabs hide while a search is typed: clear any search left from before.
+                device.findObject(By.desc("Clear search"))?.click()
+                pause(800)
                 val chip = findGroupChip(group.label) ?: error("no '${group.label}' tab in the browser")
                 chip.click()
                 pause(1000)
@@ -324,19 +327,23 @@ class NewFeaturesTest {
                 // so only the other groups are counted.
                 val labels = listOf("Vivid", "Warm", "Soft", "Cinematic", "Black & white", "Pro")
                 val seen = linkedSetOf<String>()
-                // Exact text, so "Vivid" does not match the "Vivid pop" chip; Pro carries a caption.
+                val chip = device.findObject(By.text("Original").clickable(true)) ?: device.findObject(By.text("True tone"))
+                // A group label sits above the look chips (the row labels the group in view), so
+                // a label counts when its text ends above the chips' top edge. Exact text, so
+                // "Vivid" does not match a "Vivid pop" chip; Pro carries a caption.
+                val chipTop = chip?.visibleBounds?.top ?: Int.MAX_VALUE
                 fun look() = labels.filter { label ->
-                    val selector = if (label == "Pro") By.textStartsWith("Pro").clickable(false) else By.text(label).clickable(false)
-                    device.findObject(selector) != null
+                    val selector = if (label == "Pro") By.textStartsWith("Pro") else By.text(label)
+                    device.findObjects(selector).any { o -> runCatching { o.visibleBounds.bottom <= chipTop + 4 }.getOrDefault(false) }
                 }.forEach { seen += it }
                 look()
                 shot("looks-row")
-                val chip = device.findObject(By.text("Original").clickable(true)) ?: device.findObject(By.text("True tone"))
                 if (chip != null) {
                     val y = chip.visibleBounds.centerY()
-                    repeat(6) {
-                        device.swipe((device.displayWidth * 0.85).toInt(), y, (device.displayWidth * 0.15).toInt(), y, 30)
-                        pause(700)
+                    // Slow, short drags (no fling), so every group passes under the label.
+                    repeat(16) {
+                        device.swipe((device.displayWidth * 0.7).toInt(), y, (device.displayWidth * 0.3).toInt(), y, 60)
+                        pause(600)
                         look()
                     }
                     shot("looks-row-end")
@@ -493,10 +500,14 @@ class NewFeaturesTest {
                     val s = camera().uiState.value.assistant
                     s.shutterSound == !anyOn && s.recordingSounds == !anyOn
                 }
-                val desc2 = device.wait(Until.findObject(By.res("sounds")), 3_000)?.contentDescription.orEmpty()
                 shot("sounds-${if (anyOn) "off" else "on"}")
+                // The IconButton node (tagged) and its icon (labelled) can be separate nodes to
+                // UiAutomator: look the label up on its own.
                 val want = if (anyOn) "Camera sounds off" else "Camera sounds on"
-                if (!desc2.startsWith(want)) error("button says '$desc2' after the tap, expected '$want…'")
+                if (device.wait(Until.findObject(By.descStartsWith(want)), 3_000) == null) {
+                    val other = device.findObject(By.descStartsWith("Camera sounds"))?.contentDescription
+                    error("button label after the tap is '${other ?: "not found"}', expected '$want…'")
+                }
                 click(By.res("sounds"))
                 waitFor("both sounds $anyOn", 5_000) {
                     val s = camera().uiState.value.assistant
@@ -522,7 +533,7 @@ class NewFeaturesTest {
     private fun openViewerOn(uri: Uri) {
         backToCamera()
         if (camera().uiState.value.lastCapture != uri) error("last capture is ${camera().uiState.value.lastCapture}, not $uri")
-        click(By.desc("Gallery, last capture"))
+        click(By.res("thumbnail"))
         device.wait(Until.findObject(By.desc("Looks")), 15_000) ?: error("viewer did not open from the thumbnail")
         pause(800)
     }
@@ -602,10 +613,20 @@ class NewFeaturesTest {
     }
 
     /** Preset ids of the cards on screen, top first. */
-    private fun visibleCards(): List<String> =
-        device.findObjects(By.res(Pattern.compile("(.*:id/)?preset_card_.*")))
-            .sortedBy { it.visibleBounds.top }
-            .mapNotNull { it.resourceName?.substringAfter("preset_card_") }
+    /** Card ids top to bottom; read again when the list was still settling (stale nodes). */
+    private fun visibleCards(): List<String> {
+        repeat(5) {
+            try {
+                return device.findObjects(By.res(Pattern.compile("(.*:id/)?preset_card_.*")))
+                    .map { it.visibleBounds.top to it.resourceName }
+                    .sortedBy { it.first }
+                    .mapNotNull { it.second?.substringAfter("preset_card_") }
+            } catch (e: StaleObjectException) {
+                pause(500)
+            }
+        }
+        error("the preset list kept changing while it was read")
+    }
 
     /** The browser's tab for [label] (clickable; the group headers are not), swiping the tab row if needed. */
     private fun findGroupChip(label: String): UiObject2? {
@@ -724,7 +745,7 @@ class NewFeaturesTest {
         click(By.desc(Pattern.compile("Take photo.*")))
         waitFor("photo saved", 120_000) { camera().uiState.value.lastCapture != before && !camera().uiState.value.busy }
         val uri = requireNotNull(camera().uiState.value.lastCapture)
-        device.wait(Until.findObject(By.desc("Gallery, last capture")), 15_000) ?: error("thumbnail 'Gallery, last capture' not shown after the photo")
+        device.wait(Until.findObject(By.res("thumbnail")), 15_000) ?: error("thumbnail 'Gallery, last capture' not shown after the photo")
         pause(1000)
         note("- Photo: $uri")
         return uri

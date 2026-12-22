@@ -236,8 +236,8 @@ class ScreenTourTest {
             selectMode(ShootingMode.PHOTO)
             capture("capture-for-editor")
             // The thumbnail is labelled "Gallery, last capture" once the new photo is indexed.
-            device.wait(Until.hasObject(By.desc("Gallery, last capture")), 20_000)
-            click(By.desc("Gallery, last capture"))
+            device.wait(Until.hasObject(By.res("thumbnail")), 20_000)
+            click(By.res("thumbnail"))
             waitFor("gallery viewer open", 15_000) { device.hasObject(By.desc("Edit")) }
             pause(1500)
             shot("gallery-viewer")
