@@ -791,6 +791,8 @@ fun CameraScreen(
                     lookOn = looksUsable && (preset.look != Look.NONE || !preset.filter.isIdentity),
                     presetName = state.presets.firstOrNull { it.id == state.selectedPresetId }?.name,
                     notices = noticeLines.size,
+                    looksOpen = showLooks,
+                    presetsOpen = showPresets,
                     onLooks = { tick(); showPresets = false; showLooks = !showLooks },
                     onPresets = { tick(); showLooks = false; showPresets = !showPresets },
                     onNotices = { noticesNow = noticeLines; showNotices = true },
@@ -1564,6 +1566,8 @@ private fun TopStatusRow(
     lookOn: Boolean,
     presetName: String?,
     notices: Int,
+    looksOpen: Boolean,
+    presetsOpen: Boolean,
     onLooks: () -> Unit,
     onPresets: () -> Unit,
     onNotices: () -> Unit,
@@ -1578,8 +1582,8 @@ private fun TopStatusRow(
         presetName?.let { "preset $it" },
     ).joinToString(", ")
     Row(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End),
+        modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -1592,24 +1596,40 @@ private fun TopStatusRow(
             megapixels?.let { StatusText("${it}M", turn) }
             if (timerSeconds > 0) StatusText("${timerSeconds}s", turn, accent = true)
         }
-        if (lookOn) {
-            Icon(
-                Icons.Outlined.AutoAwesome, "Show looks", tint = CamColors.Accent,
-                modifier = Modifier.size(19.dp).rotateWithPhone(turn).clip(CircleShape).clickable(onClick = onLooks),
-            )
+        // While the looks or presets panel is open its mark stays here, lit, as the way to close it
+        // (the stock camera closes its filter panel from the same icon). Each mark has a full touch area.
+        if (lookOn || looksOpen) {
+            StatusMark(Icons.Outlined.AutoAwesome, if (looksOpen) "Hide looks" else "Show looks", turn, open = looksOpen, onClick = onLooks)
         }
-        presetName?.let {
-            Icon(
-                Icons.Outlined.PhotoFilter, "Preset $it. Show presets", tint = CamColors.Accent,
-                modifier = Modifier.size(19.dp).rotateWithPhone(turn).clip(CircleShape).clickable(onClick = onPresets),
+        if (presetName != null || presetsOpen) {
+            StatusMark(
+                Icons.Outlined.PhotoFilter,
+                if (presetsOpen) "Hide presets" else "Preset $presetName. Show presets",
+                turn,
+                open = presetsOpen,
+                onClick = onPresets,
             )
         }
         if (notices > 0) {
-            Icon(
-                Icons.Outlined.WarningAmber, "Notices ($notices). Read them", tint = CamColors.Accent,
-                modifier = Modifier.size(19.dp).rotateWithPhone(turn).clip(CircleShape).clickable(onClick = onNotices).testTag("notices"),
-            )
+            StatusMark(Icons.Outlined.WarningAmber, "Notices ($notices). Read them", turn, tag = "notices", onClick = onNotices)
         }
+    }
+}
+
+/** A tappable mark in the top row: a 19 dp icon in a 36 dp round touch area, ringed while its panel is open. */
+@Composable
+private fun StatusMark(icon: ImageVector, description: String, turn: State<Float>, open: Boolean = false, tag: String? = null, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(if (open) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+            .clickable(onClickLabel = description, onClick = onClick)
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = CamColors.Accent, modifier = Modifier.size(19.dp).rotateWithPhone(turn))
     }
 }
 

@@ -10,7 +10,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Brush as BrushIcon
 import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import com.presetcam.ui.theme.Motion
@@ -310,6 +315,20 @@ internal fun ValueSlider(
             Modifier
                 .fillMaxWidth()
                 .height(30.dp)
+                // A real slider for TalkBack and UI automation: its name, value and range, and it can be set.
+                .semantics {
+                    contentDescription = "$label slider"
+                    stateDescription = valueText
+                    progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(low, high), low..high)
+                    if (enabled) {
+                        setProgress { target ->
+                            start()
+                            move(snap(target.coerceIn(low, high)))
+                            end()
+                            true
+                        }
+                    }
+                }
                 .pointerInput(low, high, default, enabled) {
                     if (!enabled) return@pointerInput
                     val slop = viewConfiguration.touchSlop

@@ -52,6 +52,8 @@ import com.presetcam.ui.editor.EditorLookRender
 import com.presetcam.ui.theme.CamColors
 import com.presetcam.ui.theme.rememberReduceMotion
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Looks as the stock camera shows its filters: a filmstrip of small pictures of what the camera
@@ -81,10 +83,16 @@ fun LookBrowser(
         }
     }
     // Every look's picture from the same frame, made off the main thread whenever the frame changes.
+    // Each picture replaces its old one as soon as it is ready, so a slow phone (or a frame that
+    // changes before all are made) never leaves the strip blank, and the main thread never renders.
     val thumbs by produceState(emptyMap<Look, ImageBitmap>(), frame, looks) {
         val source = frame?.takeIf { !it.isRecycled } ?: return@produceState
-        val plain = source.asImageBitmap()
-        value = looks.associateWith { look -> EditorLookRender.full(source, look)?.asImageBitmap() ?: plain }
+        val copy = withContext(Dispatchers.Default) { source.copy(source.config ?: Bitmap.Config.ARGB_8888, false) } ?: return@produceState
+        val plain = copy.asImageBitmap()
+        for (look in looks) {
+            val picture = withContext(Dispatchers.Default) { EditorLookRender.full(copy, look)?.asImageBitmap() } ?: plain
+            value = value + (look to picture)
+        }
     }
     val turn = LocalIconRotation.current
     LazyRow(

@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.InputDevice
@@ -616,6 +617,14 @@ class ScreenTourTest {
     }
 
     /** Bounds of the label of slider [label] in the develop panel, scrolled into view; [below] skips labels above that y. */
+    /**
+     * Drops UI automation's cached view of the screen. The editor re-renders the photo all the time and
+     * the cache kept slider rows from before a scroll or a tab change (rows on screen read as missing).
+     */
+    private fun freshTree() {
+        if (Build.VERSION.SDK_INT >= 34) runCatching { instrumentation.uiAutomation.clearCache() }
+    }
+
     private fun labelRow(label: String, below: Int? = null): android.graphics.Rect? {
         val dp = Gallery.target.resources.displayMetrics.density
         // The panel is scrolled towards its top first (where most sliders are), then towards its end.
@@ -624,14 +633,22 @@ class ScreenTourTest {
             // The panel recomposes while the photo renders: a node can go stale between finding it and
             // reading it, so each read stands alone, and a stale or half-built screen is just looked at
             // again (it is not a reason to scroll).
+            freshTree()
             val area = panelArea()
             if (area == null) {
                 pause(600)
                 return@repeat
             }
             val (top, listBottom) = area
-            val hits = runCatching { device.findObjects(By.text(label)) }.getOrDefault(emptyList())
+            // The label's own text, else the slider (its track sits right under the label, so its
+            // top stands in for the label's bottom).
+            val labels = runCatching { device.findObjects(By.text(label)) }.getOrDefault(emptyList())
                 .mapNotNull { o -> runCatching { o.visibleBounds }.getOrNull() }
+            val tracks = runCatching { device.findObjects(By.desc("$label slider")) }.getOrDefault(emptyList())
+                .mapNotNull { o -> runCatching { o.visibleBounds }.getOrNull() }
+                .filter { it.height() >= 20 * dp }
+                .map { b -> android.graphics.Rect(b.left, b.top - (22 * dp).toInt(), b.right, b.top) }
+            val hits = (labels + tracks)
                 .filter { b -> b.centerY() > top && b.bottom < listBottom && (below == null || b.top > below) }
             // The slider is drawn just under its label; it only needs to be inside the list to be touched.
             hits.firstOrNull { it.height() >= 8 * dp && it.bottom + 24 * dp <= listBottom }?.let { return it }
@@ -679,6 +696,7 @@ class ScreenTourTest {
 
     /** The texts in the develop panel, for a failure message that shows what was there instead. */
     private fun panelTexts(): String {
+        freshTree()
         val area = panelArea() ?: return "no panel"
         return runCatching {
             device.findObjects(By.textContains("")).mapNotNull { o ->
@@ -1008,7 +1026,22 @@ class ScreenTourTest {
     /** Finds [text] in the editor's tool row, swiping the row left, then back right. */
     private fun toolRowTo(text: String): UiObject2? {
         // After Apply or Cancel the tool panel slides away; wait for the row to come back.
+        freshTree()
         device.wait(Until.findObject(By.text(text)), 5_000)?.let { return it }
+        searchToolRow(text)?.let { return it }
+        // Portrait tools sit in groups (Skin, Face shape, Makeup, Body): look in each one.
+        for (group in listOf("Skin", "Face shape", "Makeup", "Body")) {
+            val tab = device.findObject(By.text(group)) ?: continue
+            tab.click()
+            pause(700)
+            freshTree()
+            searchToolRow(text)?.let { return it }
+        }
+        return null
+    }
+
+    private fun searchToolRow(text: String): UiObject2? {
+        device.findObject(By.text(text))?.let { return it }
         device.wait(Until.hasObject(By.text("Portrait")), 5_000)
         val tabs = device.findObject(By.text("Portrait"))?.visibleBounds ?: return null
         val dp = Gallery.target.resources.displayMetrics.density
@@ -1026,6 +1059,7 @@ class ScreenTourTest {
         for (forward in listOf(true, false)) {
             var last = ""
             for (i in 0 until 14) {
+                freshTree()
                 device.findObject(By.text(text))?.let { return it }
                 val now = visibleText()
                 if (now == last) break
