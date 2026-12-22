@@ -162,7 +162,7 @@ object LookRecipes {
             hue = b(-4f, -8f, -10f, 30f, 10f, -4f, 0f, 4f),
             bandSaturation = b(0.2f, 0.1f, 0.05f, -0.25f, 0.15f, 0.1f, 0f, 0.05f),
             bandLuminance = b(-0.02f, 0f, 0f, -0.03f, 0f, -0.03f, 0f, 0f),
-            shadowHue = 215f, shadowAmount = 0.036f, highlightHue = 45f, highlightAmount = 0.04f, grain = 0.14f,
+            shadowHue = 215f, shadowAmount = 0.042f, highlightHue = 45f, highlightAmount = 0.04f, grain = 0.14f,
         ),
         Look.BLEACH_BYPASS to LookRecipe(
             curve = s(1.0f, 0f, 0.97f, 0.48f), saturation = 0.5f, chromaFollow = 0.2f,
