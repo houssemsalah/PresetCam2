@@ -1,5 +1,9 @@
 package com.presetcam.ui.editor
 
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -399,11 +403,17 @@ internal fun PanelChip(
     val shape = RoundedCornerShape(16.dp)
     Row(
         modifier
+            // 32 dp to look at, 48 dp to touch.
+            .minimumInteractiveComponentSize()
             .height(32.dp)
             .clip(shape)
             .background(if (selected) EditorColors.AccentSoft else EditorColors.Chip)
             .border(1.dp, if (selected) EditorColors.Accent else Color.Transparent, shape)
             .clickable(enabled = enabled, onClick = onClick)
+            .semantics {
+                this.selected = selected
+                if (marked) stateDescription = "Changed"
+            }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

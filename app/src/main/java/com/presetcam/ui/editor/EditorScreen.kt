@@ -162,7 +162,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -355,7 +360,7 @@ private fun Intro(loading: Boolean, onPick: () -> Unit) {
             modifier = Modifier.size(56.dp),
         )
         Spacer(Modifier.height(16.dp))
-        Text("Edit a photo", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text("Edit a photo", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(8.dp))
         Text(
             "Retouch faces, adjust light and colour, and paint edits by hand. Your original is never changed.",
@@ -1029,14 +1034,15 @@ private fun ToolPicker(state: EditorState, viewModel: EditorViewModel, title: St
 private fun TabsRow(state: EditorState, viewModel: EditorViewModel) {
     Column(Modifier.fillMaxWidth().background(EditorColors.Panel)) {
         // The tabs share the width equally, so none is pushed off a narrow screen.
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 6.dp).selectableGroup()) {
             EditorTab.entries.forEach { tab ->
                 val selected = tab == state.tab
                 Column(
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { viewModel.selectTab(tab) }
+                        // A tab, so TalkBack says "Light, tab, selected, 1 of 6".
+                        .selectable(selected = selected, role = Role.Tab) { viewModel.selectTab(tab) }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -1068,6 +1074,11 @@ private fun ToolItem(icon: ImageVector, label: String, dimmed: Boolean, applied:
             .width(70.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
+            // The accent ring and dot say "in use" by colour only; say it in words too.
+            .semantics {
+                role = Role.Button
+                if (applied) stateDescription = "Applied" else if (dimmed) stateDescription = "Not in use"
+            }
             .alpha(if (dimmed) 0.4f else 1f)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
