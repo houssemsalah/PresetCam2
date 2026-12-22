@@ -230,7 +230,9 @@ class SettingsEffectTest {
                     choice.click()
                     pause(700)
                     r.changedTo = option
-                    val text = rowText(findRow(c.title))
+                    // The summary under the title updates a moment after the dialog closes.
+                    var text = rowText(findRow(c.title))
+                    repeat(6) { if (!text.contains(option)) { pause(500); text = rowText(findRow(c.title)) } }
                     if (!text.contains(option)) fail(c.case, "${c.title}: row shows '$text', expected '$option'")
                 }
             } catch (e: Throwable) {
@@ -784,21 +786,33 @@ class SettingsEffectTest {
         if (!onCamera()) error("Could not get back to the camera screen")
     }
 
-    /** The settings row whose text starts with [title], scrolling the list down, then up. */
+    /**
+     * The settings row whose text starts with [title]: back to the top, then slow drags down that
+     * stop before the finger lifts, so no row is flung past between two looks.
+     */
     private fun findRow(title: String): UiObject2 {
         fun find(): UiObject2? = device.findObject(By.textStartsWith(title))
         find()?.let { return it }
-        for (down in listOf(true, false)) {
-            var last = ""
-            for (i in 0 until 60) {
-                find()?.let { return it }
-                val now = visibleText()
-                if (now == last) break
-                last = now
-                swipe(down)
-            }
+        val w = device.displayWidth
+        val h = device.displayHeight
+        var last = ""
+        for (i in 0 until 60) {
+            val now = visibleText()
+            if (now == last) break
+            last = now
+            device.swipe(w / 2, (h * 0.35).toInt(), w / 2, (h * 0.75).toInt(), 15)
+            pause(500)
         }
-        error("Settings row '$title' not found")
+        last = ""
+        for (i in 0 until 250) {
+            find()?.let { return it }
+            val now = visibleText()
+            if (now == last) break
+            last = now
+            device.swipe(w / 2, (h * 0.65).toInt(), w / 2, (h * 0.45).toInt(), 60)
+            pause(600)
+        }
+        return find() ?: error("Settings row '$title' not found")
     }
 
     /** All text of a row: its own (merged) text and that of its parent's children. */
