@@ -4,7 +4,21 @@ Source: `docs/test-cases.csv` / `docs/TEST_TABLE.md` after the full phone round 
 (Galaxy S25 Ultra, rear and front). Register at the time of writing: 29 Pass, 178 Partial, 38 Fail,
 6 Blocked, 3 Skipped.
 
-Fix state as of 22 Dec: every item below is written in code (uncommitted, not yet built or installed); see the summary table.
+Fix state as of 22 Dec: every item below is written in code, committed (16890fb onwards) and built by CI on
+branch `claude/presetcam-0.14.0-auto-colour`; not yet installed on a phone. See the summary table and the
+status section below.
+
+### Status 22 Dec (after the fix round, before the phone round)
+
+| Area | State | Commits |
+|---|---|---|
+| R4 item 4 | **Done.** Auto exposure on photo presets holds the slowest-shutter setting on every frame: the AE target frame-rate range's lower bound is 1/slowest (`AeFrameRate`, 5 unit tests); faster limits get the closest range and the still keeps the Auto ISO clamp at the shutter as the fallback. Phone check: does the HAL honour the range (frame durations in the capture result). | fdd57df |
+| R13 Monk skin | **Written, CI pending.** One cast limit (0.015) for every complexion; the looser deep-skin limit was removed. The LUT skin gate now opens from L 0.08 and chroma 0.002 at the deep end and, below chroma 0.02, down through red to 320°, so the lattice neighbours of MST 9-10 are protected; true neutrals keep the look's toning. Failures list the 8 lattice corners. | 31ef1bf, 0087ff9 |
+| Editor GPU develop engine | **Half fixed.** On the emulator the GPU kernel was 92% off even at defaults. Cause 1: a global constant array (`MIX_C`) and a global written inside a function (`bandIndex`), legal GLSL ES 3.00 that the emulator's GLSL translator mistranslates; now a function and an out parameter. Defaults and every compiled-out variant match. Still off: Highlights, Shadows, Clarity, Dehaze, the four sliders that read the guide and haze analysis textures; a probe of those reads is running. Unknown whether real phones are affected: needs the Samsung RTL S25 run (`DevelopGpuCheckTest`). | 91f602a-4e5f182 (diagnosis), 704d604 (fix), 9249b11 (probe) |
+| CI | **Done.** `android.yml` runs unit tests, lint, debug/test APKs and release as parallel jobs (about 6 min wall), the debug APK is published only after all pass; actions on their Node 24 versions; Gradle retries failed dependency downloads. `ui-tests.yml` has an `only` input for quick runs of chosen classes; `DevelopGpuCheckTest` fails loudly when the editor GPU falls back. | 3ced4c6, bdb8164, 3ac0b04 |
+| Emulator tour | **Fixed, re-run pending.** Sliders found above the "Local tools" row, lists searched to both ends until they stop moving, 90 s capture wait. | 7a18c26, 8f7aae1 |
+| Zoom read-back | **Done.** `effectiveZoom` ignores implausible focal lengths and digital ratios (the emulator reported 2222.6x). | 8f7aae1 |
+| Needs a phone | R16 re-measure, F02/F03 timing, R17/R18 10-minute recording and heat, R21 timing (proxy render built and unit-tested; GPU skin smoothing not built, the proxy alone meets the < 3 s target on paper), visual judgement of every look and tool. | — |
 
 This plan groups every failure and every defect hidden inside a Partial by **root cause**, states how
 sure we are of that cause, and gives for each: the fix, the unit test that locks it, and the device
@@ -64,7 +78,7 @@ Register after the second look: 29 Pass, 144 Partial, 71 Fail, 7 Blocked, 3 Skip
 | R1 | Out of memory in three paths (finishing, merging, face retouch) + 2 app crashes | F04 F05 F09 M02 M06 C01 P49 P50 N02 N13 M08, editor crash | P0 | Confirmed (D1, D2) | written 22 Dec, not yet built: streamed finishing, memory budget per merge, live prefetch check, one merge at a time, proxy face retouch, editor OOM fallback, peak heap logged, fallback shown |
 | R2 | Editor hides the tab tools behind the develop sliders | N16 N17 N18 N19 (E06 remark) | P0 | Confirmed | written 22 Dec, not yet built: tools labelled as local tools, reachability unit test |
 | R3 | Locked 3x lens refused for RAW: asked a size it does not stream | C03 N27 | P0 | Strong | written 22 Dec, not yet built: lens list loaded before a locked bind, RAW refused on a lens whose RAW size the library cannot pick (JPEG from that lens, warned), JPEG-on-lens fallback |
-| R4 | R4a manual still hangs 54 s until Auto returns; R4b slowest-shutter clamp bug | C07 ST23 | P1 | Confirmed (D3, D4) | written 22 Dec, not yet built: manual stills skip the AE precapture, flash off, 3 s watchdog deletes late files, slowest-shutter clamp fixed, live options set before the request, visible read-back |
+| R4 | R4a manual still hangs 54 s until Auto returns; R4b slowest-shutter clamp bug | C07 ST23 | P1 | Confirmed (D3, D4) | built (CI): manual stills skip the AE precapture, flash off, 3 s watchdog deletes late files, slowest-shutter clamp fixed, live options set before the request, visible read-back; item 4 done 22 Dec (AE frame-rate range, fdd57df); phone check pending |
 | R5 | Video label and saved file disagree; no fallback warning | V01 V10 N11 P08 | P0 | Open | written 22 Dec, not yet built: bound size and real frame rate on the label and in warnings, finished file measured |
 | R6 | Slow motion encodes too few frames | V04 | P1 | Open | written 22 Dec, not yet built: camera and encoder frame counts logged, encoder chosen by declared 240 fps support, short clips reported |
 | R7 | Refused bind drops the lens lock before Ultra HDR; Ultra HDR promise wrong | C04 | P1 | Confirmed | written 22 Dec, not yet built: Ultra HDR dropped before the lens lock, gain map recorded in read-back, warning reworded |
@@ -73,7 +87,7 @@ Register after the second look: 29 Pass, 144 Partial, 71 Fail, 7 Blocked, 3 Skip
 | R10 | Front camera exposes no accessibility tree | C14 (and blocked automation) | P1 | Open | written 22 Dec, not yet built: screen-flash view only while flash is on, kept out of accessibility; tour checks both cameras |
 | R11 | Hold-for-burst ends after 0 photos | ST19 | P2 | Strong | written 22 Dec, not yet built: release stops after the frame in flight, burst frames skip the focus wait |
 | R12 | ~~Read-back missing~~ withdrawn: logged late (retouch 11 s) / killed by the test script | P05 P22 | — | Rejected (D10) | none (withdrawn) |
-| R13 | Looks move skin hue/chroma beyond the clamp | L21 (L22) | P1 | Open (measurement vs real output) | written 22 Dec, not yet built: skin mask covers the whole Monk scale, Monk test at 100% and 150% (L22: skin held at the design) |
+| R13 | Looks move skin hue/chroma beyond the clamp | L21 (L22) | P1 | Open (measurement vs real output) | built (CI): skin mask covers the whole Monk scale incl. lattice neighbours, Monk test at 100% and 150% with one cast limit for every complexion (31ef1bf, 0087ff9; CI pending) |
 | R14 | Smaller defects: one-file re-merge silent, focus enhancer never lights, motion photo has no pre-roll, error-log noise | N15 C18 ST32 N26 | P2 | mixed | written 22 Dec, not yet built: N15 message, C18 tolerant trigger with logging, ST32 rotation keeps the clip and pre-roll logged, N26 levels and zoom race; F02/F03 to measure |
 | R15 | RAW developer: platform path sideways; own developer 0.55 EV darker than the camera JPEG | N05 | P1 | Confirmed (D19) | written 22 Dec, not yet built: platform-decoded DNGs turned upright, base tone curve (+1 EV mid-tones) in the own developer |
 | R16 | ~~Looks clip~~ withdrawn (measured on LUT atlases, D16); 5x darker/more saturated note stays | Q18 | P2 | — | re-measure after R23; no extra 5x colour stage in code |
@@ -81,7 +95,7 @@ Register after the second look: 29 Pass, 144 Partial, 71 Fail, 7 Blocked, 3 Skip
 | R18 | Long recordings stop early on a phantom release | V09 | P1 | Open | written 22 Dec, not yet built: every start and stop logged with its source, recorder-ended takes logged with the reason, hold-release only stops a hold take |
 | R19 | Works, but the core claim is unproven (needs real scene/person) | G02 G08–G21 C12 K06 ST33 ST34 V03 C08 | — | — | test only |
 | R20 | A transient camera refusal (rebind race, CAMERA_IN_USE) is remembered as permanent; the lens lock is lost for the session | C04 5x, P07/P45 fallbacks | P1 | Confirmed (D6) | written 22 Dec, not yet built: wait for the old camera to close, one retry per refusal, failures expire unless repeated |
-| R21 | Face retouch takes 11 s on a 12 MP photo | P22, G-tools | P2 | Confirmed (D10) | written 22 Dec, not yet built: face tools run at a 720 px face and add their change at full size |
+| R21 | Face retouch takes 11 s on a 12 MP photo | P22, G-tools | P2 | Confirmed (D10) | built (CI): face tools run at a 720 px face and add their change at full size; GPU skin smoothing not built; phone timing pending |
 | R22 | Settings Extract writes `null` for a boolean and its own import rejects it | K05 N23 | P2 | Confirmed on 19 Dec build (D11) | written 22 Dec, not yet built: import reads null as the default; null-field import test |
 
 **Corrections from the data:** R1 covers three code paths and two app crashes (D1, D2). R4 splits into
