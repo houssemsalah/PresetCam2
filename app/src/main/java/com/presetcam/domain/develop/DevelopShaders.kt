@@ -265,7 +265,7 @@ const float VIBRANCE_UP = ${f(DevelopKernel.VIBRANCE_UP)};
 const float VIBRANCE_DOWN = ${f(DevelopKernel.VIBRANCE_DOWN)};
 const float GAMUT_KNEE = ${f(DevelopKernel.GAMUT_KNEE)};
 const int GAMUT_STEPS = ${DevelopKernel.GAMUT_STEPS};
-const float MIX_C[8] = float[8](${DevelopColour.CENTRES.joinToString(", ") { f(it) }});
+${mixCentres()}
 const float SKIN_HUE = ${f(DevelopKernel.SKIN_HUE)};
 const float MIN_TRANSMISSION = ${f(DevelopKernel.MIN_TRANSMISSION)};
 const float DEHAZE_DARKEN = ${f(DevelopKernel.DEHAZE_DARKEN)};
@@ -520,18 +520,16 @@ bool inGamut(vec3 c) {
     return c.r >= -1e-4 && c.r <= 1.0001 && c.g >= -1e-4 && c.g <= 1.0001 && c.b >= -1e-4 && c.b <= 1.0001;
 }
 
-int bandIndex;
-
-float band(float hue) {
+float band(float hue, out int bandIndex) {
     float h = mod(hue, 360.0);
     if (h < 0.0) h += 360.0;
-    if (h < MIX_C[0]) h += 360.0;
+    if (h < mixC(0)) h += 360.0;
     int i = 7;
     for (int k = 0; k < 7; k++) {
-        if (h >= MIX_C[k] && h < MIX_C[k + 1]) i = k;
+        if (h >= mixC(k) && h < mixC(k + 1)) i = k;
     }
-    float c0 = MIX_C[i];
-    float c1 = i == 7 ? MIX_C[0] + 360.0 : MIX_C[i + 1];
+    float c0 = mixC(i);
+    float c1 = i == 7 ? mixC(0) + 360.0 : mixC(i + 1);
     float t = clamp((h - c0) / (c1 - c0), 0.0, 1.0);
     bandIndex = i;
     return t * t * (3.0 - 2.0 * t);
@@ -564,7 +562,8 @@ vec3 colourAdjust(float skin, vec3 c) {
         float y = lum(c);
         if (uMonoMixOn == 1 && chroma > 1e-5) {
             float hue = degrees(atan(lab.z, lab.y));
-            float t = band(hue);
+            int bandIndex;
+            float t = band(hue, bandIndex);
             float stops = blendMono(bandIndex, t) * sstep(0.02, 0.15, chroma);
             y *= exp2(stops);
         }
@@ -577,8 +576,8 @@ vec3 colourAdjust(float skin, vec3 c) {
     float fac = 1.0;
     if (uMixOn == 1) {
         float hue = degrees(atan(lab.z, lab.y));
-        float t = band(hue);
-        int i = bandIndex;
+        int i;
+        float t = band(hue, i);
         float colourful = sstep(0.01, 0.06, chroma);
         float shifted = radians(hue + blendHue(i, t) * colourful);
         ha = cos(shifted);
@@ -824,6 +823,14 @@ void main() {
     outColor = vec4(floor(q * 255.0 + 0.5) / 255.0, 1.0);
 }
 """
+
+    /**
+     * The colour mixer band centres as a function, not a constant array: some GLSL translators (the
+     * Android emulator) mishandle global arrays and globals written in functions.
+     */
+    private fun mixCentres(): String = "float mixC(int k) {\n" +
+        DevelopColour.CENTRES.dropLast(1).mapIndexed { i, c -> "    if (k == $i) return ${f(c)};\n" }.joinToString("") +
+        "    return ${f(DevelopColour.CENTRES.last())};\n}"
 
     // --- Uniform values -------------------------------------------------------------------
 
