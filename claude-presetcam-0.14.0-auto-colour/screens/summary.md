@@ -2,29 +2,31 @@
 
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Panorama
-- capture-beauty: saved 1280×960 in 27837 ms. Message: No face found: saved without retouch
+- capture-beauty: saved 1280×960 in 35408 ms. Message: No face found: saved without retouch
 - ok: Mode Beauty
-- FAIL: Mode Auto: IllegalStateException: Timed out after 30s waiting for photo saved
-- FAIL: Mode Photo: IllegalStateException: Screenshot failed
+- capture-auto: saved 1280×960 in 39022 ms. Message: none
+- ok: Mode Auto
+- capture-photo: saved 1280×960 in 15630 ms. Message: none
+- ok: Mode Photo
 - Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
 - ok: Mode Video
-- capture-pro: saved 1280×960 in 17377 ms. Message: none
+- capture-pro: saved 1280×960 in 18661 ms. Message: none
 - ok: Mode Pro
 - ok: Mode Pro video
 - ok: Mode Panorama
 - Photo: label not on screen, set directly
 - Teal & orange: chip not reachable by swiping, set directly
 - FAIL: Looks panel: StaleObjectException: null
-- ok: Front camera
+- FAIL: Front camera: IllegalStateException: Screenshot failed
 - ok: Live sensor info
 - ok: Preset editor sheet
 - ok: Settings pages
 - FAIL: Camera Lab: IllegalStateException: 'Camera Lab' not found after scrolling
-- capture-for-editor: saved 1280×960 in 7164 ms. Message: none
-- Editor from the camera thumbnail: opened with 960x1280
+- capture-for-editor: saved 1920×1440 in 19809 ms. Message: Saved differently from the preset: Framed at 2222.6x instead of 1.0x
+- Editor from the camera thumbnail: opened with 1440x1920
 - ok: Editor opens from the camera thumbnail
 - ok: Editor opens from Settings
-- Editor: artemis2-crew 1920x2400, faces found by the editor: 4
+- Editor: artemis2-crew 1920x2400, faces found by the editor: 0
 - ok: Editor loads a portrait
 - ok: Portrait tab
 - Smooth (Auto) slider to the right end: 100
@@ -53,73 +55,47 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Manual Smooth: eraser strokes: 1
 - Manual Smooth: Undo inside the tool leaves 1 stroke(s)
 - ok: Portrait Manual brush and eraser (Smooth)
-- ok: Light tab
-- Light / Exposure: drag to the ends +5.00 -> +5.00, -5.00 -> -5.00; double tap reset to 0.00; slow 60 dp drag gave +0.27; reset again 0.00
-- ok: Light slider Exposure
-- Light / Contrast: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
-- ok: Light slider Contrast
-- Light / Highlights: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
-- ok: Light slider Highlights
-- Light / Shadows: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
-- ok: Light slider Shadows
+- FAIL: Light tab: IllegalStateException: No tab row
+- FAIL: Light slider Exposure: IllegalStateException: No Exposure slider in the panel
+- FAIL: Light slider Contrast: IllegalStateException: No Contrast slider in the panel
+- FAIL: Light slider Highlights: IllegalStateException: No Highlights slider in the panel
+- FAIL: Light slider Shadows: IllegalStateException: No Shadows slider in the panel
 - FAIL: Light slider Whites: IllegalStateException: No Whites slider in the panel
 - FAIL: Light slider Blacks: IllegalStateException: No Blacks slider in the panel
 - ok: Light sub-sliders appear under a used slider
-- ok: Colour tab
-- Colour / Temp: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
-- ok: Colour slider Temp
-- Colour / Tint: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
-- ok: Colour slider Tint
+- FAIL: Colour tab: IllegalStateException: No tab row
+- FAIL: Colour slider Temp: IllegalStateException: No Temp slider in the panel
+- FAIL: Colour slider Tint: IllegalStateException: No Tint slider in the panel
 - FAIL: Colour slider Vibrance: IllegalStateException: No Vibrance slider in the panel
 - FAIL: Colour slider Saturation: IllegalStateException: No Saturation slider in the panel
 - ok: Colour sub-sliders appear under a used slider
-- ok: Effects tab
-- Effects / Texture: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
-- ok: Effects slider Texture
-- Effects / Clarity: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
-- ok: Effects slider Clarity
-- Effects / Dehaze: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
-- ok: Effects slider Dehaze
-- Effects / Vignette: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
-- ok: Effects slider Vignette
-- Effects / Grain: drag to the ends 100 -> 100; double tap reset to 0; slow 60 dp drag gave 3; reset again 0
-- ok: Effects slider Grain
-- Vignette used: 3 of 6 sub-sliders show (Midpoint, Feather, Roundness, Highlights, Size, Roughness)
+- FAIL: Effects tab: IllegalStateException: No tab row
+- FAIL: Effects slider Texture: IllegalStateException: No Texture slider in the panel
+- FAIL: Effects slider Clarity: IllegalStateException: No Clarity slider in the panel
+- FAIL: Effects slider Dehaze: IllegalStateException: No Dehaze slider in the panel
+- FAIL: Effects slider Vignette: IllegalStateException: No Vignette slider in the panel
+- FAIL: Effects slider Grain: IllegalStateException: No Grain slider in the panel
+- Vignette used: 0 of 6 sub-sliders show (Midpoint, Feather, Roundness, Highlights, Size, Roughness)
 - ok: Effects sub-sliders appear under a used slider
-- ok: Detail tab
-- Detail / Sharpening: drag to the ends 150 -> 150; double tap reset to 0; slow 60 dp drag gave 4; reset again 0
-- ok: Detail slider Sharpening
-- Detail / Noise reduction: drag to the ends 100 -> 100; double tap reset to 0; slow 60 dp drag gave 3; reset again 0
-- ok: Detail slider Noise reduction
+- FAIL: Detail tab: IllegalStateException: No tab row
+- FAIL: Detail slider Sharpening: IllegalStateException: No Sharpening slider in the panel
+- FAIL: Detail slider Noise reduction: IllegalStateException: No Noise reduction slider in the panel
 - FAIL: Detail slider Colour noise: IllegalStateException: No Colour noise slider in the panel
-- Sharpening used: 5 of 5 sub-sliders show (Radius, Detail, Masking, Detail, Detail)
+- Sharpening used: 0 of 5 sub-sliders show (Radius, Detail, Masking, Detail, Detail)
 - ok: Detail sub-sliders appear under a used slider
-- Typed 1.25 into Exposure: slider now 1.25
-- ok: Type a value: tap the Exposure value
-- Effects Reset: Effects is default again: true
-- ok: Group Reset button
-- AI denoise without a model says: AI denoise needs a 63 MB download. It runs on the phone after that.; models sheet open: true
-- Denoise model downloaded from the app in 18 s
-- AI denoise preview took 169 s on the emulator's CPU; note: Kept the photo: the model changed colours or shapes too much
-- ok: AI tab: download the denoise model and run it
-- Compare mode now SIDE_BY_SIDE, against: Original
-- ok: Compare: split, side by side, off
-- Histogram shown: true; shadows clipped 0.08886272, highlights clipped 0.08665382
+- FAIL: Type a value: tap the Exposure value: IllegalStateException: No tab row
+- FAIL: Group Reset button: IllegalStateException: No tab row
+- FAIL: AI tab: download the denoise model and run it: IllegalStateException: Not on screen: BySelector [TEXT='\QAI\E']
+- FAIL: Compare: split, side by side, off: IllegalStateException: Not on screen: BySelector [DESC='\QCompare with a split view\E']
+- Histogram shown: true; shadows clipped 0.09245149, highlights clipped 0.005002647
 - Clipping view on: true, label shown: false
-- ok: Histogram and clipping
-- Long press on the photo shows: Original
-- ok: Hold to compare (button and long press on the photo)
-- History: 90 entries (Noise reduction 0, Sharpening 75, Exposure +1.25, Vignette -40, Grain 30, Reset Effects), at 89
-- Saved a version, jumped to step 45, restored the version: settings back to 4 changed sliders; versions [Test version]
-- ok: History and versions
-- Detail patch while zoomed in: false
-- Detail patch after zooming out: false
-- ok: Pinch zoom and full-size detail
-- Undo changed the photo: true; Redo brought it back: true
-- ok: Editor undo and redo
-- Before save: tools Smooth 100 Auto, Whiten 100 Auto, Eye size 100 Auto, Slim 100 Auto, Smooth 55 Manual; sliders Exposure +1.25, Shadows +30, Temp +30, Sharpening 75
-- Save says: Saved a copy in Pictures/PresetCam. Your original is unchanged.
-- ok: Editor save
+- FAIL: Histogram and clipping: IllegalStateException: Not on screen: BySelector [DESC='\QHide histogram\E']
+- FAIL: Hold to compare (button and long press on the photo): IllegalStateException: No hold button
+- FAIL: History and versions: IllegalStateException: Not on screen: BySelector [DESC='\QHistory and versions\E']
+- FAIL: Pinch zoom and full-size detail: IllegalStateException: No Back button
+- FAIL: Editor undo and redo: IllegalStateException: Not on screen: BySelector [DESC='\QUndo\E']
+- Before save: tools Smooth 100 Auto, Whiten 100 Auto, Eye size 100 Auto, Slim 100 Auto, Smooth 55 Manual; sliders Sharpening 75
+- FAIL: Editor save: IllegalStateException: Not on screen: BySelector [TEXT='\QSave\E']
 - PresetCam offered for SEND of a photo: true
 - Gallery Share to PresetCam: editor opened 512x512
 - ok: Gallery Share to PresetCam
@@ -127,4 +103,4 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Gallery Edit with PresetCam: editor opened 512x512
 - ok: Gallery Edit with PresetCam
 
-9 step(s) failed.
+35 step(s) failed.
