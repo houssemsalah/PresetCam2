@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Concept C, "Frame + swatch" (alternative, not used): white viewfinder corner brackets around three diagonal colour bands in a rounded square. Meant for a #0B0B0D background. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M36,50 L36,41 Q36,36 41,36 L50,36" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M58,36 L67,36 Q72,36 72,41 L72,50" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M72,58 L72,67 Q72,72 67,72 L58,72" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M50,72 L41,72 Q36,72 36,67 L36,58" />
+    <group>
+        <clip-path android:pathData="M50,42 L58,42 Q66,42 66,50 L66,58 Q66,66 58,66 L50,66 Q42,66 42,58 L42,50 Q42,42 50,42 Z" />
+        <path
+            android:fillColor="#FF2EC4B6"
+            android:pathData="M44.46,36 L56.75,36 L35.96,72 L23.68,72 Z" />
+        <path
+            android:fillColor="#FFFFC94A"
+            android:pathData="M58.75,36 L70.04,36 L49.25,72 L37.96,72 Z" />
+        <path
+            android:fillColor="#FFF25F5C"
+            android:pathData="M72.04,36 L84.32,36 L63.54,72 L51.25,72 Z" />
+    </group>
+</vector>

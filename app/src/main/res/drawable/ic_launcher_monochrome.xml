@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Concept A themed-icon layer: the same six blades in one tone with the gaps kept, so the aperture still reads when Android tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M60.5,45.75 L78.66,45.75 A26,26 0 0,1 74.5,70 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M64.39,55.5 L73.47,71.23 A26,26 0 0,1 50.39,79.75 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M57.9,63.75 L48.82,79.48 A26,26 0 0,1 29.9,63.75 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M47.5,62.25 L29.34,62.25 A26,26 0 0,1 33.5,38 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M43.61,52.5 L34.53,36.77 A26,26 0 0,1 57.61,28.25 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M50.1,44.25 L59.18,28.52 A26,26 0 0,1 78.1,44.25 Z" />
+</vector>

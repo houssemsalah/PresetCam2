@@ -26,6 +26,9 @@ import androidx.core.content.IntentCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.lifecycleScope
+import com.presetcam.camera.LensFacing
+import com.presetcam.domain.ShootingMode
 import com.presetcam.ui.CameraScreen
 import com.presetcam.ui.CameraViewModel
 import com.presetcam.ui.PermissionScreen
@@ -35,6 +38,9 @@ import com.presetcam.ui.lab.CameraLabScreen
 import com.presetcam.ui.lab.CameraLabViewModel
 import com.presetcam.ui.settings.SettingsScreen
 import com.presetcam.ui.theme.PresetCamTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 private enum class Screen { CAMERA, SETTINGS, LAB, EDITOR }
 
@@ -54,6 +60,9 @@ class MainActivity : ComponentActivity() {
     private var screen by mutableStateOf(Screen.CAMERA)
     private var editorReturn = Screen.CAMERA
 
+    /** A Selfie or Video shortcut waiting for the camera to be ready. */
+    private var pendingShortcut: Job? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -63,7 +72,7 @@ class MainActivity : ComponentActivity() {
             editorReturn = saved.getString(KEY_EDITOR_RETURN)?.let { name -> Screen.entries.firstOrNull { it.name == name } } ?: Screen.CAMERA
         }
         if (savedInstanceState == null) handleIncomingIntent(intent)
-        publishEditShortcut()
+        publishShortcuts()
         setContent {
             PresetCamTheme {
                 // A photo shared or sent to "Edit with" opens the editor without the camera, so it
@@ -109,16 +118,47 @@ class MainActivity : ComponentActivity() {
         screen = Screen.EDITOR
     }
 
-    /** A long press on the app icon offers "Edit a photo". */
-    private fun publishEditShortcut() {
+    /**
+     * A long press on the app icon offers Selfie, Video, Gallery and Edit a photo. The list is
+     * replaced as a whole so old shortcuts never linger, and is cut to what the launcher allows
+     * (usually 4 or 5). Gallery opens the editor's photo picker until a gallery screen exists.
+     */
+    private fun publishShortcuts() {
         runCatching {
-            val shortcut = ShortcutInfoCompat.Builder(this, "edit_photo")
-                .setShortLabel("Edit a photo")
-                .setLongLabel("Edit a photo")
-                .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
-                .setIntent(Intent(this, MainActivity::class.java).setAction(ACTION_EDIT_PHOTO))
-                .build()
-            ShortcutManagerCompat.pushDynamicShortcut(this, shortcut)
+            fun shortcut(id: String, label: String, longLabel: String, icon: Int, action: String, rank: Int) =
+                ShortcutInfoCompat.Builder(this, id)
+                    .setShortLabel(label)
+                    .setLongLabel(longLabel)
+                    .setIcon(IconCompat.createWithResource(this, icon))
+                    .setIntent(Intent(this, MainActivity::class.java).setAction(action))
+                    .setRank(rank)
+                    .build()
+            val all = listOf(
+                shortcut("selfie", "Selfie", "Take a selfie", R.drawable.ic_launcher_shortcut_selfie, ACTION_SELFIE, 0),
+                shortcut("video", "Video", "Record a video", R.drawable.ic_launcher_shortcut_video, ACTION_VIDEO, 1),
+                shortcut("gallery", "Gallery", "Open a photo", R.drawable.ic_launcher_shortcut_gallery, ACTION_GALLERY, 2),
+                shortcut("edit_photo", "Edit a photo", "Edit a photo", R.drawable.ic_launcher_shortcut_edit, ACTION_EDIT_PHOTO, 3),
+            )
+            val limit = ShortcutManagerCompat.getMaxShortcutCountPerActivity(this).coerceAtLeast(1)
+            ShortcutManagerCompat.setDynamicShortcuts(this, all.take(limit))
+        }
+    }
+
+    /**
+     * Applies a Selfie or Video shortcut once the camera is up: switching lens or mode before the
+     * device is known would be ignored (no front camera yet) or undone by the first bind. A newer
+     * shortcut replaces one still waiting.
+     */
+    private fun applyCameraShortcut(action: String) {
+        pendingShortcut?.cancel()
+        pendingShortcut = lifecycleScope.launch {
+            val state = viewModel.uiState.first { it.cameraReady }
+            when (action) {
+                ACTION_SELFIE -> if (state.facing == LensFacing.BACK && state.hasFrontCamera) viewModel.switchFacing()
+                ACTION_VIDEO -> if (!state.mode.isVideo && ShootingMode.VIDEO in state.availableModes) {
+                    viewModel.setShootingMode(ShootingMode.VIDEO)
+                }
+            }
         }
     }
 
@@ -139,13 +179,21 @@ class MainActivity : ComponentActivity() {
 
     /**
      * A photo opened, shared or sent to "Edit" with PresetCam goes to the editor; a .json file
-     * imports its presets; the launcher's "Edit a photo" shortcut opens the editor's picker.
+     * imports its presets. Launcher shortcuts: "Edit a photo" and "Gallery" open the editor's
+     * picker; "Selfie" and "Video" open the camera on the front lens or in video mode.
      */
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
-        if (intent.action == ACTION_EDIT_PHOTO) {
-            openEditor(null, from = Screen.CAMERA)
-            return
+        when (intent.action) {
+            ACTION_EDIT_PHOTO, ACTION_GALLERY -> {
+                openEditor(null, from = Screen.CAMERA)
+                return
+            }
+            ACTION_SELFIE, ACTION_VIDEO -> {
+                screen = Screen.CAMERA
+                applyCameraShortcut(intent.action ?: return)
+                return
+            }
         }
         val uri: Uri = when (intent.action) {
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data
@@ -162,6 +210,9 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val ACTION_EDIT_PHOTO = "com.presetcam.action.EDIT_PHOTO"
+        const val ACTION_SELFIE = "com.presetcam.action.SELFIE"
+        const val ACTION_VIDEO = "com.presetcam.action.VIDEO"
+        const val ACTION_GALLERY = "com.presetcam.action.GALLERY"
         const val KEY_SCREEN = "screen"
         const val KEY_EDITOR_RETURN = "editor_return"
     }

@@ -1,25 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PresetCam's own camera mark: a camera body with a gold lens. Kept inside the 66dp safe zone. -->
+<!-- Concept A, "Graded aperture": six aperture blades stepping through the look colours (teal to amber, clockwise from the top) with 1.5dp gaps, inside the 66dp safe zone. Blade geometry comes from a script: outer radius 26, opening about 9. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Body with viewfinder hump; the lens opening is cut out (evenOdd). -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M44,33 L64,33 Q66.5,33 67.6,35.2 L69.4,39 L76,39 Q82,39 82,45 L82,70 Q82,76 76,76 L32,76 Q26,76 26,70 L26,45 Q26,39 32,39 L38.6,39 L40.4,35.2 Q41.5,33 44,33 Z M54,44 a13.5,13.5 0,1 0,0 27 a13.5,13.5 0,1 0,0 -27 Z" />
-    <!-- Lens ring and glass. -->
+        android:fillColor="#FF3FA7D6"
+        android:pathData="M60.5,45.75 L78.66,45.75 A26,26 0 0,1 74.5,70 Z" />
     <path
-        android:fillColor="#FFFFC94A"
-        android:fillType="evenOdd"
-        android:pathData="M54,47 a10.5,10.5 0,1 1,0 21 a10.5,10.5 0,1 1,0 -21 Z M54,51.5 a6,6 0,1 0,0 12 a6,6 0,1 0,0 -12 Z" />
+        android:fillColor="#FF6C8EF5"
+        android:pathData="M64.39,55.5 L73.47,71.23 A26,26 0 0,1 50.39,79.75 Z" />
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M51,53.2 a2.2,2.2 0,1 1,0 4.4 a2.2,2.2 0,1 1,0 -4.4 Z" />
-    <!-- Flash window. -->
+        android:fillColor="#FFF25F5C"
+        android:pathData="M57.9,63.75 L48.82,79.48 A26,26 0 0,1 29.9,63.75 Z" />
+    <path
+        android:fillColor="#FFFF9F43"
+        android:pathData="M47.5,62.25 L29.34,62.25 A26,26 0 0,1 33.5,38 Z" />
     <path
         android:fillColor="#FFFFC94A"
-        android:pathData="M71,44 L76,44 Q77.5,44 77.5,45.5 L77.5,46.5 Q77.5,48 76,48 L71,48 Q69.5,48 69.5,46.5 L69.5,45.5 Q69.5,44 71,44 Z" />
+        android:pathData="M43.61,52.5 L34.53,36.77 A26,26 0 0,1 57.61,28.25 Z" />
+    <path
+        android:fillColor="#FF2EC4B6"
+        android:pathData="M50.1,44.25 L59.18,28.52 A26,26 0 0,1 78.1,44.25 Z" />
+    <path
+        android:fillColor="#FF05070A"
+        android:pathData="M54,46 a8,8 0 1,1 0,16 a8,8 0 1,1 0,-16 Z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeAlpha="0.35"
+        android:pathData="M30.51,45.45 A25,25 0 0,1 45.45,30.51" />
 </vector>
