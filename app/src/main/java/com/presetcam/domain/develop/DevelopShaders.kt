@@ -215,8 +215,20 @@ vec2 valueAt(ivec2 p) { return texelFetch(uBlurH, p, 0).rg; }
      */
     val STAGE_SWITCHES: List<String> = listOf("NO_DEHAZE", "NO_TONE", "NO_CURVE", "NO_COLOUR", "NO_GRADE")
 
-    /** [MAIN] compiled with [switch] defined (one of [STAGE_SWITCHES]). */
-    fun mainWithout(switch: String): String = MAIN.replaceFirst("#version 300 es\n", "#version 300 es\n#define $switch\n")
+    /** [MAIN] compiled with each of [switches] defined (from [STAGE_SWITCHES]). */
+    fun mainWithout(vararg switches: String): String =
+        MAIN.replaceFirst("#version 300 es\n", "#version 300 es\n" + switches.joinToString("") { "#define $it\n" })
+
+    /** The smallest kernel: decoded input straight to the output, to tell the input passes from the kernel. */
+    val PASS_THROUGH: String = HEADER + """
+uniform sampler2D uLin;
+uniform ivec2 uCore;
+out vec4 outColor;
+void main() {
+    vec3 c = clamp(texelFetch(uLin, ivec2(gl_FragCoord.xy) + uCore, 0).rgb, 0.0, 1.0);
+    outColor = vec4(floor(vec3(linearToSrgb(c.r), linearToSrgb(c.g), linearToSrgb(c.b)) * 255.0 + 0.5) / 255.0, 1.0);
+}
+"""
 
     val MAIN: String = HEADER + """
 const float MIN_LUM = ${f(DevelopKernel.MIN_LUM)};

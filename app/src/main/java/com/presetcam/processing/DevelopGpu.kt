@@ -478,11 +478,16 @@ internal class DevelopGpu private constructor(
             val atDefaults = DevelopUniforms(defaults, DevelopSelfCheck.frame)
             val variants = runCatching {
                 val reference = DevelopSelfCheck.reference(analysis, defaults)
-                DevelopShaders.STAGE_SWITCHES.joinToString(" ") { sw ->
-                    val r = gpu.withMain(DevelopShaders.mainWithout(sw)) {
+                val cases = DevelopShaders.STAGE_SWITCHES.map { it to DevelopShaders.mainWithout(it) } +
+                    listOf(
+                        "ALL_STAGES_OUT" to DevelopShaders.mainWithout(*DevelopShaders.STAGE_SWITCHES.toTypedArray()),
+                        "PASS_THROUGH" to DevelopShaders.PASS_THROUGH,
+                    )
+                cases.joinToString(" ") { (name, source) ->
+                    val r = gpu.withMain(source) {
                         DevelopSelfCheck.compare(reference, gpu.developPixels(bitmap, atDefaults, analysis))
                     }
-                    "$sw:" + (if (r.passed) "MATCHES" else "%.0f%%".format(r.farShare * 100))
+                    "$name:" + (if (r.passed) "MATCHES" else "%.0f%%".format(r.farShare * 100))
                 }
             }.getOrElse { "failed: ${it.message}" }
             val culprits = runCatching {
