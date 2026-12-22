@@ -177,8 +177,9 @@ class LookLutTest {
             LookColor.linearToOklab(LookColor.srgbDecode(px[i].toDouble()), LookColor.srgbDecode(px[i + 1].toDouble()), LookColor.srgbDecode(px[i + 2].toDouble()), lab)
             val c = hypot(lab[1], lab[2])
             val h = LookColor.hueDegrees(lab[1], lab[2])
-            // Mid skin with a real colour: the hue of a near-neutral pixel is noise, not skin tone.
-            if (LutBaker.skinWeight(lab[0], c, h) > 0.8 && c >= 0.025 && lab[0] >= 0.3) {
+            // Mid skin with a real colour: the hue of a near-neutral pixel is noise, not skin tone. Skin
+            // hue ends at 95: the protection gate reaches further only for the lattice neighbours of yellow skin.
+            if (LutBaker.skinWeight(lab[0], c, h) > 0.8 && c >= 0.025 && lab[0] >= 0.3 && h <= SKIN_HUE_LIMIT) {
                 skin += i
                 srcHue[i] = h
                 srcChroma[i] = c
@@ -236,6 +237,9 @@ class LookLutTest {
         const val MIN_AVERAGE_DELTA_E = 7.0
         /** Any two looks must be told apart at a glance. */
         const val MIN_PAIR_DELTA_E = 3.0
+        /** OKLab hue above which a pixel is no longer counted as skin in the sample. */
+        const val SKIN_HUE_LIMIT = 95.0
+
         /** Mean hue change of skin pixels, in OKLab degrees. */
         const val MAX_SKIN_HUE_SHIFT = 6.5
     }

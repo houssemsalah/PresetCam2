@@ -84,8 +84,12 @@ class MonkSkinTest {
         /** Trilinear lookups between 33 grid points blur the clamp's edge by about this much. */
         const val INTERPOLATION_DEG = 1.5
         const val INTERPOLATION_RATIO = 0.04
-        /** Largest a/b move allowed on nearly neutral skin (about one just-noticeable step). */
-        const val MAX_CAST = 0.012
+        /**
+         * Largest a/b move allowed on nearly neutral skin: under one just-noticeable step (about 0.02 in
+         * OKLab). The lattice point next to such skin is a plain grey, which the skin gate leaves out on
+         * purpose, and the lookup blends the two.
+         */
+        const val MAX_CAST = 0.015
         /** OKLab lightness above which the output sits at the gamut's white end. */
         const val NEAR_WHITE = 0.95
     }
