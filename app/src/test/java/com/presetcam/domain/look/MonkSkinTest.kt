@@ -63,7 +63,9 @@ class MonkSkinTest {
                         val ratio = cb / ca
                         // Near white the gamut itself takes colour away (highlight roll-off), not the look.
                         val floor = if (b[0] > NEAR_WHITE) 0.0 else LutBaker.SKIN_CHROMA_MIN - INTERPOLATION_RATIO
-                        if (dh > LutBaker.SKIN_MAX_HUE + INTERPOLATION_DEG) failures += "$label hue turns ${"%.1f".format(dh)}° [${corners(look, src)}]"
+                        // Near white the gamut leaves almost no colour, so the hue of what is left cannot be seen.
+                        val hueVisible = !(b[0] > NEAR_WHITE && cb < COLOURED)
+                        if (hueVisible && dh > LutBaker.SKIN_MAX_HUE + INTERPOLATION_DEG) failures += "$label hue turns ${"%.1f".format(dh)}° [${corners(look, src)}]"
                         if (ratio < floor || ratio > LutBaker.SKIN_CHROMA_MAX + INTERPOLATION_RATIO) {
                             failures += "$label colour ${"%.2f".format(ratio)}x"
                         }
