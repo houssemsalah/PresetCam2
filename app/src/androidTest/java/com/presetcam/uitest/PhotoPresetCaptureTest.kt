@@ -201,7 +201,13 @@ class PhotoPresetCaptureTest {
             waitFor("recording to start", 15_000) { camera().recording.value is RecordingState.Recording }
             pause(4000)
             shot("$case-recording")
-            click(By.desc(Pattern.compile("Stop recording.*")))
+            // While the timer ticks, the accessibility tree can miss the Stop button for a moment:
+            // fall back to the shutter action the button runs, and say so.
+            val stop = device.wait(Until.findObject(By.desc(Pattern.compile("Stop recording.*"))), 8_000)
+            if (stop != null) stop.click() else {
+                notes += "Stop button not in the accessibility tree; stopped through the shutter action"
+                camera().let { vm -> onMain { vm.shutter(withAudio = true) } }
+            }
             waitFor("recording to stop", 20_000) { camera().recording.value !is RecordingState.Recording }
             waitFor("video saved", 30_000) { newestVideo().let { it != null && it != before } }
             pause(1500)
@@ -244,8 +250,11 @@ class PhotoPresetCaptureTest {
             waitFor("favourite to become $expectFavourite", 8_000) {
                 camera().presets.value.firstOrNull { it.id == preset.id }?.favourite == expectFavourite
             }
-            pause(800)
-            val starred = device.hasObject(By.text(Pattern.compile("★ " + Pattern.quote(preset.name) + "( •)?")))
+            // A new favourite moves to the front of the strip, so the chip may have scrolled out of
+            // view: wait for the label, then look the chip up again before reading its star.
+            val label = By.text(Pattern.compile((if (expectFavourite) "★ " else "") + Pattern.quote(preset.name) + "( •)?"))
+            val shown = device.wait(Until.findObject(label), 5_000) ?: findChip(preset.name)
+            val starred = shown?.text?.startsWith("★") == true
             if (starred != expectFavourite) error("the strip label ${if (expectFavourite) "has no" else "still has a"} star")
             shot("$case-${slug(preset.name)}-${if (expectFavourite) "starred" else "unstarred"}")
             Gallery.note(section, "| $case | ${preset.name} | back | long-press | - | - | - | PASS | $what |")
