@@ -4,6 +4,7 @@ import com.presetcam.domain.Look
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.hypot
 
 /**
@@ -62,7 +63,7 @@ class MonkSkinTest {
                         val ratio = cb / ca
                         // Near white the gamut itself takes colour away (highlight roll-off), not the look.
                         val floor = if (b[0] > NEAR_WHITE) 0.0 else LutBaker.SKIN_CHROMA_MIN - INTERPOLATION_RATIO
-                        if (dh > LutBaker.SKIN_MAX_HUE + INTERPOLATION_DEG) failures += "$label hue turns ${"%.1f".format(dh)}°"
+                        if (dh > LutBaker.SKIN_MAX_HUE + INTERPOLATION_DEG) failures += "$label hue turns ${"%.1f".format(dh)}° [${corners(look, src)}]"
                         if (ratio < floor || ratio > LutBaker.SKIN_CHROMA_MAX + INTERPOLATION_RATIO) {
                             failures += "$label colour ${"%.2f".format(ratio)}x"
                         }
@@ -76,6 +77,26 @@ class MonkSkinTest {
             }
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    /** The eight lattice points a colour is read from: protection weight, source hue and baked hue (for failure reports). */
+    private fun corners(look: Look, src: FloatArray): String {
+        val lut = LookLuts.lut(look) ?: return ""
+        val n = LookLuts.SIZE
+        val base = IntArray(3) { floor(src[it] * (n - 1)).toInt().coerceIn(0, n - 2) }
+        val parts = ArrayList<String>()
+        for (k in 0 until 8) {
+            val ri = base[0] + (k and 1)
+            val gi = base[1] + ((k shr 1) and 1)
+            val bi = base[2] + ((k shr 2) and 1)
+            val source = lab(floatArrayOf(ri / (n - 1f), gi / (n - 1f), bi / (n - 1f)))
+            val at = ((bi * n + gi) * n + ri) * 3
+            val baked = lab(floatArrayOf(lut[at], lut[at + 1], lut[at + 2]))
+            val h = LookColor.hueDegrees(source[1], source[2])
+            val w = LutBaker.skinWeight(source[0], hypot(source[1], source[2]), h)
+            parts += "w${"%.2f".format(w)} ${"%.0f".format(h)}>${"%.0f".format(LookColor.hueDegrees(baked[1], baked[2]))}"
+        }
+        return parts.joinToString(" | ")
     }
 
     private companion object {
