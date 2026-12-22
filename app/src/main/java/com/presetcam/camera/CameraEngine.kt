@@ -100,6 +100,7 @@ import com.presetcam.domain.SceneMetering
 import com.presetcam.domain.ManualExposure
 import com.presetcam.domain.capture.BracketPlanner
 import com.presetcam.domain.capture.ExposureLimits
+import com.presetcam.domain.capture.RawJpegPair
 import com.presetcam.domain.capture.stopsFrom
 import com.presetcam.domain.quality.FinishSettings
 import com.presetcam.domain.raw.RawMerge
@@ -742,8 +743,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             isoRange = if (manualSensor && isoRange != null) isoRange.lower..isoRange.upper else null,
             exposureTimeRangeNs = if (manualSensor && expRange != null) expRange.lower..expRange.upper else null,
             minFocusDistanceDiopters = minFocus,
-            supportsRaw = formats.contains(ImageCapture.OUTPUT_FORMAT_RAW),
-            supportsRawPlusJpeg = formats.contains(ImageCapture.OUTPUT_FORMAT_RAW_JPEG),
+            // A camera that listed RAW but failed to write a DNG this session is planned as JPEG.
+            supportsRaw = formats.contains(ImageCapture.OUTPUT_FORMAT_RAW) && c2.cameraId !in rawWriteBroken,
+            supportsRawPlusJpeg = formats.contains(ImageCapture.OUTPUT_FORMAT_RAW_JPEG) && c2.cameraId !in rawWriteBroken,
             minZoom = minZoom,
             maxZoom = maxZoom,
             equivalentFocalMmAt1x = equivalent,
@@ -3281,8 +3283,47 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         jpeg: ImageCapture.OutputFileOptions,
         onLate: (List<android.net.Uri>) -> Unit = {},
     ): CaptureOutcome = suspendCancellableCoroutine { cont ->
-        val saved = mutableListOf<android.net.Uri>()
-        var callbacks = 0
+        // One report per file, saved or failed, in either order (RawJpegPair). A camera that lists
+        // RAW but cannot write the DNG reports an error and a saved JPEG: the JPEG is kept and
+        // finished like any photo, instead of the shot failing with an unfinished JPEG in the gallery.
+        // All callbacks and the grace timer run on the main thread.
+        val pair = RawJpegPair<android.net.Uri>()
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        var settled = false
+        var failure: ImageCaptureException? = null
+        lateinit var grace: Runnable
+        fun settle() {
+            if (settled) return
+            settled = true
+            handler.removeCallbacks(grace)
+            val outcome = when (val result = pair.result()) {
+                is RawJpegPair.Result.Saved -> CaptureOutcome.Saved(result.uris)
+                is RawJpegPair.Result.Failed -> {
+                    diagnostics.error(TAG, "RAW+JPEG capture failed (code ${failure?.imageCaptureError})", failure)
+                    CaptureOutcome.Failed(result.message)
+                }
+                is RawJpegPair.Result.Partial -> {
+                    val keptDng = result.uris.any { appContext.contentResolver.getType(it) == MIME_DNG }
+                    diagnostics.warn(
+                        TAG,
+                        "RAW+JPEG: kept ${result.uris.size} file(s); the ${if (keptDng) "JPEG" else "DNG"} " +
+                            (failure?.let { "failed (code ${it.imageCaptureError}): ${it.message.orEmpty()} | ${it.cause?.javaClass?.simpleName}: ${it.cause?.message.orEmpty()}" } ?: "never reported"),
+                    )
+                    if (!keptDng) markRawWriteBroken()
+                    CaptureOutcome.Saved(result.uris, if (keptDng) RAW_ONLY_NOTE else RAW_LOST_NOTE)
+                }
+            }
+            // Abandoned by the watchdog in the meantime: what was saved goes to onLate.
+            if (cont.isActive) cont.resume(outcome) else if (outcome is CaptureOutcome.Saved) onLate(outcome.uris)
+        }
+        grace = Runnable {
+            if (!settled) diagnostics.warn(TAG, "RAW+JPEG: second file not reported within $RAW_PAIR_GRACE_MS ms")
+            settle()
+        }
+        fun report() {
+            if (settled) return
+            if (pair.complete) settle() else if (pair.reports == 1) handler.postDelayed(grace, RAW_PAIR_GRACE_MS)
+        }
         capture.takePicture(
             raw,
             jpeg,
@@ -3290,20 +3331,44 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             TimedCallback(
                 SystemClock.elapsedRealtime(),
                 onSaved = { results ->
-                    // RAW + JPEG delivers one callback per file; count callbacks so a missing uri cannot hang the shutter.
-                    callbacks += 1
-                    results.savedUri?.let { saved += it }
-                    if (callbacks >= 2) {
-                        // Abandoned by the watchdog in the meantime: both files go to onLate.
-                        if (cont.isActive) cont.resume(CaptureOutcome.Saved(saved.toList())) else onLate(saved.toList())
+                    if (settled) {
+                        // Arrived after the grace period: part of this photo, kept.
+                        diagnostics.warn(TAG, "RAW+JPEG: ${results.savedUri ?: "a file"} saved after the photo was reported")
+                    } else {
+                        pair.saved(results.savedUri)
+                        report()
                     }
                 },
                 onFailed = { exception ->
-                    diagnostics.event(TAG, "RAW+JPEG capture failed (code ${exception.imageCaptureError})", exception)
-                    if (cont.isActive) cont.resume(CaptureOutcome.Failed(exception.message ?: "Capture failed"))
+                    // Logged when the outcome is known: an error if nothing was saved, a warning if the other file was.
+                    if (failure == null) failure = exception
+                    if (settled) diagnostics.warn(TAG, "RAW+JPEG: a file failed after the photo was reported: ${exception.message.orEmpty()}")
+                    if (!settled) {
+                        pair.failed(exception.message ?: "Capture failed")
+                        report()
+                    }
                 },
             ),
         )
+        cont.invokeOnCancellation { handler.removeCallbacks(grace) }
+    }
+
+    /**
+     * Cameras (by id) that list RAW but failed to write a DNG this session. [capabilities] stops
+     * offering RAW for them, so the planner saves JPEG with its "no RAW" warning from the next
+     * plan on. Until then a RAW + JPEG shot keeps its JPEG with a note ([saveRawPlusJpeg]); the
+     * shot itself stays in the format the session was bound with, which CameraX requires.
+     */
+    private val rawWriteBroken: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
+
+    private fun boundCameraId(): String? = camera?.cameraInfo?.let { Camera2CameraInfo.from(it).cameraId }
+
+    /** The bound camera listed RAW but could not write a DNG this session ([rawWriteBroken]). */
+    fun rawWriteFailedOnBoundCamera(): Boolean = boundCameraId()?.let { it in rawWriteBroken } == true
+
+    private fun markRawWriteBroken() {
+        val id = boundCameraId() ?: return
+        if (rawWriteBroken.add(id)) diagnostics.warn(TAG, "Camera $id lists RAW but could not write a DNG: RAW is no longer offered on it this session")
     }
 
     /** Background work that outlives a call (measuring a finished video file). */
@@ -3874,6 +3939,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private const val REBIND_RACE_MS = 3000L
         private const val MIME_JPEG = "image/jpeg"
         private const val MIME_DNG = "image/x-adobe-dng"
+
+        /** How long a RAW + JPEG capture waits for its second file after the first is reported. */
+        private const val RAW_PAIR_GRACE_MS = 15_000L
+        private const val RAW_LOST_NOTE = "This camera could not save the RAW (DNG) file, so the photo is JPEG only"
+        private const val RAW_ONLY_NOTE = "The JPEG could not be saved; the RAW (DNG) file was kept"
         private const val FULL_FRAME_DIAGONAL_MM = 43.27f
         private const val DEFAULT_EQUIVALENT_FOCAL_MM = 24f
         private const val FPS_WINDOW_MS = 1_000L

@@ -1041,6 +1041,11 @@ class CameraViewModel(
                 is CaptureOutcome.Saved -> {
                     edit.update { it.copy(lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture, message = outcome.note ?: it.message) }
                     if (motionMark != null) attachMotion(motionMark, outcome.uris)
+                    if (format.includesRaw && device.value.capabilities?.supportsRaw == true && engine.rawWriteFailedOnBoundCamera()) {
+                        // The camera listed RAW but could not write a DNG: plan without RAW from now
+                        // on, so the planner's own "no RAW" warning shows and the session binds JPEG.
+                        device.update { it.copy(capabilities = engine.capabilities(edit.value.facing) ?: it.capabilities) }
+                    }
                 }
                 is CaptureOutcome.Failed -> {
                     if (burstFrame) diagnostics.warn("CameraViewModel", "Burst frame failed: ${outcome.message}")

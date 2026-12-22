@@ -146,7 +146,13 @@ class PhotoPresetCaptureTest {
             val jpegs = fresh.filter { it.mime == "image/jpeg" && !it.name.contains("_BEST") && !it.name.contains("_original") }
             val dngs = fresh.filter { it.mime == "image/x-adobe-dng" }
             if (preset.photoFormat.includesProcessed && jpegs.isEmpty()) problems += "no JPEG saved"
-            if (rawPlanned && dngs.isEmpty()) problems += "RAW planned but no DNG saved"
+            if (rawPlanned && dngs.isEmpty()) {
+                // A camera that lists RAW but cannot write a DNG (the emulator): the app keeps the
+                // JPEG and says so. Without that visible note, a missing DNG is a failure.
+                val said = camera().uiState.value.message.orEmpty()
+                if (said.contains("RAW (DNG)")) notes += "RAW fallback after capture: ${said.take(140)}"
+                else problems += "RAW planned but no DNG saved, and the app did not say why"
+            }
             dngs.forEach { dng -> if (size(dng.uri) <= 0L) problems += "empty DNG ${dng.name}" }
 
             jpegs.firstOrNull()?.let { jpeg ->
