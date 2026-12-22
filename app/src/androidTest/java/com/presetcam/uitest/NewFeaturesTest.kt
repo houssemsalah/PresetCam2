@@ -558,8 +558,16 @@ class NewFeaturesTest {
     private fun percentShown(): Int? =
         device.findObject(By.text(Pattern.compile("\\d+ %")))?.text?.substringBefore(' ')?.toIntOrNull()
 
-    private fun inMediaStore(uri: Uri): Boolean =
-        Gallery.target.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count > 0 } ?: false
+    /**
+     * True when [uri] is in MediaStore and not in the trash. A query on one item's address also
+     * returns trashed rows, so the IS_TRASHED flag is read rather than the row count.
+     */
+    private fun inMediaStore(uri: Uri): Boolean {
+        val args = android.os.Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
+        return Gallery.target.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.IS_TRASHED), args, null)?.use { c ->
+            c.moveToFirst() && c.getInt(0) == 0
+        } ?: false
+    }
 
     /** Size in bytes and DATE_MODIFIED of [uri]. */
     private fun fileInfo(uri: Uri): Pair<Long, Long>? =
@@ -632,15 +640,20 @@ class NewFeaturesTest {
     private fun findGroupChip(label: String): UiObject2? {
         // A FilterChip's text sits in a child node and the clickable parent carries none, so the
         // tab is told from the group headers by its row: the same height as the "All" tab.
+        // The row's height and position are read once: "All" scrolls away with the first swipe.
         val all = device.findObject(By.text("All")) ?: return null
         val y = all.visibleBounds.centerY()
+        val tolerance = all.visibleBounds.height()
         fun find(): UiObject2? = device.findObjects(By.text(label)).firstOrNull { o ->
-            runCatching { kotlin.math.abs(o.visibleBounds.centerY() - y) < all.visibleBounds.height() }.getOrDefault(false)
+            runCatching { kotlin.math.abs(o.visibleBounds.centerY() - y) < tolerance }.getOrDefault(false)
         }
         find()?.let { return it }
-        repeat(5) {
-            device.swipe((device.displayWidth * 0.8).toInt(), y, (device.displayWidth * 0.25).toInt(), y, 30)
-            pause(600)
+        // Short, slow drags (no fling), so no tab is skipped; then back the other way.
+        val w = device.displayWidth
+        for (forward in listOf(true, false)) repeat(10) {
+            if (forward) device.swipe((w * 0.7).toInt(), y, (w * 0.35).toInt(), y, 80)
+            else device.swipe((w * 0.35).toInt(), y, (w * 0.7).toInt(), y, 80)
+            pause(500)
             find()?.let { return it }
         }
         return null
