@@ -1,0 +1,222 @@
+package com.presetcam.uitest
+
+import android.Manifest
+import android.os.SystemClock
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.presetcam.MainActivity
+import com.presetcam.PresetCamApp
+import com.presetcam.camera.RecordingState
+import com.presetcam.domain.ShootingMode
+import com.presetcam.ui.CameraViewModel
+import java.util.regex.Pattern
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * One screenshot of each of the 14 V2 Plus screens, on a screen the size of the design frame
+ * (412 x 892 dp at 3.5 px per dp, like docs/v2-plus reference renders), so each can be laid next to
+ * its design and compared. Steps never stop the walk: a step that fails is noted and the walk goes on.
+ */
+@RunWith(AndroidJUnit4::class)
+class V2PlusScreensTest {
+    @get:Rule
+    val permissions: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device: UiDevice = UiDevice.getInstance(instrumentation)
+    private val section = "v2plus"
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
+    private fun shell(command: String) {
+        instrumentation.uiAutomation.executeShellCommand(command).use { fd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { it.readBytes() }
+        }
+    }
+
+    @Before
+    fun frame() {
+        shell("wm size 1442x3122")
+        shell("wm density 560")
+        shell("settings put global presetcam_skip_first_run 0")
+        pause(1500)
+    }
+
+    @After
+    fun reset() {
+        runCatching { scenario.close() }
+        shell("settings put global presetcam_skip_first_run 1")
+        shell("wm size reset")
+        shell("wm density reset")
+    }
+
+    @Test
+    fun screens() {
+        Gallery.note(section, "# V2 Plus screens at 412 x 892 dp\n")
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        step("01-welcome") {
+            device.wait(Until.hasObject(By.text(Pattern.compile("What do you love.*", Pattern.DOTALL))), 15_000)
+            pause(1500)
+            shot("01-welcome")
+            val start = device.findObject(By.text("Start shooting")) ?: device.findObject(By.text(Pattern.compile("Skip|Done|Start.*")))
+            if (start != null) start.click() else device.pressBack()
+            pause(1500)
+        }
+        step("02-camera") {
+            waitFor("camera ready", 30_000) { camera().uiState.value.cameraReady }
+            pause(2500)
+            shot("02-camera")
+        }
+        step("06-controls") {
+            (device.wait(Until.findObject(By.res("quick_unfold")), 5_000) ?: error("no controls button")).click()
+            device.wait(Until.findObject(By.res("controls_sheet")), 5_000)
+            pause(1200)
+            shot("06-controls")
+            device.findObject(By.res("controls_close"))?.click() ?: device.pressBack()
+            pause(1200)
+        }
+        step("07-presets") {
+            (device.wait(Until.findObject(By.res("preset_name")), 5_000) ?: error("no preset name")).click()
+            device.wait(Until.findObject(By.res("presets_screen")), 5_000) ?: error("presets page did not open")
+            pause(1500)
+            shot("07-presets")
+            device.findObject(By.res("preset_new"))?.let {
+                it.click()
+                pause(2000)
+                shot("16-make-preset")
+                device.pressBack()
+                pause(1200)
+            }
+            if (device.hasObject(By.res("presets_screen"))) device.pressBack()
+            pause(1200)
+        }
+        step("12-portrait") {
+            mode(ShootingMode.PORTRAIT)
+            shot("12-portrait")
+        }
+        step("11-pro") {
+            mode(ShootingMode.PRO)
+            shot("11-pro")
+        }
+        step("09-night") {
+            mode(ShootingMode.NIGHT)
+            val engine = (Gallery.target.applicationContext as PresetCamApp).container.cameraEngine
+            @Suppress("UNCHECKED_CAST")
+            val hold = engine.javaClass.getDeclaredField("_stackProgress").apply { isAccessible = true }.get(engine) as MutableStateFlow<String?>
+            hold.value = "Hold still 5/9"
+            pause(1500)
+            shot("09-night")
+            hold.value = null
+            pause(800)
+        }
+        step("10-video") {
+            mode(ShootingMode.VIDEO)
+            val shutter = device.findObject(By.desc(Pattern.compile("Start recording.*"))) ?: error("No Start recording button")
+            shutter.click()
+            waitFor("recording", 10_000) { camera().recording.value is RecordingState.Recording }
+            pause(2500)
+            shot("10-video")
+            device.findObject(By.desc(Pattern.compile("Stop recording.*")))?.click()
+            waitFor("recording to stop", 15_000) { camera().recording.value !is RecordingState.Recording }
+            pause(2000)
+        }
+        step("13-viewer") {
+            mode(ShootingMode.PHOTO)
+            val before = camera().uiState.value.lastCapture
+            (device.findObject(By.desc(Pattern.compile("Take photo.*"))) ?: error("no shutter")).click()
+            waitFor("photo saved", 90_000) { camera().uiState.value.lastCapture != before && !camera().uiState.value.busy }
+            device.wait(Until.hasObject(By.res("thumbnail")), 20_000)
+            pause(1500)
+            device.findObject(By.res("thumbnail"))?.click() ?: error("no thumbnail")
+            waitFor("viewer", 15_000) { device.hasObject(By.desc("Edit")) || device.hasObject(By.text("Edit")) }
+            pause(2000)
+            shot("13-viewer")
+        }
+        step("08-looks") {
+            (device.findObject(By.desc("Looks")) ?: device.findObject(By.text("Looks")) ?: error("no Looks")).click()
+            pause(2500)
+            shot("08-looks")
+            device.pressBack()
+            pause(1500)
+        }
+        step("14-editor") {
+            (device.findObject(By.desc("Edit")) ?: device.findObject(By.text("Edit")) ?: error("no Edit")).click()
+            waitFor("editor", 15_000) { device.hasObject(By.text("Save")) }
+            pause(3000)
+            shot("14-editor")
+        }
+        step("15-compare") {
+            (device.findObject(By.text("Compare")) ?: device.findObject(By.desc("Compare")) ?: error("no Compare")).click()
+            pause(2000)
+            shot("15-compare")
+            repeat(3) { if (!onCamera()) { device.pressBack(); pause(1000) } }
+            device.findObject(By.text(Pattern.compile("Discard|Leave|Don.t save")))?.click()
+            pause(1000)
+        }
+        step("17-settings") {
+            repeat(3) { if (!onCamera()) { device.pressBack(); pause(1000) } }
+            CameraUi.control(device, "Settings").click()
+            pause(2000)
+            shot("17-settings")
+        }
+    }
+
+    private fun onCamera(): Boolean = device.hasObject(By.desc(Pattern.compile("Take photo.*|Start recording.*|Stop recording.*")))
+
+    private fun mode(mode: ShootingMode) {
+        if (camera().uiState.value.mode != mode) {
+            val label = CameraUi.mode(device, mode)
+            if (label != null) label.click() else camera().let { vm -> instrumentation.runOnMainSync { vm.setShootingMode(mode) } }
+            waitFor("mode ${mode.label}", 5_000) { camera().uiState.value.mode == mode }
+        }
+        waitFor("camera ready", 20_000) { camera().uiState.value.cameraReady }
+        pause(2500)
+    }
+
+    private fun step(name: String, block: () -> Unit) {
+        try {
+            block()
+            Gallery.note(section, "- ok: $name")
+        } catch (e: Throwable) {
+            Gallery.note(section, "- FAIL: $name: ${e.javaClass.simpleName}: ${e.message}")
+            runCatching { shot("FAIL-$name") }
+        }
+    }
+
+    private fun shot(name: String) {
+        device.waitForIdle(2_000)
+        repeat(5) {
+            instrumentation.uiAutomation.takeScreenshot()?.let { Gallery.save(section, name, it, quality = 92); return }
+            pause(400)
+        }
+    }
+
+    private fun waitFor(what: String, timeoutMs: Long, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < end) {
+            if (condition()) return
+            pause(250)
+        }
+        error("Timed out after ${timeoutMs / 1000}s waiting for $what")
+    }
+
+    private fun pause(ms: Long) = SystemClock.sleep(ms)
+
+    private fun camera(): CameraViewModel {
+        var vm: CameraViewModel? = null
+        scenario.onActivity { activity ->
+            vm = ViewModelProvider(activity, CameraViewModel.factory((activity.application as PresetCamApp).container))[CameraViewModel::class.java]
+        }
+        return requireNotNull(vm)
+    }
+}
