@@ -279,6 +279,12 @@ internal fun rememberLookOverlay(base: Bitmap?, look: Look): ImageBitmap? {
                 shown = null
                 continue
             }
+            // A picture graded from another frame (before a crop or a turn) would sit misaligned
+            // over this one, so it goes at once rather than waiting for the new one (R-036).
+            val last = shown?.second
+            if (last != null && !com.presetcam.domain.develop.OverlayFit.sameFrame(last.width, last.height, b.width, b.height)) {
+                shown = null
+            }
             val graded = withContext(Dispatchers.Default) { EditorLookRender.full(b, l) }
             if (graded != null) shown = l to graded.asImageBitmap()
         }

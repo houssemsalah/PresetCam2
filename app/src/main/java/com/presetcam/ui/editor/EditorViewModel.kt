@@ -317,8 +317,10 @@ class EditorViewModel(
         _saved.value = null
         val doc = _state.value.document.withLook(c.look.takeIf { c.active }, c.strength, now())
         _state.update { it.copy(document = doc) }
-        val uri = _state.value.source ?: return
-        viewModelScope.launch { runCatching { edits.save(uri, doc) } }
+        // Through the one save queue, so this write can't land after a newer one (R-036), and a
+        // fresh develop so the histogram shows the look.
+        saveRequests.trySend(Unit)
+        developRequests.trySend(Unit)
     }
 
     override fun saveForShare(then: (Uri) -> Unit) {
@@ -1342,11 +1344,7 @@ class EditorViewModel(
             } else {
                 developed
             }
-            val histogram = if (clipping) null else withContext(Dispatchers.Default) {
-                val px = IntArray(out.width * out.height)
-                out.getPixels(px, 0, out.width, 0, 0, out.width, out.height)
-                Histogram.of(px, HISTOGRAM_STEP)
-            }
+            val histogram = if (clipping) null else histogramOf(out, _look.value)
             _state.update { it.copy(preview = out, histogram = histogram ?: it.histogram, engine = engine.mode) }
         } catch (e: CancellationException) {
             throw e
@@ -1354,6 +1352,27 @@ class EditorViewModel(
             diagnostics.warn(TAG, "Develop failed: ${e.message}")
             _state.update { it.copy(message = "Could not draw the photo: ${FailureText.cause(e)}") }
         }
+    }
+
+    /**
+     * The histogram of [out] as the screen shows it: through the look when one is on (R-036), on a
+     * small copy, since the look is drawn over the preview and was missing from the graph.
+     */
+    private suspend fun histogramOf(out: Bitmap, look: LookChoice): Histogram = withContext(Dispatchers.Default) {
+        val c = look.clamped()
+        val looked = if (c.active) {
+            val small = EditorLookRender.thumbnailBase(out, HISTOGRAM_LOOK_LONG_SIDE)
+            val graded = small?.let { EditorLookRender.apply(it, c) }
+            if (small != null && graded !== small && small !== out) small.recycle()
+            graded
+        } else {
+            null
+        }
+        val src = looked ?: out
+        val px = IntArray(src.width * src.height)
+        src.getPixels(px, 0, src.width, 0, 0, src.width, src.height)
+        if (looked != null && looked !== out) looked.recycle()
+        Histogram.of(px, if (looked != null) 1 else HISTOGRAM_STEP)
     }
 
     /**
@@ -1745,6 +1764,7 @@ class EditorViewModel(
         const val COMPARE_ORIGINAL: String = "\u0001original"
         private const val OUTPUT_BUFFERS = 3
         private const val HISTOGRAM_STEP = 3
+        private const val HISTOGRAM_LOOK_LONG_SIDE = 512
         private const val SAVE_TILE = 1024
         /** Sliders that show clipping on the photo while they are dragged, as in Lightroom. */
         private val CLIPPING_WHILE_DRAGGING = setOf(DevelopParam.WHITES, DevelopParam.BLACKS)
