@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -150,7 +150,7 @@ fun TrackingOverlay(tracking: TrackingUi?, modifier: Modifier = Modifier) {
             val density = androidx.compose.ui.platform.LocalDensity.current
             val x = with(density) { (box.cx.coerceIn(0f, 1f) * w).toDp() }
             val y = with(density) { (box.bottom.coerceIn(0f, 1f) * h).toDp() }
-            Box(Modifier.offset(x = x - 60.dp, y = y + 6.dp)) {
+            Box(Modifier.absoluteOffset(x = x - 60.dp, y = y + 6.dp)) {
                 InfoTag("Looking for subject")
             }
         }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -668,7 +669,7 @@ private fun QuickTakeLockTrack(state: ShutterHoldState, scale: Float) {
     // The track runs from the shutter's centre to the target's, under the ring and the disc.
     Box(
         Modifier
-            .offset(x = distance / 2)
+            .absoluteOffset(x = distance / 2)
             .requiredWidth(distance + target)
             .requiredHeight(target)
             .graphicsLayer { alpha = shown * 0.9f }
@@ -677,7 +678,7 @@ private fun QuickTakeLockTrack(state: ShutterHoldState, scale: Float) {
     )
     Box(
         Modifier
-            .offset(x = distance)
+            .absoluteOffset(x = distance)
             .requiredSize(target)
             .graphicsLayer {
                 alpha = shown

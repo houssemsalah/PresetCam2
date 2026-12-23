@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -117,7 +118,7 @@ private fun SweepingGuide(state: PanoramaUiState) {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(3.dp),
-                    alignment = if (guide.direction == SweepDirection.LEFT) Alignment.CenterEnd else Alignment.CenterStart,
+                    alignment = if (guide.direction == SweepDirection.LEFT) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft,
                 )
             }
             Box(
@@ -145,7 +146,7 @@ private fun SweepingGuide(state: PanoramaUiState) {
         )
         Box(
             Modifier
-                .offset(x = reachX * dx, y = reachY * dy)
+                .absoluteOffset(x = reachX * dx, y = reachY * dy)
                 .size(18.dp)
                 .clip(CircleShape)
                 .background(if (good) CamColors.Accent else Color.White),

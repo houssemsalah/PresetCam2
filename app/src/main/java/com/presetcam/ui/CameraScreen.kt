@@ -537,6 +537,7 @@ fun CameraScreen(
         }
     }
 
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     // Test tags double as resource ids, so UiAutomator finds "shutter", "thumbnail", "modes"... by id.
     CompositionLocalProvider(LocalIconRotation provides iconTurn) {
     Box(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
@@ -546,7 +547,7 @@ fun CameraScreen(
                 .then(if (tall) Modifier.align(Alignment.Center) else Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = QUICK_BAR_HEIGHT))
                 .fillMaxWidth()
                 .aspectRatio(if (tall) 9f / 16f else viewfinderRatio)
-                .pointerInput(isRecording) {
+                .pointerInput(isRecording, rtl) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         var pinched = false
@@ -576,7 +577,9 @@ fun CameraScreen(
                             val horizontal = abs(drag.x) > swipeThresholdPx && abs(drag.x) > abs(drag.y) * 1.5f
                             if (horizontal && !isRecording && !panoramaBusyNow) {
                                 val index = currentModes.indexOf(currentMode)
-                                val next = currentModes.getOrNull(if (drag.x < 0) index + 1 else index - 1)
+                                // The mode row runs right to left in Arabic, so the next mode sits to the left.
+                                val forward = (drag.x < 0) != rtl
+                                val next = currentModes.getOrNull(if (forward) index + 1 else index - 1)
                                 if (next != null) viewModel.setShootingMode(next)
                             } else if (drag.getDistance() < tapSlopPx && lastUptime - down.uptimeMillis >= LOCK_PRESS_MS && !isRecording) {
                                 // Long press: exposure and focus lock on that point, as on an iPhone.
