@@ -1,5 +1,9 @@
 package com.presetcam.ui.gallery
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.presetcam.ui.halo.DuoIcon
+import com.presetcam.ui.halo.Duo
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -28,16 +32,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Gradient
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -179,7 +174,7 @@ fun ClipJoinScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose, enabled = saving == null) { Icon(Icons.Filled.Close, "Close without saving", tint = Color.White) }
+                IconButton(onClick = onClose, enabled = saving == null) { DuoIcon(Duo.X, Modifier.semantics { contentDescription = "Close without saving" }) }
                 Text("Join videos", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 TextButton(onClick = ::save, enabled = plan.canJoin && saving == null) {
                     Text("Save", color = if (plan.canJoin) CamColors.Accent else CamColors.Secondary, fontWeight = FontWeight.SemiBold)
@@ -205,7 +200,7 @@ fun ClipJoinScreen(
                 }
                 if (!playing) {
                     Box(Modifier.size(64.dp).clip(CircleShape).background(CamColors.Scrim), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.PlayArrow, "Play", tint = Color.White, modifier = Modifier.size(36.dp))
+                        DuoIcon(Duo.Play, Modifier.semantics { contentDescription = "Play" }, size = 36.dp)
                     }
                 }
             }
@@ -262,9 +257,9 @@ fun ClipJoinScreen(
                         }
                         Spacer(Modifier.size(8.dp))
                     }
-                    EditorToolChip(Icons.Outlined.Gradient, "Fade in and out", on = plan.fadeEnds) { plan = plan.copy(fadeEnds = !plan.fadeEnds) }
+                    EditorToolChip(Duo.Gradient, "Fade in and out", on = plan.fadeEnds) { plan = plan.copy(fadeEnds = !plan.fadeEnds) }
                     EditorToolChip(
-                        if (plan.sound) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+                        if (plan.sound) Duo.SpeakerHigh else Duo.SpeakerSlash,
                         if (plan.sound) "Sound on" else "Sound off",
                         on = !plan.sound,
                     ) { plan = plan.copy(sound = !plan.sound) }
@@ -318,12 +313,12 @@ private fun ClipRow(
             Text(QuickVideoEdit.clock(durationUs / 1_000L), color = CamColors.Secondary, fontSize = 12.sp)
         }
         IconButton(onClick = onUp, enabled = index > 0) {
-            Icon(Icons.Filled.KeyboardArrowUp, "Move clip ${index + 1} earlier", tint = if (index > 0) Color.White else CamColors.Secondary)
+            DuoIcon(Duo.CaretUp, Modifier.semantics { contentDescription = "Move clip ${index + 1} earlier" }, tint = if (index > 0) Color.White else CamColors.Secondary)
         }
         IconButton(onClick = onDown, enabled = index < count - 1) {
-            Icon(Icons.Filled.KeyboardArrowDown, "Move clip ${index + 1} later", tint = if (index < count - 1) Color.White else CamColors.Secondary)
+            DuoIcon(Duo.CaretDown, Modifier.semantics { contentDescription = "Move clip ${index + 1} later" }, tint = if (index < count - 1) Color.White else CamColors.Secondary)
         }
-        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, "Leave clip ${index + 1} out", tint = Color.White) }
+        IconButton(onClick = onRemove) { DuoIcon(Duo.X, Modifier.semantics { contentDescription = "Leave clip ${index + 1} out" }) }
     }
 }
 

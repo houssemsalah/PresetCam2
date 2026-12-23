@@ -1,5 +1,10 @@
 package com.presetcam.ui.gallery
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.presetcam.ui.halo.DuoIcon
+import com.presetcam.ui.halo.Duo
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -25,16 +30,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Rotate90DegreesCw
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SliderDefaults
@@ -159,7 +156,7 @@ fun VideoEditorScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose, enabled = saving == null) { Icon(Icons.Filled.Close, "Close without saving", tint = Color.White) }
+                IconButton(onClick = onClose, enabled = saving == null) { DuoIcon(Duo.X, Modifier.semantics { contentDescription = "Close without saving" }) }
                 Text("Edit video", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (current?.changed == true) {
                     TextButton(onClick = { edit = current.reset() }, enabled = saving == null) { Text("Reset", color = Color.White) }
@@ -190,18 +187,19 @@ fun VideoEditorScreen(
                 )
                 if (!playing) {
                     Box(Modifier.size(64.dp).clip(CircleShape).background(CamColors.Scrim), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.PlayArrow, "Play", tint = Color.White, modifier = Modifier.size(36.dp))
+                        DuoIcon(Duo.Play, Modifier.semantics { contentDescription = "Play" }, size = 36.dp)
                     }
                 }
             }
             if (current != null) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        if (playing) "Pause" else "Play",
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp).clickable { playing = !playing },
-                    )
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable { playing = !playing }
+                            .semantics { contentDescription = if (playing) "Pause" else "Play" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DuoIcon(if (playing) Duo.Pause else Duo.Play, size = 28.dp)
+                    }
                     Spacer(Modifier.size(12.dp))
                     Text(
                         "${QuickVideoEdit.clock(current.startMs)} – ${QuickVideoEdit.clock(current.endMs)}",
@@ -222,11 +220,11 @@ fun VideoEditorScreen(
                     }
                     Spacer(Modifier.size(8.dp))
                     EditorToolChip(
-                        if (current.muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
+                        if (current.muted) Duo.SpeakerSlash else Duo.SpeakerHigh,
                         if (current.muted) "Sound off" else "Sound on",
                         on = current.muted,
                     ) { edit = current.copy(muted = !current.muted) }
-                    EditorToolChip(Icons.Outlined.Rotate90DegreesCw, "Rotate", on = current.rotation != 0) { edit = current.rotated() }
+                    EditorToolChip(Duo.ArrowsClockwise, "Rotate", on = current.rotation != 0) { edit = current.rotated() }
                 }
             } else {
                 Text("Reading the video…", color = CamColors.Secondary, modifier = Modifier.padding(20.dp))
@@ -283,13 +281,13 @@ internal fun EditorChip(label: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun EditorToolChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+internal fun EditorToolChip(icon: Duo, label: String, on: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(if (on) CamColors.Accent else CamColors.Card).clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(if (on) CamColors.Accent else CamColors.Card).clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = if (on) CamColors.OnAccent else Color.White, modifier = Modifier.size(18.dp))
+        DuoIcon(icon, tint = if (on) CamColors.OnAccent else Color.White, size = 18.dp)
         Text("  $label", color = if (on) CamColors.OnAccent else Color.White, fontSize = 14.sp)
     }
 }
