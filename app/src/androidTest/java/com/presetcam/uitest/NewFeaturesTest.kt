@@ -394,6 +394,21 @@ class NewFeaturesTest {
                 note("- Thumbnail nodes read: ${nodes.size}, stale on reading: $stale (R-078)")
                 val strip = device.findObject(By.res("looks_strip"))?.let { runCatching { it.visibleBounds }.getOrNull() }
                     ?: error("the looks strip has no place on screen")
+                if (stale > 0) {
+                    // For R-078: what the accessibility tree holds over the strip, from one dump.
+                    val xml = java.io.ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString("UTF-8")
+                    val overStrip = Regex("""<node [^>]*>""").findAll(xml).map { it.value }.filter { n ->
+                        val b = Regex("""bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"""").find(n)?.groupValues?.drop(1)?.map { it.toInt() }
+                        b != null && b[3] > strip.top && b[1] < strip.bottom
+                    }.map { n ->
+                        listOf("resource-id", "content-desc", "text", "class", "bounds").joinToString(" ") { k ->
+                            Regex("""$k="([^"]*)"""").find(n)?.groupValues?.get(1)?.let { v -> "$k=$v" }.orEmpty()
+                        }
+                    }.take(40).toList()
+                    note("- Tree over the strip (${overStrip.size} nodes):")
+                    overStrip.forEach { note("  - $it") }
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("looks-tree", "stale $stale of ${nodes.size}; " + overStrip.joinToString(" | ")) })
+                }
                 val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
                 // The strip is padded 6 dp and its thumbnails (58 dp) sit on its bottom edge.
                 val y = strip.bottom - ((6 + 29) * density).toInt()
