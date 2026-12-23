@@ -137,4 +137,21 @@ class PowerPolicyTest {
             }
         }
     }
+
+    @Test
+    fun `a warm phone shows no viewfinder note, a hot one does`() {
+        // The viewfinder shows the plan's warning, else the thermal level's (CameraScreen).
+        fun shown(status: Int, level: ThermalLevel, enabled: Boolean): String? {
+            val r = reading(status = status, headroom = null)
+            val (lvl, cause) = PowerPolicy.target(r)
+            return PowerPolicy.plan(lvl, cause, r, recording = false, enabled = enabled).warning ?: level.warning
+        }
+        assertNull(shown(1, ThermalLevel.LIGHT, enabled = true))
+        assertNull(shown(2, ThermalLevel.MODERATE, enabled = true))
+        assertNull(shown(2, ThermalLevel.MODERATE, enabled = false))
+        assertNotNull(shown(3, ThermalLevel.SEVERE, enabled = true))
+        assertNotNull(shown(4, ThermalLevel.CRITICAL, enabled = false))
+        // No 8K on any phone PresetCam knows of, so no note names it.
+        ThermalLevel.entries.forEach { assertFalse(it.warning.orEmpty().contains("8K")) }
+    }
 }

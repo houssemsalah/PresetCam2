@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.presetcam.camera.PowerPolicy
 import com.presetcam.camera.PowerReading
 import com.presetcam.data.backup.BackupArchive
 import com.presetcam.data.backup.BackupContents
@@ -406,8 +407,8 @@ private fun powerStatus(reading: PowerReading): String {
     val heat = when {
         reading.thermalStatus >= THERMAL_SEVERE -> "too hot"
         reading.thermalStatus >= THERMAL_MODERATE -> "warm"
-        reading.headroom != null && reading.headroom >= HEADROOM_NEAR -> "near its heat limit"
-        reading.headroom != null && reading.headroom >= HEADROOM_WARMING -> "warming up"
+        reading.headroom != null && reading.headroom >= PowerPolicy.HEADROOM_EARLY -> "near its heat limit"
+        reading.headroom != null && reading.headroom >= PowerPolicy.HEADROOM_EARLY_RELEASE -> "warming up"
         else -> "normal"
     }
     val battery = reading.batteryPercent?.let { "Battery $it%" + if (reading.charging) " (charging)" else "" } ?: "Battery level unknown"
@@ -424,5 +425,3 @@ private const val MAX_PICTURES = 8
 private const val QR_PREVIEW_PX = 900
 private const val THERMAL_MODERATE = 2
 private const val THERMAL_SEVERE = 3
-private const val HEADROOM_WARMING = 0.7f
-private const val HEADROOM_NEAR = 0.85f

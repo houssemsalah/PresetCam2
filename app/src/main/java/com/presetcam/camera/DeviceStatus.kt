@@ -10,11 +10,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.Executor
 
-/** Thermal pressure as Android reports it (PowerManager.THERMAL_STATUS_*), in plain words. */
+/**
+ * Thermal pressure as Android reports it (PowerManager.THERMAL_STATUS_*), in plain words. A warm
+ * phone (MODERATE) gets no viewfinder note: it is reached in ordinary use, Android shows its own,
+ * and PresetCam only eases the viewfinder there (PowerPolicy's SAVING); it speaks up from SEVERE.
+ */
 enum class ThermalLevel(val warning: String?) {
     NORMAL(null),
     LIGHT(null),
-    MODERATE("Phone is warm: long video or 8K may stop to cool down"),
+    MODERATE(null),
     SEVERE("Phone is hot: recording may stop and the flash is limited"),
     CRITICAL("Phone is too hot: the camera may close to protect it"),
 }
