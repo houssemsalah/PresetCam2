@@ -95,7 +95,7 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-020 | 3 | P2 | Video bind tries stills first; 4K falls to 1440p | CameraEngine.kt:1478-1483 | open | | |
 | R-021 | 3 | P2 | 24/60 fps delivered as 30 | | open | | |
 | R-022 | 3 | P2 | Slow motion labelled 240 delivers about 97 fps | | open | | |
-| R-023 | 3 | P2 | Low storage hidden while in video | CameraScreen.kt:701 | open | | |
+| R-023 | 3 | P2 | Low storage hidden while in video | CameraScreen.kt:701 | fixed | e68f6dd | StorageNote shows free space in video under 500 MB ("a long recording may stop early"); StorageNoteTest 3/3 |
 | R-024 | 3 | P2 | No clean stop at critical heat while recording | | open | | |
 | R-025 | 4 | P1 | Display P3 photos get wrong colours on the GPU edit path (no target colour space) | DevelopGpu.uploadSource; PhotoEditor.loadDecoded :161-172 | fixed | fe02df1 | EditorQualityTest.displayP3PhotoKeepsItsColours (emulator, pending run) |
 | R-026 | 4 | P1 | B&W looks: strength slider and output disagree between preview, GPU and saved | Grade.kt:144, FilterProgram.kt:111, GradeCpu.kt:61, LookCopySaver.kt:102 | fixed | aff4ff7 | MonoLookStrengthTest (2) pass locally |
@@ -103,18 +103,18 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-028 | 4 | P1 | Imported styles saved but never offered in the Looks panel | StyleRepository used only by ImportViewModel; LooksPanel lists Look.entries | open, needs his choice (on his held list) | | |
 | R-029 | 4 | P1 | Lightroom white balance mapping uses the old formula; its test asserts that old formula | LightroomPresetMapper.kt:55,360-365 vs DevelopUniforms.kt:240-251; PresetParsingTest:157 | fixed | b802289 | PresetParsingTest round trip and LightroomPresetImporterTest pass locally |
 | R-030 | 4 | P2 | Vignette applied before crop | | open | | |
-| R-031 | 4 | P2 | Look changes not in undo history | | open | | |
+| R-031 | 4 | P2 | Look changes not in undo history | EditorViewModel.kt:302 commitLook writes document.look outside the EditState history | open (cycle 2) | | Needs the look carried in EditState so undo, redo and versions restore it; serialization change, planned with a migration test |
 | R-032 | 4 | P2 | Edits keyed by raw URI; trimmed at 500 | EditStore.kt:42-56 | open | | |
-| R-033 | 4 | P2 | A decode failure overwrites saved edits | EditStore.kt:23 | open | | |
+| R-033 | 4 | P2 | A decode failure overwrites saved edits | EditStore.kt:23 | fixed | 4e8d676 | Unreadable edit file set aside as .damaged-<time> (newest 20 kept) before the editor starts blank; DamagedFilesTest 3/3 |
 | R-034 | 4 | P2 | Golden hour preset lacks its documented 0.6 look intensity | DefaultPresets.kt:118-131 vs PRESETS.md:43 | fixed | 2059c58 | GoldenHourPresetTest passes locally |
 | R-035 | 4 | P2 | Texture and grain not live during drag | EditorViewModel.kt:1271-1273 | open | | |
 | R-036 | 4 | P2 | Look overlay stale, histogram ignores look, copy/paste drops look, save race, GPU self-check coverage | various | open | | |
 | R-037 | 9 | P1 | No localisation: about 1,426 UI literals, no French or Arabic | strings.xml has only app_name | open (multi-cycle) | | |
 | R-038 | 9 | P1 | RTL breaks viewfinder geometry in 7 places | ViewfinderOverlays.kt:107, CameraControls.kt:671,680, ViewfinderExtras.kt:289, SceneChip.kt:153, CaptureExtrasOverlay.kt:120,148, CameraScreen.kt:568-570 | fixed | 15f1a4a | absoluteOffset/AbsoluteAlignment for sensor-placed marks; mode swipe follows reading order. ViewfinderRtlTest (emulator, LTR+RTL focus box). Arabic screenshot on phone: NEEDS_HOUSSEM #7 |
-| R-039 | 5 | P2 | Zoom row hidden on launch | CameraScreen.kt:308,772,923 | open | | |
+| R-039 | 5 | P2 | Zoom row hidden on launch | CameraScreen.kt:308,772,923 | open, needs reference | | The quick-settings pill opens on launch and takes the zoom row's place (One UI layout commit e6cbc0d, by design). Samsung's S25 page says quick settings sit at the bottom and expand, but not whether zoom shows on launch (samsung.com/in/support/mobile-devices/changes-in-camera-controls-layout-on-galaxy-s25). Stock-camera launch screenshot: NEEDS_HOUSSEM #15 |
 | R-040 | 5 | P2 | Zoom pill contrast low on bright scenes | RoundButton | open | | |
 | R-041 | 5 | P2 | Touch targets under 48 dp on 14+ control types | | open | | |
-| R-042 | 5 | P2 | Unlabelled HSL swatches and histogram for TalkBack | ColourPanels.kt:273, DevelopPanel.kt:488 | open | | |
+| R-042 | 5 | P2 | Unlabelled HSL swatches and histogram for TalkBack | ColourPanels.kt:273, DevelopPanel.kt:488 | fixed | 9ebdb1e | Swatch cell takes the tap (was 24 dp) and reads colour, selected, edited; histogram reads tones and clipping (HistogramSpokenTest 3/3). TalkBack pass on phone untested |
 | R-043 | 7 | P2 | previewView.bitmap read on the main thread (9 sites); pro levels recompose per frame | | open | | |
 | R-044 | 9 | P2 | AE/AF lock only on release | CameraScreen.kt:551-581 | open | | |
 | R-045 | 9 | P2 | Camera and mic permissions asked together; not rechecked on resume | MainActivity.kt:386-399 | open | | |

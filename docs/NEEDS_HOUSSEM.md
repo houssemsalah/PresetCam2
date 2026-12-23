@@ -28,3 +28,8 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
     so detail and noise can be compared at 100%.
 14. **Saved photo after a closed app (R-007).** Take a photo with a look on, then swipe PresetCam away from Recents at once.
     Reopen PresetCam, then open the photo in Gallery: does it open and show the look? Repeat 3 times.
+
+## 15. Stock camera launch layout (R-039)
+1. Close the Samsung Camera app fully, then open it in Photo mode.
+2. Before touching anything, take a screenshot.
+3. Send it, so I can match whether the zoom numbers or the quick-settings panel show first.
