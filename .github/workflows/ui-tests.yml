@@ -200,6 +200,13 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      # The runner exits 0 so the images above are always kept; this marks the job failed
+      # when any test in the group failed, timed out or crashed.
+      - name: Fail when a test failed
+        run: |
+          s=$(cat ui-out/status.txt 2>/dev/null || echo 1)
+          [ "$s" = 0 ] || { echo "::error::A UI test in this group failed; see its .txt report in the artifact"; exit 1; }
+
   publish:
     needs: emulator
     # A quick "only" run does not replace the published gallery.
