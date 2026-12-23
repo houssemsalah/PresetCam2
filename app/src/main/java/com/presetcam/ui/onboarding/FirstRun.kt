@@ -18,15 +18,28 @@ object FirstRun {
     /** One answer to "What do you love to shoot?": the built-in preset it puts at the front of the ring. */
     data class Interest(val label: String, val presetId: String)
 
-    /** The six picture tiles of the last step, in the order they are shown. */
+    /** The six picture tiles of the welcome screen (docs/v2-plus, screen 01), in reading order. */
     val INTERESTS: List<Interest> = listOf(
-        Interest("People", "builtin.portrait_natural"),
-        Interest("Night", "builtin.night"),
-        Interest("Landscapes", "builtin.landscape"),
+        Interest("Sunsets", "builtin.golden_hour"),
+        Interest("Pets", "builtin.kids_pets"),
+        Interest("Night", "builtin.night_city"),
         Interest("Food", "builtin.food"),
-        Interest("Pets & kids", "builtin.kids_pets"),
-        Interest("Film", "builtin.film_400"),
+        Interest("Travel", "builtin.landscape"),
+        Interest("Street", "builtin.mono_street"),
     )
+
+    /** Picked when the welcome opens and none of the tiles' presets is a favourite yet, as in the design. */
+    val DEFAULT_PICKS: List<String> = listOf("builtin.golden_hour", "builtin.night_city")
+
+    /**
+     * What the welcome opens with: the tiles' presets that are already favourites, or [DEFAULT_PICKS]
+     * when there are none, never more than [MAX_FAVOURITES].
+     */
+    fun initialPicks(favourites: Set<String>, tiles: List<Interest>): List<String> {
+        val ids = tiles.map { it.presetId }
+        val already = ids.filter { it in favourites }
+        return (already.ifEmpty { DEFAULT_PICKS.filter { it in ids } }).take(MAX_FAVOURITES)
+    }
 
     /** The tiles whose preset is on the phone, so a removed or renamed preset never shows an empty tile. */
     fun interestsFor(presetIds: Set<String>): List<Interest> = INTERESTS.filter { it.presetId in presetIds }

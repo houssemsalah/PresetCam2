@@ -237,7 +237,8 @@ class MainActivity : ComponentActivity() {
      * beyond the ones shown are left alone.
      */
     private fun applyTourFavourites(presets: List<CameraPreset>, chosen: List<String>) {
-        val offered = presets.filter { it.favourite }.map { it.id }.take(FirstRun.MAX_FAVOURITES).toSet()
+        // Only the welcome's own tiles change: a favourite that is not one of them stays as it is.
+        val offered = FirstRun.INTERESTS.map { it.presetId }.toSet()
         presets.forEach { p ->
             val want = p.id in chosen
             if (want && !p.favourite) viewModel.toggleFavourite(p.id)

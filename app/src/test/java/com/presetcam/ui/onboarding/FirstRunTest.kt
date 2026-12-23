@@ -60,4 +60,26 @@ class FirstRunTest {
         assertFalse(FirstRun.interestsFor(ids).any { it.label == "Food" })
         assertEquals(5, FirstRun.interestsFor(ids).size)
     }
+
+    @Test
+    fun theWelcomeTilesFollowTheDesign() {
+        assertEquals(listOf("Sunsets", "Pets", "Night", "Food", "Travel", "Street"), FirstRun.INTERESTS.map { it.label })
+    }
+
+    @Test
+    fun theWelcomeOpensWithSunsetsAndNightPicked() {
+        assertEquals(listOf("builtin.golden_hour", "builtin.night_city"), FirstRun.initialPicks(emptySet(), FirstRun.INTERESTS))
+    }
+
+    @Test
+    fun existingFavouritesAmongTheTilesWinOverTheDefaults() {
+        val picks = FirstRun.initialPicks(setOf("builtin.food", "builtin.daily"), FirstRun.INTERESTS)
+        assertEquals(listOf("builtin.food"), picks)
+    }
+
+    @Test
+    fun aDefaultWhosePresetIsGoneIsNotPicked() {
+        val tiles = FirstRun.INTERESTS.filter { it.presetId != "builtin.night_city" }
+        assertEquals(listOf("builtin.golden_hour"), FirstRun.initialPicks(emptySet(), tiles))
+    }
 }
