@@ -12,6 +12,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.presetcam.ui.theme.Motion
 import com.presetcam.ui.theme.motionTween
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -263,14 +264,24 @@ internal fun ColourMixPanel(state: EditorState, viewModel: EditorViewModel, onTy
         MixColour.entries.forEach { c ->
             val changed = listOf(c.hueParam, c.saturationParam, c.luminanceParam).any { state.settings[it] != 0f }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                // The whole 48 dp cell takes the tap, and TalkBack reads the colour and whether it is edited (R-042).
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clickable { viewModel.selectMixColour(c) }
+                        .semantics {
+                            contentDescription = c.label
+                            selected = c == colour
+                            stateDescription = if (changed) "Edited" else "Not edited"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Box(
                         Modifier
                             .size(if (c == colour) 30.dp else 24.dp)
                             .clip(CircleShape)
                             .background(Color(c.argb))
-                            .border(2.dp, if (c == colour) Color.White else Color.Transparent, CircleShape)
-                            .clickable { viewModel.selectMixColour(c) },
+                            .border(2.dp, if (c == colour) Color.White else Color.Transparent, CircleShape),
                     )
                 }
                 Spacer(Modifier.height(3.dp))

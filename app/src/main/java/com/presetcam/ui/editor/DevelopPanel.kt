@@ -485,7 +485,11 @@ internal fun HistogramView(histogram: Histogram, clipping: Boolean, onToggleClip
             .clip(RoundedCornerShape(10.dp))
             .background(Color.Black.copy(alpha = 0.55f))
             .border(1.dp, if (clipping) EditorColors.Accent else Color.Transparent, RoundedCornerShape(10.dp))
-            .clickable(onClick = onToggleClipping),
+            .clickable(onClick = onToggleClipping)
+            .semantics {
+                contentDescription = histogram.spokenSummary(CLIP_SHOWN)
+                stateDescription = if (clipping) "Clipped pixels shown" else "Clipped pixels hidden"
+            },
     ) {
         Canvas(Modifier.matchParentSize().padding(horizontal = 8.dp, vertical = 6.dp)) {
             val peak = histogram.peak.toFloat()

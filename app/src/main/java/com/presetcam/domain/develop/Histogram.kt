@@ -29,6 +29,29 @@ class Histogram(
             return m
         }
 
+    /**
+     * What TalkBack reads for the histogram (R-042): where most of the tones sit and whether
+     * shadows or highlights are clipped, the two things a sighted user reads from its shape.
+     */
+    fun spokenSummary(clipShown: Float): String {
+        val median = if (total == 0) LEVELS / 2 else {
+            var seen = 0
+            var level = 0
+            while (level < LEVELS - 1 && seen + luma[level] < total / 2) { seen += luma[level]; level++ }
+            level
+        }
+        val tones = when {
+            median < 85 -> "mostly dark tones"
+            median > 170 -> "mostly bright tones"
+            else -> "mostly middle tones"
+        }
+        val clipped = buildList {
+            if (shadowClip > clipShown) add("shadows clipped")
+            if (highlightClip > clipShown) add("highlights clipped")
+        }.ifEmpty { listOf("nothing clipped") }
+        return "Histogram: $tones, ${clipped.joinToString(" and ")}. Tap to show clipped pixels"
+    }
+
     companion object {
         const val LEVELS: Int = 256
 
