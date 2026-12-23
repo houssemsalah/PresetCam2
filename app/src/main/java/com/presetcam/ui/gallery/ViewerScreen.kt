@@ -85,7 +85,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -103,7 +102,6 @@ import com.presetcam.ui.theme.CamColors
 import com.presetcam.ui.theme.motionSpring
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -385,7 +383,7 @@ fun ViewerScreen(
 
 /** One action of the viewer's pill: a two-tone icon over its name. [lit] fills it in the accent (a favourite). */
 @Composable
-private fun PillAction(icon: Duo, name: String, label: String, lit: Boolean = false, onClick: () -> Unit) {
+internal fun PillAction(icon: Duo, name: String, label: String, lit: Boolean = false, onClick: () -> Unit) {
     val accent = LocalAccent.current
     Column(
         Modifier
@@ -404,19 +402,6 @@ private fun PillAction(icon: Duo, name: String, label: String, lit: Boolean = fa
     }
 }
 
-@Composable
-internal fun ViewerAction(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(52.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
-    }
-}
 
 /**
  * One photo of the viewer. With the bars shown ([framed]) it sits whole inside [place] with

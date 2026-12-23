@@ -1,6 +1,5 @@
 package com.presetcam.ui.gallery
 
-import android.graphics.Bitmap
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -10,14 +9,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Circle
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.platform.LocalContext
@@ -40,19 +31,14 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.activity.result.IntentSenderRequest
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.presetcam.processing.DocumentScans
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,18 +49,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,7 +66,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
@@ -94,6 +73,29 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.presetcam.ui.theme.CamColors
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import com.presetcam.ui.halo.AccentButton
+import com.presetcam.ui.halo.Duo
+import com.presetcam.ui.halo.DuoIcon
+import com.presetcam.ui.halo.GlassButton
+import com.presetcam.ui.halo.HaloChip
+import com.presetcam.ui.halo.HaloMessages
+import com.presetcam.ui.halo.LightBackdrop
+import com.presetcam.ui.halo.PageTop
+import com.presetcam.ui.halo.PlainIconButton
+import com.presetcam.ui.halo.SceneLight
+import com.presetcam.ui.theme.CamShapes
+import com.presetcam.ui.theme.HaloType
+import com.presetcam.ui.theme.LocalAccent
+import com.presetcam.ui.theme.Motion
+import com.presetcam.ui.theme.motionTween
+import com.presetcam.ui.theme.rememberReduceMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -103,9 +105,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** Which list the viewer pages through. */
@@ -269,7 +269,7 @@ fun GalleryScreen(
             )
         }
     }
-    SnackbarHost(deleteBar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 140.dp))
+    HaloMessages(deleteBar, Modifier.align(Alignment.BottomCenter), bottom = 190.dp)
     }
 }
 
@@ -341,53 +341,83 @@ private fun GalleryGrid(
     val groups = remember(shown) { GalleryDays.group(shown.withIndex().toList(), { it.value.timeMillis }, now) }
     var columns by rememberSaveable { mutableIntStateOf(GalleryColumns.DEFAULT) }
     val gridState = rememberLazyGridState()
-    // The small title shows in the pinned bar once the large one has scrolled away.
-    val titleGone by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    var menu by remember { mutableStateOf(false) }
+    val title = when (val s = state.scope) {
+        GalleryScope.Own -> TITLE
+        GalleryScope.AllPhotos -> "All photos"
+        is GalleryScope.Album -> s.name
+    }
+    Box(Modifier.fillMaxSize()) {
+    LightBackdrop(SceneLight.last, veil = CamColors.Scrim85)
+    Column(Modifier.fillMaxSize()) {
+        PageTop {
             if (selectMode) {
-                IconButton(onClick = endSelect) { Icon(Icons.Filled.Close, "Cancel selection", tint = Color.White) }
+                GlassButton(Duo.X, "Cancel selection", turnWithPhone = false, onClick = endSelect)
                 Text(
                     if (selected.isEmpty()) "Select items" else "${selected.size} selected",
+                    style = HaloType.Head,
                     color = Color.White,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).semantics { heading() },
                 )
                 val all = selected.size == shown.size && shown.isNotEmpty()
-                TextButton(onClick = { selectedIds = if (all) emptyList() else shown.map { it.id } }) {
-                    Text(if (all) "None" else "All", color = Color.White)
+                HaloChip(if (all) "None" else "All", active = all) {
+                    selectedIds = if (all) emptyList() else shown.map { it.id }
                 }
             } else if (searching) {
-                IconButton(onClick = closeSearch) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search", tint = Color.White) }
+                GlassButton(Duo.ArrowLeft, "Close search", turnWithPhone = false, onClick = closeSearch)
                 SearchField(query = state.query, onQuery = onQuery, modifier = Modifier.weight(1f))
-                if (state.query.isNotEmpty()) {
-                    IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, "Clear search", tint = Color.White) }
-                }
             } else {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the camera", tint = Color.White) }
-                Box(Modifier.weight(1f)) {
-                    androidx.compose.animation.AnimatedVisibility(titleGone || state.items.isEmpty(), enter = fadeIn(), exit = fadeOut()) {
-                        Text(TITLE, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                GlassButton(Duo.ArrowLeft, "Back to the camera", turnWithPhone = false, onClick = onClose)
+                Text(
+                    title,
+                    style = HaloType.Title,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() },
+                )
+                if (state.items.isNotEmpty()) {
+                    GlassButton(
+                        Duo.MagnifyingGlass,
+                        "Search photos",
+                        Modifier.semantics { this.testTag = "gallerySearch" },
+                        turnWithPhone = false,
+                    ) {
+                        searching = true
+                        onSearchOpened()
                     }
                 }
-                if (state.items.isNotEmpty()) {
-                    IconButton(
-                        onClick = {
-                            searching = true
-                            onSearchOpened()
-                        },
-                        modifier = Modifier.semantics { this.testTag = "gallerySearch" },
-                    ) { Icon(Icons.Outlined.Search, "Search photos", tint = Color.White) }
-                    TextButton(onClick = { selectMode = true }) { Text("Select", color = Color.White) }
-                }
-                IconButton(onClick = onScan) {
-                    Icon(Icons.Outlined.DocumentScanner, "Scan a document", tint = Color.White)
-                }
-                TextButton(onClick = onPickMore) {
-                    Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                    Text("  More photos", color = Color.White)
+                Box {
+                    GlassButton(Duo.DotsThreeVertical, "More options", turnWithPhone = false) { menu = true }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (state.items.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("Select") },
+                                leadingIcon = { DuoIcon(Duo.Check, size = 20.dp) },
+                                onClick = {
+                                    menu = false
+                                    selectMode = true
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Scan a document") },
+                            leadingIcon = { DuoIcon(Duo.Scan, size = 20.dp) },
+                            onClick = {
+                                menu = false
+                                onScan()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("More photos") },
+                            leadingIcon = { DuoIcon(Duo.Images, size = 20.dp) },
+                            onClick = {
+                                menu = false
+                                onPickMore()
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -404,7 +434,7 @@ private fun GalleryGrid(
                 },
             )
         }
-        if (!selectMode) {
+        if (!selectMode && !searching) {
             AlbumRow(
                 scope = state.scope,
                 albums = if (fullAccess) state.albums else emptyList(),
@@ -415,42 +445,27 @@ private fun GalleryGrid(
         }
         when {
             state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White) }
-            state.items.isNotEmpty() && shown.isEmpty() -> Column(
-                Modifier.fillMaxSize().padding(32.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
+            state.items.isNotEmpty() && shown.isEmpty() -> EmptyNote(
+                Duo.MagnifyingGlass,
+                "No results",
+                if (state.indexing) "Still reading presets and places from your photos" else "Try a preset, a place, an album, a month or a year",
+            )
+            state.items.isEmpty() -> EmptyNote(
+                Duo.Images,
+                if (state.scope == GalleryScope.Own) "No PresetCam photos yet" else "No photos here",
+                "Photos you take with PresetCam show here. Use More photos to open others.",
             ) {
-                Text("No results", color = Color.White, fontSize = 18.sp)
-                Text(
-                    if (state.indexing) "Still reading presets and places from your photos" else "Try a preset, a place, an album, a month or a year",
-                    color = CamColors.Secondary,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            state.items.isEmpty() -> Column(
-                Modifier.fillMaxSize().padding(32.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(if (state.scope == GalleryScope.Own) "No PresetCam photos yet" else "No photos here", color = Color.White, fontSize = 18.sp)
-                Text(
-                    "Photos you take with PresetCam show here. Use More photos to open others.",
-                    color = CamColors.Secondary,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
                 if (!fullAccess) {
-                    TextButton(onClick = askAccess, modifier = Modifier.padding(top = 12.dp)) { Text("Show older PresetCam photos") }
+                    AccentButton("Show older PresetCam photos", Modifier.padding(top = 20.dp), onClick = askAccess)
                 }
-                TextButton(onClick = onPickMore, modifier = Modifier.padding(top = 4.dp)) { Text("More photos") }
+                HaloChip("More photos", active = false, modifier = Modifier.padding(top = 8.dp), icon = Duo.Images, onClick = onPickMore)
             }
             else -> LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
                 horizontalArrangement = Arrangement.spacedBy(GAP),
                 verticalArrangement = Arrangement.spacedBy(GAP),
-                contentPadding = PaddingValues(bottom = if (selectMode) 110.dp else 24.dp),
+                contentPadding = PaddingValues(start = SIDE, end = SIDE, bottom = if (selectMode) 120.dp else 32.dp),
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) {
@@ -473,21 +488,14 @@ private fun GalleryGrid(
                         }
                     },
             ) {
-                // The large One UI title, part of the scrolling content.
-                item(key = "title", span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
-                    Column(
-                        Modifier.fillMaxWidth().height(LARGE_TITLE_HEIGHT).padding(horizontal = 24.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(TITLE, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Normal, modifier = Modifier.semantics { heading() })
-                        Text(
-                            GalleryColumns.count(shown.size, shown.count { it.isVideo }),
-                            color = CamColors.Secondary,
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
+                // How many photos and videos are shown, under the title.
+                item(key = "count", span = { GridItemSpan(maxLineSpan) }, contentType = "count") {
+                    Text(
+                        GalleryColumns.count(shown.size, shown.count { it.isVideo }),
+                        style = HaloType.Small,
+                        color = CamColors.TextSoft,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
+                    )
                 }
                 if (showAccess) {
                     item(key = "access", span = { GridItemSpan(maxLineSpan) }, contentType = "access") {
@@ -498,10 +506,9 @@ private fun GalleryGrid(
                     item(key = "h-$header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                         Text(
                             header,
+                            style = HaloType.Head,
                             color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 8.dp).semantics { heading() },
+                            modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
                         )
                     }
                     items(entries, key = { it.value.uri.toString() }, contentType = { "photo" }) { entry ->
@@ -509,6 +516,7 @@ private fun GalleryGrid(
                         GridCell(
                             library = library,
                             item = entry.value,
+                            corner = GalleryColumns.corner(columns),
                             selecting = selectMode,
                             selected = id in selected,
                             onClick = {
@@ -525,7 +533,7 @@ private fun GalleryGrid(
             }
         }
     }
-    // One UI's selection bar: a floating pill with Share and Delete for everything chosen.
+    // The selection bar: a floating glass pill with what can be done to everything chosen.
     androidx.compose.animation.AnimatedVisibility(
         selectMode && selected.isNotEmpty(),
         enter = fadeIn() + scaleIn(initialScale = 0.9f),
@@ -535,32 +543,33 @@ private fun GalleryGrid(
         val chosen = shown.filter { it.id in selected }
         Row(
             Modifier
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 16.dp)
+                .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .height(ACTION_PILL_HEIGHT)
-                .clip(RoundedCornerShape(50))
-                .background(CamColors.Pill)
-                .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50)),
+                .clip(RoundedCornerShape(36.dp))
+                .background(CamColors.Glass)
+                .border(1.dp, CamColors.GlassLine, RoundedCornerShape(36.dp)),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ViewerAction(Icons.Outlined.Share, "Share selected") { shareMany(context, chosen) }
+            PillAction(Duo.Export, "Share", "Share selected") { shareMany(context, chosen) }
             // Lightroom's batch paste: the edits copied in the editor, onto every photo chosen.
             if (pasteLabel != null && state.batch == null && chosen.any { !it.isVideo }) {
-                ViewerAction(Icons.Outlined.ContentPaste, "Paste edits ($pasteLabel)") {
+                PillAction(Duo.ClipboardText, "Paste edits", "Paste edits ($pasteLabel)") {
                     onPasteEdits(chosen)
                     endSelect()
                 }
             }
             // Join two or more videos into one, in the order they were picked.
             if (chosen.count { it.isVideo } >= 2) {
-                ViewerAction(Icons.Outlined.VideoLibrary, "Join videos") {
+                PillAction(Duo.FilmStrip, "Join", "Join videos") {
                     val videoIds = chosen.filter { it.isVideo }.map { it.id }.toSet()
                     onJoin(selectedIds.filter { it in videoIds })
                     endSelect()
                 }
             }
-            ViewerAction(Icons.Outlined.Delete, "Delete selected") {
+            PillAction(Duo.Trash, "Delete", "Delete selected") {
                 onDelete(chosen)
                 endSelect()
             }
@@ -572,17 +581,35 @@ private fun GalleryGrid(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 24.dp)
-                .clip(RoundedCornerShape(50))
-                .background(CamColors.Pill)
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                .clip(CircleShape)
+                .background(CamColors.Glass)
+                .border(1.dp, CamColors.GlassLine, CircleShape)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-            Text(progress, color = Color.White, fontSize = 14.sp)
+            Text(progress, style = HaloType.Body, color = Color.White)
         }
     }
-    SnackbarHost(batchBar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp))
+    HaloMessages(batchBar, Modifier.align(Alignment.BottomCenter), bottom = 96.dp)
+    }
+}
+
+/** What the page says when there is nothing to show: an icon, a line and a hint, centred. */
+@Composable
+private fun EmptyNote(icon: Duo, title: String, hint: String, actions: @Composable () -> Unit = {}) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(CamColors.GlassLow), contentAlignment = Alignment.Center) {
+            DuoIcon(icon, tint = CamColors.TextSoft, size = 32.dp)
+        }
+        Text(title, style = HaloType.Head, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+        Text(hint, style = HaloType.Body, color = CamColors.TextSoft, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        actions()
     }
 }
 
@@ -591,42 +618,61 @@ private fun GalleryGrid(
 private fun AccessCard(onAllow: () -> Unit, onDismiss: () -> Unit) {
     Column(
         Modifier
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(vertical = 6.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(CamColors.Card)
-            .padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
+            .clip(CamShapes.Card)
+            .background(CamColors.Glass)
+            .border(1.dp, CamColors.GlassLine, CamShapes.Card)
+            .padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 12.dp),
     ) {
-        Text("Show all your PresetCam photos", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("Show all your PresetCam photos", style = HaloType.Label, color = Color.White)
         Text(
             "Photos and videos taken before PresetCam was reinstalled need access to show here.",
-            color = CamColors.Secondary,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 4.dp, end = 10.dp),
+            style = HaloType.Small,
+            color = CamColors.TextSoft,
+            modifier = Modifier.padding(top = 4.dp, end = 8.dp),
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDismiss) { Text("Not now", color = CamColors.Secondary) }
-            TextButton(onClick = onAllow) { Text("Allow", color = CamColors.Accent, fontWeight = FontWeight.SemiBold) }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Not now", style = HaloType.Label, color = CamColors.TextSoft) }
+            AccentButton("Allow", height = 40.dp, side = 18.dp, onClick = onAllow)
         }
     }
 }
 
-/** The search box's text field, white on the black bar, with its hint while empty. */
+/** The search box: a glass pill with the magnifier, the field and a clear button. */
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    Box(modifier.padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
-        if (query.isEmpty()) Text("Search presets, places, dates", color = CamColors.Secondary, fontSize = 17.sp)
-        androidx.compose.foundation.text.BasicTextField(
-            value = query,
-            onValueChange = onQuery,
-            singleLine = true,
-            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 17.sp),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-            modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { this.testTag = "gallerySearchField" },
-        )
+    Row(
+        modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(CamColors.Glass)
+            .border(1.dp, CamColors.GlassLine, CircleShape)
+            .padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DuoIcon(Duo.MagnifyingGlass, tint = CamColors.TextSoft, size = 20.dp)
+        Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) Text("Presets, places, dates", style = HaloType.Body, color = CamColors.TextFaint, maxLines = 1)
+            androidx.compose.foundation.text.BasicTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                textStyle = HaloType.Body.copy(color = Color.White),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(LocalAccent.current),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { this.testTag = "gallerySearchField" },
+            )
+        }
+        if (query.isNotEmpty()) {
+            PlainIconButton(Duo.X, "Clear search", iconSize = 20.dp) { onQuery("") }
+        }
     }
 }
 
@@ -636,55 +682,37 @@ private fun SuggestionRow(suggestions: List<String>, query: String, indexing: Bo
     val words = remember(query) { GallerySearch.words(query).toSet() }
     androidx.compose.foundation.lazy.LazyRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        contentPadding = PaddingValues(horizontal = SIDE),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         items(suggestions.size) { i ->
             val label = suggestions[i]
-            val on = GallerySearch.fold(label) in words
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .border(1.dp, Color.White.copy(alpha = if (on) 0.9f else 0.3f), RoundedCornerShape(50))
-                    .clickable(role = Role.Button, onClickLabel = "Search $label") { onPick(label) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-            ) {
-                Text(label, color = Color.White, fontSize = 14.sp)
-            }
+            HaloChip(label, active = GallerySearch.fold(label) in words) { onPick(label) }
         }
         if (indexing) {
-            item { CircularProgressIndicator(color = CamColors.Secondary, strokeWidth = 2.dp, modifier = Modifier.size(16.dp)) }
+            item { CircularProgressIndicator(color = CamColors.TextSoft, strokeWidth = 2.dp, modifier = Modifier.size(16.dp)) }
         }
     }
 }
 
 @Composable
 private fun AlbumRow(scope: GalleryScope, albums: List<Pair<String, Int>>, onScope: (GalleryScope) -> Unit) {
-    val choices = buildList {
-        add(GalleryScope.Own to "PresetCam")
-        add(GalleryScope.AllPhotos to "All photos")
+    val choices = buildList<Triple<GalleryScope, String, Duo?>> {
+        add(Triple(GalleryScope.Own, "PresetCam", Duo.Camera))
+        add(Triple(GalleryScope.AllPhotos, "All photos", Duo.Images))
         albums.filter { it.first != OwnPhotosQuery.PHOTO_FOLDER.substringAfterLast('/') }.forEach { (name, count) ->
-            add(GalleryScope.Album(name) to "$name  $count")
+            add(Triple(GalleryScope.Album(name), "$name · $count", null))
         }
     }
     androidx.compose.foundation.lazy.LazyRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        contentPadding = PaddingValues(horizontal = SIDE),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         items(choices.size) { i ->
-            val (choice, label) = choices[i]
-            val on = choice == scope
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (on) Color.White else Color.White.copy(alpha = 0.12f))
-                    .clickable(role = Role.Tab, onClickLabel = "Show $label") { onScope(choice) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-            ) {
-                Text(label, color = if (on) Color.Black else Color.White, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-            }
+            val (choice, label, icon) = choices[i]
+            HaloChip(label, active = choice == scope, icon = icon) { onScope(choice) }
         }
     }
 }
@@ -693,20 +721,26 @@ private fun AlbumRow(scope: GalleryScope, albums: List<Pair<String, Int>>, onSco
 private fun GridCell(
     library: MediaLibrary,
     item: GalleryItem,
+    corner: Dp,
     selecting: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val px = with(LocalDensity.current) { THUMB_DP.dp.roundToPx() }
+    val accent = LocalAccent.current
     // Scrolling back shows cells from memory on their first frame instead of a blank tile.
     var thumb by remember(item.uri) { mutableStateOf(library.cachedThumbnail(item.uri, px)) }
     LaunchedEffect(item.uri) { if (thumb == null) thumb = library.thumbnail(item.uri, px) }
-    // A chosen photo shrinks into a rounded tile, as in One UI.
-    val inset by animateDpAsState(if (selected) 8.dp else 0.dp, label = "cell-inset")
+    // A chosen photo shrinks a little inside an accent ring, as in One UI.
+    val calm = rememberReduceMotion()
+    val inset by animateDpAsState(if (selected) 6.dp else 0.dp, motionTween(calm, Motion.SHORT_MS, Motion.EmphasizedDecelerate), label = "cell-inset")
+    val shape = RoundedCornerShape(corner)
     Box(
         Modifier
             .aspectRatio(1f)
+            .clip(shape)
+            .then(if (selected) Modifier.border(2.dp, accent, shape) else Modifier)
             .combinedClickable(
                 role = Role.Button,
                 onClickLabel = if (selecting) "Select" else "Open",
@@ -723,7 +757,7 @@ private fun GridCell(
             Modifier
                 .fillMaxSize()
                 .padding(inset)
-                .clip(RoundedCornerShape(if (selected) 10.dp else 0.dp))
+                .clip(RoundedCornerShape((corner - inset).coerceAtLeast(4.dp)))
                 .background(CamColors.Card),
         ) {
             val shown = thumb
@@ -732,33 +766,36 @@ private fun GridCell(
             }
             if (item.isVideo) {
                 Row(
-                    Modifier.align(Alignment.TopEnd).padding(5.dp),
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .clip(CircleShape)
+                        .background(CamColors.Scrim60)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    if (item.durationMs > 0) Text(duration(item.durationMs), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    if (item.durationMs > 0) Text(duration(item.durationMs), style = HaloType.Micro, color = Color.White)
+                    DuoIcon(Duo.Play, tint = Color.White, size = 12.dp)
                 }
             }
             if (item.favourite) {
-                Icon(
-                    Icons.Filled.Favorite,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).size(14.dp),
-                )
+                DuoIcon(Duo.Heart, Modifier.align(Alignment.BottomStart).padding(6.dp), tint = Color.White, accent = accent, size = 16.dp)
             }
         }
         if (selecting) {
-            Icon(
-                if (selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
-                contentDescription = null,
-                tint = if (selected) CamColors.Accent else Color.White,
-                modifier = Modifier
+            Box(
+                Modifier
                     .align(Alignment.TopStart)
-                    .padding(4.dp)
+                    .padding(6.dp)
                     .size(22.dp)
-                    .background(if (selected) Color.Black else Color.Black.copy(alpha = 0.25f), CircleShape),
-            )
+                    .clip(CircleShape)
+                    .background(if (selected) accent else Color.Black.copy(alpha = 0.3f))
+                    .border(1.5.dp, if (selected) accent else Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) DuoIcon(Duo.Check, tint = CamColors.OnAccent, size = 14.dp)
+            }
         }
     }
 }
@@ -798,6 +835,13 @@ internal object GalleryColumns {
         else -> columns
     }
 
+    /** Rounder cells while they are big, tighter when many share a row. */
+    fun corner(columns: Int): Dp = when {
+        columns <= 3 -> 16.dp
+        columns == 4 -> 12.dp
+        else -> 8.dp
+    }
+
     fun count(total: Int, videos: Int): String {
         val photos = total - videos
         return listOfNotNull(
@@ -809,8 +853,8 @@ internal object GalleryColumns {
 
 private const val TITLE = "PresetCam photos"
 internal val ACTION_PILL_HEIGHT = 64.dp
-private val LARGE_TITLE_HEIGHT = 200.dp
-private val GAP = 1.5.dp
+private val GAP = 4.dp
+private val SIDE = 12.dp
 
 private fun duration(ms: Long): String {
     val s = ms / 1000
