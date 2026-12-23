@@ -92,7 +92,11 @@ class V2PlusScreensTest {
             shot("07-presets")
             device.findObject(By.res("preset_new"))?.let {
                 it.click()
-                pause(2000)
+                if (device.wait(Until.findObject(By.res("preset_editor")), 5_000) == null) {
+                    device.findObject(By.res("preset_new"))?.click()
+                    device.wait(Until.findObject(By.res("preset_editor")), 5_000)
+                }
+                pause(1500)
                 shot("16-make-preset")
                 device.pressBack()
                 pause(1200)
