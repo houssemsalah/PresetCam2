@@ -189,7 +189,7 @@ class EditorQualityTest {
             }
             val started = SystemClock.elapsedRealtime()
             val r = withTimeoutOrNull(RUN_TIMEOUT_MS) {
-                editor.render(input, Frame.IDENTITY, emptyList(), listOf(EditStep(tool, tool.defaultIntensity)), installed, checkIdentity = true)
+                editor.render(input, Frame.IDENTITY, emptyList(), listOf(EditStep.of(tool)), installed, checkIdentity = true)
             }
             val s = (SystemClock.elapsedRealtime() - started) / 1000.0
             if (r == null) {
