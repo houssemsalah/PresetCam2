@@ -78,6 +78,22 @@ class AppContainer(context: Context) {
 
     /** Battery care follows its switch; the kept backup is refreshed once per app start if something changed. */
     fun startBackgroundCare() {
+        // R-051: hold a short foreground service while photos finish, so leaving the app mid-merge keeps them.
+        appScope.launch(Dispatchers.Main) {
+            var holding = false
+            captureQueue.pending.collect { pending ->
+                when (com.presetcam.domain.capture.FinishingHold.next(holding, pending)) {
+                    com.presetcam.domain.capture.FinishingHold.Action.START,
+                    com.presetcam.domain.capture.FinishingHold.Action.UPDATE ->
+                        holding = com.presetcam.capture.FinishingPhotosService.hold(appContext, pending) || holding
+                    com.presetcam.domain.capture.FinishingHold.Action.STOP -> {
+                        com.presetcam.capture.FinishingPhotosService.release(appContext)
+                        holding = false
+                    }
+                    com.presetcam.domain.capture.FinishingHold.Action.NONE -> Unit
+                }
+            }
+        }
         appScope.launch(Dispatchers.IO) {
             val restored = com.presetcam.processing.SafeRewrite.recover(appContext, startedAt)
             if (restored > 0) diagnostics.warn("Storage", "Restored $restored photo(s) a closed app left half written")
