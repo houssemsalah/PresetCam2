@@ -49,6 +49,8 @@ object StackPipeline {
         val note: String?,
         /** Per-frame alignment and acceptance, reference excluded (empty for HDR). */
         val frames: List<FrameRecord> = emptyList(),
+        /** Time per step of a Smart or Night stack; null for HDR. */
+        val stages: StageTimes? = null,
     )
 
     /** The sharpest of the first [REFERENCE_CANDIDATES] frames, by mean edge strength. */
@@ -77,44 +79,74 @@ object StackPipeline {
         threads: Int = 1,
         progress: (String) -> Unit = {},
         canPrefetch: () -> Boolean = { true },
+        pool: PixelPool? = null,
         frame: (Int) -> ArgbFrame,
     ): Output = withContext(Dispatchers.Default) {
         require(mode == MultiFrame.SMART || mode == MultiFrame.NIGHT) { "Only Smart and Night stack frames" }
         require(count > 0 && referenceIndex in 0 until count) { "Bad frame count or reference" }
         // The reference frame is not kept in a local: the merger has copied it into its sums, and
         // its 50 MB of pixels must be collectable before the finishing step's memory peak.
-        val merger = StackMerger(frame(referenceIndex))
+        var loadNs = 0L
+        var addNs = 0L
+        var waitNs = 0L
+        val merger = timed({ loadNs += it }) { frame(referenceIndex) }.let { reference ->
+            StackMerger(reference).also { pool?.give(reference.pixels) }
+        }
         val others = (0 until count).filter { it != referenceIndex }
         val records = mutableListOf<FrameRecord>()
         val prefetch = merger.width.toLong() * merger.height <= PREFETCH_MAX_PIXELS
         val workers = max(1, threads)
 
-        fun load(index: Int): Loaded {
+        fun load(index: Int): Loaded = timed({ synchronized(merger) { loadNs += it } }) {
             val next = frame(index)
-            if (next.width != merger.width || next.height != merger.height) return Loaded(index, next, null)
-            return Loaded(index, next, merger.prepare(next))
+            if (next.width != merger.width || next.height != merger.height) {
+                Loaded(index, next, null)
+            } else {
+                Loaded(index, next, merger.prepare(next))
+            }
         }
 
         coroutineScope {
             var pending: Deferred<Loaded>? = others.firstOrNull()?.let { first -> async { load(first) } }
             for (n in others.indices) {
                 progress("Merging ${n + 2}/$count")
+                val waitStart = System.nanoTime()
                 var current: Loaded? = pending!!.await()
+                waitNs += System.nanoTime() - waitStart
                 pending = null
                 val nextIndex = others.getOrNull(n + 1)
                 // Read the next frame ahead while this one is merged, when frames are not very large
                 // and the heap has room for a second frame; otherwise load it once this one is gone.
                 val ahead = nextIndex != null && prefetch && canPrefetch()
                 if (ahead) pending = async { load(nextIndex!!) }
-                add(current!!, merger, records, workers)
+                val added = current!!
+                val addStart = System.nanoTime()
+                add(added, merger, records, workers)
+                addNs += System.nanoTime() - addStart
+                pool?.give(added.frame.pixels)
                 current = null
                 if (nextIndex != null && !ahead) pending = async { load(nextIndex) }
             }
         }
+        // The spare arrays (and the app's reused bitmap) go before the finishing step's memory peak.
+        val reused = pool?.reused ?: 0
+        pool?.clear()
         val tone = if (mode == MultiFrame.NIGHT) StackTone.night(merger.frames) else StackTone.smart()
         val note = if (merger.acceptance < LOW_ACCEPTANCE) "Lots of movement: moving parts come from one frame" else null
-        Output(merger.result(tone), referenceIndex, merger.frames, merger.acceptance, note, records)
+        val toneStart = System.nanoTime()
+        val merged = merger.result(tone)
+        val stages = StageTimes(ms(loadNs), ms(addNs), ms(waitNs), ms(System.nanoTime() - toneStart), reused)
+        Output(merged, referenceIndex, merger.frames, merger.acceptance, note, records, stages)
     }
+
+    private inline fun <T> timed(record: (Long) -> Unit, block: () -> T): T {
+        val start = System.nanoTime()
+        return block().also { record(System.nanoTime() - start) }
+    }
+
+    private fun ms(nanos: Long): Long = nanos / NANOS_PER_MS
+
+    private const val NANOS_PER_MS: Long = 1_000_000L
 
     private class Loaded(val index: Int, val frame: ArgbFrame, val prepared: StackMerger.Prepared?)
 

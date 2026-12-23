@@ -120,7 +120,11 @@ class StackProcessor(
                 durationMs = System.currentTimeMillis() - started,
                 evs = if (mode == MultiFrame.HDR) shots.map { it.ev } else emptyList(),
                 note = out.note,
+                stages = out.stages,
             )
+            out.stages?.let { t ->
+                diagnostics.event(TAG, "$mode steps: load ${t.loadMs} ms, add ${t.addMs} ms, waited ${t.waitMs} ms, finish ${t.toneMs} ms, ${t.reusedFrames} frames reused")
+            }
             withContext(Dispatchers.IO) { mergeLog.write(report) }
             progress("Saving")
             val saveStarted = System.currentTimeMillis()
@@ -247,7 +251,15 @@ class StackProcessor(
         val prefetchBytes = budget.bytes(StackPipeline.PREFETCH_PLANES)
         // Checked before every read-ahead with the live heap, not only once at the start.
         val canPrefetch = { budget.plan.prefetch && MemoryBudget.fits(prefetchBytes, MemoryBudget.Heap.runtime()) }
-        val out = StackPipeline.stack(mode, shots.size, referenceIndex, THREADS, progress, canPrefetch) { decode(shots[it], budget.scale) }
+        // Frames are decoded one at a time here (the read-ahead is a single frame), so one bitmap and
+        // two pixel arrays serve the whole burst instead of a new 50 MB pair for every frame.
+        val reuse = ReusedBitmap()
+        val pool = com.presetcam.domain.stack.PixelPool(onClear = reuse::release)
+        val out = try {
+            StackPipeline.stack(mode, shots.size, referenceIndex, THREADS, progress, canPrefetch, pool) { decodeReusing(shots[it], budget.scale, reuse, pool) }
+        } finally {
+            pool.clear()
+        }
         diagnostics.event(TAG, "$mode merged ${out.framesMerged} frames, reference #$referenceIndex, used ${(out.acceptance * 100).toInt()}%")
         val note = listOfNotNull(out.note, budget.note).joinToString(". ").ifEmpty { null }
         return Merged(out.frame, shots[referenceIndex], note, out.copy(note = note))
@@ -298,6 +310,56 @@ class StackProcessor(
         val out = StackPipeline.fuse(exposures)
         diagnostics.event(TAG, "HDR fused ${shots.size} exposures ${shots.map { it.ev }}")
         return Merged(out.frame, shots[out.referenceIndex], budget.note, out.copy(note = budget.note))
+    }
+
+    /** The one bitmap a burst's frames are decoded into, in turn. */
+    private class ReusedBitmap {
+        private var bitmap: Bitmap? = null
+
+        @Synchronized
+        fun take(): Bitmap? = bitmap?.takeIf { !it.isRecycled }.also { bitmap = null }
+
+        @Synchronized
+        fun keep(used: Bitmap) {
+            if (bitmap !== used) bitmap?.recycle()
+            bitmap = used
+        }
+
+        @Synchronized
+        fun release() {
+            bitmap?.recycle()
+            bitmap = null
+        }
+    }
+
+    /**
+     * As [decode], but into [reuse]'s bitmap when it fits and into an array from [pool]; a JPEG of
+     * another size, or a bitmap the decoder will not reuse, falls back to a fresh decode.
+     */
+    private fun decodeReusing(shot: Shot, scale: Int, reuse: ReusedBitmap, pool: com.presetcam.domain.stack.PixelPool): ArgbFrame {
+        val jpeg = shot.jpeg
+        val options = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inSampleSize = scale.coerceAtLeast(1)
+            inMutable = true
+        }
+        val spare = reuse.take()
+        val bitmap = try {
+            BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, options.apply { inBitmap = spare })
+        } catch (e: IllegalArgumentException) {
+            // The spare bitmap is too small for this frame: decode into a new one.
+            spare?.recycle()
+            BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, options.apply { inBitmap = null })
+        } ?: run {
+            spare?.takeIf { !it.isRecycled }?.let(reuse::keep)
+            throw IllegalArgumentException("Frame could not be decoded")
+        }
+        if (spare != null && spare !== bitmap) spare.recycle()
+        val pixels = pool.take(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val frame = ArgbFrame(bitmap.width, bitmap.height, pixels)
+        reuse.keep(bitmap)
+        return frame
     }
 
     /** Decodes [shot] at 1/[scale] of its size per side (the memory plan's working scale). */
