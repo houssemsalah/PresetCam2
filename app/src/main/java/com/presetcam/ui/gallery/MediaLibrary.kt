@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.location.Address
+import android.location.Geocoder
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -14,8 +16,10 @@ import android.util.Size
 import com.presetcam.diagnostics.DiagnosticsLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.math.max
+import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 /** One photo or video in PresetCam's own gallery. */
@@ -205,6 +209,70 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
         name
     }
 
+    /** Places read from photos' GPS tags, by item id; null when the photo has none. */
+    private val placeNames = HashMap<Long, String?>()
+
+    /** Place names by rounded position (about 1 km), so a day of photos in one town is looked up once. */
+    private val areaNames = HashMap<Long, String?>()
+
+    /**
+     * Where [item] was taken ("La Marsa, Tunis, Tunisia"), from its GPS tag and the phone's
+     * geocoder, or null. Kept once found; a lookup that failed (no network) is tried again later.
+     */
+    suspend fun placeName(item: GalleryItem): String? = withContext(Dispatchers.IO) {
+        synchronized(placeNames) { if (placeNames.containsKey(item.id)) return@withContext placeNames[item.id] }
+        val position = if (item.isVideo || item.mimeType?.startsWith("image/") != true) null else readPosition(item.uri)
+        if (position == null) {
+            synchronized(placeNames) { placeNames[item.id] = null }
+            return@withContext null
+        }
+        val key = areaKey(position[0], position[1])
+        synchronized(areaNames) { if (areaNames.containsKey(key)) return@withContext areaNames[key].also { remember(item, it) } }
+        val looked = lookUp(position[0], position[1]) ?: return@withContext null
+        val name = looked.firstOrNull()?.let { a -> GallerySearch.placeName(a.locality ?: a.subAdminArea, a.adminArea, a.countryName) }
+        synchronized(areaNames) { areaNames[key] = name }
+        remember(item, name)
+        name
+    }
+
+    private fun remember(item: GalleryItem, name: String?) = synchronized(placeNames) { placeNames[item.id] = name }
+
+    /** Latitude and longitude from the photo's EXIF, or null; the original file is read when Android allows it. */
+    private fun readPosition(uri: Uri): DoubleArray? = try {
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(app, GalleryAccess.MEDIA_LOCATION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val source = if (granted) MediaStore.setRequireOriginal(uri) else uri
+        resolver.openInputStream(source)?.use { androidx.exifinterface.media.ExifInterface(it).latLong }
+            ?.takeIf { it.size == 2 && !(it[0] == 0.0 && it[1] == 0.0) }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** The geocoder's addresses for a position (empty when it knows none), or null when it failed. */
+    private suspend fun lookUp(latitude: Double, longitude: Double): List<Address>? {
+        if (!Geocoder.isPresent()) return emptyList()
+        val geocoder = Geocoder(app, java.util.Locale.getDefault())
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                suspendCancellableCoroutine { cont ->
+                    geocoder.getFromLocation(latitude, longitude, 1, object : Geocoder.GeocodeListener {
+                        override fun onGeocode(addresses: MutableList<Address>) = cont.resume(addresses.toList())
+                        override fun onError(errorMessage: String?) = cont.resume(null)
+                    })
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                geocoder.getFromLocation(latitude, longitude, 1).orEmpty()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** A key for a position rounded to about 1 km. */
+    private fun areaKey(latitude: Double, longitude: Double): Long =
+        (latitude * AREA_STEPS).roundToInt().toLong() * AREA_KEY_STRIDE + (longitude * AREA_STEPS).roundToInt()
+
     /** A square-ish thumbnail for the grid and the strip, cached. Null when the file is gone. */
     suspend fun thumbnail(uri: Uri, sizePx: Int): Bitmap? {
         val key = "$uri@$sizePx"
@@ -344,6 +412,9 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
 
     companion object {
         private const val TAG = "Gallery"
+        /** Positions are rounded to 1/100 of a degree, about 1 km. */
+        private const val AREA_STEPS = 100.0
+        private const val AREA_KEY_STRIDE = 100_000L
 
         /** The scale that brings a [w]×[h] image's long edge to at most [maxEdge] (never up). */
         fun fitScale(w: Int, h: Int, maxEdge: Int): Float {

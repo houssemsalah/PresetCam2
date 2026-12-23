@@ -22,7 +22,8 @@ class GallerySearchTest {
         album: String? = "PresetCam",
         name: String? = "PXL_1.jpg",
         preset: String? = null,
-    ) = GallerySearch.Fields(video, mime, favourite, time, album, name, preset)
+        place: String? = null,
+    ) = GallerySearch.Fields(video, mime, favourite, time, album, name, preset, place)
 
     private fun matches(fields: GallerySearch.Fields, query: String) = GallerySearch.matches(fields, query, now, zone)
 
@@ -80,5 +81,22 @@ class GallerySearchTest {
         assertNull(GallerySearch.presetFromDescription("Samsung camera"))
         assertNull(GallerySearch.presetFromDescription("PresetCam preset:   "))
         assertNull(GallerySearch.presetFromDescription(null))
+    }
+
+    @Test
+    fun placeFindsTownRegionAndCountryWithoutAccents() {
+        val marsa = photo(place = "La Marsa, Tunis, Tunisia")
+        assertTrue(matches(marsa, "marsa"))
+        assertTrue(matches(marsa, "Tunisia 2026"))
+        assertFalse(matches(photo(), "marsa"))
+        assertTrue(matches(photo(place = "Sidi Bou Saïd, Tunis, Tunisia"), "sidi bou said"))
+    }
+
+    @Test
+    fun placeNamesDropBlanksAndRepeats() {
+        assertEquals("La Marsa, Tunis, Tunisia", GallerySearch.placeName("La Marsa", "Tunis", "tunis", "Tunisia"))
+        assertEquals("Ariana, Tunisia", GallerySearch.placeName(null, " ", "Ariana", "Tunisia"))
+        assertNull(GallerySearch.placeName(null, ""))
+        assertEquals("Ariana", GallerySearch.town("Ariana, Tunisia"))
     }
 }

@@ -58,16 +58,18 @@ class GalleryViewModel(
         val query: String = "",
         /** PresetCam preset of each photo read so far, by item id, for searching by preset. */
         val presets: Map<Long, String> = emptyMap(),
-        /** True while presets are still being read from the photos. */
+        /** Where each photo read so far was taken, by item id, for searching by place. */
+        val places: Map<Long, String> = emptyMap(),
+        /** True while presets and places are still being read from the photos. */
         val indexing: Boolean = false,
         /** When the list was loaded, for "today" and "yesterday" in the search. */
         val loadedAt: Long = System.currentTimeMillis(),
     ) {
         /** What the grid and the viewer show: [items] narrowed by [query]. */
-        val shown: List<GalleryItem> by lazy { GallerySearch.filter(items, query, presets, loadedAt) }
+        val shown: List<GalleryItem> by lazy { GallerySearch.filter(items, query, presets, loadedAt, places = places) }
 
         /** Quick searches for the chips under the search box. */
-        val suggestions: List<String> by lazy { GallerySearch.suggestions(items, presets) }
+        val suggestions: List<String> by lazy { GallerySearch.suggestions(items, presets, places = places) }
     }
 
     data class FavouriteConsent(val uri: Uri, val on: Boolean, val request: IntentSender)
@@ -101,23 +103,32 @@ class GalleryViewModel(
 
     private var indexJob: kotlinx.coroutines.Job? = null
 
+    /** Photos whose preset and place were already read in this session. */
+    private val indexed = HashSet<Long>()
+
     /**
-     * Reads the preset of every photo in the list that hasn't been read yet, so the search can
-     * find photos by preset. Started when the search opens, not before: it opens every photo.
+     * Reads the preset and the place of every photo in the list that hasn't been read yet, so
+     * the search can find photos by preset and by town. Started when the search opens, not
+     * before: it opens every photo.
      */
     fun indexPresets() {
         if (indexJob?.isActive == true) return
         indexJob = viewModelScope.launch {
-            val todo = _state.value.items.filter { !it.isVideo && it.id !in _state.value.presets }
+            val todo = _state.value.items.filter { !it.isVideo && it.id !in indexed }
             if (todo.isEmpty()) return@launch
             _state.update { it.copy(indexing = true) }
-            val found = HashMap<Long, String>()
+            val presets = HashMap<Long, String>()
+            val places = HashMap<Long, String>()
             todo.forEachIndexed { index, item ->
-                library.presetName(item)?.let { found[item.id] = it }
+                library.presetName(item)?.let { presets[item.id] = it }
+                library.placeName(item)?.let { places[item.id] = it }
+                indexed += item.id
                 if ((index + 1) % INDEX_BATCH == 0 || index == todo.lastIndex) {
-                    val batch = HashMap(found)
-                    found.clear()
-                    _state.update { it.copy(presets = it.presets + batch) }
+                    val presetBatch = HashMap(presets)
+                    val placeBatch = HashMap(places)
+                    presets.clear()
+                    places.clear()
+                    _state.update { it.copy(presets = it.presets + presetBatch, places = it.places + placeBatch) }
                 }
             }
             _state.update { it.copy(indexing = false) }

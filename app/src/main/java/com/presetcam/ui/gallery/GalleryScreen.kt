@@ -354,7 +354,7 @@ private fun GalleryGrid(
             ) {
                 Text("No results", color = Color.White, fontSize = 18.sp)
                 Text(
-                    if (state.indexing) "Still reading presets from your photos" else "Try a preset, an album, a month or a year",
+                    if (state.indexing) "Still reading presets and places from your photos" else "Try a preset, a place, an album, a month or a year",
                     color = CamColors.Secondary,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 8.dp),
@@ -517,7 +517,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modi
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Box(modifier.padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
-        if (query.isEmpty()) Text("Search presets, albums, dates", color = CamColors.Secondary, fontSize = 17.sp)
+        if (query.isEmpty()) Text("Search presets, places, dates", color = CamColors.Secondary, fontSize = 17.sp)
         androidx.compose.foundation.text.BasicTextField(
             value = query,
             onValueChange = onQuery,
@@ -530,7 +530,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modi
     }
 }
 
-/** Quick searches under the search box: Videos, Favourites, RAW and the presets used most. */
+/** Quick searches under the search box: Videos, Favourites, RAW, the towns and the presets used most. */
 @Composable
 private fun SuggestionRow(suggestions: List<String>, query: String, indexing: Boolean, onPick: (String) -> Unit) {
     val words = remember(query) { GallerySearch.words(query).toSet() }

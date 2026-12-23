@@ -9,7 +9,7 @@ import java.time.ZoneId
  * The gallery's search, as in the stock gallery's search box: every word typed has to match the
  * photo. A word matches a kind ("videos", "photos", "raw", "favourites"), a time ("today",
  * "yesterday", a month such as "dec" or "décembre", a year such as "2026"), or part of the
- * album, file name or PresetCam preset the photo was taken with. Accents and case are ignored,
+ * album, file name, place or PresetCam preset the photo was taken with. Accents and case are ignored,
  * so English and French words both work.
  *
  * Pure Kotlin, so the JVM tests check it without a phone.
@@ -24,10 +24,12 @@ object GallerySearch {
         val album: String?,
         val displayName: String?,
         val preset: String?,
+        /** Where the photo was taken ("Ariana, Tunisia"), from its GPS tag, when known. */
+        val place: String? = null,
     )
 
-    fun fields(item: GalleryItem, preset: String?): Fields =
-        Fields(item.isVideo, item.mimeType, item.favourite, item.timeMillis, item.album, item.displayName, preset)
+    fun fields(item: GalleryItem, preset: String?, place: String? = null): Fields =
+        Fields(item.isVideo, item.mimeType, item.favourite, item.timeMillis, item.album, item.displayName, preset, place)
 
     /** The words of [query], folded (no accents, lower case); empty for a blank query. */
     fun words(query: String): List<String> = fold(query).split(' ', '\t', ',').filter { it.isNotBlank() }
@@ -38,30 +40,59 @@ object GallerySearch {
         if (words.isEmpty()) return true
         val day = Instant.ofEpochMilli(fields.timeMillis).atZone(zone).toLocalDate()
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        val text = listOfNotNull(fields.album, fields.displayName, fields.preset).joinToString(" ") { fold(it) }
+        val text = listOfNotNull(fields.album, fields.displayName, fields.preset, fields.place).joinToString(" ") { fold(it) }
         return words.all { word -> wordMatches(word, fields, day, today, text) }
     }
 
-    /** [items] whose fields match [query], in their order; [presets] maps an item id to its preset. */
-    fun filter(items: List<GalleryItem>, query: String, presets: Map<Long, String>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<GalleryItem> {
+    /** [items] whose fields match [query], in their order; [presets] and [places] map an item id to its preset and place. */
+    fun filter(
+        items: List<GalleryItem>,
+        query: String,
+        presets: Map<Long, String>,
+        now: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        places: Map<Long, String> = emptyMap(),
+    ): List<GalleryItem> {
         if (words(query).isEmpty()) return items
-        return items.filter { matches(fields(it, presets[it.id]), query, now, zone) }
+        return items.filter { matches(fields(it, presets[it.id], places[it.id]), query, now, zone) }
     }
 
     /**
-     * Quick searches for the chips under the search box: the kinds the list holds, then the
-     * presets used most, at most [max] in all.
+     * Quick searches for the chips under the search box: the kinds the list holds, the places
+     * photographed most (up to [maxPlaces], by town), then the presets used most, at most [max] in all.
      */
-    fun suggestions(items: List<GalleryItem>, presets: Map<Long, String>, max: Int = 8): List<String> {
+    fun suggestions(
+        items: List<GalleryItem>,
+        presets: Map<Long, String>,
+        max: Int = 8,
+        places: Map<Long, String> = emptyMap(),
+        maxPlaces: Int = 2,
+    ): List<String> {
         val out = ArrayList<String>()
         if (items.any { it.isVideo }) out += "Videos"
         if (items.any { it.favourite }) out += "Favourites"
         if (items.any { isRaw(it.mimeType) }) out += "RAW"
-        presets.values.groupingBy { it }.eachCount().entries
-            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-            .forEach { if (out.size < max) out += it.key }
+        mostUsed(places.values.mapNotNull(::town)).take(maxPlaces).forEach { if (out.size < max) out += it }
+        mostUsed(presets.values).forEach { if (out.size < max && it !in out) out += it }
         return out.take(max)
     }
+
+    /** The first part of a place ("Ariana" in "Ariana, Tunisia"): the chip a place gets. */
+    fun town(place: String): String? = place.substringBefore(',').trim().takeIf { it.isNotEmpty() }
+
+    /**
+     * A place name from the parts a geocoder gives, most precise first and without repeats:
+     * ("La Marsa", "Tunis", "Tunis", "Tunisia") reads "La Marsa, Tunis, Tunisia". Null when all are blank.
+     */
+    fun placeName(vararg parts: String?): String? =
+        parts.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }
+            .fold(ArrayList<String>()) { acc, part -> if (acc.none { it.equals(part, ignoreCase = true) }) acc += part; acc }
+            .takeIf { it.isNotEmpty() }?.joinToString(", ")
+
+    private fun mostUsed(values: Collection<String>): List<String> =
+        values.groupingBy { it }.eachCount().entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .map { it.key }
 
     /**
      * The preset name PresetCam writes into a photo's EXIF description ("PresetCam preset: Film"),
