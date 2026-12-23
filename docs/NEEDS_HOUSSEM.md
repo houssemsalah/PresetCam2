@@ -70,3 +70,10 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 1. Indoors in daylight, stand so a bright window fills about a third of the frame and a plain wall is next to it.
 2. Take the same shot in PresetCam (HDR on) and in Samsung Camera, holding the phone still.
 3. Send both photos. Look for a dark or bright band on the wall along the window frame, and for doubled edges.
+
+## 23. An imported .cube style on a real photo (R-053)
+1. Install the latest debug APK from the GitHub pre-releases.
+2. In Import, pick any .cube LUT file you use in Lightroom or another app.
+3. Open a photo in the editor, go to Looks, and tap the style under Your styles.
+4. Slide Intensity to 50% and 100%, save, and open the same photo with the same LUT in the other app.
+5. Tell me whether the two match, and send both if they don't.
