@@ -29,6 +29,8 @@ data class CameraExtras(
     val dualFrontMain: Boolean = false,
     /** Video on auto exposure may lower the frame rate in the dark (down to half) for a cleaner picture. */
     val autoFrameRate: Boolean = true,
+    /** Back camera video stays level when the phone tilts (up to 25 degrees), cropped in a little. */
+    val horizonLock: Boolean = false,
     /** Front camera video uses the camera's own stabilisation, like the back camera does. */
     val steadySelfie: Boolean = true,
     /** A small button takes a photo while a video records. */

@@ -63,6 +63,8 @@ class GalleryViewModel(
 
     fun refresh() {
         viewModelScope.launch {
+            // A photo can be rewritten after capture (its look applied); decode it fresh next time.
+            library.forgetScreens()
             val items = library.loadOwn()
             val hidden = _state.value.pendingDelete?.entries.orEmpty().map { it.first.id }.toSet()
             _state.update { s -> s.copy(items = items.filter { it.id !in hidden }, loading = false) }

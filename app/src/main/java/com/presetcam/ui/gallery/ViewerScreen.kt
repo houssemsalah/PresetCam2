@@ -142,6 +142,13 @@ fun ViewerScreen(
     val page = pager.currentPage.coerceIn(0, items.lastIndex)
     val item = items[page]
     LaunchedEffect(page) { onPageChanged(page) }
+    // Decode the photos either side ahead of the swipe, so the next one is sharp the moment it lands.
+    LaunchedEffect(page, items) {
+        for (next in listOf(page + 1, page - 1)) {
+            val neighbour = items.getOrNull(next) ?: continue
+            if (!neighbour.isVideo) viewModel.library.screenPhoto(neighbour.uri, SCREEN_EDGE)
+        }
+    }
 
     val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         viewModel.onConsentResult(result.resultCode == Activity.RESULT_OK)
@@ -317,12 +324,18 @@ fun ViewerScreen(
 
 @Composable
 private fun ViewerPage(library: MediaLibrary, item: GalleryItem, context: Context, onTap: () -> Unit) {
-    var bitmap by remember(item.uri) { mutableStateOf<Bitmap?>(null) }
+    // The full photo if it was decoded ahead, else the grid's thumbnail as a stand-in while it decodes.
+    var bitmap by remember(item.uri) {
+        mutableStateOf(
+            if (item.isVideo) library.cachedThumbnail(item.uri, VIDEO_POSTER_PX) ?: library.anyCachedThumbnail(item.uri)
+            else library.cachedScreen(item.uri, SCREEN_EDGE) ?: library.anyCachedThumbnail(item.uri),
+        )
+    }
     var failed by remember(item.uri) { mutableStateOf(false) }
     LaunchedEffect(item.uri) {
-        val decoded = if (item.isVideo) library.thumbnail(item.uri, VIDEO_POSTER_PX) else library.decodeForScreen(item.uri, SCREEN_EDGE)
-        bitmap = decoded
-        failed = decoded == null
+        val decoded = if (item.isVideo) library.thumbnail(item.uri, VIDEO_POSTER_PX) else library.screenPhoto(item.uri, SCREEN_EDGE)
+        if (decoded != null) bitmap = decoded
+        failed = decoded == null && bitmap == null
     }
     // Pinch to zoom and double tap (2.5x on the tapped point, again to fit), as in the stock gallery.
     // At fit, one finger is left to the pager; zoomed in, it pans the photo instead.

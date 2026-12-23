@@ -338,6 +338,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     /** What the caller last asked for; differs from [boundKey] when a fallback was bound. */
     private var requestedKey: BindKey? = null
     private val filterProcessor: FilterSurfaceProcessor by lazy { FilterSurfaceProcessor(diagnostics) }
+    private val horizonSensor: HorizonSensor by lazy { HorizonSensor(appContext) { roll -> filterProcessor.setHorizonRoll(roll) } }
     private val photoFilter: PhotoFilter by lazy { PhotoFilter(appContext, diagnostics) }
     @Volatile
     private var activeGrade: GradeParams = GradeParams.IDENTITY
@@ -1183,12 +1184,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     steadySelfie = e.steadySelfie && facing == LensFacing.FRONT,
                     // Only under auto exposure, and never for 24 fps, whose cadence is the point.
                     autoFrameRate = e.autoFrameRate && !e.timeLapse && plan.manual == null && preset.video.fps in AUTO_FPS_RATES,
+                    // The GPU stage turns the picture; it runs in 8-bit, so not with HLG, and not on two cameras.
+                    horizonLock = e.horizonLock && facing == LensFacing.BACK && !plan.hdrVideo && e.dual == null,
                 )
             }
         }
         // Dual cameras compose two streams on the GPU in SDR; a time-lapse is re-encoded in SDR.
         val plainVideo = extras.dual != null || extras.timeLapse
-        val gpu = _gpuFailures.value == 0 && plan.gpuGrade && extras.dual == null
+        val gpu = _gpuFailures.value == 0 && (plan.gpuGrade || extras.horizonLock) && extras.dual == null
         val hlg = plan.hdrVideo && !plainVideo
         return BindKey(
             session = preset.sessionKey(),
@@ -1364,11 +1367,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         reportRejections(bound = boundCamera != null)
         if (boundCamera == null) {
             boundKey = null
+            levelHorizon(false)
             return false
         }
         camera = boundCamera
         watchState(lifecycleOwner, boundCamera)
         boundKey = key
+        levelHorizon(key.gpuFilter && key.session.mode == CaptureMode.VIDEO && key.recorder.extras.horizonLock)
         boundSurfaceProvider = surfaceProvider
         clearOverrides(boundCamera)
         val extensionInfo = if (extension != ExtensionKind.NONE) extensionsManager?.getCameraExtensionsInfo(boundCamera.cameraInfo) else null
@@ -1800,6 +1805,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             return false
         }
         provider?.unbindAll()
+        levelHorizon(false)
         camera = null
         imageCapture = null
         videoCapture = null
@@ -3785,8 +3791,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
+    /** Starts or stops horizon lock: the roll sensor and the GPU stage's turn go together. */
+    private fun levelHorizon(on: Boolean) {
+        filterProcessor.setHorizonLock(on)
+        if (on) horizonSensor.start() else horizonSensor.stop()
+    }
+
     /** Stops recording and frees the camera, e.g. when the viewfinder leaves the screen. */
     fun release() {
+        levelHorizon(false)
         if (activeRecording != null) {
             recordingStopSource = ShutterSource.LIFECYCLE
             diagnostics.event(TAG, "Recording stopped because the camera was released after ${recordingSeconds()}")

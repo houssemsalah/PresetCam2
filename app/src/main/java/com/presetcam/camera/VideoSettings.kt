@@ -115,6 +115,8 @@ data class VideoExtrasSpec(
      * cameras' Auto FPS does: brighter, cleaner video in the dark, full rate in good light.
      */
     val autoFrameRate: Boolean = false,
+    /** Keep the recording level when the phone tilts (GPU turn and crop, back camera only). */
+    val horizonLock: Boolean = false,
     /** Add a photo stream beside the recording, for photos while recording. */
     val snapshots: Boolean = false,
 ) {

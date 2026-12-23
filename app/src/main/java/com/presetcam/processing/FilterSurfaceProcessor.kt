@@ -2,6 +2,7 @@ package com.presetcam.processing
 
 import android.graphics.SurfaceTexture
 import android.opengl.EGLSurface
+import android.opengl.Matrix
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Size
@@ -12,6 +13,7 @@ import androidx.camera.core.SurfaceProcessor
 import androidx.camera.core.SurfaceRequest
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.GradeParams
+import com.presetcam.domain.HorizonLock
 import com.presetcam.domain.look.LookLuts
 import java.util.concurrent.Executor
 
@@ -51,6 +53,25 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
     fun setGrade(params: GradeParams) {
         LookLuts.prewarm(params.lut)
         grade = params
+    }
+
+    /** Horizon lock: frames are turned back by [horizonRoll] and cropped (see HorizonLock). */
+    @Volatile
+    private var horizonOn: Boolean = false
+
+    @Volatile
+    private var horizonRoll: Float = 0f
+    private val levelMatrix = FloatArray(MATRIX_SIZE)
+    private val leveledMatrix = FloatArray(MATRIX_SIZE)
+
+    fun setHorizonLock(on: Boolean) {
+        horizonOn = on
+        if (!on) horizonRoll = 0f
+    }
+
+    /** The phone's smoothed roll in radians, from the sensor thread. */
+    fun setHorizonRoll(radians: Float) {
+        horizonRoll = radians
     }
 
     /** Focus peaking on viewfinder-only outputs; never drawn into a recording. */
@@ -159,8 +180,16 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
                 val eglSurface = eglSurfaceFor(core, target) ?: continue
                 core.makeCurrent(eglSurface)
                 output.updateTransformMatrix(outputMatrix, textureMatrix)
+                // Both the viewfinder and the recording are levelled, so what you see is what you get.
+                val matrix = if (horizonOn) {
+                    HorizonLock.levelMatrix(horizonRoll, target.size.width, target.size.height, levelMatrix)
+                    Matrix.multiplyMM(leveledMatrix, 0, outputMatrix, 0, levelMatrix, 0)
+                    leveledMatrix
+                } else {
+                    outputMatrix
+                }
                 val previewOnly = (output.targets and CameraEffect.PREVIEW) != 0 && (output.targets and CameraEffect.VIDEO_CAPTURE) == 0
-                gl.draw(slot.texture, outputMatrix, settings, seed, target.size.width, target.size.height, peaking && previewOnly)
+                gl.draw(slot.texture, matrix, settings, seed, target.size.width, target.size.height, peaking && previewOnly)
                 core.setPresentationTime(eglSurface, timestamp)
                 if (!core.swap(eglSurface)) {
                     // Consumer went away (e.g. window resized or encoder stopped): recreate next frame.

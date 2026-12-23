@@ -13,6 +13,7 @@ import android.util.LruCache
 import android.util.Size
 import com.presetcam.diagnostics.DiagnosticsLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -66,6 +67,38 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
         override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)
     }
 
+    /** The largest thumbnail key held for each uri, so the viewer can show it while the photo decodes. */
+    private val thumbnailKeys = HashMap<String, String>()
+
+    /** Photos decoded for the viewer: the one on screen and its neighbours, so swiping is instant. */
+    private val screens = LruCache<String, Bitmap>(SCREEN_CACHE_COUNT)
+
+    /** At most a few thumbnails decode at once, so a fling doesn't queue dozens behind the visible ones. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(THUMBNAIL_PARALLELISM)
+
+    /** A thumbnail already in memory, for drawing a cell on its first frame (no blank flash). */
+    fun cachedThumbnail(uri: Uri, sizePx: Int): Bitmap? = thumbnails.get("$uri@$sizePx")
+
+    /** Any thumbnail of [uri] already in memory, the largest made; a stand-in while the photo decodes. */
+    fun anyCachedThumbnail(uri: Uri): Bitmap? {
+        val key = synchronized(thumbnailKeys) { thumbnailKeys[uri.toString()] } ?: return null
+        return thumbnails.get(key)
+    }
+
+    /** Drops the viewer's decoded photos, e.g. when the list is reloaded. */
+    fun forgetScreens() = screens.evictAll()
+
+    /** A photo already decoded for the viewer at [maxEdge], or null. */
+    fun cachedScreen(uri: Uri, maxEdge: Int): Bitmap? = screens.get("$uri@$maxEdge")
+
+    /** [decodeForScreen] through the viewer's small cache: neighbours decoded ahead are shown at once. */
+    suspend fun screenPhoto(uri: Uri, maxEdge: Int): Bitmap? {
+        val key = "$uri@$maxEdge"
+        screens.get(key)?.let { return it }
+        return decodeForScreen(uri, maxEdge)?.also { screens.put(key, it) }
+    }
+
     suspend fun loadOwn(includeVideos: Boolean = true): List<GalleryItem> = withContext(Dispatchers.IO) {
         val items = ArrayList<GalleryItem>()
         try {
@@ -115,12 +148,24 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
     suspend fun thumbnail(uri: Uri, sizePx: Int): Bitmap? {
         val key = "$uri@$sizePx"
         thumbnails.get(key)?.let { return it }
-        return withContext(Dispatchers.IO) {
+        return withContext(thumbnailDispatcher) {
+            thumbnails.get(key)?.let { return@withContext it }
             try {
-                resolver.loadThumbnail(uri, Size(sizePx, sizePx), null).also { thumbnails.put(key, it) }
+                resolver.loadThumbnail(uri, Size(sizePx, sizePx), null).also {
+                    thumbnails.put(key, it)
+                    rememberThumbnailKey(uri, key, sizePx)
+                }
             } catch (e: Exception) {
                 null
             }
+        }
+    }
+
+    private fun rememberThumbnailKey(uri: Uri, key: String, sizePx: Int) {
+        synchronized(thumbnailKeys) {
+            val id = uri.toString()
+            val held = thumbnailKeys[id]?.substringAfterLast('@')?.toIntOrNull() ?: 0
+            if (sizePx >= held || thumbnails.get(thumbnailKeys[id] ?: "") == null) thumbnailKeys[id] = key
         }
     }
 
@@ -244,6 +289,10 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
             val long = max(w, h)
             return if (long <= 0 || long <= maxEdge) 1f else maxEdge.toFloat() / long
         }
+
+        /** The photo on screen, the ones either side and the last one left. */
+        private const val SCREEN_CACHE_COUNT = 4
+        private const val THUMBNAIL_PARALLELISM = 4
 
         private fun thumbnailCacheKb(): Int = (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceAtLeast(4 * 1024)
     }

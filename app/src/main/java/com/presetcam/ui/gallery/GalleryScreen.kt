@@ -457,8 +457,9 @@ private fun GridCell(
     onLongClick: () -> Unit,
 ) {
     val px = with(LocalDensity.current) { THUMB_DP.dp.roundToPx() }
-    var thumb by remember(item.uri) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(item.uri) { thumb = library.thumbnail(item.uri, px) }
+    // Scrolling back shows cells from memory on their first frame instead of a blank tile.
+    var thumb by remember(item.uri) { mutableStateOf(library.cachedThumbnail(item.uri, px)) }
+    LaunchedEffect(item.uri) { if (thumb == null) thumb = library.thumbnail(item.uri, px) }
     // A chosen photo shrinks into a rounded tile, as in One UI.
     val inset by animateDpAsState(if (selected) 8.dp else 0.dp, label = "cell-inset")
     Box(

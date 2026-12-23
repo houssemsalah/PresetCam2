@@ -187,6 +187,12 @@ fun CameraExtrasVideoRows() {
     ) { v -> controller.update { it.copy(steadySelfie = v) } }
     SettingsDivider()
     SwitchRow(
+        "Horizon lock",
+        "Back camera video stays level when you tilt the phone, up to 25 degrees either way. The picture is cropped in, so it looks best from 0.6x. Off with HDR video",
+        extras.horizonLock,
+    ) { v -> controller.update { it.copy(horizonLock = v) } }
+    SettingsDivider()
+    SwitchRow(
         "Auto frame rate",
         "In low light 30 fps video may drop to 15 fps and 60 to 30 for a brighter, cleaner picture. 24 fps and manual exposure stay as set",
         extras.autoFrameRate,

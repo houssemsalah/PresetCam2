@@ -124,6 +124,7 @@ class CameraExtrasController(
         dual = if (c.videoKinds && e.videoKind == VideoKind.DUAL) DualSpec(e.dualLayout, e.dualFrontMain) else null,
         steadySelfie = e.steadySelfie,
         autoFrameRate = e.autoFrameRate,
+        horizonLock = e.horizonLock,
         snapshots = e.photosWhileRecording && !(c.videoKinds && e.videoKind != VideoKind.NORMAL),
     )
 
