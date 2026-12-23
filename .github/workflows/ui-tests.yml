@@ -65,6 +65,7 @@ jobs:
             entries="$entries, MainThreadStrictModeTest:600 HardwareCheckTest:600 LargeTextCameraTest:600 OverlayContrastScreenTest:600 TouchTargetTest:600 ViewfinderRtlTest:600 ViewfinderFrameCostTest:600"
             entries="$entries, NewFeaturesTest:900 PhotoPresetCaptureTest:900 QuickTakeTest:600 SettingsEffectTest:600"
             entries="$entries, SystemBehaviourTest:600 UserStylesPanelTest:600 VideoPresetRecordingTest:900"
+            entries="$entries, V2PlusScreensTest:1500"
           fi
           json="["
           IFS=',' read -ra parts <<< "$entries"
