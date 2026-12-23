@@ -703,7 +703,9 @@ private fun BasicTools(
                 selectedParam != null -> {
                     val p = selectedParam
                     val v = state.settings[p]
-                    ValueRuler(
+                    // A fresh ruler for each tool, so TalkBack and UI tests see the new name at once
+                    // and a drag never carries from one tool to the next.
+                    key(p) { ValueRuler(
                         label = p.label,
                         valueText = p.rulerText(v),
                         value = v,
@@ -717,7 +719,7 @@ private fun BasicTools(
                         onEnd = { viewModel.endSlider(p) },
                         onReset = { viewModel.setSlider(p, p.default) },
                         onType = { onType(p) },
-                    )
+                    ) }
                 }
             }
         }

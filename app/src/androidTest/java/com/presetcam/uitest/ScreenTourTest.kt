@@ -435,7 +435,12 @@ class ScreenTourTest {
             pause(400)
         }
         step("Hold to compare (button and long press on the photo)") {
-            val c = (device.findObject(By.desc(Pattern.compile("Before and after.*"))) ?: error("No compare icon")).visibleCenter
+            // The photo redraws as it renders, so the icon found can go stale: find it again.
+            val c = (1..5).firstNotNullOfOrNull {
+                freshTree()
+                runCatching { device.wait(Until.findObject(By.desc(Pattern.compile("Before and after.*"))), 3_000)?.visibleCenter }.getOrNull()
+                    ?: run { pause(500); null }
+            } ?: error("No compare icon")
             device.executeShellCommand("input motionevent DOWN ${c.x} ${c.y}")
             pause(900)
             shot("editor-hold-before")
@@ -451,7 +456,11 @@ class ScreenTourTest {
             Gallery.note(section, "- Long press on the photo shows: ${label.ifEmpty { "no Before label" }}")
         }
         step("History and versions") {
-            click(By.desc("More options"))
+            // The viewer behind the editor has a "More options" button too: use the editor's own.
+            // Close a before and after view left open, then open the menu (twice if the first tap is lost).
+            device.findObject(By.desc("Close before and after"))?.let { runCatching { it.click() }; pause(600) }
+            click(By.res("editor_more"))
+            if (device.wait(Until.findObject(By.text("History and versions")), 3_000) == null) click(By.res("editor_more"))
             click(By.text("History and versions"))
             waitFor("history sheet", 6_000) { editor().state.value.showHistory }
             pause(1000)
@@ -738,7 +747,13 @@ class ScreenTourTest {
             device.findObject(By.desc("${p.label} slider"))?.let { return it.visibleCenter.y }
             (searchToolRow(p.label) ?: error("No ${p.label} in the tool row (shows: ${panelTexts()})")).click()
             pause(500)
-            return (device.wait(Until.findObject(By.desc("${p.label} slider")), 3_000) ?: error("No ${p.label} ruler")).visibleCenter.y
+            // Read the screen afresh each try: a cached tree can still show the last tool's ruler.
+            repeat(8) {
+                freshTree()
+                runCatching { device.findObject(By.desc("${p.label} slider"))?.visibleCenter?.y }.getOrNull()?.let { return it }
+                pause(400)
+            }
+            error("No ${p.label} ruler")
         }
         // A slider that comes into use shows its child sliders and the panel grows (Detail grows up to
         // its height limit), so the row moves: wait for it to stand still before a tap lands on it.

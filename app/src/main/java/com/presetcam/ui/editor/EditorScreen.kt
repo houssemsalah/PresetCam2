@@ -139,6 +139,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -671,7 +672,7 @@ private fun TopBar(
         Spacer(Modifier.weight(1f))
         Box {
             var menu by remember { mutableStateOf(false) }
-            GlassButton(Duo.DotsThreeVertical, "More options", turnWithPhone = false) { menu = true }
+            GlassButton(Duo.DotsThreeVertical, "More options", Modifier.testTag("editor_more"), turnWithPhone = false) { menu = true }
             DropdownMenu(
                 expanded = menu,
                 onDismissRequest = { menu = false },
