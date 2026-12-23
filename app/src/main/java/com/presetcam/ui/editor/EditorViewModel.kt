@@ -3,11 +3,14 @@ package com.presetcam.ui.editor
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
+import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.presetcam.PresetCamApp
 import com.presetcam.ai.DeviceProfiler
 import com.presetcam.ai.ModelStore
 import com.presetcam.data.EditStore
@@ -57,6 +60,7 @@ import com.presetcam.domain.develop.WhiteBalance
 import com.presetcam.domain.develop.WhiteBalancePreset
 import com.presetcam.domain.edit.ColorMath
 import com.presetcam.domain.edit.MaskTarget
+import com.presetcam.domain.edit.ProgressClock
 import com.presetcam.domain.edit.Stroke
 import com.presetcam.domain.edit.ToolKind
 import com.presetcam.domain.edit.ToolMode
@@ -74,6 +78,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -283,6 +288,8 @@ class EditorViewModel(
     private val diagnostics: DiagnosticsLog,
     private val edits: EditStore,
     private val engine: DevelopEngine,
+    /** Outlives the editor screen, so a save that is under way finishes after the screen closes (R-066). */
+    private val outlives: CoroutineScope,
 ) : ViewModel(), EditorHooks {
     private val _state = MutableStateFlow(EditorState())
     val state: StateFlow<EditorState> = _state.asStateFlow()
@@ -363,6 +370,10 @@ class EditorViewModel(
     private var originalFaces: List<FaceLandmarks> = emptyList()
     private var renderJob: Job? = null
     private var detailJob: Job? = null
+    private var saveJob: Job? = null
+    /** True once the screen has closed: a save still running then tells its result with a toast. */
+    @Volatile private var cleared = false
+    private val progressClock = ProgressClock()
     private var compareJob: Job? = null
     /** What the running compare job is drawing; [compareKey] is what the shown image was drawn for. */
     private var compareRunning: List<Any?>? = null
@@ -1479,7 +1490,8 @@ class EditorViewModel(
         return engine.analyse(bitmap).also { analysis = bitmap to it }
     }
 
-    private fun onProgress(label: String, f: Float) = _state.update { it.copy(busy = label, progress = f) }
+    private fun onProgress(label: String, f: Float) =
+        _state.update { it.copy(busy = progressClock.label(label, f, SystemClock.elapsedRealtime()), progress = f) }
 
     /** The committed steps on the preview, cached; AI results are cached by recipe prefix too. */
     private suspend fun committedRender(base: RenderResult, steps: List<EditStep>): RenderResult {
@@ -1603,12 +1615,15 @@ class EditorViewModel(
         }
         renderJob?.cancel()
         _state.update { it.copy(saving = true, busy = "Saving", progress = null) }
-        viewModelScope.launch {
+        // Not the screen's scope: leaving the editor mid-save used to cancel the save without a word (R-066).
+        saveJob = outlives.launch(Dispatchers.Main.immediate) {
+            val started = SystemClock.elapsedRealtime()
             try {
                 // An imported .cube style whose table is still loading is waited for, not left out (R-053).
                 val look = withLutLoaded(tapped)
                 _state.update { it.copy(busy = "Full size: opening") }
                 val full = fullSize()
+                val opened = SystemClock.elapsedRealtime()
                 val last = history.steps.lastOrNull()
                 val lastScale = last?.tool?.modelTask?.scale ?: 1
                 val lastModel = last?.tool?.modelTask?.let { _state.value.installed[it] }
@@ -1622,9 +1637,10 @@ class EditorViewModel(
                     RenderResult(full, originalFaces, Frame.IDENTITY, emptyList())
                 } else {
                     editor.render(full, Frame.IDENTITY, originalFaces, history.steps, _state.value.installed, checkIdentity = true) { label, f ->
-                        _state.update { it.copy(busy = "Full size: $label", progress = f) }
+                        _state.update { it.copy(busy = progressClock.label("Full size: $label", f, SystemClock.elapsedRealtime()), progress = f) }
                     }
                 }
+                val rendered = SystemClock.elapsedRealtime()
                 val applied = result.reports.filter { it.applied }
                 if (applied.isEmpty() && settings.isDefault && !look.active && GeometryBitmap.isIdentity(current.geometry)) {
                     pendingShare = null
@@ -1643,6 +1659,7 @@ class EditorViewModel(
                 } else {
                     engine.develop(result.bitmap, settings, a, result.bitmap.width, result.bitmap.height, tile = SAVE_TILE, geometry = current.geometry)
                 }
+                val developedAt = SystemClock.elapsedRealtime()
                 // Each stage frees the one before as soon as it is done, so a big upscale needs
                 // memory for two copies at a time, not four.
                 if (developed !== result.bitmap && result.bitmap !== full) result.bitmap.recycle()
@@ -1660,21 +1677,31 @@ class EditorViewModel(
                 val geometry = current.geometry
                 val reframe: (suspend (android.graphics.Bitmap) -> android.graphics.Bitmap)? =
                     if (GeometryBitmap.isIdentity(geometry)) null else { map -> GeometryBitmap.apply(map, geometry) }
+                val framedAt = SystemClock.elapsedRealtime()
                 val saved = editor.saveCopy(finalBitmap, uri, summary, provenance.xmp(), reframe)
+                val written = SystemClock.elapsedRealtime()
+                // Where a save's time goes on this phone, for the shared diagnostics report (R-066).
+                diagnostics.event(
+                    TAG,
+                    "Saved ${finalBitmap.width}x${finalBitmap.height} in ${written - started} ms: open ${opened - started}, " +
+                        "edits ${rendered - opened}, develop ${developedAt - rendered} (${engine.mode}), " +
+                        "crop and look ${framedAt - developedAt}, write ${written - framedAt}",
+                )
                 writeReport(uri, saved, full, finalBitmap, history, result.reports, settings)
                 if (finalBitmap !== full) finalBitmap.recycle()
                 _saved.value = saved
                 savedFor = current to look
+                // A share asked for from a screen that has since closed has nowhere to open.
+                if (cleared) pendingShare = null
                 pendingShare?.let { share ->
                     pendingShare = null
                     withContext(Dispatchers.Main) { share(saved) }
                 }
                 val skipped = result.reports.filter { !it.applied }
                 val note = if (skipped.isEmpty()) "" else " Skipped: " + skipped.joinToString("; ") { "${EditTool.valueOf(it.tool).label} (${it.note})" }
-                _state.update {
-                    it.copy(saving = false, busy = null, progress = null,
-                        message = "Saved a copy in Pictures/PresetCam. Your original is unchanged.$note")
-                }
+                val done = "Saved a copy in Pictures/PresetCam. Your original is unchanged.$note"
+                _state.update { it.copy(saving = false, busy = null, progress = null, message = done) }
+                toastIfClosed(done)
             } catch (e: CancellationException) {
                 pendingShare = null
                 _state.update { it.copy(saving = false, busy = null, progress = null) }
@@ -1682,11 +1709,15 @@ class EditorViewModel(
             } catch (e: Exception) {
                 pendingShare = null
                 diagnostics.warn(TAG, "Save failed: ${e.message}")
-                _state.update { it.copy(saving = false, busy = null, progress = null, message = "Could not save: ${FailureText.cause(e)}") }
+                val failed = "Could not save: ${FailureText.cause(e)}"
+                _state.update { it.copy(saving = false, busy = null, progress = null, message = failed) }
+                toastIfClosed(failed)
             } catch (e: OutOfMemoryError) {
                 pendingShare = null
                 diagnostics.warn(TAG, "Save ran out of memory")
-                _state.update { it.copy(saving = false, busy = null, progress = null, message = "Could not save: not enough memory for the full-size photo") }
+                val failed = "Could not save: not enough memory for the full-size photo"
+                _state.update { it.copy(saving = false, busy = null, progress = null, message = failed) }
+                toastIfClosed(failed)
             } finally {
                 releaseFullSizeIfUnused()
             }
@@ -1732,7 +1763,7 @@ class EditorViewModel(
             RenderResult(full, originalFaces, Frame.IDENTITY, emptyList())
         } else {
             editor.render(full, Frame.IDENTITY, originalFaces, before, _state.value.installed, checkIdentity = true) { label, f ->
-                _state.update { it.copy(busy = "Full size: $label", progress = f) }
+                _state.update { it.copy(busy = progressClock.label("Full size: $label", f, SystemClock.elapsedRealtime()), progress = f) }
             }
         }
         _state.update { it.copy(busy = "Full size: developing", progress = null) }
@@ -1758,22 +1789,26 @@ class EditorViewModel(
             listOfNotNull(settings.summary().takeIf { it.isNotEmpty() }, "Crop & rotate".takeIf { cropped }, lookPart)
         val summary = "PresetCam edits: " + parts.joinToString(", ")
         val provenance = EditProvenance.of(applied.mapNotNull { runCatching { EditTool.valueOf(it.tool) }.getOrNull() })
-        _state.update { it.copy(busy = "Full size: ${last.tool.label}, writing to file", progress = 0f) }
+        val writing = "Full size: ${last.tool.label}, writing to file"
+        _state.update { it.copy(busy = writing, progress = 0f) }
         val saved = editor.saveUpscaleStreamed(finalBitmap, faces, step, model, uri, summary, provenance.xmp()) { f ->
-            _state.update { it.copy(progress = f) }
+            _state.update { it.copy(busy = progressClock.label(writing, f, SystemClock.elapsedRealtime()), progress = f) }
         }
         val reports = result.reports + saved.report
         val savedUri = saved.uri
         if (savedUri == null) {
             if (finalBitmap !== full) finalBitmap.recycle()
             pendingShare = null
-            _state.update { it.copy(saving = false, busy = null, progress = null, message = "Could not save: ${last.tool.label} (${saved.report.note})") }
+            val failed = "Could not save: ${last.tool.label} (${saved.report.note})"
+            _state.update { it.copy(saving = false, busy = null, progress = null, message = failed) }
+            toastIfClosed(failed)
             return
         }
         writeReport(uri, savedUri, full, finalBitmap, history, reports, settings)
         if (finalBitmap !== full) finalBitmap.recycle()
         _saved.value = savedUri
         savedFor = current to look
+        if (cleared) pendingShare = null
         pendingShare?.let { share ->
             pendingShare = null
             withContext(Dispatchers.Main) { share(savedUri) }
@@ -1781,10 +1816,9 @@ class EditorViewModel(
         val skipped = reports.filter { !it.applied }
         val note = if (skipped.isEmpty()) "" else " Skipped: " + skipped.joinToString("; ") { "${EditTool.valueOf(it.tool).label} (${it.note})" }
         val mp = saved.width.toLong() * saved.height / 1_000_000
-        _state.update {
-            it.copy(saving = false, busy = null, progress = null,
-                message = "Saved a $mp MP copy in Pictures/PresetCam. Your original is unchanged.$note")
-        }
+        val done = "Saved a $mp MP copy in Pictures/PresetCam. Your original is unchanged.$note"
+        _state.update { it.copy(saving = false, busy = null, progress = null, message = done) }
+        toastIfClosed(done)
     }
 
     private suspend fun writeReport(source: Uri, saved: Uri, before: Bitmap, after: Bitmap, history: EditHistory, reports: List<StepReport>, settings: DevelopSettings) = withContext(Dispatchers.IO) {
@@ -1808,8 +1842,25 @@ class EditorViewModel(
     }
 
     override fun onCleared() {
-        editor.close()
-        engine.close()
+        cleared = true
+        val job = saveJob
+        if (job?.isActive == true) {
+            // The save goes on in the background; the models and the GPU are let go once it ends.
+            Toast.makeText(context, "Still saving your copy. It will be in Pictures/PresetCam", Toast.LENGTH_LONG).show()
+            outlives.launch(Dispatchers.Main.immediate) {
+                job.join()
+                editor.close()
+                engine.close()
+            }
+        } else {
+            editor.close()
+            engine.close()
+        }
+    }
+
+    /** The save's outcome as a toast when the editor closed while it ran, since nothing else would show it. */
+    private fun toastIfClosed(text: String) {
+        if (cleared) Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     }
 
     /** One saved edit, kept in the app for the AI comparison bench. */
@@ -1870,7 +1921,10 @@ class EditorViewModel(
                 val app = context.applicationContext
                 val store = ModelStore(app, diagnostics)
                 val profiler = DeviceProfiler(app)
-                EditorViewModel(app, store, PhotoEditor(app, store, profiler, diagnostics), profiler, diagnostics, EditStore(app), DevelopEngine(diagnostics))
+                EditorViewModel(
+                    app, store, PhotoEditor(app, store, profiler, diagnostics), profiler, diagnostics, EditStore(app), DevelopEngine(diagnostics),
+                    (app as PresetCamApp).container.appScope,
+                )
             }
         }
     }
