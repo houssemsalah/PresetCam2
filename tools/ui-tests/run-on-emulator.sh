@@ -82,10 +82,41 @@ run_monkey() {
   fi
 }
 
+# Cold start, measured the way Android reports it (am start -W TotalTime): the app is stopped
+# before each launch. A debug build on an emulator, so the numbers only compare runs of this
+# script with each other, never with a phone (NEEDS_HOUSSEM #17 has the phone measurement).
+run_startup() {
+  local runs=$1
+  echo "::group::Startup ($runs cold starts)"
+  : > "$OUT/startup.txt"
+  adb shell am start -W -n "$APP/com.presetcam.MainActivity" >/dev/null 2>&1 || true  # first launch compiles; not counted
+  sleep 5
+  for i in $(seq 1 "$runs"); do
+    adb shell am force-stop "$APP"
+    sleep 2
+    adb shell am start -W -n "$APP/com.presetcam.MainActivity" | tr -d '\r' | awk -F': ' '/TotalTime/ {print $2}' >> "$OUT/startup.txt"
+    sleep 4
+  done
+  cat "$OUT/startup.txt"
+  local count
+  count=$(grep -c '^[0-9]' "$OUT/startup.txt" || true)
+  echo "::endgroup::"
+  if [ "$count" -lt "$runs" ]; then
+    echo "FAILURES!!! startup: only $count of $runs launches reported a time"
+    status=1
+  else
+    echo "OK (startup ms, median of $runs: $(sort -n "$OUT/startup.txt" | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}'), min $(sort -n "$OUT/startup.txt" | head -1), max $(sort -n "$OUT/startup.txt" | tail -1))"
+  fi
+}
+
 # UI_CLASSES picks the classes for this emulator ("Class:seconds ..."); the workflow runs the
 # three groups on three emulators at once. With no value, run them all here one after another.
 for entry in ${UI_CLASSES:-ScreenTourTest:2700 ProcessingGalleryTest:1800 LookRenderTest:600 DevelopGpuCheckTest:300 EditorQualityTest:2400}; do
-  if [ "${entry%%:*}" = Monkey ]; then run_monkey "${entry##*:}"; else run_class "${entry%%:*}" "${entry##*:}"; fi
+  case "${entry%%:*}" in
+    Monkey) run_monkey "${entry##*:}" ;;
+    Startup) run_startup "${entry##*:}" ;;
+    *) run_class "${entry%%:*}" "${entry##*:}" ;;
+  esac
 done
 
 ls -R "$OUT" | head -200
