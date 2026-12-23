@@ -380,6 +380,9 @@ fun CameraScreen(
     val tick: () -> Unit = { if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
 
     val currentZoom by rememberUpdatedState(preset.zoomRatio)
+    // Read inside the viewfinder gesture, which outlives a recomposition (R-047).
+    val lensStopsNow by rememberUpdatedState(state.capabilities?.zoomStops?.map { it.zoom }.orEmpty())
+    val hapticsOn by rememberUpdatedState(assistant.haptics)
     // Camera extras: preset shelf, mode order, hold to record, time-lapse, dual, multiple exposure.
     val extrasCtl = remember(context) { (context.applicationContext as PresetCamApp).container.cameraExtras }
     val extras by extrasCtl.extras.collectAsStateWithLifecycle()
@@ -584,7 +587,12 @@ fun CameraScreen(
                                     if (zoom != 1f) {
                                         if (!pinched) viewModel.zoomGesture(true)
                                         pinched = true
-                                        viewModel.setZoom(currentZoom * zoom)
+                                        val next = currentZoom * zoom
+                                        // R-047: a tick as the pinch passes each lens stop.
+                                        if (hapticsOn && com.presetcam.domain.gesture.ZoomTick.crossed(currentZoom, next, lensStopsNow) != null) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                        }
+                                        viewModel.setZoom(next)
                                     }
                                     event.changes.forEach { it.consume() }
                                 } else {
@@ -601,7 +609,10 @@ fun CameraScreen(
                                 // The mode row runs right to left in Arabic, so the next mode sits to the left.
                                 val forward = (drag.x < 0) != rtl
                                 val next = currentModes.getOrNull(if (forward) index + 1 else index - 1)
-                                if (next != null) viewModel.setShootingMode(next)
+                                if (next != null) {
+                                    if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.setShootingMode(next)
+                                }
                             } else if (drag.getDistance() < tapSlopPx) {
                                 val tap = down.position
                                 val plainFocus = {
