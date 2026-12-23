@@ -163,6 +163,9 @@ class PhotoEditor(
         val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.isMutableRequired = true
+            // The develop shaders and the saved JPEG work in sRGB; a Display P3 photo (iPhone,
+            // Pixel, many Android cameras) decoded as P3 lost saturation on the GPU path.
+            decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
             val pixels = info.size.width.toLong() * info.size.height
             if (pixels > MAX_SOURCE_PIXELS) {
                 val k = kotlin.math.sqrt(MAX_SOURCE_PIXELS.toDouble() / pixels)

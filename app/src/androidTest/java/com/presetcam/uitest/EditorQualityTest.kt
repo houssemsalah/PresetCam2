@@ -74,6 +74,29 @@ class EditorQualityTest {
         engine.close()
     }
 
+    /** A Display P3 photo is read into the sRGB the develop engine and the saved JPEG use, colours kept. */
+    @Test
+    fun displayP3PhotoKeepsItsColours() = runBlocking {
+        val p3 = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.DISPLAY_P3)
+        val srgb = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB)
+        val source = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888, false, p3)
+        val colour = Color.pack(0.75f, 0.35f, 0.25f, 1f, p3)
+        source.eraseColor(colour)
+        val file = java.io.File(context.cacheDir, "p3-sample.png")
+        file.outputStream().use { source.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val loaded = editor().load(android.net.Uri.fromFile(file))
+        val expected = Color.convert(colour, srgb)
+        val got = Color.valueOf(loaded.getPixel(32, 32))
+        Gallery.note("colour-space", "- Display P3 (0.75, 0.35, 0.25) loaded as ${loaded.colorSpace?.name}: " +
+            "(%.3f, %.3f, %.3f), expected sRGB (%.3f, %.3f, %.3f)".format(got.red(), got.green(), got.blue(),
+                Color.red(expected), Color.green(expected), Color.blue(expected)))
+        assertTrue("decoded as ${loaded.colorSpace?.name}", loaded.colorSpace == srgb)
+        assertTrue("red ${got.red()}", abs(got.red() - Color.red(expected)) < 0.02f)
+        assertTrue("green ${got.green()}", abs(got.green() - Color.green(expected)) < 0.02f)
+        assertTrue("blue ${got.blue()}", abs(got.blue() - Color.blue(expected)) < 0.02f)
+        file.delete()
+    }
+
     @Test
     fun previewDetailAndSaveAgree() = runBlocking {
         val section = "preview-vs-save"
