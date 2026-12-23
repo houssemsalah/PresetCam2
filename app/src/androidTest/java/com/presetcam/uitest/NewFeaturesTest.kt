@@ -395,19 +395,31 @@ class NewFeaturesTest {
                 val strip = device.findObject(By.res("looks_strip"))?.let { runCatching { it.visibleBounds }.getOrNull() }
                     ?: error("the looks strip has no place on screen")
                 if (stale > 0) {
-                    // For R-078: what the accessibility tree holds over the strip, from one dump.
-                    val xml = java.io.ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString("UTF-8")
-                    val overStrip = Regex("""<node [^>]*>""").findAll(xml).map { it.value }.filter { n ->
-                        val b = Regex("""bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"""").find(n)?.groupValues?.drop(1)?.map { it.toInt() }
-                        b != null && b[3] > strip.top && b[1] < strip.bottom
-                    }.map { n ->
-                        listOf("resource-id", "content-desc", "text", "class", "bounds").joinToString(" ") { k ->
-                            Regex("""$k="([^"]*)"""").find(n)?.groupValues?.get(1)?.let { v -> "$k=$v" }.orEmpty()
+                    // For R-078: five dumps 300 ms apart, each listing in tree order (depth, id or text,
+                    // bounds) every node that overlaps the strip, to see which thumbnails the tree
+                    // leaves out and what lies over them.
+                    repeat(5) { round ->
+                        val xml = java.io.ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString("UTF-8")
+                        val parser = android.util.Xml.newPullParser().apply { setInput(java.io.StringReader(xml)) }
+                        val lines = mutableListOf<String>()
+                        var looks = 0
+                        while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                            if (parser.eventType != org.xmlpull.v1.XmlPullParser.START_TAG || parser.name != "node") continue
+                            val bounds = parser.getAttributeValue(null, "bounds").orEmpty()
+                            val n = Regex("""\d+""").findAll(bounds).map { it.value.toInt() }.toList()
+                            if (n.size != 4 || n[3] <= strip.top || n[1] >= strip.bottom) continue
+                            val id = parser.getAttributeValue(null, "resource-id").orEmpty()
+                            if (id.startsWith("look_")) looks++
+                            val label = id.ifEmpty { parser.getAttributeValue(null, "content-desc").orEmpty() }
+                                .ifEmpty { parser.getAttributeValue(null, "text").orEmpty() }
+                                .ifEmpty { parser.getAttributeValue(null, "class").orEmpty().substringAfterLast('.') }
+                            lines += "${parser.depth}:$label$bounds"
                         }
-                    }.take(40).toList()
-                    note("- Tree over the strip (${overStrip.size} nodes):")
-                    overStrip.forEach { note("  - $it") }
-                    InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("looks-tree", "stale $stale of ${nodes.size}; " + overStrip.joinToString(" | ")) })
+                        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                            putString("looks-tree", "round $round, stale $stale of ${nodes.size}, look nodes in dump $looks; " + lines.joinToString(" "))
+                        })
+                        pause(300)
+                    }
                 }
                 val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
                 // The strip is padded 6 dp and its thumbnails (58 dp) sit on its bottom edge.
@@ -566,15 +578,9 @@ class NewFeaturesTest {
                     if (!device.hasObject(By.res("quick_bar"))) device.findObject(By.res("quick_unfold"))?.click()
                     repeat(4) {
                         if (sound == null) {
-                            runCatching {
-                                val bar = device.wait(Until.findObject(By.res("quick_bar")), 3_000)
-                                val row = bar?.findObject(By.scrollable(true))
-                                if (row != null) {
-                                    row.scroll(androidx.test.uiautomator.Direction.RIGHT, 0.8f)
-                                } else if (bar != null) {
-                                    val r = bar.visibleBounds
-                                    device.swipe(r.right - r.width() / 5, r.centerY(), r.left + r.width() / 5, r.centerY(), 30)
-                                }
+                            // The bar's own place, read fresh each time: its icons' nodes can go stale (R-078).
+                            runCatching { device.wait(Until.findObject(By.res("quick_bar")), 3_000)?.visibleBounds }.getOrNull()?.let { r ->
+                                device.swipe(r.right - r.width() / 6, r.centerY(), r.left + r.width() / 6, r.centerY(), 25)
                             }
                             sound = device.wait(Until.findObject(By.res("sounds")), 1_500)
                         }
@@ -584,7 +590,7 @@ class NewFeaturesTest {
                 val button = sound ?: error(
                     "no 'sounds' button on the top bar (quick bar ${if (device.hasObject(By.res("quick_bar"))) "shown" else "not shown"}, " +
                         "facing ${camera().uiState.value.facing}, mode ${camera().uiState.value.mode}, preset ${camera().uiState.value.selectedPresetId}; " +
-                        "bar shows: ${runCatching { device.findObject(By.res("quick_bar"))?.findObjects(By.descStartsWith(""))?.mapNotNull { it.contentDescription } }.getOrNull()})",
+                        "bar shows: ${runCatching { device.findObject(By.res("quick_bar"))?.findObjects(By.descStartsWith(""))?.mapNotNull { it.contentDescription } }.exceptionOrNull() ?: "read"})",
                 )
                 val desc = button.contentDescription.orEmpty()
                 note("- Before: shutter ${a.shutterSound}, recording ${a.recordingSounds}, button '$desc'")
