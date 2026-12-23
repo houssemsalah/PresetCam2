@@ -41,3 +41,8 @@ while pos + rsize <= len(b):
 print('threads:', ', '.join(f'{t}:{n}' for t, n in sorted(threads.items())[:12]), '...', 'span ms', last_wall / 1000)
 for m, us in incl.most_common(top):
     print(f'{us/1000:9.1f} ms  {calls[m]:6d}  {methods.get(m, hex(m))}')
+# The app's own methods, which are what a fix can change.
+mine = [(m, us) for m, us in incl.most_common() if methods.get(m, '').startswith(('com.presetcam', 'androidx.camera'))]
+print('app and CameraX methods on', thread_want)
+for m, us in mine[:top]:
+    print(f'{us/1000:9.1f} ms  {calls[m]:6d}  {methods.get(m, hex(m))}')

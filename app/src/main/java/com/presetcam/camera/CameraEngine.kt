@@ -745,7 +745,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val cameraProvider = ProcessCameraProvider.getInstance(appContext).await()
         provider = cameraProvider
         extensionsManager = try {
-            ExtensionsManager.getInstanceAsync(appContext, cameraProvider).await()
+            // getInstanceAsync loads the vendor's extension library and reads every camera's
+            // extension list on the calling thread before it returns: 435 ms of the main thread in
+            // the emulator's start-up profile (R-049). On a worker, the screen keeps drawing.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                ExtensionsManager.getInstanceAsync(appContext, cameraProvider)
+            }.await()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
