@@ -1503,8 +1503,9 @@ fun CameraScreen(
                 actions = PresetsActions(
                     onSelect = { tick(); viewModel.selectPreset(it.id); showPresetBrowser = false },
                     onToggleFavourite = { p -> tick(); extrasCtl.update { PresetShelf.favouriteChanged(it, p, !p.favourite) }; viewModel.toggleFavourite(p.id) },
-                    onNew = { tick(); newPreset = true; viewModel.openEditor() },
-                    onEdit = { tick(); newPreset = false; viewModel.openEditor() },
+                    // The preset page takes the whole screen, so the presets page steps aside for it.
+                    onNew = { tick(); newPreset = true; showPresetBrowser = false; viewModel.openEditor() },
+                    onEdit = { tick(); newPreset = false; showPresetBrowser = false; viewModel.openEditor() },
                     onClose = { showPresetBrowser = false },
                 ),
             )

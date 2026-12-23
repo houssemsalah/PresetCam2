@@ -97,12 +97,14 @@ class V2PlusScreensTest {
                     device.wait(Until.findObject(By.res("preset_editor")), 5_000)
                 }
                 pause(1500)
+                val opened = camera().uiState.value.editorOpen
                 shot("16-make-preset")
                 device.pressBack()
                 pause(1200)
+                if (device.hasObject(By.res("presets_screen"))) device.pressBack()
+                pause(1200)
+                if (!opened) error("the New preset button did not open the preset page")
             }
-            if (device.hasObject(By.res("presets_screen"))) device.pressBack()
-            pause(1200)
         }
         step("12-portrait") {
             mode(ShootingMode.PORTRAIT)
@@ -164,7 +166,8 @@ class V2PlusScreensTest {
             shot("14-editor")
         }
         step("15-compare") {
-            (device.findObject(By.desc(Pattern.compile("Before and after.*"))) ?: error("no compare icon on the photo")).click()
+            // The compare icon shows once the photo has opened.
+            (device.wait(Until.findObject(By.desc(Pattern.compile("Before and after.*"))), 20_000) ?: error("no compare icon on the photo")).click()
             pause(2000)
             shot("15-compare")
             repeat(3) { if (!onCamera()) { device.pressBack(); pause(1000) } }
