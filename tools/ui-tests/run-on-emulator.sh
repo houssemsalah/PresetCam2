@@ -66,12 +66,20 @@ run_monkey() {
   local events=$(( seconds * 1000 / throttle * 9 / 10 ))
   echo "::group::Monkey ($seconds s, $events events)"
   adb logcat -c
+  # Crashes and ANRs are streamed to a file as they happen: the full log rolls over long before
+  # 30 minutes are up.
+  adb logcat -v time AndroidRuntime:E ActivityManager:E '*:S' > "$OUT/monkey-errors.txt" 2>&1 &
+  local logger=$!
   adb shell am start -W -n "$APP/com.presetcam.MainActivity" >/dev/null 2>&1 || true
   timeout $(( seconds + 300 )) adb shell monkey -p "$APP" -s 2312 --throttle "$throttle" \
-    --pct-syskeys 0 --pct-appswitch 0 --pct-anyevent 0 -v "$events" > "$OUT/monkey.txt" 2>&1
+    --pct-syskeys 0 --pct-appswitch 0 --pct-anyevent 0 --ignore-crashes --ignore-timeouts \
+    -v "$events" > "$OUT/monkey.txt" 2>&1
+  kill "$logger" 2>/dev/null || true
   adb logcat -d > "$OUT/monkey-logcat.txt"
   tail -n 40 "$OUT/monkey.txt"
   grep -n "CRASH\|ANR in\|NOT RESPONDING\|FATAL EXCEPTION" "$OUT/monkey.txt" "$OUT/monkey-logcat.txt" | head -40 || true
+  # The run goes on after a crash, so print every crash's stack here: the log is all a reader may get.
+  grep -A30 "FATAL EXCEPTION\|ANR in" "$OUT/monkey-errors.txt" | cut -c1-240 | head -300 || true
   echo "::endgroup::"
   if grep -q "// CRASH\|// NOT RESPONDING\|ANR in" "$OUT/monkey.txt" || ! grep -q "Monkey finished" "$OUT/monkey.txt"; then
     echo "::warning::Monkey run found a crash or ANR, or did not finish; see monkey.txt"

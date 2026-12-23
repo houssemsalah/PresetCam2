@@ -2487,15 +2487,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     private suspend fun guarded(what: String, block: suspend () -> Unit) {
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: CameraControl.OperationCanceledException) {
-            // Superseded by a newer request or the camera closed; the next apply redoes it.
-            diagnostics.event(TAG, "$what superseded: ${e.message.orEmpty()}")
-        } catch (e: Exception) {
-            diagnostics.event(TAG, "$what not applied", e)
+        runCameraCall(block) { end, e ->
+            when (end) {
+                CameraCallEnd.DONE -> Unit
+                // Superseded by a newer request or the camera closed; the next apply redoes it.
+                CameraCallEnd.SUPERSEDED -> diagnostics.event(TAG, "$what superseded: ${e?.message.orEmpty()}")
+                CameraCallEnd.DROPPED -> diagnostics.event(TAG, "$what dropped by the camera: ${e?.javaClass?.simpleName}")
+                CameraCallEnd.FAILED -> diagnostics.event(TAG, "$what not applied", e)
+            }
         }
     }
 
