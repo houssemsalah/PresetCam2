@@ -121,7 +121,16 @@ object DevelopSelfCheck {
             val s = moves.filter { it.first != left }.fold(DevelopSettings()) { acc, (p, v) -> acc.with(p, v) }
             "-${left.name}:${fmt(check(s))}"
         }
-        return "first failing as added: $firstFail; leave one out: $leaveOut"
+        val base = moves.fold(DevelopSettings()) { acc, (p, v) -> acc.with(p, v) }
+        val extras = listOf(
+            "-pointCurve" to settings.with(PointCurves.NONE),
+            "-profile" to settings.with(Profile.COLOUR),
+            "+pointCurveOnly" to base.with(PointCurves.NONE.with(CurveChannel.RED, listOf(CurvePoint(0f, 0.03f), CurvePoint(0.5f, 0.54f), CurvePoint(1f, 1f)))),
+            "+profileOnly" to base.with(Profile.LANDSCAPE),
+            "profileAlone" to DevelopSettings().with(Profile.LANDSCAPE),
+            "curveAlone" to DevelopSettings().with(PointCurves.NONE.with(CurveChannel.RED, listOf(CurvePoint(0f, 0.03f), CurvePoint(0.5f, 0.54f), CurvePoint(1f, 1f)))),
+        ).joinToString(" ") { (name, s) -> "$name:${fmt(check(s))}" }
+        return "first failing as added: $firstFail; leave one out: $leaveOut; extras: $extras"
     }
 
     /** A few pixels of both images as RRGGBB, corners and centre. */
