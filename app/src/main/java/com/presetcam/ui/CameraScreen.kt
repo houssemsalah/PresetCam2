@@ -553,12 +553,31 @@ fun CameraScreen(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         var pinched = false
                         var drag = Offset.Zero
-                        var lastUptime = down.uptimeMillis
+                        var locked = false
+                        // R-044: the lock lands while the finger is still down, as on an iPhone.
+                        val lockHere = {
+                            locked = true
+                            focusPoint = down.position
+                            focusKey = System.nanoTime()
+                            smart.noteManualFocus()
+                            viewModel.lockAt(previewView.meteringPointFactory.createPoint(down.position.x, down.position.y))
+                        }
                         // A cancelled gesture must still end the zoom hold, or the lens lock would stay frozen.
                         try {
                             do {
-                                val event = awaitPointerEvent()
-                                event.changes.firstOrNull { it.id == down.id }?.let { lastUptime = it.uptimeMillis }
+                                val wait = com.presetcam.domain.PressLock.waitMs(
+                                    android.os.SystemClock.uptimeMillis() - down.uptimeMillis, LOCK_PRESS_MS,
+                                    drag.getDistance(), tapSlopPx, pinched, isRecording, locked,
+                                )
+                                if (wait == 0L) lockHere()
+                                val event = if (wait != null && wait > 0L) {
+                                    withTimeoutOrNull(wait) { awaitPointerEvent() } ?: run {
+                                        lockHere()
+                                        awaitPointerEvent()
+                                    }
+                                } else {
+                                    awaitPointerEvent()
+                                }
                                 if (event.changes.count { it.pressed } >= 2) {
                                     val zoom = event.calculateZoom()
                                     if (zoom != 1f) {
@@ -574,7 +593,7 @@ fun CameraScreen(
                         } finally {
                             if (pinched) viewModel.zoomGesture(false)
                         }
-                        if (!pinched) {
+                        if (!pinched && !locked) {
                             val horizontal = abs(drag.x) > swipeThresholdPx && abs(drag.x) > abs(drag.y) * 1.5f
                             if (horizontal && !isRecording && !panoramaBusyNow) {
                                 val index = currentModes.indexOf(currentMode)
@@ -582,12 +601,6 @@ fun CameraScreen(
                                 val forward = (drag.x < 0) != rtl
                                 val next = currentModes.getOrNull(if (forward) index + 1 else index - 1)
                                 if (next != null) viewModel.setShootingMode(next)
-                            } else if (drag.getDistance() < tapSlopPx && lastUptime - down.uptimeMillis >= LOCK_PRESS_MS && !isRecording) {
-                                // Long press: exposure and focus lock on that point, as on an iPhone.
-                                focusPoint = down.position
-                                focusKey = System.nanoTime()
-                                smart.noteManualFocus()
-                                viewModel.lockAt(previewView.meteringPointFactory.createPoint(down.position.x, down.position.y))
                             } else if (drag.getDistance() < tapSlopPx) {
                                 val tap = down.position
                                 val plainFocus = {
