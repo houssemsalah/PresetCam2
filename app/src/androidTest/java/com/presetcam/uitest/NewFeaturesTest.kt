@@ -384,31 +384,27 @@ class NewFeaturesTest {
                     device.findObject(By.desc("Show looks (filters)"))?.click()
                     device.wait(Until.findObject(By.desc("Hide looks")), 5_000) ?: error("looks did not open again")
                 }
-                // The strip keeps thumbnails just past its edges in the tree with nothing on screen,
-                // and nodes can go stale between the look-up and the read: take the place of each
-                // thumbnail at least mostly on screen (a few short tries), pick one not in use, tap there.
-                val currentTag = "look_" + camera().uiState.value.working.look.name.lowercase(java.util.Locale.ROOT)
-                val minWidth = device.displayWidth / 40
-                var tries = 0
-                var picked: Pair<String, android.graphics.Rect>? = null
-                while (picked == null && tries < 12) {
-                    tries++
-                    picked = device.findObjects(By.res(Pattern.compile("look_.*"))).mapNotNull { o ->
-                        runCatching { o.resourceName.substringAfterLast('/') to o.visibleBounds }.getOrNull()
-                    }.firstOrNull { (tag, r) -> tag != currentTag && r.height() >= minWidth && r.width() * 10 >= r.height() * 8 }
-                    if (picked == null) pause(300)
+                // Each thumbnail's node is replaced faster than UiAutomator can read it (R-078: 7 of 7
+                // stale over 3.6 s while the strip's own node stayed put), so the tap is made where a
+                // person would: along the thumbnails' row in the strip, until a look other than the
+                // one in use is chosen. How many thumbnail reads went stale is noted for R-078.
+                val before = camera().uiState.value.working.look
+                val nodes = device.findObjects(By.res(Pattern.compile("look_.*")))
+                val stale = nodes.count { o -> runCatching { o.visibleBounds }.isFailure }
+                note("- Thumbnail nodes read: ${nodes.size}, stale on reading: $stale (R-078)")
+                val strip = device.findObject(By.res("looks_strip"))?.let { runCatching { it.visibleBounds }.getOrNull() }
+                    ?: error("the looks strip has no place on screen")
+                val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+                // The strip is padded 6 dp and its thumbnails (58 dp) sit on its bottom edge.
+                val y = strip.bottom - ((6 + 29) * density).toInt()
+                var chosen: Look? = null
+                for (fraction in listOf(0.5f, 0.3f, 0.7f, 0.15f, 0.85f, 0.4f, 0.6f)) {
+                    if (chosen != null) break
+                    device.click((strip.left + strip.width() * fraction).toInt(), y)
+                    pause(700)
+                    camera().uiState.value.working.look.takeIf { it != before }?.let { chosen = it }
                 }
-                val (tag, at) = picked ?: run {
-                    val seen = device.findObjects(By.res(Pattern.compile("look_.*"))).joinToString { o ->
-                        runCatching { "${o.resourceName.substringAfterLast('/')} ${o.visibleBounds.toShortString()}" }.getOrElse { e -> e.javaClass.simpleName }
-                    }
-                    val strip = runCatching { device.findObject(By.res("looks_strip"))?.visibleBounds?.toShortString() }.getOrNull()
-                    error("no look thumbnail on screen to tap after $tries tries (in use $currentTag; strip $strip; thumbnails: $seen)")
-                }
-                val name = Look.entries.firstOrNull { "look_" + it.name.lowercase(java.util.Locale.ROOT) == tag }?.label
-                    ?: error("the thumbnail names no look (tag '$tag')")
-                device.click(at.centerX(), at.centerY())
-                if (tries > 1) note("- A thumbnail on screen took $tries reads before its place could be read")
+                val name = (chosen ?: error("tapping along the thumbnails' row (y $y in strip ${strip.toShortString()}) chose no other look")).label
                 waitFor("look '$name' chosen", 8_000) { camera().uiState.value.working.look.label == name }
                 device.wait(Until.findObject(By.text(name)), 5_000) ?: error("the chosen look's name '$name' is not shown above it")
                 shot("look-picked")
