@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -89,9 +90,15 @@ fun LookBrowser(
         val source = frame?.takeIf { !it.isRecycled } ?: return@produceState
         val copy = withContext(Dispatchers.Default) { source.copy(source.config ?: Bitmap.Config.ARGB_8888, false) } ?: return@produceState
         val plain = copy.asImageBitmap()
-        for (look in looks) {
-            val picture = withContext(Dispatchers.Default) { EditorLookRender.full(copy, look)?.asImageBitmap() } ?: plain
-            value = value + (look to picture)
+        // Pictures arrive a few at a time, not one by one: each change recomposes the whole strip and
+        // rebuilds what screen readers see, so one change per look kept TalkBack's view churning (R-078).
+        val ready = mutableMapOf<Look, ImageBitmap>()
+        for ((index, look) in looks.withIndex()) {
+            ready[look] = withContext(Dispatchers.Default) { EditorLookRender.full(copy, look)?.asImageBitmap() } ?: plain
+            if (ready.size == LOOK_PICTURE_BATCH || index == looks.lastIndex) {
+                value = value + ready
+                ready.clear()
+            }
         }
     }
     val turn = LocalIconRotation.current
@@ -113,7 +120,7 @@ fun LookBrowser(
                     Text(group.label, style = MaterialTheme.typography.labelMedium, color = CamColors.Secondary)
                     group.caption?.let { Text("· $it", style = MaterialTheme.typography.labelMedium, color = CamColors.Secondary) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                     inGroup.forEach { look ->
                         LookThumb(look, look == selected, thumbs[look], turn, onSelect)
                     }
@@ -156,7 +163,7 @@ private fun LookThumb(
                 .then(if (active) Modifier.border(2.dp, Color.White, SHAPE) else Modifier)
                 .clickable(role = Role.RadioButton, onClickLabel = "Use ${look.label}") { onSelect(look) }
                 .testTag("look_${look.name.lowercase(Locale.ROOT)}")
-                .semantics {
+                .semantics(mergeDescendants = true) {
                     contentDescription = look.label
                     selected = active
                 },
@@ -170,6 +177,9 @@ private fun LookThumb(
         }
     }
 }
+
+/** Looks pictured between two updates of the strip (R-078). */
+internal const val LOOK_PICTURE_BATCH = 8
 
 private val THUMB = 58.dp
 private val THUMB_ACTIVE = 68.dp
