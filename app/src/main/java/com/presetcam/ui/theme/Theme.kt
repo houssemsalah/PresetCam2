@@ -2,40 +2,83 @@ package com.presetcam.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.presetcam.R
 
 /**
  * One UI-inspired palette: true black camera surfaces, rounded grey cards for settings, one warm
- * accent for "active" state. System fonts only — no Samsung fonts, logos or icons.
+ * accent for "active" state. Openly licensed font and icons only: no Samsung fonts, logos or icons.
  */
 object CamColors {
-    val Accent = Color(0xFFFFC94A)
-    val OnAccent = Color(0xFF231A00)
-    val Card = Color(0xFF1C1C1E)
-    val CardPressed = Color(0xFF2A2A2D)
-    val Divider = Color(0xFF2E2E31)
-    val Secondary = Color(0xFF9A9AA0)
+    val Accent = Accents.Gold
+    val OnAccent = Color(0xFF17120A)
+    val Card = Color(0xFF1A181E)
+    val CardPressed = Color(0xFF26232B)
+    val Divider = Color(0xFF2F2C34)
+    val Secondary = Color(0xFFA9A7AE)
     /**
      * Behind text over the viewfinder. 70% black keeps white text above 9:1 and accent text above
      * 5.5:1 even over a white sky (WCAG 4.5:1 for small text); 55% left accent text at 3.1:1.
      */
     val Scrim = Color(0xB3000000)
-    val Record = Color(0xFFFF453A)
+    val Record = Color(0xFFFF4A3D)
     val Switch = Color(0xFF3E91FF)
 
     // The floating quick-settings pill, zoom ruler and round buttons over the viewfinder.
-    val Pill = Color(0xD91E1E20)
-    val PillButton = Color(0xFF3A3A3D)
-    val RoundButton = Color(0x99262628)
+    val Pill = Color(0xD91E1B22)
+    val PillButton = Color(0xFF3A373F)
+    val RoundButton = Color(0x99262329)
+
+    /** The deepest surface: near black with a breath of violet, so coloured light sits well on it. */
+    val Ink = Color(0xFF09080C)
+
+    /** Dark glass over the photo or the ambient light, its hairline edge and its lit part. */
+    val Glass = Color(0xB31B181F)
+    val GlassLine = Color(0x2EFFFFFF)
+    val GlassHigh = Color(0x24FFFFFF)
+    val GlassLow = Color(0x14FFFFFF)
+    val TextSoft = Color(0xB8FFFFFF)
 }
+
+/**
+ * The preset colours. Each preset owns one, and the camera, the presets page and the photo viewer
+ * light up in the colour of the preset in use.
+ */
+object Accents {
+    val Gold = Color(0xFFFFC24B)
+    val Coral = Color(0xFFFF7D5C)
+    val Violet = Color(0xFFA594FF)
+    val Aqua = Color(0xFF57D6EA)
+    val Rose = Color(0xFFFF92B4)
+    val Mint = Color(0xFF7FE3A8)
+    val Sand = Color(0xFFEBCFA2)
+    val Mono = Color(0xFFEDEDF2)
+}
+
+/** The accent of the screen being shown; screens tied to a preset provide that preset's colour. */
+val LocalAccent = compositionLocalOf { Accents.Gold }
+
+/** Figtree (SIL Open Font License, see res/raw/third_party_notices.txt), one variable file for every weight. */
+@OptIn(ExperimentalTextApi::class)
+val PresetCamFont = FontFamily(
+    listOf(FontWeight.Light, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
+        Font(R.font.figtree, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+    },
+)
 
 private val PresetCamColors = darkColorScheme(
     primary = CamColors.Accent,
@@ -55,7 +98,7 @@ private val PresetCamColors = darkColorScheme(
     error = Color(0xFFFF6B5E),
 )
 
-private val PresetCamTypography = Typography(
+private val BaseTypography = Typography(
     // The large titles that open a screen and scroll away (gallery, settings), as in One UI.
     headlineLarge = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp, lineHeight = 38.sp),
     displaySmall = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
@@ -69,14 +112,28 @@ private val PresetCamTypography = Typography(
     bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
 )
 
+/** Every text style in the app's own typeface. */
+private val PresetCamTypography = with(BaseTypography) {
+    fun TextStyle.own() = copy(fontFamily = PresetCamFont)
+    Typography(
+        displayLarge = displayLarge.own(), displayMedium = displayMedium.own(), displaySmall = displaySmall.own(),
+        headlineLarge = headlineLarge.own(), headlineMedium = headlineMedium.own(), headlineSmall = headlineSmall.own(),
+        titleLarge = titleLarge.own(), titleMedium = titleMedium.own(), titleSmall = titleSmall.own(),
+        bodyLarge = bodyLarge.own(), bodyMedium = bodyMedium.own(), bodySmall = bodySmall.own(),
+        labelLarge = labelLarge.own(), labelMedium = labelMedium.own(), labelSmall = labelSmall.own(),
+    )
+}
+
 /**
  * One set of rounded corners for every screen (camera, gallery, editor, settings): soft, large
  * radii like the stock camera and gallery. Cards, sheets, dialogs and menus take them from here.
  */
 object CamShapes {
     val Small = RoundedCornerShape(12.dp)
-    val Card = RoundedCornerShape(22.dp)
-    val Sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val Card = RoundedCornerShape(28.dp)
+    val Sheet = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)
+    /** The live photo and any photo shown large. */
+    val Photo = RoundedCornerShape(36.dp)
 }
 
 private val PresetCamShapes = Shapes(
@@ -90,5 +147,8 @@ private val PresetCamShapes = Shapes(
 
 @Composable
 fun PresetCamTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = PresetCamColors, typography = PresetCamTypography, shapes = PresetCamShapes, content = content)
+    MaterialTheme(colorScheme = PresetCamColors, typography = PresetCamTypography, shapes = PresetCamShapes) {
+        // Texts that set only a size and weight still get the app's typeface.
+        ProvideTextStyle(TextStyle(fontFamily = PresetCamFont), content)
+    }
 }

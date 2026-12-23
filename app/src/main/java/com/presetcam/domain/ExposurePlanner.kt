@@ -243,8 +243,10 @@ object ExposurePlanner {
             multiFrame = MultiFrame.SMART
             resolved = resolved.copy(multiFrame = MultiFrame.SMART)
         }
-        // After the fallback above, so the notice names the merge that really runs.
-        if (isPhoto && resolved.extension == ExtensionKind.NONE && multiFrame != MultiFrame.OFF && !multiFrame.savesEachFrame) {
+        // After the fallback above, so the notice names the merge that really runs. RAW HDR develops
+        // its photo from the RAW frames, so the memory limit of the JPEG merge does not apply to it.
+        val mergesJpegs = multiFrame != MultiFrame.OFF && multiFrame != MultiFrame.RAW_FUSION && !multiFrame.savesEachFrame
+        if (isPhoto && resolved.extension == ExtensionKind.NONE && mergesJpegs) {
             mergeMegapixels(context.photoPixels, context.mergePixelsMax)?.let { warnings += PlanWarning.MergeBelowPhotoSize(multiFrame, it) }
         }
         val ultraHdr = ultraHdrPossible && (lens == null || lens.supportsUltraHdr)

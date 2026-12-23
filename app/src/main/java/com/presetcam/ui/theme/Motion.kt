@@ -64,6 +64,19 @@ object Motion {
     /** The focus square fading out after it has held. */
     const val FOCUS_OUT_MS = 600
 
+    /** The preset ring settling under the shutter: quick, with a trace of overshoot, like a detent. */
+    const val RING_DAMPING = 0.875f
+    const val RING_STIFFNESS = 225f
+
+    /** The light around the photo following a new scene: slow enough to be felt, not watched. */
+    const val AMBIENT_MS = 900
+
+    /** A photo flying from the viewfinder into the gallery button. */
+    const val FLIGHT_MS = 420
+
+    /** How long the focus ring's light slider waits for a finger before it fades. */
+    const val LIGHT_HOLD_MS = 3_000
+
     /** True when the system's animator duration scale turns animations off. */
     fun animationsOff(animatorScale: Float): Boolean = animatorScale <= 0f
 
@@ -109,6 +122,10 @@ fun <T> fingerSpring(stiffness: Float = Motion.FINGER_STIFFNESS): FiniteAnimatio
 /** [fingerSpring] for code outside composition, with [reduceMotion] read beforehand. */
 fun <T> fingerSpring(reduceMotion: Boolean, stiffness: Float = Motion.FINGER_STIFFNESS): FiniteAnimationSpec<T> =
     if (reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = stiffness)
+
+/** The preset ring's spring for code outside composition, or an immediate change when animations are off. */
+fun <T> ringSpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+    if (reduceMotion) snap() else spring(dampingRatio = Motion.RING_DAMPING, stiffness = Motion.RING_STIFFNESS)
 
 /** The shared spring, or an immediate change when animations are off. */
 @Composable
