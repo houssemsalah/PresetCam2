@@ -109,7 +109,7 @@ class EditorQualityTest {
 
     /** A Display P3 photo is read into the sRGB the develop engine and the saved JPEG use, colours kept. */
     @Test
-    fun displayP3PhotoKeepsItsColours() = runBlocking {
+    fun displayP3PhotoKeepsItsColours() = runBlocking<Unit> {
         // R-052: a Display P3 photo keeps its P3 values while it is edited (labelled sRGB, so
         // getPixels and setPixels leave them alone), including a green sRGB cannot show.
         val p3 = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.DISPLAY_P3)
@@ -135,7 +135,7 @@ class EditorQualityTest {
     }
 
     @Test
-    fun editedDisplayP3PhotoIsSavedAsDisplayP3() = runBlocking {
+    fun editedDisplayP3PhotoIsSavedAsDisplayP3() = runBlocking<Unit> {
         // R-052: the saved copy carries the P3 profile and the colour sRGB cannot show, after an
         // edit on the GPU path, as Samsung's and Apple's editors keep it.
         val p3 = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.DISPLAY_P3)
