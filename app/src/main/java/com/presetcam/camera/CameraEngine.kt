@@ -1813,6 +1813,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
         applyProcessing(builder, boundCamera, assistant, preset, plan.hdrVideo, beforeView)
         applyOptics(builder, boundCamera, preset, manual == null)
+        if (key?.session?.photoFormat?.includesRaw == true) applyLensShadingMap(builder, boundCamera)
         // Smart camera: the camera's own face detector feeds group portraits and scene suggestions.
         faceDetectMode(boundCamera)?.let { builder.setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, it) }
         if (manual == null) applyMeteringMode(builder, boundCamera, preset.exposure.metering, zoomToSet)
@@ -1968,6 +1969,20 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             AntiBanding.OFF -> CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_OFF
         }
         if (mode in modes) builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, mode)
+    }
+
+    /**
+     * RAW sessions ask the HAL for its lens shading map, so DngCreator writes it into the DNG as an
+     * OpcodeList2 GainMap. RAW_SENSOR pixels are not shading corrected: without the map the corners
+     * develop up to about 1.5 stops dark and colour-shifted in PresetCam's developer, Lightroom and
+     * the gallery alike. The map is a small statistics buffer, so it is only asked for with RAW.
+     */
+    private fun applyLensShadingMap(builder: CaptureRequestOptions.Builder, target: Camera) {
+        val modes = Camera2CameraInfo.from(target.cameraInfo)
+            .getCameraCharacteristic(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_LENS_SHADING_MAP_MODES) ?: return
+        if (CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE_ON in modes) {
+            builder.setCaptureRequestOption(CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE, CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE_ON)
+        }
     }
 
     /** Camera Assistant processing controls, each only when the HAL lists the mode. */

@@ -19,7 +19,10 @@ import kotlin.math.pow
  * 6. Exposure (BaselineExposure plus the caller's), a soft highlight shoulder instead of a hard
  *    clip, and the sRGB transfer curve.
  *
- * Pure Kotlin, so it is unit tested; lens shading (OpcodeList2 GainMap) is not applied yet.
+ * Before demosaicing, hot photosites are removed and the lens shading the camera wrote (OpcodeList2
+ * GainMaps) is applied; chroma noise is reduced edge-aware at half resolution (see [RawDenoise]).
+ *
+ * Pure Kotlin, so it is unit tested.
  */
 object RawDevelop {
     /** Development choices; the defaults are the camera's own white balance and exposure. */
@@ -35,6 +38,10 @@ object RawDevelop {
          * carry no BaselineExposure, which is what Android's DngCreator writes. 0 turns it off.
          */
         val baseCurveStops: Double = DEFAULT_BASE_CURVE_STOPS,
+        /** Apply the lens shading the file carries (OpcodeList2 GainMaps). */
+        val lensShading: Boolean = true,
+        /** Remove hot photosites and reduce chroma noise, as the camera's own pipeline does. */
+        val denoise: Boolean = true,
     )
 
     /**
@@ -256,19 +263,34 @@ object RawDevelop {
         val h = dng.height
         val raw = dng.pixels()
         val blacks = FloatArray(4) { dng.blackLevels.getOrElse(it) { dng.blackLevels.firstOrNull() ?: 0f } }
-        // Balanced, normalised mosaic: (raw − black) / (white − black) / neutral of that colour.
+        // Normalised mosaic, (raw − black) / (white − black), cleaned of hot photosites, shading
+        // corrected, then balanced: divided by the neutral of its colour.
         val mosaic = FloatArray(w * h)
-        val inv = FloatArray(4) { k ->
-            val span = max(1f, dng.whiteLevel - blacks[k])
-            (1.0 / span / neutral[colour.cfa[k]]).toFloat()
-        }
+        val span = FloatArray(4) { k -> 1f / max(1f, dng.whiteLevel - blacks[k]) }
         for (y in 0 until h) {
             val row = y * w
             for (x in 0 until w) {
                 val k = (y and 1) * 2 + (x and 1)
-                mosaic[row + x] = max(0f, (raw[row + x].toInt() and 0xFFFF) - blacks[k]) * inv[k]
+                // Not clamped at black: the noise around black averages out to the true dark level,
+                // while clamping it lifts dark areas and tints them (red and blue are amplified by
+                // white balance more than green, so night shadows went purple).
+                mosaic[row + x] = ((raw[row + x].toInt() and 0xFFFF) - blacks[k]) * span[k]
             }
         }
+        val denoise = if (settings.denoise) RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile) else null
+        denoise?.removeHotPixels(mosaic, w, h)
+        val shading = if (settings.lensShading) dng.gainMaps else emptyList()
+        if (shading.isNotEmpty()) GainMap.applyTo(shading, mosaic, w, h)
+        val inv = FloatArray(4) { k -> (1.0 / neutral[colour.cfa[k]]).toFloat() }
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) mosaic[row + x] *= inv[(y and 1) * 2 + (x and 1)]
+        }
+        val chroma = denoise?.chroma(mosaic, w, h, colour.cfa, neutral)
+        // Where shading lifted a photosite, its clip level rose with it.
+        val shadingAt = shading.firstOrNull()
+        val dv = 1.0 / max(1, h - 1)
+        val du = 1.0 / max(1, w - 1)
         // Each balanced channel clips where its photosites reached the sensor's white: 1 / neutral.
         val clip = FloatArray(3) { c -> (1.0 / neutral[c].coerceAtLeast(1e-6)).toFloat() }
         val gain = 2.0.pow(colour.baselineExposure + settings.exposureEv)
@@ -279,9 +301,11 @@ object RawDevelop {
         val m = toSrgb.map { it.toFloat() }.toFloatArray()
         for (y in 0 until h) for (x in 0 until w) {
             demosaicPixel(mosaic, w, h, colour.cfa, x, y, px)
+            if (chroma != null) denoise.chromaAt(chroma, x, y, px)
             // Near a channel's clip, pull the colour towards white at the brightest channel, so
             // blown highlights go white instead of magenta or cyan.
-            val nearClip = max(px[0] / clip[0], max(px[1] / clip[1], px[2] / clip[2]))
+            val lift = shadingAt?.gainAt(y * dv, x * du) ?: 1f
+            val nearClip = max(px[0] / clip[0], max(px[1] / clip[1], px[2] / clip[2])) / lift
             if (nearClip > CLIP_KNEE) {
                 val t = min(1f, (nearClip - CLIP_KNEE) / (1f - CLIP_KNEE))
                 val peak = max(px[0], max(px[1], px[2]))

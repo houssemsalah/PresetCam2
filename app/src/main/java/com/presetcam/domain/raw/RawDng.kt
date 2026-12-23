@@ -24,6 +24,8 @@ class RawDng private constructor(
     val noiseProfile: DoubleArray? = null,
     /** Colour data for development (spec B-08); see [DngColour]. */
     val colour: DngColour = DngColour(),
+    /** Lens shading the camera wrote as OpcodeList2 GainMaps; empty when the file has none. */
+    val gainMaps: List<GainMap> = emptyList(),
 ) {
     /** One IFD entry: where its value (or the pointer to it) sits in the file. */
     private class Entry(val type: Int, val count: Int, val valuePos: Int)
@@ -70,8 +72,11 @@ class RawDng private constructor(
         return out
     }
 
-    private fun withColour(colour: DngColour): RawDng =
-        RawDng(bytes, little, width, height, strips, blackLevels, whiteLevel, blackEntry, whiteEntry, noiseProfile, colour)
+    private fun withColour(colour: DngColour, gainMaps: List<GainMap>): RawDng =
+        RawDng(bytes, little, width, height, strips, blackLevels, whiteLevel, blackEntry, whiteEntry, noiseProfile, colour, gainMaps)
+
+    /** The same file with [maps] as its lens shading (for development and tests). */
+    fun withGainMaps(maps: List<GainMap>): RawDng = withColour(colour, maps)
 
     /** Largest scale (1, 2 or 4) the white level and the 16-bit range allow. */
     fun precisionScale(): Int = listOf(4, 2).firstOrNull { scale ->
@@ -144,6 +149,7 @@ class RawDng private constructor(
         private const val TYPE_DOUBLE = 12
         private const val RATIONAL_SIZE = 8
         private const val TAG_NOISE_PROFILE = 51041
+        private const val TAG_OPCODE_LIST_2 = 51009
         private const val TAG_ORIENTATION = 274
         private const val TAG_CFA_REPEAT = 33421
         private const val TAG_CFA_PATTERN = 33422
@@ -200,7 +206,9 @@ class RawDng private constructor(
                 entries[TAG_SUB_IFDS]?.let { sub -> pending.addAll(reader.values(sub).map { it.toInt() }) }
                 val next = ifd + 2 + entries.size * 12
                 if (next + 4 <= bytes.size) pending.add(reader.u32(next))
-                reader.raw(bytes, entries)?.let { found -> return found.withColour(reader.colourOf(entries, ifd0)) }
+                reader.raw(bytes, entries)?.let { found ->
+                    return found.withColour(reader.colourOf(entries, ifd0), reader.gainMapsOf(entries, ifd0))
+                }
             }
             return null
         }
@@ -208,6 +216,14 @@ class RawDng private constructor(
         /** Values of [tag] in the raw IFD, or else in IFD0 (DNG keeps colour tags in IFD0 when the raw is a sub-IFD). */
         private fun Reader.pick(raw: Map<Int, Entry>, ifd0: Map<Int, Entry>?, tag: Int): List<Double>? =
             (raw[tag] ?: ifd0?.get(tag))?.let { values(it) }?.takeIf { it.isNotEmpty() }
+
+        private fun Reader.gainMapsOf(raw: Map<Int, Entry>, ifd0: Map<Int, Entry>?): List<GainMap> {
+            val entry = raw[TAG_OPCODE_LIST_2] ?: ifd0?.get(TAG_OPCODE_LIST_2) ?: return emptyList()
+            if (entry.count <= 4) return emptyList()
+            val base = u32(entry.valuePos)
+            if (base < 0 || base.toLong() + entry.count > bytes.size) return emptyList()
+            return GainMap.parseOpcodeList(bytes.copyOfRange(base, base + entry.count))
+        }
 
         private fun Reader.colourOf(raw: Map<Int, Entry>, ifd0: Map<Int, Entry>?): DngColour {
             fun matrix(tag: Int) = pick(raw, ifd0, tag)?.takeIf { it.size == 9 }?.toDoubleArray()
