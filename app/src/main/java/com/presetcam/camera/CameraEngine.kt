@@ -14,6 +14,9 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.hardware.camera2.params.ColorSpaceTransform
+import android.hardware.camera2.params.MeteringRectangle
+import android.hardware.camera2.params.RggbChannelVector
 import android.hardware.camera2.params.StreamConfigurationMap
 import android.location.Location
 import android.media.AudioManager
@@ -108,6 +111,11 @@ import com.presetcam.domain.capture.RawJpegPair
 import com.presetcam.domain.capture.stopsFrom
 import com.presetcam.domain.quality.FinishSettings
 import com.presetcam.domain.raw.RawMerge
+import com.presetcam.domain.raw.DngColour
+import com.presetcam.domain.ManualWhiteBalance
+import com.presetcam.domain.MeteringMode
+import com.presetcam.domain.MeteringZones
+import com.presetcam.domain.ViewLocks
 import com.presetcam.domain.stack.FocusSweep
 import com.presetcam.domain.SessionKey
 import com.presetcam.domain.SubjectHint
@@ -375,6 +383,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     val gpuFailures: StateFlow<Int> = _gpuFailures.asStateFlow()
     private var boundSurfaceProvider: Preview.SurfaceProvider? = null
     private var lastAppliedWb: WhiteBalance? = null
+
+    private val _locks = MutableStateFlow(ViewLocks())
+
+    /** The exposure and focus locks the user set (long press on the viewfinder, or the Pro panel). */
+    val locks: StateFlow<ViewLocks> = _locks.asStateFlow()
+
+    /** Focus distance held by the focus lock; null when focus is free. */
+    @Volatile private var afLockDiopters: Float? = null
     private val lensCache: MutableMap<LensFacing, List<PhysicalLens>> = mutableMapOf()
 
     private val _live3A = MutableStateFlow(Live3AState())
@@ -823,6 +839,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             supportsPreviewStabilization = Preview.getPreviewCapabilities(info).isStabilizationSupported,
             hasFlash = info.hasFlashUnit(),
             awbPresets = awbPresetsOf(info),
+            wbCalibration = wbCalibrationOf(info),
             aperture = aperture,
             focalLengthMm = focalLength ?: 0f,
             sensorDiagonalMm = sensorSize?.let { sqrt(it.width * it.width + it.height * it.height) } ?: 0f,
@@ -1261,6 +1278,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         awaitClosed(previous)
         lastBindAt = SystemClock.elapsedRealtime()
         dropMetering(newSession = true)
+        afLockDiopters = null
+        _locks.value = ViewLocks()
         _sensorFrame.value = null
         adaptiveDetail = null
         imageCapture = null
@@ -1743,6 +1762,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             WhiteBalance.Auto, WhiteBalance.Locked ->
                 builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
             is WhiteBalance.Preset -> builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, wb.illuminant.toAwbMode())
+            is WhiteBalance.Kelvin -> applyKelvin(builder, wb, caps)
         }
         applyAntiBanding(builder, boundCamera, assistant.antiBanding)
         // Slowest shutter in auto exposure (R4 item 4): a frame-rate floor holds every frame to it.
@@ -1766,6 +1786,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         applyOptics(builder, boundCamera, preset, manual == null)
         // Smart camera: the camera's own face detector feeds group portraits and scene suggestions.
         faceDetectMode(boundCamera)?.let { builder.setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, it) }
+        if (manual == null) applyMeteringMode(builder, boundCamera, preset.exposure.metering, zoomToSet)
+        applyViewLocks(builder, manual == null)
 
         val control = Camera2CameraControl.from(boundCamera.cameraControl)
         // The single source of truth for what the session should run is recorded *before* the
@@ -1783,7 +1805,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
             lastAppliedWb = wb
         }
-        meteringAllowed = preset.focus == FocusSetting.Auto || preset.focus == FocusSetting.Hyperfocal
+        meteringAllowed = (preset.focus == FocusSetting.Auto || preset.focus == FocusSetting.Hyperfocal) && afLockDiopters == null
         // The options above replaced everything: put the smart camera's regions back on top.
         val override = meteringOverride
         if (override != null) {
@@ -2073,17 +2095,91 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         focusWatch = FocusWatch(caps.lenses, requested, plan.closeUp, detector)
     }
 
+    /**
+     * Sets the exposure lock (AE-L) and the focus lock (AF-L) on their own, like a pro body's
+     * buttons. The focus lock holds the distance the lens is at now. Exposure locks only while
+     * exposure is automatic, focus only while focus is automatic. Returns what holds afterwards.
+     */
+    suspend fun setLocks(exposure: Boolean, focus: Boolean): ViewLocks = sessionLock.withLock {
+        val heldFocus = _locks.value.focus
+        val distance = if (heldFocus) afLockDiopters else lastFocusDiopters
+        val wantFocus = focus && afIsAuto && distance != null
+        afLockDiopters = if (wantFocus) distance else null
+        _locks.value = ViewLocks(exposure = exposure && aeIsAuto, focus = wantFocus)
+        val last = lastApply
+        if (last != null && camera != null) applyLive(last.plan, last.assistant, last.caps, beforeView = false)
+        diagnostics.event(TAG, "Locks: AE ${_locks.value.exposure}, AF ${_locks.value.focus}${afLockDiopters?.let { " at %.2f D".format(Locale.US, it) }.orEmpty()}")
+        _locks.value
+    }
+
+    /** Kelvin white balance as manual gains and a colour matrix, or the nearest preset when the camera can't. */
+    private fun applyKelvin(builder: CaptureRequestOptions.Builder, wb: WhiteBalance.Kelvin, caps: CameraCapabilities) {
+        val solution = caps.wbCalibration?.let { ManualWhiteBalance.solve(it, wb.kelvin, wb.tint) }
+        if (solution == null) {
+            val near = ManualWhiteBalance.nearestPreset(wb.kelvin, caps.awbPresets)
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, near?.toAwbMode() ?: CaptureRequest.CONTROL_AWB_MODE_AUTO)
+            return
+        }
+        builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF)
+        builder.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX)
+        builder.setCaptureRequestOption(
+            CaptureRequest.COLOR_CORRECTION_GAINS,
+            RggbChannelVector(solution.red, solution.green, solution.green, solution.blue),
+        )
+        builder.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_TRANSFORM, solution.transform.toColorSpaceTransform())
+        if (lastAppliedWb != wb) diagnostics.event(TAG, "White balance ${ManualWhiteBalance.label(wb)}: $solution")
+    }
+
+    /**
+     * Centre-weighted or spot metering: one auto-exposure region in the middle of the frame being
+     * shown, worked out from the zoom so Spot stays a small patch at any zoom. Matrix leaves the
+     * camera's own metering alone. The smart camera's tracked region still wins when it is active.
+     */
+    private fun applyMeteringMode(builder: CaptureRequestOptions.Builder, boundCamera: Camera, mode: MeteringMode, zoom: Float) {
+        if (mode == MeteringMode.MATRIX) return
+        val c2 = Camera2CameraInfo.from(boundCamera.cameraInfo)
+        val maxRegions = c2.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
+        val array = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return
+        if (maxRegions < 1) return
+        val z = zoom.coerceAtLeast(1f)
+        val w = (array.width() / z).roundToInt()
+        val h = (array.height() / z).roundToInt()
+        val left = (array.width() - w) / 2
+        val top = (array.height() - h) / 2
+        val region = MeteringZones.regionFor(mode, SensorRect(left, top, left + w, top + h)) ?: return
+        builder.setCaptureRequestOption(
+            CaptureRequest.CONTROL_AE_REGIONS,
+            arrayOf(MeteringRectangle(region.left, region.top, region.width, region.height, MeteringRectangle.METERING_WEIGHT_MAX)),
+        )
+    }
+
+    /** The user's exposure and focus locks, put back into every request the session sends. */
+    private fun applyViewLocks(builder: CaptureRequestOptions.Builder, autoExposure: Boolean) {
+        if (_locks.value.exposure && autoExposure) builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
+        val distance = afLockDiopters
+        if (distance != null && afIsAuto) {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            builder.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, distance)
+        }
+    }
+
     /** Forgets the close-up state, e.g. when another preset is chosen. */
     fun resetFocusEnhancer() {
         focusWatch?.detector?.reset()
         _closeUp.value = false
     }
 
-    /** Tap to focus and meter. Ignored while focus is manual (the lens is driven directly then). */
-    suspend fun focusAt(point: MeteringPoint): Boolean = sessionLock.withLock {
+    /**
+     * Tap to focus and meter. Ignored while focus is manual (the lens is driven directly then).
+     * With [hold] the point is kept until the user lets go (the long-press exposure and focus lock).
+     * A Centre or Spot metering preset keeps its own exposure zone, so the tap only focuses.
+     */
+    suspend fun focusAt(point: MeteringPoint, hold: Boolean = false): Boolean = sessionLock.withLock {
         val target = camera ?: return@withLock false
-        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
-            .setAutoCancelDuration(FOCUS_HOLD_SECONDS, TimeUnit.SECONDS)
+        val ownZone = lastApply?.plan?.preset?.exposure?.metering?.let { it != MeteringMode.MATRIX } == true
+        val flags = if (ownZone && !hold) FocusMeteringAction.FLAG_AF else FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+        val action = FocusMeteringAction.Builder(point, flags)
+            .apply { if (hold) disableAutoCancel() else setAutoCancelDuration(FOCUS_HOLD_SECONDS, TimeUnit.SECONDS) }
             .build()
         if (!target.cameraInfo.isFocusMeteringSupported(action)) return@withLock false
         var focused = false
@@ -2098,7 +2194,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * manual, a tap-to-focus lock still holds, or the camera can't meter.
      */
     private suspend fun focusBeforeShot(target: Camera) {
-        if (!afIsAuto || SystemClock.elapsedRealtime() < tapFocusUntil) return
+        if (!afIsAuto || afLockDiopters != null || SystemClock.elapsedRealtime() < tapFocusUntil) return
         val point = SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f)
         val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
             .setAutoCancelDuration(FOCUS_HOLD_SECONDS, TimeUnit.SECONDS)
@@ -4127,6 +4223,36 @@ private fun Quality.toDomain(): VideoQuality? = when (this) {
     Quality.UHD -> VideoQuality.UHD
     else -> null
 }
+
+/**
+ * The sensor's colour calibration for Kelvin white balance: only when the camera takes manual
+ * colour gains and a matrix (MANUAL_POST_PROCESSING, AWB off) and lists its ColorMatrix.
+ */
+@androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])
+private fun wbCalibrationOf(info: CameraInfo): DngColour? {
+    val c2 = Camera2CameraInfo.from(info)
+    val capabilities = c2.getCameraCharacteristic(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: return null
+    if (CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING !in capabilities) return null
+    val awb = c2.getCameraCharacteristic(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES) ?: return null
+    if (CaptureRequest.CONTROL_AWB_MODE_OFF !in awb) return null
+    val cm1 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1)?.toDoubles() ?: return null
+    return DngColour(
+        colorMatrix1 = cm1,
+        colorMatrix2 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_COLOR_TRANSFORM2)?.toDoubles(),
+        forwardMatrix1 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_FORWARD_MATRIX1)?.toDoubles(),
+        forwardMatrix2 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_FORWARD_MATRIX2)?.toDoubles(),
+        // Camera2's reference illuminants use the EXIF LightSource numbers (17 = A, 21 = D65).
+        illuminant1 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1) ?: 0,
+        illuminant2 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2)?.toInt() ?: 0,
+    )
+}
+
+/** Row-major doubles of a Camera2 colour matrix. */
+private fun ColorSpaceTransform.toDoubles(): DoubleArray = DoubleArray(9) { getElement(it % 3, it / 3).toDouble() }
+
+/** A row-major 3×3 matrix as a Camera2 colour transform, in ten-thousandths. */
+private fun DoubleArray.toColorSpaceTransform(): ColorSpaceTransform =
+    ColorSpaceTransform(IntArray(18) { i -> if (i % 2 == 0) (this[i / 2] * 10_000.0).roundToInt() else 10_000 })
 
 /** White-balance presets the camera lists in CONTROL_AWB_AVAILABLE_MODES; null if unreadable. */
 @androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])

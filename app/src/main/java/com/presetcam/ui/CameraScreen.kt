@@ -279,6 +279,7 @@ fun CameraScreen(
     val isRecording by remember { derivedStateOf { recordingState.value is RecordingState.Recording } }
     val suggestion by viewModel.suggestion.collectAsStateWithLifecycle()
     val thermal by viewModel.thermal.collectAsStateWithLifecycle()
+    val viewLocks by viewModel.locks.collectAsStateWithLifecycle()
     val powerPlan by viewModel.powerPlan.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
     val progress by viewModel.captureProgress.collectAsStateWithLifecycle()
@@ -549,8 +550,10 @@ fun CameraScreen(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         var pinched = false
                         var drag = Offset.Zero
+                        var lastUptime = down.uptimeMillis
                         do {
                             val event = awaitPointerEvent()
+                            event.changes.firstOrNull { it.id == down.id }?.let { lastUptime = it.uptimeMillis }
                             if (event.changes.count { it.pressed } >= 2) {
                                 val zoom = event.calculateZoom()
                                 if (zoom != 1f) {
@@ -568,6 +571,12 @@ fun CameraScreen(
                                 val index = currentModes.indexOf(currentMode)
                                 val next = currentModes.getOrNull(if (drag.x < 0) index + 1 else index - 1)
                                 if (next != null) viewModel.setShootingMode(next)
+                            } else if (drag.getDistance() < tapSlopPx && lastUptime - down.uptimeMillis >= LOCK_PRESS_MS && !isRecording) {
+                                // Long press: exposure and focus lock on that point, as on an iPhone.
+                                focusPoint = down.position
+                                focusKey = System.nanoTime()
+                                smart.noteManualFocus()
+                                viewModel.lockAt(previewView.meteringPointFactory.createPoint(down.position.x, down.position.y))
                             } else if (drag.getDistance() < tapSlopPx) {
                                 val tap = down.position
                                 val plainFocus = {
@@ -658,6 +667,24 @@ fun CameraScreen(
             if (preset.options.socialGuides && isVideo) SafeZoneGuides()
             if (showLevel) LevelIndicator(roll)
             FocusReticle(focusPoint, focusKey)
+            if (viewLocks.any) {
+                // The lock badge: tap it to let go, as tapping the frame does.
+                Text(
+                    viewLocks.label.uppercase(Locale.ROOT),
+                    color = Color.Black,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFFFFC83D))
+                        .clickable { viewModel.setLocks(exposure = false, focus = false) }
+                        .semantics { contentDescription = "${viewLocks.label} on. Tap to release" }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .testTag("viewLocks"),
+                )
+            }
             TrackingOverlay(smartTracking)
             CaptureBlink(state.captureFlash)
             CountdownBadge(state.countdown)
@@ -927,6 +954,8 @@ fun CameraScreen(
                         caps = caps,
                         enabled = true,
                         onChange = { change -> tick(); viewModel.updateWorking(change) },
+                        locks = viewLocks,
+                        onLocks = { ae, af -> tick(); viewModel.setLocks(exposure = ae, focus = af) },
                     )
                     // The monitoring tools (zebra, peaking, levels...) sit behind the grid button, as in Expert RAW.
                     AnimatedVisibility(visible = showProTools) {
@@ -1256,6 +1285,9 @@ private const val LOOK_FRAME_WIDTH = 120
 private const val LOOK_FRAME_EVERY_MS = 2_500L
 /** One accessibility "Zoom in" / "Zoom out" step: about a third of a stop, like one pinch notch. */
 private const val ZOOM_STEP = 1.25f
+
+/** A press held this long on the viewfinder locks exposure and focus there. */
+private const val LOCK_PRESS_MS = 550L
 private val STRENGTH_LABEL_WIDTH = 72.dp
 private const val HISTOGRAM_SAMPLE_W = 72
 private const val HISTOGRAM_SAMPLE_H = 96

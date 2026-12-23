@@ -115,6 +115,9 @@ sealed interface PlanWarning {
      * ([instead]), or auto white balance when none is close.
      */
     data class WhiteBalanceUnavailable(val illuminant: WbIlluminant, val instead: WbIlluminant? = null) : PlanWarning
+
+    /** The camera takes no manual colour gains, so a Kelvin white balance became the nearest preset (or auto). */
+    data class KelvinUnavailable(val kelvin: Int, val instead: WbIlluminant? = null) : PlanWarning
     /** ISO is at its ceiling and the shutter at its limit: the photo will be this many stops dark. */
     data class Underexposed(val stops: Float) : PlanWarning
     /** Even the lowest ISO overexposes at this shutter: an ND filter of about [stops] is needed. */
@@ -508,6 +511,12 @@ object ExposurePlanner {
         warnings: MutableList<PlanWarning>,
     ): CameraPreset {
         val wb = preset.whiteBalance
+        if (wb is WhiteBalance.Kelvin) {
+            if (caps.wbCalibration != null) return preset
+            val near = ManualWhiteBalance.nearestPreset(wb.kelvin, caps.awbPresets)
+            warnings += PlanWarning.KelvinUnavailable(wb.kelvin, near)
+            return preset.copy(whiteBalance = near?.let { WhiteBalance.Preset(it) } ?: WhiteBalance.Auto)
+        }
         val available = caps.awbPresets ?: return preset
         if (wb !is WhiteBalance.Preset || wb.illuminant in available) return preset
         val instead = closestWhiteBalance(wb.illuminant, available)
@@ -601,7 +610,7 @@ object ExposurePlanner {
     /** High-speed sessions only take the basic 3A controls; manual sensor values, looks and HDR are dropped. */
     private fun simplifyForSlowMotion(preset: CameraPreset): CameraPreset = preset.copy(
         exposure = preset.exposure.copy(iso = null, shutterNanos = null),
-        whiteBalance = if (preset.whiteBalance is WhiteBalance.Preset) WhiteBalance.Auto else preset.whiteBalance,
+        whiteBalance = if (preset.whiteBalance is WhiteBalance.Preset || preset.whiteBalance is WhiteBalance.Kelvin) WhiteBalance.Auto else preset.whiteBalance,
         focus = FocusSetting.Auto,
         options = preset.options.copy(hdrVideo = false),
     )

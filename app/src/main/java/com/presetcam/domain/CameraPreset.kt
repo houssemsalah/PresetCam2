@@ -125,6 +125,13 @@ enum class PhotoFormat(val includesRaw: Boolean, val includesProcessed: Boolean)
 @Serializable
 enum class ExtensionKind { NONE, AUTO, HDR, NIGHT, BOKEH, FACE_RETOUCH }
 
+/**
+ * Auto-exposure metering, as on a pro body: Matrix leaves it to the camera, Centre weighs the
+ * middle of the frame, Spot reads a small patch in the centre ([MeteringZones]).
+ */
+@Serializable
+enum class MeteringMode { MATRIX, CENTRE, SPOT }
+
 /** What the shot is of; drives the shutter-speed safety rules in [ExposurePlanner]. */
 @Serializable
 enum class SubjectHint { GENERAL, PEOPLE, MOTION, STATIC }
@@ -140,6 +147,8 @@ data class ExposureSettings(
     val shutterNanos: Long? = null,
     /** Exposure compensation in thirds of a stop (3 = +1 EV). Converted to the camera's own step at apply time. */
     val evThirds: Int = 0,
+    /** Which part of the frame auto-exposure reads (Matrix = the camera's own whole-frame metering). */
+    val metering: MeteringMode = MeteringMode.MATRIX,
 ) {
     val isManual: Boolean get() = iso != null || shutterNanos != null
 }
@@ -159,6 +168,16 @@ sealed interface WhiteBalance {
     @Serializable
     @SerialName("locked")
     data object Locked : WhiteBalance
+
+    /**
+     * A colour temperature dialled like a pro body: [kelvin] of the light (2300 to 10000) and
+     * [tint] from -50 (green) to +50 (magenta). Sent as manual gains and a colour matrix worked out
+     * from the sensor's own calibration ([ManualWhiteBalance]); a camera without manual colour
+     * control gets the nearest preset instead.
+     */
+    @Serializable
+    @SerialName("kelvin")
+    data class Kelvin(val kelvin: Int, val tint: Int = 0) : WhiteBalance
 }
 
 @Serializable

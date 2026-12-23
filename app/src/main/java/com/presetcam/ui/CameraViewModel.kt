@@ -64,6 +64,7 @@ import com.presetcam.domain.Look
 import com.presetcam.domain.PlanWarning
 import com.presetcam.domain.PresetCompatibility
 import com.presetcam.domain.ShootingMode
+import com.presetcam.domain.ViewLocks
 import com.presetcam.domain.auto.AutoDecision
 import com.presetcam.domain.auto.AutoStabilizer
 import com.presetcam.domain.auto.DeviceMotion
@@ -751,8 +752,30 @@ class CameraViewModel(
     /** Whether Android plays the shutter sound itself here, so the app cannot mute it. */
     fun systemPlaysShutterSound(): Boolean = engine.systemPlaysShutterSound()
 
+    /** A plain tap focuses there; it also lets go of any exposure or focus lock, as on an iPhone. */
     fun focusAt(point: MeteringPoint) {
-        viewModelScope.launch { engine.focusAt(point) }
+        viewModelScope.launch {
+            if (engine.locks.value.any) engine.setLocks(exposure = false, focus = false)
+            engine.focusAt(point)
+        }
+    }
+
+    /** The user's exposure and focus locks. */
+    val locks: StateFlow<ViewLocks> = engine.locks
+
+    /** Long press: focus and meter on the point, then lock both until the next tap. */
+    fun lockAt(point: MeteringPoint) {
+        viewModelScope.launch {
+            if (engine.locks.value.any) engine.setLocks(exposure = false, focus = false)
+            engine.focusAt(point, hold = true)
+            val held = engine.setLocks(exposure = true, focus = true)
+            edit.update { it.copy(message = if (held.any) "${held.label}. Tap the frame to let go" else "Exposure and focus can't lock with manual settings") }
+        }
+    }
+
+    /** The Pro panel's AE-L and AF-L buttons. */
+    fun setLocks(exposure: Boolean, focus: Boolean) {
+        viewModelScope.launch { engine.setLocks(exposure, focus) }
     }
 
     fun openEditor() = edit.update { it.copy(editorOpen = true) }

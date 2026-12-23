@@ -58,6 +58,12 @@ data class CameraCapabilities(
     val hasFlash: Boolean = false,
     /** White-balance presets in CONTROL_AWB_AVAILABLE_MODES; null when unknown (not validated). */
     val awbPresets: Set<WbIlluminant>? = null,
+    /**
+     * The sensor's colour calibration (ColorMatrix, ForwardMatrix, illuminants) when the camera
+     * takes manual gains and a colour matrix (MANUAL_POST_PROCESSING with TRANSFORM_MATRIX), for
+     * Kelvin white balance ([ManualWhiteBalance]); null when it can't.
+     */
+    val wbCalibration: com.presetcam.domain.raw.DngColour? = null,
     /** Logical camera's aperture (LENS_INFO_AVAILABLE_APERTURES[0]); 0 when unknown. */
     val aperture: Float = 0f,
     /** Real focal length (mm) and sensor diagonal (mm) of the logical camera, for hyperfocal maths. */

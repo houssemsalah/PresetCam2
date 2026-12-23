@@ -103,6 +103,7 @@ val PlanWarning.isHardwareAdjustment: Boolean
         is PlanWarning.FpsFallback,
         PlanWarning.SlowMotionAutoOnly,
         is PlanWarning.WhiteBalanceUnavailable,
+        is PlanWarning.KelvinUnavailable,
         is PlanWarning.UltraHdrNotOnLens,
         is PlanWarning.RawNotOnLens,
         is PlanWarning.LensUnlockedForUltraHdr,

@@ -414,6 +414,23 @@ class ExposurePlannerTest {
     }
 
     @Test
+    fun `kelvin white balance needs the sensor calibration, else the nearest preset`() {
+        val kelvin = DefaultPresets.DAILY.copy(whiteBalance = WhiteBalance.Kelvin(3100, 5))
+        val noCalibration = caps.copy(awbPresets = WbIlluminant.entries.toSet(), wbCalibration = null)
+        val fallback = ExposurePlanner.plan(kelvin, noCalibration)
+        assertEquals(WhiteBalance.Preset(WbIlluminant.WARM_FLUORESCENT), fallback.preset.whiteBalance)
+        assertTrue(fallback.has<PlanWarning.KelvinUnavailable>())
+        val calibrated = caps.copy(wbCalibration = com.presetcam.domain.raw.DngColour(colorMatrix1 = DoubleArray(9) { if (it % 4 == 0) 1.0 else 0.0 }))
+        assertEquals(kelvin.whiteBalance, ExposurePlanner.plan(kelvin, calibrated).preset.whiteBalance)
+    }
+
+    @Test
+    fun `metering mode survives planning`() {
+        val spot = DefaultPresets.DAILY.copy(exposure = DefaultPresets.DAILY.exposure.copy(metering = MeteringMode.SPOT))
+        assertEquals(MeteringMode.SPOT, ExposurePlanner.plan(spot, caps).preset.exposure.metering)
+    }
+
+    @Test
     fun `every built-in white balance is validated against a full AWB list without changes`() {
         val full = caps.copy(awbPresets = WbIlluminant.entries.toSet())
         DefaultPresets.ALL.forEach { preset ->

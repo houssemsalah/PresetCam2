@@ -55,6 +55,9 @@ import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.LensChoice
 import com.presetcam.domain.Look
+import com.presetcam.domain.ManualWhiteBalance
+import com.presetcam.domain.MeteringMode
+import com.presetcam.domain.MeteringZones
 import com.presetcam.domain.MonoFilter
 import com.presetcam.domain.PhotoFormat
 import com.presetcam.domain.PresetOptions
@@ -539,6 +542,13 @@ private fun ExposureSection(preset: CameraPreset, caps: CameraCapabilities?, upd
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    Section("Metering ${MeteringZones.label(preset.exposure.metering)}") {
+        ChoiceRow(
+            options = MeteringMode.entries.toList(),
+            selected = preset.exposure.metering,
+            label = { MeteringZones.label(it) },
+        ) { mode -> update { it.copy(exposure = it.exposure.copy(metering = mode)) } }
+    }
     Section("Exposure compensation ${ExposureFormat.ev(preset.exposure.evThirds)} EV") {
         Slider(
             value = preset.exposure.evThirds.toFloat(),
@@ -558,7 +568,9 @@ private fun WhiteBalanceSection(preset: CameraPreset, caps: CameraCapabilities?,
     // Only the presets this camera lists; a saved preset keeps its choice on screen even if this camera lacks it.
     val listed = ExposurePlanner.whiteBalanceChoices(caps).map { WhiteBalance.Preset(it) }
     val current = (preset.whiteBalance as? WhiteBalance.Preset)?.takeIf { it !in listed }
-    val options: List<WhiteBalance> = listOf(WhiteBalance.Auto, WhiteBalance.Locked) + listed + listOfNotNull(current)
+    // One Kelvin choice: it keeps the dialled temperature when it is the current one.
+    val kelvin = preset.whiteBalance as? WhiteBalance.Kelvin ?: WhiteBalance.Kelvin(ManualWhiteBalance.DEFAULT_KELVIN)
+    val options: List<WhiteBalance> = listOf(WhiteBalance.Auto, WhiteBalance.Locked, kelvin) + listed + listOfNotNull(current)
     Section("White balance") {
         ChoiceRow(
             options = options,
@@ -569,9 +581,29 @@ private fun WhiteBalanceSection(preset: CameraPreset, caps: CameraCapabilities?,
                     WhiteBalance.Locked -> "Auto, then lock"
                     is WhiteBalance.Preset -> it.illuminant.name.lowercase(Locale.ROOT).replace('_', ' ')
                         .replaceFirstChar { c -> c.titlecase(Locale.ROOT) }
+                    is WhiteBalance.Kelvin -> "Kelvin"
                 }
             },
         ) { wb -> update { it.copy(whiteBalance = wb) } }
+        val dialled = preset.whiteBalance as? WhiteBalance.Kelvin
+        if (dialled != null) {
+            EditorSlider(
+                "Temperature",
+                "${dialled.kelvin} K",
+                dialled.kelvin.toFloat(),
+                ManualWhiteBalance.MIN_KELVIN.toFloat()..ManualWhiteBalance.MAX_KELVIN.toFloat(),
+            ) { v -> update { it.copy(whiteBalance = dialled.copy(kelvin = ManualWhiteBalance.snap(v))) } }
+            EditorSlider(
+                "Tint",
+                when {
+                    dialled.tint > 0 -> "Magenta ${dialled.tint}"
+                    dialled.tint < 0 -> "Green ${-dialled.tint}"
+                    else -> "0"
+                },
+                dialled.tint.toFloat(),
+                -ManualWhiteBalance.MAX_TINT.toFloat()..ManualWhiteBalance.MAX_TINT.toFloat(),
+            ) { v -> update { it.copy(whiteBalance = dialled.copy(tint = v.roundToInt())) } }
+        }
         Text(
             "Only the white balance presets this camera offers are listed.",
             style = MaterialTheme.typography.bodySmall,

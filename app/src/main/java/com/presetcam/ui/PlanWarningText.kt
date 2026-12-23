@@ -44,6 +44,12 @@ fun PlanWarning.describe(): String = when (this) {
     is PlanWarning.ShutterAdapted ->
         "For this light the shutter is ${ExposureFormat.shutter(appliedNanos)} instead of ${ExposureFormat.shutter(requestedNanos)}, to keep the picture clean"
     is PlanWarning.IsoAdapted -> "ISO goes up from $requested to $applied so the shutter stays fast enough to hold"
+    is PlanWarning.KelvinUnavailable ->
+        if (instead != null) {
+            "This camera can't set $kelvin K exactly, so it uses ${instead.short()}"
+        } else {
+            "This camera can't set $kelvin K, so white balance is automatic"
+        }
     is PlanWarning.WhiteBalanceUnavailable ->
         if (instead != null) {
             "This camera has no ${illuminant.short()} white balance, so it uses ${instead.short()}"

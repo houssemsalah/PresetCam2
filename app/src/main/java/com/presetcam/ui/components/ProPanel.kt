@@ -39,13 +39,17 @@ import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.ExposurePlanner
 import com.presetcam.domain.FocusSetting
+import com.presetcam.domain.ManualWhiteBalance
+import com.presetcam.domain.MeteringMode
+import com.presetcam.domain.MeteringZones
+import com.presetcam.domain.ViewLocks
 import com.presetcam.domain.WbIlluminant
 import com.presetcam.domain.WhiteBalance
 import com.presetcam.ui.theme.CamColors
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private enum class ProParam(val label: String) { ISO("ISO"), SPEED("SPEED"), EV("EV"), FOCUS("FOCUS"), WB("WB") }
+private enum class ProParam(val label: String) { ISO("ISO"), SPEED("SPEED"), EV("EV"), FOCUS("FOCUS"), WB("WB"), METER("METER") }
 
 /**
  * The Pro / Pro video control strip: parameter tabs with their current value, and one control
@@ -60,6 +64,8 @@ fun ProPanel(
     enabled: Boolean,
     onChange: ((CameraPreset) -> CameraPreset) -> Unit,
     modifier: Modifier = Modifier,
+    locks: ViewLocks = ViewLocks(),
+    onLocks: (exposure: Boolean, focus: Boolean) -> Unit = { _, _ -> },
 ) {
     // Nothing is open until a parameter is tapped; tapping it again closes its control.
     var selected by rememberSaveable { mutableStateOf<ProParam?>(null) }
@@ -99,10 +105,15 @@ fun ProPanel(
                         WhiteBalance.Auto -> "AWB"
                         WhiteBalance.Locked -> "Lock"
                         is WhiteBalance.Preset -> wb.illuminant.short()
+                        is WhiteBalance.Kelvin -> ManualWhiteBalance.label(wb)
+                    }
+                    ProParam.METER -> buildString {
+                        append(MeteringZones.label(preset.exposure.metering))
+                        if (locks.any) append(" · ").append(locks.label.removeSuffix(" lock")).append("-L")
                     }
                 }
                 val active = param == selected
-                val auto = value == "A" || value == "AF" || value == "AWB"
+                val auto = value == "A" || value == "AF" || value == "AWB" || value == "Matrix"
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -206,15 +217,87 @@ fun ProPanel(
                     "AWB" to WhiteBalance.Auto,
                     "Lock" to WhiteBalance.Locked,
                 ) + ExposurePlanner.whiteBalanceChoices(caps).map { it.short() to WhiteBalance.Preset(it) }
+                val kelvin = preset.whiteBalance as? WhiteBalance.Kelvin
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    // K first, as on a pro body: it starts from the preset in use, so the colour doesn't jump.
+                    SmallChip("K", selected = kelvin != null, enabled = enabled) {
+                        onChange { p ->
+                            val start = when (val wb = p.whiteBalance) {
+                                is WhiteBalance.Kelvin -> wb
+                                is WhiteBalance.Preset -> WhiteBalance.Kelvin(ManualWhiteBalance.kelvinOf(wb.illuminant))
+                                else -> WhiteBalance.Kelvin(ManualWhiteBalance.DEFAULT_KELVIN)
+                            }
+                            p.copy(whiteBalance = start)
+                        }
+                    }
                     choices.forEach { (text, wb) ->
                         SmallChip(text, selected = preset.whiteBalance == wb, enabled = enabled) { onChange { it.copy(whiteBalance = wb) } }
                     }
                 }
+                if (kelvin != null) KelvinControl(kelvin, exact = caps.wbCalibration != null, enabled = enabled) { wb -> onChange { it.copy(whiteBalance = wb) } }
             }
+            ProParam.METER -> {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MeteringMode.entries.forEach { mode ->
+                        SmallChip(MeteringZones.label(mode), selected = preset.exposure.metering == mode, enabled = enabled && manual == null) {
+                            onChange { it.copy(exposure = it.exposure.copy(metering = mode)) }
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    // Separate locks, like the AE-L and AF-L buttons on a camera body.
+                    SmallChip("AE-L", selected = locks.exposure, enabled = enabled && manual == null) { onLocks(!locks.exposure, locks.focus) }
+                    SmallChip("AF-L", selected = locks.focus, enabled = enabled && preset.focus == FocusSetting.Auto) { onLocks(locks.exposure, !locks.focus) }
+                }
+            }
+        }
+    }
+}
+
+/** Kelvin (2300 to 10000 K) and tint sliders for [WhiteBalance.Kelvin]. */
+@Composable
+private fun KelvinControl(wb: WhiteBalance.Kelvin, exact: Boolean, enabled: Boolean, onChange: (WhiteBalance.Kelvin) -> Unit) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("K", color = CamColors.Secondary, fontSize = 12.sp, modifier = Modifier.widthIn(min = 28.dp))
+            ThinSlider(
+                value = wb.kelvin.toFloat(),
+                onValueChange = { onChange(wb.copy(kelvin = ManualWhiteBalance.snap(it))) },
+                valueRange = ManualWhiteBalance.MIN_KELVIN.toFloat()..ManualWhiteBalance.MAX_KELVIN.toFloat(),
+                enabled = enabled,
+                modifier = Modifier.weight(1f).semantics { stateDescription = "Colour temperature ${wb.kelvin} kelvin" },
+            )
+            Text("${wb.kelvin}K", color = Color.White, fontSize = 13.sp, maxLines = 1, modifier = Modifier.widthIn(min = 64.dp).padding(start = 8.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Tint", color = CamColors.Secondary, fontSize = 12.sp, modifier = Modifier.widthIn(min = 28.dp))
+            ThinSlider(
+                value = wb.tint.toFloat(),
+                onValueChange = { onChange(wb.copy(tint = it.roundToInt())) },
+                valueRange = -ManualWhiteBalance.MAX_TINT.toFloat()..ManualWhiteBalance.MAX_TINT.toFloat(),
+                enabled = enabled,
+                modifier = Modifier.weight(1f).semantics { stateDescription = "Tint ${wb.tint}" },
+            )
+            Text(
+                when {
+                    wb.tint > 0 -> "M${wb.tint}"
+                    wb.tint < 0 -> "G${-wb.tint}"
+                    else -> "0"
+                },
+                color = Color.White,
+                fontSize = 13.sp,
+                maxLines = 1,
+                modifier = Modifier.widthIn(min = 64.dp).padding(start = 8.dp),
+            )
+        }
+        if (!exact) {
+            Text("This camera takes the nearest preset for this temperature", color = CamColors.Secondary, fontSize = 11.sp)
         }
     }
 }
