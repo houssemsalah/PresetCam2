@@ -379,31 +379,24 @@ class NewFeaturesTest {
                 if (seen.isEmpty()) error("no group heading (Vivid, Warm, …) in the looks row")
                 if (chipBounds != null && seen.size < 3) error("only ${seen.size} heading(s) seen after scrolling the row: $seen")
                 // A thumbnail picks its look, and its name shows above it.
-                // The strip redraws as each look's picture arrives, which makes nodes stale: read fresh ones a few times.
                 if (!device.hasObject(By.desc("Hide looks"))) {
                     note("- The looks row had closed after scrolling; opened it again")
                     device.findObject(By.desc("Show looks (filters)"))?.click()
                     device.wait(Until.findObject(By.desc("Hide looks")), 5_000) ?: error("looks did not open again")
                 }
-                // The thumbnails redraw as their pictures arrive, so a node can go stale between
-                // finding it and reading it: let UiAutomator pick an unselected one, then read its
-                // tag and place in one go and tap that place.
-                var picked: Pair<String, android.graphics.Rect>? = null
-                repeat(10) {
-                    if (picked == null) {
-                        picked = runCatching {
-                            device.wait(Until.findObject(By.res(Pattern.compile("look_.*")).selected(false)), 1_000)
-                                ?.let { it.resourceName.substringAfterLast('/') to it.visibleBounds }
-                        }.getOrNull()
-                    }
-                }
-                val (tag, place) = picked ?: error(
+                // The thumbnails redraw as their pictures arrive, so a node read from the screen can
+                // go stale before it is used. Ask by tag instead: hasObject holds no node, and the
+                // UiSelector object is found again at the moment of the tap.
+                val current = camera().uiState.value.working.look
+                val target = Look.entries.firstOrNull { look ->
+                    look != current && device.hasObject(By.res("look_" + look.name.lowercase(java.util.Locale.ROOT)))
+                } ?: error(
                     "no look thumbnail to tap (${device.findObjects(By.res(Pattern.compile("look_.*"))).size} thumbnails on screen, " +
                         "looks row ${if (device.hasObject(By.desc("Hide looks"))) "open" else "closed"})",
                 )
-                val name = Look.entries.firstOrNull { "look_" + it.name.lowercase(java.util.Locale.ROOT) == tag }?.label
-                    ?: error("the thumbnail names no look (tag '$tag')")
-                device.click(place.centerX(), place.centerY())
+                val name = target.label
+                val tapped = device.findObject(androidx.test.uiautomator.UiSelector().resourceId("look_" + target.name.lowercase(java.util.Locale.ROOT)))
+                if (!tapped.click()) error("the '$name' thumbnail could not be tapped")
                 waitFor("look '$name' chosen", 8_000) { camera().uiState.value.working.look.label == name }
                 device.wait(Until.findObject(By.text(name)), 5_000) ?: error("the chosen look's name '$name' is not shown above it")
                 shot("look-picked")
