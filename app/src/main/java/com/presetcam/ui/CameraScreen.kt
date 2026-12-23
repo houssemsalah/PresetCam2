@@ -422,6 +422,8 @@ fun CameraScreen(
     // MORE: the modes off the strip, as a grid over the panel above the shutter.
     val moreModes = remember(state.availableModes, extras) { com.presetcam.domain.extras.ModeOrder.more(state.availableModes, extras) }
     var showMore by rememberSaveable { mutableStateOf(false) }
+    // Whether the preset page was opened with + (titled "New preset") or with Edit.
+    var newPreset by rememberSaveable { mutableStateOf(false) }
     var showNotices by remember { mutableStateOf(false) }
     var noticesNow by remember { mutableStateOf(emptyList<String>()) }
     var showProTools by rememberSaveable { mutableStateOf(false) }
@@ -1468,7 +1470,7 @@ fun CameraScreen(
                 override fun looks() { tick(); showControls = false; showMore = false; showLooks = !showLooks }
                 override fun presets() { tick(); showControls = false; showPresetBrowser = true }
                 override fun sensorInfo() { tick(); showOverlay = !showOverlay }
-                override fun editPreset() { showControls = false; viewModel.openEditor() }
+                override fun editPreset() { showControls = false; newPreset = false; viewModel.openEditor() }
                 override fun sounds(on: Boolean) { tick(); viewModel.setAllSounds(on) }
                 override fun message(text: String) = viewModel.showMessage(text)
             }
@@ -1500,8 +1502,8 @@ fun CameraScreen(
                 actions = PresetsActions(
                     onSelect = { tick(); viewModel.selectPreset(it.id); showPresetBrowser = false },
                     onToggleFavourite = { p -> tick(); extrasCtl.update { PresetShelf.favouriteChanged(it, p, !p.favourite) }; viewModel.toggleFavourite(p.id) },
-                    onNew = { tick(); viewModel.openEditor() },
-                    onEdit = { tick(); viewModel.openEditor() },
+                    onNew = { tick(); newPreset = true; viewModel.openEditor() },
+                    onEdit = { tick(); newPreset = false; viewModel.openEditor() },
                     onClose = { showPresetBrowser = false },
                 ),
             )
@@ -1533,6 +1535,10 @@ fun CameraScreen(
                 DisposableEffect(Unit) { onDispose { viewModel.setScreenFlash(null) } }
             }
         }
+        // Make or edit a preset: a page of its own over the camera (design 13).
+        if (state.editorOpen) {
+            PresetEditorSheet(state = state, viewModel = viewModel, isRecording = isRecording, title = if (newPreset) "New preset" else "Edit preset")
+        }
         // Messages sit on the photo, above the zoom row, so they hide neither the controls nor the preset's name.
         val messageLift = with(LocalDensity.current) { (rootHeight - minOf(photoRect.bottom, panelTop)).coerceAtLeast(0f).toDp() } + MESSAGE_LIFT
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = messageLift)) { data ->
@@ -1541,11 +1547,8 @@ fun CameraScreen(
     }
     }
 
-    if (state.editorOpen) {
-        PresetEditorSheet(state = state, viewModel = viewModel, isRecording = isRecording)
-    }
     if (showNotices) {
-        NoticesDialog(lines = noticesNow, onEditPreset = viewModel::openEditor, onDismiss = { showNotices = false })
+        NoticesDialog(lines = noticesNow, onEditPreset = { newPreset = false; viewModel.openEditor() }, onDismiss = { showNotices = false })
     }
     if (showModeOrder) {
         ModeOrderDialog(extras = extras, onChange = extrasCtl::update, onDismiss = { showModeOrder = false })
