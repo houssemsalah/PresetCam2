@@ -1,0 +1,51 @@
+name: PresetCam AI models v3
+
+# Native Real-ESRGAN upscalers (x2plus for 2x, x4plus for 4x): converts them, checks each with the
+# app's LiteRT runtime and adds them to the models release with manifest-v3.json. It only uploads
+# its own files, so the models and manifests other app versions read are left as they are.
+on:
+  push:
+    paths:
+      - "tools/models-v3/**"
+      - ".github/workflows/models-v3.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: models-v3
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install converters
+        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r tools/models-v3/requirements.txt
+
+      - name: Convert and check against PyTorch
+        working-directory: tools/models-v3
+        run: python convert_rrdb.py out x2plus x4plus
+
+      - name: Check with the app's runtime and write manifest-v3.json
+        working-directory: tools/models-v3
+        run: |
+          python -m venv /tmp/appruntime
+          /tmp/appruntime/bin/pip install "ai-edge-litert==1.4.0" numpy requests
+          /tmp/appruntime/bin/python manifest_v3.py out
+
+      - name: Publish on the models release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: tools/models-v3/out
+        run: gh release upload models realesr-x2plus.tflite realesr-x4plus.tflite manifest-v3.json --clobber

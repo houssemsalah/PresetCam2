@@ -107,6 +107,7 @@ import androidx.compose.material.icons.outlined.InvertColors
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhotoSizeSelectActual
 import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
 import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material.icons.outlined.SentimentSatisfied
@@ -1270,6 +1271,7 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.SHARPEN -> Icons.Outlined.Details
     EditTool.AI_DENOISE -> Icons.Outlined.AutoFixHigh
     EditTool.AI_UPSCALE_2X -> Icons.Outlined.PhotoSizeSelectLarge
+    EditTool.AI_UPSCALE_4X -> Icons.Outlined.PhotoSizeSelectActual
     EditTool.AI_ERASE -> Icons.Outlined.AutoFixNormal
 }
 

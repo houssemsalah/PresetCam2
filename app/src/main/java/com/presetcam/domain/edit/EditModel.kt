@@ -107,6 +107,7 @@ enum class EditTool(
     // AI
     AI_DENOISE("AI denoise", ToolKind.AI, "Removes noise with an on-device model and keeps fine detail", false, ModelTask.DENOISE, 80),
     AI_UPSCALE_2X("AI 2x detail", ToolKind.AI, "Doubles width and height with an on-device model", false, ModelTask.SUPER_RESOLUTION_2X, 100),
+    AI_UPSCALE_4X("AI 4x detail", ToolKind.AI, "Four times the width and height, for small photos and crops that need 2K or 4K", false, ModelTask.SUPER_RESOLUTION_4X, 100),
     AI_ERASE("AI eraser", ToolKind.AI, "Paint over people, objects or marks and they're filled from what's around them", true, ModelTask.INPAINT, 100, brushOnly = true),
     ;
 

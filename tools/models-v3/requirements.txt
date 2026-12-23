@@ -1,0 +1,3 @@
+litert-torch==0.12.*
+requests
+Pillow

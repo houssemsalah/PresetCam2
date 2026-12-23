@@ -15,7 +15,14 @@ class DevelopAutoTest {
      * a dark doorway, with fine noise so the analysis sees texture. [gain] scales the light
      * (exposure) and [cast] tints it (the light's colour).
      */
-    private fun scene(gain: Float = 1f, cast: FloatArray = floatArrayOf(1f, 1f, 1f), w: Int = 240, h: Int = 180, indoor: Boolean = false): IntArray {
+    private fun scene(
+        gain: Float = 1f,
+        cast: FloatArray = floatArrayOf(1f, 1f, 1f),
+        w: Int = 240,
+        h: Int = 180,
+        indoor: Boolean = false,
+        skin: FloatArray = floatArrayOf(0.42f, 0.27f, 0.20f),
+    ): IntArray {
         val rnd = Random(7)
         val px = IntArray(w * h)
         for (y in 0 until h) {
@@ -32,7 +39,7 @@ class DevelopAutoTest {
                     }
                 } else when {
                     v < 0.3f -> floatArrayOf(0.30f + 0.2f * v, 0.45f + 0.1f * v, 0.75f) // sky
-                    u > 0.62f && u < 0.78f && v < 0.62f -> floatArrayOf(0.42f, 0.27f, 0.20f) // face / skin
+                    u > 0.62f && u < 0.78f && v < 0.62f -> skin // face / skin
                     u < 0.2f && v > 0.45f -> floatArrayOf(0.025f, 0.025f, 0.03f) // doorway
                     v < 0.7f -> floatArrayOf(0.22f, 0.22f, 0.22f) // grey wall
                     else -> floatArrayOf(0.06f, 0.16f, 0.04f) // grass
@@ -135,6 +142,52 @@ class DevelopAutoTest {
         for (p in listOf(DevelopParam.CONTRAST, DevelopParam.WHITES, DevelopParam.BLACKS, DevelopParam.HIGHLIGHTS, DevelopParam.SHADOWS)) {
             assertTrue("$p ${auto[p]}", abs(auto.getValue(p)) <= 60f)
         }
+    }
+
+    @Test
+    fun autoIsGentleOnAWellExposedPhoto() {
+        val work = DevelopAuto.work(scene(gain = 1f), 240, 180)
+        val auto = DevelopAuto.auto(work)
+        assertTrue("shadows ${auto[DevelopParam.SHADOWS]}", auto.getValue(DevelopParam.SHADOWS) <= 25f)
+        assertTrue("highlights ${auto[DevelopParam.HIGHLIGHTS]}", auto.getValue(DevelopParam.HIGHLIGHTS) >= -25f)
+        assertTrue("vibrance ${auto[DevelopParam.VIBRANCE]}", auto.getValue(DevelopParam.VIBRANCE) <= 12f)
+        assertTrue("saturation ${auto[DevelopParam.SATURATION]}", auto.getValue(DevelopParam.SATURATION) <= 3f)
+    }
+
+    @Test
+    fun autoNeedsMoreForABadPhotoThanAGoodOne() {
+        val good = DevelopAuto.work(scene(gain = 1f), 240, 180)
+        val dark = DevelopAuto.work(scene(gain = 0.2f), 240, 180)
+        assertTrue(DevelopAuto.need(dark.measure(DevelopSettings.DEFAULT)) > DevelopAuto.need(good.measure(DevelopSettings.DEFAULT)))
+    }
+
+    private val faceBox = DevelopAuto.FaceArea(0.62f, 0.05f, 0.78f, 0.6f)
+
+    @Test
+    fun autoLiftsABacklitFace() {
+        // A dark face in front of a normally lit scene: metering on the scene alone leaves it dark.
+        val work = DevelopAuto.work(scene(skin = floatArrayOf(0.04f, 0.026f, 0.019f)), 240, 180)
+        val plain = DevelopAuto.auto(work).getValue(DevelopParam.EXPOSURE)
+        val withFace = DevelopAuto.auto(work, faces = listOf(faceBox)).getValue(DevelopParam.EXPOSURE)
+        assertTrue("exposure $plain -> $withFace", withFace > plain + 0.15f)
+    }
+
+    @Test
+    fun autoDoesNotLightenDarkerSkin() {
+        // Darker skin in a well-lit photo is inside the natural band: the face must not change exposure.
+        val work = DevelopAuto.work(scene(skin = floatArrayOf(0.17f, 0.10f, 0.07f)), 240, 180)
+        val plain = DevelopAuto.auto(work).getValue(DevelopParam.EXPOSURE)
+        val withFace = DevelopAuto.auto(work, faces = listOf(faceBox)).getValue(DevelopParam.EXPOSURE)
+        assertEquals(plain, withFace, 0.01f)
+    }
+
+    @Test
+    fun enhanceKeepsTextureAndClarityLightOnAPortrait() {
+        val work = DevelopAuto.work(scene(), 240, 180)
+        val landscape = DevelopAuto.enhance(work)
+        val portrait = DevelopAuto.enhance(work, faces = listOf(DevelopAuto.FaceArea(0.3f, 0.1f, 0.7f, 0.7f)))
+        assertTrue(portrait.getValue(DevelopParam.TEXTURE) < landscape.getValue(DevelopParam.TEXTURE) * 0.5f)
+        assertTrue(portrait.getValue(DevelopParam.CLARITY) < landscape.getValue(DevelopParam.CLARITY))
     }
 
     @Test

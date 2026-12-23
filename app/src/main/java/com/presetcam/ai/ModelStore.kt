@@ -223,11 +223,15 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
 
     private fun partial(model: AcceptedModel): File = File(dir, "${model.spec.id}-${model.spec.version}.part")
 
-    /** The newest model list; the first-generation list while the newer one isn't published yet. */
+    /** The newest model list; an older one while the newer one isn't published yet. */
     private fun fetchManifest(): String = try {
         fetchText(MANIFEST_URL)
     } catch (e: NotPublishedError) {
-        fetchText(MANIFEST_URL_V1)
+        try {
+            fetchText(MANIFEST_URL_V2)
+        } catch (e: NotPublishedError) {
+            fetchText(MANIFEST_URL_V1)
+        }
     }
 
     private fun fetchText(start: String): String {
@@ -285,7 +289,10 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
          * Where the model list lives: the "models" release of the public PresetCam2 repository, which
          * holds only commercially licensed models converted for LiteRT.
          */
-        const val MANIFEST_URL: String = "https://github.com/houssemsalah/PresetCam2/releases/download/models/manifest-v2.json"
+        const val MANIFEST_URL: String = "https://github.com/houssemsalah/PresetCam2/releases/download/models/manifest-v3.json"
+
+        /** The list for PresetCam 1.16 and earlier: the compact 2x upscaler and no 4x. */
+        const val MANIFEST_URL_V2: String = "https://github.com/houssemsalah/PresetCam2/releases/download/models/manifest-v2.json"
 
         /** The first model list, still published unchanged for PresetCam 0.13 and earlier. */
         const val MANIFEST_URL_V1: String = "https://github.com/houssemsalah/PresetCam2/releases/download/models/manifest.json"

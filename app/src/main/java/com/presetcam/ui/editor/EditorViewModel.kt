@@ -547,7 +547,8 @@ class EditorViewModel(
         val base = s.auto?.base ?: s.settings
         withWork { work ->
             val full = withContext(Dispatchers.Default) {
-                if (kind == AutoKind.AUTO) DevelopAuto.auto(work, base) else DevelopAuto.enhance(work, base)
+                val faces = autoFaces()
+                if (kind == AutoKind.AUTO) DevelopAuto.auto(work, base, faces) else DevelopAuto.enhance(work, base, faces)
             }
             val amount = AutoAmount(kind, base, full)
             val now = _state.value
@@ -555,6 +556,14 @@ class EditorViewModel(
             val settings = DevelopAuto.scaled(base, full, amount.amount)
             commitDocument(now.document.commit(kind.label, now.document.current.copy(settings = settings), now()), keepAuto = true)
         }
+    }
+
+    /** The photo's faces as fractions of its size, for Auto's face-aware exposure. */
+    private fun autoFaces(): List<DevelopAuto.FaceArea> {
+        if (fullWidth <= 0 || fullHeight <= 0) return emptyList()
+        val w = fullWidth.toFloat()
+        val h = fullHeight.toFloat()
+        return originalFaces.map { DevelopAuto.FaceArea(it.bounds.left / w, it.bounds.top / h, it.bounds.right / w, it.bounds.bottom / h) }
     }
 
     /** Auto or Enhance's Strength slider moved to [amount] percent (0..150); live while dragging. */
