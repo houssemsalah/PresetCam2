@@ -3797,6 +3797,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     val cause = stoppedBy?.let { "stopped by ${it.label}" } ?: "ended by the recorder ($reason)"
                     if (event.hasError()) {
                         diagnostics.error(TAG, "Recording finalized with error ${event.error} ($reason) after $duration, $cause", event.cause)
+                        // A stop the person did not ask for is never silent (R-060). The heat stop and
+                        // the camera's release say why themselves.
+                        val saved = event.outputResults.outputUri != android.net.Uri.EMPTY
+                        if (stoppedBy == null) RecordingStopPolicy.finalizeMessage(event.error, saved)?.let { _notices.tryEmit(it) }
                     } else {
                         diagnostics.event(TAG, "Recording saved ${event.outputResults.outputUri} after $duration, $cause")
                     }

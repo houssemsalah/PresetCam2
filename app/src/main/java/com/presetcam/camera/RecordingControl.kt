@@ -53,4 +53,19 @@ object RecordingStopPolicy {
         10 -> "recording object was released"
         else -> "error $code"
     }
+
+    /**
+     * What the person is told when a recording ends with a recorder error, or null when there is
+     * nothing to say. [saved] is whether a playable file was kept: CameraX keeps the video when
+     * storage, the size limit or the duration limit ends it, or when the camera stops delivering.
+     */
+    fun finalizeMessage(code: Int, saved: Boolean): String? = when {
+        code == 0 -> null
+        code == 3 -> if (saved) "Recording stopped and saved: the storage is full." else "Recording not saved: the storage is full."
+        code == 2 -> if (saved) "Recording stopped and saved: it reached the largest file size." else "Recording not saved: it reached the largest file size."
+        code == 9 -> if (saved) "Recording stopped and saved: it reached the longest length." else "Recording not saved: it reached the longest length."
+        code == 10 -> null
+        saved -> "Recording stopped early and saved: the camera ${if (code == 4) "stopped delivering frames" else "had a problem"}."
+        else -> "Recording not saved: the camera had a problem. Please try again."
+    }
 }
