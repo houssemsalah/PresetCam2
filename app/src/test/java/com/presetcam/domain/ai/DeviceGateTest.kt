@@ -86,4 +86,17 @@ class DeviceGateTest {
         assertEquals(Backend.CPU, cpu.backend)
         assertTrue(cpu.estimatedSeconds!! > gpu.estimatedSeconds!! * 4)
     }
+
+    @Test
+    fun theEstimateCountsTheOverlappingTilesTheEditorRuns() {
+        // AI denoise: 256 px tiles, 32 px padding, 32 px cross-fade: 25 x 19 windows on 12 MP (AiToolCostTest measured 475).
+        val denoise = AcceptedModel(
+            ModelSpec(
+                "nafnet", ModelTask.DENOISE, "NAFNet", "1", "https://github.com/o/r/d.tflite", "c".repeat(64),
+                62_000_000, "MIT", "https://github.com/megvii-research/NAFNet", 256, 32, 6144, msPerTileGpu = 110,
+            ),
+            CommercialLicence.MIT,
+        )
+        assertEquals(475, DeviceGate.tileCount(denoise, 4000, 3000))
+    }
 }

@@ -98,7 +98,13 @@ class SavePreparedAiTest {
             waitUntil("photo open", 90_000) { vm.state.value.preview != null && vm.state.value.busy == null }
             waitUntil("denoise model listed", 60_000) { ModelTask.DENOISE in vm.state.value.installed }
             onMain { vm.openTool(EditTool.AI_DENOISE) }
-            waitUntil("denoise preview", 600_000) { vm.state.value.session != null && vm.state.value.busy == null }
+            // The preview's own pace gives the whole photo's time (R-069), shown under the tool.
+            waitUntil("denoise preview with its whole-photo time", 600_000) {
+                vm.state.value.toolFailed || vm.state.value.toolNote?.contains("The whole photo takes") == true
+            }
+            val note = vm.state.value.toolNote.orEmpty()
+            send("ai-time-note", note)
+            assertTrue("No whole-photo time under AI denoise: $note", "The whole photo takes" in note)
             onMain { vm.applyTool() }
             waitUntil("full-size AI in the background", 900_000) { "Full-size AI ready" in diagnostics.report() }
             val aiMs = lastMs(diagnostics.report(), "Full-size AI ready in") ?: error("No AI time logged")

@@ -95,8 +95,9 @@ object DeviceGate {
 
     private fun smaller(scale: Int): String = if (scale > 2) "Try 2x, or crop first" else "Crop the photo first"
 
+    /** The windows the editor runs, which overlap to hide seams (BlendTilePlan), so the estimate counts the same tiles. */
     fun tileCount(model: AcceptedModel, width: Int, height: Int): Int =
-        TilePlan.of(width, height, model.spec.tile, model.spec.pad).tiles.size
+        com.presetcam.domain.upscale.BlendTilePlan(width, height, model.spec.tile, model.spec.pad, com.presetcam.domain.upscale.BlendTilePlan.defaultOverlap(model.spec.tile, model.spec.pad)).tiles
 
     /**
      * Memory at the busiest moment of the save: the full photo the editor keeps and its working

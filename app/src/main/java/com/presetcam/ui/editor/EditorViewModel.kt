@@ -18,6 +18,7 @@ import com.presetcam.data.StyleRepository
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.ai.AcceptedModel
 import com.presetcam.domain.ai.DeviceGate
+import com.presetcam.domain.edit.AiTimeEstimate
 import com.presetcam.domain.ai.GateDecision
 import com.presetcam.domain.ai.ModelTask
 import com.presetcam.domain.ai.NoiseLevel
@@ -1408,7 +1409,7 @@ class EditorViewModel(
                         val r = editor.render(done.bitmap, done.frame, done.faces, listOf(pending), s.installed, checkIdentity = false, progress = ::onProgress)
                         val report = r.reports.firstOrNull()
                         failed = report != null && !report.applied
-                        note = report?.takeIf { !it.applied }?.note
+                        note = report?.takeIf { !it.applied }?.note ?: report?.let { fullPhotoNote(pending, it, committedSteps) }
                         r
                     }
                     pixelBase = steps to pixels
@@ -1869,6 +1870,23 @@ class EditorViewModel(
         )
         File(dir, "edit-${report.savedAt}.json").writeText(JSON.encodeToString(EditReport.serializer(), report))
         dir.listFiles { f -> f.isFile && f.name.startsWith("edit-") }?.sortedByDescending { it.lastModified() }?.drop(MAX_REPORTS)?.forEach { it.delete() }
+    }
+
+    /**
+     * For an AI tool just drawn on the preview: how long the whole photo will take, at the pace
+     * the preview ran on this phone (R-069), with what came before ([toolInfo]). Null for the
+     * eraser, which works on its strokes only, and when the preview gave no pace.
+     */
+    private fun fullPhotoNote(step: EditStep, report: StepReport, before: List<EditStep>): String? {
+        val task = step.tool.modelTask ?: return null
+        if (task == ModelTask.INPAINT || !report.applied || report.tiles <= 0) return null
+        val model = _state.value.installed[task] ?: return null
+        val k = EditHistory(before).scale
+        val fullTiles = DeviceGate.tileCount(model, fullWidth * k, fullHeight * k)
+        val ms = AiTimeEstimate.fullPhotoMs(report.millis, report.tiles, fullTiles) ?: return null
+        diagnostics.event(TAG, "${model.spec.id} preview ${report.tiles} tiles in ${report.millis} ms; whole photo $fullTiles tiles, about ${ms / 1000} s")
+        val line = AiTimeEstimate.note(ms, background = model.scale == 1)
+        return listOfNotNull(toolInfo, line).joinToString(". ")
     }
 
     /** The steps up to and including the last AI step, which [prepareFullAi] runs at full size. */
