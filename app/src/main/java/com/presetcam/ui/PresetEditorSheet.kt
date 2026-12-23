@@ -271,7 +271,7 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                     if (isBuiltIn) "Reset to default" else "Delete",
                     if (isBuiltIn) Duo.ArrowsClockwise else Duo.Trash,
                     Modifier.weight(1f),
-                    tint = if (isBuiltIn) Color.White else CamColors.Danger,
+                    tint = if (isBuiltIn) Color.White else CamColors.Record,
                     onClick = viewModel::deleteSelected,
                 )
             }
