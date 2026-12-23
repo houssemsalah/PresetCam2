@@ -58,6 +58,12 @@ object RawDevelop {
         val balance: Float = RawExposure.SHARE,
         /** Phone-style colour: bluer skies, richer greens (see [RawLook]); 0 = off. */
         val look: Float = RawLook.DEFAULT_AMOUNT,
+        /**
+         * How many frames' worth of light were averaged into the file ([RawMerge.Result.effectiveFrames];
+         * 1 = a single RAW): the camera's noise model divided by it is the most noise the photo can
+         * hold (see [RawDenoise.of]). 0 turns that ceiling off.
+         */
+        val effectiveFrames: Double = 1.0,
     )
 
     /**
@@ -330,7 +336,7 @@ object RawDevelop {
                 mosaic[row + x] = ((raw[row + x].toInt() and 0xFFFF) - blacks[k]) * span[k]
             }
         }
-        val denoise = if (settings.denoise) RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile) else null
+        val denoise = if (settings.denoise) RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile, settings.effectiveFrames) else null
         denoise?.removeHotPixels(mosaic, w, h)
         denoise?.smoothPhotosites(mosaic, w, h, colour.cfa)
         val shading = if (settings.lensShading) dng.gainMaps else emptyList()
@@ -355,7 +361,7 @@ object RawDevelop {
         val argb = IntArray(w * h)
         val m = toSrgb.map { it.toFloat() }.toFloatArray()
         val tone = if (settings.localTone) LocalTone.plan(mosaic, w, h, colour.cfa, m, gain) else null
-        val relNoise = (denoise?.sigma(MID_GREY) ?: RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile).sigma(MID_GREY)) / MID_GREY
+        val relNoise = (denoise ?: RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile, settings.effectiveFrames)).sigma(MID_GREY) / MID_GREY
         val sat = (settings.saturation ?: saturationFor(relNoise)).toDouble()
         // Linear rows are kept three at a time, so the tone curve can follow each pixel's
         // neighbourhood (see [curveBase]).

@@ -19,7 +19,10 @@ import kotlin.math.roundToInt
  */
 object RawMerge {
     /** The merged file and what went into it. */
-    class Result(val bytes: ByteArray, val frames: Int, val meanWeight: Float, val scale: Int)
+    class Result(val bytes: ByteArray, val frames: Int, val meanWeight: Float, val scale: Int) {
+        /** Frames' worth of light in the average: rejected motion and bad alignment count less. */
+        val effectiveFrames: Double get() = 1.0 + (frames - 1) * meanWeight.toDouble()
+    }
 
     private const val TILE = 32
     private const val TILE_SEARCH = 2

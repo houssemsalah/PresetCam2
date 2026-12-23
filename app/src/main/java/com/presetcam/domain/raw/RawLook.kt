@@ -24,11 +24,15 @@ internal object RawLook {
 
     private const val N = 33
 
-    /** Sky band: hues from [SKY_FROM] to [SKY_TO] degrees, turned by up to [SKY_TURN] at [SKY_PEAK]. */
+    /**
+     * Sky band: hues from [SKY_FROM] to [SKY_TO] degrees, turned by up to [SKY_TURN] at [SKY_PEAK].
+     * The band must be wide against the turn: ended at 272° with a 32° turn, every blue from 236° up
+     * landed on the same shade and some swapped order, so a blue shirt and a violet one matched.
+     */
     private const val SKY_FROM = 195.0
     private const val SKY_PEAK = 236.0
-    private const val SKY_TO = 272.0
-    private const val SKY_TURN = 32.0
+    private const val SKY_TO = 292.0
+    private const val SKY_TURN = 24.0
 
     /** Green band: chroma times up to [GREEN_GAIN] at [GREEN_PEAK] degrees. */
     private const val GREEN_FROM = 95.0
