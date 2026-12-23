@@ -77,7 +77,7 @@ class LightroomPresetImporterTest {
     }
 
     @Test
-    fun modernXmpKeepsCurvesAndCalibrationAndReportsTheProfile() {
+    fun modernXmpAppliesCurvesAndCalibrationAndReportsTheProfile() {
         val r = imported(PresetSamples.XMP_MODERN)
         assertEquals(listOf(CurvePoint(0f, 18f), CurvePoint(64f, 60f), CurvePoint(192f, 200f), CurvePoint(255f, 245f)), r.toneCurve.master.points)
         assertTrue(r.toneCurve.red.isIdentity)
@@ -88,7 +88,14 @@ class LightroomPresetImporterTest {
         assertEquals("Adobe Color", r.profileLook)
 
         val kept = r.notes.filter { it.kind == NoteKind.KEPT }.map { it.field }.toSet()
-        assertTrue(kept.containsAll(listOf("RedHue", "BlueSaturation")))
+        // Calibration is applied now (R-054): the primaries go to PresetCam's Calibration sliders.
+        assertFalse(kept.contains("RedHue") || kept.contains("BlueSaturation"))
+        assertTrue(r.appliedFields.containsAll(listOf("RedHue", "RedSaturation", "BlueHue", "BlueSaturation")))
+        assertEquals(12f, r.settings[DevelopParam.CAL_RED_HUE], 0f)
+        assertEquals(8f, r.settings[DevelopParam.CAL_RED_SAT], 0f)
+        assertEquals(-30f, r.settings[DevelopParam.CAL_BLUE_HUE], 0f)
+        assertEquals(15f, r.settings[DevelopParam.CAL_BLUE_SAT], 0f)
+        assertEquals(0f, r.settings[DevelopParam.CAL_GREEN_HUE], 0f)
         // The curves are applied now: parametric to the curve sliders, points to PresetCam's point curves.
         assertTrue(r.appliedFields.containsAll(listOf("ToneCurvePV2012", "ToneCurvePV2012Blue", "ParametricShadows")))
         assertFalse("identity channel curves aren't applied", "ToneCurvePV2012Red" in r.appliedFields)
@@ -97,7 +104,7 @@ class LightroomPresetImporterTest {
         assertEquals(18f / 255f, r.settings.curve.master.first().y, 1e-4f)
         assertTrue(r.settings.curve.red.isEmpty())
         assertFalse(r.settings.curve.blue.isEmpty())
-        assertFalse("neutral calibration isn't reported", "GreenHue" in kept)
+        assertFalse("neutral calibration isn't reported", "GreenHue" in kept || "GreenHue" in r.appliedFields)
         assertTrue(r.notes.any { it.field == "Look" && it.impact == Impact.HIGH && "Adobe Color" in it.message })
         assertTrue(r.missesImportantParts)
     }
@@ -269,7 +276,19 @@ class LightroomPresetImporterTest {
         val line = imported(PresetSamples.XMP_MODERN).summaryLine()
         assertTrue(line, line.contains("settings applied"))
         assertFalse("the tone curve is applied now", line.contains("Tone curve"))
-        assertTrue(line, line.contains("Calibration"))
+        assertFalse("calibration is applied now", line.contains("Calibration"))
+    }
+
+    @Test
+    fun shadowTintIsTheOnlyCalibrationSettingStillKept() {
+        val xmp = PresetSamples.XMP_MODERN.replace("crs:ShadowTint=\"0\"", "crs:ShadowTint=\"+9\"")
+        assertTrue(xmp != PresetSamples.XMP_MODERN)
+        val r = imported(xmp)
+        assertEquals(9f, r.calibration.shadowTint, 0f)
+        val tint = r.notes.single { it.field == "ShadowTint" }
+        assertEquals(NoteKind.KEPT, tint.kind)
+        assertEquals(Impact.LOW, tint.impact)
+        assertTrue(r.summaryLine(), r.summaryLine().contains("Calibration"))
     }
 
     @Test

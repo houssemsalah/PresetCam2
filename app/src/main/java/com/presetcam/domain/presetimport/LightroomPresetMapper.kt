@@ -248,7 +248,16 @@ object LightroomPresetMapper {
             val c = CameraCalibration(n("ShadowTint"), n("RedHue"), n("RedSaturation"), n("GreenHue"), n("GreenSaturation"), n("BlueHue"), n("BlueSaturation"))
             for (field in CALIBRATION_FIELDS) {
                 val text = v[field] ?: continue
-                if (LightroomFieldCatalog[field]?.isNeutral(text) == false) note(field, text, NoteKind.KEPT, "")
+                val entry = LightroomFieldCatalog[field] ?: continue
+                if (entry.isNeutral(text)) continue
+                // The primaries go to the Calibration sliders; Shadow tint is only kept.
+                val param = entry.param
+                if (param != null) {
+                    put(param, n(field).toDouble(), field)
+                    applied.add(field)
+                } else {
+                    note(field, text, NoteKind.KEPT, "")
+                }
             }
             return c
         }

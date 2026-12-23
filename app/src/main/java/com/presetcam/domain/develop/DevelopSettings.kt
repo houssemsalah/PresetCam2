@@ -63,6 +63,13 @@ enum class DevelopParam(
     TEMPERATURE("Temp", DevelopGroup.COLOR, -100f, 100f),
     TINT("Tint", DevelopGroup.COLOR, -100f, 100f),
     PROFILE_AMOUNT("Amount", DevelopGroup.COLOR, 0f, 200f, 100f, unit = "%", section = DevelopSection.PROFILE),
+    // Lightroom's Calibration: each camera primary's hue and saturation (LightroomPresetMapper).
+    CAL_RED_HUE("Red primary hue", DevelopGroup.COLOR, -100f, 100f, section = DevelopSection.PROFILE),
+    CAL_RED_SAT("Red primary saturation", DevelopGroup.COLOR, -100f, 100f, section = DevelopSection.PROFILE),
+    CAL_GREEN_HUE("Green primary hue", DevelopGroup.COLOR, -100f, 100f, section = DevelopSection.PROFILE),
+    CAL_GREEN_SAT("Green primary saturation", DevelopGroup.COLOR, -100f, 100f, section = DevelopSection.PROFILE),
+    CAL_BLUE_HUE("Blue primary hue", DevelopGroup.COLOR, -100f, 100f, section = DevelopSection.PROFILE),
+    CAL_BLUE_SAT("Blue primary saturation", DevelopGroup.COLOR, -100f, 100f, section = DevelopSection.PROFILE),
     VIBRANCE("Vibrance", DevelopGroup.COLOR, -100f, 100f),
     SATURATION("Saturation", DevelopGroup.COLOR, -100f, 100f),
     MIX_RED_HUE("Red hue", DevelopGroup.COLOR, -100f, 100f, section = DevelopSection.MIX),
@@ -175,6 +182,9 @@ enum class DevelopParam(
         fun inGroup(group: DevelopGroup): List<DevelopParam> = entries.filter { it.group == group && it.section == DevelopSection.BASIC }
 
         fun inSection(section: DevelopSection): List<DevelopParam> = entries.filter { it.section == section }
+
+        /** Lightroom's Calibration sliders: red, green and blue primary, hue then saturation. */
+        val CALIBRATION: List<DevelopParam> = listOf(CAL_RED_HUE, CAL_RED_SAT, CAL_GREEN_HUE, CAL_GREEN_SAT, CAL_BLUE_HUE, CAL_BLUE_SAT)
     }
 }
 

@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.presetcam.domain.develop.CurveChannel
@@ -277,4 +279,13 @@ internal fun ProfilePanel(state: EditorState, viewModel: EditorViewModel, onType
         color = EditorColors.Muted,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
+    // Lightroom's Calibration panel, so an imported preset's primaries can be seen and changed.
+    Text(
+        "Calibration",
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = EditorColors.Ink,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).semantics { heading() },
+    )
+    ParamSliders(DevelopParam.CALIBRATION, state, viewModel, onType)
 }

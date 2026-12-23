@@ -61,9 +61,14 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
 
     private fun n(p: DevelopParam): Float = eff[p] / 100f
 
-    // White balance: a Bradford matrix in linear sRGB, rows r, g, b.
-    val wbOn: Boolean = eff[DevelopParam.TEMPERATURE] != 0f || eff[DevelopParam.TINT] != 0f
-    val wb: FloatArray = if (wbOn) whiteBalance(n(DevelopParam.TEMPERATURE), n(DevelopParam.TINT)) else IDENTITY
+    // White balance (a Bradford matrix) then calibration, as one matrix in linear sRGB, rows r, g, b.
+    private val tempTintOn: Boolean = eff[DevelopParam.TEMPERATURE] != 0f || eff[DevelopParam.TINT] != 0f
+    private val calibrationOn: Boolean = DevelopParam.CALIBRATION.any { eff[it] != 0f }
+    val wbOn: Boolean = tempTintOn || calibrationOn
+    val wb: FloatArray = run {
+        val balance = if (tempTintOn) whiteBalance(n(DevelopParam.TEMPERATURE), n(DevelopParam.TINT)) else IDENTITY
+        if (calibrationOn) multiply(calibration(DevelopParam.CALIBRATION.map { n(it) }.toFloatArray()), balance) else balance
+    }
 
     val ev: Float = eff[DevelopParam.EXPOSURE]
     val expGain: Float = 2f.pow(ev)
@@ -250,6 +255,48 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
          */
         fun miredShift(temp: Float): Float =
             (if (temp < 0f) WB_MIRED_COOL else WB_MIRED_WARM) * temp * (0.35f + 0.65f * abs(temp))
+
+        /** Hue turn of a camera primary at its slider's end (an estimate of Lightroom's, ±100). */
+        const val CAL_MAX_TURN_DEGREES: Float = 30f
+
+        /** Chroma gain of a camera primary per unit of its saturation slider (0.4x to 1.6x). */
+        const val CAL_SATURATION_GAIN: Float = 0.6f
+
+        /**
+         * Lightroom's Calibration as a matrix in linear sRGB. [sliders] holds the red, green and
+         * blue primaries' hue and saturation, each -1 to 1. Each primary turns about the grey axis
+         * (plus is toward the next hue: red to orange, green to cyan, blue to purple) and its
+         * colourfulness is scaled; then grey's shift is taken out of every primary equally, so
+         * grey stays grey and each colour keeps its channel sum.
+         */
+        fun calibration(sliders: FloatArray): FloatArray {
+            require(sliders.size == 6) { "Calibration needs 6 sliders" }
+            val m = FloatArray(9)
+            val third = 1f / 3f
+            val axis = 1f / kotlin.math.sqrt(3f)
+            for (k in 0..2) {
+                val turn = Math.toRadians((sliders[2 * k] * CAL_MAX_TURN_DEGREES).toDouble())
+                val cos = kotlin.math.cos(turn).toFloat()
+                val sin = kotlin.math.sin(turn).toFloat()
+                val gain = 1f + CAL_SATURATION_GAIN * sliders[2 * k + 1]
+                // d is the primary minus grey; a × d is d turned a quarter about the grey axis.
+                val d = FloatArray(3) { i -> (if (i == k) 1f else 0f) - third }
+                val cross = floatArrayOf(axis * (d[2] - d[1]), axis * (d[0] - d[2]), axis * (d[1] - d[0]))
+                for (i in 0..2) m[3 * i + k] = third + (d[i] * cos + cross[i] * sin) * gain
+            }
+            for (i in 0..2) {
+                val shift = (m[3 * i] + m[3 * i + 1] + m[3 * i + 2] - 1f) / 3f
+                for (k in 0..2) m[3 * i + k] -= shift
+            }
+            return m
+        }
+
+        /** [a] after [b]: the 3x3 row-major matrix that applies [b] first. */
+        fun multiply(a: FloatArray, b: FloatArray): FloatArray = FloatArray(9) { idx ->
+            val i = idx / 3
+            val j = idx % 3
+            a[3 * i] * b[j] + a[3 * i + 1] * b[3 + j] + a[3 * i + 2] * b[6 + j]
+        }
 
         fun whiteBalance(temp: Float, tint: Float): FloatArray {
             val neutralMired = 1e6f / NEUTRAL_KELVIN

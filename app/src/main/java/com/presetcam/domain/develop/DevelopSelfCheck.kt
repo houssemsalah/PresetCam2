@@ -132,6 +132,18 @@ object DevelopSelfCheck {
                 DevelopParam.CONTRAST to 20f,
             ),
         ),
+        // A film preset's Calibration, folded into the white balance matrix (R-054).
+        "calibration" to DevelopSettings().with(
+            mapOf(
+                DevelopParam.TEMPERATURE to 10f,
+                DevelopParam.CAL_RED_HUE to 25f,
+                DevelopParam.CAL_RED_SAT to -20f,
+                DevelopParam.CAL_GREEN_HUE to -30f,
+                DevelopParam.CAL_GREEN_SAT to 15f,
+                DevelopParam.CAL_BLUE_HUE to -40f,
+                DevelopParam.CAL_BLUE_SAT to 30f,
+            ),
+        ),
     )
 
     /** The Kotlin reference result for [settings] (by default the check's own). */

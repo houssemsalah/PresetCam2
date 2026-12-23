@@ -189,7 +189,8 @@ class PresetParsingTest {
     fun missingListCoversTheBigGaps() {
         val missing = LightroomFieldCatalog.missingInPresetCam()
         val names = missing.values.flatten().map { it.name }.toSet()
-        assertTrue(names.containsAll(listOf("RedHue", "Look", "MaskGroupBasedCorrections", "PointColors", "LensProfileEnable")))
+        assertTrue(names.containsAll(listOf("ShadowTint", "Look", "MaskGroupBasedCorrections", "PointColors", "LensProfileEnable")))
+        assertFalse("calibration primaries are applied now", "RedHue" in names)
         assertFalse("mapped sliders aren't missing", "Exposure2012" in names)
         assertFalse("the tone curve is applied now", "ParametricShadows" in names || "ToneCurvePV2012" in names)
         val md = LightroomFieldCatalog.missingAsMarkdown()

@@ -203,8 +203,13 @@ object LightroomFieldCatalog {
         meta("GrainSeed")
 
         val cal = LightroomPanel.CALIBRATION
-        val calNote = "PresetCam has no Calibration panel yet; the values are kept with the import."
-        listOf("ShadowTint", "RedHue", "RedSaturation", "GreenHue", "GreenSaturation", "BlueHue", "BlueSaturation").forEach { kept(it, cal, 0.0, Impact.HIGH, calNote) }
+        mapped("RedHue", cal, DevelopParam.CAL_RED_HUE)
+        mapped("RedSaturation", cal, DevelopParam.CAL_RED_SAT)
+        mapped("GreenHue", cal, DevelopParam.CAL_GREEN_HUE)
+        mapped("GreenSaturation", cal, DevelopParam.CAL_GREEN_SAT)
+        mapped("BlueHue", cal, DevelopParam.CAL_BLUE_HUE)
+        mapped("BlueSaturation", cal, DevelopParam.CAL_BLUE_SAT)
+        kept("ShadowTint", cal, 0.0, Impact.LOW, "PresetCam has no shadow tint yet; the value is kept with the import.")
 
         val pr = LightroomPanel.PROFILE
         missing("CameraProfile", pr, impact = Impact.LOW, note = "Lightroom profiles aren't in PresetCam; the photo's own colour is used.", neutralText = setOf("embedded", "adobe standard", "adobe color", "camera standard"))
