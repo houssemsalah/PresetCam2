@@ -58,7 +58,7 @@ object GradeCpu {
         val lutLook: Look? = g.lut?.takeIf { g.lutOn && LookLuts.has(it) }
         val toneOn = !g.toneIsIdentity
         val tone: FloatArray = FloatArray(LookCurves.TONE_POINTS) { i -> g.tone.getOrElse(i) { i / (LookCurves.TONE_POINTS - 1f) } }
-        val mono = if (g.monochrome) 1f else 0f
+        val mono = g.monoAmount
         val cells: Pair<Float, Float> = grainCells(width, height)
         val graded = FloatArray(3)
 

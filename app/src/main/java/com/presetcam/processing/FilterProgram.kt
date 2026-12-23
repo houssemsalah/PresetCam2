@@ -108,7 +108,7 @@ internal class FilterProgram(external: Boolean) {
         GLES20.glUniform3f(uHighlightTint, grade.highlightTint.r, grade.highlightTint.g, grade.highlightTint.b)
         GLES20.glUniform1f(uSplit, grade.split)
         GLES20.glUniform1f(uSkinProtect, grade.skinProtect)
-        GLES20.glUniform1f(uMono, if (grade.monochrome) 1f else 0f)
+        GLES20.glUniform1f(uMono, grade.monoAmount)
         GLES20.glUniform1f(uGrain, grade.grain)
         GLES20.glUniform1f(uSeed, seed)
         val (cellsX, cellsY) = FilterShaders.grainCells(width, height)
