@@ -681,7 +681,7 @@ class PhotoEditor(
                     LiteRtTileModel(store.file(model), model.spec.tile, scale, allowed.backend, model.spec.range, gpuCache, cacheKey(model))
                 }
                 val report = SeamBlendRunner.run(
-                    BitmapSource(bitmap), BitmapSink(output), runner, plan, weight, texture = step.detail / 100f,
+                    BitmapSource(bitmap), BitmapSink(output), com.presetcam.domain.ai.ColourAnchoredModel(runner), plan, weight, texture = step.detail / 100f,
                     progress = { done, total -> progress(done.toFloat() / total) },
                     cancelled = { !context.isActive },
                 )
@@ -863,7 +863,7 @@ class PhotoEditor(
                     StreamingJpegWriter(out, outW, outH, JPEG_QUALITY, segments).use { jpeg ->
                         val sink = JpegRowSink(jpeg, outW, outH)
                         val report = SeamBlendRunner.run(
-                            BitmapSource(bitmap), sink, runner, plan, weight, texture = step.detail / 100f,
+                            BitmapSource(bitmap), sink, com.presetcam.domain.ai.ColourAnchoredModel(runner), plan, weight, texture = step.detail / 100f,
                             progress = { done, total -> progress(done.toFloat() / total) },
                             cancelled = { !job.isActive },
                         )
