@@ -310,4 +310,40 @@ class DevelopAutoTest {
         assertEquals(MonoFilter.NONE, MonoFilter.matching(DevelopSettings.DEFAULT))
         assertTrue(MonoFilter.RED.mix[MixColour.BLUE.ordinal] < 0f && MonoFilter.RED.mix[MixColour.RED.ordinal] > 0f)
     }
+
+    // --- Smart retouch ----------------------------------------------------------------------
+
+    @Test
+    fun smartRetouchCleansNoiseInProportionAndNeverOverSharpensNoise() {
+        val work = DevelopAuto.work(scene(), 240, 180)
+        val clean = DevelopAuto.retouch(work, noise = com.presetcam.domain.ai.NoiseLevel.CLEAN)
+        val noisy = DevelopAuto.retouch(work, noise = com.presetcam.domain.ai.NoiseLevel.HIGH)
+        assertEquals(0f, clean.getValue(DevelopParam.NOISE_REDUCTION), 0.001f)
+        assertTrue(noisy.getValue(DevelopParam.NOISE_REDUCTION) in 30f..50f)
+        assertTrue(noisy.getValue(DevelopParam.COLOR_NOISE) > clean.getValue(DevelopParam.COLOR_NOISE))
+        // A noisy photo is not sharpened (it would sharpen the grain); a clean one only gently, on edges.
+        assertEquals(0f, noisy.getValue(DevelopParam.SHARPENING), 0.001f)
+        assertTrue(clean.getValue(DevelopParam.SHARPENING) in 1f..25f)
+        assertTrue(clean.getValue(DevelopParam.SHARPEN_MASKING) >= 40f)
+    }
+
+    @Test
+    fun smartRetouchLeavesNoiseToTheAiModelWhenItRuns() {
+        val work = DevelopAuto.work(scene(), 240, 180)
+        val withModel = DevelopAuto.retouch(work, noise = com.presetcam.domain.ai.NoiseLevel.HIGH, aiDenoise = true)
+        assertEquals(0f, withModel.getValue(DevelopParam.NOISE_REDUCTION), 0.001f)
+        assertEquals(0f, withModel.getValue(DevelopParam.COLOR_NOISE), 0.001f)
+    }
+
+    @Test
+    fun smartRetouchIsGentlerOnSkinThanEnhance() {
+        val work = DevelopAuto.work(scene(), 240, 180)
+        val face = listOf(DevelopAuto.FaceArea(0.3f, 0.1f, 0.7f, 0.7f))
+        val enhance = DevelopAuto.enhance(work, faces = face)
+        val retouch = DevelopAuto.retouch(work, faces = face, noise = com.presetcam.domain.ai.NoiseLevel.LOW)
+        assertTrue(retouch.getValue(DevelopParam.TEXTURE) <= enhance.getValue(DevelopParam.TEXTURE))
+        assertTrue(retouch.getValue(DevelopParam.CLARITY) <= enhance.getValue(DevelopParam.CLARITY))
+        // Light and colour stay Enhance's: Smart retouch adds detail work, it doesn't re-grade.
+        assertEquals(enhance.getValue(DevelopParam.EXPOSURE), retouch.getValue(DevelopParam.EXPOSURE), 0.01f)
+    }
 }

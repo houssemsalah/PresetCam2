@@ -1035,7 +1035,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         plan: ExposurePlan,
         assistant: AssistantSettings,
         caps: CameraCapabilities,
-        beforeView: Boolean = false,
+        viewPreset: CameraPreset? = null,
         frameTap: FrameTap? = null,
         beforeRebind: () -> Unit = {},
     ): ApplyResult = sessionLock.withLock {
@@ -1112,7 +1112,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             highSpeed.updateControls(zoom, ev, torch)
             return@withLock ApplyResult.Applied
         }
-        applyLive(plan, assistant, caps, beforeView)
+        applyLive(plan, assistant, caps, viewPreset)
         ApplyResult.Applied
     }
 
@@ -1649,15 +1649,21 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         null
     }
 
-    /** [beforeView]: the "hold for before" gesture shows the vendor image without the look. */
-    private suspend fun applyLive(plan: ExposurePlan, assistant: AssistantSettings, caps: CameraCapabilities, beforeView: Boolean) {
+    /**
+     * [viewPreset]: while a compare chip is held, the viewfinder shows this preset's look,
+     * filter, exposure compensation and white balance (the normal camera, or the preset
+     * without the user's changes) in place of the plan's. Everything else stays the plan's.
+     */
+    private suspend fun applyLive(plan: ExposurePlan, assistant: AssistantSettings, caps: CameraCapabilities, viewPreset: CameraPreset?) {
         val boundCamera = camera ?: return
         val preset = plan.preset
+        val shown = viewPreset ?: preset
+        val beforeView = viewPreset != null
         val key = boundKey
-        activeGrade = if (beforeView) GradeParams.IDENTITY else FilterSupport.grade(preset, assistant.protectSkinTones)
+        activeGrade = FilterSupport.grade(shown, assistant.protectSkinTones)
         gradeAfterCapture = plan.afterCaptureGrade != null
         activeFinish = FinishSettings.forCapture(
-            original = beforeView || preset.look == Look.NONE,
+            original = shown.look == Look.NONE,
             mono = activeGrade.monochrome,
             sharpening = assistant.sharpening,
             protectSkinTones = assistant.protectSkinTones,
@@ -1679,9 +1685,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         guarded("Zoom") { boundCamera.cameraControl.setZoomRatio(zoomToSet).await() }
 
         val exposureState = boundCamera.cameraInfo.exposureState
-        presetEvThirds = preset.exposure.evThirds
+        presetEvThirds = shown.exposure.evThirds
         if (exposureState.isExposureCompensationSupported && plan.manual == null) {
-            guarded("EV") { boundCamera.cameraControl.setExposureCompensationIndex(evIndex(exposureState, presetEvThirds + highlightBiasThirds)).await() }
+            // The normal camera has no highlight bias either: it shows what the phone alone would meter.
+            val bias = if (beforeView && shown.exposure.evThirds == 0 && shown.look == Look.NONE) 0 else highlightBiasThirds
+            guarded("EV") { boundCamera.cameraControl.setExposureCompensationIndex(evIndex(exposureState, presetEvThirds + bias)).await() }
         }
 
         // A flash needs an auto-exposure precapture, which never converges with manual exposure.
@@ -1726,7 +1734,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
         aeIsAuto = manual == null
 
-        val wb = preset.whiteBalance
+        val wb = shown.whiteBalance
         when (wb) {
             WhiteBalance.Auto, WhiteBalance.Locked ->
                 builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
@@ -3680,7 +3688,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             diagnostics.warn(TAG, "Photo session not restored after hold-to-record; the next update rebinds it")
             return
         }
-        applyLive(last.plan, last.assistant, last.caps, beforeView = false)
+        applyLive(last.plan, last.assistant, last.caps, viewPreset = null)
     }
 
     /**

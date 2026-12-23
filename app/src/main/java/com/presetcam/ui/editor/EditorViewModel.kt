@@ -16,6 +16,7 @@ import com.presetcam.domain.ai.AcceptedModel
 import com.presetcam.domain.ai.DeviceGate
 import com.presetcam.domain.ai.GateDecision
 import com.presetcam.domain.ai.ModelTask
+import com.presetcam.domain.ai.NoiseLevel
 import com.presetcam.domain.ai.RejectedModel
 import com.presetcam.domain.develop.DevelopAnalysis
 import com.presetcam.domain.develop.DevelopFrame
@@ -115,10 +116,27 @@ enum class PickTarget(val hint: String) {
 }
 
 /** One-tap tone and colour: Auto (light and colour) and Enhance (adds white balance and a little more depth). */
-enum class AutoKind(val label: String) { AUTO("Auto"), ENHANCE("Enhance") }
+enum class AutoKind(val label: String) { AUTO("Auto"), ENHANCE("Enhance"), RETOUCH("Smart retouch") }
 
-/** An Auto or Enhance result: [full] is its settings at 100%, scaled from [base] by [amount] percent. */
-data class AutoAmount(val kind: AutoKind, val base: DevelopSettings, val full: Map<DevelopParam, Float>, val amount: Float = 100f)
+/**
+ * An Auto, Enhance or Smart retouch result: [full] is its settings at 100%, scaled from [base] by
+ * [amount] percent. Smart retouch also adds [steps] (face retouch, AI denoise) at 100% after
+ * [stepsBase], the photo's steps before it; the Strength slider scales their strength too.
+ */
+data class AutoAmount(
+    val kind: AutoKind,
+    val base: DevelopSettings,
+    val full: Map<DevelopParam, Float>,
+    val amount: Float = 100f,
+    val steps: List<EditStep> = emptyList(),
+    val stepsBase: List<EditStep>? = null,
+) {
+    /** [steps] at the current [amount]; a step scaled to nothing is left out. */
+    fun scaledSteps(): List<EditStep> = steps.mapNotNull { step ->
+        val intensity = (step.intensity * amount / 100f).roundToInt().coerceIn(0, EditStep.MAX)
+        step.copy(intensity = intensity).takeIf { intensity > 0 }
+    }
+}
 
 data class EditorState(
     val source: Uri? = null,
@@ -138,6 +156,12 @@ data class EditorState(
     val settings: DevelopSettings = DevelopSettings.DEFAULT,
     /** The slider being dragged now. */
     val dragging: DevelopParam? = null,
+    /**
+     * The adjustment last touched in the open tab. While it differs from its default, compare
+     * shows that adjustment's own effect ("Before Exposure"); otherwise the whole edit against
+     * the original.
+     */
+    val focusParam: DevelopParam? = null,
     val histogram: Histogram? = null,
     /** Clipped highlights and shadows drawn in colour on the photo. */
     val showClipping: Boolean = false,
@@ -145,12 +169,12 @@ data class EditorState(
     /** The version compared against; null compares with the original. */
     val compareWith: String? = null,
     /**
-     * What the edit is compared against: the photo just before the open tool, before the open
-     * slider tab's changes, a saved version, or the original. Used by split, side by side and
+     * What the edit is compared against: the photo just before the open tool, without the
+     * selected adjustment, a saved version, or the original. Used by split, side by side and
      * long press, so a compare only ever shows the change being worked on.
      */
     val compareImage: Bitmap? = null,
-    /** The name of [compareImage], such as "Before Acne" or "Before Light". */
+    /** The name of [compareImage], such as "Before Acne" or "Before Exposure". */
     val compareTitle: String = "Original",
     val showHistory: Boolean = false,
     /** Where the develop engine runs, for the info line. */
@@ -297,6 +321,8 @@ class EditorViewModel(
     private var renderJob: Job? = null
     private var detailJob: Job? = null
     private var compareJob: Job? = null
+    /** What the running compare job is drawing; [compareKey] is what the shown image was drawn for. */
+    private var compareRunning: List<Any?>? = null
     private var detailArea: Box? = null
     private val downloads = mutableMapOf<String, Job>()
     private var previewBase: RenderResult? = null
@@ -401,6 +427,7 @@ class EditorViewModel(
         autoWork = null
         compareAnalysis = null
         compareKey = null
+        compareRunning = null
         detailArea = null
         _state.update {
             EditorState(
@@ -412,7 +439,7 @@ class EditorViewModel(
             try {
                 val bitmap = editor.load(uri)
                 // Faces are found once on every pixel; their landmarks stay in full-size pixels.
-                originalFaces = editor.findFaces(bitmap)
+                originalFaces = editor.findFacesOnLarge(bitmap)
                 fullWidth = bitmap.width
                 fullHeight = bitmap.height
                 val longSide = WorkingSize.longSide(bitmap.width, bitmap.height, screenLongSide(), PREVIEW_LONG_SIDE)
@@ -441,7 +468,7 @@ class EditorViewModel(
 
     fun selectTab(tab: EditorTab) {
         if (_state.value.tab == tab) return
-        _state.update { it.copy(tab = tab, picking = null) }
+        _state.update { it.copy(tab = tab, picking = null, focusParam = null) }
         refreshCompare()
     }
 
@@ -462,7 +489,7 @@ class EditorViewModel(
     /** A finger went down on [param]'s slider. */
     fun startSlider(param: DevelopParam) {
         detailJob?.cancel()
-        _state.update { it.copy(dragging = param, detail = null) }
+        _state.update { it.copy(dragging = param, detail = null, focusParam = param) }
     }
 
     /** [param]'s slider moved to [value]; the photo follows as fast as the GPU draws. */
@@ -483,6 +510,7 @@ class EditorViewModel(
     /** Sets [param] to [value] in one go: a typed value or a double-tap reset. */
     fun setSlider(param: DevelopParam, value: Float) {
         val s = _state.value
+        _state.update { it.copy(focusParam = param) }
         commitSettings(param, s.settings.with(param, value))
     }
 
@@ -545,17 +573,56 @@ class EditorViewModel(
         if (s.autoBusy) return
         // Running it again from an Auto result starts from what was there before it.
         val base = s.auto?.base ?: s.settings
+        // The same for Smart retouch's steps: a second run replaces the first one's, never adds to them.
+        val stepsBase = s.auto?.stepsBase ?: s.document.current.steps
         withWork { work ->
-            val full = withContext(Dispatchers.Default) {
-                val faces = autoFaces()
-                if (kind == AutoKind.AUTO) DevelopAuto.auto(work, base, faces) else DevelopAuto.enhance(work, base, faces)
+            val faces = autoFaces()
+            val amount = if (kind == AutoKind.RETOUCH) {
+                smartRetouch(work, base, faces, stepsBase)
+            } else {
+                val full = withContext(Dispatchers.Default) {
+                    if (kind == AutoKind.AUTO) DevelopAuto.auto(work, base, faces) else DevelopAuto.enhance(work, base, faces)
+                }
+                AutoAmount(kind, base, full)
             }
-            val amount = AutoAmount(kind, base, full)
             val now = _state.value
-            _state.update { it.copy(auto = amount) }
-            val settings = DevelopAuto.scaled(base, full, amount.amount)
-            commitDocument(now.document.commit(kind.label, now.document.current.copy(settings = settings), now()), keepAuto = true)
+            // Auto changes many adjustments at once, so compare shows the whole edit again.
+            _state.update { it.copy(auto = amount, focusParam = null) }
+            val settings = DevelopAuto.scaled(base, amount.full, amount.amount)
+            val steps = amount.stepsBase?.let { it + amount.scaledSteps() } ?: now.document.current.steps
+            commitDocument(now.document.commit(kind.label, now.document.current.copy(settings = settings, steps = steps), now()), keepAuto = true)
         }
+    }
+
+    /**
+     * Smart retouch's plan for this photo. Noise is measured on the full-size original: heavy
+     * noise goes to the AI denoise model when it is downloaded, lighter noise to the develop
+     * sliders. Faces get the portrait Retouch at a gentle strength, which reads each face and
+     * applies only the fixes it needs (spots, under-eye shadows, uneven tone) and never reshapes.
+     */
+    private suspend fun smartRetouch(work: DevelopAuto.Work, base: DevelopSettings, faces: List<DevelopAuto.FaceArea>, stepsBase: List<EditStep>): AutoAmount {
+        val reading = try {
+            editor.measureNoise(fullSize())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            diagnostics.warn(TAG, "Smart retouch could not measure noise: ${e.message}")
+            null
+        } finally {
+            releaseFullSizeIfUnused()
+        }
+        val level = reading?.level
+        val denoiseModel = _state.value.installed[ModelTask.DENOISE]
+        // The AI model only where it can run on this photo on this phone; otherwise the sliders clean it.
+        val aiDenoise = reading != null && denoiseModel != null && (level == NoiseLevel.MEDIUM || level == NoiseLevel.HIGH) &&
+            gateFor(EditTool.AI_DENOISE) == null
+        val full = withContext(Dispatchers.Default) { DevelopAuto.retouch(work, base, faces, level, aiDenoise) }
+        val steps = buildList {
+            if (aiDenoise) add(EditStep.of(EditTool.AI_DENOISE).copy(intensity = reading!!.suggestedDenoise))
+            if (originalFaces.any { it.contours != null }) add(EditStep.of(EditTool.RETOUCH).copy(intensity = SMART_RETOUCH_FACE))
+        }
+        diagnostics.event(TAG, "Smart retouch: noise ${level?.label ?: "unknown"}, AI denoise $aiDenoise, faces ${originalFaces.size}")
+        return AutoAmount(AutoKind.RETOUCH, base, full, steps = steps, stepsBase = stepsBase)
     }
 
     /** The photo's faces as fractions of its size, for Auto's face-aware exposure. */
@@ -580,7 +647,8 @@ class EditorViewModel(
         val a = s.auto ?: return
         _state.update { it.copy(dragging = null) }
         val label = "${a.kind.label} ${a.amount.roundToInt()}%"
-        commitDocument(s.document.commit(label, s.document.current.copy(settings = s.settings), now()), keepAuto = true)
+        val steps = a.stepsBase?.let { it + a.scaledSteps() } ?: s.document.current.steps
+        commitDocument(s.document.commit(label, s.document.current.copy(settings = s.settings, steps = steps), now()), keepAuto = true)
     }
 
     /** Applies a white balance preset; Auto works out the scene's light first. */
@@ -780,13 +848,17 @@ class EditorViewModel(
         val version = name?.takeIf { !toOriginal }?.let { n -> s.document.versions.firstOrNull { it.name == n } }
         if (name != null && !toOriginal && version == null) _state.update { it.copy(compareWith = null) }
         val session = s.session
-        val group = s.tab.developGroup
+        val current = s.document.current
+        // One adjustment is selected and changed: compare shows that adjustment alone. Otherwise
+        // (none selected, or it is back at its default) compare shows the whole edit.
+        val focus = s.focusParam?.takeIf { session == null && current.settings[it] != it.default }
         val developed = pixelBase
         // While a tool's slider moves, what it is compared with stays the same: don't redraw it.
-        val key = listOf(toOriginal, version, session?.step?.tool, group, s.document.current, developed?.second?.bitmap?.takeIf { session == null }, base.bitmap)
-        if (key == compareKey) return
+        val key = listOf(toOriginal, version, session?.step?.tool, focus, current, developed?.second?.bitmap?.takeIf { session == null }, base.bitmap)
+        // A run that was cancelled never drew its image, so only a finished or running one counts.
+        if (key == compareKey || (key == compareRunning && compareJob?.isActive == true)) return
         compareJob?.cancel()
-        compareKey = key
+        compareRunning = key
         compareJob = viewModelScope.launch {
             try {
                 val (title, image) = when {
@@ -805,20 +877,29 @@ class EditorViewModel(
                         val a = compareAnalysisOf(pixels.bitmap)
                         "Before ${session.step.tool.label}" to engine.develop(pixels.bitmap, s.document.current.settings, a, fullWidth * k, fullHeight * k)
                     }
-                    // A slider tab is open: the photo with every other change, without this tab's sliders.
-                    group != null && developed != null -> {
+                    // One adjustment selected: the photo with every other change, without this one.
+                    focus != null && developed != null -> {
                         val (steps, pixels) = developed
                         val k = EditHistory(steps).scale
-                        "Before ${s.tab.label}" to engine.develop(pixels.bitmap, s.document.current.settings.reset(group), analysisOf(pixels.bitmap), fullWidth * k, fullHeight * k)
+                        "Before ${focus.label}" to engine.develop(pixels.bitmap, current.settings.with(focus, focus.default), analysisOf(pixels.bitmap), fullWidth * k, fullHeight * k)
                     }
                     else -> "Original" to base.bitmap
                 }
-                _state.update { it.copy(compareImage = image, compareTitle = title) }
+                // The screen shows the crop while no tool is open, so the compare shows it too:
+                // otherwise the uncropped photo would be squeezed into the cropped frame.
+                val shown = if (session == null && !GeometryBitmap.isIdentity(current.geometry)) {
+                    withContext(Dispatchers.Default) { GeometryBitmap.apply(image, current.geometry) }
+                } else {
+                    image
+                }
+                compareKey = key
+                _state.update { it.copy(compareImage = shown, compareTitle = title) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 diagnostics.warn(TAG, "Compare render failed: ${e.message}")
                 compareKey = null
+                compareRunning = null
                 _state.update { it.copy(compareImage = base.bitmap, compareTitle = "Original") }
             }
         }
@@ -1245,10 +1326,14 @@ class EditorViewModel(
                 } else {
                     engine.develop(result.bitmap, settings, a, result.bitmap.width, result.bitmap.height, tile = SAVE_TILE)
                 }
+                // Each stage frees the one before as soon as it is done, so a big upscale needs
+                // memory for two copies at a time, not four.
+                if (developed !== result.bitmap && result.bitmap !== full) result.bitmap.recycle()
                 // Crop and rotate, then the look last, over the developed photo, as the screen draws it.
                 val framed = withContext(Dispatchers.Default) { GeometryBitmap.apply(developed, current.geometry) }
+                if (framed !== developed && developed !== full) developed.recycle()
                 val finalBitmap = EditorLookRender.apply(framed, look)
-                if (framed !== developed && framed !== finalBitmap) framed.recycle()
+                if (framed !== finalBitmap && framed !== full) framed.recycle()
                 val lookPart = look.takeIf { it.active }?.let { "Look ${EditorLookMath.label(it)}" }
                 val parts = applied.map { "${EditTool.valueOf(it.tool).label} ${it.intensity}" } +
                     listOfNotNull(settings.summary().takeIf { it.isNotEmpty() }, "Crop & rotate".takeIf { !GeometryBitmap.isIdentity(current.geometry) }, lookPart)
@@ -1257,7 +1342,7 @@ class EditorViewModel(
                 val provenance = EditProvenance.of(applied.mapNotNull { runCatching { EditTool.valueOf(it.tool) }.getOrNull() })
                 val saved = editor.saveCopy(finalBitmap, uri, summary, provenance.xmp())
                 writeReport(uri, saved, full, finalBitmap, history, result.reports, settings)
-                if (finalBitmap !== developed) finalBitmap.recycle()
+                if (finalBitmap !== full) finalBitmap.recycle()
                 _saved.value = saved
                 savedFor = current to look
                 pendingShare?.let { share ->
@@ -1270,8 +1355,6 @@ class EditorViewModel(
                     it.copy(saving = false, busy = null, progress = null,
                         message = "Saved a copy in Pictures/PresetCam. Your original is unchanged.$note")
                 }
-                if (developed !== full) developed.recycle()
-                if (result.bitmap !== full && result.bitmap !== developed) result.bitmap.recycle()
             } catch (e: CancellationException) {
                 pendingShare = null
                 _state.update { it.copy(saving = false, busy = null, progress = null) }
@@ -1375,6 +1458,8 @@ class EditorViewModel(
 
         /** Auto and Enhance's Strength slider goes this far past 100%. */
         const val AUTO_MAX: Float = 150f
+        /** Smart retouch runs the portrait Retouch gently, so faces look rested, not edited. */
+        const val SMART_RETOUCH_FACE: Int = 50
 
         /** The eyedropper averages a spot this wide (share of the photo's long side), so grain doesn't decide. */
         const val PICK_RADIUS = 0.006f

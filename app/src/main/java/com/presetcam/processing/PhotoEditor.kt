@@ -186,6 +186,19 @@ class PhotoEditor(
         return Bitmap.createScaledBitmap(bitmap, (bitmap.width * k).roundToInt(), (bitmap.height * k).roundToInt(), true)
     }
 
+    /** As [findFaces], on a smaller copy of a very large photo, with the faces scaled back to it. */
+    suspend fun findFacesOnLarge(bitmap: Bitmap): List<FaceLandmarks> {
+        val longest = max(bitmap.width, bitmap.height)
+        if (longest <= FACE_CHECK_LONG_SIDE) return findFaces(bitmap)
+        val small = downscale(bitmap, FACE_CHECK_LONG_SIDE)
+        val back = bitmap.width.toFloat() / small.width
+        return try {
+            findFaces(small).map { FaceFinder.scaled(it, back) }
+        } finally {
+            if (small !== bitmap) small.recycle()
+        }
+    }
+
     suspend fun findFaces(bitmap: Bitmap): List<FaceLandmarks> = runCatching { faceFinder.find(bitmap) }.getOrElse {
         diagnostics.warn(TAG, "Face detection failed: ${it.message}")
         emptyList()
@@ -535,7 +548,7 @@ class PhotoEditor(
         }
         val scaledFaces = faces.map { FaceFinder.scaled(it, scale.toFloat()) }
         if (!checkIdentity || faces.none { it.contours != null }) return ModelOutcome(output, scaledFaces, base)
-        val found = findFaces(output)
+        val found = findFacesOnLarge(output)
         val checks = faces.mapNotNull { before ->
             val c = before.contours ?: return@mapNotNull null
             val centre = before.bounds.center
@@ -637,8 +650,13 @@ class PhotoEditor(
         private const val LIQUIFY_REACH = 1.7f
         private const val JPEG_QUALITY = 95
         private const val MAX_DESCRIPTION = 900
-        /** Photos above 64 MP are decoded smaller; PresetCam writes at most that. */
-        private const val MAX_SOURCE_PIXELS = DeviceGate.MAX_OUTPUT_MP * 1_000_000L
+        /**
+         * Photos are opened at full size, a 200 MP shot included. Only one bigger than Android can
+         * hold as a single photo is decoded smaller.
+         */
+        private const val MAX_SOURCE_PIXELS = DeviceGate.MAX_OUTPUT_PIXELS
+        /** Face checks on a bigger result run on a copy this long, then scale back: same answer, far less memory. */
+        private const val FACE_CHECK_LONG_SIDE = 6000
 
         private val KEPT_TAGS = listOf(
             ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_DIGITIZED,

@@ -721,7 +721,8 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
     val sideBySide = state.compare == CompareMode.SIDE_BY_SIDE
     var splitAt by remember { mutableFloatStateOf(0.5f) }
     var holding by remember { mutableStateOf(false) }
-    var showHistogram by remember { mutableStateOf(true) }
+    // Off by default, so the photo gets the whole space; the chart button shows it.
+    var showHistogram by remember { mutableStateOf(false) }
     var cursor by remember { mutableStateOf<Offset?>(null) }
     val stroke = remember { mutableStateListOf<Offset>() }
 

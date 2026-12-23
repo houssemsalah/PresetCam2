@@ -12,6 +12,13 @@ class DeviceGateTest {
         ),
         CommercialLicence.BSD_3_CLAUSE,
     )
+    private val sr4 = AcceptedModel(
+        ModelSpec(
+            "sr4x", ModelTask.SUPER_RESOLUTION_4X, "SR4", "1", "https://github.com/o/r/m4.tflite", "b".repeat(64),
+            35_000_000, "BSD-3-Clause", "https://github.com/xinntao/Real-ESRGAN", 128, 16, 8192, msPerTileGpu = 120,
+        ),
+        CommercialLicence.BSD_3_CLAUSE,
+    )
     private val s25Ultra = DeviceProfile(totalRamMb = 11_500, availableRamMb = 5_000, lowRamDevice = false, gpuDelegate = true, supported64Bit = true)
 
     @Test
@@ -25,9 +32,30 @@ class DeviceGateTest {
     }
 
     @Test
-    fun biggerThanSixtyFourMegapixelsIsRefusedNotFaked() {
-        val d = DeviceGate.decide(sr2, s25Ultra, 8160, 6120)
-        assertTrue(d is GateDecision.Blocked && d.reason.contains("64 MP"))
+    fun thereIsNoSixtyFourMegapixelCapAnyMore() {
+        // A 48 MP photo at 2x and a 12 MP photo at 4x both make 192 MP: allowed when memory allows.
+        val two = DeviceGate.decide(sr2, s25Ultra, 8160, 6120)
+        assertTrue(two is GateDecision.Allowed)
+        assertEquals(16320, (two as GateDecision.Allowed).outputWidth)
+        val four = DeviceGate.decide(sr4, s25Ultra, 4000, 3000)
+        assertTrue(four is GateDecision.Allowed)
+        assertEquals(16000, (four as GateDecision.Allowed).outputWidth)
+    }
+
+    @Test
+    fun onlyTheFormatsOwnLimitsRefuseAnUpscale() {
+        // 50 MP at 4x is 799 MP: more than Android holds as one photo. The reason says so and offers 2x.
+        val big = DeviceGate.decide(sr4, s25Ultra.copy(availableRamMb = 64_000), 8160, 6120)
+        assertTrue(big is GateDecision.Blocked && big.reason.contains("Android") && big.reason.contains("2x"))
+        // A panorama 4x wider than a JPEG can be.
+        val wide = DeviceGate.decide(sr4, s25Ultra.copy(availableRamMb = 64_000), 20_000, 1_000)
+        assertTrue(wide is GateDecision.Blocked && wide.reason.contains("65,535"))
+    }
+
+    @Test
+    fun aBigUpscaleNeedsTheMemoryOfTheWholeSave() {
+        val busy = DeviceGate.decide(sr2, s25Ultra.copy(availableRamMb = 1_500), 8160, 6120)
+        assertTrue(busy is GateDecision.Blocked && busy.reason.contains("memory"))
     }
 
     @Test

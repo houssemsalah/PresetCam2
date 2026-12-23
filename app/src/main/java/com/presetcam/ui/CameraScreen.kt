@@ -214,7 +214,6 @@ import com.presetcam.ui.components.TrackingOverlay
 import com.presetcam.ui.components.HighSpeedViewfinder
 import com.presetcam.ui.components.PeakingOverlay
 import com.presetcam.ui.components.HistogramView
-import com.presetcam.ui.components.HoldChip
 import com.presetcam.ui.components.InfoTag
 import com.presetcam.ui.components.LevelIndicator
 import com.presetcam.ui.components.Live3AOverlay
@@ -958,11 +957,19 @@ fun CameraScreen(
                         ) { tick(); showProTools = !showProTools }
                     }
                 }
+                // Hold-to-compare sits over the filmstrip's top right, as on the stock camera's filters:
+                // the normal camera, the preset without your changes, and on release your settings.
+                val applied = preset.look != Look.NONE || !preset.filter.isIdentity || !preset.retouch.isNoOp ||
+                    preset.exposure.evThirds != 0 || preset.whiteBalance != com.presetcam.domain.WhiteBalance.Auto
+                if ((showLooks || showPresets) && (applied || state.compareReference != null) && !isRecording) {
+                    com.presetcam.ui.components.CompareChips(
+                        current = state.compare,
+                        presetAvailable = state.compareReference != null,
+                        onCompare = viewModel::setCompare,
+                        modifier = Modifier.align(Alignment.End).padding(end = 16.dp, top = 4.dp),
+                    )
+                }
                 if (showLooks) {
-                    // "View original" sits over the filmstrip's top right, as on the stock camera's filters.
-                    if ((preset.look != Look.NONE || !preset.filter.isIdentity || !preset.retouch.isNoOp) && !isRecording) {
-                        HoldChip("View original", onHold = viewModel::setBeforeView, modifier = Modifier.align(Alignment.End).padding(end = 16.dp, top = 4.dp))
-                    }
                     if (looksUsable) {
                         LookBrowser(
                             selected = preset.look,

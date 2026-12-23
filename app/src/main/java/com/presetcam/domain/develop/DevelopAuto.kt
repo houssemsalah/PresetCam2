@@ -1,5 +1,6 @@
 package com.presetcam.domain.develop
 
+import com.presetcam.domain.ai.NoiseLevel
 import com.presetcam.domain.edit.ColorMath
 import kotlin.math.abs
 import kotlin.math.ln
@@ -529,6 +530,55 @@ object DevelopAuto {
         )
         s = s.with(changes)
         return ENHANCE_PARAMS.associateWith { kotlin.math.round(s[it] * 100f) / 100f }
+    }
+
+    /** What Smart retouch sets, on top of [ENHANCE_PARAMS]. */
+    val RETOUCH_PARAMS: List<DevelopParam> = ENHANCE_PARAMS + listOf(
+        DevelopParam.NOISE_REDUCTION, DevelopParam.COLOR_NOISE, DevelopParam.SHARPENING, DevelopParam.SHARPEN_MASKING,
+    )
+
+    /**
+     * Smart retouch: the whole photo in one tap, as a careful editor would do it. Enhance's light,
+     * colour and white balance (face-aware), then detail that fits the photo: grain and colour
+     * speckle cleaned in proportion to the measured [noise] (unless [aiDenoise] runs the AI model
+     * instead), and a light sharpen on clean photos that only touches edges, so skin and flat
+     * areas stay smooth. On portraits texture and clarity stay lower still, so skin never looks
+     * etched. The face retouch itself is a separate step the editor adds.
+     */
+    fun retouch(
+        work: Work,
+        base: DevelopSettings = DevelopSettings.DEFAULT,
+        faces: List<FaceArea> = emptyList(),
+        noise: NoiseLevel? = null,
+        aiDenoise: Boolean = false,
+    ): Map<DevelopParam, Float> {
+        val enhanced = enhance(work, base, faces)
+        var s = base.with(enhanced)
+        val portrait = ColorMath.smoothstep(0.02f, 0.12f, faces.sumOf { it.area.toDouble() }.toFloat())
+        val level = noise ?: NoiseLevel.LOW
+        val (luma, colour) = when (level) {
+            NoiseLevel.CLEAN -> 0f to 0f
+            NoiseLevel.LOW -> 12f to 20f
+            NoiseLevel.MEDIUM -> 28f to 35f
+            NoiseLevel.HIGH -> 42f to 50f
+        }
+        // Phones sharpen their own photos, so only a clean one gets a touch more, on edges only.
+        val sharpen = when (level) {
+            NoiseLevel.CLEAN -> 18f
+            NoiseLevel.LOW -> 10f
+            else -> 0f
+        } * (1f - 0.5f * portrait)
+        val changes = mapOf(
+            DevelopParam.TEXTURE to s[DevelopParam.TEXTURE] * (1f - 0.5f * portrait),
+            DevelopParam.CLARITY to s[DevelopParam.CLARITY] * (1f - 0.4f * portrait),
+            // Never less than what the photo already had: the user's own choices stay.
+            DevelopParam.NOISE_REDUCTION to if (aiDenoise) base[DevelopParam.NOISE_REDUCTION] else max(base[DevelopParam.NOISE_REDUCTION], luma),
+            DevelopParam.COLOR_NOISE to if (aiDenoise) base[DevelopParam.COLOR_NOISE] else max(base[DevelopParam.COLOR_NOISE], colour),
+            DevelopParam.SHARPENING to if (base[DevelopParam.SHARPENING] > 0f) base[DevelopParam.SHARPENING] else sharpen,
+            DevelopParam.SHARPEN_MASKING to if (base[DevelopParam.SHARPENING] <= 0f && sharpen > 0f) 60f else base[DevelopParam.SHARPEN_MASKING],
+        )
+        s = s.with(changes)
+        return RETOUCH_PARAMS.associateWith { kotlin.math.round(s[it] * 100f) / 100f }
     }
 
     /**

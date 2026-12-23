@@ -37,7 +37,7 @@ class LiteRtSession(file: File, wanted: Backend, cacheDir: File?, cacheKey: Stri
                 if (created == null) delegate.close() else gpu = delegate
             }
         }
-        interpreter = created ?: Interpreter(file, Interpreter.Options().setNumThreads(CPU_THREADS))
+        interpreter = created ?: Interpreter(file, Interpreter.Options().setNumThreads(CPU_THREADS).setUseXNNPACK(true))
         require(interpreter.getInputTensor(0).dataType() == DataType.FLOAT32 && interpreter.getOutputTensor(0).dataType() == DataType.FLOAT32) {
             "Model must take and return float32"
         }
@@ -63,7 +63,11 @@ class LiteRtSession(file: File, wanted: Backend, cacheDir: File?, cacheKey: Stri
     }
 
     companion object {
-        private const val CPU_THREADS = 4
+        /**
+         * CPU fallback threads: the phone's big and middle cores (6 of 8 on a Snapdragon 8 Elite),
+         * leaving the rest for the camera and the screen. XNNPACK runs the float kernels.
+         */
+        private val CPU_THREADS: Int = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 6)
 
         fun floatBuffer(floats: Int): ByteBuffer = ByteBuffer.allocateDirect(floats * 4).order(ByteOrder.nativeOrder())
 

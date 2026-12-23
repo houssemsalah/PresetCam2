@@ -83,9 +83,9 @@ internal object EditorSections {
     fun centreShiftPx(viewportPx: Int, itemPx: Int): Int = ((viewportPx - itemPx) / 2).coerceAtLeast(0)
 
     /** Share of the editor's height (under the system bars) that the panel under the photo takes. */
-    const val PANEL_SHARE: Float = 0.45f
-    val PANEL_MIN: Dp = 260.dp
-    val PANEL_MAX: Dp = 400.dp
+    const val PANEL_SHARE: Float = 0.38f
+    val PANEL_MIN: Dp = 240.dp
+    val PANEL_MAX: Dp = 340.dp
 
     /**
      * The panel's one height for every tab, so switching tabs never resizes the photo: a share of
