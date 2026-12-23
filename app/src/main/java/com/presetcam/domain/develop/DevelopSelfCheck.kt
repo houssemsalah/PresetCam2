@@ -13,8 +13,15 @@ object DevelopSelfCheck {
     const val WIDTH: Int = 96
     const val HEIGHT: Int = 72
 
-    /** The photo is treated as a 4000 px one, so the detail kernels are their real size. */
-    val frame: DevelopFrame = DevelopFrame(WIDTH / 4000f, 4000f, 3000f)
+    /**
+     * The photo is treated as a 4000 px one, so the detail kernels are their real size. Its
+     * vignette frames a tilted crop right of centre, so the GPU's post-crop vignette (R-030) is
+     * checked off the photo's own centre and axes.
+     */
+    val frame: DevelopFrame = DevelopFrame(
+        WIDTH / 4000f, 4000f, 3000f,
+        VignetteWindow(cx = 2200f, cy = 1400f, ux = 1400f, uy = 120f, vx = -90f, vy = 1100f),
+    )
 
     fun pixels(): IntArray = IntArray(WIDTH * HEIGHT) { i ->
         val x = i % WIDTH

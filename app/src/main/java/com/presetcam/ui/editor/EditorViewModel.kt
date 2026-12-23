@@ -1110,7 +1110,7 @@ class EditorViewModel(
                         val steps = version.state.steps
                         val pixels = if (steps.isEmpty()) base else editor.render(base.bitmap, base.frame, base.faces, steps, s.installed, checkIdentity = false)
                         val k = EditHistory(steps).scale
-                        version.name to engine.develop(pixels.bitmap, version.state.settings, engine.analyse(pixels.bitmap), fullWidth * k, fullHeight * k)
+                        version.name to engine.develop(pixels.bitmap, version.state.settings, engine.analyse(pixels.bitmap), fullWidth * k, fullHeight * k, geometry = version.state.geometry)
                     }
                     // A tool is open: the photo with everything else, just without this tool.
                     session != null -> {
@@ -1118,13 +1118,13 @@ class EditorViewModel(
                         val pixels = committedRender(base, steps)
                         val k = EditHistory(steps).scale
                         val a = compareAnalysisOf(pixels.bitmap)
-                        "Before ${session.step.tool.label}" to engine.develop(pixels.bitmap, s.document.current.settings, a, fullWidth * k, fullHeight * k)
+                        "Before ${session.step.tool.label}" to engine.develop(pixels.bitmap, s.document.current.settings, a, fullWidth * k, fullHeight * k, geometry = s.document.current.geometry)
                     }
                     // A slider section open: the photo with every other change, without this section.
                     scoped != null && group != null && section != null && developed != null -> {
                         val (steps, pixels) = developed
                         val k = EditHistory(steps).scale
-                        CompareScope.title(group, section) to engine.develop(pixels.bitmap, scoped, analysisOf(pixels.bitmap), fullWidth * k, fullHeight * k)
+                        CompareScope.title(group, section) to engine.develop(pixels.bitmap, scoped, analysisOf(pixels.bitmap), fullWidth * k, fullHeight * k, geometry = s.document.current.geometry)
                     }
                     else -> "Original" to base.bitmap
                 }
@@ -1407,7 +1407,7 @@ class EditorViewModel(
             val live = com.presetcam.domain.develop.DraftPolicy.usesDraft(s.dragging, s.curveDragging)
             val source = if (live) draftOf(pixels.bitmap) else pixels.bitmap
             val target = outputFor(source.width, source.height)
-            val developed = engine.develop(source, s.settings, a, fullWidth * k, fullHeight * k, clipping, target = target)
+            val developed = engine.develop(source, s.settings, a, fullWidth * k, fullHeight * k, clipping, target = target, geometry = s.document.current.geometry)
             if (source === pixels.bitmap) cropSource = developed
             // The crop shows on the preview except while a tool is open: tools take taps in the
             // photo's own coordinates, so they work on the whole, uncropped picture.
@@ -1561,7 +1561,7 @@ class EditorViewModel(
                     val r = editor.render(crop, Frame(el.toFloat(), et.toFloat(), k, photo.width.toFloat(), photo.height.toFloat()), faces, steps, s.installed, checkIdentity = false)
                     // Pixels of the developed photo per original pixel, after any upscale.
                     val f = r.bitmap.width / ew.toFloat()
-                    val frame = DevelopFrame(f / scale, photo.width * scale.toFloat(), photo.height * scale.toFloat())
+                    val frame = engine.frameFor(f / scale, photo.width * scale.toFloat(), photo.height * scale.toFloat(), s.document.current.geometry)
                     val a = pixelBase?.second?.bitmap?.let { analysisOf(it) } ?: engine.analyse(r.bitmap)
                     val developed = engine.developRegion(r.bitmap, (el * f).roundToInt(), (et * f).roundToInt(), frame, s.settings, a)
                     val cx = ((left - el) * f).roundToInt().coerceIn(0, developed.width - 1)
@@ -1637,7 +1637,7 @@ class EditorViewModel(
                 val developed = if (settings.isDefault) {
                     result.bitmap
                 } else {
-                    engine.develop(result.bitmap, settings, a, result.bitmap.width, result.bitmap.height, tile = SAVE_TILE)
+                    engine.develop(result.bitmap, settings, a, result.bitmap.width, result.bitmap.height, tile = SAVE_TILE, geometry = current.geometry)
                 }
                 // Each stage frees the one before as soon as it is done, so a big upscale needs
                 // memory for two copies at a time, not four.
@@ -1737,7 +1737,7 @@ class EditorViewModel(
         } else {
             val small = editor.downscale(result.bitmap, PREVIEW_LONG_SIDE)
             val a = engine.analyse(small).also { small.recycle() }
-            engine.develop(result.bitmap, settings, a, result.bitmap.width, result.bitmap.height, tile = SAVE_TILE)
+            engine.develop(result.bitmap, settings, a, result.bitmap.width, result.bitmap.height, tile = SAVE_TILE, geometry = current.geometry)
         }
         if (developed !== result.bitmap && result.bitmap !== full) result.bitmap.recycle()
         val cropped = !GeometryBitmap.isIdentity(current.geometry)

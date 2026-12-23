@@ -413,6 +413,10 @@ uniform float uVigMid;
 uniform float uVigFeather;
 uniform float uVigRound;
 uniform float uVigHighlights;
+uniform vec2 uVigCentre;
+uniform vec2 uVigInvA;
+uniform vec2 uVigInvB;
+uniform vec2 uVigSize;
 uniform float uGrain;
 uniform float uGrainRough;
 uniform float uGrainCell;
@@ -566,13 +570,14 @@ vec3 dehaze(float a, float t0, float skin, vec3 c) {
 }
 
 float vignetteStops(float px, float py) {
-    float longSide = max(uPhoto.x, uPhoto.y);
+    float longSide = max(uVigSize.x, uVigSize.y);
     float circle = max(uVigRound, 0.0);
-    float sx = 1.0 + (uPhoto.x / longSide - 1.0) * circle;
-    float sy = 1.0 + (uPhoto.y / longSide - 1.0) * circle;
+    float sx = 1.0 + (uVigSize.x / longSide - 1.0) * circle;
+    float sy = 1.0 + (uVigSize.y / longSide - 1.0) * circle;
     float e = 2.0 + 6.0 * max(-uVigRound, 0.0);
-    float dx = abs((px - 0.5) * 2.0 * sx);
-    float dy = abs((py - 0.5) * 2.0 * sy);
+    vec2 q = vec2(px, py) * uPhoto - uVigCentre;
+    float dx = abs(dot(uVigInvA, q) * sx);
+    float dy = abs(dot(uVigInvB, q) * sy);
     float d = pow(pow(dx, e) + pow(dy, e), 1.0 / e) / pow(pow(sx, e) + pow(sy, e), 1.0 / e);
     float start = 0.15 + 0.75 * uVigMid;
     float width = 0.05 + 0.9 * uVigFeather;
@@ -1087,6 +1092,10 @@ vec4 $name(float gx, float gy) {
             fl("uVigFeather", u.vignetteFeather),
             fl("uVigRound", u.vignetteRoundness),
             fl("uVigHighlights", u.vignetteHighlights),
+            v2("uVigCentre", u.vigCx, u.vigCy),
+            v2("uVigInvA", u.vigInv[0], u.vigInv[1]),
+            v2("uVigInvB", u.vigInv[2], u.vigInv[3]),
+            v2("uVigSize", u.vigWidth, u.vigHeight),
             fl("uGrain", u.grain),
             fl("uGrainRough", u.grainRoughness),
             fl("uGrainCell", u.grainCell),

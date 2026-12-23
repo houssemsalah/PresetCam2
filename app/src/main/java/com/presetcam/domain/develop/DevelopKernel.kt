@@ -337,14 +337,18 @@ object DevelopKernel {
     fun softMax(a: Float, b: Float, k: Float): Float = 0.5f * (a + b + sqrt((a - b) * (a - b) + k * k))
 
     private fun vignetteStops(u: DevelopUniforms, px: Float, py: Float): Float {
-        // Roundness 0 follows the photo's shape; +100 is a circle, -100 a rounded rectangle.
-        val long = u.frame.photoLong
+        // Roundness 0 follows the crop's shape; +100 is a circle, -100 a rounded rectangle.
+        val long = max(u.vigWidth, u.vigHeight)
         val circle = u.vignetteRoundness.coerceAtLeast(0f)
-        val sx = 1f + (u.frame.photoWidth / long - 1f) * circle
-        val sy = 1f + (u.frame.photoHeight / long - 1f) * circle
+        val sx = 1f + (u.vigWidth / long - 1f) * circle
+        val sy = 1f + (u.vigHeight / long - 1f) * circle
         val e = 2f + 6f * (-u.vignetteRoundness).coerceAtLeast(0f)
-        val dx = abs((px - 0.5f) * 2f * sx)
-        val dy = abs((py - 0.5f) * 2f * sy)
+        // Where the pixel sits across the crop, -1 to 1 edge to edge.
+        val qx = px * u.frame.photoWidth - u.vigCx
+        val qy = py * u.frame.photoHeight - u.vigCy
+        val m = u.vigInv
+        val dx = abs((m[0] * qx + m[1] * qy) * sx)
+        val dy = abs((m[2] * qx + m[3] * qy) * sy)
         val d = (dx.pow(e) + dy.pow(e)).pow(1f / e) / (sx.pow(e) + sy.pow(e)).pow(1f / e)
         val start = 0.15f + 0.75f * u.vignetteMidpoint
         val width = 0.05f + 0.9f * u.vignetteFeather

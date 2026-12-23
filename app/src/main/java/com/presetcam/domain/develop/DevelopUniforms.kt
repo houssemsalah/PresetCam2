@@ -13,12 +13,34 @@ import kotlin.math.pow
  * and the whole photo's size in original pixels. Every radius is a fraction of the photo, so
  * an edit looks the same on the preview, on a zoomed-in crop and in the saved photo.
  */
-data class DevelopFrame(val scale: Float, val photoWidth: Float, val photoHeight: Float) {
+data class DevelopFrame(
+    val scale: Float,
+    val photoWidth: Float,
+    val photoHeight: Float,
+    /** The part of the photo the vignette frames: the crop once one is set (R-030). */
+    val vignette: VignetteWindow = VignetteWindow.full(photoWidth, photoHeight),
+) {
     init {
         require(scale > 0f && photoWidth > 0f && photoHeight > 0f) { "Bad develop frame" }
     }
 
     val photoLong: Float get() = max(photoWidth, photoHeight)
+}
+
+/**
+ * Where the cropped picture sits on the uncropped photo, in the photo's pixels: its centre, and
+ * the steps from the centre to the middle of its right edge ([ux], [uy]) and of its bottom edge
+ * ([vx], [vy]). Lightroom's post-crop vignette is drawn in this frame, so it stays centred on
+ * the crop, turns with it and follows its shape.
+ */
+data class VignetteWindow(val cx: Float, val cy: Float, val ux: Float, val uy: Float, val vx: Float, val vy: Float) {
+    val width: Float get() = 2f * kotlin.math.hypot(ux, uy)
+    val height: Float get() = 2f * kotlin.math.hypot(vx, vy)
+
+    companion object {
+        /** The whole uncropped photo. */
+        fun full(width: Float, height: Float): VignetteWindow = VignetteWindow(width / 2f, height / 2f, width / 2f, 0f, 0f, height / 2f)
+    }
 }
 
 /**
@@ -134,6 +156,15 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     val maskHigh: Float = maskLow + 0.015f
 
     val vignette: Float = n(DevelopParam.VIGNETTE)
+
+    // The vignette's frame: photo pixels to -1..1 across the crop (inverse of [u v]).
+    private val vw: VignetteWindow = frame.vignette
+    private val vigDet: Float = (vw.ux * vw.vy - vw.vx * vw.uy).let { if (abs(it) < 1e-6f) 1e-6f else it }
+    val vigCx: Float = vw.cx
+    val vigCy: Float = vw.cy
+    val vigInv: FloatArray = floatArrayOf(vw.vy / vigDet, -vw.vx / vigDet, -vw.uy / vigDet, vw.ux / vigDet)
+    val vigWidth: Float = max(vw.width, 1f)
+    val vigHeight: Float = max(vw.height, 1f)
     val vignetteMidpoint: Float = n(DevelopParam.VIGNETTE_MIDPOINT)
     val vignetteFeather: Float = n(DevelopParam.VIGNETTE_FEATHER)
     val vignetteRoundness: Float = n(DevelopParam.VIGNETTE_ROUNDNESS)

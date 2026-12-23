@@ -8,6 +8,8 @@ import com.presetcam.domain.develop.DevelopCpu
 import com.presetcam.domain.develop.DevelopFrame
 import com.presetcam.domain.develop.DevelopSettings
 import com.presetcam.domain.develop.DevelopUniforms
+import com.presetcam.domain.geometry.CropVignette
+import com.presetcam.domain.geometry.GeometrySettings
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
@@ -71,10 +73,15 @@ class DevelopEngine(private val diagnostics: DiagnosticsLog?) {
         clipping: Boolean = false,
         tile: Int = PREVIEW_TILE,
         target: Bitmap? = null,
+        geometry: GeometrySettings = GeometrySettings.NONE,
     ): Bitmap {
-        val frame = DevelopFrame(base.width / photoWidth.toFloat(), photoWidth.toFloat(), photoHeight.toFloat())
+        val frame = frameFor(base.width / photoWidth.toFloat(), photoWidth.toFloat(), photoHeight.toFloat(), geometry)
         return developRegion(base, 0, 0, frame, settings, analysis, clipping, tile, target)
     }
+
+    /** The develop frame for a [width]×[height] photo, with its vignette framing the crop of [geometry] (R-030). */
+    fun frameFor(scale: Float, width: Float, height: Float, geometry: GeometrySettings): DevelopFrame =
+        DevelopFrame(scale, width, height, CropVignette.window(width, height, geometry))
 
     /**
      * Develops [region], a piece of the photo drawn at [frame]'s scale whose pixel (0, 0) is

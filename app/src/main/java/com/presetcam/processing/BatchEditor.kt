@@ -102,7 +102,7 @@ class BatchEditor(private val context: Context, private val diagnostics: Diagnos
                 val small = editor.downscale(full, GUIDE_LONG_SIDE)
                 val analysis = engine.analyse(small)
                 if (small !== full) small.recycle()
-                developed = engine.develop(full, settings, analysis, full.width, full.height, tile = SAVE_TILE)
+                developed = engine.develop(full, settings, analysis, full.width, full.height, tile = SAVE_TILE, geometry = next.geometry)
             }
             val cropped = GeometryBitmap.apply(developed, next.geometry)
             framed = EditorLookRender.apply(cropped, look)
