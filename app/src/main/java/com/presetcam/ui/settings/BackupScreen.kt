@@ -1,5 +1,9 @@
 package com.presetcam.ui.settings
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.presetcam.ui.halo.DuoIcon
+import com.presetcam.ui.halo.Duo
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
@@ -27,15 +31,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.SnackbarDuration
@@ -140,7 +140,7 @@ fun BackupScreen(onBack: () -> Unit) {
                 Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 16.dp).height(56.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White) }
+                IconButton(onClick = onBack) { DuoIcon(Duo.ArrowLeft, Modifier.semantics { contentDescription = "Back" }) }
                 Text("Backup, sharing and battery", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
             state.busy?.let { busy ->
@@ -260,7 +260,7 @@ private fun BackUpGroup(lastBackupMs: Long, onBackUp: () -> Unit) {
                 shape = RoundedCornerShape(26.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CamColors.Switch, contentColor = Color.White),
             ) {
-                Icon(Icons.Outlined.Backup, contentDescription = null)
+                DuoIcon(Duo.CloudArrowUp, size = 18.dp)
                 Spacer(Modifier.width(8.dp))
                 Text("Back up now")
             }

@@ -8,11 +8,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -262,7 +257,7 @@ fun BackupCard(
                     shape = RoundedCornerShape(26.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = CamColors.Switch, contentColor = Color.White),
                 ) {
-                    Icon(Icons.Outlined.FileUpload, contentDescription = null)
+                    DuoIcon(Duo.UploadSimple, size = 18.dp)
                     Spacer(Modifier.width(8.dp))
                     Text("Export all")
                 }
@@ -272,7 +267,7 @@ fun BackupCard(
                     shape = RoundedCornerShape(26.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                 ) {
-                    Icon(Icons.Outlined.FileDownload, contentDescription = null)
+                    DuoIcon(Duo.DownloadSimple, size = 18.dp)
                     Spacer(Modifier.width(8.dp))
                     Text("Import all")
                 }
@@ -293,7 +288,7 @@ fun BackupCard(
                 if (extracting) {
                     CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), color = Color.White, strokeWidth = 2.dp)
                 } else {
-                    Icon(Icons.Outlined.Description, contentDescription = null)
+                    DuoIcon(Duo.ClipboardText, size = 18.dp)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(if (extracting) "Extracting…" else "Extract everything")

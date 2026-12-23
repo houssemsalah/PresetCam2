@@ -1,5 +1,8 @@
 package com.presetcam.ui.settings
 
+import androidx.compose.ui.semantics.contentDescription
+import com.presetcam.ui.halo.DuoIcon
+import com.presetcam.ui.halo.Duo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,18 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -86,7 +79,7 @@ fun PresetManagerScreen(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 16.dp).height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White) }
+            IconButton(onClick = onBack) { DuoIcon(Duo.ArrowLeft, Modifier.semantics { contentDescription = "Back" }) }
             Text(
                 "Presets (${presets.size})",
                 color = Color.White,
@@ -100,10 +93,10 @@ fun PresetManagerScreen(
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             placeholder = { Text("Search presets") },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            leadingIcon = { DuoIcon(Duo.MagnifyingGlass, tint = CamColors.TextSoft, size = 20.dp) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, contentDescription = "Clear search") }
+                    IconButton(onClick = { query = "" }) { DuoIcon(Duo.X, Modifier.semantics { contentDescription = "Clear search" }, size = 20.dp) }
                 }
             },
             singleLine = true,
@@ -136,7 +129,7 @@ fun PresetManagerScreen(
                             title = preset.name,
                             summary = presetSummary(preset),
                             trailing = {
-                                if (preset.favourite) Icon(Icons.Filled.Star, contentDescription = "Favourite", tint = CamColors.Accent)
+                                if (preset.favourite) DuoIcon(Duo.Star, Modifier.semantics { contentDescription = "Favourite" }, tint = CamColors.Accent, size = 20.dp)
                             },
                         ) { selectedId = preset.id }
                     }
@@ -189,16 +182,16 @@ private fun PresetDetailsSheet(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SheetAction(
                     if (preset.favourite) "Unfavourite" else "Favourite",
-                    { Icon(if (preset.favourite) Icons.Filled.Star else Icons.Outlined.StarBorder, contentDescription = null, tint = CamColors.Accent) },
+                    { DuoIcon(Duo.Star, tint = CamColors.Accent, accent = if (preset.favourite) CamColors.Accent else Color.Transparent) },
                     Modifier.weight(1f),
                     onToggleFavourite,
                 )
-                SheetAction("Export", { Icon(Icons.Outlined.FileUpload, contentDescription = null, tint = Color.White) }, Modifier.weight(1f), onExport)
+                SheetAction("Export", { DuoIcon(Duo.Export) }, Modifier.weight(1f), onExport)
             }
             if (!builtIn || edited) {
                 SheetAction(
                     if (builtIn) "Reset to default" else "Delete",
-                    { Icon(if (builtIn) Icons.Outlined.Restore else Icons.Outlined.Delete, contentDescription = null, tint = CamColors.Record) },
+                    { DuoIcon(if (builtIn) Duo.ArrowsClockwise else Duo.Trash, tint = CamColors.Record) },
                     Modifier.fillMaxWidth(),
                 ) { confirm = true }
             } else {
