@@ -19,20 +19,20 @@ class CompareScopeTest {
     @Test
     fun `Light takes away only the Light sliders`() {
         val before = CompareScope.without(edited, DevelopGroup.LIGHT, DevelopSection.BASIC)
-        assertEquals(0f, before[DevelopParam.EXPOSURE])
+        assertEquals(0f, before[DevelopParam.EXPOSURE], 0.001f)
         // The tone curve is its own section, and the other groups stay as edited.
-        assertEquals(20f, before[DevelopParam.CURVE_LIGHTS])
-        assertEquals(15f, before[DevelopParam.TEMPERATURE])
-        assertEquals(-30f, before[DevelopParam.MIX_BLUE_SAT])
+        assertEquals(20f, before[DevelopParam.CURVE_LIGHTS], 0.001f)
+        assertEquals(15f, before[DevelopParam.TEMPERATURE], 0.001f)
+        assertEquals(-30f, before[DevelopParam.MIX_BLUE_SAT], 0.001f)
         assertEquals("Before Light", CompareScope.title(DevelopGroup.LIGHT, DevelopSection.BASIC))
     }
 
     @Test
     fun `Colour mix takes away only the mix`() {
         val before = CompareScope.without(edited, DevelopGroup.COLOR, DevelopSection.MIX)
-        assertEquals(0f, before[DevelopParam.MIX_BLUE_SAT])
-        assertEquals(15f, before[DevelopParam.TEMPERATURE])
-        assertEquals(0.6f, before[DevelopParam.EXPOSURE])
+        assertEquals(0f, before[DevelopParam.MIX_BLUE_SAT], 0.001f)
+        assertEquals(15f, before[DevelopParam.TEMPERATURE], 0.001f)
+        assertEquals(0.6f, before[DevelopParam.EXPOSURE], 0.001f)
         assertEquals("Before Colour mix", CompareScope.title(DevelopGroup.COLOR, DevelopSection.MIX))
     }
 
