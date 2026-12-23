@@ -46,6 +46,8 @@ object RawDevelop {
         val denoise: Boolean = true,
         /** Darken a bright sky and lift a shadowed subject by area (see [LocalTone]). */
         val localTone: Boolean = true,
+        /** Colour saturation; null picks it from the photo's noise (see [saturationFor]). */
+        val saturation: Float? = null,
         /** Capture sharpening amount (see [RawSharpen]); 0 turns it off. Lowered for noisy photos. */
         val sharpen: Float = RawSharpen.DEFAULT_AMOUNT,
     )
@@ -323,6 +325,8 @@ object RawDevelop {
         val argb = IntArray(w * h)
         val m = toSrgb.map { it.toFloat() }.toFloatArray()
         val tone = if (settings.localTone) LocalTone.plan(mosaic, w, h, colour.cfa, m, gain) else null
+        val relNoise = (denoise?.sigma(MID_GREY) ?: RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile).sigma(MID_GREY)) / MID_GREY
+        val sat = (settings.saturation ?: saturationFor(relNoise)).toDouble()
         for (y in 0 until h) for (x in 0 until w) {
             demosaicPixel(mosaic, w, h, colour.cfa, x, y, px)
             if (chroma != null) denoise.chromaAt(chroma, x, y, px)
@@ -354,6 +358,12 @@ object RawDevelop {
                     b *= scale
                 }
             }
+            if (sat != 1.0) {
+                val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                r = lum + (r - lum) * sat
+                g = lum + (g - lum) * sat
+                b = lum + (b - lum) * sat
+            }
             argb[y * w + x] = pack(
                 srgbEncode(shoulder(max(0.0, r), settings.shoulder)),
                 srgbEncode(shoulder(max(0.0, g), settings.shoulder)),
@@ -361,14 +371,30 @@ object RawDevelop {
             )
         }
         if (settings.sharpen > 0f) {
-            val relNoise = (denoise ?: RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile)).sigma(MID_GREY) / MID_GREY
             RawSharpen.apply(argb, w, h, RawSharpen.amountFor(settings.sharpen, relNoise), relNoise)
         }
         return orient(argb, w, h, colour.orientation)
     }
 
-    /** Middle grey in the mosaic, where the photo's noise is judged for sharpening. */
+    /** Middle grey in the mosaic, where the photo's noise is judged for sharpening and colour. */
     private const val MID_GREY: Float = 0.18f
+
+    /**
+     * Saturation for a photo whose relative noise at middle grey is [relNoise]. In daylight a little
+     * richer than the plain colour matrix, as the camera's own photo is (the matrix alone rendered
+     * 7 of 9 daylight RAWs 2 to 7 ΔC less colourful than HDR+). In low light a little less, as the eye
+     * sees it and the camera renders it (night RAWs came out 3 to 5 ΔC more colourful).
+     */
+    internal fun saturationFor(relNoise: Float): Float {
+        val t = ((relNoise - SAT_NOISE_FROM) / (SAT_NOISE_TO - SAT_NOISE_FROM)).coerceIn(0f, 1f)
+        val k = t * t * (3f - 2f * t)
+        return SAT_DAY + (SAT_NIGHT - SAT_DAY) * k
+    }
+
+    private const val SAT_DAY: Float = 1.15f
+    private const val SAT_NIGHT: Float = 0.9f
+    private const val SAT_NOISE_FROM: Float = 0.025f
+    private const val SAT_NOISE_TO: Float = 0.06f
 
     private fun pack(r: Double, g: Double, b: Double): Int {
         fun c(v: Double) = (v * 255.0 + 0.5).toInt().coerceIn(0, 255)

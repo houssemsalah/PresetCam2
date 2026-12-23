@@ -180,4 +180,19 @@ class RawDevelopTest {
             last = v
         }
     }
+
+    @Test
+    fun colourIsRicherInDaylightAndCalmerAtNight() {
+        val day = RawDevelop.saturationFor(0.015f)
+        val night = RawDevelop.saturationFor(0.08f)
+        assertTrue("day $day", day > 1.05f && day < 1.25f)
+        assertTrue("night $night", night < 1f && night > 0.8f)
+        // In between it moves smoothly, never past either end.
+        var last = day
+        for (i in 0..40) {
+            val v = RawDevelop.saturationFor(0.015f + i * 0.0015f)
+            assertTrue(v <= last + 1e-6f)
+            last = v
+        }
+    }
 }
