@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.presetcam.domain.develop.DevelopGroup
 import com.presetcam.domain.develop.DevelopParam
 import com.presetcam.domain.develop.DevelopSection
 import com.presetcam.domain.develop.DevelopUniforms
@@ -94,8 +95,9 @@ import kotlin.math.sin
  * It opens by itself when one of them already has changes, and a dot marks which.
  */
 @Composable
-internal fun ColourMoreRow(state: EditorState, viewModel: EditorViewModel) {
-    val more = DevelopSection.entries.filter { it != DevelopSection.BASIC }
+internal fun MoreSectionsRow(group: DevelopGroup, state: EditorState, viewModel: EditorViewModel) {
+    val more = DevelopSection.of(group).filter { it != DevelopSection.BASIC }
+    if (more.isEmpty()) return
     val anyChanged = more.any { !state.settings.isDefault(it) }
     var open by rememberSaveable { mutableStateOf(false) }
     val shown = open || anyChanged
@@ -103,14 +105,14 @@ internal fun ColourMoreRow(state: EditorState, viewModel: EditorViewModel) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(enabled = !anyChanged, onClickLabel = if (shown) "Show fewer colour tools" else "Show more colour tools") { open = !open }
+                .clickable(enabled = !anyChanged, onClickLabel = if (shown) "Show fewer ${group.label.lowercase()} tools" else "Show more ${group.label.lowercase()} tools") { open = !open }
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("More", fontSize = 13.sp, color = EditorColors.Ink, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(8.dp))
             Text(
-                "Colour mix · Grading · Black & white",
+                more.joinToString(" · ") { it.label },
                 fontSize = 12.sp,
                 color = EditorColors.Muted,
                 maxLines = 1,
@@ -133,7 +135,7 @@ internal fun ColourMoreRow(state: EditorState, viewModel: EditorViewModel) {
                         marked = !state.settings.isDefault(section),
                         enabled = !state.saving,
                         modifier = Modifier.weight(1f),
-                        onClick = { viewModel.selectColourSection(section) },
+                        onClick = { viewModel.selectSection(group, section) },
                     )
                 }
             }
@@ -142,6 +144,8 @@ internal fun ColourMoreRow(state: EditorState, viewModel: EditorViewModel) {
 }
 
 private val SECTION_TABS = mapOf(
+    DevelopSection.CURVE to "Tone curve",
+    DevelopSection.PROFILE to "Profile",
     DevelopSection.MIX to "Colour mix",
     DevelopSection.GRADING to "Grading",
     DevelopSection.MONO to "B&W",

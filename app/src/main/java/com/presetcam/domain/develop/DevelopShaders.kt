@@ -440,6 +440,8 @@ uniform vec3 uGradeM;
 uniform vec3 uGradeH;
 uniform vec3 uGradeG;
 uniform vec3 uGradeZones;
+uniform int uCurveOn;
+uniform sampler2D uCurve;
 
 out vec4 outColor;
 
@@ -700,6 +702,25 @@ vec3 grade(vec3 c) {
     return clamp(outC, 0.0, 1.0);
 }
 
+// The tone curves: one table per channel in a SIZE x 1 float texture, read on sRGB brightness.
+float curveTap(float e, int ch) {
+    float t = clamp(e, 0.0, 1.0) * ${ToneCurves.SIZE - 1}.0;
+    int i0 = min(int(floor(t)), ${ToneCurves.SIZE - 2});
+    float f = t - float(i0);
+    vec4 a = texelFetch(uCurve, ivec2(i0, 0), 0);
+    vec4 b = texelFetch(uCurve, ivec2(i0 + 1, 0), 0);
+    float av = ch == 0 ? a.r : (ch == 1 ? a.g : a.b);
+    float bv = ch == 0 ? b.r : (ch == 1 ? b.g : b.b);
+    return av + (bv - av) * f;
+}
+
+vec3 applyCurve(vec3 c) {
+    return vec3(
+        srgbToLinear(curveTap(linearToSrgb(c.r), 0)),
+        srgbToLinear(curveTap(linearToSrgb(c.g), 1)),
+        srgbToLinear(curveTap(linearToSrgb(c.b), 2)));
+}
+
 void main() {
     ivec2 lp = ivec2(gl_FragCoord.xy) + uCore;
     ivec2 g = uOrigin + lp;
@@ -868,6 +889,9 @@ void main() {
     if (uShoulderOn == 1) c = shoulder(c);
 #endif
     c = clamp(c, 0.0, 1.0);
+
+    // 6b. Tone curves.
+    if (uCurveOn == 1) c = applyCurve(c);
 
     // 7. Colour: black and white or the colour mixer, vibrance and saturation, then grading.
 #ifndef NO_COLOUR
@@ -1068,6 +1092,7 @@ vec4 $name(float gx, float gy) {
             v3("uGradeH", u.gradeHighlights[0], u.gradeHighlights[1], u.gradeHighlights[2]),
             v3("uGradeG", u.gradeGlobal[0], u.gradeGlobal[1], u.gradeGlobal[2]),
             v3("uGradeZones", u.gradeLow, u.gradeHigh, u.gradeWidth),
+            i1("uCurveOn", u.curveOn),
         )
     }
 

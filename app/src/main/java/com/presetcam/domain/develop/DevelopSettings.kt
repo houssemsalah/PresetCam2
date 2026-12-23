@@ -13,11 +13,19 @@ enum class DevelopGroup(val label: String) { LIGHT("Light"), COLOR("Colour"), EF
  * own screens (Colour mix, Grading, Black & white), as in Lightroom.
  */
 @Serializable
-enum class DevelopSection(val label: String) {
-    BASIC(""),
-    MIX("Colour mix"),
-    GRADING("Grading"),
-    MONO("Black & white"),
+enum class DevelopSection(val label: String, val group: DevelopGroup?) {
+    BASIC("", null),
+    CURVE("Tone curve", DevelopGroup.LIGHT),
+    PROFILE("Profile", DevelopGroup.COLOR),
+    MIX("Colour mix", DevelopGroup.COLOR),
+    GRADING("Grading", DevelopGroup.COLOR),
+    MONO("Black & white", DevelopGroup.COLOR),
+    ;
+
+    companion object {
+        /** The screens of [group]'s panel, Basic first. */
+        fun of(group: DevelopGroup): List<DevelopSection> = entries.filter { it.group == null || it.group == group }
+    }
 }
 
 /**
@@ -44,9 +52,17 @@ enum class DevelopParam(
     SHADOWS("Shadows", DevelopGroup.LIGHT, -100f, 100f),
     WHITES("Whites", DevelopGroup.LIGHT, -100f, 100f),
     BLACKS("Blacks", DevelopGroup.LIGHT, -100f, 100f),
+    CURVE_HIGHLIGHTS("Highlights", DevelopGroup.LIGHT, -100f, 100f, section = DevelopSection.CURVE),
+    CURVE_LIGHTS("Lights", DevelopGroup.LIGHT, -100f, 100f, section = DevelopSection.CURVE),
+    CURVE_DARKS("Darks", DevelopGroup.LIGHT, -100f, 100f, section = DevelopSection.CURVE),
+    CURVE_SHADOWS("Shadows", DevelopGroup.LIGHT, -100f, 100f, section = DevelopSection.CURVE),
+    CURVE_SPLIT_SHADOWS("Shadows split", DevelopGroup.LIGHT, 10f, 40f, 25f, section = DevelopSection.CURVE),
+    CURVE_SPLIT_MIDTONES("Midtones split", DevelopGroup.LIGHT, 35f, 65f, 50f, section = DevelopSection.CURVE),
+    CURVE_SPLIT_HIGHLIGHTS("Highlights split", DevelopGroup.LIGHT, 60f, 90f, 75f, section = DevelopSection.CURVE),
 
     TEMPERATURE("Temp", DevelopGroup.COLOR, -100f, 100f),
     TINT("Tint", DevelopGroup.COLOR, -100f, 100f),
+    PROFILE_AMOUNT("Amount", DevelopGroup.COLOR, 0f, 200f, 100f, unit = "%", section = DevelopSection.PROFILE),
     VIBRANCE("Vibrance", DevelopGroup.COLOR, -100f, 100f),
     SATURATION("Saturation", DevelopGroup.COLOR, -100f, 100f),
     MIX_RED_HUE("Red hue", DevelopGroup.COLOR, -100f, 100f, section = DevelopSection.MIX),
@@ -168,28 +184,49 @@ enum class DevelopParam(
  * changed; these settings are saved beside it and can be changed at any time.
  */
 @Serializable
-data class DevelopSettings(val values: Map<DevelopParam, Float> = emptyMap()) {
+data class DevelopSettings(
+    val values: Map<DevelopParam, Float> = emptyMap(),
+    /** The point curves; the parametric curve is in [values]. */
+    val curve: PointCurves = PointCurves.NONE,
+    val profile: Profile = Profile.COLOUR,
+) {
     operator fun get(p: DevelopParam): Float = values[p] ?: p.default
 
     fun with(p: DevelopParam, value: Float): DevelopSettings {
         val v = p.snap(value)
-        return DevelopSettings(if (v == p.default) values - p else values + (p to v))
+        return copy(values = if (v == p.default) values - p else values + (p to v))
     }
 
-    /** Every slider of [group] back at its default. */
-    fun reset(group: DevelopGroup): DevelopSettings = DevelopSettings(values.filterKeys { it.group != group })
+    fun with(curve: PointCurves): DevelopSettings = copy(curve = curve)
+
+    fun with(profile: Profile): DevelopSettings = copy(profile = profile)
+
+    /** Every slider of [group] back at its default (Light takes the curves, Colour the profile). */
+    fun reset(group: DevelopGroup): DevelopSettings = DevelopSettings(
+        values.filterKeys { it.group != group },
+        if (group == DevelopGroup.LIGHT) PointCurves.NONE else curve,
+        if (group == DevelopGroup.COLOR) Profile.COLOUR else profile,
+    )
 
     /** Every setting of [section] back at its default. */
-    fun reset(section: DevelopSection): DevelopSettings = DevelopSettings(values.filterKeys { it.section != section })
+    fun reset(section: DevelopSection): DevelopSettings = DevelopSettings(
+        values.filterKeys { it.section != section },
+        if (section == DevelopSection.CURVE) PointCurves.NONE else curve,
+        if (section == DevelopSection.PROFILE) Profile.COLOUR else profile,
+    )
 
-    fun isDefault(section: DevelopSection): Boolean = values.keys.none { it.section == section }
+    fun isDefault(section: DevelopSection): Boolean = values.keys.none { it.section == section } &&
+        (section != DevelopSection.CURVE || curve.isDefault) &&
+        (section != DevelopSection.PROFILE || profile == Profile.COLOUR)
 
     /** Several settings at once, each snapped (Auto, white balance, a grading wheel). */
     fun with(changes: Map<DevelopParam, Float>): DevelopSettings = changes.entries.fold(this) { s, (p, v) -> s.with(p, v) }
 
-    val isDefault: Boolean get() = values.isEmpty()
+    val isDefault: Boolean get() = values.isEmpty() && curve.isDefault && profile == Profile.COLOUR
 
-    fun isDefault(group: DevelopGroup): Boolean = values.keys.none { it.group == group }
+    fun isDefault(group: DevelopGroup): Boolean = values.keys.none { it.group == group } &&
+        (group != DevelopGroup.LIGHT || curve.isDefault) &&
+        (group != DevelopGroup.COLOR || profile == Profile.COLOUR)
 
     /** Sliders that differ from their defaults, in display order. */
     val changed: List<DevelopParam> get() = DevelopParam.entries.filter { it in values }
@@ -197,8 +234,14 @@ data class DevelopSettings(val values: Map<DevelopParam, Float> = emptyMap()) {
     /** A short description of what differs between [before] and this, for the history list. */
     fun describeChange(before: DevelopSettings): String {
         val moved = DevelopParam.entries.filter { this[it] != before[it] }
+        val curveMoved = CurveChannel.entries.filter { curve[it] != before.curve[it] }
+        val profileMoved = profile != before.profile
         return when {
-            moved.isEmpty() -> "No change"
+            profileMoved && moved.isEmpty() && curveMoved.isEmpty() -> "Profile ${profile.label}"
+            curveMoved.isNotEmpty() && moved.isEmpty() && !profileMoved ->
+                if (curveMoved.all { curve.isDefault(it) }) "Reset curve" else "Curve ${curveMoved.joinToString(", ") { it.label.lowercase() }}"
+            moved.isEmpty() && curveMoved.isEmpty() -> "No change"
+            curveMoved.isNotEmpty() || profileMoved -> if (isDefault(DevelopSection.CURVE) && isDefault(DevelopSection.PROFILE)) "Reset" else "${moved.size + curveMoved.size + (if (profileMoved) 1 else 0)} settings"
             moved.size == 1 -> moved[0].let { p -> "${fullLabel(p)} ${p.format(this[p])}" }
             moved.all { this[it] == it.default } && moved.map { it.section }.distinct().size == 1 && moved[0].section != DevelopSection.BASIC -> "Reset ${moved[0].section.label}"
             moved.all { this[it] == it.default } && moved.map { it.group }.distinct().size == 1 -> "Reset ${moved[0].group.label}"
@@ -207,11 +250,19 @@ data class DevelopSettings(val values: Map<DevelopParam, Float> = emptyMap()) {
     }
 
     /** The edit summary written into a saved photo's description. */
-    fun summary(): String = changed.joinToString(", ") { "${fullLabel(it)} ${it.format(this[it])}" }
+    fun summary(): String = buildList {
+        if (profile != Profile.COLOUR) add("Profile ${profile.label}")
+        changed.forEach { add("${fullLabel(it)} ${it.format(this@DevelopSettings[it])}") }
+        if (!curve.isDefault) add("Curve ${curve.changed.joinToString("/") { it.label.lowercase() }}")
+    }.joinToString(", ")
 
     companion object {
         val DEFAULT: DevelopSettings = DevelopSettings()
 
-        fun fullLabel(p: DevelopParam): String = p.parent?.let { "${it.label} ${p.label.lowercase()}" } ?: p.label
+        fun fullLabel(p: DevelopParam): String = when {
+            p.section == DevelopSection.CURVE && p.parent == null -> "Curve ${p.label.lowercase()}"
+            p == DevelopParam.PROFILE_AMOUNT -> "Profile amount"
+            else -> p.parent?.let { "${it.label} ${p.label.lowercase()}" } ?: p.label
+        }
     }
 }

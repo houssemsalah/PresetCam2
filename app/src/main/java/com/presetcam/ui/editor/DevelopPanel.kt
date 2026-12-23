@@ -98,11 +98,16 @@ internal fun DevelopPanel(
     onOpenArea: (() -> Unit)? = null,
 ) {
     var typing by remember { mutableStateOf<DevelopParam?>(null) }
-    val section = if (group == DevelopGroup.COLOR) state.colourSection else DevelopSection.BASIC
-    val colourBasics = DevelopParam.inGroup(DevelopGroup.COLOR)
+    val section = when (group) {
+        DevelopGroup.COLOR -> state.colourSection
+        DevelopGroup.LIGHT -> state.lightSection
+        else -> DevelopSection.BASIC
+    }
+    val hasSections = DevelopSection.of(group).size > 1
+    val basics = DevelopParam.inGroup(group)
     val resetEnabled = when {
-        group == DevelopGroup.COLOR && section == DevelopSection.BASIC -> colourBasics.any { state.settings[it] != it.default }
-        group == DevelopGroup.COLOR -> !state.settings.isDefault(section)
+        hasSections && section == DevelopSection.BASIC -> basics.any { state.settings[it] != it.default }
+        hasSections -> !state.settings.isDefault(section)
         else -> !state.settings.isDefault(group)
     }
     Column(modifier.fillMaxWidth().background(EditorColors.Panel)) {
@@ -112,11 +117,11 @@ internal fun DevelopPanel(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (section != DevelopSection.BASIC) {
-                // Inside Colour mix, Grading or Black & white: the way back, and where you are.
+                // Inside a section of its own (Tone curve, Profile, Colour mix ...): the way back, and where you are.
                 PanelChip(
-                    text = "Colour",
+                    text = group.label,
                     icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    onClick = { viewModel.selectColourSection(DevelopSection.BASIC) },
+                    onClick = { viewModel.selectSection(group, DevelopSection.BASIC) },
                 )
                 Text(section.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             } else if (onOpenArea != null) {
@@ -126,9 +131,9 @@ internal fun DevelopPanel(
             TextButton(
                 onClick = {
                     when {
-                        group == DevelopGroup.COLOR && section == DevelopSection.BASIC ->
-                            viewModel.applySettings("Reset Colour", colourBasics.associateWith { it.default })
-                        group == DevelopGroup.COLOR -> viewModel.resetSection(section)
+                        hasSections && section == DevelopSection.BASIC ->
+                            viewModel.applySettings("Reset ${group.label}", basics.associateWith { it.default })
+                        hasSections -> viewModel.resetSection(section)
                         else -> viewModel.resetGroup(group)
                     }
                 },
@@ -150,11 +155,13 @@ internal fun DevelopPanel(
                 DevelopSection.MIX -> ColourMixPanel(state, viewModel, onType)
                 DevelopSection.GRADING -> GradingPanel(state, viewModel, onType)
                 DevelopSection.MONO -> MonoPanel(state, viewModel, onType)
+                DevelopSection.CURVE -> CurvePanel(state, viewModel, onType)
+                DevelopSection.PROFILE -> ProfilePanel(state, viewModel, onType)
                 DevelopSection.BASIC -> {
                     if (group == DevelopGroup.LIGHT) AutoRow(state, viewModel)
                     if (group == DevelopGroup.COLOR) WhiteBalanceRow(state, viewModel)
                     ParamSliders(DevelopParam.inGroup(group), state, viewModel, onType)
-                    if (group == DevelopGroup.COLOR) ColourMoreRow(state, viewModel)
+                    if (hasSections) MoreSectionsRow(group, state, viewModel)
                 }
             }
         }
