@@ -207,6 +207,8 @@ class CameraViewModel(
     private val extras: CaptureExtras,
     /** Battery and heat care (Backup, sharing and battery task); null in tests. */
     private val power: CameraPowerManager? = null,
+    /** Photos still finishing; app-wide so leaving the screen doesn't cancel them (null: this screen's own). */
+    sharedCaptureQueue: CaptureQueue? = null,
 ) : ViewModel() {
 
     private val edit = MutableStateFlow(EditState(DefaultPresets.DAILY.id, DefaultPresets.DAILY, ShootingMode.PHOTO))
@@ -1034,7 +1036,7 @@ class CameraViewModel(
     }
 
     /** Photos whose frames are captured and that still finish (merge, look, tags) behind the shutter. */
-    private val captureQueue = CaptureQueue(viewModelScope)
+    private val captureQueue = sharedCaptureQueue ?: CaptureQueue(viewModelScope)
 
     // Highlight-priority metering (spec B-14): night presets in auto exposure step exposure down
     // while a small bright subject clips on a dark frame, and back up once it no longer does.
@@ -1311,6 +1313,7 @@ class CameraViewModel(
                     container.sceneSensors,
                     container.captureExtras,
                     container.powerManager,
+                    container.captureQueue,
                 )
             }
         }

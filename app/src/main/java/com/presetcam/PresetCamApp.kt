@@ -57,6 +57,13 @@ class AppContainer(context: Context) {
 
     /** Work that outlives every screen (the kept backup, battery care following its setting). */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * Photos finishing behind the shutter (merge, look, tags). Owned here, not by the camera screen,
+     * so pressing Back while a Night photo merges still saves it. Main thread, as the screen's was.
+     */
+    val captureQueue: com.presetcam.domain.capture.CaptureQueue =
+        com.presetcam.domain.capture.CaptureQueue(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
     val carePreferences: CarePreferences = CarePreferences(context.careStore)
     val backupManager: BackupManager = BackupManager(
         context.applicationContext, context.contentResolver, presetRepository, settingsRepository, proVideoRepository, carePreferences, diagnostics,

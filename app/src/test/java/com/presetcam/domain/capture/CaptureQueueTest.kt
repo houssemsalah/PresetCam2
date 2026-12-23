@@ -3,6 +3,7 @@ package com.presetcam.domain.capture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -75,6 +76,30 @@ class CaptureQueueTest {
         gate.complete(Unit)
         background.runCurrent()
         assertTrue(saved)
+        assertEquals(0, queue.pending.value)
+    }
+
+    @Test
+    fun aPhotoStillFinishesWhenTheScreenThatTookItIsGone() = runTest {
+        // The queue lives in the app; the camera screen's own scope ends when Back is pressed.
+        val app = TestScope(testScheduler)
+        val queue = CaptureQueue(app)
+        val screen = TestScope(testScheduler)
+        val merge = CompletableDeferred<Unit>()
+        var saved: String? = null
+        screen.launch {
+            queue.submit({ captured ->
+                captured()
+                merge.await()
+                "night photo"
+            }) { saved = it }
+        }
+        runCurrent()
+        assertEquals(1, queue.pending.value)
+        screen.cancel()
+        merge.complete(Unit)
+        runCurrent()
+        assertEquals("night photo", saved)
         assertEquals(0, queue.pending.value)
     }
 }
