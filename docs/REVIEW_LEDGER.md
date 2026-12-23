@@ -6,14 +6,11 @@ Re-read this file at the start of every cycle. Evidence labels: **verified** (I 
 
 ## Resume here
 
-- State: cycle 1 in progress. Fixed so far: R-001..R-004, R-014, R-017, R-018, R-025, R-026, R-027, R-029, R-034 (latest c82da72).
-  Unit tests passed on CI for fe64cab and 2059c58 (later jobs cancelled by newer pushes); run 51297127152 on 56b3006 running.
-- Next action: push fe02df1..c82da72 once 51297127152 ends; then R-016 (3x RAW), R-015 (shutter lag), R-005/R-006 (high-res merge),
-  R-007 (safe writes), R-019 (queue in bytes); dispatch `ui-tests.yml` (EditorQualityTest, ScreenTourTest) on this branch;
-  merge any new commits from `claude/presetcam-1.20-full-test` (never push there). Push at most once per finished CI run, so runs are not cancelled.
-- Local checks: `/home/claude/harness` is a plain Kotlin JVM build of `app/src/main/java/com/presetcam/domain` + pure `data` codecs with the domain unit tests
-  (1,277 tests, all pass on c78b3b4). Android-side code is checked only by CI (no Android SDK reachable here: dl.google.com is blocked).
-- No physical phone here. Device tests = CI emulator (API 37.2 image). Phone-only checks are in `docs/NEEDS_HOUSSEM.md` and stay **unverified** until done.
+- State: cycle 1 done (report sent once its emulator RTL test result is in); cycle 2 starting. Latest pushed commit is on `origin/claude/presetcam-deep-review`.
+- Next action: dispatch `ui-tests.yml` with `only="ViewfinderRtlTest:600"` once run 51303473522 (screen tour) ends (same concurrency group cancels it); read the tour result; then cycle 2 in the order of the cycle 2 focus line below.
+- Merge new commits from `claude/presetcam-1.20-full-test` (never push there). Push at most once per finished CI run.
+- Local checks: `/home/claude/harness` (JVM build of domain + pure data codecs): `cd /home/claude/harness && timeout 2400 gradle --no-daemon -q --max-workers=2 test`. Android code is checked only by CI.
+- No physical phone here. Device tests = CI emulator. Phone-only checks are in `docs/NEEDS_HOUSSEM.md` and stay **unverified**.
 
 ## Baseline (Step 0)
 
@@ -53,16 +50,16 @@ Re-read this file at the start of every cycle. Evidence labels: **verified** (I 
 
 | Area | Step 0 | After cycle 1 | Evidence for the score |
 |---|---|---|---|
-| 1 Image processing | 4 | unverified | R-001, R-002, R-005..R-013 open at Step 0 |
-| 2 Capture | 4 | — | R-014..R-019 |
-| 3 Video | 4 | — | R-020..R-024 |
-| 4 Presets and editor | 5 | — | R-025..R-036 |
-| 5 UI and styling | 5 | — | R-039..R-042 |
-| 6 Motion and feel | 5 | — | R-047, R-048 |
-| 7 Performance | 3 | — | R-015, R-043, R-049 |
-| 8 Reliability | 5 | — | R-002, R-018, R-019 |
-| 9 Access., l10n, privacy | 3 | — | R-037, R-038, R-044..R-046 |
-| 10 Code quality | 6 | — | about 9 of 20 critical paths tested |
+| 1 Image processing | 4 | 5 | measured on emulator: P3 colours kept, gain map stays in place after a flip (EditorQualityTest, run 51303473522); one XMP packet (JVM test). Merge heap on phone, ΔE, banding, ghosting unmeasured |
+| 2 Capture | 4 | 4 | queue and pinch fixes JVM-tested only; shutter lag not measured (NEEDS_HOUSSEM #1, #13) |
+| 3 Video | 4 | 4 | low storage in video (JVM test); fps, drops, heat stop unmeasured |
+| 4 Presets and editor | 5 | 6 | emulator EditorQualityTest pass; Lightroom WB curve and look strength JVM tests; unreadable edits kept (DamagedFilesTest). Undo of looks (R-031) open |
+| 5 UI and styling | 5 | 5 | one touch-target fix; zoom row on launch (R-039) and contrast (R-040) open; screenshots pending |
+| 6 Motion and feel | 5 | 5 | nothing measured |
+| 7 Performance | 3 | 3 | cold start and frame times unmeasured (NEEDS_HOUSSEM #17) |
+| 8 Reliability | 5 | 6 | rewrite journal recovers a cut-short save (RewriteJournalTest); queue survives screen exit (JVM); emulator suite and monkey run not yet on this branch |
+| 9 Access., l10n, privacy | 3 | 3 | RTL fix waiting for its emulator test; no French or Arabic strings yet (R-037) |
+| 10 Code quality | 6 | 7 | lint clean on CI for 6c9d297; 8 new unit test classes on critical paths (about 15 of 20 named paths) |
 
 Scores rise only when a measurement improves; a fix without a measurement keeps the area **unverified**.
 
@@ -135,3 +132,9 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 
 ### Cycle 1 (started 2026-12-23)
 - c78b3b4 R-001 XMP merge. 22f1c81 R-003 heat note. fe64cab R-002/R-004 burst frames to cache, frame OOM caught.
+- 9d0db92 R-018, c40ac2b R-014, 2059c58 R-034, b802289 R-029, aff4ff7 R-026, 56b3006 R-017, fe02df1 R-025, c82da72 R-027.
+- b14f778 R-007 safe rewrites. 5eac9b6 R-005 merge-size warning. 78d7497 R-006 super-resolution budget. 15f1a4a R-038 RTL.
+- 4e8d676 R-033, e68f6dd R-023, 9ebdb1e R-042, e18921b R-008, a5b483f R-050. Merged base 960c26c (1.20.2).
+- Proof: local JVM suite 1,295 pass on 6c9d297 plus new storage, histogram, failure-text tests; CI run 51305701400 (unit tests, lint, APKs, release) pass on 6c9d297; EditorQualityTest on emulator pass.
+- Decided not a defect: R-019. Blocked by platform: R-016 (CameraX can't pick the RAW size). Needs phone: R-015, R-039 reference, R-043.
+- Cycle 2 focus: R-031 look undo, R-037 strings (French, Arabic), R-040/R-041 contrast and touch targets, R-045 permissions, R-051 merge service, video R-020..R-022.
