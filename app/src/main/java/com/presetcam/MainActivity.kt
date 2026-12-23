@@ -20,6 +20,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -56,9 +57,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.ui.theme.PresetCamTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class Screen { CAMERA, SETTINGS, LAB, EDITOR, GALLERY, IMPORT }
 
@@ -389,7 +392,13 @@ private fun PermissionGate(content: @Composable (audioGranted: Boolean, requestA
     fun granted(permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-    val prefs = remember(context) { context.getSharedPreferences(PERMISSION_PREFS, android.content.Context.MODE_PRIVATE) }
+    // Opened off the main thread: the first open reads the file and makes its folder, two disk
+    // reads and two writes on the main thread at every launch (MainThreadStrictModeTest).
+    val prefs by produceState<android.content.SharedPreferences?>(null, context) {
+        value = withContext(Dispatchers.IO) {
+            context.getSharedPreferences(PERMISSION_PREFS, android.content.Context.MODE_PRIVATE).also { it.getBoolean(KEY_MIC_ASKED, false) }
+        }
+    }
     var cameraGranted by remember { mutableStateOf(granted(Manifest.permission.CAMERA)) }
     var audioGranted by remember { mutableStateOf(granted(Manifest.permission.RECORD_AUDIO)) }
     var asked by remember { mutableStateOf(false) }
@@ -400,12 +409,12 @@ private fun PermissionGate(content: @Composable (audioGranted: Boolean, requestA
         asked = true
     }
     fun request(camera: Boolean) {
-        val micFirstTime = MicRequest.askAtLaunch(audioGranted, prefs.getBoolean(KEY_MIC_ASKED, false))
+        val micFirstTime = MicRequest.askAtLaunch(audioGranted, prefs?.getBoolean(KEY_MIC_ASKED, false) ?: false)
         val wanted = buildList {
             if (camera) add(Manifest.permission.CAMERA)
             if (micFirstTime) add(Manifest.permission.RECORD_AUDIO)
         }
-        if (micFirstTime) prefs.edit().putBoolean(KEY_MIC_ASKED, true).apply()
+        if (micFirstTime) prefs?.edit()?.putBoolean(KEY_MIC_ASKED, true)?.apply()
         if (wanted.isNotEmpty()) launcher.launch(wanted.toTypedArray())
     }
 
@@ -421,7 +430,9 @@ private fun PermissionGate(content: @Composable (audioGranted: Boolean, requestA
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(Unit) {
+    // Waits for the preferences, which say whether the microphone was asked for before.
+    LaunchedEffect(prefs != null) {
+        if (prefs == null) return@LaunchedEffect
         if (!cameraGranted) request(camera = true) else if (!audioGranted) request(camera = false)
     }
 
@@ -429,8 +440,8 @@ private fun PermissionGate(content: @Composable (audioGranted: Boolean, requestA
         content(audioGranted) {
             val activity = context as? android.app.Activity
             val rationale = activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
-            if (MicRequest.onTap(prefs.getBoolean(KEY_MIC_ASKED, false), rationale) == MicRequest.Action.ASK) {
-                prefs.edit().putBoolean(KEY_MIC_ASKED, true).apply()
+            if (MicRequest.onTap(prefs?.getBoolean(KEY_MIC_ASKED, false) ?: false, rationale) == MicRequest.Action.ASK) {
+                prefs?.edit()?.putBoolean(KEY_MIC_ASKED, true)?.apply()
                 launcher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
             } else {
                 // Android no longer shows the request after a second no: the app's settings page can.

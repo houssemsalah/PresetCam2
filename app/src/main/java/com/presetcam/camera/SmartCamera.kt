@@ -472,7 +472,9 @@ class SmartCameraController(
     private suspend fun label(bitmap: Bitmap): List<SceneLabelHit> {
         // Making the labeler loads ML Kit's model: 411 ms of the main thread at start-up (R-063).
         val client = withContext(Dispatchers.Default) { labeler }
-        return suspendCancellableCoroutine { cont -> labelWith(client, bitmap, cont) }
+        // process() reads ML Kit's files on the calling thread: four disk reads on the main
+        // thread per scene check, caught by MainThreadStrictModeTest. The result still arrives on main.
+        return withContext(Dispatchers.Default) { suspendCancellableCoroutine { cont -> labelWith(client, bitmap, cont) } }
     }
 
     private fun labelWith(client: ImageLabeler, bitmap: Bitmap, cont: CancellableContinuation<List<SceneLabelHit>>) {
