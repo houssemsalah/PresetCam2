@@ -68,6 +68,7 @@ import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.LensMap
 import com.presetcam.domain.ZoomStop
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.fingerSpring
 import com.presetcam.ui.theme.motionSpring
 import com.presetcam.domain.gesture.QuickTakeLock
 import androidx.compose.material.icons.filled.Lock
@@ -270,7 +271,7 @@ fun ShutterButton(
         val slide by androidx.compose.animation.core.animateFloatAsState(
             if (quickHold) holdState?.progress ?: 0f else 0f,
             // Stiff while the finger drives it (no visible lag), a soft spring home when it lets go.
-            if (quickHold) androidx.compose.animation.core.spring(stiffness = 2200f) else motionSpring(),
+            if (quickHold) fingerSpring() else motionSpring(),
             label = "quickTakeSlide",
         )
         Box(

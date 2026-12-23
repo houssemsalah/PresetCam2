@@ -10,7 +10,6 @@ import com.presetcam.ui.components.ShutterHoldState
 import com.presetcam.ui.components.formatZoom
 import com.presetcam.domain.gesture.QuickTakeZoom
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.flow.collectLatest
@@ -38,6 +37,8 @@ import com.presetcam.ui.components.ZoomRuler
 import com.presetcam.ui.components.LensPills
 import com.presetcam.ui.components.MoreModesPanel
 import com.presetcam.ui.theme.Motion
+import com.presetcam.ui.theme.fingerSpring
+import com.presetcam.ui.theme.rememberReduceMotion
 import com.presetcam.ui.theme.motionTween
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.Cached
@@ -1127,13 +1128,14 @@ fun CameraScreen(
                 var holdZoomShown by remember { mutableStateOf(false) }
                 var holdZoomBefore by remember { mutableStateOf<Float?>(null) }
                 val holdZoomAnim = remember { Animatable(1f) }
+                val reduceMotion = rememberReduceMotion()
                 LaunchedEffect(holdZoom) {
                     val z = holdZoom ?: return@LaunchedEffect
                     holdZoomAnim.snapTo(z.start)
                     // A critically damped spring behind the finger: no wobble, no stair-steps from
                     // touch events, and a new target keeps the zoom's speed instead of restarting it.
                     snapshotFlow { holdZoomTarget }.filterNotNull().collectLatest { target ->
-                        holdZoomAnim.animateTo(target, spring(dampingRatio = 1f, stiffness = QUICK_TAKE_ZOOM_STIFFNESS)) {
+                        holdZoomAnim.animateTo(target, fingerSpring(reduceMotion, Motion.FINGER_ZOOM_STIFFNESS)) {
                             viewModel.setZoom(value)
                         }
                     }
@@ -2346,4 +2348,3 @@ private const val QUICK_TAKE_DOWN_RANGE_DP = 140f
 private const val QUICK_TAKE_DEAD_ZONE_DP = 14f
 
 /** How tightly the camera zoom follows the finger (critically damped). */
-private const val QUICK_TAKE_ZOOM_STIFFNESS = 700f

@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -54,6 +53,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.Motion
+import com.presetcam.ui.theme.motionTween
+import com.presetcam.ui.theme.rememberReduceMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -119,6 +121,7 @@ fun LooksSwipeView(
     var drag by remember { mutableFloatStateOf(0f) }
     var settling by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val reduceMotion = rememberReduceMotion()
 
     var base by remember(uri) { mutableStateOf<Bitmap?>(null) }
     var small by remember(uri) { mutableStateOf<Bitmap?>(null) }
@@ -213,7 +216,7 @@ fun LooksSwipeView(
                             }
                             settling = true
                             scope.launch {
-                                animate(drag, target, animationSpec = tween(SETTLE_MS)) { value, _ -> drag = value }
+                                animate(drag, target, animationSpec = motionTween(reduceMotion, Motion.MEDIUM_MS, Motion.EmphasizedDecelerate)) { value, _ -> drag = value }
                                 if (dir != 0) current = (index + dir).coerceIn(0, looks.lastIndex)
                                 drag = 0f
                                 settling = false
@@ -221,7 +224,7 @@ fun LooksSwipeView(
                         },
                         onDragCancel = {
                             scope.launch {
-                                animate(drag, 0f, animationSpec = tween(SETTLE_MS)) { value, _ -> drag = value }
+                                animate(drag, 0f, animationSpec = motionTween(reduceMotion, Motion.MEDIUM_MS, Motion.EmphasizedDecelerate)) { value, _ -> drag = value }
                                 settling = false
                             }
                         },
@@ -424,5 +427,4 @@ private fun Modifier.onDoubleTapPassThrough(action: () -> Unit): Modifier = poin
 
 private const val PREVIEW_EDGE = 1600
 private const val MINI_EDGE = 160
-private const val SETTLE_MS = 220
 private const val MIN_BAND_ROWS = 64

@@ -1,7 +1,6 @@
 package com.presetcam.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,6 +46,8 @@ import com.presetcam.domain.scene.GroupStatus
 import com.presetcam.domain.scene.SmartScene
 import com.presetcam.domain.scene.TrackState
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.motionTween
+import com.presetcam.ui.theme.Motion
 import kotlinx.coroutines.delay
 
 /**
@@ -126,7 +127,7 @@ fun TrackingOverlay(tracking: TrackingUi?, modifier: Modifier = Modifier) {
     if (tracking == null) return
     val box = tracking.box
     val searching = tracking.state == TrackState.SEARCHING
-    val alpha by animateFloatAsState(if (tracking.confident) 1f else 0.5f, tween(150), label = "trackAlpha")
+    val alpha by animateFloatAsState(if (tracking.confident) 1f else 0.5f, motionTween(Motion.SHORT_MS), label = "trackAlpha")
     BoxWithConstraints(
         modifier.fillMaxSize().semantics { contentDescription = if (searching) "Looking for the tracked subject" else "Tracking subject" },
         contentAlignment = AbsoluteAlignment.TopLeft,

@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -93,6 +92,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.motionSpring
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -504,7 +504,7 @@ private fun StripTile(library: MediaLibrary, item: GalleryItem, selected: Boolea
     val px = with(LocalDensity.current) { STRIP_HEIGHT.roundToPx() }
     var thumb by remember(item.uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(item.uri) { thumb = library.thumbnail(item.uri, px) }
-    val grow by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tile")
+    val grow by animateFloatAsState(if (selected) 1f else 0f, motionSpring(), label = "tile")
     Box(
         Modifier
             .width(STRIP_TILE)

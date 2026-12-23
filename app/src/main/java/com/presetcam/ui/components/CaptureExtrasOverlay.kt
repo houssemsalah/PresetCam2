@@ -1,7 +1,6 @@
 package com.presetcam.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,6 +51,8 @@ import com.presetcam.camera.PanoramaUiState
 import com.presetcam.domain.panorama.SweepDirection
 import com.presetcam.domain.panorama.SweepHint
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.motionTween
+import com.presetcam.ui.theme.Motion
 import kotlin.math.abs
 
 private const val LEVEL_OK_RAD = 0.035f
@@ -97,9 +98,9 @@ private fun ReadyGuide(state: PanoramaUiState) {
 private fun SweepingGuide(state: PanoramaUiState) {
     val guide = state.guide
     val sign = if (guide.direction == SweepDirection.LEFT) -1f else 1f
-    val dx by animateFloatAsState((guide.toNextRad / DOT_RANGE_RAD).coerceIn(-1f, 1f) * sign, tween(90), label = "dotX")
+    val dx by animateFloatAsState((guide.toNextRad / DOT_RANGE_RAD).coerceIn(-1f, 1f) * sign, motionTween(Motion.FOLLOW_MS), label = "dotX")
     // Phone pointing higher than at the start: the dot sits lower, so following it brings the phone back.
-    val dy by animateFloatAsState((guide.pitchErrorRad / PITCH_RANGE_RAD).coerceIn(-1f, 1f), tween(90), label = "dotY")
+    val dy by animateFloatAsState((guide.pitchErrorRad / PITCH_RANGE_RAD).coerceIn(-1f, 1f), motionTween(Motion.FOLLOW_MS), label = "dotY")
     val good = guide.hint == SweepHint.NONE
     Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(

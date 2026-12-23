@@ -3,7 +3,6 @@ package com.presetcam.ui.components
 import android.view.OrientationEventListener
 import android.view.Surface
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +17,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import com.presetcam.ui.theme.Motion
+import com.presetcam.ui.theme.motionTween
+import com.presetcam.ui.theme.rememberReduceMotion
 
 /**
  * How the phone is held, for a screen locked to portrait (like the stock camera): the layout
@@ -93,11 +95,11 @@ fun rememberIconRotation(onSurfaceRotation: (Int) -> Unit): State<Float> {
         onDispose { listener.disable() }
     }
     val angle = remember { Animatable(0f) }
+    val reduceMotion = rememberReduceMotion()
     LaunchedEffect(quarter) {
         report(DeviceRotation.surfaceRotation(quarter))
-        angle.animateTo(DeviceRotation.shortestTo(angle.value, DeviceRotation.iconAngle(quarter)), tween(ROTATE_MS))
+        angle.animateTo(DeviceRotation.shortestTo(angle.value, DeviceRotation.iconAngle(quarter)), motionTween(reduceMotion, Motion.MEDIUM_MS))
     }
     return angle.asState()
 }
 
-private const val ROTATE_MS = 280

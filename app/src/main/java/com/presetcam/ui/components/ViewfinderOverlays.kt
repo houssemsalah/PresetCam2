@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.view.TextureView
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -47,6 +46,9 @@ import androidx.core.graphics.scale
 import com.presetcam.domain.FocusPeaking
 import com.presetcam.domain.settings.GridStyle
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.rememberReduceMotion
+import com.presetcam.ui.theme.motionTween
+import com.presetcam.ui.theme.Motion
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -97,9 +99,10 @@ fun FocusReticle(position: Offset?, key: Long, modifier: Modifier = Modifier) {
     if (position == null) return
     val scale = remember(key) { Animatable(1.4f) }
     val alpha = remember(key) { Animatable(1f) }
+    val reduceMotion = rememberReduceMotion()
     LaunchedEffect(key) {
-        scale.animateTo(1f, tween(220))
-        alpha.animateTo(0f, tween(durationMillis = 600, delayMillis = 1400))
+        scale.animateTo(1f, motionTween(reduceMotion, Motion.FOCUS_IN_MS, Motion.EmphasizedDecelerate))
+        alpha.animateTo(0f, motionTween(reduceMotion, Motion.FOCUS_OUT_MS, delayMillis = Motion.FOCUS_HOLD_MS))
     }
     val sizePx = with(LocalDensity.current) { 72.dp.toPx() }
     // Top left, not top start: the position is in sensor pixels, which RTL must not mirror.
@@ -161,7 +164,8 @@ fun InfoTag(text: String, modifier: Modifier = Modifier, highlight: Boolean = fa
 fun CaptureBlink(key: Long, modifier: Modifier = Modifier) {
     if (key == 0L) return
     val alpha = remember(key) { Animatable(0.85f) }
-    LaunchedEffect(key) { alpha.animateTo(0f, tween(260)) }
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(key) { alpha.animateTo(0f, motionTween(reduceMotion, Motion.BLINK_MS)) }
     Box(modifier.fillMaxSize().alpha(alpha.value).background(Color.Black).padding(0.dp))
 }
 
