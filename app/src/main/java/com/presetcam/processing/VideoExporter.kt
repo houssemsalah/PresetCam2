@@ -9,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.SpeedParameters
 import androidx.media3.common.audio.SpeedProvider
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.transformer.Composition
@@ -34,7 +35,7 @@ import kotlin.coroutines.resume
  * Saves a [QuickVideoEdit] as a new video with Media3 Transformer, on the phone's own encoders.
  * The source is only read; the result goes into PresetCam's video folder next to it.
  */
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalApi::class)
 class VideoExporter(context: Context, private val diagnostics: DiagnosticsLog) {
 
     private val app = context.applicationContext

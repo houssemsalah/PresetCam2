@@ -261,7 +261,7 @@ class LightroomPresetImporterTest {
     fun summaryLineCountsAndNamesMissingPanels() {
         val line = imported(PresetSamples.XMP_MODERN).summaryLine()
         assertTrue(line, line.contains("settings applied"))
-        assertTrue(line, line.contains("Tone curve"))
+        assertFalse("the tone curve is applied now", line.contains("Tone curve"))
         assertTrue(line, line.contains("Calibration"))
     }
 
