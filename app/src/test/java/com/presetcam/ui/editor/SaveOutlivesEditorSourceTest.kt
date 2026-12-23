@@ -34,4 +34,14 @@ class SaveOutlivesEditorSourceTest {
         val cleared = body("    override fun onCleared() {", "    private fun toastIfClosed")
         assertTrue("onCleared should wait for a running save", "job.join()" in cleared)
     }
+
+    @Test
+    fun theSaveUsesTheFullSizeAiRunStartedInTheBackground() {
+        val save = body("    fun save() {", "    private suspend fun fullSize()")
+        assertTrue("save() should wait for the background AI run", "fullAiFor(history.steps)" in save)
+        val prepare = body("    private fun prepareFullAi(", "    private fun cancelFullAi()")
+        assertTrue("the background AI run should outlive the screen, like the save", "outlives.async" in prepare)
+        val cleared = body("    override fun onCleared() {", "    private fun toastIfClosed")
+        assertTrue("closing with no save running should stop the background AI run", "cancelFullAi()" in cleared)
+    }
 }

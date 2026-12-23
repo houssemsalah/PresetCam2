@@ -79,10 +79,15 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -383,6 +388,17 @@ class EditorViewModel(
     private var committed: Pair<List<EditStep>, RenderResult>? = null
     private var aiPrefix: Pair<List<EditStep>, RenderResult>? = null
 
+    /**
+     * The AI steps run at full size in the background as soon as they are added, so a save does
+     * not start them from nothing (R-066). Runs in the app-wide scope, so a save in progress
+     * keeps it when the editor closes.
+     */
+    private class FullAi(val steps: List<EditStep>, val job: Deferred<RenderResult>, val started: Long) {
+        @Volatile var label: String = ""
+        @Volatile var fraction: Float = 0f
+    }
+    private var fullAi: FullAi? = null
+
     /** The preview after the pixel steps, which the develop settings run on, and its steps. */
     private var pixelBase: Pair<List<EditStep>, RenderResult>? = null
     private var analysis: Pair<Bitmap, DevelopAnalysis>? = null
@@ -482,6 +498,7 @@ class EditorViewModel(
         fullSize = null
         committed = null
         aiPrefix = null
+        cancelFullAi()
         pixelBase = null
         analysis = null
         autoWork = null
@@ -1376,6 +1393,10 @@ class EditorViewModel(
                 val committedSteps = s.document.current.steps
                 val pending = s.session?.step?.takeIf { !it.isNoOp }
                 val steps = committedSteps + listOfNotNull(pending)
+                // The models run one at a time: the preview goes first, the full size after it.
+                val previewNeedsAi = pending?.tool?.kind == ToolKind.AI ||
+                    (fullAiStepsOf(committedSteps).isNotEmpty() && aiPrefix?.first != fullAiStepsOf(committedSteps))
+                if (pixelBase?.first != steps && previewNeedsAi) cancelFullAi()
                 if (pixelBase?.first != steps) {
                     _state.update { it.copy(busy = "Rendering", progress = null) }
                     val done = committedRender(base, committedSteps)
@@ -1396,7 +1417,7 @@ class EditorViewModel(
                 _state.update { it.copy(before = base.bitmap, busy = null, progress = null) }
                 developRequests.trySend(Unit)
                 refreshCompare()
-                if (detailArea != null) renderDetail(0)
+                if (detailArea != null) renderDetail(0) else prepareFullAi(committedSteps)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1586,11 +1607,13 @@ class EditorViewModel(
                     val ch = (h * f).roundToInt().coerceIn(1, developed.height - cy)
                     return Bitmap.createBitmap(developed, cx, cy, cw, ch)
                 }
+                if ((committed + listOfNotNull(open)).any { it.tool.kind == ToolKind.AI }) cancelFullAi()
                 val core = patchOf(committed + listOfNotNull(open))
                 // An AI tool is open: its own before, at the same full detail, so compare shows
                 // exactly what the model added (a preview-sized before would look softer than it is).
                 val beforeCore = if (open?.tool?.modelTask != null) patchOf(committed) else null
                 _state.update { it.copy(detail = DetailPatch(core, Box(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()), beforeCore)) }
+                prepareFullAi(committed)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1633,8 +1656,15 @@ class EditorViewModel(
                     saveStreamed(full, uri, history, last, lastModel, look)
                     return@launch
                 }
+                val prepared = fullAiFor(history.steps)?.let { awaitFullAi(it) }
                 val result = if (history.steps.isEmpty()) {
                     RenderResult(full, originalFaces, Frame.IDENTITY, emptyList())
+                } else if (prepared != null) {
+                    val rest = history.steps.drop(prepared.steps.size)
+                    val r = editor.render(prepared.result.bitmap, prepared.result.frame, prepared.result.faces, rest, _state.value.installed, checkIdentity = false) { label, f ->
+                        _state.update { it.copy(busy = progressClock.label("Full size: $label", f, SystemClock.elapsedRealtime()), progress = f) }
+                    }
+                    RenderResult(r.bitmap, r.faces, r.frame, prepared.result.reports + r.reports)
                 } else {
                     editor.render(full, Frame.IDENTITY, originalFaces, history.steps, _state.value.installed, checkIdentity = true) { label, f ->
                         _state.update { it.copy(busy = progressClock.label("Full size: $label", f, SystemClock.elapsedRealtime()), progress = f) }
@@ -1841,9 +1871,88 @@ class EditorViewModel(
         dir.listFiles { f -> f.isFile && f.name.startsWith("edit-") }?.sortedByDescending { it.lastModified() }?.drop(MAX_REPORTS)?.forEach { it.delete() }
     }
 
+    /** The steps up to and including the last AI step, which [prepareFullAi] runs at full size. */
+    private fun fullAiStepsOf(steps: List<EditStep>): List<EditStep> = steps.take(steps.indexOfLast { it.tool.kind == ToolKind.AI } + 1)
+
+    /**
+     * Starts the AI steps of [steps] at full size in the background, unless they are already
+     * running or done.
+     */
+    private fun prepareFullAi(steps: List<EditStep>) {
+        if (cleared || _state.value.session != null || _state.value.saving) return
+        val prefix = fullAiStepsOf(steps)
+        val kept = fullAi
+        if (kept != null && kept.steps == prefix && !kept.job.isCancelled) return
+        cancelFullAi()
+        if (prefix.isEmpty() || fullWidth == 0) return
+        // An upscale's full-size result is 4 to 16 times the photo's memory: it is not held while
+        // editing goes on, so its save still runs it then.
+        if (EditHistory(prefix).scale > 1) return
+        val installed = _state.value.installed
+        val faces = originalFaces
+        val started = SystemClock.elapsedRealtime()
+        lateinit var holder: FullAi
+        val job = outlives.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            val full = fullSize()
+            editor.render(full, Frame.IDENTITY, faces, prefix, installed, checkIdentity = true) { label, f ->
+                holder.label = label
+                holder.fraction = f
+            }.also { r ->
+                val ms = SystemClock.elapsedRealtime() - started
+                diagnostics.event(TAG, "Full-size AI ready in $ms ms: ${r.reports.joinToString { "${it.tool} ${if (it.applied) "applied" else it.note}" }}")
+            }
+        }
+        holder = FullAi(prefix, job, started)
+        fullAi = holder
+        job.start()
+    }
+
+    private fun cancelFullAi() {
+        val kept = fullAi ?: return
+        fullAi = null
+        if (kept.job.isActive) kept.job.cancel()
+    }
+
+    /** The background run that covers the first AI steps of [steps], if one is going or done. */
+    private fun fullAiFor(steps: List<EditStep>): FullAi? {
+        val prefix = fullAiStepsOf(steps)
+        return fullAi?.takeIf { prefix.isNotEmpty() && it.steps == prefix && !it.job.isCancelled }
+    }
+
+    private class Prepared(val steps: List<EditStep>, val result: RenderResult)
+
+    /** Waits for [run], showing its progress as the save's, or null when it did not finish. */
+    private suspend fun awaitFullAi(run: FullAi): Prepared? = coroutineScope {
+        val ticker = launch {
+            while (true) {
+                if (run.label.isNotEmpty()) {
+                    val text = progressClock.label("Full size: ${run.label}", run.fraction, SystemClock.elapsedRealtime())
+                    _state.update { it.copy(busy = text, progress = run.fraction) }
+                }
+                delay(250)
+            }
+        }
+        try {
+            val r = run.job.await()
+            if (r.bitmap.isRecycled) null else Prepared(run.steps, r).also {
+                val waited = SystemClock.elapsedRealtime() - run.started
+                diagnostics.event(TAG, "Save used the full-size AI result started ${waited / 1000} s before")
+            }
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        } catch (e: Exception) {
+            diagnostics.warn(TAG, "Full-size AI in the background failed: ${e.message}")
+            null
+        } finally {
+            ticker.cancel()
+        }
+    }
+
     override fun onCleared() {
         cleared = true
         val job = saveJob
+        if (job?.isActive != true) cancelFullAi()
         if (job?.isActive == true) {
             // The save goes on in the background; the models and the GPU are let go once it ends.
             Toast.makeText(context, "Still saving your copy. It will be in Pictures/PresetCam", Toast.LENGTH_LONG).show()
