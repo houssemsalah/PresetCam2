@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -276,7 +277,7 @@ fun FloatingShutter(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = 
     val density = LocalDensity.current
     var offsetX by remember { mutableFloatStateOf(Float.NaN) }
     var offsetY by remember { mutableFloatStateOf(Float.NaN) }
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
         val sizePx = with(density) { FLOATING_SIZE.toPx() }
         val maxX = constraints.maxWidth - sizePx
         val maxY = constraints.maxHeight - sizePx

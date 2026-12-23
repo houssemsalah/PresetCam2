@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -126,7 +127,10 @@ fun TrackingOverlay(tracking: TrackingUi?, modifier: Modifier = Modifier) {
     val box = tracking.box
     val searching = tracking.state == TrackState.SEARCHING
     val alpha by animateFloatAsState(if (tracking.confident) 1f else 0.5f, tween(150), label = "trackAlpha")
-    BoxWithConstraints(modifier.fillMaxSize().semantics { contentDescription = if (searching) "Looking for the tracked subject" else "Tracking subject" }) {
+    BoxWithConstraints(
+        modifier.fillMaxSize().semantics { contentDescription = if (searching) "Looking for the tracked subject" else "Tracking subject" },
+        contentAlignment = AbsoluteAlignment.TopLeft,
+    ) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         Canvas(Modifier.fillMaxSize().alpha(alpha)) {

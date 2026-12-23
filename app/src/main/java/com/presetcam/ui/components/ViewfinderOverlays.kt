@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -101,7 +102,8 @@ fun FocusReticle(position: Offset?, key: Long, modifier: Modifier = Modifier) {
         alpha.animateTo(0f, tween(durationMillis = 600, delayMillis = 1400))
     }
     val sizePx = with(LocalDensity.current) { 72.dp.toPx() }
-    Box(modifier.fillMaxSize()) {
+    // Top left, not top start: the position is in sensor pixels, which RTL must not mirror.
+    Box(modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
         Canvas(
             Modifier
                 .absoluteOffset { IntOffset((position.x - sizePx / 2).roundToInt(), (position.y - sizePx / 2).roundToInt()) }
