@@ -109,19 +109,42 @@ object TiledRunner {
  * @property meanError mean absolute difference of the block averages (0..1).
  * @property worstBlock the largest single-block difference.
  * @property colourShift mean signed difference per channel, R, G, B.
+ * @property outliers how many blocks differ by more than [MAX_WORST].
+ *
+ * A result passes when it is close on average, shifts no colour, has no block past
+ * [HARD_WORST] and at most one block in [OUTLIER_SHARE] past [MAX_WORST]. A photo of millions of
+ * pixels has tens of thousands of blocks, and one of them a little over the line (a grain cluster
+ * or a specular point the denoiser smoothed) is no reason to throw a minutes-long result away;
+ * an invented shape differs by far more, or over many blocks, and still fails.
  */
-data class FidelityReport(val meanError: Float, val worstBlock: Float, val colourShift: List<Float>, val blocks: Int) {
+data class FidelityReport(
+    val meanError: Float,
+    val worstBlock: Float,
+    val colourShift: List<Float>,
+    val blocks: Int,
+    val outliers: Int = if (worstBlock > MAX_WORST) 1 else 0,
+) {
     val passed: Boolean
-        get() = blocks == 0 || (meanError <= MAX_MEAN && worstBlock <= MAX_WORST && colourShift.all { abs(it) <= MAX_SHIFT })
+        get() = blocks == 0 || (
+            meanError <= MAX_MEAN &&
+                worstBlock <= HARD_WORST &&
+                outliers <= allowedOutliers(blocks) &&
+                colourShift.all { abs(it) <= MAX_SHIFT }
+            )
 
     val summary: String
-        get() = "mean %.4f, worst %.3f, shift R%+.4f G%+.4f B%+.4f over %d blocks".format(
-            meanError, worstBlock, colourShift[0], colourShift[1], colourShift[2], blocks,
+        get() = "mean %.4f, worst %.3f, %d over %.2f, shift R%+.4f G%+.4f B%+.4f over %d blocks".format(
+            meanError, worstBlock, outliers, MAX_WORST, colourShift[0], colourShift[1], colourShift[2], blocks,
         )
 
     companion object {
         const val MAX_MEAN: Float = 0.015f
         const val MAX_WORST: Float = 0.12f
+        const val HARD_WORST: Float = 0.2f
+        const val OUTLIER_SHARE: Int = 2000
+
+        /** Blocks allowed past [MAX_WORST]: none in a small image, one per [OUTLIER_SHARE] in a large one. */
+        fun allowedOutliers(blocks: Int): Int = blocks / OUTLIER_SHARE
         const val MAX_SHIFT: Float = 0.008f
     }
 }
@@ -129,6 +152,7 @@ data class FidelityReport(val meanError: Float, val worstBlock: Float, val colou
 internal class FidelityMeter(private val scale: Int) {
     private var sumAbs = 0.0
     private var worst = 0f
+    private var outliers = 0
     private val shift = DoubleArray(3)
     private var count = 0
 
@@ -148,6 +172,7 @@ internal class FidelityMeter(private val scale: Int) {
                 blockErr /= 3f
                 sumAbs += blockErr
                 worst = max(worst, blockErr)
+                if (blockErr > FidelityReport.MAX_WORST) outliers++
                 count++
             }
         }
@@ -155,7 +180,7 @@ internal class FidelityMeter(private val scale: Int) {
 
     fun report(): FidelityReport =
         if (count == 0) FidelityReport(0f, 0f, listOf(0f, 0f, 0f), 0)
-        else FidelityReport((sumAbs / count).toFloat(), worst, shift.map { (it / count).toFloat() }, count)
+        else FidelityReport((sumAbs / count).toFloat(), worst, shift.map { (it / count).toFloat() }, count, outliers)
 
     private fun mean(plane: Plane, x0: Int, y0: Int, n: Int): Float {
         var s = 0f
