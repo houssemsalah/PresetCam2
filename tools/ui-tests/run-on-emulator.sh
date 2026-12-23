@@ -115,7 +115,12 @@ run_startup() {
   sleep 4
   adb shell am profile stop "$APP" || true
   sleep 4
-  adb pull /data/local/tmp/startup.trace "$OUT/startup.trace" >/dev/null 2>&1 || echo "no startup trace"
+  if adb pull /data/local/tmp/startup.trace "$OUT/startup.trace" >/dev/null 2>&1; then
+    # The slowest methods on the main thread during that launch, printed so the log alone names them.
+    python3 "$(dirname "$0")/dmtrace_summary.py" "$OUT/startup.trace" main 45 || echo "startup trace not readable"
+  else
+    echo "no startup trace"
+  fi
   local count
   count=$(grep -c '^[0-9]' "$OUT/startup.txt" || true)
   echo "::endgroup::"
