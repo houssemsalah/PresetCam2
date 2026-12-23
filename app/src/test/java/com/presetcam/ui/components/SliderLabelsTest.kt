@@ -58,7 +58,9 @@ class SliderLabelsTest {
     @Test
     fun `the check finds the sliders`() {
         val total = ui.walkTopDown().filter { it.isFile && it.extension == "kt" }.sumOf { call.findAll(it.readText()).count() }
-        assertTrue("found only $total slider calls; the scan is not reading the screens", total >= 15)
+        // The photo editor's sliders became rulers (ValueRuler, labelled by its own semantics), so
+        // fewer Slider calls remain; a dozen still means the scan is reading the screens.
+        assertTrue("found only $total slider calls; the scan is not reading the screens", total >= 12)
     }
 
     private companion object {
