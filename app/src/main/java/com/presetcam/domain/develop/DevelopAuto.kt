@@ -1,5 +1,6 @@
 package com.presetcam.domain.develop
 
+import com.presetcam.domain.ai.NoiseLevel
 import com.presetcam.domain.edit.ColorMath
 import kotlin.math.abs
 import kotlin.math.ln
@@ -22,10 +23,21 @@ import kotlin.math.sqrt
  * - **Enhance** is Auto plus white balance, colour and presence (texture, clarity, dehaze when
  *   the photo is hazy), with an amount, like the magic wand on iPhone or Samsung's auto adjust.
  *
+ * Both are measured, not stretched: every correction is scaled by how much the photo needs it,
+ * so a photo that is already well exposed (most phone photos are) changes only a little, and a
+ * scene keeps its own mood (a dim room stays a little dim, a bright beach stays bright). When the
+ * photo has faces, exposure keeps them in a natural brightness band, and Enhance keeps texture
+ * and clarity light on a portrait so skin doesn't turn gritty.
+ *
  * Everything here is plain Kotlin on ARGB pixels, so it is tested on the JVM and runs on any
  * thread.
  */
 object DevelopAuto {
+    /** A face, as fractions (0..1) of the photo's width and height. */
+    data class FaceArea(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+        val area: Float get() = max(0f, right - left) * max(0f, bottom - top)
+    }
+
     /** Long side of the copy Auto measures on. */
     const val WORK_SIZE: Int = 224
 
@@ -140,72 +152,199 @@ object DevelopAuto {
      * settings, such as white balance, stay and are taken into account). Returns the values of
      * [TONE_PARAMS].
      */
-    fun auto(work: Work, base: DevelopSettings = DevelopSettings.DEFAULT): Map<DevelopParam, Float> {
+    fun auto(work: Work, base: DevelopSettings = DevelopSettings.DEFAULT, faces: List<FaceArea> = emptyList()): Map<DevelopParam, Float> {
         val start = base.with(TONE_PARAMS.associateWith { it.default })
         val before = work.measure(start)
+        // How much the photo needs fixing, 0..1. A good photo only gets a light touch, so Auto
+        // never turns it into a flat, over-processed "HDR" look.
+        val gentle = 0.4f + 0.6f * need(before)
 
         // 1. Recover highlights and open shadows in proportion to how much of the photo needs it.
-        val brightShare = before.above(0.82f)
+        // A bright wall or sky that still holds detail is left bright: pulling it down only greys
+        // it and flattens the photo (the "washed out" look). Highlights move for real clipping, or
+        // for a large share of the photo close to white, and only as much as that needs.
+        val nearWhite = before.above(0.93f)
         val clipped = before.clippedHigh
         val highlights = -(when {
-            clipped > 0.002f || brightShare > 0.04f -> 12f + 260f * brightShare + 3000f * clipped
-            else -> 120f * brightShare
-        }).coerceIn(0f, 70f)
+            clipped > 0.002f -> 12f + 120f * nearWhite + 2600f * clipped
+            nearWhite > 0.05f -> 60f * nearWhite
+            else -> 0f
+        }).coerceIn(0f, 55f) * max(gentle, ColorMath.smoothstep(0.002f, 0.03f, clipped))
         val darkShare = before.below(0.18f)
-        val shadows = (220f * darkShare * (1f - darkShare)).coerceIn(0f, 55f)
+        val shadows = if (darkShare < 0.06f) 0f else (150f * darkShare * (1f - darkShare)).coerceIn(0f, 42f) * gentle
         var s = start.with(mapOf(DevelopParam.HIGHLIGHTS to highlights, DevelopParam.SHADOWS to shadows))
 
-        // 2. Exposure: bring the photo's key toward mid-grey, but keep a low-key scene low-key.
+        // 2. Exposure: toward mid-grey, keeping much of the scene's own key (its mood), and
+        // compressing big errors (a badly underexposed photo is a mistake, not a look).
         val now = work.measure(s)
         val key = keyOf(now)
         val nightLike = key < 0.16f && now.at(0.99f) > 0.75f
-        val wanted = if (nightLike) min(0.3f, key + 0.08f) else KEY + (key - KEY) * 0.25f
-        val ev = solve(-2.5f, 2.5f, maxEv(nightLike)) { e -> keyOf(work.measure(s.with(DevelopParam.EXPOSURE, e))) - wanted }
+        val wanted = if (nightLike) min(0.3f, key + 0.06f) else KEY + KEY_KEEP * soft(key - KEY, KEY_SOFT)
+        var ev = solve(-maxEv(nightLike), maxEv(nightLike)) { e -> keyOf(work.measure(s.with(DevelopParam.EXPOSURE, e))) - wanted }
+
+        // Faces: keep each in a natural band. Only a face that ends too dark (backlit) or too
+        // bright moves the exposure; a face inside the band, whatever its skin tone, is left as it is.
+        val boxes = faces.filter { it.area > MIN_FACE }
+        if (boxes.isNotEmpty()) {
+            val face = faceBrightness(work, work.develop(s.with(DevelopParam.EXPOSURE, ev)), boxes)
+            if (face != null && (face < FACE_LOW || face > FACE_HIGH)) {
+                val target = if (face < FACE_LOW) FACE_LOW else FACE_HIGH
+                val lo = if (face < FACE_LOW) ev else max(-maxEv(nightLike), ev - FACE_DOWN)
+                val hi = if (face < FACE_LOW) min(maxEv(nightLike), ev + FACE_UP) else ev
+                val faceEv = solve(lo, hi) { e -> (faceBrightness(work, work.develop(s.with(DevelopParam.EXPOSURE, e)), boxes) ?: target) - target }
+                ev += (faceEv - ev) * FACE_WEIGHT
+            }
+        }
+        // A bright scene (a white room, a beach) is never pushed brighter: that is what makes a
+        // well-lit indoor photo look washed out. It may still come down, or brighten a face that
+        // is genuinely too dark.
+        if (key > KEY && ev > 0f) {
+            val faceDark = boxes.isNotEmpty() && (faceBrightness(work, work.develop(s), boxes) ?: 1f) < FACE_LOW
+            if (!faceDark) ev = 0f
+        }
+        // Phone photos come already tone-mapped, so a big lift is almost never what the scene
+        // needs: past half a stop the lift is eased, and it stays under a stop and a half.
+        if (ev > 0f && !nightLike) ev = soft(ev, EV_UP_SOFT)
         s = s.with(DevelopParam.EXPOSURE, ev)
 
-        // 3. Whites: the brightest detail just below white, never more clipping than before.
+        // 3. Whites: only when the brightest detail sits clearly below white (a flat photo) or
+        // clips; a photo whose highlights already sit right is left alone. Never more clipping than before.
+        val top = work.measure(s)
         val clipBefore = max(before.clippedHigh, 0.0005f)
-        val whites = solve(-60f, 50f) { w ->
-            val t = work.measure(s.with(DevelopParam.WHITES, w))
-            if (t.clippedHigh > clipBefore * 1.5f + 0.0005f) 1f else t.at(0.995f) - 0.955f
+        // When a big part of the photo is bright (a white wall, an overcast sky), lifting the white
+        // point turns all of it paper-white, so the lift stays small and stops short of white.
+        val brightArea = ColorMath.smoothstep(0.08f, 0.3f, top.above(0.78f))
+        val whitePoint = WHITE_POINT - 0.04f * brightArea
+        val whitesCap = 40f - 28f * brightArea
+        val whites = if (top.at(0.995f) in (whitePoint - 0.05f)..0.985f && top.clippedHigh <= clipBefore * 1.5f + 0.0005f) {
+            0f
+        } else {
+            solve(-60f, whitesCap) { w ->
+                val t = work.measure(s.with(DevelopParam.WHITES, w))
+                if (t.clippedHigh > clipBefore * 1.5f + 0.0005f) 1f else t.at(0.995f) - whitePoint
+            }
         }
         s = s.with(DevelopParam.WHITES, whites)
 
-        // 4. Blacks: the darkest detail near black, keeping some depth in the shadows.
+        // 4. Blacks: only a lifted (grey) or crushed bottom moves, to a soft black with depth
+        // (about sRGB 10, like a well-processed photo, never crushed to pure black).
         val tones = work.measure(s)
         val low = tones.at(0.005f)
-        val blacks = if (low > 0.04f || low < 0.012f) {
-            solve(BLACKS_FLOOR - BLACKS_HAZE * ColorMath.smoothstep(0.22f, 0.4f, low), 30f) { b -> work.measure(s.with(DevelopParam.BLACKS, b)).at(0.005f) - 0.025f }
+        val blacks = if (low > BLACKS_LIFTED || low < 0.03f) {
+            solve(BLACKS_FLOOR - BLACKS_HAZE * ColorMath.smoothstep(0.22f, 0.4f, low), 30f) { b -> work.measure(s.with(DevelopParam.BLACKS, b)).at(0.005f) - BLACK_POINT }
         } else {
             0f
         }
         s = s.with(DevelopParam.BLACKS, blacks)
 
         // 5. Contrast for a flat photo, a little less for a harsh one.
-        val spread = work.measure(s).spread
-        val contrast = when {
-            spread < 0.35f -> (0.35f - spread) * 110f
-            spread > 0.62f -> -(spread - 0.62f) * 60f
+        // Measured in the midtones, where faces and most subjects sit: a white wall beside a dark
+        // sofa makes the whole range look wide even when the subject itself is flat.
+        val measured = work.measure(s)
+        val spread = measured.spread
+        val mid = measured.at(0.75f) - measured.at(0.25f)
+        var contrast = when {
+            spread < 0.33f -> (0.33f - spread) * 90f
+            spread > 0.72f -> -(spread - 0.72f) * 50f
             else -> 0f
-        }.coerceIn(-12f, 22f)
+        } + (0.34f - mid).coerceAtLeast(0f) * 40f
+        // A face gets a little depth so skin and beard don't look grey and hazy.
+        if (boxes.isNotEmpty() && spread < 0.72f) contrast += 5f
+        contrast = contrast.coerceIn(-10f, 18f)
         s = s.with(DevelopParam.CONTRAST, contrast)
 
-        // 6. Colour: lift muted photos, leave colourful ones alone.
+        // 6. Colour: lift muted photos a little, leave colourful ones alone (vibrance protects skin).
         val chroma = medianChroma(work.develop(s))
-        val vibrance = (28f - 220f * chroma).coerceIn(4f, 25f)
-        val saturation = (6f - 40f * chroma).coerceIn(0f, 5f)
+        val vibrance = (22f - 200f * chroma).coerceIn(0f, 18f) * gentle
+        val saturation = (4f - 40f * chroma).coerceIn(0f, 3f) * gentle
         s = s.with(mapOf(DevelopParam.VIBRANCE to vibrance, DevelopParam.SATURATION to saturation))
-        return TONE_PARAMS.associateWith { s[it] }
+        return TONE_PARAMS.associateWith { kotlin.math.round(s[it] * 100f) / 100f }
     }
 
+    /**
+     * How far the photo is from a well-exposed one, 0..1: off-key, clipped, flat or harsh, a
+     * grey (lifted) or deep dark bottom. A phone photo that was already tone-mapped scores low.
+     */
+    fun need(t: Tones): Float {
+        val offKey = ColorMath.smoothstep(0.03f, 0.15f, abs(keyOf(t) - KEY))
+        val clip = ColorMath.smoothstep(0.002f, 0.02f, t.clippedHigh)
+        val flat = ColorMath.smoothstep(0.42f, 0.25f, t.spread)
+        val harsh = ColorMath.smoothstep(0.62f, 0.78f, t.spread)
+        val lifted = ColorMath.smoothstep(0.16f, 0.28f, t.at(0.005f))
+        val dark = ColorMath.smoothstep(0.12f, 0.35f, t.below(0.12f))
+        return maxOf(offKey, clip, flat, harsh, lifted, dark)
+    }
+
+    /**
+     * Median perceptual brightness of the faces in [developed] (the work copy after develop),
+     * from the middle of each face box so hair and background stay out, or null when too few
+     * pixels are left.
+     */
+    private fun faceBrightness(work: Work, developed: IntArray, faces: List<FaceArea>): Float? {
+        val values = ArrayList<Float>()
+        val skin = ArrayList<Float>()
+        val lin = FloatArray(3)
+        val lab = FloatArray(3)
+        for (f in faces) {
+            val cx = (f.left + f.right) / 2f
+            val cy = (f.top + f.bottom) / 2f
+            val hw = (f.right - f.left) * 0.3f
+            val hh = (f.bottom - f.top) * 0.3f
+            val x0 = ((cx - hw) * work.width).toInt().coerceIn(0, work.width - 1)
+            val x1 = ((cx + hw) * work.width).toInt().coerceIn(0, work.width - 1)
+            val y0 = ((cy - hh) * work.height).toInt().coerceIn(0, work.height - 1)
+            val y1 = ((cy + hh) * work.height).toInt().coerceIn(0, work.height - 1)
+            for (y in y0..y1) for (x in x0..x1) {
+                val c = developed[y * work.width + x]
+                lin[0] = ColorMath.srgbToLinearExact(((c shr 16) and 0xFF) / 255f)
+                lin[1] = ColorMath.srgbToLinearExact(((c shr 8) and 0xFF) / 255f)
+                lin[2] = ColorMath.srgbToLinearExact((c and 0xFF) / 255f)
+                val v = max(ColorMath.luminance(lin[0], lin[1], lin[2]), 0f).pow(DevelopKernel.INV_GAMMA)
+                values += v
+                if (DevelopKernel.skinWeight(lin, lab) > 0.35f) skin += v
+            }
+        }
+        // Skin only: a beard, glasses or dark hair inside the face box would read the face as
+        // dark and push the whole photo brighter. Without enough skin (very dark or very lit skin
+        // can miss the skin test), the middle of the box stands in for it.
+        if (skin.size >= MIN_FACE_PIXELS && skin.size >= values.size / 6) {
+            skin.sort()
+            return skin[skin.size / 2]
+        }
+        if (values.size < MIN_FACE_PIXELS) return null
+        values.sort()
+        return values[values.size / 2]
+    }
+
+    /** Faces smaller than this share of the photo are too small to meter on. */
+    private const val MIN_FACE = 0.002f
+    private const val MIN_FACE_PIXELS = 12
+
+    /** A face's natural brightness band (perceptual); outside it, exposure moves toward the band's edge. */
+    private const val FACE_LOW = 0.30f
+    private const val FACE_HIGH = 0.76f
+    private const val FACE_UP = 0.6f
+    private const val FACE_DOWN = 0.7f
+    private const val FACE_WEIGHT = 0.75f
+
+    /** Share of the scene's own brightness (its mood) that Auto keeps, and how far that offset reaches. */
+    private const val KEY_KEEP = 0.8f
+    private const val KEY_SOFT = 0.09f
+    private const val EV_UP_SOFT = 1.5f
+    private const val WHITE_POINT = 0.95f
+    private const val BLACK_POINT = 0.06f
+
+    /** Darkest parts brighter than this read as lifted grey (about sRGB 22), so Blacks deepens them. */
+    private const val BLACKS_LIFTED = 0.085f
+
     /** Blacks reaches this far, and [BLACKS_HAZE] further on a hazy photo whose darkest parts are lifted grey. */
-    private const val BLACKS_FLOOR = -50f
+    private const val BLACKS_FLOOR = -60f
     private const val BLACKS_HAZE = 45f
 
     /** Mid-grey key in perceptual brightness: the log-average a well-exposed photo sits at. */
     private const val KEY = 0.43f
 
-    private fun maxEv(night: Boolean): Float = if (night) 1.0f else 2.5f
+    private fun maxEv(night: Boolean): Float = if (night) 1.0f else 2.0f
 
     /**
      * The photo's key: a log-average of brightness (so a few bright lamps don't decide it),
@@ -213,7 +352,7 @@ object DevelopAuto {
      */
     private fun keyOf(t: Tones): Float {
         val logAvg = kotlin.math.exp(t.meanLog.toDouble()).toFloat().pow(DevelopKernel.INV_GAMMA)
-        return 0.5f * logAvg + 0.5f * t.median
+        return 0.3f * logAvg + 0.7f * t.median
     }
 
     /**
@@ -263,7 +402,7 @@ object DevelopAuto {
      * (a sunset, candles) keeps a little more, because that light is often the point of the
      * photo.
      */
-    fun whiteBalance(work: Work): Pair<Float, Float> {
+    fun whiteBalance(work: Work, faces: Boolean = false): Pair<Float, Float> {
         val light = light(work) ?: return 0f to 0f
         val full = WhiteBalance.neutralise(light)
         var temp = full.temp
@@ -271,6 +410,9 @@ object DevelopAuto {
             // Removing warmth: keep 15% of it, and a little more of a very warm light (a sunset,
             // candles), which is usually why the photo was taken.
             temp *= 0.85f * (1f - 0.25f * ColorMath.smoothstep(-40f, -80f, temp))
+            // Skin reads as cold, grey or blue long before a wall looks warm, and mixed light (a
+            // warm lamp beside blue LEDs) fools the grey finder, so a portrait is only cooled a little.
+            if (faces) temp = max(temp * 0.35f, -FACE_COOL_LIMIT)
         } else {
             // Removing coolness (shade, blue hour): keep some of the mood, and much more of it
             // in a dim scene, where a blue light is the look rather than a mistake.
@@ -279,7 +421,7 @@ object DevelopAuto {
         }
         // Real light varies mostly along warm-cool; a strong green or magenta reading is more
         // often a coloured object taken for grey, so Tint moves less and never to an extreme.
-        val tint = soft(full.tint * TINT_SHARE, TINT_LIMIT)
+        val tint = soft(full.tint * TINT_SHARE, if (faces) TINT_LIMIT_FACES else TINT_LIMIT)
         return kotlin.math.round(temp) to kotlin.math.round(tint)
     }
 
@@ -287,8 +429,12 @@ object DevelopAuto {
     private fun soft(x: Float, limit: Float): Float = limit * kotlin.math.tanh(x / limit)
 
     private const val COOL_KEEP = 0.75f
+    private const val FACE_COOL_LIMIT = 12f
     private const val TINT_SHARE = 0.9f
-    private const val TINT_LIMIT = 50f
+    private const val TINT_LIMIT = 30f
+
+    /** With faces, a green or magenta shift shows on skin first (grey-pink or sickly), so it stays small. */
+    private const val TINT_LIMIT_FACES = 10f
     private const val TEMP_LIMIT = 75f
 
     /**
@@ -409,23 +555,77 @@ object DevelopAuto {
      * balance, a touch more colour, and presence where the photo can take it. Returns the values
      * of [ENHANCE_PARAMS].
      */
-    fun enhance(work: Work, base: DevelopSettings = DevelopSettings.DEFAULT): Map<DevelopParam, Float> {
-        val (temp, tint) = whiteBalance(work)
+    fun enhance(work: Work, base: DevelopSettings = DevelopSettings.DEFAULT, faces: List<FaceArea> = emptyList()): Map<DevelopParam, Float> {
+        val (temp, tint) = whiteBalance(work, faces.any { it.area > MIN_FACE })
         val balanced = base.with(mapOf(DevelopParam.TEMPERATURE to temp, DevelopParam.TINT to tint))
-        val tone = auto(work, balanced)
+        val tone = auto(work, balanced, faces)
         var s = balanced.with(tone)
         val tones = work.measure(s)
         val hazy = haze(work)
         val flat = ColorMath.smoothstep(0.55f, 0.3f, tones.spread)
+        val gentle = 0.5f + 0.5f * need(work.measure(base.with(TONE_PARAMS.associateWith { it.default })))
+        // A portrait (faces covering much of the frame) gets little texture and clarity: both
+        // show pores and blemishes and make skin look harsh and fake.
+        val portrait = ColorMath.smoothstep(0.02f, 0.12f, faces.sumOf { it.area.toDouble() }.toFloat())
+        val presence = 1f - 0.7f * portrait
         val changes = mapOf(
-            DevelopParam.VIBRANCE to (s[DevelopParam.VIBRANCE] + 8f).coerceAtMost(32f),
-            DevelopParam.TEXTURE to 10f,
-            DevelopParam.CLARITY to 6f + 8f * flat,
-            DevelopParam.DEHAZE to 25f * hazy,
-            DevelopParam.SHADOWS to (s[DevelopParam.SHADOWS] + 6f).coerceAtMost(60f),
+            DevelopParam.VIBRANCE to (s[DevelopParam.VIBRANCE] + 6f * gentle).coerceAtMost(26f),
+            DevelopParam.TEXTURE to 7f * presence,
+            DevelopParam.CLARITY to (3f + 7f * flat) * presence,
+            DevelopParam.DEHAZE to 22f * hazy,
+            DevelopParam.SHADOWS to (s[DevelopParam.SHADOWS] + if (tones.below(0.18f) > 0.08f) 4f else 0f).coerceAtMost(45f),
         )
         s = s.with(changes)
-        return ENHANCE_PARAMS.associateWith { s[it] }
+        return ENHANCE_PARAMS.associateWith { kotlin.math.round(s[it] * 100f) / 100f }
+    }
+
+    /** What Smart retouch sets, on top of [ENHANCE_PARAMS]. */
+    val RETOUCH_PARAMS: List<DevelopParam> = ENHANCE_PARAMS + listOf(
+        DevelopParam.NOISE_REDUCTION, DevelopParam.COLOR_NOISE, DevelopParam.SHARPENING, DevelopParam.SHARPEN_MASKING,
+    )
+
+    /**
+     * Smart retouch: the whole photo in one tap, as a careful editor would do it. Enhance's light,
+     * colour and white balance (face-aware), then detail that fits the photo: grain and colour
+     * speckle cleaned in proportion to the measured [noise] (unless [aiDenoise] runs the AI model
+     * instead), and a light sharpen on clean photos that only touches edges, so skin and flat
+     * areas stay smooth. On portraits texture and clarity stay lower still, so skin never looks
+     * etched. The face retouch itself is a separate step the editor adds.
+     */
+    fun retouch(
+        work: Work,
+        base: DevelopSettings = DevelopSettings.DEFAULT,
+        faces: List<FaceArea> = emptyList(),
+        noise: NoiseLevel? = null,
+        aiDenoise: Boolean = false,
+    ): Map<DevelopParam, Float> {
+        val enhanced = enhance(work, base, faces)
+        var s = base.with(enhanced)
+        val portrait = ColorMath.smoothstep(0.02f, 0.12f, faces.sumOf { it.area.toDouble() }.toFloat())
+        val level = noise ?: NoiseLevel.LOW
+        val (luma, colour) = when (level) {
+            NoiseLevel.CLEAN -> 0f to 0f
+            NoiseLevel.LOW -> 12f to 20f
+            NoiseLevel.MEDIUM -> 28f to 35f
+            NoiseLevel.HIGH -> 42f to 50f
+        }
+        // Phones sharpen their own photos, so only a clean one gets a touch more, on edges only.
+        val sharpen = when (level) {
+            NoiseLevel.CLEAN -> 18f
+            NoiseLevel.LOW -> 10f
+            else -> 0f
+        } * (1f - 0.5f * portrait)
+        val changes = mapOf(
+            DevelopParam.TEXTURE to s[DevelopParam.TEXTURE] * (1f - 0.5f * portrait),
+            DevelopParam.CLARITY to s[DevelopParam.CLARITY] * (1f - 0.4f * portrait),
+            // Never less than what the photo already had: the user's own choices stay.
+            DevelopParam.NOISE_REDUCTION to if (aiDenoise) base[DevelopParam.NOISE_REDUCTION] else max(base[DevelopParam.NOISE_REDUCTION], luma),
+            DevelopParam.COLOR_NOISE to if (aiDenoise) base[DevelopParam.COLOR_NOISE] else max(base[DevelopParam.COLOR_NOISE], colour),
+            DevelopParam.SHARPENING to if (base[DevelopParam.SHARPENING] > 0f) base[DevelopParam.SHARPENING] else sharpen,
+            DevelopParam.SHARPEN_MASKING to if (base[DevelopParam.SHARPENING] <= 0f && sharpen > 0f) 60f else base[DevelopParam.SHARPEN_MASKING],
+        )
+        s = s.with(changes)
+        return RETOUCH_PARAMS.associateWith { kotlin.math.round(s[it] * 100f) / 100f }
     }
 
     /**

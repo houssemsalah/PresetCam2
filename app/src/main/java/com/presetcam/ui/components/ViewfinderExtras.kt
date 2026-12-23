@@ -230,6 +230,44 @@ fun HoldChip(label: String, onHold: (Boolean) -> Unit, modifier: Modifier = Modi
 }
 
 /**
+ * Hold-to-compare for the camera: hold "Normal camera" to see the phone's own camera (no look,
+ * filter, retouch, exposure or white balance change), hold "Preset only" to see the preset
+ * without your changes; let go for the photo as it will be taken. While one is held, a label
+ * says which view is showing, so it's always clear what is applied.
+ */
+@Composable
+fun CompareChips(
+    current: com.presetcam.domain.CameraCompare,
+    presetAvailable: Boolean,
+    onCompare: (com.presetcam.domain.CameraCompare) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.foundation.layout.Row(
+        modifier,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (current == com.presetcam.domain.CameraCompare.NONE) "Hold to compare" else "Showing: ${current.label}",
+            color = if (current == com.presetcam.domain.CameraCompare.NONE) Color.White.copy(alpha = 0.7f) else Color.White,
+            fontSize = 12.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (current == com.presetcam.domain.CameraCompare.NONE) Color.Transparent else CamColors.Scrim)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+        HoldChip(com.presetcam.domain.CameraCompare.NORMAL.label, onHold = { on ->
+            onCompare(if (on) com.presetcam.domain.CameraCompare.NORMAL else com.presetcam.domain.CameraCompare.NONE)
+        })
+        if (presetAvailable) {
+            HoldChip(com.presetcam.domain.CameraCompare.PRESET.label, onHold = { on ->
+                onCompare(if (on) com.presetcam.domain.CameraCompare.PRESET else com.presetcam.domain.CameraCompare.NONE)
+            })
+        }
+    }
+}
+
+/**
  * A second shutter the user can drag anywhere over the viewfinder, for one-handed shooting.
  * Its position is kept for the life of the screen.
  */

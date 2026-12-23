@@ -101,6 +101,16 @@ class GeometryWarper(val transform: GeometryTransform) {
     fun warp(src: IntArray, dst: IntArray, rowStart: Int = 0, rowEnd: Int = outputHeight, outside: Int = 0) {
         require(src.size >= srcW * srcH) { "Source has ${src.size} pixels, needs ${srcW * srcH}" }
         require(dst.size >= outputWidth * outputHeight) { "Destination is too small" }
+        warp(ArgbPixels.of(src), dst, rowStart, rowEnd, outside, dstFirstRow = 0)
+    }
+
+    /**
+     * As [warp], reading the photo from [src] wherever it is kept (a photo too big for the Java
+     * heap stays in native memory) and writing rows [rowStart] until [rowEnd] into [dst], whose
+     * first row is output row [dstFirstRow]. So a huge photo can be warped one band at a time.
+     */
+    fun warp(src: ArgbPixels, dst: IntArray, rowStart: Int, rowEnd: Int, outside: Int, dstFirstRow: Int) {
+        require(dst.size >= (min(outputHeight, rowEnd) - dstFirstRow) * outputWidth) { "Destination is too small" }
         val p = DoubleArray(2)
         val acc = DoubleArray(4)
         val px = DoubleArray(4)
@@ -119,7 +129,7 @@ class GeometryWarper(val transform: GeometryTransform) {
                     acc[0] += px[0]; acc[1] += px[1]; acc[2] += px[2]; acc[3] += px[3]
                     hits++
                 }
-                dst[oy * outputWidth + ox] = if (hits == 0) outside else pack(acc, hits)
+                dst[(oy - dstFirstRow) * outputWidth + ox] = if (hits == 0) outside else pack(acc, hits)
             }
         }
     }
@@ -152,7 +162,7 @@ class GeometryWarper(val transform: GeometryTransform) {
     private fun inside(x: Double, y: Double) = x >= -0.5 && y >= -0.5 && x <= srcW + 0.5 && y <= srcH + 0.5
 
     /** Colour of the source at (x, y) with CA and vignetting corrected: a, r, g, b in 0..255 (doubles). */
-    private fun shade(src: IntArray, x: Double, y: Double, out: DoubleArray, s: Scratch) {
+    private fun shade(src: ArgbPixels, x: Double, y: Double, out: DoubleArray, s: Scratch) {
         val g = sampleArgb(src, x, y, s)
         val a = g[0]
         var r = g[1]
@@ -178,7 +188,7 @@ class GeometryWarper(val transform: GeometryTransform) {
         val wy = DoubleArray(4)
     }
 
-    private fun sampleArgb(src: IntArray, x: Double, y: Double, s: Scratch): DoubleArray {
+    private fun sampleArgb(src: ArgbPixels, x: Double, y: Double, s: Scratch): DoubleArray {
         val res = s.res
         res.fill(0.0)
         val fx = x - 0.5
@@ -251,5 +261,17 @@ class GeometryWarper(val transform: GeometryTransform) {
             val bottom = src[y1 * w + x0] * (1 - tx) + src[y1 * w + x1] * tx
             return top * (1 - ty) + bottom * ty
         }
+    }
+}
+
+/**
+ * ARGB pixels of a photo, row by row, read by index. An [IntArray] for ordinary photos; a native
+ * buffer for one too big for the Java heap, such as a 4x upscale.
+ */
+fun interface ArgbPixels {
+    operator fun get(index: Int): Int
+
+    companion object {
+        fun of(pixels: IntArray): ArgbPixels = ArgbPixels { pixels[it] }
     }
 }

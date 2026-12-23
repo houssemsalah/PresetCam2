@@ -36,8 +36,8 @@ android {
         applicationId = "com.presetcam"
         minSdk = 29
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.16.1"
+        versionCode = 27
+        versionName = "1.16.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The app is used on an S25 Ultra (arm64). The x86, x86_64 and armeabi-v7a copies of
         // LiteRT and ML Kit only grow the APK. The emulator UI tests pass -PallAbis=true.
@@ -85,6 +85,25 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            // The NPU's DSP side (skel) is loaded by the Hexagon processor from a real folder, so
+            // native libraries are extracted on install instead of read from inside the APK.
+            useLegacyPackaging = true
+            // Keep the Hexagon builds for Snapdragon 8 Gen 3 (V75), 8 Elite (V79, Galaxy S25)
+            // and 8 Elite Gen 5 (V81); older chips use the GPU. The QNN GPU and DSP backends
+            // are not used: LiteRT's own GPU delegate covers the GPU.
+            listOf("V66", "V68", "V69", "V73", "V85").forEach { v ->
+                excludes += "**/libQnnHtp${v}Skel.so"
+                excludes += "**/libQnnHtp${v}Stub.so"
+                excludes += "**/libQnnDsp${v}Skel.so"
+                excludes += "**/libQnnDsp${v}Stub.so"
+            }
+            excludes += "**/libQnnDsp.so"
+            excludes += "**/libQnnGpu.so"
+        }
     }
 
     buildFeatures {
@@ -161,6 +180,9 @@ dependencies {
     implementation(libs.tflite)
     implementation(libs.tflite.gpu)
     implementation(libs.tflite.gpu.api)
+    // The phone's NPU (Snapdragon Hexagon) for the AI models, through Qualcomm's QNN delegate.
+    implementation(libs.qnn.delegate)
+    implementation(libs.qnn.runtime)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
     implementation(libs.kotlinx.coroutines.android)

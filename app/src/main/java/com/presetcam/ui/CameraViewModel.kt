@@ -50,7 +50,9 @@ import com.presetcam.diagnostics.DiagnosticsCounts
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.CameraCapabilities
 import com.presetcam.domain.CameraFacing
+import com.presetcam.domain.CameraCompare
 import com.presetcam.domain.CameraPreset
+import com.presetcam.domain.CompareView
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ExposurePlan
@@ -121,7 +123,7 @@ private data class EditState(
 private data class LiveContext(
     val closeUp: Boolean,
     val oisLensIds: Set<String>,
-    val beforeView: Boolean,
+    val compare: CameraCompare,
 )
 
 /** A one-tap suggestion from what the camera sees right now. */
@@ -160,8 +162,12 @@ data class CameraUiState(
     val closeUp: Boolean = false,
     /** The user turned close-up on by hand (the chip); the detector cannot turn it off then. */
     val closeUpForced: Boolean = false,
-    /** True while "hold to see before" shows the image without the look. */
+    /** True while a compare chip is held and the viewfinder shows something other than the photo as it will be taken. */
     val beforeView: Boolean = false,
+    /** Which view a held compare chip shows. */
+    val compare: CameraCompare = CameraCompare.NONE,
+    /** The preset without the user's changes, for "Preset only"; null when they changed nothing that shows. */
+    val compareReference: CameraPreset? = null,
     /** Favourite presets of the current camera and mode (no limit), for the top row. */
     val favourites: List<CameraPreset> = emptyList(),
     val burstCount: Int = 0,
@@ -179,7 +185,8 @@ private data class SessionRequest(
     val facing: LensFacing,
     val assistant: AssistantSettings,
     val capabilities: CameraCapabilities,
-    val beforeView: Boolean,
+    /** What the viewfinder shows while a compare chip is held; null shows the plan's own preset. */
+    val view: CameraPreset?,
     /** Pro video's recorder settings; a change rebinds the video session when idle. */
     val recorder: RecorderSpec = RecorderSpec.DEFAULT,
     /** Viewfinder frames for panorama, motion photos or the palm shutter. */
@@ -222,12 +229,12 @@ class CameraViewModel(
     fun attachHighSpeedTexture(texture: android.graphics.SurfaceTexture?) = engine.attachHighSpeedTexture(texture)
 
     private val forcedCloseUp = MutableStateFlow(false)
-    private val beforeView = MutableStateFlow(false)
+    private val compare = MutableStateFlow(CameraCompare.NONE)
     private val burst = MutableStateFlow(0)
 
-    private val liveContext: StateFlow<LiveContext> = combine(engine.closeUp, forcedCloseUp, engine.oisActiveLensIds, beforeView) { auto, forced, ois, before ->
-        LiveContext(closeUp = auto || forced, oisLensIds = ois, beforeView = before)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, LiveContext(closeUp = false, oisLensIds = emptySet(), beforeView = false))
+    private val liveContext: StateFlow<LiveContext> = combine(engine.closeUp, forcedCloseUp, engine.oisActiveLensIds, compare) { auto, forced, ois, view ->
+        LiveContext(closeUp = auto || forced, oisLensIds = ois, compare = view)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, LiveContext(closeUp = false, oisLensIds = emptySet(), compare = CameraCompare.NONE))
 
     /** True while the working preset is in Smart Auto; the gyroscope runs only then. */
     private val autoOn: StateFlow<Boolean> = edit.map { it.working.smartAuto && it.working.mode == CaptureMode.PHOTO }
@@ -305,7 +312,9 @@ class CameraViewModel(
             captureFlash = e.captureFlash,
             closeUp = closeUp,
             closeUpForced = facts.forced,
-            beforeView = facts.live.beforeView,
+            beforeView = facts.live.compare != CameraCompare.NONE,
+            compare = facts.live.compare,
+            compareReference = CompareView.reference(e.working, stored, DefaultPresets.ALL.firstOrNull { it.id == e.working.id }),
             favourites = list.filter { it.favourite && (it.mode == CaptureMode.VIDEO) == wantVideo && it.facing == wantFacing },
             burstCount = facts.burst,
             autoDecision = facts.auto.takeIf { e.working.smartAuto },
@@ -502,7 +511,8 @@ class CameraViewModel(
                     null
                 } else {
                     val tap = CaptureExtras.frameTapFor(state.mode, plan.preset.extension, state.assistant, state.facing)
-                    SessionRequest(plan, gpuFailures, recovery + refused, state.facing, state.assistant, caps, state.beforeView, recorder, tap)
+                    val view = CompareView.shown(state.compare, plan.preset, state.compareReference)
+                    SessionRequest(plan, gpuFailures, recovery + refused, state.facing, state.assistant, caps, view, recorder, tap)
                 }
             }
                 .distinctUntilChanged()
@@ -511,7 +521,7 @@ class CameraViewModel(
                     recordState(request)
                     val result = engine.apply(
                         owner, surfaceProvider, request.facing, request.plan, request.assistant, request.capabilities,
-                        beforeView = request.beforeView, frameTap = request.frameTap, beforeRebind = beforeRebind,
+                        viewPreset = request.view, frameTap = request.frameTap, beforeRebind = beforeRebind,
                     )
                     when (result) {
                         ApplyResult.Applied, ApplyResult.BusyRecording -> Unit
@@ -633,9 +643,12 @@ class CameraViewModel(
     /** How the phone is held (Surface.ROTATION_*), so photos and videos are saved the right way up. */
     fun setDeviceRotation(rotation: Int) = engine.setDeviceRotation(rotation)
 
-    /** Hold-to-compare: true shows the vendor image without the look, false restores it. */
-    fun setBeforeView(on: Boolean) {
-        beforeView.value = on
+    /** Hold-to-compare: true shows the normal camera, false the photo as it will be taken. */
+    fun setBeforeView(on: Boolean) = setCompare(if (on) CameraCompare.NORMAL else CameraCompare.NONE)
+
+    /** Hold-to-compare: the viewfinder shows [view] until it is set back to [CameraCompare.NONE]. */
+    fun setCompare(view: CameraCompare) {
+        compare.value = view
     }
 
     fun toggleFavourite(id: String) {

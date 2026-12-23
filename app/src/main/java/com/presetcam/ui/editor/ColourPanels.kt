@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Colorize
+import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -151,17 +152,24 @@ private val SECTION_TABS = mapOf(
     DevelopSection.MONO to "B&W",
 )
 
-/** Auto and Enhance, and once either ran, its Strength slider (0 to 150%). */
+/**
+ * Auto, Enhance and Smart retouch, and once one ran, its Strength slider (0 to 150%). Smart
+ * retouch also adds face retouch and AI denoise where the photo needs them, as steps in the list.
+ */
 @Composable
 internal fun AutoRow(state: EditorState, viewModel: EditorViewModel) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AutoKind.entries.forEach { kind ->
             PanelChip(
                 text = kind.label,
-                icon = if (kind == AutoKind.AUTO) Icons.Outlined.AutoFixHigh else Icons.Outlined.AutoAwesome,
+                icon = when (kind) {
+                    AutoKind.AUTO -> Icons.Outlined.AutoFixHigh
+                    AutoKind.ENHANCE -> Icons.Outlined.AutoAwesome
+                    AutoKind.RETOUCH -> Icons.Outlined.Face
+                },
                 selected = state.auto?.kind == kind,
                 enabled = !state.autoBusy && !state.saving && state.preview != null,
                 onClick = { viewModel.runAuto(kind) },

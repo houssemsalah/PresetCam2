@@ -1,0 +1,71 @@
+{
+  "schema": 2,
+  "models": [
+    {
+      "id": "nafnet-sidd-denoise",
+      "task": "denoise",
+      "name": "NAFNet real-photo denoise",
+      "version": "1",
+      "url": "https://github.com/houssemsalah/PresetCam2/releases/download/models/nafnet-sidd-denoise.tflite",
+      "sha256": "f8fbaa422411683c53e802cf7cc7cf9be0a0de00886ad4af057232e26b172a0c",
+      "sizeBytes": 62454048,
+      "licence": "MIT",
+      "source": "https://github.com/megvii-research/NAFNet",
+      "tile": 256,
+      "pad": 32,
+      "minRamMb": 6144,
+      "msPerTileGpu": 110,
+      "range": "unit",
+      "runtime": "litert-1.4.0"
+    },
+    {
+      "id": "realesr-x2plus",
+      "task": "super_resolution_2x",
+      "name": "Real-ESRGAN 2x (native)",
+      "version": "1",
+      "url": "https://github.com/houssemsalah/PresetCam2/releases/download/models/realesr-x2plus.tflite",
+      "sha256": "6309a26eb71d21d69a9b505258fb93cfa0f8122512eb71d3ee021a969527db8a",
+      "sizeBytes": 34062480,
+      "licence": "BSD-3-Clause",
+      "source": "https://github.com/xinntao/Real-ESRGAN",
+      "tile": 256,
+      "pad": 16,
+      "minRamMb": 6144,
+      "range": "unit",
+      "runtime": "litert-1.4.0"
+    },
+    {
+      "id": "realesr-x4plus",
+      "task": "super_resolution_4x",
+      "name": "Real-ESRGAN 4x",
+      "version": "1",
+      "url": "https://github.com/houssemsalah/PresetCam2/releases/download/models/realesr-x4plus.tflite",
+      "sha256": "d0aa312adaaf4675a34a0ea1241f3e20c4de5132d48610306a5766d69a6ed163",
+      "sizeBytes": 34048400,
+      "licence": "BSD-3-Clause",
+      "source": "https://github.com/xinntao/Real-ESRGAN",
+      "tile": 128,
+      "pad": 16,
+      "minRamMb": 8192,
+      "range": "unit",
+      "runtime": "litert-1.4.0"
+    },
+    {
+      "id": "migan-512-eraser",
+      "task": "inpaint",
+      "name": "MI-GAN object eraser",
+      "version": "1",
+      "url": "https://github.com/houssemsalah/PresetCam2/releases/download/models/migan-512-eraser.tflite",
+      "sha256": "ef53f8dca69e5ce29629441128322c4d9a0a527b2a043703e0ab497f2463c25f",
+      "sizeBytes": 16312640,
+      "licence": "MIT",
+      "source": "https://github.com/Picsart-AI-Research/MI-GAN",
+      "tile": 512,
+      "pad": 0,
+      "minRamMb": 6144,
+      "msPerTileGpu": 70,
+      "range": "signed",
+      "runtime": "litert-1.4.0"
+    }
+  ]
+}

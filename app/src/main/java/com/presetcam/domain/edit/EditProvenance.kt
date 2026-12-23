@@ -41,7 +41,7 @@ data class EditProvenance(
         /** Provenance of an edit made of [tools] (only those actually applied). */
         fun of(tools: List<EditTool>): EditProvenance = EditProvenance(
             generated = EditTool.AI_ERASE in tools || EditTool.REMOVE in tools,
-            reconstructed = EditTool.AI_UPSCALE_2X in tools,
+            reconstructed = tools.any { (it.modelTask?.scale ?: 1) > 1 },
             reshaped = tools.any { it.kind == ToolKind.RESHAPE || it == EditTool.BODY_SLIM },
             aiProcessed = tools.any { it.kind == ToolKind.AI },
             tools = tools.map { it.label }.distinct(),

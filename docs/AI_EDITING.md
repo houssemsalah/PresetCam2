@@ -40,9 +40,11 @@ Settings > Editing > Photo editor. Edits a copy of a photo; the original file is
 - **Fidelity check:** after an AI step, 8×8 block averages of the result are compared with the photo.
   A mean error over 1.5%, any block over 12% or a colour shift over 0.8% means the model invented
   or shifted something, and the step is thrown away.
-- **Memory gate:** a step runs only if the phone has at least 6 GB RAM, the output is at most 64 MP and
-  the peak estimate (source + output + model + tile tensors + 600 MB margin) fits in available memory.
-  The editor says why when it refuses.
+- **Memory gate:** a step runs only if the phone has at least 6 GB RAM and the peak estimate of the
+  save (full photo and its copy, output and its developed copy, model, tile tensors, 600 MB margin)
+  fits in available memory. There is no size cap of PresetCam's own (1.16.3): only a JPEG's 65,535
+  pixel side and Android's one-bitmap limit (about 536 MP) refuse an upscale. Crop and rotate of a
+  photo too big for the Java heap runs in bands from native memory. The editor says why when it refuses.
 - **Tiling:** models run on overlapping tiles (pad and keep the core), streamed straight into the
   output, so a 12 MP photo upscaled to 48 MP never needs a 48 MP float buffer.
 - **Runtime:** TensorFlow Lite 2.17 (Apache 2.0), GPU delegate first, CPU fallback, all on one thread.
@@ -144,3 +146,16 @@ Galaxy AI tool at similar strength, and export all three.
 
 AI B (4x, deblur, compression repair, makeup, hair, body, masks and brush, healing, layers,
 background tools, object removal) and the published models (A2).
+
+## Model review (1.16.3)
+
+Each on-device model was checked against newer options that run on a phone and allow commercial use:
+
+- **Denoise, NAFNet SIDD (MIT):** kept. It was trained on real smartphone noise and runs on the GPU in FP16. SCUNet and Restormer are heavier for no visible gain on phone photos.
+- **Upscale, Real-ESRGAN x2plus and x4plus (BSD-3):** kept. SwinIR and HAT score higher on benchmarks but use attention layers the LiteRT GPU delegate can't run, so they would fall back to the CPU and take minutes per photo. realesr-general-x4v3 is faster but softer.
+- **Eraser, MI-GAN 512 (MIT):** kept. LaMa fills large areas a little better but its FFT layers don't run on the LiteRT GPU delegate.
+- **Masks, MediaPipe Selfie Multiclass and Hair (Apache-2.0):** kept. RMBG, SegFormer and EdgeSAM are excluded for licence reasons; Depth Anything V2 Base/Large are non-commercial.
+- **Faces, ML Kit face detection and contours:** kept; face checks now run on a 6000 px copy, so 200 MP photos work.
+- **Runtime:** GPU delegate in FP16 with sustained-speed kernels and a compiled-kernel cache (unchanged). The CPU fallback now uses XNNPACK on up to 6 cores instead of 4.
+- **NPU:** not used yet. Qualcomm's QNN delegate needs per-chip model builds; it's a separate piece of work.
+- **Smart retouch** (new) picks the tools itself: AI denoise when noise is visible and the model is downloaded and fits in memory, the develop sliders otherwise, and the portrait Retouch at a gentle 50 when there are faces.
