@@ -206,6 +206,7 @@ fun GalleryScreen(
                 onClose = onClose,
                 onDelete = viewModel::deleteMany,
                 onAccessChanged = viewModel::refresh,
+                onScope = viewModel::selectScope,
             )
         }
     }
@@ -228,6 +229,7 @@ private fun GalleryGrid(
     onClose: () -> Unit,
     onDelete: (List<GalleryItem>) -> Unit,
     onAccessChanged: () -> Unit,
+    onScope: (GalleryScope) -> Unit,
 ) {
     val context = LocalContext.current
     var selectMode by rememberSaveable { mutableStateOf(false) }
@@ -294,6 +296,17 @@ private fun GalleryGrid(
                 }
             }
         }
+        // Albums, as in the stock gallery: PresetCam's photos, every photo, then the phone's folders.
+        // Every photo and the folders need read access, asked for on the first tap.
+        if (!selectMode) {
+            AlbumRow(
+                scope = state.scope,
+                albums = if (fullAccess) state.albums else emptyList(),
+                onScope = { scope ->
+                    if (scope == GalleryScope.Own || fullAccess) onScope(scope) else askAccess()
+                },
+            )
+        }
         when {
             state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White) }
             state.items.isEmpty() -> Column(
@@ -301,7 +314,7 @@ private fun GalleryGrid(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("No PresetCam photos yet", color = Color.White, fontSize = 18.sp)
+                Text(if (state.scope == GalleryScope.Own) "No PresetCam photos yet" else "No photos here", color = Color.White, fontSize = 18.sp)
                 Text(
                     "Photos you take with PresetCam show here. Use More photos to open others.",
                     color = CamColors.Secondary,
@@ -443,6 +456,36 @@ private fun AccessCard(onAllow: () -> Unit, onDismiss: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onDismiss) { Text("Not now", color = CamColors.Secondary) }
             TextButton(onClick = onAllow) { Text("Allow", color = CamColors.Accent, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+@Composable
+private fun AlbumRow(scope: GalleryScope, albums: List<Pair<String, Int>>, onScope: (GalleryScope) -> Unit) {
+    val choices = buildList {
+        add(GalleryScope.Own to "PresetCam")
+        add(GalleryScope.AllPhotos to "All photos")
+        albums.filter { it.first != OwnPhotosQuery.PHOTO_FOLDER.substringAfterLast('/') }.forEach { (name, count) ->
+            add(GalleryScope.Album(name) to "$name  $count")
+        }
+    }
+    androidx.compose.foundation.lazy.LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+    ) {
+        items(choices.size) { i ->
+            val (choice, label) = choices[i]
+            val on = choice == scope
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (on) Color.White else Color.White.copy(alpha = 0.12f))
+                    .clickable(role = Role.Tab, onClickLabel = "Show $label") { onScope(choice) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+            ) {
+                Text(label, color = if (on) Color.Black else Color.White, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            }
         }
     }
 }

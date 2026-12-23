@@ -99,14 +99,47 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
         return decodeForScreen(uri, maxEdge)?.also { screens.put(key, it) }
     }
 
-    suspend fun loadOwn(includeVideos: Boolean = true): List<GalleryItem> = withContext(Dispatchers.IO) {
+    /**
+     * The albums on the phone with their item counts, Camera first. Empty without read access,
+     * when MediaStore shows only PresetCam's own files.
+     */
+    suspend fun albums(includeVideos: Boolean = true): List<Pair<String, Int>> = withContext(Dispatchers.IO) {
+        val counts = HashMap<String, Int>()
+        try {
+            resolver.query(
+                MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                arrayOf(OwnPhotosQuery.COLUMN_BUCKET),
+                OwnPhotosQuery.phoneSelection(includeVideos, null),
+                null,
+                null,
+            )?.use { c ->
+                val col = c.getColumnIndex(OwnPhotosQuery.COLUMN_BUCKET)
+                if (col >= 0) {
+                    while (c.moveToNext()) {
+                        val name = c.getString(col) ?: continue
+                        counts[name] = (counts[name] ?: 0) + 1
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            diagnostics.warn(TAG, "Album list failed: ${e.message.orEmpty()}")
+        }
+        OwnPhotosQuery.albums(counts)
+    }
+
+    suspend fun loadOwn(includeVideos: Boolean = true, scope: GalleryScope = GalleryScope.Own): List<GalleryItem> = withContext(Dispatchers.IO) {
         val items = ArrayList<GalleryItem>()
+        val (selection, args) = when (scope) {
+            GalleryScope.Own -> OwnPhotosQuery.selection(includeVideos) to OwnPhotosQuery.selectionArgs(includeVideos)
+            GalleryScope.AllPhotos -> OwnPhotosQuery.phoneSelection(includeVideos, null) to null
+            is GalleryScope.Album -> OwnPhotosQuery.phoneSelection(includeVideos, scope.name) to OwnPhotosQuery.phoneSelectionArgs(scope.name)
+        }
         try {
             resolver.query(
                 MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
                 OwnPhotosQuery.projectionFor(Build.VERSION.SDK_INT),
-                OwnPhotosQuery.selection(includeVideos),
-                OwnPhotosQuery.selectionArgs(includeVideos),
+                selection,
+                args,
                 OwnPhotosQuery.SORT_ORDER,
             )?.use { c ->
                 val idCol = c.getColumnIndexOrThrow(OwnPhotosQuery.COLUMN_ID)
@@ -296,4 +329,11 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
 
         private fun thumbnailCacheKb(): Int = (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceAtLeast(4 * 1024)
     }
+}
+
+/** Which photos the gallery lists: PresetCam's own, every photo on the phone, or one album. */
+sealed interface GalleryScope {
+    data object Own : GalleryScope
+    data object AllPhotos : GalleryScope
+    data class Album(val name: String) : GalleryScope
 }

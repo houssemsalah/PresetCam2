@@ -52,6 +52,31 @@ object OwnPhotosQuery {
     fun selectionArgs(includeVideos: Boolean): Array<String> =
         if (includeVideos) arrayOf("$PHOTO_FOLDER%", "$VIDEO_FOLDER%") else arrayOf("$PHOTO_FOLDER%")
 
+    /** The folder a photo sits in, as the phone's own gallery names its albums (Camera, Screenshots...). */
+    const val COLUMN_BUCKET: String = "bucket_display_name"
+
+    /**
+     * Photos (and videos) anywhere on the phone, or only in the album [album] when given. Needs
+     * read access ([GalleryAccess]); without it MediaStore returns only PresetCam's own files.
+     */
+    fun phoneSelection(includeVideos: Boolean, album: String?): String {
+        val types = if (includeVideos) "$COLUMN_MEDIA_TYPE IN ($MEDIA_TYPE_IMAGE, $MEDIA_TYPE_VIDEO)" else "$COLUMN_MEDIA_TYPE = $MEDIA_TYPE_IMAGE"
+        return if (album == null) types else "$types AND $COLUMN_BUCKET = ?"
+    }
+
+    fun phoneSelectionArgs(album: String?): Array<String>? = album?.let { arrayOf(it) }
+
+    /**
+     * Albums from (album name, item count) pairs: the biggest first, with the names the stock
+     * gallery puts on top (Camera, then Screenshots) ahead of the rest. Blank names are dropped.
+     */
+    fun albums(counts: Map<String, Int>): List<Pair<String, Int>> =
+        counts.filterKeys { it.isNotBlank() }.entries
+            .sortedWith(compareBy<Map.Entry<String, Int>> { TOP_ALBUMS.indexOf(it.key).let { i -> if (i < 0) TOP_ALBUMS.size else i } }.thenByDescending { it.value }.thenBy { it.key })
+            .map { it.key to it.value }
+
+    private val TOP_ALBUMS = listOf("Camera", "PresetCam", "Screenshots")
+
     /** Newest first; photos taken in the same second keep the order they were added. */
     const val SORT_ORDER: String = "$COLUMN_DATE_ADDED DESC, $COLUMN_ID DESC"
 

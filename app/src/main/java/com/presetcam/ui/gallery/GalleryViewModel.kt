@@ -50,6 +50,10 @@ class GalleryViewModel(
         val savedCopy: Uri? = null,
         /** A heart on a file that is not PresetCam's: the system asks first. */
         val favouriteConsent: FavouriteConsent? = null,
+        /** Which photos the grid lists: PresetCam's (the default), all, or one album. */
+        val scope: GalleryScope = GalleryScope.Own,
+        /** The phone's albums with their counts; empty without read access. */
+        val albums: List<Pair<String, Int>> = emptyList(),
     )
 
     data class FavouriteConsent(val uri: Uri, val on: Boolean, val request: IntentSender)
@@ -65,10 +69,22 @@ class GalleryViewModel(
         viewModelScope.launch {
             // A photo can be rewritten after capture (its look applied); decode it fresh next time.
             library.forgetScreens()
-            val items = library.loadOwn()
+            val scope = _state.value.scope
+            val items = library.loadOwn(scope = scope)
+            val albums = library.albums()
+            // A newer choice of album wins over this load.
+            if (_state.value.scope != scope) return@launch
+            _state.update { it.copy(albums = albums) }
             val hidden = _state.value.pendingDelete?.entries.orEmpty().map { it.first.id }.toSet()
             _state.update { s -> s.copy(items = items.filter { it.id !in hidden }, loading = false) }
         }
+    }
+
+    /** Lists PresetCam's photos, every photo, or one album (the last two need read access). */
+    fun selectScope(scope: GalleryScope) {
+        if (scope == _state.value.scope) return
+        _state.update { it.copy(scope = scope, loading = true) }
+        refresh()
     }
 
     /** Photos from the system picker; ids are negative so they never clash with MediaStore's. */
@@ -211,7 +227,7 @@ class GalleryViewModel(
             when (val outcome = saver.save(uri, look, LooksSwipeMath.clampIntensity(strength), label)) {
                 is LookCopySaver.Outcome.Saved -> {
                     rememberLook(uri, look, strength)
-                    val items = library.loadOwn()
+                    val items = library.loadOwn(scope = _state.value.scope)
                     _state.update { it.copy(saving = false, items = items, message = "Saved a copy with $label", savedCopy = outcome.uri) }
                 }
                 is LookCopySaver.Outcome.Failed ->

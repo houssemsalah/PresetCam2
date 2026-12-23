@@ -51,4 +51,19 @@ class OwnPhotosQueryTest {
         assertEquals(2, groups[0].second.size)
         assertEquals("21 November", GalleryDays.header(LocalDate.of(2026, 11, 21), today, Locale.UK))
     }
+
+    @Test
+    fun `all photos and one album use the phone's folders`() {
+        assertEquals("media_type IN (1, 3)", OwnPhotosQuery.phoneSelection(includeVideos = true, album = null))
+        assertEquals("media_type = 1 AND bucket_display_name = ?", OwnPhotosQuery.phoneSelection(includeVideos = false, album = "Camera"))
+        assertEquals(listOf("Camera"), OwnPhotosQuery.phoneSelectionArgs("Camera")?.toList())
+        assertEquals(null, OwnPhotosQuery.phoneSelectionArgs(null))
+    }
+
+    @Test
+    fun `albums list Camera first then the biggest`() {
+        val albums = OwnPhotosQuery.albums(mapOf("WhatsApp Images" to 40, "Screenshots" to 90, "Camera" to 12, "Download" to 70, "" to 3))
+        assertEquals(listOf("Camera", "Screenshots", "Download", "WhatsApp Images"), albums.map { it.first })
+        assertEquals(12, albums.first().second)
+    }
 }
