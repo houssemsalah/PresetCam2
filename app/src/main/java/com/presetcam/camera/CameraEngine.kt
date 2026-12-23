@@ -298,6 +298,11 @@ private data class BindKey(
      * which waits for AE to converge and never does with AE off (R4a: a manual still hung 54 s).
      */
     val manualStill: Boolean = false,
+    /**
+     * Photos taken as frames for PresetCam's own merge (Smart, Night, HDR, stacks): saved at JPEG
+     * quality 100, so the merge starts from frames without compression blocks.
+     */
+    val mergeFrames: Boolean = false,
 )
 
 /**
@@ -1236,6 +1241,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             },
             frameTap = frameTap.takeIf { isPhoto && preset.extension == ExtensionKind.NONE },
             manualStill = isPhoto && plan.manual != null && preset.extension == ExtensionKind.NONE,
+            mergeFrames = isPhoto && preset.extension == ExtensionKind.NONE &&
+                ((preset.multiFrame != MultiFrame.OFF && !preset.multiFrame.savesEachFrame) || assistant.hiRes),
         )
     }
 
@@ -1353,6 +1360,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     .setCaptureMode(captureModeFor(key, extension))
                     .setResolutionSelector(captureSelector(key))
                     .setOutputFormat(if (key.ultraHdr) ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR else key.session.photoFormat.toOutputFormat())
+                // Merge frames at full quality; single photos keep CameraX's own choice for the capture mode.
+                if (key.mergeFrames) captureBuilder.setJpegQuality(MERGE_JPEG_QUALITY)
                 key.lockedLensId?.let { Camera2Interop.Extender(captureBuilder).setPhysicalCameraId(it) }
                 if (extension != ExtensionKind.NONE) {
                     // Night / Portrait: show the extension's quick preview and progress while it processes.
@@ -2121,8 +2130,36 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /** Kelvin white balance as manual gains and a colour matrix, or the nearest preset when the camera can't. */
+    /**
+     * Each sensor has its own colour calibration, so manual Kelvin uses the lens that is streaming
+     * (the locked lens, else the one the logical camera reports), and the camera's own otherwise.
+     */
+    private fun kelvinCalibration(caps: CameraCapabilities): DngColour? {
+        val lens = boundKey?.lockedLensId ?: _live3A.value.activeLensId ?: return caps.wbCalibration
+        val cached = synchronized(lensCalibrations) { lensCalibrations[lens] }
+        val calibration = cached ?: run {
+            val read = try {
+                appContext.getSystemService(CameraManager::class.java)?.getCameraCharacteristics(lens)?.let { wbCalibrationOf(it) }
+            } catch (e: IllegalArgumentException) {
+                diagnostics.event(TAG, "No colour calibration for lens $lens", e)
+                null
+            } catch (e: android.hardware.camera2.CameraAccessException) {
+                diagnostics.event(TAG, "No colour calibration for lens $lens", e)
+                null
+            }
+            LensCalibration(read).also { synchronized(lensCalibrations) { lensCalibrations[lens] = it } }
+        }
+        return calibration.colour ?: caps.wbCalibration
+    }
+
+    /** One lens's colour calibration, read once; [colour] null = the lens has none. */
+    private class LensCalibration(val colour: DngColour?)
+
+    /** Colour calibration per physical lens id. */
+    private val lensCalibrations = HashMap<String, LensCalibration>()
+
     private fun applyKelvin(builder: CaptureRequestOptions.Builder, wb: WhiteBalance.Kelvin, caps: CameraCapabilities) {
-        val solution = caps.wbCalibration?.let { ManualWhiteBalance.solve(it, wb.kelvin, wb.tint) }
+        val solution = kelvinCalibration(caps)?.let { ManualWhiteBalance.solve(it, wb.kelvin, wb.tint) }
         if (solution == null) {
             val near = ManualWhiteBalance.nearestPreset(wb.kelvin, caps.awbPresets)
             builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, near?.toAwbMode() ?: CaptureRequest.CONTROL_AWB_MODE_AUTO)
@@ -2456,6 +2493,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val autoSlowestNanos: Long = 0L,
         /** What the plan promised, compared with the camera's report after the shot (spec B-11). */
         val planned: PlannedCapture? = null,
+        /** Hi-Res: the Smart burst is merged by super-resolution onto a finer grid. */
+        val hiRes: Boolean = false,
     )
 
     /**
@@ -3351,7 +3390,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 ultraHdr = tags.ultraHdr,
             )
             // A newer photo being captured owns the badge ("Hold still"); merge progress waits for it.
-            return when (val result = stackProcessor.process(tags.multiFrame, shots, target) { if (!sessionLock.isLocked) _stackProgress.value = it }) {
+            return when (val result = stackProcessor.process(tags.multiFrame, shots, target, tags.hiRes) { if (!sessionLock.isLocked) _stackProgress.value = it }) {
                 is StackProcessor.Result.Saved -> {
                     _perf.update { it.copy(mergeMs = result.mergeMs, saveMs = result.saveMs) }
                     diagnostics.event(TAG, "${tags.multiFrame} saved ${result.uri} from ${result.frames} frames")
@@ -4158,6 +4197,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private const val LIVE_STATE_EVERY_N_FRAMES = 6
         private const val MIN_FRAME_DURATION_NANOS = 33_333_333L
         private const val FOCUS_HOLD_SECONDS = 5L
+
+        /** Merge frames are kept lossless enough that eight of them averaged show no JPEG blocks. */
+        private const val MERGE_JPEG_QUALITY = 100
         /** A manual exposure counts as reached within this share of the wanted value. */
         private const val SETTLE_TOLERANCE = 0.03f
         private const val SETTLE_POLL_MS = 8L
@@ -4239,19 +4281,28 @@ private fun Quality.toDomain(): VideoQuality? = when (this) {
 @androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])
 private fun wbCalibrationOf(info: CameraInfo): DngColour? {
     val c2 = Camera2CameraInfo.from(info)
-    val capabilities = c2.getCameraCharacteristic(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: return null
+    return wbCalibrationOf { key -> c2.getCameraCharacteristic(key) }
+}
+
+/** The same calibration read straight from one (physical) lens's characteristics. */
+private fun wbCalibrationOf(characteristics: CameraCharacteristics): DngColour? = wbCalibrationOf { key -> characteristics.get(key) }
+
+private fun wbCalibrationOf(read: (CameraCharacteristics.Key<Any>) -> Any?): DngColour? {
+    @Suppress("UNCHECKED_CAST")
+    fun <T> get(key: CameraCharacteristics.Key<T>): T? = read(key as CameraCharacteristics.Key<Any>) as T?
+    val capabilities = get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: return null
     if (CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING !in capabilities) return null
-    val awb = c2.getCameraCharacteristic(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES) ?: return null
+    val awb = get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES) ?: return null
     if (CaptureRequest.CONTROL_AWB_MODE_OFF !in awb) return null
-    val cm1 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1)?.toDoubles() ?: return null
+    val cm1 = get(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1)?.toDoubles() ?: return null
     return DngColour(
         colorMatrix1 = cm1,
-        colorMatrix2 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_COLOR_TRANSFORM2)?.toDoubles(),
-        forwardMatrix1 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_FORWARD_MATRIX1)?.toDoubles(),
-        forwardMatrix2 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_FORWARD_MATRIX2)?.toDoubles(),
+        colorMatrix2 = get(CameraCharacteristics.SENSOR_COLOR_TRANSFORM2)?.toDoubles(),
+        forwardMatrix1 = get(CameraCharacteristics.SENSOR_FORWARD_MATRIX1)?.toDoubles(),
+        forwardMatrix2 = get(CameraCharacteristics.SENSOR_FORWARD_MATRIX2)?.toDoubles(),
         // Camera2's reference illuminants use the EXIF LightSource numbers (17 = A, 21 = D65).
-        illuminant1 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1) ?: 0,
-        illuminant2 = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2)?.toInt() ?: 0,
+        illuminant1 = get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1) ?: 0,
+        illuminant2 = get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2)?.toInt() ?: 0,
     )
 }
 

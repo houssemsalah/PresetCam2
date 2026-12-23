@@ -82,6 +82,11 @@ data class AssistantSettings(
      * 0 = the largest it offers (ResolutionSelector with a ResolutionStrategy otherwise).
      */
     val photoMegapixels: Int = 0,
+    /**
+     * Hi-Res: plain photos are taken as a short burst and merged onto a twice-finer grid by
+     * multi-frame super-resolution (up to 25 MP of measured detail, not upscaled).
+     */
+    val hiRes: Boolean = false,
     /** What the volume keys do on the camera screen. */
     val volumeKeys: VolumeKeyAction = VolumeKeyAction.SHUTTER,
     /** Hold the photo shutter for continuous shots (sequential ImageCapture.takePicture). */

@@ -1059,6 +1059,9 @@ class CameraViewModel(
      */
     private suspend fun capture(plan: ExposurePlan, settings: AssistantSettings, motion: Boolean = true, burstFrame: Boolean = false): Boolean {
         val motionMark = if (motion && settings.motionPhoto) extras.motion.markShutter() else null
+        // Hi-Res turns a plain or Smart JPEG into a Smart burst merged onto a finer grid; not a hold-burst frame.
+        val hiRes = settings.hiRes && !burstFrame && plan.preset.photoFormat == PhotoFormat.JPEG &&
+            plan.preset.extension == ExtensionKind.NONE && (plan.multiFrame == MultiFrame.OFF || plan.multiFrame == MultiFrame.SMART)
         val tags = CameraEngine.PhotoTags(
             presetName = plan.preset.name,
             location = if (settings.locationTags) locationTagger.current() else null,
@@ -1066,7 +1069,8 @@ class CameraViewModel(
             shutterSound = settings.shutterSound,
             retouch = plan.preset.retouch.takeIf { !it.isNoOp && plan.preset.photoFormat.includesProcessed },
             keepOriginal = settings.keepRetouchOriginal,
-            multiFrame = plan.multiFrame,
+            multiFrame = if (hiRes) MultiFrame.SMART else plan.multiFrame,
+            hiRes = hiRes,
             onTripod = plan.preset.onTripod,
             ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
             focusFirst = com.presetcam.domain.capture.BurstPolicy.focusFirst(settings.focusFirst, burstFrame),
