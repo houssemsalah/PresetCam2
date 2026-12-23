@@ -77,3 +77,9 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 3. Open a photo in the editor, go to Looks, and tap the style under Your styles.
 4. Slide Intensity to 50% and 100%, save, and open the same photo with the same LUT in the other app.
 5. Tell me whether the two match, and send both if they don't.
+
+## 24. Lightroom Calibration on an imported preset (R-054)
+1. Pick one of your Lightroom presets that moves Calibration (Mastin Labs and most film presets do; in Lightroom's Calibration panel, Red/Green/Blue Primary aren't 0).
+2. In Lightroom Mobile, apply it to one photo from your S25 Ultra and export a JPEG.
+3. Install the latest debug APK, import the same preset, and apply it to the same photo in PresetCam's editor. Colour > Profile shows the Calibration sliders it set.
+4. Save, and send me both JPEGs. I'll tune how strong the primaries' hue and saturation are to match.
