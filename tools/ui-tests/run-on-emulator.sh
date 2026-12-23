@@ -48,6 +48,8 @@ run_class() {
   adb shell sync
   sleep 2
   adb pull "/sdcard/Android/data/$APP/files/ui-gallery" "$OUT/" >/dev/null || echo "::warning::Nothing to pull after $class"
+  # The GPU start-up check's report, in the job log too (artifacts may not be reachable).
+  find "$OUT" -path '*develop-gpu*' -name summary.md -exec head -c 8000 {} \; 2>/dev/null || true
   echo "::endgroup::"
   # am instrument exits 0 even when tests fail; read its report instead.
   if grep -q "FAILURES!!!\|INSTRUMENTATION_FAILED\|Process crashed\|TIMED OUT" "$OUT/$class.txt"; then
