@@ -398,10 +398,13 @@ class NewFeaturesTest {
                     }.firstOrNull { (tag, r) -> tag != currentTag && r.height() >= minWidth && r.width() * 10 >= r.height() * 8 }
                     if (picked == null) pause(300)
                 }
-                val (tag, at) = picked ?: error(
-                    "no look thumbnail on screen to tap after $tries tries (${device.findObjects(By.res(Pattern.compile("look_.*"))).size} in the tree, " +
-                        "looks row ${if (device.hasObject(By.desc("Hide looks"))) "open" else "closed"})",
-                )
+                val (tag, at) = picked ?: run {
+                    val seen = device.findObjects(By.res(Pattern.compile("look_.*"))).joinToString { o ->
+                        runCatching { "${o.resourceName.substringAfterLast('/')} ${o.visibleBounds.toShortString()}" }.getOrElse { e -> e.javaClass.simpleName }
+                    }
+                    val strip = runCatching { device.findObject(By.res("looks_strip"))?.visibleBounds?.toShortString() }.getOrNull()
+                    error("no look thumbnail on screen to tap after $tries tries (in use $currentTag; strip $strip; thumbnails: $seen)")
+                }
                 val name = Look.entries.firstOrNull { "look_" + it.name.lowercase(java.util.Locale.ROOT) == tag }?.label
                     ?: error("the thumbnail names no look (tag '$tag')")
                 device.click(at.centerX(), at.centerY())
