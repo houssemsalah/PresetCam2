@@ -622,7 +622,7 @@ class EditorViewModel(
             if (originalFaces.any { it.contours != null }) add(EditStep.of(EditTool.RETOUCH).copy(intensity = SMART_RETOUCH_FACE))
         }
         diagnostics.event(TAG, "Smart retouch: noise ${level?.label ?: "unknown"}, AI denoise $aiDenoise, faces ${originalFaces.size}")
-        return AutoAmount(AutoKind.RETOUCH, base, full, steps = steps, stepsBase = stepsBase)
+        return AutoAmount(AutoKind.RETOUCH, base, full, amount = SMART_RETOUCH_START, steps = steps, stepsBase = stepsBase)
     }
 
     /** The photo's faces as fractions of its size, for Auto's face-aware exposure. */
@@ -1459,7 +1459,10 @@ class EditorViewModel(
         /** Auto and Enhance's Strength slider goes this far past 100%. */
         const val AUTO_MAX: Float = 150f
         /** Smart retouch runs the portrait Retouch gently, so faces look rested, not edited. */
-        const val SMART_RETOUCH_FACE: Int = 50
+        const val SMART_RETOUCH_FACE: Int = 35
+
+        /** Smart retouch opens at a natural strength; the slider still goes past 100 for more. */
+        const val SMART_RETOUCH_START: Float = 80f
 
         /** The eyedropper averages a spot this wide (share of the photo's long side), so grain doesn't decide. */
         const val PICK_RADIUS = 0.006f
