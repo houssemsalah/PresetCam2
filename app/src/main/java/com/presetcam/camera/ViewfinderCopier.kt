@@ -22,8 +22,8 @@ import kotlin.math.roundToInt
  * median, 196 ms p90 per copy on the CI emulator (R-043), and the screen takes several copies a
  * second. In PERFORMANCE mode the preview is a SurfaceView, so this asks PixelCopy for a copy no
  * wider than the caller needs and is told on a worker when it is ready; the main thread only reads
- * the view's size and position. The copy is cropped to the part the person sees, exactly as
- * getBitmap does, so tap and tracking positions keep their meaning. A TextureView preview (the
+ * the view's size and position. The copy is cropped to the part the person sees and given its
+ * on-screen shape, as getBitmap does, so tap and tracking positions keep their meaning. A TextureView preview (the
  * COMPATIBLE fallback) still goes through getBitmap.
  */
 class ViewfinderCopier(private val previewView: PreviewView) {
@@ -79,9 +79,14 @@ class ViewfinderCopier(private val previewView: PreviewView) {
         }
 
         /**
-         * Where the visible part of the surface lies, scaled so that part is at most [maxWidth] wide.
-         * [surfaceToPreview] maps surface-view pixels to preview-view pixels (CameraX scales and moves
-         * the SurfaceView to fill the PreviewView; a mirrored preview has a negative x scale).
+         * Where the visible part of the surface lies, and how big to copy the surface so that part
+         * comes out at most [maxWidth] wide with the shape it has on screen.
+         *
+         * [surfaceToPreview] maps surface-view pixels to preview-view pixels. CameraX lays the
+         * SurfaceView out at the camera's buffer size (landscape) and scales it, by different
+         * amounts across and down, to fill the PreviewView; PixelCopy fills the copy upright but
+         * squeezed to the surface view's shape. So the copy is made at a different scale across and
+         * down, which undoes the squeeze. A mirrored preview has a negative x scale.
          */
         fun planFor(
             surfaceWidth: Int,
@@ -96,15 +101,20 @@ class ViewfinderCopier(private val previewView: PreviewView) {
             val seen = RectF(0f, 0f, previewWidth.toFloat(), previewHeight.toFloat())
             toSurface.mapRect(seen)
             if (!seen.intersect(0f, 0f, surfaceWidth.toFloat(), surfaceHeight.toFloat())) return null
+            val onScreen = RectF(seen).also(surfaceToPreview::mapRect)
+            if (seen.width() <= 0f || seen.height() <= 0f || onScreen.width() <= 0f || onScreen.height() <= 0f) return null
             val values = FloatArray(9).also(surfaceToPreview::getValues)
             val mirror = values[Matrix.MSCALE_X] < 0f
-            val scale = (maxWidth.coerceAtLeast(1) / seen.width()).coerceAtMost(1f)
-            val copyWidth = (surfaceWidth * scale).roundToInt().coerceAtLeast(1)
-            val copyHeight = (surfaceHeight * scale).roundToInt().coerceAtLeast(1)
-            val left = (seen.left * scale).roundToInt().coerceIn(0, copyWidth - 1)
-            val top = (seen.top * scale).roundToInt().coerceIn(0, copyHeight - 1)
-            val right = (seen.right * scale).roundToInt().coerceIn(left + 1, copyWidth)
-            val bottom = (seen.bottom * scale).roundToInt().coerceIn(top + 1, copyHeight)
+            val outWidth = minOf(maxWidth.coerceAtLeast(1).toFloat(), onScreen.width())
+            val outHeight = outWidth * onScreen.height() / onScreen.width()
+            val across = outWidth / seen.width()
+            val down = outHeight / seen.height()
+            val copyWidth = (surfaceWidth * across).roundToInt().coerceAtLeast(1)
+            val copyHeight = (surfaceHeight * down).roundToInt().coerceAtLeast(1)
+            val left = (seen.left * across).roundToInt().coerceIn(0, copyWidth - 1)
+            val top = (seen.top * down).roundToInt().coerceIn(0, copyHeight - 1)
+            val right = (seen.right * across).roundToInt().coerceIn(left + 1, copyWidth)
+            val bottom = (seen.bottom * down).roundToInt().coerceIn(top + 1, copyHeight)
             return Plan(copyWidth, copyHeight, android.graphics.Rect(left, top, right, bottom), mirror)
         }
 

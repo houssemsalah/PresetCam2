@@ -132,8 +132,21 @@ class ViewfinderFrameCostTest {
             val text = "getBitmap ${ms(oldMedian)} ms median (p90 ${ms(oldP90)}, max ${ms(oldMax)}) on the main thread; " +
                 "ViewfinderCopier ${ms(median)} ms median (p90 ${ms(p90)}, max ${ms(max)}) on the main thread, " +
                 "${ms(wholeMedian)} ms until the copy is ready, $COPIES copies of $size ($mode)"
+            // If the picture is off, say how: turned a quarter either way, or mirrored, and the surface's layout.
+            var geometry = ""
+            instrumentation.runOnMainSync {
+                val sv = (0 until view.childCount).map { view.getChildAt(it) }.firstOrNull { it is android.view.SurfaceView }
+                geometry = sv?.let { "surface ${it.width}x${it.height} at ${it.left},${it.top} scale ${it.scaleX},${it.scaleY} move ${it.translationX},${it.translationY} rotation ${it.rotation}" } ?: "no surface view"
+            }
+            fun turned(degrees: Float, flip: Boolean): Double {
+                val m = android.graphics.Matrix().apply { if (flip) postScale(-1f, 1f); postRotate(degrees) }
+                val t = Bitmap.createBitmap(fresh, 0, 0, fresh.width, fresh.height, m, true)
+                return meanDifference(Bitmap.createScaledBitmap(t, expected.width, expected.height, true), expected)
+            }
+            val alternatives = if (sameSize && difference <= MAX_DIFFERENCE) "" else
+                "; as is ${"%.1f".format(turned(0f, false))}, turned 90 ${"%.1f".format(turned(90f, false))}, 270 ${"%.1f".format(turned(270f, false))}, mirrored ${"%.1f".format(turned(0f, true))}; $geometry"
             val framing = "copier ${fresh.width}x${fresh.height} vs getBitmap scaled ${expected.width}x${expected.height}, " +
-                "mean difference ${"%.2f".format(difference)} of 255"
+                "mean difference ${"%.2f".format(difference)} of 255$alternatives"
             instrumentation.sendStatus(0, Bundle().apply {
                 putString("frame-cost", text)
                 putString("framing", framing)
