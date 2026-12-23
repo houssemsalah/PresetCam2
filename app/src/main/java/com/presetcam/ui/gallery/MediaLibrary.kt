@@ -254,7 +254,7 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
         val geocoder = Geocoder(app, java.util.Locale.getDefault())
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                suspendCancellableCoroutine { cont ->
+                suspendCancellableCoroutine<List<Address>?> { cont ->
                     geocoder.getFromLocation(latitude, longitude, 1, object : Geocoder.GeocodeListener {
                         override fun onGeocode(addresses: MutableList<Address>) = cont.resume(addresses.toList())
                         override fun onError(errorMessage: String?) = cont.resume(null)
