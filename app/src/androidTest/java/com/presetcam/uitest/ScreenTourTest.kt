@@ -441,26 +441,32 @@ class ScreenTourTest {
                 runCatching { device.wait(Until.findObject(By.desc(Pattern.compile("Before and after.*"))), 3_000)?.visibleCenter }.getOrNull()
                     ?: run { pause(500); null }
             } ?: error("No compare icon")
+            // Every press is let go, even when a step inside fails, so no finger stays down for the next steps.
             device.executeShellCommand("input motionevent DOWN ${c.x} ${c.y}")
-            pause(900)
-            shot("editor-hold-before")
-            device.executeShellCommand("input motionevent UP ${c.x} ${c.y}")
-            pause(500)
+            try {
+                pause(900)
+                shot("editor-hold-before")
+            } finally {
+                device.executeShellCommand("input motionevent UP ${c.x} ${c.y}")
+            }
+            pause(800)
             val area = photoArea()
             device.executeShellCommand("input motionevent DOWN ${area.centerX()} ${area.centerY()}")
-            pause(1200)
-            val label = device.findObjects(By.text(Pattern.compile("Original|Before .*|Version .*"))).joinToString { it.text }
-            shot("editor-longpress-before")
-            device.executeShellCommand("input motionevent UP ${area.centerX()} ${area.centerY()}")
+            val label = try {
+                pause(1200)
+                runCatching { device.findObjects(By.text(Pattern.compile("Original|Before .*|Version .*"))).joinToString { it.text } }.getOrDefault("")
+                    .also { shot("editor-longpress-before") }
+            } finally {
+                device.executeShellCommand("input motionevent UP ${area.centerX()} ${area.centerY()}")
+            }
             pause(500)
             Gallery.note(section, "- Long press on the photo shows: ${label.ifEmpty { "no Before label" }}")
         }
         step("History and versions") {
-            // The viewer behind the editor has a "More options" button too: use the editor's own.
             // Close a before and after view left open, then open the menu (twice if the first tap is lost).
             device.findObject(By.desc("Close before and after"))?.let { runCatching { it.click() }; pause(600) }
-            click(By.res("editor_more"))
-            if (device.wait(Until.findObject(By.text("History and versions")), 3_000) == null) click(By.res("editor_more"))
+            click(By.desc("More options"))
+            if (device.wait(Until.findObject(By.text("History and versions")), 3_000) == null) click(By.desc("More options"))
             click(By.text("History and versions"))
             waitFor("history sheet", 6_000) { editor().state.value.showHistory }
             pause(1000)
@@ -567,8 +573,17 @@ class ScreenTourTest {
 
     /** The photo area on screen: between the top bar and the compare icon at the photo's lower right. */
     private fun photoArea(): android.graphics.Rect {
-        val back = device.findObject(By.desc("Back"))?.visibleBounds ?: error("No Back button")
-        val compare = device.findObject(By.desc(Pattern.compile("Before and after.*|Close before and after")))?.visibleBounds ?: error("No compare icon")
+        // The photo redraws as it renders, so a found view can go stale: read the screen afresh and try again.
+        fun bounds(selector: androidx.test.uiautomator.BySelector, what: String): android.graphics.Rect {
+            repeat(6) {
+                freshTree()
+                runCatching { device.findObject(selector)?.visibleBounds }.getOrNull()?.let { return it }
+                pause(400)
+            }
+            error("No $what")
+        }
+        val back = bounds(By.desc("Back"), "Back button")
+        val compare = bounds(By.desc(Pattern.compile("Before and after.*|Close before and after")), "compare icon")
         val dp = Gallery.target.resources.displayMetrics.density
         return android.graphics.Rect(0, back.bottom + (4 * dp).toInt(), device.displayWidth, compare.bottom + (6 * dp).toInt())
     }
