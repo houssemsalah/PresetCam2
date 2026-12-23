@@ -43,7 +43,7 @@ Re-read this file at the start of every cycle. Evidence labels: **verified** (I 
 | 6 | Motion and feel | All animations use the shared motion tokens; 0 jank frames > 32 ms on camera open, mode switch, editor open (macrobenchmark); haptics on shutter, zoom snap, mode change |
 | 7 | Performance | Cold start to live viewfinder ≤ 700 ms (S25 Ultra); PSS ≤ 600 MB during merge; no main-thread work > 16 ms in camera screen (StrictMode clean) |
 | 8 | Reliability | 0 crashes/ANRs in the full emulator suite and 30-min monkey run; every failure path ends in a saved file or a plain message; no data loss on Back, kill, low storage |
-| 9 | Accessibility, localisation, privacy | Full English, French and Arabic strings; RTL layout correct on every screen; TalkBack labels on 100% of controls; font scale 200% without clipping; camera and mic permissions asked separately, rechecked on resume |
+| 9 | Accessibility, localisation, privacy | Full English strings (French and Arabic dropped at Houssem's request, Dec 23); RTL layout correct on every screen; TalkBack labels on 100% of controls; font scale 200% without clipping; camera and mic permissions asked separately, rechecked on resume |
 | 10 | Code quality | 0 lint errors/warnings regressions; unit tests on every critical path (20 named paths, currently about 9); no TODO/stub; no dead settings |
 
 ## Scores
@@ -106,7 +106,7 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-034 | 4 | P2 | Golden hour preset lacks its documented 0.6 look intensity | DefaultPresets.kt:118-131 vs PRESETS.md:43 | fixed | 2059c58 | GoldenHourPresetTest passes locally |
 | R-035 | 4 | P2 | Texture and grain not live during drag | EditorViewModel.kt:1271-1273 | open | | |
 | R-036 | 4 | P2 | Look overlay stale, histogram ignores look, copy/paste drops look, save race, GPU self-check coverage | various | open | | |
-| R-037 | 9 | P1 | No localisation: about 1,426 UI literals, no French or Arabic | strings.xml has only app_name | open (multi-cycle) | | |
+| R-037 | 9 | — | No localisation: about 1,426 UI literals, no French or Arabic | strings.xml has only app_name | won't do | | Houssem, Dec 23 10:29: "No arabic frensh plz no need". App stays English. Area 9 target for French and Arabic strings removed by his decision, not lowered by me; RTL layout (R-038) still matters because an Arabic phone language turns the layout right to left |
 | R-038 | 9 | P1 | RTL breaks viewfinder geometry in 7 places | ViewfinderOverlays.kt:107, CameraControls.kt:671,680, ViewfinderExtras.kt:289, SceneChip.kt:153, CaptureExtrasOverlay.kt:120,148, CameraScreen.kt:568-570 | fixed | 15f1a4a | absoluteOffset/AbsoluteAlignment for sensor-placed marks; mode swipe follows reading order. ViewfinderRtlTest (emulator, LTR+RTL focus box). Arabic screenshot on phone: NEEDS_HOUSSEM #7 |
 | R-039 | 5 | P2 | Zoom row hidden on launch | CameraScreen.kt:308,772,923 | open, needs reference | | The quick-settings pill opens on launch and takes the zoom row's place (One UI layout commit e6cbc0d, by design). Samsung's S25 page says quick settings sit at the bottom and expand, but not whether zoom shows on launch (samsung.com/in/support/mobile-devices/changes-in-camera-controls-layout-on-galaxy-s25). Stock-camera launch screenshot: NEEDS_HOUSSEM #15 |
 | R-040 | 5 | P2 | Zoom pill contrast low on bright scenes | CameraControls.kt ZoomPills | fixed | 574fe1e | Before: inactive numbers had no disc (1:1 over white sky), active accent on 60% disc 2.7:1. After: 62%/72% black discs, crop text 85%: all ≥4.5:1 over white (WCAG AA small text). ZoomPillContrastTest 3/3 (JVM, computed, not a screen capture) |
@@ -137,4 +137,4 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 - 4e8d676 R-033, e68f6dd R-023, 9ebdb1e R-042, e18921b R-008, a5b483f R-050. Merged base 960c26c (1.20.2).
 - Proof: local JVM suite 1,295 pass on 6c9d297 plus new storage, histogram, failure-text tests; CI run 51305701400 (unit tests, lint, APKs, release) pass on 6c9d297; EditorQualityTest on emulator pass.
 - Decided not a defect: R-019. Blocked by platform: R-016 (CameraX can't pick the RAW size). Needs phone: R-015, R-039 reference, R-043.
-- Cycle 2 focus: R-031 look undo, R-037 strings (French, Arabic), R-040/R-041 contrast and touch targets, R-045 permissions, R-051 merge service, video R-020..R-022.
+- Cycle 2 focus: R-031 look undo, R-028 preset import (Houssem: "Finish preset import"), R-040/R-041 contrast and touch targets, R-045 permissions, R-051 merge service, video R-020..R-022.
