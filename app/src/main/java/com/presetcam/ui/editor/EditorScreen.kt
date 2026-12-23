@@ -208,6 +208,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.domain.develop.DevelopParam
 import com.presetcam.domain.edit.BrushPoint
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.domain.edit.EditStep
 import com.presetcam.domain.edit.EditTool
 import com.presetcam.domain.edit.EditorTools
 import com.presetcam.domain.edit.EditorTab
@@ -761,6 +762,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
     val compared = remember(state.compareImage) { state.compareImage?.asImageBitmap() } ?: before
     val detail = state.detail
     val detailImage = remember(detail) { detail?.bitmap?.asImageBitmap() }
+    val detailBefore = remember(detail) { detail?.before?.asImageBitmap() }
     val lookShown = if (look.active) look.look else Look.NONE
     val lookImage = rememberLookOverlay(state.preview, lookShown)
     val detailLook = rememberLookOverlay(detail?.bitmap, lookShown)
@@ -905,13 +907,17 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
                 }
                 if (split && compared != null && preview != null && !holding) {
                     val lineX = rect.left + rect.width * splitAt
-                    clipRect(right = lineX) { drawPhoto(compared, rect) }
+                    clipRect(right = lineX) {
+                        drawPhoto(compared, rect)
+                        if (detail != null && detailBefore != null) drawDetail(detailBefore, detail.area, rect, ow, oh)
+                    }
                     clipRect(left = lineX) {
                         drawEdited(preview, lookImage, lookAlpha, detail, detailImage, detailLook, rect, ow, oh)
                     }
                     drawSplitLine(lineX, rect, lineWidth, handleRadius)
                 } else if (showBefore) {
                     compared?.let { drawPhoto(it, rect) }
+                    if (detail != null && detailBefore != null) drawDetail(detailBefore, detail.area, rect, ow, oh)
                 } else if (preview != null) {
                     drawEdited(preview, lookImage, lookAlpha, detail, detailImage, detailLook, rect, ow, oh)
                 }
@@ -1664,6 +1670,16 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
             }
 
             IntensityRow(step.intensity, tool.minIntensity, tool.bipolar, enabled = !state.saving, onChange = viewModel::setIntensity)
+
+            if (EditStep.hasDetail(tool)) {
+                Text(
+                    "Real texture",
+                    fontSize = 12.sp,
+                    color = EditorColors.Muted,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                IntensityRow(step.detail, 0, false, enabled = !state.saving, onChange = viewModel::setDetail)
+            }
 
             if (manual) BrushRow(state.eraser, state.brushSize, viewModel::setEraser, viewModel::setBrushSize)
 

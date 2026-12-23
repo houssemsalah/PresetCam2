@@ -155,6 +155,11 @@ data class EditStep(
     val strokes: List<Stroke> = emptyList(),
     /** Where a Light, Colour or Detail tool works in Auto mode (spec B-49); edits saved before it default to the whole photo. */
     val area: EditArea = EditArea.WHOLE,
+    /**
+     * AI denoise and AI upscale only, 0..100: how much of the photo's own fine texture (pores,
+     * fabric, foliage) is laid back over the model's result, so it doesn't look plastic.
+     */
+    val detail: Int = 0,
 ) {
     /** 0..1, or -1..1 for bipolar tools. */
     val amount: Float get() = intensity.coerceIn(tool.minIntensity, MAX) / MAX.toFloat()
@@ -172,8 +177,18 @@ data class EditStep(
 
         fun of(tool: EditTool, mode: ToolMode = tool.modes.first()): EditStep {
             require(mode in tool.modes) { "${tool.label} has no ${mode.label} mode" }
-            return EditStep(tool, tool.defaultIntensity, mode = mode)
+            return EditStep(tool, tool.defaultIntensity, mode = mode, detail = defaultDetail(tool))
         }
+
+        /** Real texture a fresh AI step starts with: a little for denoise, more for upscales, whose models smooth fine detail. */
+        fun defaultDetail(tool: EditTool): Int = when (tool.modelTask) {
+            com.presetcam.domain.ai.ModelTask.DENOISE -> 15
+            com.presetcam.domain.ai.ModelTask.SUPER_RESOLUTION_2X, com.presetcam.domain.ai.ModelTask.SUPER_RESOLUTION_4X -> 30
+            else -> 0
+        }
+
+        /** True for the tools that offer the real texture slider. */
+        fun hasDetail(tool: EditTool): Boolean = defaultDetail(tool) > 0
     }
 }
 
@@ -230,6 +245,8 @@ data class ToolSession(val step: EditStep, val redoStrokes: List<Stroke> = empty
     val canRedoStroke: Boolean get() = redoStrokes.isNotEmpty()
 
     fun withIntensity(value: Int): ToolSession = copy(step = step.copy(intensity = value.coerceIn(step.tool.minIntensity, EditStep.MAX)))
+
+    fun withDetail(value: Int): ToolSession = copy(step = step.copy(detail = value.coerceIn(0, EditStep.MAX)))
 
     /** A mode change starts the painting over, since Auto ignores strokes. */
     fun withMode(mode: ToolMode): ToolSession {

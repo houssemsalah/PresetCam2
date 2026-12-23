@@ -226,4 +226,47 @@ class SeamBlendRunnerTest {
         assertTrue("$bytes bytes", bytes < 24L * 1024 * 1024)
         assertTrue(SeamBlendRunner.workingBytes(8000, 256, 32, 1) > SeamBlendRunner.workingBytes(4000, 256, 32, 1))
     }
+
+    /** A model that smooths everything flat, like a denoiser that went too far. */
+    private class Flatten : TileModel {
+        override val scale = 1
+
+        override fun run(input: RgbImage): RgbImage {
+            val out = RgbImage.blank(input.width, input.height)
+            for (c in 0 until 3) {
+                val mean = input.channels[c].values.average().toFloat()
+                out.channels[c].values.fill(mean)
+            }
+            return out
+        }
+    }
+
+    @Test
+    fun realTextureLaysThePhotosFineGrainBackOverASmoothResult() {
+        val image = RgbImage.blank(128, 96)
+        for (i in 0 until 128 * 96) {
+            val v = 0.5f + if ((i % 128 + i / 128) % 2 == 0) 0.04f else -0.04f
+            for (c in 0 until 3) image.channels[c].values[i] = v
+        }
+        fun spread(t: Float): Float {
+            val out = SeamBlendRunnerTest.ArraySinkAccess.run(image, Flatten(), t)
+            val v = out.channels[1].values
+            val m = v.average().toFloat()
+            return v.map { abs(it - m) }.average().toFloat()
+        }
+        val none = spread(0f)
+        val some = spread(1f)
+        assertTrue("flat without texture: $none", none < 0.005f)
+        assertTrue("grain comes back: $some", some > 0.015f)
+        // Clipped and scaled below the photo's own grain, so noise doesn't return in full.
+        assertTrue("not all of it: $some", some < 0.04f)
+    }
+
+    private object ArraySinkAccess {
+        fun run(image: RgbImage, model: TileModel, texture: Float): RgbImage {
+            val sink = ArraySink(image.width, image.height)
+            SeamBlendRunner.run(ArraySource(image), sink, model, BlendTilePlan(image.width, image.height, 64, 8, 8), texture = texture)
+            return sink.image
+        }
+    }
 }

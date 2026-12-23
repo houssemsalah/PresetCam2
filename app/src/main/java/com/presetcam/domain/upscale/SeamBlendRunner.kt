@@ -6,6 +6,7 @@ import com.presetcam.domain.ai.FidelityReport
 import com.presetcam.domain.ai.PixelSink
 import com.presetcam.domain.ai.PixelSource
 import com.presetcam.domain.ai.TileModel
+import com.presetcam.domain.image.Plane
 import com.presetcam.domain.retouch.RgbImage
 
 /**
@@ -25,6 +26,9 @@ object SeamBlendRunner {
     /**
      * @param weight how much of the model's result to keep at each source pixel (the tool's
      *   strength times its mask); below 1 the result fades towards the bicubic-enlarged photo.
+     * @param texture 0..1, how much of the photo's own fine luminance texture to lay back over the
+     *   result (enlarged for an upscale), so skin, fabric and foliage keep real grain instead of
+     *   the model's smooth fill. Kept small and clipped, so it can't bring back halos or blocks.
      * @return how far the result drifted from the photo at a coarse scale, for the hallucination
      *   check the editor already runs on AI results.
      */
@@ -34,6 +38,7 @@ object SeamBlendRunner {
         model: TileModel,
         plan: BlendTilePlan,
         weight: BlendWeight = BlendWeight.constant(1f),
+        texture: Float = 0f,
         progress: (done: Int, total: Int) -> Unit = { _, _ -> },
         cancelled: () -> Boolean = { false },
     ): FidelityReport {
@@ -44,6 +49,8 @@ object SeamBlendRunner {
         val tileOut = plan.tile * s
         val ov = plan.overlap * s
         val window = RgbImage.blank(plan.tile, plan.tile)
+        val grain = texture.coerceIn(0f, 1f) * MAX_TEXTURE
+        val fine = if (grain > 0f) Plane(plan.tile, plan.tile) else null
         val meter = FidelityMeter(s)
         val columnWeights = plan.columns.map { BlendAxis.weights(it, s) }
         val rowWeights = plan.rows.map { BlendAxis.weights(it, s) }
@@ -61,6 +68,7 @@ object SeamBlendRunner {
             plan.columns.forEachIndexed { ci, sx ->
                 if (cancelled()) throw CancelledUpscale()
                 source.read(sx.window, sy.window, window)
+                if (fine != null) fineTexture(window, fine)
                 val result = model.run(window)
                 require(result.width == tileOut && result.height == tileOut) {
                     "Model returned ${result.width}×${result.height}, expected $tileOut square"
@@ -94,6 +102,10 @@ object SeamBlendRunner {
                                 val base = if (s == 1) inp[c][ry * plan.tile + rx] else Resample.bicubic(inPlanes[c], sxf, syf)
                                 v = base + k * (v - base)
                             }
+                            if (fine != null) {
+                                val f = if (s == 1) fine.values[ry * plan.tile + rx] else Resample.bicubic(fine, sxf, syf)
+                                v += grain * k * f.coerceIn(-TEXTURE_CLIP, TEXTURE_CLIP)
+                            }
                             v *= w
                             when {
                                 oy >= bottomStart -> bandOut[c][(oy - bottomStart) * outW + ox] += v
@@ -126,6 +138,38 @@ object SeamBlendRunner {
             bandOut.forEach { it.fill(0f) }
         }
         return meter.report()
+    }
+
+    /** Strongest texture lift at 100%: the photo's fine detail at full strength would bring its noise back too. */
+    private const val MAX_TEXTURE = 0.8f
+    private const val TEXTURE_CLIP = 0.06f
+
+    /** The window's fine luminance detail: luma minus a small Gaussian blur of it. */
+    internal fun fineTexture(window: RgbImage, into: Plane) {
+        val w = window.width
+        val h = window.height
+        val r = window.r.values
+        val g = window.g.values
+        val b = window.b.values
+        val luma = FloatArray(w * h) { 0.2126f * r[it] + 0.7152f * g[it] + 0.0722f * b[it] }
+        val tmp = FloatArray(w * h)
+        // Separable 1-2-1 kernel, twice: close to a Gaussian of radius about 1.4 pixels.
+        fun pass(src: FloatArray, dst: FloatArray, horizontal: Boolean) {
+            for (y in 0 until h) for (x in 0 until w) {
+                val (a, c) = if (horizontal) {
+                    src[y * w + (x - 1).coerceAtLeast(0)] to src[y * w + (x + 1).coerceAtMost(w - 1)]
+                } else {
+                    src[(y - 1).coerceAtLeast(0) * w + x] to src[(y + 1).coerceAtMost(h - 1) * w + x]
+                }
+                dst[y * w + x] = 0.25f * a + 0.5f * src[y * w + x] + 0.25f * c
+            }
+        }
+        val blur = FloatArray(w * h)
+        pass(luma, tmp, true)
+        pass(tmp, blur, false)
+        pass(blur, tmp, true)
+        pass(tmp, blur, false)
+        for (i in 0 until w * h) into.values[i] = luma[i] - blur[i]
     }
 
     /** Scratch memory the runner keeps besides the model, in bytes, for the memory check. */

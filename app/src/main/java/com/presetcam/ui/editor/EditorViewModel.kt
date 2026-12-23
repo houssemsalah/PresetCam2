@@ -94,7 +94,8 @@ data class ModelRow(
 )
 
 /** A full-resolution render of the zoomed-in part of the photo, in original pixels. */
-class DetailPatch(val bitmap: Bitmap, val area: Box)
+/** A zoomed area at full detail; [before] is the same area without the open AI tool, for compare. */
+class DetailPatch(val bitmap: Bitmap, val area: Box, val before: Bitmap? = null)
 
 /** How the edited photo is set against another state of it. */
 enum class CompareMode { OFF, SPLIT, SIDE_BY_SIDE }
@@ -972,6 +973,8 @@ class EditorViewModel(
 
     fun setIntensity(value: Int) = updateSession(SLIDER_DEBOUNCE_MS) { it.withIntensity(value) }
 
+    fun setDetail(value: Int) = updateSession(SLIDER_DEBOUNCE_MS) { it.withDetail(value) }
+
     fun setMode(mode: ToolMode) {
         _state.update { it.copy(eraser = false) }
         updateSession(0) { it.withMode(mode) }
@@ -1246,34 +1249,42 @@ class EditorViewModel(
             val h = bottom - top
             val k = min(1f, DETAIL_LONG_SIDE.toFloat() / max(w, h))
             try {
-                val steps = s.document.current.steps + listOfNotNull(s.session?.step?.takeIf { !it.isNoOp })
-                val scale = EditHistory(steps).scale
-                // Context around the area, so the develop blurs see past its edges.
-                val probe = DevelopUniforms(s.settings, DevelopFrame(k, photo.width * scale.toFloat(), photo.height * scale.toFloat()))
-                val margin = ceil(probe.pad / (k * scale)).toInt() + 1
-                val el = max(0, left - margin)
-                val et = max(0, top - margin)
-                val er = min(photo.width, right + margin)
-                val eb = min(photo.height, bottom + margin)
-                val ew = er - el
-                val eh = eb - et
-                val crop = withContext(Dispatchers.Default) {
-                    val c = Bitmap.createBitmap(photo, el, et, ew, eh)
-                    if (k >= 1f) c.copy(Bitmap.Config.ARGB_8888, true) else Bitmap.createScaledBitmap(c, (ew * k).roundToInt().coerceAtLeast(1), (eh * k).roundToInt().coerceAtLeast(1), true)
+                val committed = s.document.current.steps
+                val open = s.session?.step?.takeIf { !it.isNoOp }
+                // The zoomed area at full detail for a list of steps: what the screen shows at 100%.
+                suspend fun patchOf(steps: List<EditStep>): Bitmap {
+                    val scale = EditHistory(steps).scale
+                    // Context around the area, so the develop blurs see past its edges.
+                    val probe = DevelopUniforms(s.settings, DevelopFrame(k, photo.width * scale.toFloat(), photo.height * scale.toFloat()))
+                    val margin = ceil(probe.pad / (k * scale)).toInt() + 1
+                    val el = max(0, left - margin)
+                    val et = max(0, top - margin)
+                    val er = min(photo.width, right + margin)
+                    val eb = min(photo.height, bottom + margin)
+                    val ew = er - el
+                    val eh = eb - et
+                    val crop = withContext(Dispatchers.Default) {
+                        val c = Bitmap.createBitmap(photo, el, et, ew, eh)
+                        if (k >= 1f) c.copy(Bitmap.Config.ARGB_8888, true) else Bitmap.createScaledBitmap(c, (ew * k).roundToInt().coerceAtLeast(1), (eh * k).roundToInt().coerceAtLeast(1), true)
+                    }
+                    val faces = originalFaces.map { FaceFinder.scaled(it.translated(-el.toFloat(), -et.toFloat()), k) }
+                    val r = editor.render(crop, Frame(el.toFloat(), et.toFloat(), k, photo.width.toFloat(), photo.height.toFloat()), faces, steps, s.installed, checkIdentity = false)
+                    // Pixels of the developed photo per original pixel, after any upscale.
+                    val f = r.bitmap.width / ew.toFloat()
+                    val frame = DevelopFrame(f / scale, photo.width * scale.toFloat(), photo.height * scale.toFloat())
+                    val a = pixelBase?.second?.bitmap?.let { analysisOf(it) } ?: engine.analyse(r.bitmap)
+                    val developed = engine.developRegion(r.bitmap, (el * f).roundToInt(), (et * f).roundToInt(), frame, s.settings, a)
+                    val cx = ((left - el) * f).roundToInt().coerceIn(0, developed.width - 1)
+                    val cy = ((top - et) * f).roundToInt().coerceIn(0, developed.height - 1)
+                    val cw = (w * f).roundToInt().coerceIn(1, developed.width - cx)
+                    val ch = (h * f).roundToInt().coerceIn(1, developed.height - cy)
+                    return Bitmap.createBitmap(developed, cx, cy, cw, ch)
                 }
-                val faces = originalFaces.map { FaceFinder.scaled(it.translated(-el.toFloat(), -et.toFloat()), k) }
-                val r = editor.render(crop, Frame(el.toFloat(), et.toFloat(), k, photo.width.toFloat(), photo.height.toFloat()), faces, steps, s.installed, checkIdentity = false)
-                // Pixels of the developed photo per original pixel, after any upscale.
-                val f = r.bitmap.width / ew.toFloat()
-                val frame = DevelopFrame(f / scale, photo.width * scale.toFloat(), photo.height * scale.toFloat())
-                val a = pixelBase?.second?.bitmap?.let { analysisOf(it) } ?: engine.analyse(r.bitmap)
-                val developed = engine.developRegion(r.bitmap, (el * f).roundToInt(), (et * f).roundToInt(), frame, s.settings, a)
-                val cx = ((left - el) * f).roundToInt().coerceIn(0, developed.width - 1)
-                val cy = ((top - et) * f).roundToInt().coerceIn(0, developed.height - 1)
-                val cw = (w * f).roundToInt().coerceIn(1, developed.width - cx)
-                val ch = (h * f).roundToInt().coerceIn(1, developed.height - cy)
-                val core = Bitmap.createBitmap(developed, cx, cy, cw, ch)
-                _state.update { it.copy(detail = DetailPatch(core, Box(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()))) }
+                val core = patchOf(committed + listOfNotNull(open))
+                // An AI tool is open: its own before, at the same full detail, so compare shows
+                // exactly what the model added (a preview-sized before would look softer than it is).
+                val beforeCore = if (open?.tool?.modelTask != null) patchOf(committed) else null
+                _state.update { it.copy(detail = DetailPatch(core, Box(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()), beforeCore)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
