@@ -1,5 +1,6 @@
 package com.presetcam.ui.onboarding
 
+import com.presetcam.domain.DefaultPresets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,5 +44,20 @@ class FirstRunTest {
         assertEquals(listOf("a", "c"), chosen)
         chosen = FirstRun.toggle(chosen, "d")
         assertEquals(listOf("a", "c", "d"), chosen)
+    }
+
+    @Test
+    fun everyInterestTileIsABuiltInPhotoPresetAndShowsOnce() {
+        val ids = DefaultPresets.ALL.map { it.id }.toSet()
+        assertEquals(6, FirstRun.INTERESTS.size)
+        assertEquals(FirstRun.INTERESTS, FirstRun.interestsFor(ids))
+        assertEquals(FirstRun.INTERESTS.size, FirstRun.INTERESTS.map { it.presetId }.toSet().size)
+    }
+
+    @Test
+    fun aMissingPresetDropsItsTile() {
+        val ids = DefaultPresets.ALL.map { it.id }.toSet() - "builtin.food"
+        assertFalse(FirstRun.interestsFor(ids).any { it.label == "Food" })
+        assertEquals(5, FirstRun.interestsFor(ids).size)
     }
 }

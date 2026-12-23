@@ -15,6 +15,22 @@ object FirstRun {
     /** Most presets the optional last step lets people star. */
     const val MAX_FAVOURITES = 3
 
+    /** One answer to "What do you love to shoot?": the built-in preset it puts at the front of the ring. */
+    data class Interest(val label: String, val presetId: String)
+
+    /** The six picture tiles of the last step, in the order they are shown. */
+    val INTERESTS: List<Interest> = listOf(
+        Interest("People", "builtin.portrait_natural"),
+        Interest("Night", "builtin.night"),
+        Interest("Landscapes", "builtin.landscape"),
+        Interest("Food", "builtin.food"),
+        Interest("Pets & kids", "builtin.kids_pets"),
+        Interest("Film", "builtin.film_400"),
+    )
+
+    /** The tiles whose preset is on the phone, so a removed or renamed preset never shows an empty tile. */
+    fun interestsFor(presetIds: Set<String>): List<Interest> = INTERESTS.filter { it.presetId in presetIds }
+
     enum class Card(val sinceVersion: Int) {
         /** Presets set up the whole camera for a kind of shot. */
         PRESETS(1),
