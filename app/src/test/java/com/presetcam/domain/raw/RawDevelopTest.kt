@@ -195,4 +195,45 @@ class RawDevelopTest {
             last = v
         }
     }
+    @Test
+    fun curveFollowsTheNeighbourhoodForGrainButNotForEdges() {
+        // Grain a fifth below its neighbourhood reads the curve from the neighbourhood.
+        assertEquals(0.1, RawDevelop.curveBase(0.08, 0.1, 1.0), 1e-9)
+        // An edge, far from its neighbourhood's mean, keeps its own brightness.
+        assertEquals(0.3, RawDevelop.curveBase(0.3, 0.1, 1.0), 1e-9)
+        // In daylight nothing changes.
+        assertEquals(0.08, RawDevelop.curveBase(0.08, 0.1, 0.0), 1e-9)
+        assertEquals(0f, RawDevelop.curveSmoothingFor(0.015f), 1e-6f)
+        assertEquals(1f, RawDevelop.curveSmoothingFor(0.06f), 1e-6f)
+    }
+
+    @Test
+    fun noisyDarkGreyHasNoBlackSpecksOrColourDots() {
+        val neutral = doubleArrayOf(0.5, 1.0, 0.8)
+        val rnd = java.util.Random(7)
+        val w = 96
+        val h = 64
+        val bytes = dng(w, h, { x, y ->
+            val c = intArrayOf(0, 1, 1, 2)[(y and 1) * 2 + (x and 1)]
+            (64 + 14 * neutral[c] + rnd.nextGaussian() * 6.0).toInt().coerceIn(0, 1023)
+        }, neutral)
+        val result = RawDevelop.develop(RawDng.parse(bytes)!!)!!
+        val lum = IntArray(w * h)
+        var dots = 0
+        for (y in 4 until h - 4) for (x in 4 until w - 4) {
+            val p = result.argb[y * w + x]
+            val r = (p shr 16) and 0xFF
+            val g = (p shr 8) and 0xFF
+            val b = p and 0xFF
+            lum[y * w + x] = (r + g + b) / 3
+            if (maxOf(r, g, b) - minOf(r, g, b) > 40) dots++
+        }
+        val inner = (4 until h - 4).flatMap { y -> (4 until w - 4).map { x -> lum[y * w + x] } }.sorted()
+        val median = inner[inner.size / 2]
+        val specks = inner.count { it < median * 0.4 }
+        assertTrue("median $median", median > 8)
+        // Without the neighbourhood curve this card had 80 black specks.
+        assertTrue("black specks $specks of ${inner.size}", specks < inner.size / 75)
+        assertTrue("colour dots $dots", dots < inner.size / 200)
+    }
 }

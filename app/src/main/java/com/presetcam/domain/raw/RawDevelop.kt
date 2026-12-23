@@ -327,54 +327,130 @@ object RawDevelop {
         val tone = if (settings.localTone) LocalTone.plan(mosaic, w, h, colour.cfa, m, gain) else null
         val relNoise = (denoise?.sigma(MID_GREY) ?: RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile).sigma(MID_GREY)) / MID_GREY
         val sat = (settings.saturation ?: saturationFor(relNoise)).toDouble()
-        for (y in 0 until h) for (x in 0 until w) {
-            demosaicPixel(mosaic, w, h, colour.cfa, x, y, px)
-            if (chroma != null) denoise.chromaAt(chroma, x, y, px)
-            // Near a channel's clip, pull the colour towards white at the brightest channel, so
-            // blown highlights go white instead of magenta or cyan.
-            val lift = shadingAt?.gainAt(y * dv, x * du) ?: 1f
-            val nearClip = max(px[0] / clip[0], max(px[1] / clip[1], px[2] / clip[2])) / lift
-            if (nearClip > CLIP_KNEE) {
-                val t = min(1f, (nearClip - CLIP_KNEE) / (1f - CLIP_KNEE))
-                val peak = max(px[0], max(px[1], px[2]))
-                for (c in 0 until 3) px[c] = px[c] + (peak - px[c]) * t
-            }
-            var r = (m[0] * px[0] + m[1] * px[1] + m[2] * px[2]) * gain
-            var g = (m[3] * px[0] + m[4] * px[1] + m[5] * px[2]) * gain
-            var b = (m[6] * px[0] + m[7] * px[1] + m[8] * px[2]) * gain
-            if (tone != null) {
-                val t = tone.gainAt(x, y, 0.2126 * r + 0.7152 * g + 0.0722 * b)
-                r *= t
-                g *= t
-                b *= t
-            }
-            if (curveStops > 0.0) {
-                // On luminance, so colour keeps its ratios.
-                val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-                if (lum > 1e-9) {
-                    val scale = toe(baseCurve(lum, curveStops), settings.toe) / lum
-                    r *= scale
-                    g *= scale
-                    b *= scale
+        // Linear rows are kept three at a time, so the tone curve can follow each pixel's
+        // neighbourhood (see [curveBase]).
+        val lin = Array(3) { FloatArray(3 * w) }
+        val lum = Array(3) { FloatArray(w) }
+        val smoothing = curveSmoothingFor(relNoise).toDouble()
+        fun linearRow(y: Int) {
+            val out = lin[y % 3]
+            val ly = lum[y % 3]
+            for (x in 0 until w) {
+                demosaicPixel(mosaic, w, h, colour.cfa, x, y, px)
+                if (chroma != null) denoise.chromaAt(chroma, x, y, px)
+                // Near a channel's clip, pull the colour towards white at the brightest channel, so
+                // blown highlights go white instead of magenta or cyan.
+                val lift = shadingAt?.gainAt(y * dv, x * du) ?: 1f
+                val nearClip = max(px[0] / clip[0], max(px[1] / clip[1], px[2] / clip[2])) / lift
+                if (nearClip > CLIP_KNEE) {
+                    val t = min(1f, (nearClip - CLIP_KNEE) / (1f - CLIP_KNEE))
+                    val peak = max(px[0], max(px[1], px[2]))
+                    for (c in 0 until 3) px[c] = px[c] + (peak - px[c]) * t
                 }
+                var r = (m[0] * px[0] + m[1] * px[1] + m[2] * px[2]) * gain
+                var g = (m[3] * px[0] + m[4] * px[1] + m[5] * px[2]) * gain
+                var b = (m[6] * px[0] + m[7] * px[1] + m[8] * px[2]) * gain
+                // Noise near black pushes one channel below zero; clipping it alone would leave the
+                // others as a coloured dot, so pull the colour toward grey until nothing is negative.
+                val low = min(r, min(g, b))
+                if (low < 0.0) {
+                    val l = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                    if (l <= 0.0) { r = 0.0; g = 0.0; b = 0.0 } else {
+                        val k = l / (l - low)
+                        r = l + (r - l) * k
+                        g = l + (g - l) * k
+                        b = l + (b - l) * k
+                    }
+                }
+                if (tone != null) {
+                    val t = tone.gainAt(x, y, 0.2126 * r + 0.7152 * g + 0.0722 * b)
+                    r *= t
+                    g *= t
+                    b *= t
+                }
+                out[3 * x] = r.toFloat()
+                out[3 * x + 1] = g.toFloat()
+                out[3 * x + 2] = b.toFloat()
+                ly[x] = (0.2126 * r + 0.7152 * g + 0.0722 * b).toFloat()
             }
-            if (sat != 1.0) {
-                val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-                r = lum + (r - lum) * sat
-                g = lum + (g - lum) * sat
-                b = lum + (b - lum) * sat
-            }
-            argb[y * w + x] = pack(
-                srgbEncode(shoulder(max(0.0, r), settings.shoulder)),
-                srgbEncode(shoulder(max(0.0, g), settings.shoulder)),
-                srgbEncode(shoulder(max(0.0, b), settings.shoulder)),
-            )
         }
+        fun finishRow(y: Int) {
+            val src = lin[y % 3]
+            val up = lum[max(0, y - 1) % 3]
+            val mid = lum[y % 3]
+            val down = lum[min(h - 1, y + 1) % 3]
+            for (x in 0 until w) {
+                var r = src[3 * x].toDouble()
+                var g = src[3 * x + 1].toDouble()
+                var b = src[3 * x + 2].toDouble()
+                if (curveStops > 0.0) {
+                    // On luminance, so colour keeps its ratios.
+                    val own = mid[x].toDouble()
+                    if (own > 1e-9) {
+                        val base = if (smoothing > 0.0) {
+                            val l = max(0, x - 1)
+                            val rr = min(w - 1, x + 1)
+                            val area = (up[l] + up[x] + up[rr] + mid[l] + mid[x] + mid[rr] + down[l] + down[x] + down[rr]) / 9.0
+                            curveBase(own, area, smoothing)
+                        } else {
+                            own
+                        }
+                        val scale = toe(baseCurve(base, curveStops), settings.toe) / base
+                        r *= scale
+                        g *= scale
+                        b *= scale
+                    }
+                }
+                if (sat != 1.0) {
+                    val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                    r = lum + (r - lum) * sat
+                    g = lum + (g - lum) * sat
+                    b = lum + (b - lum) * sat
+                }
+                argb[y * w + x] = pack(
+                    srgbEncode(shoulder(max(0.0, r), settings.shoulder)),
+                    srgbEncode(shoulder(max(0.0, g), settings.shoulder)),
+                    srgbEncode(shoulder(max(0.0, b), settings.shoulder)),
+                )
+            }
+        }
+        for (y in 0 until h) {
+            linearRow(y)
+            if (y > 0) finishRow(y - 1)
+        }
+        finishRow(h - 1)
         if (settings.sharpen > 0f) {
             RawSharpen.apply(argb, w, h, RawSharpen.amountFor(settings.sharpen, relNoise), relNoise)
         }
         return orient(argb, w, h, colour.orientation)
     }
+
+    /**
+     * Where the tone curve reads its brightness from, between the pixel's own luminance [own] and the
+     * mean of its 3×3 neighbourhood [area]. The black toe steepens contrast in the shadows, so in a
+     * noisy photo it pushed every dark noise grain toward black: a night street came out with 7,000
+     * black specks per megapixel against 800 in the camera's own photo. Reading the curve from the
+     * neighbourhood applies it as a smooth gain, so grain keeps its own small size. Real detail,
+     * which differs from its neighbourhood by more than noise does, keeps its own curve, so edges
+     * get no rim. [smoothing] is how much to apply (see [curveSmoothingFor]).
+     */
+    internal fun curveBase(own: Double, area: Double, smoothing: Double): Double {
+        if (smoothing <= 0.0 || area <= 1e-9) return own
+        val d = kotlin.math.abs(own - area) / area
+        val t = ((d - CURVE_EDGE_FROM) / (CURVE_EDGE_TO - CURVE_EDGE_FROM)).coerceIn(0.0, 1.0)
+        val keep = 1.0 - t * t * (3.0 - 2.0 * t)
+        return own + (area - own) * smoothing * keep
+    }
+
+    /** How much the tone curve follows the neighbourhood: none in daylight, fully at night. */
+    internal fun curveSmoothingFor(relNoise: Float): Float {
+        val t = ((relNoise - SAT_NOISE_FROM) / (CURVE_NOISE_TO - SAT_NOISE_FROM)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    private const val CURVE_EDGE_FROM: Double = 0.5
+    private const val CURVE_EDGE_TO: Double = 1.0
+    private const val CURVE_NOISE_TO: Float = 0.05f
 
     /** Middle grey in the mosaic, where the photo's noise is judged for sharpening and colour. */
     private const val MID_GREY: Float = 0.18f
