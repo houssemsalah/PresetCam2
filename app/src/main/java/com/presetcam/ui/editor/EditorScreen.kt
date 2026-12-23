@@ -26,7 +26,6 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,61 +75,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Redo
-import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.AutoFixNormal
-import androidx.compose.material.icons.outlined.BlurCircular
-import androidx.compose.material.icons.outlined.BlurOn
-import androidx.compose.material.icons.outlined.Brightness1
-import androidx.compose.material.icons.outlined.Brightness4
-import androidx.compose.material.icons.outlined.Brightness7
-import androidx.compose.material.icons.outlined.BrightnessMedium
 import androidx.compose.material.icons.outlined.Brush
-import androidx.compose.material.icons.outlined.CenterFocusStrong
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.ColorLens
-import androidx.compose.material.icons.outlined.Compare
-import androidx.compose.material.icons.outlined.Compress
-import androidx.compose.material.icons.outlined.Contrast
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Details
-import androidx.compose.material.icons.outlined.Exposure
-import androidx.compose.material.icons.outlined.FaceRetouchingNatural
-import androidx.compose.material.icons.outlined.Gradient
-import androidx.compose.material.icons.outlined.Grain
-import androidx.compose.material.icons.outlined.GridOn
-import androidx.compose.material.icons.outlined.Healing
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.InvertColors
-import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.WbIncandescent
-import androidx.compose.material.icons.outlined.Opacity
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PhotoSizeSelectActual
-import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
-import androidx.compose.material.icons.outlined.RemoveRedEye
-import androidx.compose.material.icons.outlined.SentimentSatisfied
-import androidx.compose.material.icons.outlined.Texture
-import androidx.compose.material.icons.outlined.Thermostat
-import androidx.compose.material.icons.outlined.Vignette
-import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material.icons.outlined.ZoomIn
-import androidx.compose.material.icons.outlined.Accessibility
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.AutoFixNormal
-import androidx.compose.material.icons.outlined.Face
-import androidx.compose.material.icons.outlined.FilterCenterFocus
-import androidx.compose.material.icons.outlined.Flare
-import androidx.compose.material.icons.outlined.FormatColorReset
-import androidx.compose.material.icons.outlined.OpenInFull
-import androidx.compose.material.icons.outlined.SentimentVerySatisfied
-import androidx.compose.material.icons.outlined.UnfoldLess
-import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -138,7 +83,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -659,12 +603,7 @@ private fun Intro(loading: Boolean, onPick: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            Icons.Outlined.FaceRetouchingNatural,
-            contentDescription = null,
-            tint = EditorColors.Accent,
-            modifier = Modifier.size(56.dp),
-        )
+        DuoIcon(Duo.ImageSquare, tint = Color.White, accent = EditorColors.Accent, size = 56.dp)
         Spacer(Modifier.height(16.dp))
         Text("Edit a photo", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(8.dp))
@@ -1301,58 +1240,58 @@ private fun Toast(text: String, onDismiss: () -> Unit, modifier: Modifier) {
     )
 }
 
-private fun EditTool.icon(): ImageVector = when (this) {
-    EditTool.SKIN_SMOOTH -> Icons.Outlined.FaceRetouchingNatural
-    EditTool.BLEMISHES -> Icons.Outlined.Healing
-    EditTool.SKIN_TONE -> Icons.Outlined.Palette
-    EditTool.REDNESS -> Icons.Outlined.InvertColors
-    EditTool.DARK_CIRCLES -> Icons.Outlined.DarkMode
-    EditTool.TEETH -> Icons.Outlined.SentimentSatisfied
-    EditTool.EYES -> Icons.Outlined.RemoveRedEye
-    EditTool.EYE_SIZE -> Icons.Outlined.ZoomIn
-    EditTool.SLIM -> Icons.Outlined.Compress
-    EditTool.FACE_LIGHT -> Icons.Outlined.LightMode
-    EditTool.RELIGHT -> Icons.Outlined.WbIncandescent
-    EditTool.CONTOUR -> Icons.Outlined.Gradient
-    EditTool.RETOUCH -> Icons.Outlined.AutoFixNormal
-    EditTool.MAKEUP -> Icons.Outlined.Brush
-    EditTool.TEETH_FIX -> Icons.Outlined.SentimentVerySatisfied
-    EditTool.HAIR -> Icons.Outlined.Face
-    EditTool.FIRM -> Icons.Outlined.ArrowUpward
-    EditTool.DOUBLE_CHIN -> Icons.Outlined.UnfoldLess
-    EditTool.NOSE -> Icons.Outlined.FilterCenterFocus
-    EditTool.FACE_VOLUME -> Icons.Outlined.OpenInFull
-    EditTool.HEAD_SIZE -> Icons.Outlined.ZoomOutMap
-    EditTool.BODY_SLIM -> Icons.Outlined.Accessibility
-    EditTool.EXPOSURE -> Icons.Outlined.Exposure
-    EditTool.BRIGHTNESS -> Icons.Outlined.BrightnessMedium
-    EditTool.CONTRAST -> Icons.Outlined.Contrast
-    EditTool.HIGHLIGHTS -> Icons.Outlined.WbSunny
-    EditTool.SHADOWS -> Icons.Outlined.Brightness4
-    EditTool.WHITES -> Icons.Outlined.Brightness7
-    EditTool.BLACKS -> Icons.Outlined.Brightness1
-    EditTool.VIBRANCE -> Icons.Outlined.AutoAwesome
-    EditTool.TEXTURE -> Icons.Outlined.Texture
-    EditTool.CLARITY -> Icons.Outlined.CenterFocusStrong
-    EditTool.DEHAZE -> Icons.Outlined.Cloud
-    EditTool.NOISE_REDUCTION -> Icons.Outlined.BlurOn
-    EditTool.COLOR_NOISE -> Icons.Outlined.BlurCircular
-    EditTool.VIGNETTE -> Icons.Outlined.Vignette
-    EditTool.GRAIN -> Icons.Outlined.Grain
-    EditTool.DEFRINGE -> Icons.Outlined.FormatColorReset
-    EditTool.HALATION -> Icons.Outlined.Flare
-    EditTool.MOIRE -> Icons.Outlined.GridOn
-    EditTool.SATURATION -> Icons.Outlined.ColorLens
-    EditTool.WARMTH -> Icons.Outlined.Thermostat
-    EditTool.TINT -> Icons.Outlined.Opacity
-    EditTool.SHARPEN -> Icons.Outlined.Details
-    EditTool.AI_DENOISE -> Icons.Outlined.AutoFixHigh
-    EditTool.AI_UPSCALE_2X -> Icons.Outlined.PhotoSizeSelectLarge
-    EditTool.AI_UPSCALE_4X -> Icons.Outlined.PhotoSizeSelectActual
-    EditTool.AI_ERASE -> Icons.Outlined.AutoFixNormal
-    EditTool.HEAL -> Icons.Outlined.Healing
-    EditTool.REMOVE -> Icons.Outlined.AutoFixHigh
-    EditTool.LENS_BLUR -> Icons.Outlined.BlurOn
+private fun EditTool.icon(): Duo = when (this) {
+    EditTool.SKIN_SMOOTH -> Duo.FlowerLotus
+    EditTool.BLEMISHES -> Duo.Bandaids
+    EditTool.SKIN_TONE -> Duo.Palette
+    EditTool.REDNESS -> Duo.Drop
+    EditTool.DARK_CIRCLES -> Duo.Moon
+    EditTool.TEETH -> Duo.Smiley
+    EditTool.EYES -> Duo.Eye
+    EditTool.EYE_SIZE -> Duo.MagnifyingGlass
+    EditTool.SLIM -> Duo.ArrowsIn
+    EditTool.FACE_LIGHT -> Duo.Sun
+    EditTool.RELIGHT -> Duo.Lightbulb
+    EditTool.CONTOUR -> Duo.Gradient
+    EditTool.RETOUCH -> Duo.MagicWand
+    EditTool.MAKEUP -> Duo.PaintBrush
+    EditTool.TEETH_FIX -> Duo.Sparkle
+    EditTool.HAIR -> Duo.User
+    EditTool.FIRM -> Duo.CaretUp
+    EditTool.DOUBLE_CHIN -> Duo.CaretDown
+    EditTool.NOSE -> Duo.Polygon
+    EditTool.FACE_VOLUME -> Duo.ArrowsOut
+    EditTool.HEAD_SIZE -> Duo.FrameCorners
+    EditTool.BODY_SLIM -> Duo.PersonSimpleRun
+    EditTool.EXPOSURE -> Duo.Aperture
+    EditTool.BRIGHTNESS -> Duo.SunDim
+    EditTool.CONTRAST -> Duo.CircleHalf
+    EditTool.HIGHLIGHTS -> Duo.Sun
+    EditTool.SHADOWS -> Duo.Moon
+    EditTool.WHITES -> Duo.SunHorizon
+    EditTool.BLACKS -> Duo.MoonStars
+    EditTool.VIBRANCE -> Duo.Sparkle
+    EditTool.TEXTURE -> Duo.Intersect
+    EditTool.CLARITY -> Duo.CubeFocus
+    EditTool.DEHAZE -> Duo.Cloud
+    EditTool.NOISE_REDUCTION -> Duo.Waveform
+    EditTool.COLOR_NOISE -> Duo.CirclesFour
+    EditTool.VIGNETTE -> Duo.SelectionBackground
+    EditTool.GRAIN -> Duo.DotsNine
+    EditTool.DEFRINGE -> Duo.Prohibit
+    EditTool.HALATION -> Duo.StarFour
+    EditTool.MOIRE -> Duo.GridFour
+    EditTool.SATURATION -> Duo.DropHalf
+    EditTool.WARMTH -> Duo.ThermometerSimple
+    EditTool.TINT -> Duo.Swatches
+    EditTool.SHARPEN -> Duo.Triangle
+    EditTool.AI_DENOISE -> Duo.MagicWand
+    EditTool.AI_UPSCALE_2X -> Duo.ArrowsOut
+    EditTool.AI_UPSCALE_4X -> Duo.FrameCorners
+    EditTool.AI_ERASE -> Duo.Eraser
+    EditTool.HEAL -> Duo.Bandaids
+    EditTool.REMOVE -> Duo.Eraser
+    EditTool.LENS_BLUR -> Duo.CirclesThreePlus
 }
 
 /** What to do with the brush for each tool, in plain words. */
@@ -1455,7 +1394,7 @@ private fun ToolPicker(
         }
         if (showModels) {
             item(key = "models") {
-                ToolItem(Icons.Outlined.CloudDownload, "Models", dimmed = false, applied = false) { viewModel.showModels(true) }
+                ToolItem(Duo.DownloadSimple, "Models", dimmed = false, applied = false) { viewModel.showModels(true) }
             }
         }
     }
@@ -1685,7 +1624,7 @@ private fun AreaToolsSheet(state: EditorState, onDismiss: () -> Unit, onOpen: (E
 private const val AREA_COLUMNS = 4
 
 @Composable
-private fun ToolItem(icon: ImageVector, label: String, dimmed: Boolean, applied: Boolean, onClick: () -> Unit) {
+private fun ToolItem(icon: Duo, label: String, dimmed: Boolean, applied: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
             .width(70.dp)
@@ -1709,7 +1648,7 @@ private fun ToolItem(icon: ImageVector, label: String, dimmed: Boolean, applied:
                     .border(1.dp, if (applied) EditorColors.Accent else EditorColors.Track, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = if (applied) EditorColors.Accent else EditorColors.Ink, modifier = Modifier.size(22.dp))
+                DuoIcon(icon, tint = if (applied) EditorColors.Accent else EditorColors.Ink, size = 22.dp)
             }
             if (applied) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(EditorColors.Accent))
@@ -1801,7 +1740,7 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = viewModel::cancelTool) {
-                Icon(Icons.Outlined.Close, contentDescription = "Cancel ${tool.label}", tint = EditorColors.Ink)
+                DuoIcon(Duo.X, Modifier.semantics { contentDescription = "Cancel ${tool.label}" }, tint = EditorColors.Ink)
             }
             Text(
                 tool.label,
@@ -1811,7 +1750,7 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = viewModel::applyTool, enabled = !state.saving && !state.toolFailed) {
-                Icon(Icons.Outlined.Check, contentDescription = "Apply ${tool.label}", tint = EditorColors.Accent)
+                DuoIcon(Duo.Check, Modifier.semantics { contentDescription = "Apply ${tool.label}" }, tint = EditorColors.Accent)
             }
         }
     }
