@@ -44,6 +44,8 @@ object RawDevelop {
         val lensShading: Boolean = true,
         /** Remove hot photosites and reduce chroma noise, as the camera's own pipeline does. */
         val denoise: Boolean = true,
+        /** Darken a bright sky and lift a shadowed subject by area (see [LocalTone]). */
+        val localTone: Boolean = true,
     )
 
     /**
@@ -318,6 +320,7 @@ object RawDevelop {
         val px = FloatArray(3)
         val argb = IntArray(w * h)
         val m = toSrgb.map { it.toFloat() }.toFloatArray()
+        val tone = if (settings.localTone) LocalTone.plan(mosaic, w, h, colour.cfa, m, gain) else null
         for (y in 0 until h) for (x in 0 until w) {
             demosaicPixel(mosaic, w, h, colour.cfa, x, y, px)
             if (chroma != null) denoise.chromaAt(chroma, x, y, px)
@@ -333,6 +336,12 @@ object RawDevelop {
             var r = (m[0] * px[0] + m[1] * px[1] + m[2] * px[2]) * gain
             var g = (m[3] * px[0] + m[4] * px[1] + m[5] * px[2]) * gain
             var b = (m[6] * px[0] + m[7] * px[1] + m[8] * px[2]) * gain
+            if (tone != null) {
+                val t = tone.gainAt(x, y, 0.2126 * r + 0.7152 * g + 0.0722 * b)
+                r *= t
+                g *= t
+                b *= t
+            }
             if (curveStops > 0.0) {
                 // On luminance, so colour keeps its ratios.
                 val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
