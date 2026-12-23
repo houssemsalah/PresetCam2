@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Run only these, e.g. "DevelopGpuCheckTest:300". Commas start another emulator: "A:300, B#m:600" (empty: every test on its own emulator)'
+        description: 'Run only these, e.g. "DevelopGpuCheckTest:300". Commas start another emulator: "A:300, B#m:600" (empty: the whole suite, every test class)'
         required: false
         default: ""
       api:
@@ -55,6 +55,12 @@ jobs:
             for m in extremeToneAndColour previewDetailAndSaveAgree aiModelsDownloadAndRun; do
               entries="$entries, EditorQualityTest#$m:1800"
             done
+            # Every other test class, so an empty run is the whole suite (R-072).
+            entries="$entries, AiToolCostTest:2400"
+            entries="$entries, SavePreparedAiTest:1500 SaveOutlivesEditorTest:600 SaveCostTest:900 DevelopTilesMatchTest:300"
+            entries="$entries, MainThreadStrictModeTest:600 HardwareCheckTest:600 LargeTextCameraTest:600 OverlayContrastScreenTest:600 TouchTargetTest:600 ViewfinderRtlTest:600 ViewfinderFrameCostTest:600"
+            entries="$entries, NewFeaturesTest:900 PhotoPresetCaptureTest:900 QuickTakeTest:600 SettingsEffectTest:600"
+            entries="$entries, SystemBehaviourTest:600 UserStylesPanelTest:600 VideoPresetRecordingTest:900"
           fi
           json="["
           IFS=',' read -ra parts <<< "$entries"
