@@ -75,6 +75,65 @@ object DevelopSelfCheck {
         .with(PointCurves.NONE.with(CurveChannel.RED, listOf(CurvePoint(0f, 0.03f), CurvePoint(0.5f, 0.54f), CurvePoint(1f, 1f))))
         .with(Profile.LANDSCAPE)
 
+    /**
+     * Further start-up cases for the stages [settings] leaves alone (R-036): colour grading with
+     * the split curve and the shape sliders, and black and white with its mix. A driver that gets
+     * one of these wrong would otherwise pass the check and spoil every photo using them.
+     */
+    val extraCases: List<Pair<String, DevelopSettings>> = listOf(
+        "grading" to DevelopSettings().with(
+            mapOf(
+                DevelopParam.CURVE_LIGHTS to 20f,
+                DevelopParam.CURVE_SHADOWS to -15f,
+                DevelopParam.CURVE_SPLIT_SHADOWS to 30f,
+                DevelopParam.CURVE_SPLIT_MIDTONES to 45f,
+                DevelopParam.CURVE_SPLIT_HIGHLIGHTS to 70f,
+                DevelopParam.GRADE_SHADOW_HUE to 210f,
+                DevelopParam.GRADE_SHADOW_SAT to 30f,
+                DevelopParam.GRADE_SHADOW_LUM to -10f,
+                DevelopParam.GRADE_MID_HUE to 35f,
+                DevelopParam.GRADE_MID_SAT to 15f,
+                DevelopParam.GRADE_MID_LUM to 5f,
+                DevelopParam.GRADE_HIGH_HUE to 50f,
+                DevelopParam.GRADE_HIGH_SAT to 25f,
+                DevelopParam.GRADE_HIGH_LUM to 10f,
+                DevelopParam.GRADE_GLOBAL_HUE to 300f,
+                DevelopParam.GRADE_GLOBAL_SAT to 10f,
+                DevelopParam.GRADE_GLOBAL_LUM to -5f,
+                DevelopParam.GRADE_BLENDING to 70f,
+                DevelopParam.GRADE_BALANCE to -20f,
+                DevelopParam.VIGNETTE to -40f,
+                DevelopParam.VIGNETTE_MIDPOINT to 30f,
+                DevelopParam.VIGNETTE_FEATHER to 80f,
+                DevelopParam.VIGNETTE_ROUNDNESS to 40f,
+                DevelopParam.GRAIN to 30f,
+                DevelopParam.GRAIN_SIZE to 60f,
+                DevelopParam.GRAIN_ROUGHNESS to 80f,
+                DevelopParam.SHARPENING to 50f,
+                DevelopParam.SHARPEN_RADIUS to 2f,
+                DevelopParam.SHARPEN_DETAIL to 60f,
+                DevelopParam.NOISE_REDUCTION to 30f,
+                DevelopParam.NOISE_DETAIL to 20f,
+                DevelopParam.COLOR_NOISE to 40f,
+                DevelopParam.COLOR_NOISE_DETAIL to 80f,
+            ),
+        ).with(Profile.LANDSCAPE).with(DevelopParam.PROFILE_AMOUNT, 150f),
+        "blackAndWhite" to DevelopSettings().with(
+            mapOf(
+                DevelopParam.BW to 1f,
+                DevelopParam.BW_RED to 30f,
+                DevelopParam.BW_ORANGE to 20f,
+                DevelopParam.BW_YELLOW to -10f,
+                DevelopParam.BW_GREEN to -30f,
+                DevelopParam.BW_AQUA to 15f,
+                DevelopParam.BW_BLUE to -40f,
+                DevelopParam.BW_PURPLE to 10f,
+                DevelopParam.BW_MAGENTA to 25f,
+                DevelopParam.CONTRAST to 20f,
+            ),
+        ),
+    )
+
     /** The Kotlin reference result for [settings] (by default the check's own). */
     fun reference(analysis: DevelopAnalysis = analysis(), settings: DevelopSettings = this.settings): IntArray {
         val out = IntArray(WIDTH * HEIGHT)

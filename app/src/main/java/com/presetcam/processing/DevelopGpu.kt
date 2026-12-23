@@ -610,9 +610,21 @@ internal class DevelopGpu private constructor(
                     val analysis = DevelopSelfCheck.analysis()
                     val u = DevelopUniforms(DevelopSelfCheck.settings, DevelopSelfCheck.frame)
                     val result = DevelopSelfCheck.compare(DevelopSelfCheck.reference(analysis), gpu.developPixels(bitmap, u, analysis))
+                    // The stages the main case leaves alone (grading, black and white) get their own cases (R-036).
+                    val extraFailure = if (!result.passed) null else DevelopSelfCheck.extraCases.firstNotNullOfOrNull { (name, settings) ->
+                        val r = DevelopSelfCheck.compare(
+                            DevelopSelfCheck.reference(analysis, settings),
+                            gpu.developPixels(bitmap, DevelopUniforms(settings, DevelopSelfCheck.frame), analysis),
+                        )
+                        if (r.passed) null else "$name ${"%.2f".format(r.farShare * 100)}% off, worst ${r.worst}"
+                    }
                     // On a mismatch, find where it comes from while the GL context and the test image still
                     // exist: each slider alone, and the shader built without one stage at a time.
-                    val diagnosis = if (result.passed) null else diagnose(gpu, bitmap, analysis)
+                    val diagnosis = when {
+                        !result.passed -> diagnose(gpu, bitmap, analysis)
+                        extraFailure != null -> "case $extraFailure"
+                        else -> null
+                    }
                     bitmap.recycle()
                     gpu.trim()
                     if (diagnosis == null) {
