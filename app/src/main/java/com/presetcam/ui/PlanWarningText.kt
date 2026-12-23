@@ -23,6 +23,7 @@ fun PlanWarning.describe(): String = when (this) {
     PlanWarning.ManualIgnoredWithExtension -> "Night and Portrait processing set the exposure themselves, so your ISO and shutter are not used"
     PlanWarning.RawUnsupported -> "This camera doesn't give RAW to apps, so a JPEG is saved"
     PlanWarning.RawPlusJpegUnsupported -> "This camera can't save RAW and JPEG together, so RAW only is saved"
+    PlanWarning.RawFusionUnavailable -> "RAW HDR needs RAW frames from this lens, so a Smart merge of 4 frames is used instead"
     PlanWarning.ManualSensorUnsupported -> "This camera doesn't allow manual ISO and shutter, so exposure is automatic"
     PlanWarning.ManualFocusUnsupported -> "This lens has fixed focus, so manual focus is off"
     is PlanWarning.ZoomClamped -> "${zoom(requested)} is outside this camera's range, so ${zoom(applied)} is used"

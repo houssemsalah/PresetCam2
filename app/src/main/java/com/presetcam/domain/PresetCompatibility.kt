@@ -95,6 +95,7 @@ val PlanWarning.isHardwareAdjustment: Boolean
         PlanWarning.ManualIgnoredWithExtension,
         PlanWarning.RawUnsupported,
         PlanWarning.RawPlusJpegUnsupported,
+        PlanWarning.RawFusionUnavailable,
         PlanWarning.ManualSensorUnsupported,
         PlanWarning.ManualFocusUnsupported,
         is PlanWarning.ZoomClamped,

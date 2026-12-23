@@ -9,8 +9,8 @@ object ModeOrder {
     val FIXED: Set<String> = setOf(ShootingMode.PHOTO.name, ShootingMode.VIDEO.name)
 
     /**
-     * Out of the box the strip reads PORTRAIT · PHOTO · VIDEO · MORE, as on the stock camera; the
-     * other modes wait in MORE until the user adds them to the strip.
+     * Out of the box the strip reads PORTRAIT · PHOTO · VIDEO · RAW HDR · MORE: the stock camera's
+     * strip plus PresetCam's own RAW mode. The other modes wait in MORE until the user adds them.
      */
     val IN_MORE: Set<String> = listOf(
         ShootingMode.NIGHT, ShootingMode.BEAUTY, ShootingMode.AUTO, ShootingMode.PRO, ShootingMode.PRO_VIDEO, ShootingMode.PANORAMA,

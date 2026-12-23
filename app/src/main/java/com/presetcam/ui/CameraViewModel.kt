@@ -332,7 +332,11 @@ class CameraViewModel(
             selectedPresetId = e.selectedPresetId,
             working = e.working,
             mode = e.mode,
-            availableModes = ShootingMode.available(caps?.extensions.orEmpty(), highSpeed = caps?.highSpeedFps?.isNotEmpty() ?: true),
+            availableModes = ShootingMode.available(
+                caps?.extensions.orEmpty(),
+                highSpeed = caps?.highSpeedFps?.isNotEmpty() ?: true,
+                rawPlusJpeg = caps?.let { it.supportsRaw && it.supportsRawPlusJpeg } ?: true,
+            ),
             isModified = stored != null && stored != e.working,
             plan = caps?.let { ExposurePlanner.plan(e.working.withAuto(facts.auto), it, engine.autoMetering, context) },
             capabilities = caps,
@@ -648,7 +652,8 @@ class CameraViewModel(
         val extensions = device.value.capabilities?.extensions.orEmpty()
         val highSpeed = device.value.capabilities?.highSpeedFps?.isNotEmpty() ?: true
         val fallback = if (preset.mode == CaptureMode.VIDEO) ShootingMode.VIDEO else ShootingMode.PHOTO
-        val mode = ShootingMode.of(preset).takeIf { it in ShootingMode.available(extensions, highSpeed) } ?: fallback
+        val rawPlusJpeg = device.value.capabilities?.let { it.supportsRaw && it.supportsRawPlusJpeg } ?: true
+        val mode = ShootingMode.of(preset).takeIf { it in ShootingMode.available(extensions, highSpeed, rawPlusJpeg) } ?: fallback
         cancelTimer()
         forcedCloseUp.value = false
         engine.resetFocusEnhancer()
@@ -1215,6 +1220,8 @@ class CameraViewModel(
         // Quick tap took a photo as the finger landed; the burst follows it rather than being refused.
         val firstShot = timerJob?.takeIf { it.isActive && state.countdown == null }
         if (!state.assistant.burstOnHold || plan.preset.mode != CaptureMode.PHOTO || burstJob != null) return
+        // A RAW HDR shot is already an 8-frame RAW burst: holding the shutter takes the one photo.
+        if (plan.multiFrame == MultiFrame.RAW_FUSION) return
         if (state.busy && firstShot == null) return
         burstStopRequested = false
         burstJob = viewModelScope.launch {

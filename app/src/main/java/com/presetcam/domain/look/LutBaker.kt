@@ -26,6 +26,9 @@ object LutBaker {
     const val SKIN_CHROMA_MIN: Double = 0.85
     const val SKIN_CHROMA_MAX: Double = 1.18
 
+    /** Darkest-channel level (display 0..1) from which a look's colour fades back to the photo's own on whites. */
+    const val CLIP_HOLD_START: Double = 0.92
+
     private const val R_W = 0.2126
     private const val G_W = 0.7152
     private const val B_W = 0.0722
@@ -180,6 +183,22 @@ object LutBaker {
                 c *= 1.0 - sw + sw * crc / maxOf(cr, 1e-6)
                 a = c * cos(Math.toRadians(h))
                 bb = c * sin(Math.toRadians(h))
+            }
+        }
+
+        // Blown and nearly blown whites keep the photo's own colour. A clipped sun, lamp or window has
+        // lost its colour information, so a look's white balance or split toning would paint it a flat
+        // tint that differs from the glow around it (whose real colour partly cancels the tint) and leave
+        // a hard-edged coloured disc. The fade runs on the darkest channel, so saturated bright colours
+        // (a red flower at R 255) keep the full look; only whites and near-whites are held.
+        if (mono == null) {
+            val hold = LookColor.smoothstep(CLIP_HOLD_START, 1.0, minOf(r, minOf(g, b)))
+            if (hold > 0.0) {
+                val sa = srcC * cos(Math.toRadians(srcH))
+                val sb = srcC * sin(Math.toRadians(srcH))
+                a += hold * (sa - a)
+                bb += hold * (sb - bb)
+                c = hypot(a, bb)
             }
         }
 

@@ -1839,6 +1839,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
         applyProcessing(builder, boundCamera, assistant, preset, plan.hdrVideo, beforeView)
         applyOptics(builder, boundCamera, preset, manual == null)
+        if (key?.session?.photoFormat?.includesRaw == true) applyLensShadingMap(builder, boundCamera)
         // Smart camera: the camera's own face detector feeds group portraits and scene suggestions.
         faceDetectMode(boundCamera)?.let { builder.setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, it) }
         if (manual == null) applyMeteringMode(builder, boundCamera, preset.exposure.metering, zoomToSet)
@@ -1994,6 +1995,20 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             AntiBanding.OFF -> CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_OFF
         }
         if (mode in modes) builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, mode)
+    }
+
+    /**
+     * RAW sessions ask the HAL for its lens shading map, so DngCreator writes it into the DNG as an
+     * OpcodeList2 GainMap. RAW_SENSOR pixels are not shading corrected: without the map the corners
+     * develop up to about 1.5 stops dark and colour-shifted in PresetCam's developer, Lightroom and
+     * the gallery alike. The map is a small statistics buffer, so it is only asked for with RAW.
+     */
+    private fun applyLensShadingMap(builder: CaptureRequestOptions.Builder, target: Camera) {
+        val modes = Camera2CameraInfo.from(target.cameraInfo)
+            .getCameraCharacteristic(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_LENS_SHADING_MAP_MODES) ?: return
+        if (CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE_ON in modes) {
+            builder.setCaptureRequestOption(CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE, CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE_ON)
+        }
     }
 
     /** Camera Assistant processing controls, each only when the HAL lists the mode. */
@@ -2539,8 +2554,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * the next photo can be taken); merging, the look, retouching and tags follow, one photo at a
      * time, and the returned outcome is the finished photo.
      */
-    suspend fun takePhoto(format: PhotoFormat, tags: PhotoTags, onCaptured: () -> Unit = {}): CaptureOutcome {
+    suspend fun takePhoto(format: PhotoFormat, requested: PhotoTags, onCaptured: () -> Unit = {}): CaptureOutcome {
         val pressedAt = SystemClock.elapsedRealtime()
+        // RAW HDR needs the RAW+JPEG session; a session that bound without RAW takes a Smart merge instead.
+        val tags = if (requested.multiFrame == MultiFrame.RAW_FUSION && format != PhotoFormat.RAW_JPEG) {
+            requested.copy(multiFrame = MultiFrame.SMART)
+        } else {
+            requested
+        }
         // 35 mm-equivalent focal length of the 1x lens, for the read-back's zoom check.
         var oneXEquivalentMm: Float? = null
         if (!tags.focusFirst) _perf.update { it.copy(focusWaitMs = null) }
@@ -2549,6 +2570,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // A picked photo size the session could only bind larger: the photo is scaled down to it (R8).
         var downscale: Float? = null
         var burst: List<StackProcessor.Shot>? = null
+        var fusion: RawFusionBurst? = null
         var keptRaw: android.net.Uri? = null
         var rawFrames: List<java.io.File> = emptyList()
         val stamp = timestamp()
@@ -2572,7 +2594,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 tags.location?.let { location = it }
             }
             diagnostics.event(TAG, "Capture $format uhdr=$ultraHdr gpu=${filter != null} mirror=${metadata.isReversedHorizontal}")
-            shoot(capture, format, tags, metadata, stamp, { burst = it }) { uri, frames ->
+            shoot(capture, format, tags, metadata, stamp, { burst = it }, { fusion = it }) { uri, frames ->
                 keptRaw = uri
                 rawFrames = frames
             }
@@ -2581,18 +2603,26 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // The camera's own report at the shutter press: the lens in use and the sensor values.
         val actual = ActualCapture(_live3A.value.activeLensId, lastFrameExposure?.iso, lastFrameExposure?.shutterNanos)
         val capturedAt = SystemClock.elapsedRealtime()
-        val kind = burst?.let { "${tags.multiFrame} ${it.size} frames" } ?: format.name
+        val kind = fusion?.let { "RAW HDR ${it.dngs.size} frames" } ?: burst?.let { "${tags.multiFrame} ${it.size} frames" } ?: format.name
         _perf.update {
             it.copy(framesCapturedMs = capturedAt - pressedAt, lastCaptureKind = kind)
         }
         onCaptured()
         // An earlier photo is still finishing: clear "Hold still" until this one's merge starts.
-        if (burst != null && processingLock.isLocked) _stackProgress.value = null
+        if ((burst != null || fusion != null) && processingLock.isLocked) _stackProgress.value = null
         // Finishing runs outside the session lock, one photo at a time so two merges never share memory.
         // The stage timings are cleared and read under the lock, so each photo's line has its own numbers.
         return processingLock.withLock {
             _perf.update { it.copy(processingMs = null, mergeMs = null, saveMs = null, lookMs = null) }
-            val finished = finish(captured, burst, keptRaw, rawFrames, filter, finishing, tags, stamp, downscale.takeIf { burst == null })
+            // RAW HDR develops its burst into the photo first; the look and tags then follow as for any photo.
+            // The developer sharpened it already, and its size is the RAW's, so no detail pass or downscale.
+            val developed = fusion?.let { developRawFusion(it, tags, stamp) } ?: captured
+            if (developed !is CaptureOutcome.Saved) return@withLock developed
+            val finished = if (fusion != null) {
+                finish(developed, null, null, emptyList(), filter, finishing.copy(detail = 0f), tags, stamp, null)
+            } else {
+                finish(captured, burst, keptRaw, rawFrames, filter, finishing, tags, stamp, downscale.takeIf { burst == null })
+            }
             val processing = SystemClock.elapsedRealtime() - capturedAt
             val stats = _perf.updateAndGet { it.copy(processingMs = processing) }
             val stages = listOfNotNull(
@@ -2699,6 +2729,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         metadata: ImageCapture.Metadata,
         stamp: String,
         onBurst: (List<StackProcessor.Shot>) -> Unit,
+        onFusion: (RawFusionBurst) -> Unit,
         onRaw: (android.net.Uri?, List<java.io.File>) -> Unit,
     ): CaptureOutcome {
         // CameraX plays the sound itself where the law requires it; otherwise it follows the setting.
@@ -2708,6 +2739,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val shots = captureBurst(capture, tags.multiFrame, tags.onTripod)
             if (shots.isEmpty()) return CaptureOutcome.Failed("The burst could not be captured")
             onBurst(shots)
+            return CaptureOutcome.Saved(emptyList())
+        }
+        if (tags.multiFrame == MultiFrame.RAW_FUSION && format == PhotoFormat.RAW_JPEG) {
+            val raw = captureRawFusion(capture, tags.multiFrame.frames(tags.onTripod), metadata)
+                ?: return CaptureOutcome.Failed("The RAW burst could not be captured")
+            onFusion(raw)
             return CaptureOutcome.Saved(emptyList())
         }
         if (tags.multiFrame != MultiFrame.OFF && ExposurePlanner.rawStackAllowed(tags.multiFrame, format)) {
@@ -3313,6 +3350,163 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             } finally {
                 keepBurstIfAsked(frames)
                 discardRawFrames(frames)
+            }
+        }
+    }
+
+    /** A RAW HDR burst in the cache: every frame's DNG and the first frame's camera JPEG (EXIF, fallback). */
+    private class RawFusionBurst(val dngs: List<java.io.File>, val cameraJpeg: java.io.File?)
+
+    /**
+     * Captures a RAW HDR burst of [frames] RAW+JPEG frames into the cache. Only the first JPEG is
+     * kept: its EXIF goes to the developed photo, and it is the photo when developing fails. Null
+     * when no frame was captured.
+     */
+    private suspend fun captureRawFusion(capture: ImageCapture, frames: Int, metadata: ImageCapture.Metadata): RawFusionBurst? {
+        val dir = java.io.File(java.io.File(appContext.cacheDir, "raw_stack"), SystemClock.elapsedRealtimeNanos().toString()).apply { mkdirs() }
+        val dngs = mutableListOf<java.io.File>()
+        var cameraJpeg: java.io.File? = null
+        for (n in 0 until frames) {
+            _stackProgress.value = "Hold still ${n + 1}/$frames"
+            val jpegFile = java.io.File(dir, "frame_$n.jpg")
+            val rawFile = java.io.File(dir, "frame_$n.dng")
+            val raw = ImageCapture.OutputFileOptions.Builder(rawFile).setMetadata(metadata).build()
+            val jpeg = ImageCapture.OutputFileOptions.Builder(jpegFile).setMetadata(metadata).build()
+            saveRawJpegFrame(capture, raw, jpeg) ?: break
+            if (rawFile.length() > 0L) dngs += rawFile
+            if (n == 0 && jpegFile.length() > 0L) cameraJpeg = jpegFile else jpegFile.delete()
+        }
+        diagnostics.event(TAG, "RAW HDR burst: ${dngs.size} of $frames DNGs, camera JPEG ${cameraJpeg != null}")
+        if (dngs.isEmpty() && cameraJpeg == null) {
+            discardRawFrames(dir.listFiles()?.toList().orEmpty())
+            _stackProgress.value = null
+            return null
+        }
+        return RawFusionBurst(dngs.toList(), cameraJpeg)
+    }
+
+    /**
+     * RAW HDR: merges the burst's DNGs ([RawMerge]), develops the result with PresetCam's own
+     * developer ([com.presetcam.domain.raw.RawDevelop]) and saves it as the gallery JPEG, with the
+     * camera's EXIF. When the DNGs can't be developed (not plain Bayer, out of memory), the camera's
+     * own JPEG of the first frame is saved instead, with a note. The cache files are always removed.
+     */
+    private suspend fun developRawFusion(burst: RawFusionBurst, tags: PhotoTags, stamp: String): CaptureOutcome =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val started = SystemClock.elapsedRealtime()
+            fun progress(text: String) {
+                // A newer photo being captured owns the badge ("Hold still").
+                if (!sessionLock.isLocked) _stackProgress.value = text
+            }
+            try {
+                progress("Merging RAW")
+                val reference = burst.dngs.firstOrNull()?.readBytes()
+                val merge = reference?.takeIf { burst.dngs.size > 1 }?.let { bytes ->
+                    RawMerge.merge(bytes, burst.dngs.drop(1).map { file -> { file.takeIf { it.exists() }?.readBytes() } })
+                }
+                val mergedAt = SystemClock.elapsedRealtime()
+                progress("Developing")
+                val dng = (merge?.bytes ?: reference)?.let { com.presetcam.domain.raw.RawDng.parse(it) }
+                val developed = dng?.let { com.presetcam.domain.raw.RawDevelop.develop(it) }
+                    ?: return@withContext saveCameraJpeg(burst, stamp, RAW_FUSION_FAILED_NOTE)
+                val developedAt = SystemClock.elapsedRealtime()
+                if (tags.mirror && boundKey?.facing == LensFacing.FRONT) mirrorRows(developed.argb, developed.width, developed.height)
+                val encoded = java.io.ByteArrayOutputStream().use { out ->
+                    val bitmap = Bitmap.createBitmap(developed.argb, developed.width, developed.height, Bitmap.Config.ARGB_8888)
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, RAW_FUSION_JPEG_QUALITY, out)
+                    bitmap.recycle()
+                    out.toByteArray()
+                }
+                val exif = burst.cameraJpeg?.takeIf { it.exists() }?.readBytes()?.let { com.presetcam.processing.JpegExif.extract(it) }
+                val bytes = exif?.let { com.presetcam.processing.JpegExif.insert(encoded, it) } ?: encoded
+                val uri = writeGalleryJpeg("PC_$stamp", bytes, developed.width, developed.height)
+                    ?: return@withContext saveCameraJpeg(burst, stamp, RAW_FUSION_FAILED_NOTE)
+                val savedAt = SystemClock.elapsedRealtime()
+                _perf.update { it.copy(mergeMs = developedAt - started, saveMs = savedAt - developedAt) }
+                diagnostics.event(
+                    TAG,
+                    "RAW HDR: ${merge?.frames ?: 1} frames merged in ${mergedAt - started} ms, developed ${developed.width}x${developed.height} " +
+                        "in ${developedAt - mergedAt} ms, saved in ${savedAt - developedAt} ms",
+                )
+                val note = if (burst.dngs.size > 1 && merge == null) RAW_FUSION_SINGLE_NOTE else null
+                CaptureOutcome.Saved(listOf(uri), note)
+            } catch (e: java.io.IOException) {
+                diagnostics.warn(TAG, "RAW HDR failed: ${e.message.orEmpty()}")
+                saveCameraJpeg(burst, stamp, RAW_FUSION_FAILED_NOTE)
+            } catch (e: SecurityException) {
+                diagnostics.warn(TAG, "RAW HDR not saved: ${e.message.orEmpty()}")
+                saveCameraJpeg(burst, stamp, RAW_FUSION_FAILED_NOTE)
+            } catch (e: OutOfMemoryError) {
+                diagnostics.warn(TAG, "RAW HDR ran out of memory")
+                saveCameraJpeg(burst, stamp, RAW_FUSION_FAILED_NOTE)
+            } finally {
+                keepBurstIfAsked(burst.dngs)
+                discardRawFrames(burst.dngs + listOfNotNull(burst.cameraJpeg))
+                if (!sessionLock.isLocked) _stackProgress.value = null
+            }
+        }
+
+    /** The camera's own JPEG of a RAW HDR burst's first frame, saved to the gallery with [note]. */
+    private fun saveCameraJpeg(burst: RawFusionBurst, stamp: String, note: String): CaptureOutcome {
+        val bytes = try {
+            burst.cameraJpeg?.takeIf { it.exists() }?.readBytes()
+        } catch (e: java.io.IOException) {
+            diagnostics.warn(TAG, "RAW HDR camera JPEG unreadable: ${e.message.orEmpty()}")
+            null
+        } ?: return CaptureOutcome.Failed("The RAW HDR photo could not be saved")
+        val uri = try {
+            writeGalleryJpeg("PC_$stamp", bytes, 0, 0, keepOrientation = true)
+        } catch (e: java.io.IOException) {
+            diagnostics.warn(TAG, "RAW HDR camera JPEG not saved: ${e.message.orEmpty()}")
+            null
+        } catch (e: SecurityException) {
+            diagnostics.warn(TAG, "RAW HDR camera JPEG not saved: ${e.message.orEmpty()}")
+            null
+        } ?: return CaptureOutcome.Failed("The RAW HDR photo could not be saved")
+        return CaptureOutcome.Saved(listOf(uri), note)
+    }
+
+    /**
+     * Writes [bytes] to Pictures/PresetCam as [name].jpg. The developed photo is upright, so its
+     * orientation is set to normal and its size to [width] x [height]; [keepOrientation] leaves the
+     * camera's own tags as they are.
+     */
+    private fun writeGalleryJpeg(name: String, bytes: ByteArray, width: Int, height: Int, keepOrientation: Boolean = false): android.net.Uri? {
+        val resolver = appContext.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, MIME_JPEG)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        val written = resolver.openOutputStream(uri)?.use { it.write(bytes) } != null
+        if (!written) {
+            resolver.delete(uri, null, null)
+            return null
+        }
+        if (!keepOrientation) {
+            resolver.openFileDescriptor(uri, "rw")?.use { fd ->
+                val exif = ExifInterface(fd.fileDescriptor)
+                exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+                exif.setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, width.toString())
+                exif.setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, height.toString())
+                exif.saveAttributes()
+            }
+        }
+        return uri
+    }
+
+    /** Flips [argb] left to right in place, as a mirrored selfie is saved. */
+    private fun mirrorRows(argb: IntArray, width: Int, height: Int) {
+        for (y in 0 until height) {
+            var left = y * width
+            var right = left + width - 1
+            while (left < right) {
+                val t = argb[left]
+                argb[left] = argb[right]
+                argb[right] = t
+                left++
+                right--
             }
         }
     }
@@ -4330,6 +4524,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         /** Photos the Auto ISO limit leaves darker than this (stops) say so. */
         private const val AUTO_ISO_NOTE_STOPS = 0.3f
         private const val RAW_MERGE_FAILED_NOTE = "The RAW is a single frame: its burst could not be merged"
+        private const val RAW_FUSION_FAILED_NOTE = "RAW HDR could not develop this shot, so the camera's own photo was saved"
+        private const val RAW_FUSION_SINGLE_NOTE = "RAW HDR used one frame: the burst could not be merged"
+        private const val RAW_FUSION_JPEG_QUALITY = 95
         private const val FOCUS_TOLERANCE_DIOPTERS = 0.05f
         /** Longest focus-first wait before the photo is taken anyway. */
         private const val FOCUS_FIRST_TIMEOUT_MS = 1_200L

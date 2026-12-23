@@ -103,6 +103,8 @@ sealed interface PlanWarning {
     data object ManualIgnoredWithExtension : PlanWarning
     data object RawUnsupported : PlanWarning
     data object RawPlusJpegUnsupported : PlanWarning
+    /** RAW HDR needs RAW and JPEG together from this lens; the shot is a Smart merge of JPEG frames instead. */
+    data object RawFusionUnavailable : PlanWarning
     data object ManualSensorUnsupported : PlanWarning
     data object ManualFocusUnsupported : PlanWarning
     data class ZoomClamped(val requested: Float, val applied: Float) : PlanWarning
@@ -211,6 +213,7 @@ object ExposurePlanner {
         val warnings = mutableListOf<PlanWarning>()
         var resolved = resolveExtension(preset, caps, warnings)
         resolved = resolveFormat(resolved, caps, warnings)
+        resolved = resolveRawFusion(resolved, caps, warnings)
         resolved = resolveZoom(resolved, caps, warnings)
         resolved = resolveVideo(resolved, caps, warnings)
         val slowMotion = isSlowMotion(resolved, caps)
@@ -225,10 +228,7 @@ object ExposurePlanner {
         val isPhoto = resolved.mode == CaptureMode.PHOTO
         val hdrVideo = !slowMotion && resolveHdrVideo(resolved, caps, context, warnings)
         var gpu = !slowMotion && FilterSupport.active(resolved, hlgVideo = hdrVideo, protectSkin = context.protectSkin)
-        val multiFrame = resolveMultiFrame(resolved, warnings)
-        if (isPhoto && resolved.extension == ExtensionKind.NONE && multiFrame != MultiFrame.OFF && !multiFrame.savesEachFrame) {
-            mergeMegapixels(context.photoPixels, context.mergePixelsMax)?.let { warnings += PlanWarning.MergeBelowPhotoSize(multiFrame, it) }
-        }
+        var multiFrame = resolveMultiFrame(resolved, warnings)
         // Merged photos are encoded by PresetCam as standard JPEG, so Ultra HDR is off for them.
         val ultraHdrCandidate = multiFrame == MultiFrame.OFF && !preset.smartAuto && isPhoto && resolved.extension == ExtensionKind.NONE &&
             context.ultraHdrWanted && resolved.photoFormat == PhotoFormat.JPEG && caps.supportsUltraHdr
@@ -237,6 +237,16 @@ object ExposurePlanner {
         val ultraHdrPossible = ultraHdrCandidate && (!gpu || keepUltraHdr)
         val lens = if (slowMotion) null else resolveLens(resolved, caps, context, ultraHdrPossible, warnings)
         resolved = resolveRawOnLens(resolved, caps, lens, warnings)
+        // A lens that can't stream RAW (resolveRawOnLens) leaves RAW HDR without its DNGs.
+        if (multiFrame == MultiFrame.RAW_FUSION && resolved.photoFormat != PhotoFormat.RAW_JPEG) {
+            warnings += PlanWarning.RawFusionUnavailable
+            multiFrame = MultiFrame.SMART
+            resolved = resolved.copy(multiFrame = MultiFrame.SMART)
+        }
+        // After the fallback above, so the notice names the merge that really runs.
+        if (isPhoto && resolved.extension == ExtensionKind.NONE && multiFrame != MultiFrame.OFF && !multiFrame.savesEachFrame) {
+            mergeMegapixels(context.photoPixels, context.mergePixelsMax)?.let { warnings += PlanWarning.MergeBelowPhotoSize(multiFrame, it) }
+        }
         val ultraHdr = ultraHdrPossible && (lens == null || lens.supportsUltraHdr)
         var afterCapture: AfterCaptureGrade? = null
         if (keepUltraHdr && ultraHdr) {
@@ -316,7 +326,18 @@ object ExposurePlanner {
      * and merges the JPEG frames: the night stack and Smart (a merged RAW in every photo, as Expert RAW does).
      */
     fun rawStackAllowed(mode: MultiFrame, format: PhotoFormat): Boolean =
-        (mode == MultiFrame.NIGHT || mode == MultiFrame.SMART) && format == PhotoFormat.RAW_JPEG
+        (mode == MultiFrame.NIGHT || mode == MultiFrame.SMART || mode == MultiFrame.RAW_FUSION) && format == PhotoFormat.RAW_JPEG
+
+    /**
+     * RAW HDR shoots RAW+JPEG frames: the session streams both, whatever format the preset saves.
+     * Without RAW and JPEG together the shot becomes a Smart merge of JPEG frames.
+     */
+    private fun resolveRawFusion(preset: CameraPreset, caps: CameraCapabilities, warnings: MutableList<PlanWarning>): CameraPreset {
+        if (preset.multiFrame != MultiFrame.RAW_FUSION || preset.mode != CaptureMode.PHOTO || preset.extension != ExtensionKind.NONE) return preset
+        if (caps.supportsRaw && caps.supportsRawPlusJpeg) return preset.copy(photoFormat = PhotoFormat.RAW_JPEG)
+        warnings += PlanWarning.RawFusionUnavailable
+        return preset.copy(multiFrame = MultiFrame.SMART, photoFormat = PhotoFormat.JPEG)
+    }
 
     /** Slowest handheld shutter for a 35 mm-equivalent focal length: exposure time <= 1 / (2 x f). */
     fun handheldMinShutterNanos(equivalentFocalMm: Float): Long {

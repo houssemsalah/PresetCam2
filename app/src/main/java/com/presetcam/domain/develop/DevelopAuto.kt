@@ -170,16 +170,19 @@ object DevelopAuto {
             nearWhite > 0.05f -> 60f * nearWhite
             else -> 0f
         }).coerceIn(0f, 55f) * max(gentle, ColorMath.smoothstep(0.002f, 0.03f, clipped))
+        // A night scene is judged on the photo as taken, before Shadows opens it up.
+        val nightLike = isNight(before)
         val darkShare = before.below(0.18f)
-        val shadows = if (darkShare < 0.06f) 0f else (150f * darkShare * (1f - darkShare)).coerceIn(0f, 42f) * gentle
+        // At night the dark is the scene, not a mistake: Shadows opens it only a little, or the
+        // night turns into a grey, noisy dusk.
+        val shadows = if (darkShare < 0.06f) 0f else (150f * darkShare * (1f - darkShare)).coerceIn(0f, 42f) * gentle * (if (nightLike) NIGHT_SHADOWS else 1f)
         var s = start.with(mapOf(DevelopParam.HIGHLIGHTS to highlights, DevelopParam.SHADOWS to shadows))
 
         // 2. Exposure: toward mid-grey, keeping much of the scene's own key (its mood), and
         // compressing big errors (a badly underexposed photo is a mistake, not a look).
         val now = work.measure(s)
         val key = keyOf(now)
-        val nightLike = key < 0.16f && now.at(0.99f) > 0.75f
-        val wanted = if (nightLike) min(0.3f, key + 0.06f) else KEY + KEY_KEEP * soft(key - KEY, KEY_SOFT)
+        val wanted = if (nightLike) min(0.3f, key + NIGHT_LIFT) else KEY + KEY_KEEP * soft(key - KEY, KEY_SOFT)
         var ev = solve(-maxEv(nightLike), maxEv(nightLike)) { e -> keyOf(work.measure(s.with(DevelopParam.EXPOSURE, e))) - wanted }
 
         // Faces: keep each in a natural band. Only a face that ends too dark (backlit) or too
@@ -202,6 +205,17 @@ object DevelopAuto {
             val faceDark = boxes.isNotEmpty() && (faceBrightness(work, work.develop(s), boxes) ?: 1f) < FACE_LOW
             if (!faceDark) ev = 0f
         }
+        // A lift never clips what the photo kept: bright reds, lit signs and night lights would
+        // blow out in a channel, and Whites would then have to pull the whole top end down to
+        // undo it, which greys and flattens the brightest colours. So the lift stops where new
+        // clipping starts (a face that is too dark may still be brightened).
+        if (ev > 0f) {
+            val clipLimit = max(before.clippedHigh, 0.0005f) * 1.5f + 0.0005f
+            val faceDark = boxes.isNotEmpty() && (faceBrightness(work, work.develop(s), boxes) ?: 1f) < FACE_LOW
+            if (!faceDark && work.measure(s.with(DevelopParam.EXPOSURE, ev)).clippedHigh > clipLimit) {
+                ev = solve(0f, ev) { e -> work.measure(s.with(DevelopParam.EXPOSURE, e)).clippedHigh - clipLimit }
+            }
+        }
         // Phone photos come already tone-mapped, so a big lift is almost never what the scene
         // needs: past half a stop the lift is eased, and it stays under a stop and a half.
         if (ev > 0f && !nightLike) ev = soft(ev, EV_UP_SOFT)
@@ -216,7 +230,10 @@ object DevelopAuto {
         val brightArea = ColorMath.smoothstep(0.08f, 0.3f, top.above(0.78f))
         val whitePoint = WHITE_POINT - 0.04f * brightArea
         val whitesCap = 40f - 28f * brightArea
-        val whites = if (top.at(0.995f) in (whitePoint - 0.05f)..0.985f && top.clippedHigh <= clipBefore * 1.5f + 0.0005f) {
+        // Bright detail above the white point that does not clip (a sunlit red flower, a lit
+        // sign) is left alone: pulling Whites down there only greys and flattens the brightest
+        // colours. Whites comes down only for real new clipping.
+        val whites = if (top.at(0.995f) >= whitePoint - 0.05f && top.clippedHigh <= clipBefore * 1.5f + 0.0005f) {
             0f
         } else {
             solve(-60f, whitesCap) { w ->
@@ -344,7 +361,35 @@ object DevelopAuto {
     /** Mid-grey key in perceptual brightness: the log-average a well-exposed photo sits at. */
     private const val KEY = 0.43f
 
-    private fun maxEv(night: Boolean): Float = if (night) 1.0f else 2.0f
+    /** A night scene's key is below this, ... */
+    private const val NIGHT_KEY = 0.18f
+
+    /** ... its 99th percentile (the lights) above this, ... */
+    private const val NIGHT_LIGHTS = 0.6f
+
+    /** ... and more than this share of it is darker than 0.12. */
+    private const val NIGHT_DARK = 0.2f
+
+    /** How far a night scene's key may rise (perceptual, about half a stop), and the most it is lifted. */
+    private const val NIGHT_LIFT = 0.025f
+    private const val NIGHT_MAX_EV = 0.5f
+
+    /** Share of Enhance's white balance correction a night scene keeps: its warm lights are the mood. */
+    private const val NIGHT_WB = 0.35f
+    private const val ENHANCE_WB = 0.6f
+
+    /** Share of the usual Shadows lift a night scene gets. */
+    private const val NIGHT_SHADOWS = 0.4f
+
+    private fun maxEv(night: Boolean): Float = if (night) NIGHT_MAX_EV else 2.0f
+
+    /**
+     * A night scene: mostly dark with bright lights in it. Night modes (Samsung Night, the
+     * iPhone's, HDR+) tone-map their lights well below white, so the lights are looked for at the
+     * 99th percentile above 0.6 rather than at clipping. A dim photo with no lights in it is
+     * underexposed, not night, and still gets lifted.
+     */
+    private fun isNight(t: Tones): Boolean = keyOf(t) < NIGHT_KEY && t.at(0.99f) > NIGHT_LIGHTS && t.below(0.12f) > NIGHT_DARK
 
     /**
      * The photo's key: a log-average of brightness (so a few bright lamps don't decide it),
@@ -469,12 +514,17 @@ object DevelopAuto {
             // skinWeight left the colour's OKLab in lab.
             val chroma = sqrt(lab[1] * lab[1] + lab[2] * lab[2])
             if (chroma > RANGE) continue
+            // Leaves and grass: a sunlit bush fills the photo with yellow-green that the cluster
+            // took for grey, so Enhance cooled the photo and pushed it magenta (red flowers turned
+            // pink). A real green cast on grey is far weaker than foliage, so foliage never forms
+            // the cluster; it still counts in grey world.
+            val foliage = chroma > FOLIAGE_CHROMA && lab[1] < 0f && lab[2] > -0.3f * lab[1]
             val w = lab[0]
             pa[i] = lab[1]
             pb[i] = lab[2]
             weight[i] = w
             total += w
-            hist[bin(lab[1]) * BINS + bin(lab[2])] += w
+            if (!foliage) hist[bin(lab[1]) * BINS + bin(lab[2])] += w
         }
         if (total <= 0f) return null
         // Grey world: averaged over a whole scene, colours tend to grey, so the average leans
@@ -534,6 +584,7 @@ object DevelopAuto {
     }
 
     private const val RANGE = 0.15f
+    private const val FOLIAGE_CHROMA = 0.05f
     private const val BINS = 25
     private const val NEAR = 0.07f
     private const val WORLD = 0.04f
@@ -556,7 +607,15 @@ object DevelopAuto {
      * of [ENHANCE_PARAMS].
      */
     fun enhance(work: Work, base: DevelopSettings = DevelopSettings.DEFAULT, faces: List<FaceArea> = emptyList()): Map<DevelopParam, Float> {
-        val (temp, tint) = whiteBalance(work, faces.any { it.area > MIN_FACE })
+        val (fullTemp, fullTint) = whiteBalance(work, faces.any { it.area > MIN_FACE })
+        // A night street or a candle-lit room is warm on purpose: Enhance keeps most of it, as the
+        // phone makers' night modes do, instead of neutralising it to a cold blue.
+        val nightShare = if (isNight(work.measure(base.with(TONE_PARAMS.associateWith { it.default })))) NIGHT_WB else 1f
+        // Enhance polishes a photo the camera has already balanced: it moves part of the way to the
+        // estimate, so a wrong guess (sunlit leaves or soil taken for grey) can't flip the colours,
+        // while a real cast still clearly improves. Auto White Balance in Light gives the full move.
+        val temp = fullTemp * nightShare * ENHANCE_WB
+        val tint = fullTint * nightShare * ENHANCE_WB
         val balanced = base.with(mapOf(DevelopParam.TEMPERATURE to temp, DevelopParam.TINT to tint))
         val tone = auto(work, balanced, faces)
         var s = balanced.with(tone)

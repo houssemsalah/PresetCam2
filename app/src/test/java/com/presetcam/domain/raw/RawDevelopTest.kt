@@ -164,4 +164,104 @@ class RawDevelopTest {
         // The default base curve renders about a stop brighter than plain linear sRGB, like the camera's JPEG.
         assertTrue("grey came out $r $g $b", abs(r - g) <= 3 && abs(b - g) <= 3 && g in 60..235)
     }
+
+    @Test
+    fun toeDeepensBlacksAndKeepsWhite() {
+        val a = RawDevelop.DEFAULT_TOE
+        org.junit.Assert.assertEquals(1.0, RawDevelop.toe(1.0, a), 1e-9)
+        org.junit.Assert.assertEquals(0.0, RawDevelop.toe(0.0, a), 1e-9)
+        // Deep shadows fall a lot, middle grey only a little, and the curve never turns back.
+        org.junit.Assert.assertTrue(RawDevelop.toe(0.01, a) < 0.3 * 0.01)
+        org.junit.Assert.assertTrue(RawDevelop.toe(0.18, a) > 0.8 * 0.18)
+        var last = 0.0
+        for (i in 1..1000) {
+            val v = RawDevelop.toe(i / 1000.0, a)
+            org.junit.Assert.assertTrue(v > last)
+            last = v
+        }
+    }
+
+    @Test
+    fun colourIsRicherInDaylightAndCalmerAtNight() {
+        val day = RawDevelop.saturationFor(0.015f)
+        val night = RawDevelop.saturationFor(0.08f)
+        assertTrue("day $day", day > 1.05f && day < 1.25f)
+        assertTrue("night $night", night < 1f && night > 0.8f)
+        // In between it moves smoothly, never past either end.
+        var last = day
+        for (i in 0..40) {
+            val v = RawDevelop.saturationFor(0.015f + i * 0.0015f)
+            assertTrue(v <= last + 1e-6f)
+            last = v
+        }
+    }
+    @Test
+    fun curveFollowsTheNeighbourhoodForGrainButNotForEdges() {
+        // Grain a fifth below its neighbourhood reads the curve from the neighbourhood.
+        assertEquals(0.1, RawDevelop.curveBase(0.08, 0.1, 1.0), 1e-9)
+        // An edge, far from its neighbourhood's mean, keeps its own brightness.
+        assertEquals(0.3, RawDevelop.curveBase(0.3, 0.1, 1.0), 1e-9)
+        // In daylight nothing changes.
+        assertEquals(0.08, RawDevelop.curveBase(0.08, 0.1, 0.0), 1e-9)
+        assertEquals(0f, RawDevelop.curveSmoothingFor(0.015f), 1e-6f)
+        assertEquals(1f, RawDevelop.curveSmoothingFor(0.06f), 1e-6f)
+    }
+
+    @Test
+    fun noisyDarkGreyHasNoBlackSpecksOrColourDots() {
+        val neutral = doubleArrayOf(0.5, 1.0, 0.8)
+        val rnd = java.util.Random(7)
+        val w = 96
+        val h = 64
+        val bytes = dng(w, h, { x, y ->
+            val c = intArrayOf(0, 1, 1, 2)[(y and 1) * 2 + (x and 1)]
+            (64 + 14 * neutral[c] + rnd.nextGaussian() * 6.0).toInt().coerceIn(0, 1023)
+        }, neutral)
+        val result = RawDevelop.develop(RawDng.parse(bytes)!!)!!
+        val lum = IntArray(w * h)
+        var dots = 0
+        for (y in 4 until h - 4) for (x in 4 until w - 4) {
+            val p = result.argb[y * w + x]
+            val r = (p shr 16) and 0xFF
+            val g = (p shr 8) and 0xFF
+            val b = p and 0xFF
+            lum[y * w + x] = (r + g + b) / 3
+            if (maxOf(r, g, b) - minOf(r, g, b) > 40) dots++
+        }
+        val inner = (4 until h - 4).flatMap { y -> (4 until w - 4).map { x -> lum[y * w + x] } }.sorted()
+        val median = inner[inner.size / 2]
+        val specks = inner.count { it < median * 0.4 }
+        assertTrue("median $median", median > 8)
+        // Without the neighbourhood curve this card had 80 black specks.
+        assertTrue("black specks $specks of ${inner.size}", specks < inner.size / 75)
+        assertTrue("colour dots $dots", dots < inner.size / 200)
+    }
+
+    @Test
+    fun blownHighlightEdgesStayWhiteInsteadOfMagenta() {
+        // A blown light on a dark wall: every photosite of the disc is at the sensor's white.
+        val neutral = doubleArrayOf(0.5, 1.0, 0.8)
+        val w = 96
+        val h = 64
+        val bytes = dng(w, h, { x, y ->
+            val c = intArrayOf(0, 1, 1, 2)[(y and 1) * 2 + (x and 1)]
+            val dx = x - 47.5
+            val dy = y - 31.5
+            if (dx * dx + dy * dy < 13.0 * 13.0) 1023 else (64 + 60 * neutral[c]).toInt()
+        }, neutral)
+        val result = RawDevelop.develop(RawDng.parse(bytes)!!)!!
+        var tinted = 0
+        var bright = 0
+        for (y in 4 until h - 4) for (x in 4 until w - 4) {
+            val p = result.argb[y * w + x]
+            val r = (p shr 16) and 0xFF
+            val g = (p shr 8) and 0xFF
+            val b = p and 0xFF
+            if (maxOf(r, g, b) < 150) continue
+            bright++
+            if (maxOf(r, g, b) - minOf(r, g, b) > 24) tinted++
+        }
+        assertTrue("bright $bright", bright > 400)
+        assertTrue("tinted edge pixels $tinted of $bright", tinted == 0)
+    }
 }

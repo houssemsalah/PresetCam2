@@ -19,7 +19,10 @@ import kotlin.math.pow
  * 6. Exposure (BaselineExposure plus the caller's), a soft highlight shoulder instead of a hard
  *    clip, and the sRGB transfer curve.
  *
- * Pure Kotlin, so it is unit tested; lens shading (OpcodeList2 GainMap) is not applied yet.
+ * Before demosaicing, hot photosites are removed and the lens shading the camera wrote (OpcodeList2
+ * GainMaps) is applied; chroma noise is reduced edge-aware at half resolution (see [RawDenoise]).
+ *
+ * Pure Kotlin, so it is unit tested.
  */
 object RawDevelop {
     /** Development choices; the defaults are the camera's own white balance and exposure. */
@@ -35,6 +38,26 @@ object RawDevelop {
          * carry no BaselineExposure, which is what Android's DngCreator writes. 0 turns it off.
          */
         val baseCurveStops: Double = DEFAULT_BASE_CURVE_STOPS,
+        /** Black toe of the base curve (see [toe]); 0 turns it off. Used with the base curve only. */
+        val toe: Double = DEFAULT_TOE,
+        /** Apply the lens shading the file carries (OpcodeList2 GainMaps). */
+        val lensShading: Boolean = true,
+        /** Remove hot photosites and reduce chroma noise, as the camera's own pipeline does. */
+        val denoise: Boolean = true,
+        /** Darken a bright sky and lift a shadowed subject by area (see [LocalTone]). */
+        val localTone: Boolean = true,
+        /** Colour saturation; null picks it from the photo's noise (see [saturationFor]). */
+        val saturation: Float? = null,
+        /** Capture sharpening amount (see [RawSharpen]); 0 turns it off. Lowered for noisy photos. */
+        val sharpen: Float = RawSharpen.DEFAULT_AMOUNT,
+        /** Local contrast at the 4 to 80 pixel scale (see [RawClarity]); 0 = off. */
+        val clarity: Float = RawClarity.DEFAULT_AMOUNT,
+        /** Set the darkest sliver to black where haze left it grey (see [RawClarity]). */
+        val blackPoint: Boolean = true,
+        /** How far the photo's middle moves toward middle grey (see [RawExposure]); 0 = off. */
+        val balance: Float = RawExposure.SHARE,
+        /** Phone-style colour: bluer skies, richer greens (see [RawLook]); 0 = off. */
+        val look: Float = RawLook.DEFAULT_AMOUNT,
     )
 
     /**
@@ -53,6 +76,22 @@ object RawDevelop {
         if (stops <= 0.0 || x <= 0.0) return x
         val k = 2.0.pow(stops)
         return x * k / (1.0 + x * (k - 1.0))
+    }
+
+    /**
+     * Default black toe. The base curve alone lifts black, so RAWs came out grey and hazy next to the
+     * camera's photo: the darkest 5% sat at L* 31 against 21 on a backlit desert and at 15 against
+     * 2 in a dim museum. The toe gives back deep blacks and a little mid-tone contrast.
+     */
+    const val DEFAULT_TOE: Double = 0.04
+
+    /**
+     * A toe in linear light: x²(1 + a) / (x + a). Slope 0 at black, white stays white, and
+     * contrast rises through the shadows; middle grey drops about a quarter of a stop at a = 0.04.
+     */
+    internal fun toe(x: Double, a: Double): Double {
+        if (a <= 0.0 || x <= 0.0) return max(0.0, x)
+        return x * x * (1.0 + a) / (x + a)
     }
 
     /** A developed image: [argb] is upright (EXIF orientation applied), row by row. */
@@ -231,6 +270,27 @@ object RawDevelop {
         }
     }
 
+    /**
+     * How close the photosites around (x, y) came to the sensor's white, as a share of it (before
+     * lens shading lift): the highest of the 5×5 block of the balanced [m], times each photosite's
+     * own [neutral]. The demosaic reads this far, so a clipped photosite here can bend the colour
+     * of (x, y) even when the interpolated values stay under their clip.
+     */
+    internal fun clipAround(m: FloatArray, w: Int, h: Int, cfa: IntArray, neutral: FloatArray, x: Int, y: Int): Float {
+        var top = 0f
+        for (dy in -2..2) {
+            val yy = reflect(y + dy, h)
+            val row = yy * w
+            val k0 = (yy and 1) * 2
+            for (dx in -2..2) {
+                val xx = reflect(x + dx, w)
+                val v = m[row + xx] * neutral[cfa[k0 + (xx and 1)]]
+                if (v > top) top = v
+            }
+        }
+        return top
+    }
+
     // ---- Tone -----------------------------------------------------------------------------
 
     /** A soft shoulder from [start] towards 1, so highlights roll off instead of clipping flat. */
@@ -256,58 +316,197 @@ object RawDevelop {
         val h = dng.height
         val raw = dng.pixels()
         val blacks = FloatArray(4) { dng.blackLevels.getOrElse(it) { dng.blackLevels.firstOrNull() ?: 0f } }
-        // Balanced, normalised mosaic: (raw − black) / (white − black) / neutral of that colour.
+        // Normalised mosaic, (raw − black) / (white − black), cleaned of hot photosites, shading
+        // corrected, then balanced: divided by the neutral of its colour.
         val mosaic = FloatArray(w * h)
-        val inv = FloatArray(4) { k ->
-            val span = max(1f, dng.whiteLevel - blacks[k])
-            (1.0 / span / neutral[colour.cfa[k]]).toFloat()
-        }
+        val span = FloatArray(4) { k -> 1f / max(1f, dng.whiteLevel - blacks[k]) }
         for (y in 0 until h) {
             val row = y * w
             for (x in 0 until w) {
                 val k = (y and 1) * 2 + (x and 1)
-                mosaic[row + x] = max(0f, (raw[row + x].toInt() and 0xFFFF) - blacks[k]) * inv[k]
+                // Not clamped at black: the noise around black averages out to the true dark level,
+                // while clamping it lifts dark areas and tints them (red and blue are amplified by
+                // white balance more than green, so night shadows went purple).
+                mosaic[row + x] = ((raw[row + x].toInt() and 0xFFFF) - blacks[k]) * span[k]
             }
         }
+        val denoise = if (settings.denoise) RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile) else null
+        denoise?.removeHotPixels(mosaic, w, h)
+        denoise?.smoothPhotosites(mosaic, w, h, colour.cfa)
+        val shading = if (settings.lensShading) dng.gainMaps else emptyList()
+        if (shading.isNotEmpty()) GainMap.applyTo(shading, mosaic, w, h)
+        val inv = FloatArray(4) { k -> (1.0 / neutral[colour.cfa[k]]).toFloat() }
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) mosaic[row + x] *= inv[(y and 1) * 2 + (x and 1)]
+        }
+        val chroma = denoise?.chroma(mosaic, w, h, colour.cfa, neutral)
+        // Where shading lifted a photosite, its clip level rose with it.
+        val shadingAt = shading.firstOrNull()
+        val dv = 1.0 / max(1, h - 1)
+        val du = 1.0 / max(1, w - 1)
         // Each balanced channel clips where its photosites reached the sensor's white: 1 / neutral.
         val clip = FloatArray(3) { c -> (1.0 / neutral[c].coerceAtLeast(1e-6)).toFloat() }
+        val neutral32 = FloatArray(3) { c -> neutral[c].toFloat() }
         val gain = 2.0.pow(colour.baselineExposure + settings.exposureEv)
         // A DNG with its own BaselineExposure already says how bright it should render.
         val curveStops = if (colour.baselineExposure == 0.0) settings.baseCurveStops else 0.0
         val px = FloatArray(3)
         val argb = IntArray(w * h)
         val m = toSrgb.map { it.toFloat() }.toFloatArray()
-        for (y in 0 until h) for (x in 0 until w) {
-            demosaicPixel(mosaic, w, h, colour.cfa, x, y, px)
-            // Near a channel's clip, pull the colour towards white at the brightest channel, so
-            // blown highlights go white instead of magenta or cyan.
-            val nearClip = max(px[0] / clip[0], max(px[1] / clip[1], px[2] / clip[2]))
-            if (nearClip > CLIP_KNEE) {
-                val t = min(1f, (nearClip - CLIP_KNEE) / (1f - CLIP_KNEE))
-                val peak = max(px[0], max(px[1], px[2]))
-                for (c in 0 until 3) px[c] = px[c] + (peak - px[c]) * t
-            }
-            var r = (m[0] * px[0] + m[1] * px[1] + m[2] * px[2]) * gain
-            var g = (m[3] * px[0] + m[4] * px[1] + m[5] * px[2]) * gain
-            var b = (m[6] * px[0] + m[7] * px[1] + m[8] * px[2]) * gain
-            if (curveStops > 0.0) {
-                // On luminance, so colour keeps its ratios.
-                val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-                if (lum > 1e-9) {
-                    val scale = baseCurve(lum, curveStops) / lum
-                    r *= scale
-                    g *= scale
-                    b *= scale
+        val tone = if (settings.localTone) LocalTone.plan(mosaic, w, h, colour.cfa, m, gain) else null
+        val relNoise = (denoise?.sigma(MID_GREY) ?: RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile).sigma(MID_GREY)) / MID_GREY
+        val sat = (settings.saturation ?: saturationFor(relNoise)).toDouble()
+        // Linear rows are kept three at a time, so the tone curve can follow each pixel's
+        // neighbourhood (see [curveBase]).
+        val lin = Array(3) { FloatArray(3 * w) }
+        val lum = Array(3) { FloatArray(w) }
+        val smoothing = curveSmoothingFor(relNoise).toDouble()
+        fun linearRow(y: Int) {
+            val out = lin[y % 3]
+            val ly = lum[y % 3]
+            for (x in 0 until w) {
+                demosaicPixel(mosaic, w, h, colour.cfa, x, y, px)
+                if (chroma != null) denoise.chromaAt(chroma, x, y, px)
+                // Near a channel's clip, pull the colour towards white at the brightest channel, so
+                // blown highlights go white instead of magenta or cyan. The photosites the demosaic
+                // read count too: their edge otherwise left pink and green dots around blown lights.
+                val lift = shadingAt?.gainAt(y * dv, x * du) ?: 1f
+                val nearClip = max(max(px[0] / clip[0], max(px[1] / clip[1], px[2] / clip[2])), clipAround(mosaic, w, h, colour.cfa, neutral32, x, y)) / lift
+                if (nearClip > CLIP_KNEE) {
+                    val t = min(1f, (nearClip - CLIP_KNEE) / (1f - CLIP_KNEE))
+                    val peak = max(px[0], max(px[1], px[2]))
+                    for (c in 0 until 3) px[c] = px[c] + (peak - px[c]) * t
                 }
+                var r = (m[0] * px[0] + m[1] * px[1] + m[2] * px[2]) * gain
+                var g = (m[3] * px[0] + m[4] * px[1] + m[5] * px[2]) * gain
+                var b = (m[6] * px[0] + m[7] * px[1] + m[8] * px[2]) * gain
+                // Noise near black pushes one channel below zero; clipping it alone would leave the
+                // others as a coloured dot, so pull the colour toward grey until nothing is negative.
+                val low = min(r, min(g, b))
+                if (low < 0.0) {
+                    val l = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                    if (l <= 0.0) { r = 0.0; g = 0.0; b = 0.0 } else {
+                        val k = l / (l - low)
+                        r = l + (r - l) * k
+                        g = l + (g - l) * k
+                        b = l + (b - l) * k
+                    }
+                }
+                if (tone != null) {
+                    val t = tone.gainAt(x, y, 0.2126 * r + 0.7152 * g + 0.0722 * b)
+                    r *= t
+                    g *= t
+                    b *= t
+                }
+                out[3 * x] = r.toFloat()
+                out[3 * x + 1] = g.toFloat()
+                out[3 * x + 2] = b.toFloat()
+                ly[x] = (0.2126 * r + 0.7152 * g + 0.0722 * b).toFloat()
             }
-            argb[y * w + x] = pack(
-                srgbEncode(shoulder(max(0.0, r), settings.shoulder)),
-                srgbEncode(shoulder(max(0.0, g), settings.shoulder)),
-                srgbEncode(shoulder(max(0.0, b), settings.shoulder)),
-            )
+        }
+        fun finishRow(y: Int) {
+            val src = lin[y % 3]
+            val up = lum[max(0, y - 1) % 3]
+            val mid = lum[y % 3]
+            val down = lum[min(h - 1, y + 1) % 3]
+            for (x in 0 until w) {
+                var r = src[3 * x].toDouble()
+                var g = src[3 * x + 1].toDouble()
+                var b = src[3 * x + 2].toDouble()
+                if (curveStops > 0.0) {
+                    // On luminance, so colour keeps its ratios.
+                    val own = mid[x].toDouble()
+                    if (own > 1e-9) {
+                        val base = if (smoothing > 0.0) {
+                            val l = max(0, x - 1)
+                            val rr = min(w - 1, x + 1)
+                            val area = (up[l] + up[x] + up[rr] + mid[l] + mid[x] + mid[rr] + down[l] + down[x] + down[rr]) / 9.0
+                            curveBase(own, area, smoothing)
+                        } else {
+                            own
+                        }
+                        val scale = toe(baseCurve(base, curveStops), settings.toe) / base
+                        r *= scale
+                        g *= scale
+                        b *= scale
+                    }
+                }
+                if (sat != 1.0) {
+                    val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                    r = lum + (r - lum) * sat
+                    g = lum + (g - lum) * sat
+                    b = lum + (b - lum) * sat
+                }
+                argb[y * w + x] = pack(
+                    srgbEncode(shoulder(max(0.0, r), settings.shoulder)),
+                    srgbEncode(shoulder(max(0.0, g), settings.shoulder)),
+                    srgbEncode(shoulder(max(0.0, b), settings.shoulder)),
+                )
+            }
+        }
+        for (y in 0 until h) {
+            linearRow(y)
+            if (y > 0) finishRow(y - 1)
+        }
+        finishRow(h - 1)
+        if (settings.balance > 0f) RawExposure.apply(argb, settings.balance)
+        if (settings.look > 0f) RawLook.apply(argb, RawLook.amountFor(settings.look, relNoise))
+        if (settings.clarity > 0f || settings.blackPoint) {
+            RawClarity.apply(argb, w, h, RawClarity.amountFor(settings.clarity, relNoise), settings.blackPoint)
+        }
+        if (settings.sharpen > 0f) {
+            RawSharpen.apply(argb, w, h, RawSharpen.amountFor(settings.sharpen, relNoise), relNoise)
         }
         return orient(argb, w, h, colour.orientation)
     }
+
+    /**
+     * Where the tone curve reads its brightness from, between the pixel's own luminance [own] and the
+     * mean of its 3×3 neighbourhood [area]. The black toe steepens contrast in the shadows, so in a
+     * noisy photo it pushed every dark noise grain toward black: a night street came out with 7,000
+     * black specks per megapixel against 800 in the camera's own photo. Reading the curve from the
+     * neighbourhood applies it as a smooth gain, so grain keeps its own small size. Real detail,
+     * which differs from its neighbourhood by more than noise does, keeps its own curve, so edges
+     * get no rim. [smoothing] is how much to apply (see [curveSmoothingFor]).
+     */
+    internal fun curveBase(own: Double, area: Double, smoothing: Double): Double {
+        if (smoothing <= 0.0 || area <= 1e-9) return own
+        val d = kotlin.math.abs(own - area) / area
+        val t = ((d - CURVE_EDGE_FROM) / (CURVE_EDGE_TO - CURVE_EDGE_FROM)).coerceIn(0.0, 1.0)
+        val keep = 1.0 - t * t * (3.0 - 2.0 * t)
+        return own + (area - own) * smoothing * keep
+    }
+
+    /** How much the tone curve follows the neighbourhood: none in daylight, fully at night. */
+    internal fun curveSmoothingFor(relNoise: Float): Float {
+        val t = ((relNoise - SAT_NOISE_FROM) / (CURVE_NOISE_TO - SAT_NOISE_FROM)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    private const val CURVE_EDGE_FROM: Double = 0.5
+    private const val CURVE_EDGE_TO: Double = 1.0
+    private const val CURVE_NOISE_TO: Float = 0.05f
+
+    /** Middle grey in the mosaic, where the photo's noise is judged for sharpening and colour. */
+    private const val MID_GREY: Float = 0.18f
+
+    /**
+     * Saturation for a photo whose relative noise at middle grey is [relNoise]. In daylight a little
+     * richer than the plain colour matrix, as the camera's own photo is (the matrix alone rendered
+     * 7 of 9 daylight RAWs 2 to 7 ΔC less colourful than HDR+). In low light a little less, as the eye
+     * sees it and the camera renders it (night RAWs came out 3 to 5 ΔC more colourful).
+     */
+    internal fun saturationFor(relNoise: Float): Float {
+        val t = ((relNoise - SAT_NOISE_FROM) / (SAT_NOISE_TO - SAT_NOISE_FROM)).coerceIn(0f, 1f)
+        val k = t * t * (3f - 2f * t)
+        return SAT_DAY + (SAT_NIGHT - SAT_DAY) * k
+    }
+
+    private const val SAT_DAY: Float = 1.15f
+    private const val SAT_NIGHT: Float = 0.9f
+    private const val SAT_NOISE_FROM: Float = 0.025f
+    private const val SAT_NOISE_TO: Float = 0.06f
 
     private fun pack(r: Double, g: Double, b: Double): Int {
         fun c(v: Double) = (v * 255.0 + 0.5).toInt().coerceIn(0, 255)

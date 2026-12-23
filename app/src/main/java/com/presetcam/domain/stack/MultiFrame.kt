@@ -20,6 +20,11 @@ enum class MultiFrame(val label: String, val description: String, val proOnly: B
     LONG_EXPOSURE("Long exposure", "Frames over 2 to 10 seconds averaged: silky water, smooth crowds and clouds", proOnly = true),
     LIGHT_TRAILS("Light trails", "Frames over 2 to 12 seconds, the brightest of each pixel kept: car lights, fireworks", proOnly = true),
     ASTRO("Astro", "Up to 64 of the longest frames the sensor allows, aligned and averaged. Needs a tripod", proOnly = true),
+    /**
+     * RAW HDR mode: a burst of RAW frames merged ([com.presetcam.domain.raw.RawMerge]) and developed
+     * by PresetCam's own developer ([com.presetcam.domain.raw.RawDevelop]) into the saved JPEG.
+     */
+    RAW_FUSION("RAW HDR", "8 RAW frames merged and developed by PresetCam: cleaner shadows, more highlight detail"),
     ;
 
     /** Exposure brackets saved one by one (AEB), not merged. */
@@ -41,6 +46,7 @@ enum class MultiFrame(val label: String, val description: String, val proOnly: B
         LONG_EXPOSURE -> if (onTripod) LONG_TRIPOD_FRAMES else LONG_FRAMES
         LIGHT_TRAILS -> if (onTripod) TRAILS_TRIPOD_FRAMES else TRAILS_FRAMES
         ASTRO -> if (onTripod) ASTRO_TRIPOD_FRAMES else ASTRO_FRAMES
+        RAW_FUSION -> RAW_FUSION_FRAMES
     }
 
     companion object {
@@ -54,6 +60,8 @@ enum class MultiFrame(val label: String, val description: String, val proOnly: B
         const val TRAILS_TRIPOD_FRAMES: Int = 48
         const val ASTRO_FRAMES: Int = 16
         const val ASTRO_TRIPOD_FRAMES: Int = 64
+        /** RAW frames of a RAW HDR shot: noise falls by about 1.5 stops, memory stays within one merge. */
+        const val RAW_FUSION_FRAMES: Int = 8
 
         /** Exposure of each bracket frame in stops; the first (0) is the reference. */
         val HDR_BRACKET_EV: List<Float> = listOf(0f, -2f, 1f)

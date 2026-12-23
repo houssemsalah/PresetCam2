@@ -483,7 +483,8 @@
                 "FOCUS_STACK",
                 "LONG_EXPOSURE",
                 "LIGHT_TRAILS",
-                "ASTRO"
+                "ASTRO",
+                "RAW_FUSION"
             ]
         },
         "NoiseReduction": {

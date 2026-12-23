@@ -69,8 +69,8 @@ class ModeOrderTest {
     }
 
     @Test
-    fun `out of the box the strip is portrait photo video and the rest wait in more`() {
-        assertEquals(listOf(PORTRAIT, PHOTO, VIDEO), ModeOrder.apply(all, CameraExtras()))
+    fun `out of the box the strip is portrait photo video raw hdr and the rest wait in more`() {
+        assertEquals(listOf(PORTRAIT, PHOTO, VIDEO, ShootingMode.RAW_HDR), ModeOrder.apply(all, CameraExtras()))
         assertEquals(listOf(NIGHT, BEAUTY, AUTO, PRO, PRO_VIDEO, ShootingMode.SLOW_MOTION, ShootingMode.PANORAMA), ModeOrder.more(all, CameraExtras()))
         assertTrue(PRO in ModeOrder.more(all, CameraExtras()))
         assertTrue(PHOTO !in ModeOrder.more(all, CameraExtras()))
