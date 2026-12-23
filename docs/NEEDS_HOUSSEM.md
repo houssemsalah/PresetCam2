@@ -49,3 +49,19 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 1. In Android Settings > Apps > PresetCam > Permissions, set Microphone to "Don't allow".
 2. Open PresetCam, switch to Video: it should show "Mic off · tap to allow" and not ask on its own.
 3. Tap the note and allow. Record 5 seconds and check the video has sound, without restarting the app.
+
+## 19. Video size and frame rate (R-020, R-021)
+1. Video mode, 4K, 30 fps, photos while recording on. Record 5 seconds.
+2. Pro video, FHD, 24 fps, then 60 fps, with a manual shutter of 1/250 s. Record 5 seconds of each.
+3. In Gallery > details, note each video's size and frame rate (expected: 3840x2160, 24 fps, 60 fps), or send the files.
+
+## 20. Slow motion real frame rate (R-022)
+1. Slow motion, 240, FHD, good light. Record 5 seconds of something moving.
+2. If a note says "Slow motion: ... about N of 240 frames per second", send that note.
+3. Export the Camera Lab log and send it with the clip.
+
+## 21. Leaving the app during a Night merge (R-051)
+1. Night mode, dark room. Take a photo and press Home straight away.
+2. Open two or three heavy apps (a game, the browser), wait 30 seconds.
+3. Open Gallery: is the Night photo there? Repeat 3 times.
+

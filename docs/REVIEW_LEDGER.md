@@ -89,9 +89,9 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-017 | 2 | P1 | Pinch zoom rebinds the camera at lens bases (3% lock) | LensMap.kt:50,59 | fixed | 56b3006 | ExposurePlannerHardwareTest pinch case passes locally |
 | R-018 | 2, 8 | P1 | Pending merges cancelled on Back (CaptureQueue in viewModelScope): Night photo lost | CameraViewModel.kt:1037; Night finish 62.8 s | fixed | 9d0db92 | CaptureQueueTest survival case passes locally; a process kill mid-merge is still a risk (R-051) |
 | R-019 | 2, 8 | P1 | Capture queue counts photos, not bytes | CaptureQueue.kt:63 | not a defect | | Checked: a queued photo is already saved and its burst frames are on disk; finishing runs one photo at a time under processingLock (CameraEngine.kt:2568) and merges under mergeLock, each planned against free heap. Waiting photos hold little memory |
-| R-020 | 3 | P2 | Video bind tries stills first; 4K falls to 1440p | CameraEngine.kt:1478-1483 | open | | |
-| R-021 | 3 | P2 | 24/60 fps delivered as 30 | | open | | |
-| R-022 | 3 | P2 | Slow motion labelled 240 delivers about 97 fps | | open | | |
+| R-020 | 3 | P2 | Video bind tries stills first; 4K falls to 1440p | CameraEngine.kt bindVideo | fixed (unverified on phone) | b4f2794 | A bind whose video is smaller than asked is retried without the photo stream; photos only kept with the smaller video if the full size can't bind. VideoBindPlanTest 2/2. Phone step 19 |
+| R-021 | 3 | P2 | 24/60 fps delivered as 30 with manual exposure (frame duration fixed at 1/30 s) | CameraEngine.kt live controls | fixed (unverified on phone) | 662645c | Frame lasts one frame of the bound rate. AeFrameRateTest 7/7. Phone step 19 |
+| R-022 | 3 | P2 | Slow motion labelled 240 delivered about 97 fps (measured before the R6 encoder choice, Dec 22) | HighSpeedRecorder.kt | needs phone | | Root cause was an encoder that could not keep up; R6 picks one that declares the size and rate, and the read-back reports the real rate after each clip. Not re-measured since. Phone step 20 |
 | R-023 | 3 | P2 | Low storage hidden while in video | CameraScreen.kt:701 | fixed | e68f6dd | StorageNote shows free space in video under 500 MB ("a long recording may stop early"); StorageNoteTest 3/3 |
 | R-024 | 3 | P2 | No clean stop at critical heat while recording | | open | | |
 | R-025 | 4 | P1 | Display P3 photos get wrong colours on the GPU edit path (no target colour space) | DevelopGpu.uploadSource; PhotoEditor.loadDecoded :161-172 | fixed | fe02df1 | EditorQualityTest.displayP3PhotoKeepsItsColours (emulator, pending run) |
@@ -114,14 +114,14 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-053 | 4 | P2 | Imported .cube LUT styles can't be applied in the editor | DevelopEngine has no LUT stage; StyleApply.usable leaves them out | open | | Import screen says they are kept but not applicable yet |
 | R-042 | 5 | P2 | Unlabelled HSL swatches and histogram for TalkBack | ColourPanels.kt:273, DevelopPanel.kt:488 | fixed | 9ebdb1e | Swatch cell takes the tap (was 24 dp) and reads colour, selected, edited; histogram reads tones and clipping (HistogramSpokenTest 3/3). TalkBack pass on phone untested |
 | R-043 | 7 | P2 | previewView.bitmap read on the main thread (9 sites); pro levels recompose per frame | CameraScreen.kt:338-671 | open, needs measurement | | PreviewView.getBitmap is main-thread only (documented on the View), so reads can't move off it; real fix is one shared sampled frame or an ImageAnalysis stream. Each read copies the whole view (about 11 MB). Frame-time trace on phone first: NEEDS_HOUSSEM #17 |
-| R-044 | 9 | P2 | AE/AF lock only on release | CameraScreen.kt:551-581 | open | | |
+| R-044 | 9 | P2 | AE/AF lock only on release | CameraScreen.kt viewfinder gesture | fixed | 44f226a | Lock fires mid-press after 550 ms still, as on an iPhone; the release does nothing. PressLockTest 2/2 |
 | R-045 | 9 | P2 | Camera and mic permissions asked together; not rechecked on resume | MainActivity.kt:386-399 | fixed | 39085d9 | Mic asked once (not every launch after a no); 'Mic off · tap to allow' asks again or opens app settings; both reread on ON_RESUME. MicRequestTest 2/2 (JVM). Dialog flow on device untested: NEEDS_HOUSSEM #18 |
 | R-046 | 9 | P2 | Large font scale clips camera controls | | open | | |
 | R-047 | 6 | P3 | Haptics missing on zoom snap and mode change | | open | | |
 | R-048 | 6 | P3 | 17 raw tweens outside the motion tokens | | open | | |
 | R-049 | 7 | P3 | Cold start waits for ExtensionsManager; preview fps cap in bind key forces rebinds | | open | | |
 | R-050 | 10 | P3 | Raw exception text shown to users | EditorViewModel.kt:485,864,1258,1299,1528 | fixed | a5b483f | FailureText names a plain cause (moved or deleted, out of memory, no access, read/write); full text still in the log. FailureTextTest 2/2 |
-| R-051 | 8 | P2 | A Night merge runs only in the app process: if Android kills the app in the background mid-merge, the photo is lost (no foreground service) | CaptureQueue app-wide since 9d0db92 | open | | |
+| R-051 | 8 | P2 | A Night merge runs only in the app process: if Android kills the app in the background mid-merge, the photo is lost (no foreground service) | FinishingPhotosService | fixed (unverified on phone) | a341a21 | Short foreground service while the capture queue has photos finishing. FinishingHoldTest 2/2. Phone step 21 |
 | R-052 | 4 | P2 | P3 photos are edited in sRGB: colours outside sRGB are clipped (Samsung and iPhone keep P3 end to end) | PhotoEditor.loadDecoded after fe02df1 | open | | |
 
 ## Checked and fine (not findings)
@@ -138,4 +138,7 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 - 4e8d676 R-033, e68f6dd R-023, 9ebdb1e R-042, e18921b R-008, a5b483f R-050. Merged base 960c26c (1.20.2).
 - Proof: local JVM suite 1,295 pass on 6c9d297 plus new storage, histogram, failure-text tests; CI run 51305701400 (unit tests, lint, APKs, release) pass on 6c9d297; EditorQualityTest on emulator pass.
 - Decided not a defect: R-019. Blocked by platform: R-016 (CameraX can't pick the RAW size). Needs phone: R-015, R-039 reference, R-043.
-- Cycle 2 focus: R-031 look undo, R-028 preset import (Houssem: "Finish preset import"), R-040/R-041 contrast and touch targets, R-045 permissions, R-051 merge service, video R-020..R-022.
+### Cycle 2 (started 2026-12-23)
+- R-020 b4f2794, R-021, R-051, R-044: see rows. R-022 needs a phone read-back.
+
+- Cycle 2 focus (set at end of cycle 1): R-031 look undo, R-028 preset import (Houssem: "Finish preset import"), R-040/R-041 contrast and touch targets, R-045 permissions, R-051 merge service, video R-020..R-022.
