@@ -12,24 +12,14 @@ import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.ScaleAndRotateTransformation
-import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
-import androidx.media3.transformer.ExportException
-import androidx.media3.transformer.ExportResult
-import androidx.media3.transformer.ProgressHolder
-import androidx.media3.transformer.Transformer
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.videoedit.QuickVideoEdit
 import com.presetcam.ui.gallery.OwnPhotosQuery
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.coroutineScope
 import java.io.File
-import kotlin.coroutines.resume
 
 /**
  * Saves a [QuickVideoEdit] as a new video with Media3 Transformer, on the phone's own encoders.
@@ -61,7 +51,7 @@ class VideoExporter(context: Context, private val diagnostics: DiagnosticsLog) {
     }
 
     /** Runs the export on the main looper; null when it finished, else why it didn't. */
-    private suspend fun transform(source: Uri, edit: QuickVideoEdit, out: File, progress: (Float) -> Unit): String? = coroutineScope {
+    private suspend fun transform(source: Uri, edit: QuickVideoEdit, out: File, progress: (Float) -> Unit): String? {
         val clip = MediaItem.ClippingConfiguration.Builder()
             .setStartPositionMs(edit.startMs)
             .setEndPositionMs(edit.endMs)
@@ -83,48 +73,10 @@ class VideoExporter(context: Context, private val diagnostics: DiagnosticsLog) {
             builder.setSpeed(SpeedParameters(provider, true))
         }
         val edited = builder.build()
-        var transformer: Transformer? = null
-        val ticker = launch {
-            val holder = ProgressHolder()
-            while (true) {
-                delay(PROGRESS_MS)
-                val t = transformer ?: continue
-                if (t.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) progress(holder.progress / 100f)
-            }
-        }
-        try {
-            suspendCancellableCoroutine<String?> { cont ->
-                val t = Transformer.Builder(app)
-                    .addListener(object : Transformer.Listener {
-                        override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                            if (cont.isActive) cont.resume(null)
-                        }
-
-                        override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                            diagnostics.warn(TAG, "Video export failed: ${exportException.errorCodeName} ${exportException.message.orEmpty()}")
-                            if (cont.isActive) cont.resume(reasonFor(exportException))
-                        }
-                    })
-                    .build()
-                transformer = t
-                cont.invokeOnCancellation { runCatching { t.cancel() } }
-                t.start(edited, out.absolutePath)
-            }
-        } finally {
-            ticker.cancel()
-        }
+        return runTransformer(app, diagnostics, TAG, progress) { it.start(edited, out.absolutePath) }
     }
 
-    private fun reasonFor(e: ExportException): String = when (e.errorCode) {
-        ExportException.ERROR_CODE_IO_FILE_NOT_FOUND, ExportException.ERROR_CODE_IO_NO_PERMISSION -> "The video can't be read any more"
-        ExportException.ERROR_CODE_ENCODER_INIT_FAILED, ExportException.ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED ->
-            "This phone can't encode a video like this one"
-        ExportException.ERROR_CODE_DECODER_INIT_FAILED, ExportException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
-            "This phone can't decode this video"
-        else -> "The video couldn't be saved"
-    }
-
-    private fun publish(file: File, name: String): Uri? {
+    internal fun publish(file: File, name: String): Uri? {
         if (!file.exists() || file.length() == 0L) return null
         val resolver = app.contentResolver
         val values = ContentValues().apply {
@@ -149,7 +101,6 @@ class VideoExporter(context: Context, private val diagnostics: DiagnosticsLog) {
 
     companion object {
         private const val TAG = "VideoEdit"
-        private const val PROGRESS_MS = 250L
 
         /** "Trip.mp4" becomes "Trip edited.mp4"; a name with no extension still ends in .mp4. */
         fun outputName(original: String): String {

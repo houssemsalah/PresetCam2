@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.ui.platform.LocalContext
@@ -79,6 +80,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -192,6 +195,24 @@ fun GalleryScreen(
         if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.finishDelete()
     }
 
+    // Join videos: the chosen clips, in the order they were picked, open in the join screen.
+    var joinIds by rememberSaveable { mutableStateOf<List<Long>?>(null) }
+    val joinScope = rememberCoroutineScope()
+    joinIds?.let { ids ->
+        val byId = state.items.associateBy { it.id }
+        ClipJoinScreen(
+            items = ids.mapNotNull { byId[it] },
+            diagnostics = viewModel.diagnostics,
+            onClose = { joinIds = null },
+            onSaved = { _, summary ->
+                joinIds = null
+                viewModel.refresh()
+                joinScope.launch { deleteBar.showSnackbar("Joined video saved: $summary") }
+            },
+        )
+        return
+    }
+
     Box(Modifier.fillMaxSize()) {
     // §C6: the viewer grows out of the grid and shrinks back into it (a cheap fade and scale).
     AnimatedContent(
@@ -234,6 +255,7 @@ fun GalleryScreen(
                 pasteLabel = copied?.label,
                 onPasteEdits = viewModel::pasteEdits,
                 onBatchMessageShown = viewModel::batchMessageShown,
+                onJoin = { ids -> joinIds = ids },
             )
         }
     }
@@ -260,6 +282,7 @@ private fun GalleryGrid(
     pasteLabel: String?,
     onPasteEdits: (List<GalleryItem>) -> Unit,
     onBatchMessageShown: () -> Unit,
+    onJoin: (List<Long>) -> Unit,
 ) {
     val context = LocalContext.current
     var selectMode by rememberSaveable { mutableStateOf(false) }
@@ -458,6 +481,14 @@ private fun GalleryGrid(
             if (pasteLabel != null && state.batch == null && chosen.any { !it.isVideo }) {
                 ViewerAction(Icons.Outlined.ContentPaste, "Paste edits ($pasteLabel)") {
                     onPasteEdits(chosen)
+                    endSelect()
+                }
+            }
+            // Join two or more videos into one, in the order they were picked.
+            if (chosen.count { it.isVideo } >= 2) {
+                ViewerAction(Icons.Outlined.VideoLibrary, "Join videos") {
+                    val videoIds = chosen.filter { it.isVideo }.map { it.id }.toSet()
+                    onJoin(selectedIds.filter { it in videoIds })
                     endSelect()
                 }
             }

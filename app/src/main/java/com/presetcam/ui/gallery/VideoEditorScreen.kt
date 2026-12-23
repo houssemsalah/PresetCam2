@@ -218,15 +218,15 @@ fun VideoEditorScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     QuickVideoEdit.SPEEDS.forEach { s ->
-                        Chip(QuickVideoEdit.speedLabel(s), on = current.speed == s) { edit = current.withSpeed(s) }
+                        EditorChip(QuickVideoEdit.speedLabel(s), on = current.speed == s) { edit = current.withSpeed(s) }
                     }
                     Spacer(Modifier.size(8.dp))
-                    ToolChip(
+                    EditorToolChip(
                         if (current.muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
                         if (current.muted) "Sound off" else "Sound on",
                         on = current.muted,
                     ) { edit = current.copy(muted = !current.muted) }
-                    ToolChip(Icons.Outlined.Rotate90DegreesCw, "Rotate", on = current.rotation != 0) { edit = current.rotated() }
+                    EditorToolChip(Icons.Outlined.Rotate90DegreesCw, "Rotate", on = current.rotation != 0) { edit = current.rotated() }
                 }
             } else {
                 Text("Reading the video…", color = CamColors.Secondary, modifier = Modifier.padding(20.dp))
@@ -273,7 +273,7 @@ private fun TrimBar(edit: QuickVideoEdit, frames: List<Bitmap>, onChange: (Quick
 }
 
 @Composable
-private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
+internal fun EditorChip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(50)).background(if (on) CamColors.Accent else CamColors.Card).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -283,7 +283,7 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ToolChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+internal fun EditorToolChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(50)).background(if (on) CamColors.Accent else CamColors.Card).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
