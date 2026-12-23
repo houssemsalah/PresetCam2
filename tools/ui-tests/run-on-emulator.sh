@@ -98,6 +98,16 @@ run_startup() {
     sleep 4
   done
   cat "$OUT/startup.txt"
+  # One more launch with the method profiler on (sampling every 0.5 ms), so the slow parts of
+  # start-up can be named. The profiler slows the app, so this launch is not counted above.
+  adb shell am force-stop "$APP"
+  sleep 2
+  adb shell rm -f /data/local/tmp/startup.trace
+  adb shell am start -W -n "$APP/com.presetcam.MainActivity" --start-profiler /data/local/tmp/startup.trace --sampling 500 >/dev/null 2>&1 || true
+  sleep 4
+  adb shell am profile stop "$APP" || true
+  sleep 4
+  adb pull /data/local/tmp/startup.trace "$OUT/startup.trace" >/dev/null 2>&1 || echo "no startup trace"
   local count
   count=$(grep -c '^[0-9]' "$OUT/startup.txt" || true)
   echo "::endgroup::"
