@@ -33,6 +33,7 @@ import com.presetcam.domain.FailureText
 import com.presetcam.domain.Look
 import com.presetcam.domain.develop.EditState
 import com.presetcam.domain.geometry.GeometrySettings
+import com.presetcam.domain.presetimport.CubeLut
 import com.presetcam.domain.presetimport.StyleApply
 import com.presetcam.domain.presetimport.UserStyle
 import com.presetcam.ui.editor.crop.GeometryBitmap
@@ -300,6 +301,8 @@ class EditorViewModel(
     private val _userStyles = MutableStateFlow<List<UserStyle>>(emptyList())
     val userStyles: StateFlow<List<UserStyle>> = _userStyles.asStateFlow()
     private val _styleThumbs = MutableStateFlow<Map<String, Bitmap>>(emptyMap())
+    /** The tables of imported .cube styles read so far, by style id (R-053). */
+    private val lutCache = mutableMapOf<String, CubeLut>()
     val styleThumbs: StateFlow<Map<String, Bitmap>> = _styleThumbs.asStateFlow()
     private var styleThumbJob: Job? = null
 
@@ -315,7 +318,12 @@ class EditorViewModel(
         val c = choice.clamped()
         _look.value = c
         _saved.value = null
-        val doc = _state.value.document.withLook(c.look.takeIf { c.active }, c.strength, now())
+        val document = _state.value.document
+        val doc = if (c.lutId != null) {
+            document.withLut(c.lutId.takeIf { c.strength > 0f }, c.lutName ?: IMPORTED_STYLE, c.strength, now())
+        } else {
+            document.withLook(c.look.takeIf { c.active }, c.strength, now())
+        }
         _state.update { it.copy(document = doc) }
         // Through the one save queue, so this write can't land after a newer one (R-036), and a
         // fresh develop so the histogram shows the look.
@@ -486,7 +494,7 @@ class EditorViewModel(
                 if (small !== bitmap) bitmap.recycle()
                 working = small
                 val document = edits.load(uri) ?: PhotoDocument()
-                _look.value = LookChoice(document.look ?: Look.NONE, document.lookStrength).clamped()
+                _look.value = lookChoiceOf(document)
                 _saved.value = null
                 savedFor = null
                 _state.update {
@@ -663,12 +671,12 @@ class EditorViewModel(
         val document = _state.value.document
         val settings = document.current.settings
         val look = document.look?.takeIf { it != Look.NONE }
-        if (settings.isDefault && look == null) {
+        if (settings.isDefault && look == null && document.lut == null) {
             _state.update { it.copy(message = "Nothing to copy yet: move a slider first") }
             return
         }
         // R-036: the look comes along with the sliders.
-        val copied = EditPaste.copy(settings, look, document.lookStrength, now())
+        val copied = EditPaste.copy(settings, look, document.lookStrength, now(), lut = document.lut)
         clipboard.put(copied)
         _state.update { it.copy(message = "Copied ${copied.label}. Paste it here on another photo, or on several from the gallery.") }
     }
@@ -687,6 +695,10 @@ class EditorViewModel(
 
     /** Puts an imported style on this photo as one history step: the groups it sets, nothing else (R-028). */
     fun applyStyle(style: UserStyle) {
+        if (StyleApply.isLut(style)) {
+            applyLutStyle(style)
+            return
+        }
         val s = _state.value
         val next = StyleApply.onto(s.document.current.settings, style)
         if (next == s.document.current.settings) {
@@ -694,6 +706,64 @@ class EditorViewModel(
             return
         }
         commitDocument(s.document.commit(StyleApply.label(style), s.document.current.copy(settings = next), now()))
+    }
+
+    /**
+     * Puts an imported .cube style in the look's place as one history step (R-053), at the
+     * strength picked on import; tapping the one already shown keeps it as it is.
+     */
+    private fun applyLutStyle(style: UserStyle) {
+        if (_look.value.lutId == style.id) {
+            _state.update { it.copy(message = "This photo already has ${style.name}") }
+            return
+        }
+        viewModelScope.launch {
+            val table = lutFor(style)
+            if (table == null) {
+                _state.update { it.copy(message = "${style.name} could not be read. Import it again to use it.") }
+                return@launch
+            }
+            commitLook(LookChoice(Look.NONE, style.amount, lutId = style.id, lutName = style.name, lut = table))
+        }
+    }
+
+    /** The table of [style], read once and kept (R-053); null when it could not be read. */
+    private suspend fun lutFor(style: UserStyle): CubeLut? {
+        synchronized(lutCache) { lutCache[style.id] }?.let { return it }
+        val table = withContext(Dispatchers.IO) { runCatching { styleRepository.lut(style) }.getOrNull() } ?: return null
+        synchronized(lutCache) { lutCache[style.id] = table }
+        return table
+    }
+
+    /**
+     * The look to show for [document]: its look, or its imported .cube style with the table once
+     * read. A table not read yet is read now, and shown when it arrives (R-053).
+     */
+    private fun lookChoiceOf(document: PhotoDocument): LookChoice {
+        val id = document.lut ?: return LookChoice(document.look ?: Look.NONE, document.lookStrength).clamped()
+        val cached = synchronized(lutCache) { lutCache[id] }
+        val name = _userStyles.value.firstOrNull { it.id == id }?.name ?: IMPORTED_STYLE
+        if (cached == null) {
+            viewModelScope.launch {
+                val loaded = withLutLoaded(LookChoice(Look.NONE, document.lookStrength, lutId = id, lutName = name))
+                if (loaded.lut != null && _look.value.lutId == id && _look.value.lut == null) {
+                    _look.value = _look.value.copy(lut = loaded.lut, lutName = loaded.lutName)
+                    developRequests.trySend(Unit)
+                }
+            }
+        }
+        return LookChoice(Look.NONE, document.lookStrength, lutId = id, lutName = name, lut = cached).clamped()
+    }
+
+    /** [choice] with its imported .cube table read, when it has one that isn't read yet. */
+    private suspend fun withLutLoaded(choice: LookChoice): LookChoice {
+        val id = choice.lutId
+        if (id == null || choice.lut != null) return choice
+        val style = _userStyles.value.firstOrNull { it.id == id }
+            ?: runCatching { styleRepository.load() }.getOrNull()?.firstOrNull { it.id == id }
+            ?: return choice
+        val table = lutFor(style) ?: return choice
+        return choice.copy(lut = table, lutName = style.name)
     }
 
     /** Small previews of each style on this photo as it is now, for the Looks tab. */
@@ -711,7 +781,10 @@ class EditorViewModel(
             small.getPixels(px, 0, w, 0, 0, w, h)
             val work = DevelopAuto.Work(px, w, h)
             _styleThumbs.value = styles.associate { style ->
-                style.id to Bitmap.createBitmap(work.develop(StyleApply.onto(settings, style)), w, h, Bitmap.Config.ARGB_8888)
+                val developed = work.develop(StyleApply.onto(settings, style))
+                // A .cube style is drawn over the photo as it is, in the look's place (R-053).
+                val shown = if (StyleApply.isLut(style)) lutFor(style)?.applyTo(developed) ?: developed else developed
+                style.id to Bitmap.createBitmap(shown, w, h, Bitmap.Config.ARGB_8888)
             }
         }
     }
@@ -930,9 +1003,9 @@ class EditorViewModel(
     private fun commitDocument(document: PhotoDocument, keepAuto: Boolean = false) {
         val before = _state.value.document.current
         val beforeDoc = _state.value.document
-        if (document.look != beforeDoc.look || document.lookStrength != beforeDoc.lookStrength) {
+        if (document.look != beforeDoc.look || document.lookStrength != beforeDoc.lookStrength || document.lut != beforeDoc.lut) {
             // Undo, redo, the history list or a version brought another look back (R-031).
-            _look.value = LookChoice(document.look ?: Look.NONE, document.lookStrength).clamped()
+            _look.value = lookChoiceOf(document)
             _saved.value = null
         }
         _state.update {
@@ -1518,8 +1591,8 @@ class EditorViewModel(
         val current = _state.value.document.current
         val history = EditHistory(current.steps)
         val settings = current.settings
-        val look = _look.value
-        if (current.isOriginal && !look.active) {
+        val tapped = _look.value
+        if (current.isOriginal && !tapped.active && tapped.lutId == null) {
             pendingShare = null
             _state.update { it.copy(message = "Nothing to save yet") }
             return
@@ -1528,6 +1601,8 @@ class EditorViewModel(
         _state.update { it.copy(saving = true, busy = "Saving", progress = null) }
         viewModelScope.launch {
             try {
+                // An imported .cube style whose table is still loading is waited for, not left out (R-053).
+                val look = withLutLoaded(tapped)
                 _state.update { it.copy(busy = "Full size: opening") }
                 val full = fullSize()
                 val last = history.steps.lastOrNull()
@@ -1755,6 +1830,8 @@ class EditorViewModel(
         private const val MB = 1024L * 1024L
         private const val PREVIEW_LONG_SIDE = 2048
         private const val STYLE_THUMB_LONG_SIDE = 160
+        /** The name shown for an imported .cube style that is no longer in the list. */
+        private const val IMPORTED_STYLE = "Imported style"
         /** Long side of the live copy drawn during a slider drag: about a phone screen's width. */
         private const val DRAFT_LONG_SIDE = 1280
         private const val DETAIL_LONG_SIDE = 1600

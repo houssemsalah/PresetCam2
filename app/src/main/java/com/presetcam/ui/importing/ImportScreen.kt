@@ -309,15 +309,6 @@ private fun DonePane(state: ImportUiState, onMore: () -> Unit, onDone: () -> Uni
         if (state.editorStyles > 0) {
             item { Text("In the editor, open Looks: your styles are under Your styles.", style = MaterialTheme.typography.bodyMedium) }
         }
-        if (state.lutStyles > 0) {
-            item {
-                Text(
-                    "${state.lutStyles} .cube ${if (state.lutStyles == 1) "LUT is" else "LUTs are"} kept, but the editor can't apply LUTs yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         if (state.presetCamMessages.isNotEmpty()) item { MessageBlock("PresetCam files", state.presetCamMessages) }
         if (state.failures.isNotEmpty()) item { FailureBlock(state.failures) }
         item {

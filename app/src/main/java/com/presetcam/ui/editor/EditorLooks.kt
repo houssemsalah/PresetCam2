@@ -64,6 +64,7 @@ import com.presetcam.domain.GradeCpu
 import com.presetcam.domain.GradeParams
 import com.presetcam.domain.Look
 import com.presetcam.domain.look.LookLuts
+import com.presetcam.domain.presetimport.CubeLut
 import com.presetcam.domain.presetimport.UserStyle
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -84,9 +85,22 @@ import kotlinx.coroutines.withContext
  * §B8, the same rule as the gallery's intensity slider).
  */
 @Immutable
-data class LookChoice(val look: Look = Look.NONE, val strength: Float = EditorLookMath.FULL) {
+data class LookChoice(
+    val look: Look = Look.NONE,
+    val strength: Float = EditorLookMath.FULL,
+    /**
+     * An imported .cube style in the look's place (R-053): its style id and name, and its table
+     * once loaded. [look] is [Look.NONE] while it is set.
+     */
+    val lutId: String? = null,
+    val lutName: String? = null,
+    val lut: CubeLut? = null,
+) {
     /** True when the photo is changed by the look at all. */
-    val active: Boolean get() = EditorLookMath.changes(look) && EditorLookMath.clamp(strength) > 0f
+    val active: Boolean get() = (lut != null || EditorLookMath.changes(look)) && EditorLookMath.clamp(strength) > 0f
+
+    /** What is drawn, at full strength: the key for the overlay, which applies strength as alpha. */
+    val atFull: LookChoice get() = copy(strength = EditorLookMath.FULL)
 
     /** The same choice with its strength in range. */
     fun clamped(): LookChoice = copy(strength = EditorLookMath.clamp(strength))
@@ -105,7 +119,8 @@ object EditorLookMath {
     /** "Warm film 60 %", or "Warm film" at full; the history label and the saved copy's summary. */
     fun label(choice: LookChoice): String {
         val p = percent(choice.strength)
-        return if (p >= 100) choice.look.label else "${choice.look.label} $p %"
+        val name = choice.lutName ?: choice.look.label
+        return if (p >= 100) name else "$name $p %"
     }
 
     /** True when [look] changes pixels (Original and Natural keep the photo as it is). */
@@ -113,7 +128,7 @@ object EditorLookMath {
 
     /** Picking a look starts it at full strength; picking the one already on keeps its strength. */
     fun pick(current: LookChoice, look: Look): LookChoice =
-        if (current.look == look) current else LookChoice(look, FULL)
+        if (current.look == look && current.lutId == null) current else LookChoice(look, FULL)
 }
 
 /**
@@ -204,6 +219,42 @@ object EditorLookRender {
         return out
     }
 
+    /** [source] through [choice] at full strength: its imported .cube table, or its look. */
+    suspend fun full(source: Bitmap, choice: LookChoice): Bitmap? {
+        val lut = choice.lut ?: return full(source, choice.look)
+        if (source.isRecycled) return null
+        val width = source.width
+        val height = source.height
+        val out = try {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        } catch (e: OutOfMemoryError) {
+            return null
+        }
+        val ok = try {
+            coroutineScope {
+                (0 until height step STRIP_ROWS).map { row ->
+                    async(Dispatchers.Default) {
+                        val rows = minOf(STRIP_ROWS, height - row)
+                        val px = IntArray(width * rows)
+                        source.getPixels(px, 0, width, 0, row, width, rows)
+                        lut.applyTo(px, px)
+                        synchronized(out) { out.setPixels(px, 0, width, 0, row, width, rows) }
+                    }
+                }.awaitAll()
+            }
+            true
+        } catch (e: IllegalStateException) {
+            false
+        } catch (e: IllegalArgumentException) {
+            false
+        }
+        if (!ok) {
+            out.recycle()
+            return null
+        }
+        return out
+    }
+
     /**
      * [source] with [choice] applied, for the saved copy: [source] itself when the look changes
      * nothing, else a new bitmap. The caller recycles the result when it is not [source].
@@ -211,7 +262,7 @@ object EditorLookRender {
     suspend fun apply(source: Bitmap, choice: LookChoice): Bitmap {
         val c = choice.clamped()
         if (!c.active) return source
-        val graded = full(source, c.look) ?: return source
+        val graded = full(source, c) ?: return source
         if (c.strength >= EditorLookMath.FULL) return graded
         blendInto(graded, source, c.strength)
         return graded
@@ -267,15 +318,16 @@ object EditorLookRender {
  * slider moves.
  */
 @Composable
-internal fun rememberLookOverlay(base: Bitmap?, look: Look): ImageBitmap? {
-    var shown by remember { mutableStateOf<Pair<Look, ImageBitmap>?>(null) }
+internal fun rememberLookOverlay(base: Bitmap?, look: LookChoice): ImageBitmap? {
+    var shown by remember { mutableStateOf<Pair<LookChoice, ImageBitmap>?>(null) }
     // The newest preview waits here; one being graded is finished rather than dropped, so the
     // look follows a slider drag frame after frame instead of only once the finger stops.
-    val requests = remember { Channel<Pair<Bitmap?, Look>>(Channel.CONFLATED) }
-    LaunchedEffect(base, look) { requests.trySend(base to look) }
+    val requests = remember { Channel<Pair<Bitmap?, LookChoice>>(Channel.CONFLATED) }
+    val drawn = look.atFull
+    LaunchedEffect(base, drawn) { requests.trySend(base to drawn) }
     LaunchedEffect(requests) {
         for ((b, l) in requests) {
-            if (b == null || !EditorLookMath.changes(l)) {
+            if (b == null || !l.active) {
                 shown = null
                 continue
             }
@@ -359,7 +411,7 @@ internal fun LooksPanel(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { onCommit(LookChoice()) }, enabled = enabled && choice.look != Look.NONE) {
+            TextButton(onClick = { onCommit(LookChoice()) }, enabled = enabled && (choice.look != Look.NONE || choice.lutId != null)) {
                 Text("Remove look", fontSize = 13.sp)
             }
         }
@@ -373,13 +425,13 @@ internal fun LooksPanel(
                 LookCard(
                     look = look,
                     thumb = thumbs[look],
-                    selected = look == choice.look,
+                    selected = look == choice.look && choice.lutId == null,
                     enabled = enabled,
                     onClick = { onCommit(EditorLookMath.pick(current, look)) },
                 )
             }
         }
-        if (choice.look != Look.NONE && EditorLookMath.changes(choice.look)) {
+        if (choice.lutId != null || (choice.look != Look.NONE && EditorLookMath.changes(choice.look))) {
             LookIntensityRow(choice, enabled, onPreview, onCommit)
         } else {
             Text(
@@ -412,16 +464,19 @@ internal fun LooksPanel(
                 modifier = Modifier.fillMaxWidth().testTag("user_styles"),
             ) {
                 items(styles, key = { it.id }) { style ->
-                    StyleCard(style, styleThumbs[style.id], enabled) { onApplyStyle(style) }
+                    StyleCard(style, styleThumbs[style.id], selected = style.id == choice.lutId, enabled) { onApplyStyle(style) }
                 }
             }
         }
     }
 }
 
-/** One imported style: tapping it sets its sliders on the photo (undo takes it back). */
+/**
+ * One imported style: tapping it sets its sliders on the photo, or for a .cube style puts it in
+ * the look's place (R-053); undo takes it back. [selected] marks the .cube style shown now.
+ */
 @Composable
-private fun StyleCard(style: UserStyle, thumb: Bitmap?, enabled: Boolean, onClick: () -> Unit) {
+private fun StyleCard(style: UserStyle, thumb: Bitmap?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     val image = remember(thumb) { thumb?.asImageBitmap() }
     Column(
@@ -429,7 +484,10 @@ private fun StyleCard(style: UserStyle, thumb: Bitmap?, enabled: Boolean, onClic
             .width(76.dp)
             .clip(shape)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Apply ${style.name}", onClick = onClick)
-            .semantics { contentDescription = "Style ${style.name}" },
+            .semantics {
+                contentDescription = "Style ${style.name}"
+                if (selected) stateDescription = "Applied"
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -437,14 +495,22 @@ private fun StyleCard(style: UserStyle, thumb: Bitmap?, enabled: Boolean, onClic
                 .size(width = 76.dp, height = 76.dp)
                 .clip(shape)
                 .background(EditorColors.Chip)
-                .border(1.dp, EditorColors.Track, shape),
+                .border(if (selected) 2.dp else 1.dp, if (selected) EditorColors.Accent else EditorColors.Track, shape),
         ) {
             if (image != null) {
                 Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(shape))
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text(style.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = EditorColors.Ink, textAlign = TextAlign.Center)
+        Text(
+            style.name,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (selected) EditorColors.Accent else EditorColors.Ink,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -486,7 +552,7 @@ private fun LookCard(look: Look, thumb: ImageBitmap?, selected: Boolean, enabled
 /** Intensity 0–100 %: moving previews, letting go commits; a double tap anywhere on it sets 100 %. */
 @Composable
 private fun LookIntensityRow(choice: LookChoice, enabled: Boolean, onPreview: (LookChoice) -> Unit, onCommit: (LookChoice) -> Unit) {
-    var local by remember(choice.look, choice.strength) { mutableStateOf(EditorLookMath.clamp(choice.strength)) }
+    var local by remember(choice.look, choice.lutId, choice.strength) { mutableStateOf(EditorLookMath.clamp(choice.strength)) }
     val latest by rememberUpdatedState(choice)
     val commit by rememberUpdatedState(onCommit)
     val spoken = "Intensity ${EditorLookMath.percent(local)} percent"

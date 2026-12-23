@@ -10,11 +10,14 @@ import com.presetcam.domain.develop.EditPaste
  */
 object StyleApply {
     /**
-     * The styles the editor offers. A .cube style needs the LUT drawn in the editor's renderer,
-     * which it doesn't have yet (R-053), so it isn't offered rather than applied wrongly.
+     * The styles the editor offers: Lightroom styles that set something, and .cube styles that
+     * have their table saved (R-053), drawn in the look's place.
      */
     fun usable(styles: List<UserStyle>): List<UserStyle> =
-        styles.filter { it.source != StyleSource.CUBE && !it.settings.isDefault }
+        styles.filter { if (isLut(it)) it.lutFile != null else !it.settings.isDefault }
+
+    /** True for a .cube style: it goes in the look's place rather than onto the sliders. */
+    fun isLut(style: UserStyle): Boolean = style.source == StyleSource.CUBE
 
     fun onto(target: DevelopSettings, style: UserStyle): DevelopSettings =
         EditPaste.apply(target, EditPaste.copy(style.settings))

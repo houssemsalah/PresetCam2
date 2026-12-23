@@ -6,11 +6,14 @@ import android.net.Uri
 import com.presetcam.ai.DeviceProfiler
 import com.presetcam.ai.ModelStore
 import com.presetcam.data.EditStore
+import com.presetcam.data.StyleRepository
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.Look
 import com.presetcam.domain.develop.CopiedEdits
 import com.presetcam.domain.develop.EditPaste
+import com.presetcam.domain.develop.EditState
 import com.presetcam.domain.develop.PhotoDocument
+import com.presetcam.ui.editor.EditorLookMath
 import com.presetcam.ui.editor.EditorLookRender
 import com.presetcam.ui.editor.LookChoice
 import com.presetcam.ui.editor.crop.GeometryBitmap
@@ -69,6 +72,16 @@ class BatchEditor(private val context: Context, private val diagnostics: Diagnos
         return Outcome(saved, historyOnly, failed)
     }
 
+    /** The look to draw for [state]: its look, or its imported .cube style with the table read (R-053). */
+    private suspend fun lookOf(state: EditState): LookChoice {
+        val id = state.lut ?: return LookChoice(state.look ?: Look.NONE, state.lookStrength).clamped()
+        val repository = StyleRepository.get(context)
+        val style = runCatching { repository.load() }.getOrNull()?.firstOrNull { it.id == id }
+        val table = style?.let { runCatching { repository.lut(it) }.getOrNull() }
+        if (table == null) diagnostics.warn(TAG, "Pasted .cube style is gone; pasted without it")
+        return LookChoice(Look.NONE, state.lookStrength, lutId = id, lutName = style?.name, lut = table).clamped()
+    }
+
     /** True when a copy was saved, false when only the history step was added. */
     private suspend fun pasteOne(uri: Uri, copied: CopiedEdits, engine: DevelopEngine, editor: PhotoEditor, edits: EditStore): Boolean {
         val document = edits.load(uri) ?: PhotoDocument()
@@ -76,7 +89,7 @@ class BatchEditor(private val context: Context, private val diagnostics: Diagnos
         // R-036: a copied look comes along, so the saved copy matches what the editor shows.
         val next = EditPaste.apply(current, copied)
         val settings = next.settings
-        val look = LookChoice(next.look ?: Look.NONE, next.lookStrength).clamped()
+        val look = lookOf(next)
         edits.save(uri, document.commit("Paste edits", next, System.currentTimeMillis()))
         if (current.steps.isNotEmpty()) return false
 
@@ -97,7 +110,7 @@ class BatchEditor(private val context: Context, private val diagnostics: Diagnos
             val summary = "PresetCam edits: " + listOfNotNull(
                 settings.summary().takeIf { it.isNotEmpty() },
                 "Crop & rotate".takeIf { !GeometryBitmap.isIdentity(next.geometry) },
-                look.look.label.takeIf { look.active },
+                EditorLookMath.label(look.copy(strength = EditorLookMath.FULL)).takeIf { look.active },
             ).joinToString(", ")
             editor.saveCopy(framed, uri, summary)
             return true

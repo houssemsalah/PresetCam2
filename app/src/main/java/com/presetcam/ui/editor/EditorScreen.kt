@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import com.presetcam.domain.Look
 import com.presetcam.ui.theme.Motion
 import com.presetcam.ui.theme.motionTween
 import com.presetcam.ui.theme.rememberReduceMotion
@@ -795,7 +794,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
     val detail = state.detail
     val detailImage = remember(detail) { detail?.bitmap?.asImageBitmap() }
     val detailBefore = remember(detail) { detail?.before?.asImageBitmap() }
-    val lookShown = if (look.active) look.look else Look.NONE
+    val lookShown = if (look.active) look else LookChoice()
     val lookImage = rememberLookOverlay(state.preview, lookShown)
     val detailLook = rememberLookOverlay(detail?.bitmap, lookShown)
     val lookAlpha = overlayAlpha(look)

@@ -3,6 +3,8 @@ package com.presetcam.domain.presetimport
 import com.presetcam.domain.develop.DevelopParam
 import com.presetcam.domain.develop.DevelopSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** R-028: an imported style sets what it changes and keeps the photo's other edits. */
@@ -30,10 +32,14 @@ class StyleApplyTest {
     }
 
     @Test
-    fun lutStylesAndEmptyStylesAreNotOfferedYet() {
+    fun lutStylesWithTheirTableAreOfferedButEmptyStylesAreNot() {
+        // R-053: a .cube style is drawn in the look's place, so it is offered once its table is saved.
         val lut = colourStyle.copy(id = "b", source = StyleSource.CUBE, lutFile = "lut-b.bin", lutSize = 33)
+        val lutWithoutTable = UserStyle(id = "d", name = "Lost table", source = StyleSource.CUBE)
         val empty = UserStyle(id = "c", name = "Nothing")
-        assertEquals(listOf(colourStyle), StyleApply.usable(listOf(colourStyle, lut, empty)))
+        assertEquals(listOf(colourStyle, lut), StyleApply.usable(listOf(colourStyle, lut, empty, lutWithoutTable)))
+        assertTrue(StyleApply.isLut(lut))
+        assertFalse(StyleApply.isLut(colourStyle))
         assertEquals("Style Warm Film", StyleApply.label(colourStyle))
     }
 }

@@ -25,6 +25,11 @@ data class EditState(
      */
     val look: Look? = null,
     val lookStrength: Float = 1f,
+    /**
+     * An imported .cube style drawn in the look's place, by its style id (R-053); [look] is null
+     * while it is set, and [lookStrength] is its strength. Older entries have none.
+     */
+    val lut: String? = null,
 ) {
     val isOriginal: Boolean get() = settings.isDefault && steps.isEmpty() && geometry == GeometrySettings.NONE
 }
@@ -67,7 +72,10 @@ data class PhotoDocument(
      * strength 0..1 (the intensity slider only lowers a look). Null when none is picked.
      */
     val look: Look? get() = current.look ?: legacyLook
-    val lookStrength: Float get() = if (current.look != null) current.lookStrength else legacyLookStrength
+    val lookStrength: Float get() = if (current.look != null || current.lut != null) current.lookStrength else legacyLookStrength
+
+    /** The imported .cube style shown now, by its style id; null when none (R-053). */
+    val lut: String? get() = current.lut
     val canUndo: Boolean get() = position > 0
     val canRedo: Boolean get() = position < entries.lastIndex
 
@@ -108,10 +116,22 @@ data class PhotoDocument(
      */
     fun withLook(look: Look?, strength: Float, at: Long = 0L): PhotoDocument {
         val amount = if (strength.isNaN()) 1f else strength.coerceIn(0f, 1f)
-        val state = current.copy(look = look, lookStrength = if (look == null) 1f else amount)
+        val state = current.copy(look = look, lookStrength = if (look == null) 1f else amount, lut = null)
         val label = if (look == null) "No look" else "${look.label} ${(amount * 100).roundToInt()}%"
-        if (look == this.look && (look == null || amount == lookStrength)) return this
+        if (current.lut == null && look == this.look && (look == null || amount == lookStrength)) return this
         return copy(legacyLook = null, legacyLookStrength = 1f).commit(label, state, at)
+    }
+
+    /**
+     * Puts the imported .cube style [id] (called [name]) in the look's place at [strength], as a
+     * history step (R-053); null removes it. Nothing is added when it is already shown so.
+     */
+    fun withLut(id: String?, name: String, strength: Float, at: Long = 0L): PhotoDocument {
+        if (id == null) return if (current.lut == null) this else withLook(null, 1f, at)
+        val amount = if (strength.isNaN()) 1f else strength.coerceIn(0f, 1f)
+        if (id == current.lut && amount == current.lookStrength) return this
+        val state = current.copy(look = null, lookStrength = amount, lut = id)
+        return copy(legacyLook = null, legacyLookStrength = 1f).commit("$name ${(amount * 100).roundToInt()}%", state, at)
     }
 
     companion object {
