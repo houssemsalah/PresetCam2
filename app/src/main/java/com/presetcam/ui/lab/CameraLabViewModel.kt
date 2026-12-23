@@ -202,9 +202,16 @@ class CameraLabViewModel(private val appContext: Context) : ViewModel() {
                         put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "$name.dng")
                         put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/x-adobe-dng")
                         put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+                        put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
                     }
                     val out = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("The gallery refused the file")
-                    resolver.openOutputStream(out)?.use { it.write(result.bytes) } ?: throw IOException("Could not write the file")
+                    try {
+                        resolver.openOutputStream(out)?.use { it.write(result.bytes) } ?: throw IOException("Could not write the file")
+                    } catch (e: IOException) {
+                        resolver.delete(out, null, null)
+                        throw e
+                    }
+                    resolver.update(out, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
                     "Merged ${result.frames} frames (mean agreement ${(result.meanWeight * 100).toInt()}%) into $name.dng"
                 }
                 BenchState.Done(note, emptyList())

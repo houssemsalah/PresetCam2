@@ -3515,13 +3515,27 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     put(MediaStore.MediaColumns.DISPLAY_NAME, "${name}_original")
                     put(MediaStore.MediaColumns.MIME_TYPE, MIME_JPEG)
                     put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+                    // Hidden until every byte is in, so a kill mid-write never leaves a broken photo
+                    // in the gallery; MediaStore removes a pending row that is left over.
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 val copy = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 if (copy == null) {
                     diagnostics.warn(TAG, "Original before retouch not saved: MediaStore refused the entry")
                 } else {
-                    resolver.openOutputStream(copy)?.use { it.write(bytes) }
-                    diagnostics.event(TAG, "Original before retouch saved as $copy")
+                    val written = try {
+                        resolver.openOutputStream(copy)?.use { it.write(bytes) } != null
+                    } catch (e: java.io.IOException) {
+                        resolver.delete(copy, null, null)
+                        throw e
+                    }
+                    if (written) {
+                        resolver.update(copy, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                        diagnostics.event(TAG, "Original before retouch saved as $copy")
+                    } else {
+                        resolver.delete(copy, null, null)
+                        diagnostics.warn(TAG, "Original before retouch not saved: the file could not be opened")
+                    }
                 }
             } catch (e: java.io.IOException) {
                 diagnostics.warn(TAG, "Original before retouch not saved: ${e.message.orEmpty()}")
