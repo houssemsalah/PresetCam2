@@ -97,3 +97,9 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 3. Take one photo in PresetCam with HDR on, and the same shot in Samsung Camera.
 4. Open both in Samsung Gallery at full brightness. Tell me whether the white shirt glows in either one, and whether the sky looks as bright as in Samsung's photo.
 5. Send both photos.
+
+## 27. A recording that stops by itself says why (R-060)
+1. Install the latest build. Fill the phone until less than 1 GB is free (copy a few large videos).
+2. Start a 4K video and leave it running until it stops by itself.
+3. Expected: a message at the top says "Recording stopped and saved: the storage is full." and the clip is in the gallery.
+4. Tell me what it said, or that nothing showed. Free the space again afterwards.
