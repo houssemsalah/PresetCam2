@@ -225,7 +225,12 @@ object RetouchEngine {
         val baseR = max(poreR + 1, (faceWidth * (SMOOTH_BASE + SMOOTH_BASE_GROW * a)).roundToInt())
         val edge = SMOOTH_EDGE + SMOOTH_EDGE_GROW * a
         val noPores = Raster.softBlur(ycc.y, poreR)
-        val base = Raster.guidedFilter(noPores, baseR, edge * edge, (baseR / 6).coerceIn(1, 4))
+        // Skin structure a little coarser than pores (fine lines, the grain of the skin) is what
+        // tells real skin from an airbrushed one: it gets its own band and is only softened by
+        // Texture, so even Glam keeps it, as a retoucher's frequency separation does.
+        val fineR = min(baseR - 1, poreR * SMOOTH_FINE_STEP).coerceAtLeast(poreR + 1)
+        val noFine = Raster.softBlur(ycc.y, fineR)
+        val base = Raster.guidedFilter(noFine, baseR, edge * edge, (baseR / 6).coerceIn(1, 4))
         val chromaR = max(1, baseR / 2)
         val cbSoft = maskedBlur(ycc.cb, skin, chromaR)
         val crSoft = maskedBlur(ycc.cr, skin, chromaR)
@@ -235,14 +240,16 @@ object RetouchEngine {
         val poreScale = faceWidth * SMOOTH_PORE
         val soften = SMOOTH_PORE_SOFTEN + (1f - SMOOTH_PORE_SOFTEN) * 0.75f * (1f - Raster.smoothstep(1.5f, 4f, poreScale))
         val poreGain = 1f - soften * (1f - texture.coerceIn(0f, 1f))
+        val fineGain = 1f - SMOOTH_FINE_SOFTEN * a * (1f - texture.coerceIn(0f, 1f))
         val colour = min(1f, SMOOTH_CHROMA * a)
         for (i in 0 until skin.size) {
             val m = skin.values[i]
             if (m <= 0f) continue
             val y = ycc.y.values[i]
             val pores = y - noPores.values[i]
-            val uneven = noPores.values[i] - base.values[i]
-            ycc.y.values[i] = y - m * (evenOut * uneven + (1f - poreGain) * pores)
+            val fine = noPores.values[i] - noFine.values[i]
+            val uneven = noFine.values[i] - base.values[i]
+            ycc.y.values[i] = y - m * (evenOut * uneven + (1f - fineGain) * fine + (1f - poreGain) * pores)
             ycc.cb.values[i] += m * colour * (cbSoft.values[i] - ycc.cb.values[i])
             ycc.cr.values[i] += m * colour * (crSoft.values[i] - ycc.cr.values[i])
         }
@@ -658,6 +665,10 @@ object RetouchEngine {
     private const val SMOOTH_MID: Float = 1.25f
     private const val SMOOTH_PORE_SOFTEN: Float = 0.6f
     private const val SMOOTH_CHROMA: Float = 0.9f
+    /** The skin-structure band reaches this many pore radii. */
+    private const val SMOOTH_FINE_STEP: Int = 3
+    /** How much of the skin-structure band goes at full smoothing with Texture at 0. */
+    private const val SMOOTH_FINE_SOFTEN: Float = 0.5f
     private const val EVEN_NEAR: Float = 1f / 90f
     private const val EVEN_FAR: Float = 1f / 9f
     private const val EVEN_PULL: Float = 1.15f
