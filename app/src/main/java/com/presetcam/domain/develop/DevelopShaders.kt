@@ -596,25 +596,50 @@ bool inGamut(vec3 c) {
     return c.r >= -1e-4 && c.r <= 1.0001 && c.g >= -1e-4 && c.g <= 1.0001 && c.b >= -1e-4 && c.b <= 1.0001;
 }
 
-float band(float hue, out int bandIndex) {
+// The mixer's weight on colour k at [hue]: 1 at its centre, easing to 0 at the next centre either
+// side, as DevelopColour.band and blend. Written as a weight per colour, read with the loop index, so
+// no out parameter and no computed index into a uniform array: the emulator's GLSL translator got
+// those wrong on bright saturated colours (the hue shift went missing).
+float mixWeight(float h, int k) {
+    float c = mixC(k);
+    float next = k == 7 ? mixC(0) + 360.0 : mixC(k + 1);
+    float prev = k == 0 ? mixC(7) : mixC(k - 1);
+    float prevEnd = k == 0 ? mixC(0) + 360.0 : c;
+    float w = 0.0;
+    if (h >= c && h < next) {
+        float t = clamp((h - c) / (next - c), 0.0, 1.0);
+        w = 1.0 - t * t * (3.0 - 2.0 * t);
+    }
+    if (h >= prev && h < prevEnd) {
+        float t = clamp((h - prev) / (prevEnd - prev), 0.0, 1.0);
+        w = t * t * (3.0 - 2.0 * t);
+    }
+    return w;
+}
+
+float mixHue01(float hue) {
     float h = mod(hue, 360.0);
     if (h < 0.0) h += 360.0;
     if (h < mixC(0)) h += 360.0;
-    int i = 7;
-    for (int k = 0; k < 7; k++) {
-        if (h >= mixC(k) && h < mixC(k + 1)) i = k;
-    }
-    float c0 = mixC(i);
-    float c1 = i == 7 ? mixC(0) + 360.0 : mixC(i + 1);
-    float t = clamp((h - c0) / (c1 - c0), 0.0, 1.0);
-    bandIndex = i;
-    return t * t * (3.0 - 2.0 * t);
+    return h;
 }
 
-float blendMono(int i, float s) { return uMonoMix[i] + (uMonoMix[(i + 1) % 8] - uMonoMix[i]) * s; }
-float blendHue(int i, float s) { return uMixHue[i] + (uMixHue[(i + 1) % 8] - uMixHue[i]) * s; }
-float blendSat(int i, float s) { return uMixSat[i] + (uMixSat[(i + 1) % 8] - uMixSat[i]) * s; }
-float blendLum(int i, float s) { return uMixLum[i] + (uMixLum[(i + 1) % 8] - uMixLum[i]) * s; }
+vec3 mixAt(float hue) {
+    float h = mixHue01(hue);
+    vec3 r = vec3(0.0);
+    for (int k = 0; k < 8; k++) {
+        float w = mixWeight(h, k);
+        r += w * vec3(uMixHue[k], uMixSat[k], uMixLum[k]);
+    }
+    return r;
+}
+
+float monoAt(float hue) {
+    float h = mixHue01(hue);
+    float r = 0.0;
+    for (int k = 0; k < 8; k++) r += mixWeight(h, k) * uMonoMix[k];
+    return r;
+}
 
 float fitChroma(float l, float ha, float hb, float target, float base) {
     float lo = 0.0;
@@ -638,9 +663,7 @@ vec3 colourAdjust(float skin, vec3 c) {
         float y = lum(c);
         if (uMonoMixOn == 1 && chroma > 1e-5) {
             float hue = degrees(atan(lab.z, lab.y));
-            int bandIndex;
-            float t = band(hue, bandIndex);
-            float stops = blendMono(bandIndex, t) * sstep(0.02, 0.15, chroma);
+            float stops = monoAt(hue) * sstep(0.02, 0.15, chroma);
             y *= exp2(stops);
         }
         return vec3(clamp(y, 0.0, 1.0));
@@ -652,14 +675,13 @@ vec3 colourAdjust(float skin, vec3 c) {
     float fac = 1.0;
     if (uMixOn == 1) {
         float hue = degrees(atan(lab.z, lab.y));
-        int i;
-        float t = band(hue, i);
+        vec3 mixed = mixAt(hue);
         float colourful = sstep(0.01, 0.06, chroma);
-        float shifted = radians(hue + blendHue(i, t) * colourful);
+        float shifted = radians(hue + mixed.x * colourful);
         ha = cos(shifted);
         hb = sin(shifted);
-        fac = 1.0 + blendSat(i, t);
-        l = clamp(l * exp2(blendLum(i, t) * colourful / 3.0), 0.0, 1.0);
+        fac = 1.0 + mixed.y;
+        l = clamp(l * exp2(mixed.z * colourful / 3.0), 0.0, 1.0);
     }
     fac *= uSaturation > 0.0 ? 1.0 + uSaturation * SATURATION_UP * (1.0 - 0.45 * skin) : 1.0 + uSaturation;
     if (uVibrance > 0.0) {
