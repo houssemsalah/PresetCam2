@@ -1,5 +1,9 @@
 package com.presetcam.ui.editor.crop
 
+import androidx.compose.ui.graphics.graphicsLayer
+import com.presetcam.ui.theme.LocalAccent
+import com.presetcam.ui.halo.DuoIcon
+import com.presetcam.ui.halo.Duo
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -18,16 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Crop
-import androidx.compose.material.icons.outlined.Flip
-import androidx.compose.material.icons.outlined.Rotate90DegreesCcw
-import androidx.compose.material.icons.outlined.Rotate90DegreesCw
-import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -41,7 +36,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -104,7 +98,7 @@ fun CropScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onCancel, modifier = Modifier.testTag("crop.cancel")) {
-                Icon(Icons.Outlined.Close, contentDescription = "Cancel crop", tint = Color.White)
+                DuoIcon(Duo.X, Modifier.semantics { contentDescription = "Cancel crop" })
             }
             Text(
                 "Crop and rotate",
@@ -116,7 +110,7 @@ fun CropScreen(
                 Text("Reset", color = Color.White)
             }
             IconButton(onClick = { onApply(settings) }, modifier = Modifier.testTag("crop.apply")) {
-                Icon(Icons.Outlined.Check, contentDescription = "Apply crop", tint = MaterialTheme.colorScheme.primary)
+                DuoIcon(Duo.Check, Modifier.semantics { contentDescription = "Apply crop" }, tint = LocalAccent.current)
             }
         }
 
@@ -141,11 +135,11 @@ fun CropScreen(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            ToolButton(Icons.Outlined.Rotate90DegreesCcw, "Rotate left", "crop.rotateLeft") { settings = model.rotatedCounterClockwise(settings) }
-            ToolButton(Icons.Outlined.Rotate90DegreesCw, "Rotate right", "crop.rotateRight") { settings = model.rotatedClockwise(settings) }
-            ToolButton(Icons.Outlined.Flip, "Flip left to right", "crop.flipH") { settings = model.flippedHorizontally(settings) }
-            ToolButton(Icons.Outlined.Flip, "Flip upside down", "crop.flipV", iconRotation = 90f) { settings = model.flippedVertically(settings) }
-            ToolButton(Icons.Outlined.ScreenRotation, "Turn the shape on its side", "crop.swap", enabled = settings.aspectPreset.swapped() != settings.aspectPreset) {
+            ToolButton(Duo.ArrowsClockwise, "Rotate left", "crop.rotateLeft", mirror = true) { settings = model.rotatedCounterClockwise(settings) }
+            ToolButton(Duo.ArrowsClockwise, "Rotate right", "crop.rotateRight") { settings = model.rotatedClockwise(settings) }
+            ToolButton(Duo.FlipHorizontal, "Flip left to right", "crop.flipH") { settings = model.flippedHorizontally(settings) }
+            ToolButton(Duo.FlipVertical, "Flip upside down", "crop.flipV") { settings = model.flippedVertically(settings) }
+            ToolButton(Duo.FrameCorners, "Turn the shape on its side", "crop.swap", enabled = settings.aspectPreset.swapped() != settings.aspectPreset) {
                 settings = model.swapOrientation(settings)
             }
         }
@@ -162,7 +156,7 @@ fun CropScreen(
                     onClick = { settings = model.withAspect(settings, preset) },
                     label = { Text(if (selected) settings.aspectPreset.label else preset.label) },
                     leadingIcon = if (preset == AspectPreset.FREE) {
-                        { Icon(Icons.Outlined.Crop, contentDescription = null) }
+                        { DuoIcon(Duo.Crop, size = 18.dp) }
                     } else {
                         null
                     },
@@ -202,19 +196,18 @@ private fun StraightenRow(degrees: Float, onChange: (Float) -> Unit, onDone: () 
 
 @Composable
 private fun ToolButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: Duo,
     label: String,
     tag: String,
-    iconRotation: Float = 0f,
+    mirror: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.testTag(tag)) {
-        Icon(
+        DuoIcon(
             icon,
-            contentDescription = label,
+            Modifier.semantics { contentDescription = label }.graphicsLayer { scaleX = if (mirror) -1f else 1f },
             tint = if (enabled) Color.White else Color.White.copy(alpha = 0.38f),
-            modifier = Modifier.rotate(iconRotation),
         )
     }
 }
