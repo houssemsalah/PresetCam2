@@ -170,4 +170,45 @@ class RawCleanupTest {
         img.forEach { p -> for (c in 0 until 3) mean[c] += p[c] / (w * h) }
         assertTrue("mean ${mean.toList()}", mean.all { abs(it) < 0.002f })
     }
+
+    @Test
+    fun deadPhotositesAreFilledToo() {
+        val w = 40
+        val h = 30
+        val rnd = Random(2)
+        val mosaic = FloatArray(w * h) { 0.2f + rnd.nextFloat() * 0.01f }
+        mosaic[12 * w + 14] = 0.0f
+        val nz = RawDenoise(4e-4, 1e-6)
+        assertEquals(1, nz.removeHotPixels(mosaic, w, h))
+        assertTrue(mosaic[12 * w + 14] > 0.19f)
+    }
+
+    @Test
+    fun photositeSmoothingCutsNightGrainKeepsEdgesAndLeavesCleanPhotosAlone() {
+        val w = 64
+        val h = 64
+        val rnd = java.util.Random(3)
+        // A night-level step: 0.02 on the left, 0.08 on the right, with heavy noise.
+        val nz = RawDenoise(4e-3, 4e-6)
+        val clean = FloatArray(w * h) { i -> if (i % w < 32) 0.02f else 0.08f }
+        val noisy = FloatArray(w * h) { i -> clean[i] + nz.sigma(clean[i]) * rnd.nextGaussian().toFloat() }
+        val before = noisy.copyOf()
+        val cfa = intArrayOf(0, 1, 1, 2)
+        assertTrue(nz.smoothPhotosites(noisy, w, h, cfa))
+        fun spread(a: FloatArray, x0: Int, x1: Int): Double {
+            val v = (8 until 56).flatMap { y -> (x0 until x1).map { x -> (a[y * w + x] - clean[y * w + x]).toDouble() } }
+            return sqrt(v.sumOf { it * it } / v.size)
+        }
+        assertTrue("noise on the dark side", spread(noisy, 4, 26) < 0.7 * spread(before, 4, 26))
+        // The edge stays: the columns either side of it keep their levels on average.
+        val left = (8 until 56).sumOf { y -> noisy[y * w + 30].toDouble() } / 48
+        val right = (8 until 56).sumOf { y -> noisy[y * w + 33].toDouble() } / 48
+        assertTrue("edge kept: $left vs $right", right - left > 0.045)
+        // A clean daylight photo is left exactly as it was.
+        val day = RawDenoise(2e-5, 1e-8)
+        val bright = FloatArray(w * h) { 0.4f + rnd.nextFloat() * 0.01f }
+        val copy = bright.copyOf()
+        assertTrue(!day.smoothPhotosites(bright, w, h, cfa))
+        assertTrue(bright.contentEquals(copy))
+    }
 }

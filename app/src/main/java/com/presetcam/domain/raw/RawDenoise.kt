@@ -24,8 +24,9 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
     fun sigma(x: Float): Float = sqrt(max(0.0, s * max(0f, x) + o)).toFloat()
 
     /**
-     * Replaces photosites far brighter than every same-colour neighbour (two photosites away) with
-     * the median of the four nearest ones. [mosaic] holds raw levels 0..1 before white balance.
+     * Replaces photosites far brighter, or far darker, than every same-colour neighbour (two
+     * photosites away) with the median of the four nearest ones: hot pixels, and dead or cold ones
+     * that show as black specks in night photos. [mosaic] holds raw levels 0..1 before white balance.
      * Returns how many were replaced.
      */
     fun removeHotPixels(mosaic: FloatArray, w: Int, h: Int): Int {
@@ -41,12 +42,21 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
                 val left = mosaic[row + x - 2]
                 val right = mosaic[row + x + 2]
                 var peak = max(max(up, down), max(left, right))
-                if (v <= peak * HOT_RATIO + HOT_SIGMAS * sigma(peak)) continue
-                peak = max(
-                    peak,
-                    max(max(mosaic[row - 2 * w + x - 2], mosaic[row - 2 * w + x + 2]), max(mosaic[row + 2 * w + x - 2], mosaic[row + 2 * w + x + 2])),
-                )
-                if (v <= peak * HOT_RATIO + HOT_SIGMAS * sigma(peak)) continue
+                var trough = min(min(up, down), min(left, right))
+                val hot = v > peak * HOT_RATIO + HOT_SIGMAS * sigma(peak)
+                val cold = !hot && v < trough * COLD_RATIO - COLD_SIGMAS * sigma(trough)
+                if (!hot && !cold) continue
+                val ul = mosaic[row - 2 * w + x - 2]
+                val ur = mosaic[row - 2 * w + x + 2]
+                val dl = mosaic[row + 2 * w + x - 2]
+                val dr = mosaic[row + 2 * w + x + 2]
+                if (hot) {
+                    peak = max(peak, max(max(ul, ur), max(dl, dr)))
+                    if (v <= peak * HOT_RATIO + HOT_SIGMAS * sigma(peak)) continue
+                } else {
+                    trough = min(trough, min(min(ul, ur), min(dl, dr)))
+                    if (v >= trough * COLD_RATIO - COLD_SIGMAS * sigma(trough)) continue
+                }
                 n[0] = up; n[1] = down; n[2] = left; n[3] = right
                 n.sort()
                 mosaic[row + x] = 0.5f * (n[1] + n[2])
@@ -57,6 +67,60 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
     }
 
     /**
+     * Photosite-level noise reduction for very noisy photos (night, high ISO): each photosite is
+     * averaged with its nearest same-colour neighbours (and, on green, the quad's other green),
+     * each weighted down when it differs by more than the expected noise, so edges well above the
+     * noise survive. Applied only in part ([PHOTOSITE_MAX] at most), and only where the noise is a
+     * large share of the signal, so well-lit photos keep all their pixel detail. Works in place on
+     * raw levels 0..1 before shading and white balance, keeping a five-row copy of the originals,
+     * so it needs no second full-size buffer on the phone. Returns whether it changed anything.
+     */
+    fun smoothPhotosites(mosaic: FloatArray, w: Int, h: Int, cfa: IntArray): Boolean {
+        if (w < 5 || h < 5) return false
+        // Skip photos whose noise is small everywhere: at a mid level the relative noise decides.
+        if (sigma(PHOTOSITE_TEST_LEVEL) / PHOTOSITE_TEST_LEVEL < PHOTOSITE_FROM) return false
+        val ring = FloatArray(5 * w)
+        fun load(r: Int) = System.arraycopy(mosaic, r * w, ring, (r % 5) * w, w)
+        for (r in 0 until min(h, 3)) load(r)
+        fun o(xx: Int, yy: Int): Float {
+            val cy = if (yy < 0) -yy else if (yy >= h) 2 * (h - 1) - yy else yy
+            val cx = if (xx < 0) -xx else if (xx >= w) 2 * (w - 1) - xx else xx
+            return ring[(cy % 5) * w + cx]
+        }
+        var changed = false
+        for (y in 0 until h) {
+            if (y + 2 < h) load(y + 2)
+            for (x in 0 until w) {
+                val v = o(x, y)
+                val level = max(v, 0f)
+                val sd = sigma(level)
+                val amount = PHOTOSITE_MAX * smoothstep(PHOTOSITE_FROM, PHOTOSITE_FULL, sd / max(level, 1e-4f))
+                if (amount <= 0.01f) continue
+                val inv = 1f / (2f * (PHOTOSITE_K * sd) * (PHOTOSITE_K * sd) + 1e-12f)
+                var acc = v
+                var ws = 1f
+                fun take(xx: Int, yy: Int, spatial: Float) {
+                    val n = o(xx, yy)
+                    val d = n - v
+                    val e = d * d * inv
+                    if (e > CUTOFF) return
+                    val wgt = spatial * fastExp(-e)
+                    acc += wgt * n
+                    ws += wgt
+                }
+                take(x - 2, y, 1f); take(x + 2, y, 1f); take(x, y - 2, 1f); take(x, y + 2, 1f)
+                take(x - 2, y - 2, 0.5f); take(x + 2, y - 2, 0.5f); take(x - 2, y + 2, 0.5f); take(x + 2, y + 2, 0.5f)
+                if (cfa[(y and 1) * 2 + (x and 1)] == 1) {
+                    take(x - 1, y - 1, 1f); take(x + 1, y - 1, 1f); take(x - 1, y + 1, 1f); take(x + 1, y + 1, 1f)
+                }
+                mosaic[y * w + x] = v + (acc / ws - v) * amount
+                changed = true
+            }
+        }
+        return changed
+    }
+
+    /**
      * Smoothed chroma at half resolution, one value per 2×2 Bayer quad, for [chromaAt]: the colour
      * differences red − green and blue − green of the balanced mosaic (linear, so noise averages out
      * without bias even near black), averaged edge-aware: weights fall off with brightness and
@@ -64,7 +128,15 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
      * colour and only the speckle is averaged away. Two passes widen the reach to about 18 pixels, and a coarser level
      * reaches further still for the blotchy colour noise of night shots.
      */
-    class Chroma(val qw: Int, val qh: Int, val cr: FloatArray, val cb: FloatArray, val strength: FloatArray)
+    class Chroma(
+        val qw: Int,
+        val qh: Int,
+        val cr: FloatArray,
+        val cb: FloatArray,
+        val strength: FloatArray,
+        /** Brightness correction per quad (smoothed minus own), already scaled by how much to apply. */
+        val dLum: FloatArray? = null,
+    )
 
     fun chroma(mosaic: FloatArray, w: Int, h: Int, cfa: IntArray, neutral: DoubleArray): Chroma? {
         val qw = w / 2
@@ -75,6 +147,7 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
         var cr = FloatArray(n)
         var cb = FloatArray(n)
         val sc = FloatArray(n)
+        val sl = FloatArray(n)
         val rgb = FloatArray(3)
         val count = IntArray(3)
         for (qy in 0 until qh) for (qx in 0 until qw) {
@@ -97,7 +170,9 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
             val sr = sd(0, rgb[0], max(1, count[0]))
             val sb = sd(2, rgb[2], max(1, count[2]))
             sc[i] = sqrt(0.5f * (sr * sr + sb * sb) + sg * sg)
+            sl[i] = sqrt(sr * sr + 4f * sg * sg + sb * sb) / 4f
         }
+        val dLum = luma(qw, qh, lum, sl)
         repeat(PASSES) { pass ->
             val out = bilateral(qw, qh, lum, cr, cb, sc, if (pass == 0) 1f else 0.5f)
             cr = out.first
@@ -158,7 +233,49 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
             val rel = sc[i] / max(lum[i], 1e-4f)
             MIN_STRENGTH + (1f - MIN_STRENGTH) * smoothstep(QUIET_SIGMA, NOISY_SIGMA, rel)
         }
-        return Chroma(qw, qh, cr, cb, strength)
+        return Chroma(qw, qh, cr, cb, strength, dLum)
+    }
+
+    /**
+     * Brightness noise reduction at quad scale, for night shots where grain covers fine detail:
+     * an edge-aware average of each quad's brightness with its neighbours, where only steps well
+     * beyond the noise count as edges. Applied in part only ([LUMA_MAX] at most), and only where the
+     * noise is a visible share of the brightness, so some fine grain stays and the photo keeps the
+     * texture of a photo rather than a painting; well-lit areas are untouched. Null when nothing
+     * in the photo is noisy enough to need it.
+     */
+    private fun luma(qw: Int, qh: Int, lum: FloatArray, sl: FloatArray): FloatArray? {
+        val n = qw * qh
+        val amount = FloatArray(n) { i -> LUMA_MAX * smoothstep(LUMA_FROM, LUMA_FULL, sl[i] / max(lum[i], 1e-4f)) }
+        if (amount.none { it > 0.01f }) return null
+        var cur = lum
+        repeat(LUMA_PASSES) { pass ->
+            val src = cur
+            val out = FloatArray(n)
+            for (qy in 0 until qh) for (qx in 0 until qw) {
+                val i = qy * qw + qx
+                if (amount[i] <= 0f) { out[i] = src[i]; continue }
+                val sig = LUMA_K * sl[i] * (if (pass == 0) 1f else 0.6f)
+                val inv = 1f / (2f * sig * sig + 1e-12f)
+                var acc = 0f
+                var ws = 0f
+                for (dy in -RADIUS..RADIUS) {
+                    val yy = min(qh - 1, max(0, qy + dy))
+                    for (dx in -RADIUS..RADIUS) {
+                        val j = yy * qw + min(qw - 1, max(0, qx + dx))
+                        val d = src[j] - src[i]
+                        val e = d * d * inv + (dx * dx + dy * dy) * SPATIAL
+                        if (e > CUTOFF) continue
+                        val wgt = fastExp(-e)
+                        acc += wgt * src[j]
+                        ws += wgt
+                    }
+                }
+                out[i] = acc / ws
+            }
+            cur = out
+        }
+        return FloatArray(n) { i -> (cur[i] - lum[i]) * amount[i] }
     }
 
     /** One edge-aware pass over colour differences [cr], [cb] (see [chroma]); [shrink] tightens the colour test. */
@@ -213,6 +330,11 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
             val top = a[y0 * c.qw + x0] + (a[y0 * c.qw + x1] - a[y0 * c.qw + x0]) * tx
             val bottom = a[y1 * c.qw + x0] + (a[y1 * c.qw + x1] - a[y1 * c.qw + x0]) * tx
             return top + (bottom - top) * ty
+        }
+        val dl = c.dLum
+        if (dl != null) {
+            val d = bl(dl)
+            px[0] += d; px[1] += d; px[2] += d
         }
         val k = bl(c.strength)
         if (k <= 0f) return
@@ -301,6 +423,10 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
         private const val HOT_RATIO = 1.6f
         private const val HOT_SIGMAS = 8f
 
+        /** A cold photosite is below this share of its darkest neighbour, less [COLD_SIGMAS] of noise. */
+        private const val COLD_RATIO = 0.5f
+        private const val COLD_SIGMAS = 5f
+
         private const val RADIUS = 2
         private const val PASSES = 2
         private const val LUM_K = 2.5f
@@ -311,6 +437,22 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
         private const val COARSE = 4
         private const val COARSE_FROM = 0.08f
         private const val COARSE_FULL = 0.25f
+
+        /** Photosite-level noise reduction: at most this share, fading in between these relative noises. */
+        private const val PHOTOSITE_MAX = 0.75f
+        private const val PHOTOSITE_FROM = 0.04f
+        private const val PHOTOSITE_FULL = 0.25f
+        private const val PHOTOSITE_K = 2f
+        private const val PHOTOSITE_TEST_LEVEL = 0.02f
+
+        /** Brightness noise reduction: at most this share, fading in between these relative noises. */
+        private const val LUMA_MAX = 0.7f
+        private const val LUMA_FROM = 0.02f
+        private const val LUMA_FULL = 0.12f
+        private const val LUMA_K = 2f
+        private const val LUMA_PASSES = 2
+        /** Spatial fall-off per quad² of the brightness average, so the centre counts most. */
+        private const val SPATIAL = 0.15f
 
         /** Share of smoothed colour where the chroma noise is negligible, and the relative noise where it fades in. */
         private const val MIN_STRENGTH = 0.35f

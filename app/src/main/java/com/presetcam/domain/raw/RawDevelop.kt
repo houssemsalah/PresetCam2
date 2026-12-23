@@ -279,6 +279,7 @@ object RawDevelop {
         }
         val denoise = if (settings.denoise) RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile) else null
         denoise?.removeHotPixels(mosaic, w, h)
+        denoise?.smoothPhotosites(mosaic, w, h, colour.cfa)
         val shading = if (settings.lensShading) dng.gainMaps else emptyList()
         if (shading.isNotEmpty()) GainMap.applyTo(shading, mosaic, w, h)
         val inv = FloatArray(4) { k -> (1.0 / neutral[colour.cfa[k]]).toFloat() }
