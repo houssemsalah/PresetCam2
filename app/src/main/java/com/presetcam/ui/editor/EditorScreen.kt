@@ -447,15 +447,23 @@ private fun BottomPanel(
                 label = "editor tab",
             ) { shown ->
                 when (shown) {
-                    EditorSection.LOOKS -> LooksPanel(
-                        preview = state.preview,
-                        choice = look,
-                        enabled = lookEnabled,
-                        previewOnly = lookPreviewOnly,
-                        onPreview = hooks::previewLook,
-                        onCommit = hooks::commitLook,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    EditorSection.LOOKS -> {
+                        val styles by viewModel.userStyles.collectAsStateWithLifecycle()
+                        val styleThumbs by viewModel.styleThumbs.collectAsStateWithLifecycle()
+                        LooksPanel(
+                            preview = state.preview,
+                            choice = look,
+                            enabled = lookEnabled,
+                            previewOnly = lookPreviewOnly,
+                            onPreview = hooks::previewLook,
+                            onCommit = hooks::commitLook,
+                            modifier = Modifier.fillMaxSize(),
+                            styles = styles,
+                            styleThumbs = styleThumbs,
+                            onApplyStyle = viewModel::applyStyle,
+                            onNeedStyleThumbs = viewModel::refreshStyleThumbs,
+                        )
+                    }
                     EditorSection.ADJUST -> Column(Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
                         AdjustSegments(state, viewModel::selectTab)

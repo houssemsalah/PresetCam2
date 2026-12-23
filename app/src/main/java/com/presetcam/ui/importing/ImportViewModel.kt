@@ -25,6 +25,7 @@ import com.presetcam.domain.presetimport.ImportSource
 import com.presetcam.domain.presetimport.LightroomPresetImporter
 import com.presetcam.domain.presetimport.ReviewItem
 import com.presetcam.domain.presetimport.SkippedFile
+import com.presetcam.domain.presetimport.StyleApply
 import com.presetcam.domain.presetimport.StyleCandidate
 import com.presetcam.domain.presetimport.StyleGroup
 import com.presetcam.domain.presetimport.StyleImporter
@@ -72,6 +73,9 @@ data class ImportUiState(
     val progress: String? = null,
     /** "12 kept, 2 skipped, 1 could not be read" once saved. */
     val summary: String? = null,
+    /** Saved styles the editor offers under Looks > Your styles, and saved .cube LUTs it can't apply yet (R-028). */
+    val editorStyles: Int = 0,
+    val lutStyles: Int = 0,
 ) {
     val keepCount: Int get() = rows.count { it.willSave }
 }
@@ -233,6 +237,8 @@ class ImportViewModel(
                 it.copy(
                     phase = ImportPhase.DONE,
                     summary = if (saved) summaryOf(kept, skipped, it.failures.size, it.presetCamMessages) else "Could not save the styles (storage full?). Nothing was kept.",
+                    editorStyles = if (saved) StyleApply.usable(toSave.map { p -> p.first }).size else 0,
+                    lutStyles = if (saved) toSave.count { p -> p.first.source == StyleSource.CUBE } else 0,
                 )
             }
         }

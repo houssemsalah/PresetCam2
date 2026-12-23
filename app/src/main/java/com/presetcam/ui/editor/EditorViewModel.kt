@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.presetcam.ai.DeviceProfiler
 import com.presetcam.ai.ModelStore
 import com.presetcam.data.EditStore
+import com.presetcam.data.StyleRepository
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.ai.AcceptedModel
 import com.presetcam.domain.ai.DeviceGate
@@ -32,6 +33,8 @@ import com.presetcam.domain.FailureText
 import com.presetcam.domain.Look
 import com.presetcam.domain.develop.EditState
 import com.presetcam.domain.geometry.GeometrySettings
+import com.presetcam.domain.presetimport.StyleApply
+import com.presetcam.domain.presetimport.UserStyle
 import com.presetcam.ui.editor.crop.GeometryBitmap
 import com.presetcam.domain.develop.Profile
 import com.presetcam.domain.develop.CopiedEdits
@@ -292,6 +295,14 @@ class EditorViewModel(
     private val clipboard = EditClipboardStore.get(context)
     val copiedEdits: StateFlow<CopiedEdits?> = clipboard.copied
 
+    // --- Imported and saved styles (R-028): offered in the Looks tab, applied as develop settings.
+    private val styleRepository = StyleRepository.get(context)
+    private val _userStyles = MutableStateFlow<List<UserStyle>>(emptyList())
+    val userStyles: StateFlow<List<UserStyle>> = _userStyles.asStateFlow()
+    private val _styleThumbs = MutableStateFlow<Map<String, Bitmap>>(emptyMap())
+    val styleThumbs: StateFlow<Map<String, Bitmap>> = _styleThumbs.asStateFlow()
+    private var styleThumbJob: Job? = null
+
     /** What [savedCopy] was saved from, so Share re-saves only when the screen has changed since. */
     private var savedFor: Pair<EditState, LookChoice>? = null
     private var pendingShare: ((Uri) -> Unit)? = null
@@ -364,6 +375,10 @@ class EditorViewModel(
 
     init {
         refreshLibrary(refresh = true)
+        viewModelScope.launch {
+            styleRepository.load()
+            styleRepository.styles.collect { _userStyles.value = StyleApply.usable(it) }
+        }
         viewModelScope.launch {
             engine.start()
             _state.update { it.copy(engine = engine.mode) }
@@ -663,6 +678,37 @@ class EditorViewModel(
             return
         }
         commitDocument(s.document.commit("Paste edits", s.document.current.copy(settings = next), now()))
+    }
+
+    /** Puts an imported style on this photo as one history step: the groups it sets, nothing else (R-028). */
+    fun applyStyle(style: UserStyle) {
+        val s = _state.value
+        val next = StyleApply.onto(s.document.current.settings, style)
+        if (next == s.document.current.settings) {
+            _state.update { it.copy(message = "This photo already has ${style.name}") }
+            return
+        }
+        commitDocument(s.document.commit(StyleApply.label(style), s.document.current.copy(settings = next), now()))
+    }
+
+    /** Small previews of each style on this photo as it is now, for the Looks tab. */
+    fun refreshStyleThumbs() {
+        val bitmap = pixelBase?.second?.bitmap ?: return
+        val styles = _userStyles.value
+        if (styles.isEmpty()) return
+        val settings = _state.value.document.current.settings
+        styleThumbJob?.cancel()
+        styleThumbJob = viewModelScope.launch(Dispatchers.Default) {
+            val small = EditorLookRender.thumbnailBase(bitmap, STYLE_THUMB_LONG_SIDE) ?: return@launch
+            val w = small.width
+            val h = small.height
+            val px = IntArray(w * h)
+            small.getPixels(px, 0, w, 0, 0, w, h)
+            val work = DevelopAuto.Work(px, w, h)
+            _styleThumbs.value = styles.associate { style ->
+                style.id to Bitmap.createBitmap(work.develop(StyleApply.onto(settings, style)), w, h, Bitmap.Config.ARGB_8888)
+            }
+        }
     }
 
     fun selectMixColour(colour: MixColour) = _state.update { it.copy(mixColour = colour) }
@@ -1686,6 +1732,7 @@ class EditorViewModel(
         private const val TAG = "Editor"
         private const val MB = 1024L * 1024L
         private const val PREVIEW_LONG_SIDE = 2048
+        private const val STYLE_THUMB_LONG_SIDE = 160
         /** Long side of the live copy drawn during a slider drag: about a phone screen's width. */
         private const val DRAFT_LONG_SIDE = 1280
         private const val DETAIL_LONG_SIDE = 1600

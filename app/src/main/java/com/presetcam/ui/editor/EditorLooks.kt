@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,10 +45,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +64,7 @@ import com.presetcam.domain.GradeCpu
 import com.presetcam.domain.GradeParams
 import com.presetcam.domain.Look
 import com.presetcam.domain.look.LookLuts
+import com.presetcam.domain.presetimport.UserStyle
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -313,8 +319,19 @@ internal fun LooksPanel(
     onPreview: (LookChoice) -> Unit,
     onCommit: (LookChoice) -> Unit,
     modifier: Modifier = Modifier,
+    /** Imported and saved styles (R-028): each sets its groups of sliders, as one history step. */
+    styles: List<UserStyle> = emptyList(),
+    styleThumbs: Map<String, Bitmap> = emptyMap(),
+    onApplyStyle: (UserStyle) -> Unit = {},
+    onNeedStyleThumbs: () -> Unit = {},
 ) {
     val thumbs = rememberLookThumbnails(preview)
+    LaunchedEffect(preview, styles) {
+        if (styles.isNotEmpty() && preview != null) {
+            delay(THUMB_SETTLE_MS)
+            onNeedStyleThumbs()
+        }
+    }
     val looks = Look.entries
     val listState = rememberLazyListState()
     val current by rememberUpdatedState(choice)
@@ -322,7 +339,7 @@ internal fun LooksPanel(
         val i = looks.indexOf(choice.look)
         if (i > 0) listState.scrollToItem((i - 1).coerceAtLeast(0))
     }
-    Column(modifier.fillMaxWidth().background(EditorColors.Panel)) {
+    Column(modifier.fillMaxWidth().background(EditorColors.Panel).verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
@@ -376,6 +393,52 @@ internal fun LooksPanel(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
+        if (styles.isNotEmpty()) {
+            Text(
+                "Your styles",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).semantics { heading() },
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().testTag("user_styles"),
+            ) {
+                items(styles, key = { it.id }) { style ->
+                    StyleCard(style, styleThumbs[style.id], enabled) { onApplyStyle(style) }
+                }
+            }
+        }
+    }
+}
+
+/** One imported style: tapping it sets its sliders on the photo (undo takes it back). */
+@Composable
+private fun StyleCard(style: UserStyle, thumb: Bitmap?, enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    val image = remember(thumb) { thumb?.asImageBitmap() }
+    Column(
+        Modifier
+            .width(76.dp)
+            .clip(shape)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Apply ${style.name}", onClick = onClick)
+            .semantics { contentDescription = "Style ${style.name}" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(width = 76.dp, height = 76.dp)
+                .clip(shape)
+                .background(EditorColors.Chip)
+                .border(1.dp, EditorColors.Track, shape),
+        ) {
+            if (image != null) {
+                Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(shape))
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(style.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = EditorColors.Ink, textAlign = TextAlign.Center)
     }
 }
 
