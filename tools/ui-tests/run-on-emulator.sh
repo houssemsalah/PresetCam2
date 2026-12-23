@@ -58,10 +58,34 @@ run_class() {
   fi
 }
 
+# "Monkey:seconds" runs random taps, swipes and keys inside the app (and nowhere else) for that
+# long, with a fixed seed so a crash can be replayed, and fails on any crash or ANR.
+run_monkey() {
+  local seconds=$1
+  local throttle=250
+  local events=$(( seconds * 1000 / throttle * 9 / 10 ))
+  echo "::group::Monkey ($seconds s, $events events)"
+  adb logcat -c
+  adb shell am start -W -n "$APP/com.presetcam.MainActivity" >/dev/null 2>&1 || true
+  timeout $(( seconds + 300 )) adb shell monkey -p "$APP" -s 2312 --throttle "$throttle" \
+    --pct-syskeys 0 --pct-appswitch 0 --pct-anyevent 0 -v "$events" > "$OUT/monkey.txt" 2>&1
+  adb logcat -d > "$OUT/monkey-logcat.txt"
+  tail -n 40 "$OUT/monkey.txt"
+  grep -n "CRASH\|ANR in\|NOT RESPONDING\|FATAL EXCEPTION" "$OUT/monkey.txt" "$OUT/monkey-logcat.txt" | head -40 || true
+  echo "::endgroup::"
+  if grep -q "// CRASH\|// NOT RESPONDING\|ANR in" "$OUT/monkey.txt" || ! grep -q "Monkey finished" "$OUT/monkey.txt"; then
+    echo "::warning::Monkey run found a crash or ANR, or did not finish; see monkey.txt"
+    echo "FAILURES!!! monkey"
+    status=1
+  else
+    echo "OK (monkey: $events events, no crash or ANR)"
+  fi
+}
+
 # UI_CLASSES picks the classes for this emulator ("Class:seconds ..."); the workflow runs the
 # three groups on three emulators at once. With no value, run them all here one after another.
 for entry in ${UI_CLASSES:-ScreenTourTest:2700 ProcessingGalleryTest:1800 LookRenderTest:600 DevelopGpuCheckTest:300 EditorQualityTest:2400}; do
-  run_class "${entry%%:*}" "${entry##*:}"
+  if [ "${entry%%:*}" = Monkey ]; then run_monkey "${entry##*:}"; else run_class "${entry%%:*}" "${entry##*:}"; fi
 done
 
 ls -R "$OUT" | head -200
