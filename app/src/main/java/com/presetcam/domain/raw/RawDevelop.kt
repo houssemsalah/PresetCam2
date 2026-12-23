@@ -46,6 +46,8 @@ object RawDevelop {
         val denoise: Boolean = true,
         /** Darken a bright sky and lift a shadowed subject by area (see [LocalTone]). */
         val localTone: Boolean = true,
+        /** Capture sharpening amount (see [RawSharpen]); 0 turns it off. Lowered for noisy photos. */
+        val sharpen: Float = RawSharpen.DEFAULT_AMOUNT,
     )
 
     /**
@@ -358,8 +360,15 @@ object RawDevelop {
                 srgbEncode(shoulder(max(0.0, b), settings.shoulder)),
             )
         }
+        if (settings.sharpen > 0f) {
+            val relNoise = (denoise ?: RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile)).sigma(MID_GREY) / MID_GREY
+            RawSharpen.apply(argb, w, h, RawSharpen.amountFor(settings.sharpen, relNoise), relNoise)
+        }
         return orient(argb, w, h, colour.orientation)
     }
+
+    /** Middle grey in the mosaic, where the photo's noise is judged for sharpening. */
+    private const val MID_GREY: Float = 0.18f
 
     private fun pack(r: Double, g: Double, b: Double): Int {
         fun c(v: Double) = (v * 255.0 + 0.5).toInt().coerceIn(0, 255)
