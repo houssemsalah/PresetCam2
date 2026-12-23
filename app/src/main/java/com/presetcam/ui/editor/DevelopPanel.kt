@@ -348,7 +348,6 @@ internal fun ValueSlider(
                         var travelled = 0f
                         var v = current
                         var lastSide = sign(snap(v) - default)
-                        val range = high - low
                         val width = max(1f, size.width.toFloat())
                         // Recent movement, to judge speed over the last moment rather than the whole drag.
                         val times = ArrayDeque<Long>()
@@ -356,9 +355,17 @@ internal fun ValueSlider(
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            if (change.isConsumed && !dragging) break
                             val dx = change.positionChange().x
+                            if (!change.pressed) {
+                                // The lift can carry the last bit of movement: count it, so a quick
+                                // flick to the edge still lands at the end of the range.
+                                if (dragging && dx != 0f) {
+                                    v = SliderDrag.step(v, dx, change.position.x, width, low, high, fine, endPx, FINE_FACTOR)
+                                    move(v)
+                                }
+                                break
+                            }
+                            if (change.isConsumed && !dragging) break
                             if (!dragging) {
                                 travelled += dx
                                 if (abs(travelled) > slop) {
@@ -377,12 +384,8 @@ internal fun ValueSlider(
                                 val span = max(16L, now - times.first() + max(1L, change.uptimeMillis - change.previousUptimeMillis))
                                 val speed = abs(moves.sum()) / span * 1000f
                                 fine = speed < slowPx
-                                val factor = if (fine) FINE_FACTOR else 1f
-                                v = (v + dx / width * range * factor).coerceIn(low, high)
                                 // A finger that reaches an end of the track reaches that end of the range.
-                                val x = change.position.x
-                                if (!fine && x >= width - endPx && dx > 0f) v = high
-                                if (!fine && x <= endPx && dx < 0f) v = low
+                                v = SliderDrag.step(v, dx, change.position.x, width, low, high, fine, endPx, FINE_FACTOR)
                                 val side = sign(snap(v) - default)
                                 if (side != lastSide) {
                                     // A tick when the slider passes its default.
