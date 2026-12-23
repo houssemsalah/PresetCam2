@@ -82,6 +82,7 @@ import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.CaptureReadback
 import com.presetcam.domain.PlannedCapture
+import com.presetcam.domain.VideoBindPlan
 import com.presetcam.domain.edit.JpegXmp
 import com.presetcam.domain.CloseUpDetector
 import com.presetcam.domain.DetailModes
@@ -1474,10 +1475,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             requested > FALLBACK_FPS -> listOf(requested, FALLBACK_FPS)
             else -> listOf(requested)
         }
-        // Photos while recording: try with a photo stream first, then without it.
-        val withStills = if (extras.snapshots) listOf(true, false) else listOf(false)
+        // Photos while recording: try with a photo stream first, then without it. A photo stream
+        // that shrinks the video (4K bound as 1440p) is dropped for the size asked for (R-020);
+        // only if the video can't bind without it is the smaller video with photos kept.
         for (fps in candidates) {
-            for (stills in withStills) {
+            val attempts = ArrayDeque(if (extras.snapshots) listOf(true, false) else listOf(false))
+            var acceptSmaller = !extras.snapshots
+            while (attempts.isNotEmpty()) {
+                val stills = attempts.removeFirst()
                 cameraProvider.unbindAll()
                 val recorderBuilder = Recorder.Builder()
                     .setQualitySelector(QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality)))
@@ -1505,6 +1510,16 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 }
                 val useCases = listOfNotNull(preview, capture, still)
                 val result = tryBind(cameraProvider, lifecycleOwner, selector, useCases, effect, null)
+                if (result != null && still != null && !acceptSmaller) {
+                    val size = capture.resolutionInfo?.resolution
+                    if (!VideoBindPlan.deliversQuality(key.session.videoQuality, size?.width, size?.height)) {
+                        diagnostics.event(TAG, "Photos while recording would bind ${size?.width}x${size?.height}: trying the video without them")
+                        // If the video can't bind without the photo stream, come back to this one.
+                        attempts.addLast(true)
+                        acceptSmaller = true
+                        continue
+                    }
+                }
                 if (result != null) {
                     if (fps != requested && !extras.timeLapse) diagnostics.warn(TAG, "Video fell back from $requested to $fps fps")
                     if (extras.snapshots && still == null) diagnostics.event(TAG, "Photos while recording unavailable with this video setup")
