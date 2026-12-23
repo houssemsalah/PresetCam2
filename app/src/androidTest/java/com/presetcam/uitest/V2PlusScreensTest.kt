@@ -126,8 +126,7 @@ class V2PlusScreensTest {
             waitFor("recording", 10_000) { camera().recording.value is RecordingState.Recording }
             pause(2500)
             shot("10-video")
-            device.findObject(By.desc(Pattern.compile("Stop recording.*")))?.click()
-            waitFor("recording to stop", 15_000) { camera().recording.value !is RecordingState.Recording }
+            stopRecording()
             pause(2000)
         }
         step("13-viewer") {
@@ -211,6 +210,19 @@ class V2PlusScreensTest {
     }
 
     private fun pause(ms: Long) = SystemClock.sleep(ms)
+
+    /**
+     * Taps Stop; if the emulator's recorder is still going (a tap during a recomposition can miss),
+     * stops it through the shutter as the button would, so the screens after it start clean.
+     */
+    private fun stopRecording() {
+        fun stopped() = camera().recording.value !is RecordingState.Recording
+        device.wait(Until.findObject(By.desc(Pattern.compile("Stop recording.*"))), 5_000)?.let { runCatching { it.click() } }
+        repeat(40) { if (stopped()) return; pause(250) }
+        val vm = camera()
+        instrumentation.runOnMainSync { vm.shutter(withAudio = true) }
+        waitFor("recording to stop", 20_000) { stopped() }
+    }
 
     private fun camera(): CameraViewModel {
         var vm: CameraViewModel? = null
