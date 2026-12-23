@@ -122,6 +122,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import com.presetcam.domain.extras.VideoKind
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
@@ -1322,6 +1323,8 @@ private val QUICK_PILL_HEIGHT = 50.dp
 private val ZOOM_ROW_HEIGHT = 52.dp
 private const val DIMMED_ALPHA: Float = 0.4f
 /** The looks filmstrip's source frame: small (each look is rendered from it), refreshed this often. */
+/** How far the quick bar fades at an edge with more icons past it. */
+private val QUICK_EDGE_FADE = 28.dp
 private const val LOOK_FRAME_WIDTH = 120
 private const val LOOK_FRAME_EVERY_MS = 2_500L
 /** One accessibility "Zoom in" / "Zoom out" step: about a third of a stop, like one pinch notch. */
@@ -1462,7 +1465,35 @@ private fun QuickBar(
                     .testTag("quick_bar"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                // Icons past either edge fade out there, so a bar that scrolls shows it has more.
+                val scroll = rememberScrollState()
+                val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            val fade = QUICK_EDGE_FADE.toPx().coerceAtMost(size.width / 4f)
+                            val moreBefore = scroll.value > 0
+                            val moreAfter = scroll.value < scroll.maxValue
+                            val left = if (rtl) moreAfter else moreBefore
+                            val right = if (rtl) moreBefore else moreAfter
+                            if (left) {
+                                drawRect(
+                                    Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = 0f, endX = fade),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstOut,
+                                )
+                            }
+                            if (right) {
+                                drawRect(
+                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = size.width - fade, endX = size.width),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstOut,
+                                )
+                            }
+                        }
+                        .horizontalScroll(scroll),
+                ) {
                     Row(
                         modifier = Modifier.widthIn(min = inner),
                         horizontalArrangement = Arrangement.SpaceEvenly,
