@@ -8,10 +8,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.presetcam.data.EditClipboardStore
 import com.presetcam.data.EditStore
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.Look
+import com.presetcam.domain.develop.CopiedEdits
 import com.presetcam.domain.develop.PhotoDocument
+import com.presetcam.processing.BatchEditor
 import com.presetcam.processing.LookCopySaver
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +31,12 @@ class GalleryViewModel(
     private val saver: LookCopySaver,
     private val edits: EditStore,
     private val diagnostics: DiagnosticsLog,
+    private val batch: BatchEditor,
+    private val clipboard: EditClipboardStore,
 ) : ViewModel() {
+
+    /** The edits last copied in the editor, which the selection bar can paste onto several photos. */
+    val copiedEdits: StateFlow<CopiedEdits?> = clipboard.copied
 
     /** A delete waiting for its Undo window to close: each item with the place it had in the list. */
     data class PendingDelete(val entries: List<Pair<GalleryItem, Int>>, val deferred: Boolean) {
@@ -50,6 +58,10 @@ class GalleryViewModel(
         val savedCopy: Uri? = null,
         /** A heart on a file that is not PresetCam's: the system asks first. */
         val favouriteConsent: FavouriteConsent? = null,
+        /** "Pasting edits 2 of 5" while a batch paste runs. */
+        val batch: String? = null,
+        /** How the last batch paste went, shown once over the grid. */
+        val batchMessage: String? = null,
     )
 
     data class FavouriteConsent(val uri: Uri, val on: Boolean, val request: IntentSender)
@@ -159,6 +171,27 @@ class GalleryViewModel(
         if (pending.deferred) viewModelScope.launch { pending.entries.forEach { library.deleteNow(it.first.uri) } }
     }
 
+    /** Pastes the copied edits onto every photo in [chosen] (videos are left out), one after another. */
+    fun pasteEdits(chosen: List<GalleryItem>) {
+        val copied = clipboard.copied.value ?: return
+        if (_state.value.batch != null) return
+        val photos = chosen.filter { !it.isVideo }
+        if (photos.isEmpty()) {
+            _state.update { it.copy(batchMessage = "Edits paste onto photos, not videos") }
+            return
+        }
+        _state.update { it.copy(batch = "Pasting edits 1 of ${photos.size}") }
+        viewModelScope.launch {
+            val outcome = batch.paste(photos.map { it.uri }, copied) { done, total ->
+                _state.update { it.copy(batch = "Pasting edits ${(done + 1).coerceAtMost(total)} of $total") }
+            }
+            _state.update { it.copy(batch = null, batchMessage = outcome.message) }
+            refresh()
+        }
+    }
+
+    fun batchMessageShown() = _state.update { it.copy(batchMessage = null) }
+
     fun messageShown() = _state.update { it.copy(message = null, savedCopy = null) }
 
     /** The viewer's heart: adds the photo to the phone's Favourites or takes it out. */
@@ -233,7 +266,14 @@ class GalleryViewModel(
         fun factory(context: Context, diagnostics: DiagnosticsLog): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = context.applicationContext
-                GalleryViewModel(MediaLibrary(app, diagnostics), LookCopySaver(app, diagnostics), EditStore(app), diagnostics)
+                GalleryViewModel(
+                    MediaLibrary(app, diagnostics),
+                    LookCopySaver(app, diagnostics),
+                    EditStore(app),
+                    diagnostics,
+                    BatchEditor(app, diagnostics),
+                    EditClipboardStore.get(app),
+                )
             }
         }
     }

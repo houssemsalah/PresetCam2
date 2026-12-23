@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.core.content.ContextCompat
@@ -115,6 +116,7 @@ fun GalleryScreen(
     startUri: Uri? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val copied by viewModel.copiedEdits.collectAsStateWithLifecycle()
     // -1 = grid; otherwise the viewer's page. Kept across rotation.
     var viewerIndex by rememberSaveable { mutableStateOf(-1) }
     var source by rememberSaveable { mutableStateOf(ViewerSource.OWN) }
@@ -206,6 +208,9 @@ fun GalleryScreen(
                 onClose = onClose,
                 onDelete = viewModel::deleteMany,
                 onAccessChanged = viewModel::refresh,
+                pasteLabel = copied?.label,
+                onPasteEdits = viewModel::pasteEdits,
+                onBatchMessageShown = viewModel::batchMessageShown,
             )
         }
     }
@@ -228,9 +233,18 @@ private fun GalleryGrid(
     onClose: () -> Unit,
     onDelete: (List<GalleryItem>) -> Unit,
     onAccessChanged: () -> Unit,
+    pasteLabel: String?,
+    onPasteEdits: (List<GalleryItem>) -> Unit,
+    onBatchMessageShown: () -> Unit,
 ) {
     val context = LocalContext.current
     var selectMode by rememberSaveable { mutableStateOf(false) }
+    val batchBar = remember { SnackbarHostState() }
+    LaunchedEffect(state.batchMessage) {
+        val text = state.batchMessage ?: return@LaunchedEffect
+        onBatchMessageShown()
+        batchBar.showSnackbar(text, duration = SnackbarDuration.Long)
+    }
     var selectedIds by rememberSaveable { mutableStateOf(listOf<Long>()) }
     val selected = remember(selectedIds) { selectedIds.toSet() }
     // A photo deleted or gone from the list leaves the selection too.
@@ -413,12 +427,36 @@ private fun GalleryGrid(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ViewerAction(Icons.Outlined.Share, "Share selected") { shareMany(context, chosen) }
+            // Lightroom's batch paste: the edits copied in the editor, onto every photo chosen.
+            if (pasteLabel != null && state.batch == null && chosen.any { !it.isVideo }) {
+                ViewerAction(Icons.Outlined.ContentPaste, "Paste edits ($pasteLabel)") {
+                    onPasteEdits(chosen)
+                    endSelect()
+                }
+            }
             ViewerAction(Icons.Outlined.Delete, "Delete selected") {
                 onDelete(chosen)
                 endSelect()
             }
         }
     }
+    state.batch?.let { progress ->
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp)
+                .clip(RoundedCornerShape(50))
+                .background(CamColors.Pill)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+            Text(progress, color = Color.White, fontSize = 14.sp)
+        }
+    }
+    SnackbarHost(batchBar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp))
     }
 }
 

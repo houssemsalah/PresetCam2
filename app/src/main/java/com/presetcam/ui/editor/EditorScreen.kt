@@ -135,6 +135,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.IconButton
@@ -296,6 +298,7 @@ fun EditorScreen(
     LaunchedEffect(state.source) { if (hooks == null) standIn.commitLook(LookChoice()) }
     val look by editorHooks.lookChoice.collectAsStateWithLifecycle()
     val savedCopy by editorHooks.savedCopy.collectAsStateWithLifecycle()
+    val copied by viewModel.copiedEdits.collectAsStateWithLifecycle()
 
     var lastAdjust by rememberSaveable { mutableStateOf(EditorTab.LIGHT) }
     LaunchedEffect(state.tab) { if (state.tab in EditorSections.adjustTabs) lastAdjust = state.tab }
@@ -347,6 +350,9 @@ fun EditorScreen(
                         onShare = share,
                         onUndo = viewModel::undo,
                         onRedo = viewModel::redo,
+                        onCopyEdits = viewModel::copyEdits,
+                        pasteLabel = copied?.label,
+                        onPasteEdits = viewModel::pasteEdits,
                     )
                     Box(Modifier.fillMaxWidth().weight(1f).background(EditorColors.PhotoBackground)) {
                         when {
@@ -562,6 +568,9 @@ private fun TopBar(
     onShare: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onCopyEdits: () -> Unit,
+    pasteLabel: String?,
+    onPasteEdits: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -595,6 +604,20 @@ private fun TopBar(
                     enabled = shareEnabled,
                     onClick = { menu = false; onShare() },
                 )
+                DropdownMenuItem(
+                    text = { Text("Copy edits") },
+                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                    enabled = state.preview != null && state.edited && !state.saving,
+                    onClick = { menu = false; onCopyEdits() },
+                )
+                if (pasteLabel != null) {
+                    DropdownMenuItem(
+                        text = { Text("Paste edits") },
+                        leadingIcon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
+                        enabled = state.preview != null && !state.saving,
+                        onClick = { menu = false; onPasteEdits() },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Open another photo") },
                     leadingIcon = { Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null) },

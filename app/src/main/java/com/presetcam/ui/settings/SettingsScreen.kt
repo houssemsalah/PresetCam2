@@ -702,8 +702,9 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     4 -> {
                         var ownRaw by remember { mutableStateOf(lab.ownRawDeveloper) }
                         SwitchRow(
-                            "PresetCam RAW developer (lab)",
-                            "Opens DNGs in the editor with PresetCam's own developer (camera colour matrices, demosaic, highlight roll-off) instead of the phone's. Compare both before relying on it",
+                            "PresetCam RAW developer",
+                            "Opens DNGs in the editor with PresetCam's own developer (camera colour matrices, demosaic, highlight roll-off), as Lightroom does. " +
+                                "Off: the phone's decoder. If a DNG can't be developed, the phone's decoder opens it anyway",
                             ownRaw,
                         ) { on ->
                             ownRaw = on

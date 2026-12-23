@@ -11,9 +11,9 @@ import androidx.core.content.edit
 class LabFlags(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("presetcam_lab", Context.MODE_PRIVATE)
 
-    /** Open DNGs in the editor with PresetCam's own RAW developer instead of the phone's decoder (spec B-08). */
+    /** Open DNGs in the editor with PresetCam's own RAW developer (on by default; the phone's decoder is the fallback, spec B-08). */
     var ownRawDeveloper: Boolean
-        get() = prefs.getBoolean(KEY_OWN_RAW, false)
+        get() = prefs.getBoolean(KEY_OWN_RAW, true)
         set(value) = prefs.edit { putBoolean(KEY_OWN_RAW, value) }
 
     /** Smart photo merges its burst by multi-frame super-resolution, up to 25 MP (spec B-29). */

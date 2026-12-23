@@ -32,6 +32,9 @@ import com.presetcam.domain.develop.EditState
 import com.presetcam.domain.geometry.GeometrySettings
 import com.presetcam.ui.editor.crop.GeometryBitmap
 import com.presetcam.domain.develop.Profile
+import com.presetcam.domain.develop.CopiedEdits
+import com.presetcam.domain.develop.EditPaste
+import com.presetcam.data.EditClipboardStore
 import com.presetcam.domain.edit.BrushPoint
 import com.presetcam.domain.edit.EditHistory
 import com.presetcam.domain.edit.EditProvenance
@@ -256,6 +259,10 @@ class EditorViewModel(
     override val lookChoice: StateFlow<LookChoice> = _look.asStateFlow()
     private val _saved = MutableStateFlow<Uri?>(null)
     override val savedCopy: StateFlow<Uri?> = _saved.asStateFlow()
+
+    // --- Copy and paste of edits, kept across photos and restarts (Lightroom's Copy / Paste settings).
+    private val clipboard = EditClipboardStore.get(context)
+    val copiedEdits: StateFlow<CopiedEdits?> = clipboard.copied
 
     /** What [savedCopy] was saved from, so Share re-saves only when the screen has changed since. */
     private var savedFor: Pair<EditState, LookChoice>? = null
@@ -592,6 +599,30 @@ class EditorViewModel(
         val s = _state.value
         if (s.settings.profile == profile) return
         commitDocument(s.document.commit("Profile ${profile.label}", s.document.current.copy(settings = s.settings.with(profile)), now()))
+    }
+
+    /** Copies this photo's global edits (not its crop, retouching or masks) to paste on other photos. */
+    fun copyEdits() {
+        val settings = _state.value.document.current.settings
+        if (settings.isDefault) {
+            _state.update { it.copy(message = "Nothing to copy yet: move a slider first") }
+            return
+        }
+        val copied = EditPaste.copy(settings, now())
+        clipboard.put(copied)
+        _state.update { it.copy(message = "Copied ${copied.label}. Paste it here on another photo, or on several from the gallery.") }
+    }
+
+    /** Puts the copied edits onto this photo as one history step, keeping its crop, retouching and masks. */
+    fun pasteEdits() {
+        val copied = clipboard.copied.value ?: return
+        val s = _state.value
+        val next = EditPaste.apply(s.document.current.settings, copied)
+        if (next == s.document.current.settings) {
+            _state.update { it.copy(message = "This photo already has those edits") }
+            return
+        }
+        commitDocument(s.document.commit("Paste edits", s.document.current.copy(settings = next), now()))
     }
 
     fun selectMixColour(colour: MixColour) = _state.update { it.copy(mixColour = colour) }
