@@ -183,6 +183,8 @@ data class EditorState(
     val compareImage: Bitmap? = null,
     /** The name of [compareImage], such as "Before Acne" or "Before Exposure". */
     val compareTitle: String = "Original",
+    /** True when [compareImage] takes away only one section or tool, so the look is drawn over it too. */
+    val compareLooked: Boolean = false,
     val showHistory: Boolean = false,
     /** Where the develop engine runs, for the info line. */
     val engine: String = "",
@@ -351,6 +353,8 @@ class EditorViewModel(
     private var analysis: Pair<Bitmap, DevelopAnalysis>? = null
     private var autoWork: Pair<Bitmap, DevelopAuto.Work>? = null
     private var compareAnalysis: Pair<Bitmap, DevelopAnalysis>? = null
+    /** The pixel base and its smaller copy drawn while a slider moves (see [draftOf]). */
+    private var draft: Pair<Bitmap, Bitmap>? = null
     private var compareKey: List<Any?>? = null
     private val developRequests = Channel<Unit>(Channel.CONFLATED)
     private val saveRequests = Channel<Unit>(Channel.CONFLATED)
@@ -578,9 +582,15 @@ class EditorViewModel(
         commitDocument(s.document.commit("Reset ${section.label}", s.document.current.copy(settings = s.settings.reset(section)), now()))
     }
 
-    fun selectColourSection(section: DevelopSection) = _state.update { it.copy(colourSection = section, picking = null) }
+    fun selectColourSection(section: DevelopSection) {
+        _state.update { it.copy(colourSection = section, picking = null) }
+        refreshCompare()
+    }
 
-    fun selectLightSection(section: DevelopSection) = _state.update { it.copy(lightSection = section, picking = null) }
+    fun selectLightSection(section: DevelopSection) {
+        _state.update { it.copy(lightSection = section, picking = null) }
+        refreshCompare()
+    }
 
     /** The section open in [group]'s panel. */
     fun sectionOf(group: DevelopGroup): DevelopSection = when (group) {
@@ -940,12 +950,23 @@ class EditorViewModel(
         if (name != null && !toOriginal && version == null) _state.update { it.copy(compareWith = null) }
         val session = s.session
         val current = s.document.current
-        // One adjustment is selected and changed: compare shows that adjustment alone. Otherwise
-        // (none selected, or it is back at its default) compare shows the whole edit.
-        val focus = s.focusParam?.takeIf { session == null && current.settings[it] != it.default }
+        // A slider panel is open and its section changes the photo: compare shows the photo with
+        // every other edit and without this section. The "before" settings stay the same while a
+        // slider of the section moves, so the image is drawn once and is ready when held.
+        val group = s.tab.developGroup?.takeIf { session == null && version == null && !toOriginal }
+        val section = group?.let { sectionOf(it) }
+        val scoped = if (group != null && section != null && CompareScope.changes(current.settings, group, section)) {
+            CompareScope.without(current.settings, group, section)
+        } else {
+            null
+        }
         val developed = pixelBase
-        // While a tool's slider moves, what it is compared with stays the same: don't redraw it.
-        val key = listOf(toOriginal, version, session?.step?.tool, focus, current, developed?.second?.bitmap?.takeIf { session == null }, base.bitmap)
+        // While a tool's or a section's slider moves, what it is compared with stays the same: don't redraw it.
+        val key = listOf(
+            toOriginal, version, session?.step?.tool, group, section, scoped,
+            if (session != null) current else current.geometry,
+            developed?.second?.bitmap?.takeIf { session == null }, base.bitmap,
+        )
         // A run that was cancelled never drew its image, so only a finished or running one counts.
         if (key == compareKey || (key == compareRunning && compareJob?.isActive == true)) return
         compareJob?.cancel()
@@ -968,11 +989,11 @@ class EditorViewModel(
                         val a = compareAnalysisOf(pixels.bitmap)
                         "Before ${session.step.tool.label}" to engine.develop(pixels.bitmap, s.document.current.settings, a, fullWidth * k, fullHeight * k)
                     }
-                    // One adjustment selected: the photo with every other change, without this one.
-                    focus != null && developed != null -> {
+                    // A slider section open: the photo with every other change, without this section.
+                    scoped != null && group != null && section != null && developed != null -> {
                         val (steps, pixels) = developed
                         val k = EditHistory(steps).scale
-                        "Before ${focus.label}" to engine.develop(pixels.bitmap, current.settings.with(focus, focus.default), analysisOf(pixels.bitmap), fullWidth * k, fullHeight * k)
+                        CompareScope.title(group, section) to engine.develop(pixels.bitmap, scoped, analysisOf(pixels.bitmap), fullWidth * k, fullHeight * k)
                     }
                     else -> "Original" to base.bitmap
                 }
@@ -984,14 +1005,16 @@ class EditorViewModel(
                     image
                 }
                 compareKey = key
-                _state.update { it.copy(compareImage = shown, compareTitle = title) }
+                // Only the open section (or tool) is taken away, so the look stays on the "before" image.
+                val looked = session != null || scoped != null
+                _state.update { it.copy(compareImage = shown, compareTitle = title, compareLooked = looked) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 diagnostics.warn(TAG, "Compare render failed: ${e.message}")
                 compareKey = null
                 compareRunning = null
-                _state.update { it.copy(compareImage = base.bitmap, compareTitle = "Original") }
+                _state.update { it.copy(compareImage = base.bitmap, compareTitle = "Original", compareLooked = false) }
             }
         }
     }
@@ -1243,12 +1266,18 @@ class EditorViewModel(
         if (working == null) return
         val s = _state.value
         try {
+            // The analysis is in photo units, so the full one serves the smaller live copy too.
             val a = analysisOf(pixels.bitmap)
             val clipping = s.showClipping || s.dragging in CLIPPING_WHILE_DRAGGING
             val k = EditHistory(steps).scale
-            val target = outputFor(pixels.bitmap.width, pixels.bitmap.height)
-            val developed = engine.develop(pixels.bitmap, s.settings, a, fullWidth * k, fullHeight * k, clipping, target = target)
-            cropSource = developed
+            // While a finger moves a slider the photo is drawn at about screen size, so it follows
+            // the finger at once; the full preview is drawn the moment the finger lifts. Detail
+            // sliders keep the full preview, since fine detail is what they change.
+            val live = (s.dragging != null && s.dragging.group != DevelopGroup.DETAIL) || s.curveDragging
+            val source = if (live) draftOf(pixels.bitmap) else pixels.bitmap
+            val target = outputFor(source.width, source.height)
+            val developed = engine.develop(source, s.settings, a, fullWidth * k, fullHeight * k, clipping, target = target)
+            if (source === pixels.bitmap) cropSource = developed
             // The crop shows on the preview except while a tool is open: tools take taps in the
             // photo's own coordinates, so they work on the whole, uncropped picture.
             val geometry = s.document.current.geometry
@@ -1281,6 +1310,16 @@ class EditorViewModel(
         val current = outputs[i]
         if (current != null && current.width == w && current.height == h && !current.isRecycled) return current
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { outputs[i] = it }
+    }
+
+    /** A screen-size copy of [bitmap] for drawing while a slider moves; made once per pixel base. */
+    private suspend fun draftOf(bitmap: Bitmap): Bitmap {
+        draft?.takeIf { it.first === bitmap }?.let { return it.second }
+        val long = max(bitmap.width, bitmap.height)
+        if (long <= DRAFT_LONG_SIDE) return bitmap
+        val small = withContext(Dispatchers.Default) { editor.downscale(bitmap, DRAFT_LONG_SIDE) }
+        draft = bitmap to small
+        return small
     }
 
     private suspend fun analysisOf(bitmap: Bitmap): DevelopAnalysis {
@@ -1637,6 +1676,8 @@ class EditorViewModel(
         private const val TAG = "Editor"
         private const val MB = 1024L * 1024L
         private const val PREVIEW_LONG_SIDE = 2048
+        /** Long side of the live copy drawn during a slider drag: about a phone screen's width. */
+        private const val DRAFT_LONG_SIDE = 1280
         private const val DETAIL_LONG_SIDE = 1600
         private const val DETAIL_DELAY_MS = 350L
         private const val SLIDER_DEBOUNCE_MS = 220L

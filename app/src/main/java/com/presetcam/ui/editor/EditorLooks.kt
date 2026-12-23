@@ -64,6 +64,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -262,21 +263,24 @@ object EditorLookRender {
 @Composable
 internal fun rememberLookOverlay(base: Bitmap?, look: Look): ImageBitmap? {
     var shown by remember { mutableStateOf<Pair<Look, ImageBitmap>?>(null) }
-    LaunchedEffect(base, look) {
-        if (base == null || !EditorLookMath.changes(look)) {
-            shown = null
-            return@LaunchedEffect
+    // The newest preview waits here; one being graded is finished rather than dropped, so the
+    // look follows a slider drag frame after frame instead of only once the finger stops.
+    val requests = remember { Channel<Pair<Bitmap?, Look>>(Channel.CONFLATED) }
+    LaunchedEffect(base, look) { requests.trySend(base to look) }
+    LaunchedEffect(requests) {
+        for ((b, l) in requests) {
+            if (b == null || !EditorLookMath.changes(l)) {
+                shown = null
+                continue
+            }
+            val graded = withContext(Dispatchers.Default) { EditorLookRender.full(b, l) }
+            if (graded != null) shown = l to graded.asImageBitmap()
         }
-        // A slider drag sends many previews; only the one it settles on is graded.
-        if (shown?.first == look) delay(OVERLAY_SETTLE_MS)
-        val graded = withContext(Dispatchers.Default) { EditorLookRender.full(base, look) }
-        if (graded != null) shown = look to graded.asImageBitmap()
     }
     // Until the new look is ready the last one stays, rather than flashing the photo without a look.
     return shown?.second
 }
 
-private const val OVERLAY_SETTLE_MS = 120L
 private const val THUMB_LONG_SIDE = 160
 private const val THUMB_SETTLE_MS = 400L
 

@@ -791,6 +791,8 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
     val lookImage = rememberLookOverlay(state.preview, lookShown)
     val detailLook = rememberLookOverlay(detail?.bitmap, lookShown)
     val lookAlpha = overlayAlpha(look)
+    // A section's or tool's "before" keeps the look, so only that section's change shows.
+    val compareLook = rememberLookOverlay(state.compareImage?.takeIf { state.compareLooked }, lookShown)
 
     // The histogram has its own strip above the photo, so it never covers it (UX analysis §F9). The
     // strip is kept while the histogram is on, even before the first one is ready, so the photo
@@ -831,7 +833,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
                             var preread: PointerEvent? = null
                             if (action == GestureAction.PAN) {
                                 val slop = viewConfiguration.touchSlop
-                                preread = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                preread = withTimeoutOrNull(HOLD_TO_COMPARE_MS) {
                                     var moved = 0f
                                     var result: PointerEvent? = null
                                     while (result == null) {
@@ -925,6 +927,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
                 if (sideBySide && compared != null && preview != null && !holding) {
                     val (a, b) = sideBySideRects(size, ow, oh)
                     drawPhoto(compared, a)
+                    if (compareLook != null && lookAlpha > 0f && state.compareImage != null) drawPhoto(compareLook, a, lookAlpha)
                     drawPhoto(preview, b)
                     if (lookImage != null && lookAlpha > 0f) drawPhoto(lookImage, b, lookAlpha)
                     return@Canvas
@@ -933,6 +936,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
                     val lineX = rect.left + rect.width * splitAt
                     clipRect(right = lineX) {
                         drawPhoto(compared, rect)
+                        if (compareLook != null && lookAlpha > 0f && state.compareImage != null) drawPhoto(compareLook, rect, lookAlpha)
                         if (detail != null && detailBefore != null) drawDetail(detailBefore, detail.area, rect, ow, oh)
                     }
                     clipRect(left = lineX) {
@@ -941,6 +945,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
                     drawSplitLine(lineX, rect, lineWidth, handleRadius)
                 } else if (showBefore) {
                     compared?.let { drawPhoto(it, rect) }
+                    if (compareLook != null && lookAlpha > 0f && state.compareImage != null) drawPhoto(compareLook, rect, lookAlpha)
                     if (detail != null && detailBefore != null) drawDetail(detailBefore, detail.area, rect, ow, oh)
                 } else if (preview != null) {
                     drawEdited(preview, lookImage, lookAlpha, detail, detailImage, detailLook, rect, ow, oh)
@@ -2004,3 +2009,6 @@ private fun ModelRowView(row: ModelRow, viewModel: EditorViewModel) {
         row.error?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
     }
 }
+
+/** How long a still finger on the photo waits before showing "before": quicker than a long press. */
+private const val HOLD_TO_COMPARE_MS = 200L
