@@ -38,19 +38,19 @@ INSTRUMENTATION_STATUS: class=com.presetcam.uitest.NewFeaturesTest
 INSTRUMENTATION_STATUS: current=3
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=6
-INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Checks failed: Looks row shows group headings: IllegalStateException: no look thumbnail to tap
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Checks failed: Looks row shows group headings: IllegalStateException: the 'Cool' thumbnail could not be tapped
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.NewFeaturesTest.finish(NewFeaturesTest.kt:795)
-	at com.presetcam.uitest.NewFeaturesTest.groupedLooksRow(NewFeaturesTest.kt:398)
+	at com.presetcam.uitest.NewFeaturesTest.finish(NewFeaturesTest.kt:823)
+	at com.presetcam.uitest.NewFeaturesTest.groupedLooksRow(NewFeaturesTest.kt:407)
 
 INSTRUMENTATION_STATUS: stream=
 Error in groupedLooksRow(com.presetcam.uitest.NewFeaturesTest):
-java.lang.AssertionError: Checks failed: Looks row shows group headings: IllegalStateException: no look thumbnail to tap
+java.lang.AssertionError: Checks failed: Looks row shows group headings: IllegalStateException: the 'Cool' thumbnail could not be tapped
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.NewFeaturesTest.finish(NewFeaturesTest.kt:795)
-	at com.presetcam.uitest.NewFeaturesTest.groupedLooksRow(NewFeaturesTest.kt:398)
+	at com.presetcam.uitest.NewFeaturesTest.finish(NewFeaturesTest.kt:823)
+	at com.presetcam.uitest.NewFeaturesTest.groupedLooksRow(NewFeaturesTest.kt:407)
 
 INSTRUMENTATION_STATUS: test=groupedLooksRow
 INSTRUMENTATION_STATUS_CODE: -2
@@ -79,22 +79,9 @@ INSTRUMENTATION_STATUS: class=com.presetcam.uitest.NewFeaturesTest
 INSTRUMENTATION_STATUS: current=5
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=6
-INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Checks failed: A group tab lists only that group's presets: IllegalStateException: no 'Night' tab in the browser
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.NewFeaturesTest.finish(NewFeaturesTest.kt:795)
-	at com.presetcam.uitest.NewFeaturesTest.presetBrowser(NewFeaturesTest.kt:328)
-
-INSTRUMENTATION_STATUS: stream=
-Error in presetBrowser(com.presetcam.uitest.NewFeaturesTest):
-java.lang.AssertionError: Checks failed: A group tab lists only that group's presets: IllegalStateException: no 'Night' tab in the browser
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.NewFeaturesTest.finish(NewFeaturesTest.kt:795)
-	at com.presetcam.uitest.NewFeaturesTest.presetBrowser(NewFeaturesTest.kt:328)
-
+INSTRUMENTATION_STATUS: stream=.
 INSTRUMENTATION_STATUS: test=presetBrowser
-INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=com.presetcam.uitest.NewFeaturesTest
 INSTRUMENTATION_STATUS: current=6
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
@@ -111,23 +98,17 @@ INSTRUMENTATION_STATUS: test=soundsToggle
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 224.196
-There were 2 failures:
+Time: 329.603
+There was 1 failure:
 1) groupedLooksRow(com.presetcam.uitest.NewFeaturesTest)
-java.lang.AssertionError: Checks failed: Looks row shows group headings: IllegalStateException: no look thumbnail to tap
+java.lang.AssertionError: Checks failed: Looks row shows group headings: IllegalStateException: the 'Cool' thumbnail could not be tapped
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.NewFeaturesTest.finish(NewFeaturesTest.kt:795)
-	at com.presetcam.uitest.NewFeaturesTest.groupedLooksRow(NewFeaturesTest.kt:398)
-2) presetBrowser(com.presetcam.uitest.NewFeaturesTest)
-java.lang.AssertionError: Checks failed: A group tab lists only that group's presets: IllegalStateException: no 'Night' tab in the browser
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.NewFeaturesTest.finish(NewFeaturesTest.kt:795)
-	at com.presetcam.uitest.NewFeaturesTest.presetBrowser(NewFeaturesTest.kt:328)
+	at com.presetcam.uitest.NewFeaturesTest.finish(NewFeaturesTest.kt:823)
+	at com.presetcam.uitest.NewFeaturesTest.groupedLooksRow(NewFeaturesTest.kt:407)
 
 FAILURES!!!
-Tests run: 6,  Failures: 2
+Tests run: 6,  Failures: 1
 
 
 INSTRUMENTATION_CODE: -1

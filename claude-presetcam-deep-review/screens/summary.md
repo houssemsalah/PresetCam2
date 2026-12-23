@@ -3,34 +3,33 @@
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Panorama
 - Beauty: label not on screen, set directly
-- capture-beauty: saved 1280×960 in 26557 ms. Message: none
+- capture-beauty: saved 1280×960 in 42005 ms. Message: none
 - ok: Mode Beauty
 - Auto: label not on screen, set directly
-- capture-auto: saved 1280×960 in 29717 ms. Message: none
+- capture-auto: saved 1280×960 in 41797 ms. Message: none
 - ok: Mode Auto
-- capture-photo: saved 1280×960 in 12961 ms. Message: none
+- capture-photo: saved 1280×960 in 24899 ms. Message: none
 - ok: Mode Photo
 - Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
 - ok: Mode Video
 - Pro: label not on screen, set directly
-- capture-pro: saved 1280×960 in 10665 ms. Message: none
+- capture-pro: saved 1280×960 in 21643 ms. Message: none
 - ok: Mode Pro
 - Pro video: label not on screen, set directly
 - ok: Mode Pro video
 - Panorama: label not on screen, set directly
 - ok: Mode Panorama
 - Warm film: chip not reachable by swiping, set directly
-- Teal & orange: chip not reachable by swiping, set directly
 - Mono red filter: chip not reachable by swiping, set directly
-- capture-look-mono-red-teal: saved 1280×960 in 7759 ms. Message: none
+- Vivid pop: chip not reachable by swiping, set directly
+- capture-look-mono-red-teal: saved 1280×960 in 11022 ms. Message: none
 - ok: Looks panel
 - ok: Front camera
-- Live sensor info: 'Hide live sensor info' not in the accessibility tree; tapped the same button
 - ok: Live sensor info
 - ok: Preset editor sheet
 - ok: Settings pages
 - ok: Camera Lab
-- capture-for-editor: saved 1280×960 in 2207 ms. Message: none
+- capture-for-editor: saved 1280×960 in 3444 ms. Message: none
 - Editor from the camera thumbnail: opened with 960x1280
 - ok: Gallery opens from the camera thumbnail, Edit opens the editor
 - ok: Editor opens from Settings
@@ -88,13 +87,13 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Colour slider Saturation
 - ok: Colour sub-sliders appear under a used slider
 - ok: Effects tab
-- Effects / Texture: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0 (1 double tap(s) missed the first time)
+- Effects / Texture: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
 - ok: Effects slider Texture
-- Effects / Clarity: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- Effects / Clarity: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0 (2 double tap(s) missed the first time)
 - ok: Effects slider Clarity
 - Effects / Dehaze: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
 - ok: Effects slider Dehaze
-- Effects / Vignette: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0
+- Effects / Vignette: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave +5; reset again 0 (1 double tap(s) missed the first time)
 - ok: Effects slider Vignette
 - Effects / Grain: drag to the ends 100 -> 100; double tap reset to 0; slow 60 dp drag gave 3; reset again 0
 - ok: Effects slider Grain
@@ -103,7 +102,7 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Detail tab
 - Detail / Sharpening: drag to the ends 150 -> 150; double tap reset to 0; slow 60 dp drag gave 4; reset again 0 (2 double tap(s) missed the first time)
 - ok: Detail slider Sharpening
-- Detail / Noise reduction: drag to the ends 100 -> 100; double tap reset to 0; slow 60 dp drag gave 3; reset again 0
+- Detail / Noise reduction: drag to the ends 100 -> 100; double tap reset to 0; slow 60 dp drag gave 3; reset again 0 (1 double tap(s) missed the first time)
 - ok: Detail slider Noise reduction
 - Detail / Colour noise: drag to the ends 100 -> 100; double tap reset to 0; slow 60 dp drag gave 3; reset again 0 (2 double tap(s) missed the first time)
 - ok: Detail slider Colour noise
@@ -114,13 +113,13 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Effects Reset: Effects is default again: true
 - ok: Group Reset button
 - AI denoise without a model says: AI denoise needs a 63 MB download. It runs on the phone after that.; models sheet open: true
-- Denoise model downloaded from the app in 10 s
-- AI denoise preview took 96 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 3 min on this phone. It starts when you tap Apply and goes on while you edit
+- Denoise model downloaded from the app in 15 s
+- AI denoise preview took 206 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 5 min on this phone. It starts when you tap Apply and goes on while you edit
 - ok: AI tab: download the denoise model and run it
 - Compare mode now SIDE_BY_SIDE, against: Original
 - ok: Compare: split, side by side, off
 - Histogram shown: true; shadows clipped 0.08716893, highlights clipped 0.02274711
-- Clipping view on: true, label shown: true
+- Clipping view on: true, label shown: false
 - ok: Histogram and clipping
 - Long press on the photo shows: no Before label
 - ok: Hold to compare (button and long press on the photo)

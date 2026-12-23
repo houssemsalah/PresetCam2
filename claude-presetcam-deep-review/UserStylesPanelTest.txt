@@ -29,7 +29,7 @@ INSTRUMENTATION_STATUS: test=aLutStyleOnThePhotoIsMarkedAndHasIntensity
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 4.669
+Time: 3.536
 
 OK (2 tests)
 

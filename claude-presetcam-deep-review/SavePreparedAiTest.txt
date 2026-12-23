@@ -6,9 +6,9 @@ INSTRUMENTATION_STATUS: stream=
 com.presetcam.uitest.SavePreparedAiTest:
 INSTRUMENTATION_STATUS: test=aSaveAfterAiUsesTheFullSizeRunStartedInTheBackground
 INSTRUMENTATION_STATUS_CODE: 1
-INSTRUMENTATION_STATUS: ai-time-note=Visible noise measured, so AI denoise is set to 71. The whole photo takes about 30 s on this phone. It starts when you tap Apply and goes on while you edit
+INSTRUMENTATION_STATUS: ai-time-note=Visible noise measured, so AI denoise is set to 71. The whole photo takes about 35 s on this phone. It starts when you tap Apply and goes on while you edit
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: save-prepared=AI denoise at full size in the background 15437 ms; then Save to the gallery 259 ms; prepared result used: true
+INSTRUMENTATION_STATUS: save-prepared=AI denoise at full size in the background 19563 ms; then Save to the gallery 263 ms; prepared result used: true
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=com.presetcam.uitest.SavePreparedAiTest
 INSTRUMENTATION_STATUS: current=1
@@ -19,7 +19,7 @@ INSTRUMENTATION_STATUS: test=aSaveAfterAiUsesTheFullSizeRunStartedInTheBackgroun
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 60.781
+Time: 70.15
 
 OK (1 test)
 

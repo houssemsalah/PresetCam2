@@ -1,6 +1,6 @@
 # PresetCam UI gallery
 
-Branch `claude/presetcam-deep-review` at 596070a, run 51396028987. Test status: 1 (0 = all passed).
+Branch `claude/presetcam-deep-review` at 6812399, run 51415695772. Test status: 1 (0 = all passed).
 
 - [screens](screens/README.md)
 - [captures](captures/README.md)

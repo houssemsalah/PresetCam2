@@ -15,7 +15,7 @@ INSTRUMENTATION_STATUS: test=overlayTextReadsOverWhite
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 8.032
+Time: 4.805
 
 OK (1 test)
 

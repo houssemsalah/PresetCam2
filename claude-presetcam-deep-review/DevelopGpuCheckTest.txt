@@ -15,7 +15,7 @@ INSTRUMENTATION_STATUS: test=gpuMatchesTheReference
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 11.2
+Time: 8.278
 
 OK (1 test)
 

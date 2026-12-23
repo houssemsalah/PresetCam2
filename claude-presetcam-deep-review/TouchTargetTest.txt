@@ -57,7 +57,7 @@ INSTRUMENTATION_STATUS: test=everyProLensReportsAtLeast48dp
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 14.5
+Time: 7.981
 
 OK (4 tests)
 

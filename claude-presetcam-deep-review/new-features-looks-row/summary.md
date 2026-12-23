@@ -3,7 +3,7 @@
 | Check | Verdict | Detail |
 |---|---|---|
 - Group headings seen: Vivid, Warm, Soft, Cinematic
-| Looks row shows group headings | FAIL | IllegalStateException: no look thumbnail to tap |
+| Looks row shows group headings | FAIL | IllegalStateException: the 'Cool' thumbnail could not be tapped |
 
 1 check(s) failed.
-- Looks row shows group headings: IllegalStateException: no look thumbnail to tap
+- Looks row shows group headings: IllegalStateException: the 'Cool' thumbnail could not be tapped

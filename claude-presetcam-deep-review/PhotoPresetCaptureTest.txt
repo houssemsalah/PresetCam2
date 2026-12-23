@@ -10,22 +10,9 @@ INSTRUMENTATION_STATUS: class=com.presetcam.uitest.PhotoPresetCaptureTest
 INSTRUMENTATION_STATUS: current=1
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=3
-INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: C17 favourite long-press: C17 Daily → not favourite: still on the strip after unstarring; C17 Daily → favourite: null
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.run(PhotoPresetCaptureTest.kt:112)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.favouriteLongPress(PhotoPresetCaptureTest.kt:82)
-
-INSTRUMENTATION_STATUS: stream=
-Error in favouriteLongPress(com.presetcam.uitest.PhotoPresetCaptureTest):
-java.lang.AssertionError: C17 favourite long-press: C17 Daily → not favourite: still on the strip after unstarring; C17 Daily → favourite: null
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.run(PhotoPresetCaptureTest.kt:112)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.favouriteLongPress(PhotoPresetCaptureTest.kt:82)
-
+INSTRUMENTATION_STATUS: stream=.
 INSTRUMENTATION_STATUS: test=favouriteLongPress
-INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=com.presetcam.uitest.PhotoPresetCaptureTest
 INSTRUMENTATION_STATUS: current=2
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
@@ -37,22 +24,9 @@ INSTRUMENTATION_STATUS: class=com.presetcam.uitest.PhotoPresetCaptureTest
 INSTRUMENTATION_STATUS: current=2
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=3
-INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Front camera presets: P18 Selfie natural: IllegalStateException: Timed out after 120s waiting for photo saved; P21 Selfie portrait: IllegalStateException: Timed out after 120s waiting for photo saved; P23 Selfie night: IllegalStateException: Timed out after 120s waiting for photo saved; P25 Vlog selfie: IllegalStateException: Timed out after 15s waiting for recording to start
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.run(PhotoPresetCaptureTest.kt:112)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.frontCameraPresets(PhotoPresetCaptureTest.kt:72)
-
-INSTRUMENTATION_STATUS: stream=
-Error in frontCameraPresets(com.presetcam.uitest.PhotoPresetCaptureTest):
-java.lang.AssertionError: Front camera presets: P18 Selfie natural: IllegalStateException: Timed out after 120s waiting for photo saved; P21 Selfie portrait: IllegalStateException: Timed out after 120s waiting for photo saved; P23 Selfie night: IllegalStateException: Timed out after 120s waiting for photo saved; P25 Vlog selfie: IllegalStateException: Timed out after 15s waiting for recording to start
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.run(PhotoPresetCaptureTest.kt:112)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.frontCameraPresets(PhotoPresetCaptureTest.kt:72)
-
+INSTRUMENTATION_STATUS: stream=.
 INSTRUMENTATION_STATUS: test=frontCameraPresets
-INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=com.presetcam.uitest.PhotoPresetCaptureTest
 INSTRUMENTATION_STATUS: current=3
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
@@ -69,23 +43,9 @@ INSTRUMENTATION_STATUS: test=backCameraPresets
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 671.778
-There were 2 failures:
-1) favouriteLongPress(com.presetcam.uitest.PhotoPresetCaptureTest)
-java.lang.AssertionError: C17 favourite long-press: C17 Daily → not favourite: still on the strip after unstarring; C17 Daily → favourite: null
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.run(PhotoPresetCaptureTest.kt:112)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.favouriteLongPress(PhotoPresetCaptureTest.kt:82)
-2) frontCameraPresets(com.presetcam.uitest.PhotoPresetCaptureTest)
-java.lang.AssertionError: Front camera presets: P18 Selfie natural: IllegalStateException: Timed out after 120s waiting for photo saved; P21 Selfie portrait: IllegalStateException: Timed out after 120s waiting for photo saved; P23 Selfie night: IllegalStateException: Timed out after 120s waiting for photo saved; P25 Vlog selfie: IllegalStateException: Timed out after 15s waiting for recording to start
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.run(PhotoPresetCaptureTest.kt:112)
-	at com.presetcam.uitest.PhotoPresetCaptureTest.frontCameraPresets(PhotoPresetCaptureTest.kt:72)
+Time: 491.001
 
-FAILURES!!!
-Tests run: 3,  Failures: 2
+OK (3 tests)
 
 
 INSTRUMENTATION_CODE: -1

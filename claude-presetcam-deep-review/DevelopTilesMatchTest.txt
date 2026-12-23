@@ -17,7 +17,7 @@ INSTRUMENTATION_STATUS: test=tiledDevelopEqualsOnePass
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 8.082
+Time: 9.636
 
 OK (1 test)
 
