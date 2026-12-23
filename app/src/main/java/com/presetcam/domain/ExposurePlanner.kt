@@ -39,6 +39,14 @@ data class PlanContext(
     val gradeVendorPhotos: Boolean = false,
     /** With a look on, keep Ultra HDR and apply the look to the saved photo instead of the viewfinder. */
     val looksKeepUltraHdr: Boolean = false,
+    /**
+     * A pinch or the zoom ruler is moving the zoom. Each lens lock is a camera restart (a black
+     * flash), so while it moves no new lens is locked; only [heldLensId], the lens locked when it
+     * began, stays locked while it still serves the zoom. The lock follows the zoom once it ends,
+     * so passing through 3x and 5x on a RAW preset no longer restarts the camera at each.
+     */
+    val zooming: Boolean = false,
+    val heldLensId: String? = null,
 )
 
 data class ExposurePlan(
@@ -452,6 +460,7 @@ object ExposurePlanner {
         val rawFromLens = preset.photoFormat.includesRaw && preset.lens != LensChoice.AUTO
         if (!wanted && !rawFromLens) return null
         val lens = LensMap.lensAt(preset.zoomRatio, caps.lenses) ?: return null
+        if (context.zooming && lens.id != context.heldLensId) return null
         if (!wanted) return lens.takeIf { it.supportsRaw }
         if (ultraHdrPossible && !lens.supportsUltraHdr) {
             // The zoom ratio is never changed here: releasing the lock only lets the logical camera

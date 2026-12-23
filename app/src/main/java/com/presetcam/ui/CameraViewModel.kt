@@ -124,7 +124,12 @@ private data class LiveContext(
     val closeUp: Boolean,
     val oisLensIds: Set<String>,
     val compare: CameraCompare,
+    /** Non-null while a pinch or the zoom ruler moves the zoom: the lens locked when it began. */
+    val zoomHold: ZoomHold? = null,
 )
+
+/** A zoom gesture under way, holding the lens that was locked when it began (or none). */
+private data class ZoomHold(val lensId: String?)
 
 /** A one-tap suggestion from what the camera sees right now. */
 data class SceneSuggestion(val presetId: String, val text: String)
@@ -235,8 +240,10 @@ class CameraViewModel(
     private val compare = MutableStateFlow(CameraCompare.NONE)
     private val burst = MutableStateFlow(0)
 
-    private val liveContext: StateFlow<LiveContext> = combine(engine.closeUp, forcedCloseUp, engine.oisActiveLensIds, compare) { auto, forced, ois, view ->
-        LiveContext(closeUp = auto || forced, oisLensIds = ois, compare = view)
+    private val zoomHold = MutableStateFlow<ZoomHold?>(null)
+
+    private val liveContext: StateFlow<LiveContext> = combine(engine.closeUp, forcedCloseUp, engine.oisActiveLensIds, compare, zoomHold) { auto, forced, ois, view, hold ->
+        LiveContext(closeUp = auto || forced, oisLensIds = ois, compare = view, zoomHold = hold)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LiveContext(closeUp = false, oisLensIds = emptySet(), compare = CameraCompare.NONE))
 
     /** True while the working preset is in Smart Auto; the gyroscope runs only then. */
@@ -291,7 +298,8 @@ class CameraViewModel(
         val visible = list.filter { p -> (p.mode == CaptureMode.VIDEO) == wantVideo && p.facing == wantFacing || p.id == e.selectedPresetId }
         // The focus enhancer only acts when enabled; the chip works regardless.
         val closeUp = facts.forced || (facts.live.closeUp && settings.focusEnhancer)
-        val context = settings.planContext(closeUp = closeUp, oisActiveLensIds = facts.live.oisLensIds).copy(closeUp = closeUp)
+        val context = settings.planContext(closeUp = closeUp, oisActiveLensIds = facts.live.oisLensIds)
+            .copy(closeUp = closeUp, zooming = facts.live.zoomHold != null, heldLensId = facts.live.zoomHold?.lensId)
         CameraUiState(
             presets = list,
             visiblePresets = visible,
@@ -742,6 +750,14 @@ class CameraViewModel(
 
     /** Whether [preset] needs the GPU stage; flipping it rebinds the camera. */
     private fun gpuGraded(preset: CameraPreset): Boolean = !FilterSupport.grade(preset, protectSkin = true).isIdentity
+
+    /**
+     * A pinch or the zoom ruler starts ([active]) or ends moving the zoom. While it moves, no new
+     * lens is locked (see [PlanContext.zooming]); when it ends, the zoom's own lens lock applies.
+     */
+    fun zoomGesture(active: Boolean) {
+        zoomHold.value = if (active) zoomHold.value ?: ZoomHold(engine.active.value?.lockedLensId) else null
+    }
 
     fun setZoom(zoom: Float) {
         val caps = device.value.capabilities

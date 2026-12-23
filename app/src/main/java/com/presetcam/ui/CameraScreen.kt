@@ -552,20 +552,26 @@ fun CameraScreen(
                         var pinched = false
                         var drag = Offset.Zero
                         var lastUptime = down.uptimeMillis
-                        do {
-                            val event = awaitPointerEvent()
-                            event.changes.firstOrNull { it.id == down.id }?.let { lastUptime = it.uptimeMillis }
-                            if (event.changes.count { it.pressed } >= 2) {
-                                val zoom = event.calculateZoom()
-                                if (zoom != 1f) {
-                                    pinched = true
-                                    viewModel.setZoom(currentZoom * zoom)
+                        // A cancelled gesture must still end the zoom hold, or the lens lock would stay frozen.
+                        try {
+                            do {
+                                val event = awaitPointerEvent()
+                                event.changes.firstOrNull { it.id == down.id }?.let { lastUptime = it.uptimeMillis }
+                                if (event.changes.count { it.pressed } >= 2) {
+                                    val zoom = event.calculateZoom()
+                                    if (zoom != 1f) {
+                                        if (!pinched) viewModel.zoomGesture(true)
+                                        pinched = true
+                                        viewModel.setZoom(currentZoom * zoom)
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                } else {
+                                    event.changes.firstOrNull { it.id == down.id }?.let { drag += it.positionChange() }
                                 }
-                                event.changes.forEach { it.consume() }
-                            } else {
-                                event.changes.firstOrNull { it.id == down.id }?.let { drag += it.positionChange() }
-                            }
-                        } while (event.changes.any { it.pressed })
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            if (pinched) viewModel.zoomGesture(false)
+                        }
                         if (!pinched) {
                             val horizontal = abs(drag.x) > swipeThresholdPx && abs(drag.x) > abs(drag.y) * 1.5f
                             if (horizontal && !isRecording && !panoramaBusyNow) {
@@ -920,6 +926,7 @@ fun CameraScreen(
                 minZoom = caps?.minZoom ?: 1f,
                 maxZoom = caps?.maxZoom ?: 1f,
                 onFineZoom = { viewModel.setZoom(it) },
+                onZoomGesture = viewModel::zoomGesture,
                 showZoom = !pillShown,
                 onUnfold = if (!quickOpen && !showLooks && !showPresets && !showMore && !state.mode.isPro) {
                     { tick(); quickOpen = true }
@@ -2015,6 +2022,8 @@ private fun ViewfinderCluster(
     maxZoom: Float = 1f,
     /** Zoom from the fine ruler (no tick per step). */
     onFineZoom: (Float) -> Unit = onZoom,
+    /** True while the zoom ruler is open (a zoom gesture), false when it closes. */
+    onZoomGesture: (Boolean) -> Unit = {},
     /** False while the quick-settings pill holds the zoom row's place. */
     showZoom: Boolean = true,
     /** Brings the folded pill back; shown as a round button at the end of the zoom row. */
@@ -2044,6 +2053,10 @@ private fun ViewfinderCluster(
         if (closeUp) FocusEnhancerChip(focusEnhancer, onFocusEnhancer)
         if (showZoom && (zoomStops.isNotEmpty() || onUnfold != null)) Box(Modifier.fillMaxWidth().heightIn(min = ZOOM_ROW_HEIGHT), contentAlignment = Alignment.Center) {
             if (fine && maxZoom > minZoom) {
+                DisposableEffect(Unit) {
+                    onZoomGesture(true)
+                    onDispose { onZoomGesture(false) }
+                }
                 ZoomRuler(
                     stops = zoomStops,
                     current = zoom,

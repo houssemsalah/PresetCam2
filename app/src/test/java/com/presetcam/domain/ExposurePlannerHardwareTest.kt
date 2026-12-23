@@ -171,4 +171,17 @@ class ExposurePlannerHardwareTest {
         // Daily at 1x still prefers Ultra HDR by default.
         assertNull(ExposurePlanner.plan(DefaultPresets.DAILY.copy(look = Look.NONE), caps, context = context).lens)
     }
+
+    @Test
+    fun `a pinch locks no new lens until it ends, and keeps the lens it started on`() {
+        val tele = DefaultPresets.DAILY.copy(lens = LensChoice.LOCK, zoomRatio = 2.74f)
+        assertEquals("6", ExposurePlanner.plan(tele, caps).lens?.id)
+        // Passing through 3x during a pinch that began on the main lens: no restart for the tele.
+        assertNull(ExposurePlanner.plan(tele, caps, context = PlanContext(zooming = true, heldLensId = "5")).lens)
+        assertNull(ExposurePlanner.plan(tele, caps, context = PlanContext(zooming = true, heldLensId = null)).lens)
+        // A pinch that began on the tele and stays at 3x keeps it.
+        assertEquals("6", ExposurePlanner.plan(tele, caps, context = PlanContext(zooming = true, heldLensId = "6")).lens?.id)
+        // Leaving the tele's framing mid-pinch releases it, as before.
+        assertNull(ExposurePlanner.plan(tele.copy(zoomRatio = 3.4f), caps, context = PlanContext(zooming = true, heldLensId = "6")).lens)
+    }
 }
