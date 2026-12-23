@@ -457,12 +457,8 @@ fun CameraScreen(
     val gathered by animateFloatAsState(hold?.gathered ?: 0f, motionTween(Motion.LONG_MS), label = "gathered")
     val haloShown = HaloRing.shows(screenMode) && !portraitControls && !showLooks && !showMore && !gathering
     val haloActive = haloShown && !isRecording && !panoramaBusy && !shutterHold.holding && state.burstCount == 0 && state.countdown == null
-    val accent = when {
-        screenMode.isPro || gathering || screenMode == ShootingMode.NIGHT -> Accents.Violet
-        portraitControls -> Accents.Rose
-        else -> PresetStyles.of(state.presets.firstOrNull { it.id == state.selectedPresetId } ?: preset).accent
-            .let { if (isVideo && it == Accents.Mono) Accents.Aqua else it }
-    }
+    // Style A ("Clean line", docs/v2-plus/STYLE-A.md): controls are white; colour comes only from the photos.
+    val accent = Color.White
 
     // The ring's pictures: a photo of what each preset is for, through its own look.
     var orbPictures by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
@@ -747,6 +743,15 @@ fun CameraScreen(
                     modifier = Modifier.fillMaxSize().blur(FREEZE_BLUR),
                 )
             }
+            // Style A: no discs behind the controls on the photo; its lower edge darkens softly so the
+            // white zoom numbers and icons read over a white sky (ZoomPillContrastTest).
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(EDGE_SHADE_HEIGHT)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, CamColors.Ink.copy(alpha = com.presetcam.ui.components.VIEWFINDER_EDGE_SHADE)))),
+            )
             val issue = cameraIssue
             if (issue != null && !streaming && !highSpeedStreaming) {
                 Text(
@@ -773,7 +778,7 @@ fun CameraScreen(
             )
             GridOverlay(assistant.grid)
             if (preset.options.socialGuides && isVideo) SafeZoneGuides()
-            if (showLevel) LevelIndicator(roll, levelColor = if (screenMode.isPro) accent else Accents.Mint)
+            if (showLevel) LevelIndicator(roll, levelColor = Color.White)
             FocusLight(
                 position = focusPoint,
                 key = focusKey,
@@ -940,7 +945,7 @@ fun CameraScreen(
                     state.presets.firstOrNull { it.id == hint.presetId }?.let { offered ->
                         {
                             val style = PresetStyles.of(offered)
-                            SuggestionPill(style.icon, hint.found, "Try ${offered.name}", style.accent, onUse = { tick(); viewModel.selectPreset(offered.id) })
+                            SuggestionPill(style.icon, hint.found, "Try ${offered.name}", Color.White, onUse = { tick(); viewModel.selectPreset(offered.id) })
                         }
                     }
                 },
@@ -1281,7 +1286,7 @@ fun CameraScreen(
                         zoomReadout = if (holdZoomShown && shutterHold.holding) formatZoom(preset.zoomRatio) else null,
                         fireOnPress = !isVideo && !holdRecords && assistant.quickShutter && preset.options.timerSeconds == 0 && state.countdown == null,
                         size = if (isRecording && !quickTake) SHUTTER_RECORDING else if (screenMode.isPro) SHUTTER_PRO else SHUTTER,
-                        ring = if (isVideo) Color.White else accent,
+                        ring = Color.White,
                         gathering = if (gathering) gathered else null,
                         core = SHUTTER_CORE,
                         glyph = {
@@ -1977,6 +1982,7 @@ private fun LimitsCard(key: String, lines: List<String>) {
 }
 
 private const val MAX_LIMIT_LINES = 4
+private val EDGE_SHADE_HEIGHT = 120.dp
 
 /** The 3A debug overlay, reading live 3A in its own scope (it changes about 30 times a second). */
 @Composable

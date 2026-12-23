@@ -207,8 +207,9 @@ fun ShutterButton(
     Box(
         modifier = modifier
             .size(size)
-            .drawBehind { shutterGlow(ring, gathering, GLOW.toPx(), GATHER_RING.toPx(), GATHER_WIDTH.toPx()) }
-            .border(if (gathering != null) 0.dp else 4.dp, if (gathering != null) Color.Transparent else ring, CircleShape)
+            .drawBehind { if (gathering != null) shutterGlow(ring, gathering, GLOW.toPx(), GATHER_RING.toPx(), GATHER_WIDTH.toPx()) }
+            // Style A: a plain white 3 dp ring, no colour and no glow.
+            .border(if (gathering != null) 0.dp else 3.dp, if (gathering != null) Color.Transparent else ring, CircleShape)
             // Not keyed on enabled: the shot itself makes the button busy, and restarting the input
             // there would drop the gesture, so the burst would never hear the finger lift.
             .pointerInput(Unit) {
@@ -302,7 +303,7 @@ fun ShutterButton(
                 .background(if (enabled) inner else inner.copy(alpha = 0.4f)),
             contentAlignment = Alignment.Center,
         ) {
-            if (glyph != null && !isVideo && !isRecording && (!busy || gathering != null)) glyph()
+            // Style A: nothing inside the shutter.
         }
         if (onHoldLock != null || onHoldDrag != null) {
             QuickTakeZoomReadout(zoomReadout, size)
@@ -352,14 +353,14 @@ private val GATHER_RING = 120.dp
 private val GATHER_WIDTH = 7.dp
 
 /**
- * Zoom disc and text opacities, chosen so every number keeps 4.5:1 over a white sky
- * (ZoomPillContrastTest).
+ * Style A: the zoom row has no background. The stop in use is a white pill with near-black text;
+ * the others are white text with the photo shadow, over the viewfinder's soft bottom shade
+ * ([VIEWFINDER_EDGE_SHADE]), which keeps them at 4.5:1 over a white sky (ZoomPillContrastTest).
  */
-internal const val ZOOM_PILL_ALPHA = 0.88f
+internal const val ZOOM_CROP_TEXT_ALPHA = 0.9f
 
-/** The stop in use wears the preset's colour, lightened this far to white so it reads over a white sky. */
-internal const val ZOOM_ACTIVE_TINT = 0.5f
-internal const val ZOOM_CROP_TEXT_ALPHA = 0.85f
+/** How dark the viewfinder's bottom edge gets behind the zoom row and the preset name. */
+internal const val VIEWFINDER_EDGE_SHADE = 0.6f
 
 /** Room each side of a zoom number before its disc starts to widen. */
 private val ZOOM_TEXT_INSET = 5.dp
@@ -374,15 +375,11 @@ fun ZoomPills(
     /** Long press on any stop: the fine zoom ruler. */
     onLongPress: (() -> Unit)? = null,
 ) {
-    // One glass pill; the stop in use sits on a lighter patch with its exact ratio in the accent.
+    // No background (style A); the stop in use is a white pill with its exact ratio.
     val activeStop = stops.lastOrNull { current >= it.zoom * 0.98f } ?: stops.firstOrNull()
     val turn = LocalIconRotation.current
     Row(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(CamColors.Glass.copy(alpha = ZOOM_PILL_ALPHA))
-            .border(1.dp, CamColors.GlassLine, CircleShape)
-            .padding(3.dp),
+        modifier = modifier.padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -399,8 +396,7 @@ fun ZoomPills(
                     .height(34.dp)
                     .widthIn(min = 42.dp)
                     .clip(CircleShape)
-                    // Together with the pill's own tint every number reads over a white sky (R-040).
-                    .background(if (active) CamColors.GlassHigh else Color.Transparent)
+                    .background(if (active) Color.White else Color.Transparent)
                     .combinedClickable(
                         role = Role.Button,
                         onClickLabel = spoken,
@@ -417,12 +413,13 @@ fun ZoomPills(
                 Text(
                     text = text,
                     color = when {
-                        active -> lerp(LocalAccent.current, Color.White, ZOOM_ACTIVE_TINT)
+                        active -> CamColors.OnAccent
                         crop -> Color.White.copy(alpha = ZOOM_CROP_TEXT_ALPHA)
                         else -> Color.White
                     },
+                    style = androidx.compose.ui.text.TextStyle(shadow = if (active) null else com.presetcam.ui.halo.PhotoShadow),
                     fontSize = 13.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     modifier = Modifier.rotateWithPhone(turn),
                 )

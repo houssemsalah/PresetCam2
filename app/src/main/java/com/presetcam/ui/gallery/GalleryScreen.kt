@@ -546,10 +546,8 @@ private fun GalleryGrid(
                 .padding(horizontal = 16.dp)
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .height(ACTION_PILL_HEIGHT)
-                .clip(RoundedCornerShape(36.dp))
-                .background(CamColors.Glass)
-                .border(1.dp, CamColors.GlassLine, RoundedCornerShape(36.dp)),
+                // Style A: the action bar has no background or border.
+                .height(ACTION_PILL_HEIGHT),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -604,8 +602,8 @@ private fun EmptyNote(icon: Duo, title: String, hint: String, actions: @Composab
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(72.dp).clip(CircleShape).background(CamColors.GlassLow), contentAlignment = Alignment.Center) {
-            DuoIcon(icon, tint = CamColors.TextSoft, size = 32.dp)
+        Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+            DuoIcon(icon, tint = CamColors.TextSoft, size = 40.dp)
         }
         Text(title, style = HaloType.Head, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
         Text(hint, style = HaloType.Body, color = CamColors.TextSoft, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
@@ -637,7 +635,7 @@ private fun AccessCard(onAllow: () -> Unit, onDismiss: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Not now", style = HaloType.Label, color = CamColors.TextSoft) }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Not now", style = HaloType.Label, color = Color.White) }
             AccentButton("Allow", height = 40.dp, side = 18.dp, onClick = onAllow)
         }
     }

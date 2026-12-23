@@ -98,7 +98,7 @@ private const val LEVEL_TOLERANCE_DEGREES: Float = 1f
 
 /** Horizon level: a line that takes [levelColor] when the phone is within 1° of level. */
 @Composable
-fun LevelIndicator(rollDegrees: Float?, modifier: Modifier = Modifier, levelColor: Color = Accents.Mint) {
+fun LevelIndicator(rollDegrees: Float?, modifier: Modifier = Modifier, levelColor: Color = Color.White) {
     val roll = rollDegrees ?: return
     val level = abs(roll) <= LEVEL_TOLERANCE_DEGREES
     Box(
@@ -155,7 +155,7 @@ fun HistogramView(histogram: Histogram?, modifier: Modifier = Modifier) {
                 val lost = (i >= HISTOGRAM_BARS - LOST_BARS && data.clippedHighlights > Histogram.WARN_SHARE) ||
                     (i < LOST_BARS && data.clippedShadows > Histogram.WARN_SHARE)
                 val h = maxOf(size.height * value, 2.dp.toPx())
-                val color = if (lost) Accents.Coral else Color.White.copy(alpha = 0.6f + 0.4f * i / HISTOGRAM_BARS)
+                val color = if (lost) Color.White else Color.White.copy(alpha = 0.6f + 0.4f * i / HISTOGRAM_BARS)
                 drawRoundRect(color, Offset(i * step, size.height - h), androidx.compose.ui.geometry.Size(width, h), round)
             }
         }

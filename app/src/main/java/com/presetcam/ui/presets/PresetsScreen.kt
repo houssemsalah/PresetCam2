@@ -236,7 +236,7 @@ private fun SearchTop(query: String, onChange: (String) -> Unit, onCancel: () ->
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            DuoIcon(Duo.MagnifyingGlass, accent = Accents.Gold, size = 20.dp)
+            DuoIcon(Duo.MagnifyingGlass, size = 22.dp)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) Text("Name, raw, 4k, night, zoom…", style = HaloType.Body, color = CamColors.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 BasicTextField(
@@ -244,7 +244,7 @@ private fun SearchTop(query: String, onChange: (String) -> Unit, onCancel: () ->
                     onValueChange = onChange,
                     singleLine = true,
                     textStyle = HaloType.Body.copy(color = Color.White),
-                    cursorBrush = SolidColor(Accents.Gold),
+                    cursorBrush = SolidColor(Color.White),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("preset_search").semantics { contentDescription = "Search presets" },
@@ -255,7 +255,7 @@ private fun SearchTop(query: String, onChange: (String) -> Unit, onCancel: () ->
         Box(
             Modifier.height(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onCancel).testTag("preset_search_cancel").padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
-        ) { Text("Cancel", style = HaloType.Label, color = Accents.Gold) }
+        ) { Text("Cancel", style = HaloType.Label, color = Color.White) }
     }
 }
 
@@ -263,13 +263,13 @@ private fun SearchTop(query: String, onChange: (String) -> Unit, onCancel: () ->
 private fun ShelfChips(groups: List<PresetGroup>, chosen: String, onChoose: (String) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("preset_groups")) {
         item(key = PresetShelves.FOR_YOU) {
-            HaloChip("For you", chosen == PresetShelves.FOR_YOU, color = Accents.Gold, icon = Duo.Heart) { onChoose(PresetShelves.FOR_YOU) }
+            HaloChip("For you", chosen == PresetShelves.FOR_YOU) { onChoose(PresetShelves.FOR_YOU) }
         }
         items(groups, key = { it.name }) { group ->
-            HaloChip(PresetShelves.label(group), chosen == group.name, color = PresetShelves.colour(group), icon = PresetShelves.icon(group)) { onChoose(group.name) }
+            HaloChip(PresetShelves.label(group), chosen == group.name) { onChoose(group.name) }
         }
         item(key = PresetShelves.ALL) {
-            HaloChip("All", chosen == PresetShelves.ALL, color = Accents.Mono, icon = Duo.GridFour) { onChoose(PresetShelves.ALL) }
+            HaloChip("All", chosen == PresetShelves.ALL) { onChoose(PresetShelves.ALL) }
         }
     }
 }
@@ -290,7 +290,7 @@ private fun FirstCard(preset: CameraPreset, fits: Boolean, inUse: Boolean, actio
         PresetPhoto(preset, BiasAlignment(0f, -0.4f))
         PhotoShade(136.dp, 0.85f)
         Row(
-            Modifier.align(Alignment.TopStart).padding(16.dp).height(30.dp).clip(CircleShape).background(style.accent).padding(horizontal = 12.dp),
+            Modifier.align(Alignment.TopStart).padding(16.dp).height(30.dp).clip(CircleShape).background(Color.White).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -303,9 +303,9 @@ private fun FirstCard(preset: CameraPreset, fits: Boolean, inUse: Boolean, actio
                 Text(style.line, style = HaloType.Small, color = CamColors.TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (inUse) {
-                AccentButton("Edit", Modifier.testTag("preset_edit"), color = style.accent, onClick = actions.onEdit)
+                AccentButton("Edit", Modifier.testTag("preset_edit"), onClick = actions.onEdit)
             } else {
-                AccentButton("Use", Modifier.testTag("preset_use"), color = style.accent) { actions.onSelect(preset) }
+                AccentButton("Use", Modifier.testTag("preset_use")) { actions.onSelect(preset) }
             }
         }
     }
@@ -336,7 +336,7 @@ fun PresetCard(
             .height(height)
             .clip(CamShapes.Card)
             .background(CamColors.Card)
-            .then(if (selected) Modifier.border(3.dp, style.accent, CamShapes.Card) else Modifier),
+            .then(if (selected) Modifier.border(3.dp, Color.White, CamShapes.Card) else Modifier),
     ) {
         Box(
             Modifier
@@ -352,9 +352,7 @@ fun PresetCard(
             PresetPhoto(preset)
             PhotoShade(if (limitLine == null) 96.dp else 124.dp)
             Row(Modifier.align(Alignment.TopStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(36.dp).background(style.accent, CircleShape), contentAlignment = Alignment.Center) {
-                    DuoIcon(if (selected) Duo.Check else style.icon, tint = CamColors.OnAccent, size = 20.dp)
-                }
+                // Style A: no coloured badge; the white border marks the preset in use.
                 PresetCompatMark(level)
             }
             Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
@@ -382,9 +380,8 @@ fun PresetCard(
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(34.dp).background(CamColors.Ink.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
-                DuoIcon(Duo.Heart, tint = if (preset.favourite) style.accent else Color.White, accent = if (preset.favourite) style.accent else Color.Transparent, size = 20.dp)
-            }
+            // Style A: a thin heart with no disc, filled white for a favourite.
+            DuoIcon(if (preset.favourite) Duo.HeartFill else Duo.Heart, size = 22.dp)
         }
     }
 }

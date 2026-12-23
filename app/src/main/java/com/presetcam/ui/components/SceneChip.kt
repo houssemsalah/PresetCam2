@@ -62,7 +62,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun SceneChip(scene: SmartScene, preset: CameraPreset, onUse: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val style = remember(preset) { PresetStyles.of(preset) }
-    SuggestionPill(style.icon, "${scene.title} found", "Try ${preset.name}", style.accent, onUse, modifier, onDismiss)
+    SuggestionPill(style.icon, "${scene.title} found", "Try ${preset.name}", Color.White, onUse, modifier, onDismiss)
 }
 
 /**
@@ -85,7 +85,7 @@ fun GroupChip(group: GroupUi, modifier: Modifier = Modifier) {
         GroupStatus.FOCUS_BETWEEN -> "${group.faces} faces · focus set between them"
         GroupStatus.TOO_DEEP -> "Faces at different distances · step back or line up"
     }
-    GlassTag(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, dot = if (group.status == GroupStatus.TOO_DEEP) CamColors.Accent else Accents.Mint)
+    GlassTag(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, dot = Color.White)
 }
 
 /**

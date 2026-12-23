@@ -2,7 +2,6 @@ package com.presetcam.ui.halo
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,6 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -37,10 +41,9 @@ import com.presetcam.domain.ShootingMode
 import com.presetcam.ui.components.LocalIconRotation
 import com.presetcam.ui.components.rotateWithPhone
 import com.presetcam.ui.theme.CamColors
-import com.presetcam.ui.theme.LocalAccent
 import java.util.Locale
 
-/** A round dark-glass button with a two-tone icon: 48 dp, so it is easy to hit without looking. */
+/** A bare icon button (style A: no disc, no outline): a 28 dp line icon in a 48 dp touch area. */
 @Composable
 internal fun GlassButton(
     icon: Duo,
@@ -58,8 +61,6 @@ internal fun GlassButton(
         modifier
             .size(size)
             .clip(CircleShape)
-            .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -68,7 +69,7 @@ internal fun GlassButton(
             icon,
             if (turnWithPhone) Modifier.rotateWithPhone(turn) else Modifier,
             tint = tint.copy(alpha = fade),
-            accent = LocalAccent.current.copy(alpha = fade),
+            size = if (size >= 44.dp) ICON else size * 0.55f,
         )
     }
 }
@@ -89,20 +90,21 @@ internal fun ModeDock(
     onArrange: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = LocalAccent.current
+    // Style A: no background or border; the mode in use is a white pill with near-black text.
     Row(
-        modifier
-            .height(48.dp)
-            .clip(CircleShape)
-            .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, CircleShape)
-            .padding(4.dp),
+        modifier.height(48.dp),
         horizontalArrangement = Arrangement.spacedBy(1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The modes scroll when there are many; the button for the rest stays in sight.
+        val scroll = rememberScrollState()
         Row(
-            Modifier.weight(1f, fill = false).clip(CircleShape).horizontalScroll(rememberScrollState()).testTag("modes"),
+            Modifier
+                .weight(1f, fill = false)
+                .clip(CircleShape)
+                .scrollFade(scroll)
+                .horizontalScroll(scroll)
+                .testTag("modes"),
             horizontalArrangement = Arrangement.spacedBy(1.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -115,7 +117,7 @@ internal fun ModeDock(
                         .bringIntoViewRequester(inView)
                         .height(40.dp)
                         .clip(CircleShape)
-                        .background(if (active) CamColors.GlassHigh else Color.Transparent)
+                        .background(if (active) Color.White else Color.Transparent)
                         .combinedClickable(
                             enabled = enabled,
                             role = Role.Tab,
@@ -126,12 +128,13 @@ internal fun ModeDock(
                         )
                         .testTag("mode_${mode.name.lowercase(Locale.ROOT)}")
                         .semantics { selected = active }
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         mode.label,
-                        color = (if (active) accent else Color.White).copy(alpha = if (enabled) 1f else DISABLED),
+                        color = (if (active) CamColors.OnAccent else Color.White).copy(alpha = if (enabled) 1f else DISABLED),
+                        style = androidx.compose.ui.text.TextStyle(shadow = if (active) null else PhotoShadow),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -142,9 +145,9 @@ internal fun ModeDock(
         }
         Box(
             Modifier
-                .size(32.dp, 40.dp)
+                .size(40.dp, 40.dp)
                 .clip(CircleShape)
-                .background(if (moreOpen) CamColors.GlassHigh else Color.Transparent)
+                .background(if (moreOpen) Color.White else Color.Transparent)
                 .combinedClickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -157,9 +160,37 @@ internal fun ModeDock(
                 .semantics { contentDescription = if (moreOpen) "Close more modes" else "More modes" },
             contentAlignment = Alignment.Center,
         ) {
-            DuoIcon(Duo.DotsNine, tint = (if (moreOpen) accent else Color.White).copy(alpha = if (enabled) 1f else DISABLED), size = 20.dp)
+            DuoIcon(Duo.DotsNine, tint = (if (moreOpen) CamColors.OnAccent else Color.White).copy(alpha = if (enabled) 1f else DISABLED), size = 22.dp)
         }
     }
 }
 
 private const val DISABLED = 0.4f
+private val ICON = 28.dp
+private val FADE = 20.dp
+
+/**
+ * Fades the row's edge where more of it scrolls on, so a mode name that does not fit reads as
+ * "scroll for more" instead of looking cut off.
+ */
+private fun Modifier.scrollFade(scroll: androidx.compose.foundation.ScrollState): Modifier =
+    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val fade = FADE.toPx().coerceAtMost(size.width / 4)
+            if (scroll.value < scroll.maxValue) {
+                drawRect(
+                    Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width),
+                    topLeft = Offset(size.width - fade, 0f),
+                    size = androidx.compose.ui.geometry.Size(fade, size.height),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+            if (scroll.value > 0) {
+                drawRect(
+                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = fade),
+                    size = androidx.compose.ui.geometry.Size(fade, size.height),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        }

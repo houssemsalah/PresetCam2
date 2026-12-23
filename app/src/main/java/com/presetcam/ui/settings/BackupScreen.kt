@@ -258,7 +258,7 @@ private fun BackUpGroup(lastBackupMs: Long, onBackUp: () -> Unit) {
                 onClick = onBackUp,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(26.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = CamColors.Switch, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = CamColors.Switch, contentColor = CamColors.OnAccent),
             ) {
                 DuoIcon(Duo.CloudArrowUp, size = 18.dp)
                 Spacer(Modifier.width(8.dp))
@@ -330,7 +330,7 @@ private fun CheckRow(label: String, checked: Boolean, indent: Boolean = false, o
         Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(start = if (indent) 32.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = onChange, colors = CheckboxDefaults.colors(checkedColor = CamColors.Switch))
+        Checkbox(checked = checked, onCheckedChange = onChange, colors = CheckboxDefaults.colors(checkedColor = CamColors.Switch, checkmarkColor = CamColors.OnAccent))
         Text(label, fontSize = 15.sp)
     }
 }

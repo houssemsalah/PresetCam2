@@ -24,8 +24,10 @@ import com.presetcam.R
  * accent for "active" state. Openly licensed font and icons only: no Samsung fonts, logos or icons.
  */
 object CamColors {
-    val Accent = Accents.Gold
-    val OnAccent = Color(0xFF17120A)
+    /** Style A (docs/v2-plus/STYLE-A.md): the active item and the main action are a white pill. */
+    val Accent = Color.White
+    /** Near-black text on the white pill. */
+    val OnAccent = Color(0xFF111111)
     val Card = Color(0xFF1A181E)
     val CardPressed = Color(0xFF26232B)
     val Divider = Color(0xFF2F2C34)
@@ -36,7 +38,8 @@ object CamColors {
      */
     val Scrim = Color(0xB3000000)
     val Record = Color(0xFFFF4A3D)
-    val Switch = Color(0xFF3E91FF)
+    /** Style A: a switch, radio or check that is on is white. */
+    val Switch = Color.White
 
     // The floating quick-settings pill, zoom ruler and round buttons over the viewfinder.
     val Pill = Color(0xD91E1B22)
@@ -78,7 +81,7 @@ object Accents {
 fun Color.soft(): Color = copy(alpha = 0.2f)
 
 /** The accent of the screen being shown; screens tied to a preset provide that preset's colour. */
-val LocalAccent = compositionLocalOf { Accents.Gold }
+val LocalAccent = compositionLocalOf { Color.White }
 
 /** Figtree (SIL Open Font License, see res/raw/third_party_notices.txt), one variable file for every weight. */
 @OptIn(ExperimentalTextApi::class)

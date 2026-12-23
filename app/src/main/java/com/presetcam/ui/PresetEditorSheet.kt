@@ -785,8 +785,8 @@ private fun PresetPreview(preset: CameraPreset) {
 private fun NameRow(name: String, startsFrom: String?, onName: (String) -> Unit) {
     val accent = LocalAccent.current
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(accent.soft()), contentAlignment = Alignment.Center) {
-            DuoIcon(Duo.Aperture, tint = Color.White, accent = accent, size = 26.dp)
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            DuoIcon(Duo.Aperture, tint = Color.White, size = 28.dp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedTextField(

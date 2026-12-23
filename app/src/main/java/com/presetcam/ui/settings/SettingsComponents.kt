@@ -165,7 +165,7 @@ fun SwitchRow(title: String, summary: String?, checked: Boolean, enabled: Boolea
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            colors = SwitchDefaults.colors(checkedTrackColor = CamColors.Switch, checkedThumbColor = Color.White),
+            colors = SwitchDefaults.colors(checkedTrackColor = CamColors.Switch, checkedThumbColor = CamColors.OnAccent, checkedIconColor = CamColors.Switch),
         )
     }
 }
@@ -255,7 +255,7 @@ fun BackupCard(
                     onClick = onExportAll,
                     modifier = Modifier.weight(1f).height(52.dp),
                     shape = RoundedCornerShape(26.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CamColors.Switch, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = CamColors.Switch, contentColor = CamColors.OnAccent),
                 ) {
                     DuoIcon(Duo.UploadSimple, size = 18.dp)
                     Spacer(Modifier.width(8.dp))
@@ -335,8 +335,8 @@ internal fun YourCameraTiles(
 private fun CameraTile(icon: Duo, title: String, line: String, modifier: Modifier = Modifier, wide: Boolean = false, onClick: () -> Unit) {
     val accent = LocalAccent.current
     val disc = @Composable {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(accent.soft()), contentAlignment = Alignment.Center) {
-            DuoIcon(icon, tint = Color.White, accent = accent, size = 24.dp)
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            DuoIcon(icon, tint = Color.White, size = 28.dp)
         }
     }
     val words = @Composable { m: Modifier ->

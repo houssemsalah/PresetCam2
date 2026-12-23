@@ -30,6 +30,7 @@ class OverlayContrastTest {
     @Test
     fun `the old 55 percent scrim left accent text short`() {
         val old = Contrast.over(black, 0x8C / 255f, white)
-        assertTrue(Contrast.ratio(rgb(CamColors.Accent), old) < 4.5)
+        // Measured with the gold accent of the time (style A has since made the accent white).
+        assertTrue(Contrast.ratio(rgb(Accents.Gold), old) < 4.5)
     }
 }

@@ -166,7 +166,7 @@ internal fun SuggestionPill(
     icon: Duo,
     title: String,
     action: String,
-    accent: Color,
+    @Suppress("UNUSED_PARAMETER") accent: Color,
     onUse: () -> Unit,
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
@@ -174,19 +174,17 @@ internal fun SuggestionPill(
     Row(
         modifier
             .height(48.dp)
-            .clip(CircleShape)
-            .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, CircleShape)
+            // Style A: no pill behind it; the icon and words carry the photo shadow.
             .padding(start = 14.dp, end = if (onDismiss == null) 8.dp else 0.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DuoIcon(icon, accent = accent, size = 22.dp)
-        Text(title, style = HaloType.Label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        DuoIcon(icon, size = 22.dp)
+        Text(title, style = HaloType.Label.copy(shadow = PhotoShadow), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         // The disc is 34 dp high; the touch area takes the pill's full height.
         Box(Modifier.height(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onUse), contentAlignment = Alignment.Center) {
-            Box(Modifier.height(34.dp).background(accent, CircleShape).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.height(34.dp).background(Color.White, CircleShape).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                 Text(action, style = HaloType.SmallStrong, color = CamColors.OnAccent, maxLines = 1, softWrap = false)
             }
         }

@@ -169,7 +169,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
         viewModel.dismissMessage()
     }
 
-    CompositionLocalProvider(LocalAccent provides Accents.Aqua) {
+    CompositionLocalProvider(LocalAccent provides Color.White) {
     Column(Modifier.fillMaxSize().background(CamColors.Ink)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 16.dp).height(64.dp),

@@ -347,9 +347,7 @@ fun ViewerScreen(
                         .widthIn(max = 420.dp)
                         .fillMaxWidth()
                         .height(ACTION_PILL_HEIGHT)
-                        .clip(RoundedCornerShape(36.dp))
-                        .background(CamColors.Glass)
-                        .border(1.dp, CamColors.GlassLine, RoundedCornerShape(36.dp))
+                        // Style A: the action bar has no background or border.
                         .padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
@@ -384,7 +382,6 @@ fun ViewerScreen(
 /** One action of the viewer's pill: a two-tone icon over its name. [lit] fills it in the accent (a favourite). */
 @Composable
 internal fun PillAction(icon: Duo, name: String, label: String, lit: Boolean = false, onClick: () -> Unit) {
-    val accent = LocalAccent.current
     Column(
         Modifier
             .widthIn(min = 56.dp)
@@ -396,9 +393,10 @@ internal fun PillAction(icon: Duo, name: String, label: String, lit: Boolean = f
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        DuoIcon(icon, tint = if (lit) accent else Color.White, accent = accent, size = 26.dp)
+        // Style A: a thin white icon over its name; a lit heart is filled.
+        DuoIcon(if (lit && icon == Duo.Heart) Duo.HeartFill else icon, size = 28.dp)
         Spacer(Modifier.height(4.dp))
-        Text(name, style = HaloType.Small, color = CamColors.TextSoft, maxLines = 1, softWrap = false)
+        Text(name, style = HaloType.SmallStrong, color = Color.White, maxLines = 1, softWrap = false)
     }
 }
 
@@ -523,8 +521,6 @@ private fun ViewerPage(
                     .align(Alignment.Center)
                     .size(72.dp)
                     .clip(CircleShape)
-                    .background(CamColors.Glass)
-                    .border(1.dp, CamColors.GlassLine, CircleShape)
                     .clickable(role = Role.Button, onClickLabel = "Play video") { openExternally(context, item) }
                     .semantics { contentDescription = "Play video" },
                 contentAlignment = Alignment.Center,
@@ -542,7 +538,7 @@ private fun ViewerPage(
 @Composable
 private fun RecipeCard(recipe: PhotoRecipe, photo: Bitmap, usable: Map<String, CameraPreset>, onUsePreset: ((String) -> Unit)?) {
     val preset = recipe.preset?.let { usable[it] }
-    val accent = preset?.let { PresetStyles.of(it).accent } ?: LocalAccent.current
+    val accent = Color.White
     Row(
         Modifier
             .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
@@ -566,7 +562,7 @@ private fun RecipeCard(recipe: PhotoRecipe, photo: Bitmap, usable: Map<String, C
             Text(recipe.detail, style = HaloType.Small, color = CamColors.TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (preset != null && onUsePreset != null) {
-            AccentButton("Use again", color = accent, height = 40.dp, side = 16.dp) { onUsePreset(preset.id) }
+            AccentButton("Use again", height = 40.dp, side = 16.dp) { onUsePreset(preset.id) }
         }
     }
 }

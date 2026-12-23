@@ -102,7 +102,7 @@ internal fun PageTop(modifier: Modifier = Modifier, content: @Composable RowScop
 
 /** An icon without a disc, as the back arrow beside a page's title. */
 @Composable
-internal fun PlainIconButton(icon: Duo, label: String, modifier: Modifier = Modifier, tint: Color = Color.White, accent: Color = tint, size: Dp = 48.dp, iconSize: Dp = 24.dp, onClick: () -> Unit) {
+internal fun PlainIconButton(icon: Duo, label: String, modifier: Modifier = Modifier, tint: Color = Color.White, accent: Color = tint, size: Dp = 48.dp, iconSize: Dp = 28.dp, onClick: () -> Unit) {
     Box(
         modifier
             .size(size)
@@ -118,7 +118,7 @@ internal fun PlainIconButton(icon: Duo, label: String, modifier: Modifier = Modi
 internal fun AccentButton(
     label: String,
     modifier: Modifier = Modifier,
-    color: Color = LocalAccent.current,
+    @Suppress("UNUSED_PARAMETER") color: Color = Color.White,
     height: Dp = 48.dp,
     side: Dp = 22.dp,
     icon: Duo? = null,
@@ -130,7 +130,7 @@ internal fun AccentButton(
             .height(height)
             .defaultMinSize(minWidth = 48.dp)
             .clip(CircleShape)
-            .background(color.copy(alpha = if (enabled) 1f else 0.4f))
+            .background(Color.White.copy(alpha = if (enabled) 1f else 0.4f))
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
             .padding(horizontal = side),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -143,7 +143,7 @@ internal fun AccentButton(
 
 /** A choice in a row of choices. The disc is 36 dp high inside a 48 dp touch area. */
 @Composable
-internal fun HaloChip(label: String, active: Boolean, modifier: Modifier = Modifier, color: Color = LocalAccent.current, icon: Duo? = null, onClick: () -> Unit) {
+internal fun HaloChip(label: String, active: Boolean, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") color: Color = Color.White, icon: Duo? = null, onClick: () -> Unit) {
     Box(
         modifier
             .height(48.dp)
@@ -153,27 +153,30 @@ internal fun HaloChip(label: String, active: Boolean, modifier: Modifier = Modif
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.height(36.dp).clip(CircleShape).background(if (active) color else CamColors.GlassLow).padding(horizontal = 14.dp),
+            Modifier.height(36.dp).clip(CircleShape).background(if (active) Color.White else Color.Transparent).padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val ink = if (active) CamColors.OnAccent else Color.White
-            icon?.let { DuoIcon(it, tint = ink, accent = if (active) CamColors.OnAccent else color, size = 18.dp) }
+            icon?.let { DuoIcon(it, tint = ink, size = 18.dp) }
             Text(label, style = HaloType.SmallStrong, color = ink, maxLines = 1, softWrap = false)
         }
     }
 }
 
-/** A small label on dark glass over a photo ("Before", "Live"). */
+/** Style A shadow for white text and icons on a photo: y 1, blur 5, black 80%. */
+internal val PhotoShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 5f)
+
+/** A small label over a photo ("Before", "Live"). */
 @Composable
 internal fun GlassTag(label: String, modifier: Modifier = Modifier, color: Color = Color.White, dot: Color? = null) {
     Row(
-        modifier.height(28.dp).clip(CircleShape).background(CamColors.Glass).border(1.dp, CamColors.GlassLine, CircleShape).padding(horizontal = 12.dp),
+        modifier.height(28.dp).padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        dot?.let { Box(Modifier.size(7.dp).background(it, CircleShape)) }
-        Text(label, style = HaloType.SmallStrong, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        dot?.let { Box(Modifier.size(7.dp).background(if (it == CamColors.Record) it else Color.White, CircleShape)) }
+        Text(label, style = HaloType.SmallStrong.copy(shadow = PhotoShadow), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

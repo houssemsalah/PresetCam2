@@ -186,7 +186,7 @@ fun VideoEditorScreen(
                     },
                 )
                 if (!playing) {
-                    Box(Modifier.size(64.dp).clip(CircleShape).background(CamColors.Scrim), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                         DuoIcon(Duo.Play, Modifier.semantics { contentDescription = "Play" }, size = 36.dp)
                     }
                 }

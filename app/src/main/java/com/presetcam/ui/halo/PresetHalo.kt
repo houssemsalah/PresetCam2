@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -202,6 +204,7 @@ internal fun PresetHalo(
                 presets.getOrNull(index)?.let { preset ->
                     key(preset.id) {
                         Orb(preset, index, state, pictures[preset.id], active) { state.turnTo(index); select(preset) }
+                        OrbName(preset, index, state)
                     }
                 }
             }
@@ -231,7 +234,6 @@ private fun Orb(preset: CameraPreset, index: Int, state: HaloState, picture: Ima
             }
             .clip(CircleShape)
             .background(CamColors.Card)
-            .border(1.5.dp, CamColors.GlassLine, CircleShape)
             .then(
                 if (behindShutter) {
                     Modifier
@@ -252,6 +254,39 @@ private fun Orb(preset: CameraPreset, index: Int, state: HaloState, picture: Ima
     }
 }
 
+/**
+ * The preset's name under its picture on the ring, so the next presets can be read before the
+ * ring is turned to them. It follows the picture's place, size and fade.
+ */
+@Composable
+private fun OrbName(preset: CameraPreset, index: Int, state: HaloState) {
+    val shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)
+    Text(
+        preset.name,
+        color = Color.White,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+        style = LocalTextStyle.current.copy(shadow = shadow),
+        modifier = Modifier
+            .width(NAME_WIDTH)
+            .graphicsLayer {
+                val place = HaloMath.place(state.distanceOf(index))
+                val scale = (place.size / NAME_SIZE).coerceIn(0.8f, 1f)
+                translationX = place.x.dp.toPx()
+                translationY = (SHUTTER / 2).toPx() + place.y.dp.toPx() + (place.size / 2f + 3f).dp.toPx()
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                alpha = place.alpha
+            }
+            .clearAndSetSemantics { },
+    )
+}
+
 /** The preset's icon inside the shutter; it changes as the ring turns. */
 @Composable
 internal fun ShutterGlyph(presets: List<CameraPreset>, state: HaloState) {
@@ -268,7 +303,7 @@ internal fun ShutterGlyph(presets: List<CameraPreset>, state: HaloState) {
 }
 
 /**
- * The preset's name in its colour with its one-line promise, above the ring. It slides with the
+ * The preset's name in white with its one-line promise, above the ring. It slides with the
  * finger and fades half way between two presets. A tap opens the presets page.
  */
 @Composable
@@ -276,7 +311,7 @@ internal fun HaloName(presets: List<CameraPreset>, state: HaloState, compact: Bo
     val index by remember(state, presets) { derivedStateOf { state.centred } }
     val preset = presets.getOrNull(index) ?: return
     val style = remember(preset) { PresetStyles.of(preset) }
-    val shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 10f)
+    val shadow = PhotoShadow
     Column(
         modifier
             .fillMaxWidth()
@@ -296,10 +331,11 @@ internal fun HaloName(presets: List<CameraPreset>, state: HaloState, compact: Bo
     ) {
         Text(
             preset.name,
-            color = if (style.accent == Accents.Mono) Color.White else style.accent,
+            // Style A: the preset's name is white; colour comes only from the photos.
+            color = Color.White,
             fontSize = 20.sp,
             lineHeight = 26.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             letterSpacing = (-0.2).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -323,6 +359,10 @@ internal fun HaloName(presets: List<CameraPreset>, state: HaloState, compact: Bo
 
 internal val SHUTTER = 88.dp
 private val ORB = 76.dp
+
+/** Names under the ring's pictures: as wide as two pictures, full size beside the shutter. */
+private val NAME_WIDTH = 88.dp
+private const val NAME_SIZE = 58f
 
 /** The shutter and the lowest preset in sight (48 dp lower, 26 dp across). */
 private val HALO_HEIGHT = 106.dp

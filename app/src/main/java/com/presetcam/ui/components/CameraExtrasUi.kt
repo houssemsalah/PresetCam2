@@ -256,7 +256,7 @@ fun PresetShelfDialog(presets: List<CameraPreset>, extras: CameraExtras, onChang
                             Switch(
                                 checked = shown,
                                 onCheckedChange = null,
-                                colors = SwitchDefaults.colors(checkedTrackColor = CamColors.Switch),
+                                colors = SwitchDefaults.colors(checkedTrackColor = CamColors.Switch, checkedThumbColor = CamColors.OnAccent),
                             )
                         }
                     }
@@ -304,7 +304,7 @@ fun ModeOrderDialog(extras: CameraExtras, onChange: ((CameraExtras) -> CameraExt
                             checked = visible,
                             enabled = !fixed,
                             onCheckedChange = { onChange { e -> ModeOrder.toggle(e, mode) } },
-                            colors = SwitchDefaults.colors(checkedTrackColor = CamColors.Switch),
+                            colors = SwitchDefaults.colors(checkedTrackColor = CamColors.Switch, checkedThumbColor = CamColors.OnAccent),
                             modifier = Modifier.semantics { contentDescription = if (fixed) "${mode.label} always shown" else "Show ${mode.label}" },
                         )
                     }

@@ -199,7 +199,7 @@ fun ClipJoinScreen(
                     Box(Modifier.fillMaxSize().background(color.copy(alpha = dip.coerceIn(0f, 1f))))
                 }
                 if (!playing) {
-                    Box(Modifier.size(64.dp).clip(CircleShape).background(CamColors.Scrim), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                         DuoIcon(Duo.Play, Modifier.semantics { contentDescription = "Play" }, size = 36.dp)
                     }
                 }
