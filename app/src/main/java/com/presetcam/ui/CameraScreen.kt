@@ -1523,7 +1523,9 @@ private fun QuickBarItems(
                     bound = boundPhotoSize,
                     aspect = assistant.photoAspect,
                     enabled = enabled,
-                    onPick = { mp -> onAssistant { it.copy(photoMegapixels = mp) } },
+                    hiRes = assistant.hiRes,
+                    onPick = { mp -> onAssistant { it.copy(photoMegapixels = mp, hiRes = false) } },
+                    onHiRes = { onAssistant { it.copy(photoMegapixels = PhotoResolutions.LARGEST, hiRes = true) } },
                 )
             }
         }
@@ -1773,26 +1775,60 @@ private fun NoticesDialog(lines: List<String>, onEditPreset: () -> Unit, onDismi
  * says plainly what the largest one is, so a sensor's bigger native modes are never implied.
  */
 @Composable
-private fun ResolutionPicker(choices: List<PhotoSize>, targetMp: Int, bound: PhotoSize?, aspect: PhotoAspect, enabled: Boolean, onPick: (Int) -> Unit) {
+private fun ResolutionPicker(
+    choices: List<PhotoSize>,
+    targetMp: Int,
+    bound: PhotoSize?,
+    aspect: PhotoAspect,
+    enabled: Boolean,
+    hiRes: Boolean,
+    onPick: (Int) -> Unit,
+    onHiRes: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     val largest = choices.first()
     val requested = requestedSize(choices, targetMp)
     val current = savedSize(choices, targetMp, bound, aspect)
+    val largestSaved = PhotoResolutions.saved(largest, aspect)
+    val hiResMp = com.presetcam.domain.stack.SuperResolution.scaleFor(largestSaved.width, largestSaved.height).let { scale ->
+        (largestSaved.width * scale).toInt().toLong() * (largestSaved.height * scale).toInt() / 1_000_000
+    }
     Box {
         Text(
-            "${current.megapixels}M",
-            color = if (targetMp != PhotoResolutions.LARGEST) CamColors.Accent else Color.White,
+            if (hiRes) "${hiResMp}M HR" else "${current.megapixels}M",
+            color = if (hiRes || targetMp != PhotoResolutions.LARGEST) CamColors.Accent else Color.White,
             fontSize = 13.sp,
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(enabled = enabled, onClickLabel = "Change photo size, now ${current.megapixels} megapixels") { open = true }
+                .clickable(
+                    enabled = enabled,
+                    onClickLabel = if (hiRes) "Change photo size, now Hi-Res $hiResMp megapixels" else "Change photo size, now ${current.megapixels} megapixels",
+                ) { open = true }
                 .padding(horizontal = 8.dp, vertical = 8.dp)
                 .rotateWithPhone(LocalIconRotation.current),
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text("Hi-Res ${hiResMp}M  ·  4 frames merged", color = if (hiRes) CamColors.Accent else Color.Unspecified)
+                        Text(
+                            "Real detail from the hand's small movements, not upscaling. Takes longer to save; hold steady",
+                            fontSize = 12.sp,
+                            color = Color.Gray,
+                            modifier = Modifier.widthIn(max = 260.dp),
+                        )
+                    }
+                },
+                onClick = {
+                    open = false
+                    onHiRes()
+                },
+                modifier = Modifier.testTag("hiResSize"),
+            )
             choices.forEachIndexed { index, size ->
                 val value = if (index == 0) PhotoResolutions.LARGEST else size.megapixels
-                val selected = size == requested
+                val selected = !hiRes && size == requested
                 val saved = PhotoResolutions.saved(size, aspect)
                 DropdownMenuItem(
                     text = {

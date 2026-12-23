@@ -90,13 +90,14 @@ class StackProcessor(
      */
     private val mergeLock = kotlinx.coroutines.sync.Mutex()
 
-    suspend fun process(mode: MultiFrame, shots: List<Shot>, target: Target, progress: (String) -> Unit): Result {
+    /** [hiRes]: a Smart burst is merged by super-resolution onto a finer grid (the Hi-Res photo size). */
+    suspend fun process(mode: MultiFrame, shots: List<Shot>, target: Target, hiRes: Boolean = false, progress: (String) -> Unit): Result {
         if (shots.isEmpty()) return Result.Failed("No frames were captured")
         if (mergeLock.isLocked) progress("Waiting for the previous merge")
-        return mergeLock.withLock { processAlone(mode, shots, target, progress) }
+        return mergeLock.withLock { processAlone(mode, shots, target, hiRes, progress) }
     }
 
-    private suspend fun processAlone(mode: MultiFrame, shots: List<Shot>, target: Target, progress: (String) -> Unit): Result {
+    private suspend fun processAlone(mode: MultiFrame, shots: List<Shot>, target: Target, hiRes: Boolean, progress: (String) -> Unit): Result {
         val heap = HeapMonitor.start()
         return try {
             val started = System.currentTimeMillis()
@@ -104,7 +105,7 @@ class StackProcessor(
                 mode == MultiFrame.HDR -> fuse(shots, progress)
                 mode == MultiFrame.FOCUS_STACK -> focusStack(shots, progress)
                 mode.isTimeStack -> timeStack(mode, shots, progress)
-                else -> stack(mode, shots, progress)
+                else -> stack(mode, shots, hiRes, progress)
             }
             val report = MergeReport(
                 mode = mode,
@@ -233,13 +234,13 @@ class StackProcessor(
 
     private data class Merged(val frame: ArgbFrame, val reference: Shot, val note: String?, val output: StackPipeline.Output)
 
-    private suspend fun stack(mode: MultiFrame, shots: List<Shot>, progress: (String) -> Unit): Merged {
+    private suspend fun stack(mode: MultiFrame, shots: List<Shot>, hiRes: Boolean, progress: (String) -> Unit): Merged {
         // The sharpest of the first frames is the reference: it decides the moment and the detail.
         val sharpness = coroutineScope {
             shots.take(StackPipeline.REFERENCE_CANDIDATES).map { async(Dispatchers.Default) { sharpness(it) } }.awaitAll()
         }
         val referenceIndex = StackPipeline.referenceIndex(sharpness)
-        if (mode == MultiFrame.SMART && shots.size > 1 && com.presetcam.data.LabFlags(context).superResolution) {
+        if (mode == MultiFrame.SMART && shots.size > 1 && (hiRes || com.presetcam.data.LabFlags(context).superResolution)) {
             return superResolve(shots, referenceIndex, progress)
         }
         val budget = budget(mode, shots[referenceIndex]) { StackPipeline.peakPlanes(it) }

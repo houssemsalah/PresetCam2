@@ -108,6 +108,9 @@
                 "photoMegapixels": {
                     "type": "integer"
                 },
+                "hiRes": {
+                    "type": "boolean"
+                },
                 "volumeKeys": {
                     "$ref": "#/$defs/VolumeKeyAction"
                 },
@@ -301,6 +304,9 @@
                 },
                 "evThirds": {
                     "type": "integer"
+                },
+                "metering": {
+                    "$ref": "#/$defs/MeteringMode"
                 }
             }
         },
@@ -444,6 +450,14 @@
                 "VIVID_POP",
                 "TRUE_TONE",
                 "SOFT_GLOW"
+            ]
+        },
+        "MeteringMode": {
+            "type": "string",
+            "enum": [
+                "MATRIX",
+                "CENTRE",
+                "SPOT"
             ]
         },
         "MonoFilter": {
@@ -726,6 +740,24 @@
                     },
                     "required": [
                         "type"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "const": "kelvin"
+                        },
+                        "kelvin": {
+                            "type": "integer"
+                        },
+                        "tint": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "kelvin"
                     ]
                 },
                 {

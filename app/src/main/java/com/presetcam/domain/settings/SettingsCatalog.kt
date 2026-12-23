@@ -55,6 +55,10 @@ object SettingsCatalog {
             listOf("0 (largest the camera offers)", "any megapixel count the camera lists"),
             "ImageCapture ResolutionSelector + ResolutionStrategy from the SCALER_STREAM_CONFIGURATION_MAP JPEG sizes (high-resolution sizes allowed when listed)",
         ),
+        "hiRes" to Spec(
+            BOOL,
+            "Single JPEG photos become a 4-frame burst merged by multi-frame super-resolution onto a finer grid (SuperResolution, up to 25 MP)",
+        ),
         "volumeKeys" to Spec(names<VolumeKeyAction>(), "Volume keys on the camera screen: shutter, zoom or system volume"),
         "burstOnHold" to Spec(BOOL, "Hold the photo shutter: sequential ImageCapture.takePicture at minimum latency"),
         "quickShutter" to Spec(BOOL, "Photo shutter fires on touch-down (zero-shutter-lag frame) instead of on release"),
