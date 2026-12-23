@@ -2115,7 +2115,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         afLockDiopters = if (wantFocus) distance else null
         _locks.value = ViewLocks(exposure = exposure && aeIsAuto, focus = wantFocus)
         val last = lastApply
-        if (last != null && camera != null) applyLive(last.plan, last.assistant, last.caps, beforeView = false)
+        if (last != null && camera != null) applyLive(last.plan, last.assistant, last.caps, viewPreset = null)
         diagnostics.event(TAG, "Locks: AE ${_locks.value.exposure}, AF ${_locks.value.focus}${afLockDiopters?.let { " at %.2f D".format(Locale.US, it) }.orEmpty()}")
         _locks.value
     }
