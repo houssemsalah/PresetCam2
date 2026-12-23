@@ -30,10 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -406,8 +402,8 @@ fun PresetCompatMark(level: CompatLevel, modifier: Modifier = Modifier) {
     if (level == CompatLevel.CLEAN) return
     Box(modifier.size(28.dp).background(CamColors.Ink.copy(alpha = 0.6f), CircleShape), contentAlignment = Alignment.Center) {
     when (level) {
-        CompatLevel.BLOCKED -> Icon(Icons.Outlined.Block, contentDescription = "Can't work as saved", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-        CompatLevel.ADJUSTED -> Icon(Icons.Outlined.WarningAmber, contentDescription = "Changed on this phone", tint = AdjustedAmber, modifier = Modifier.size(18.dp))
+        CompatLevel.BLOCKED -> DuoIcon(Duo.Prohibit, Modifier.semantics { contentDescription = "Can't work as saved" }, tint = MaterialTheme.colorScheme.error, size = 18.dp)
+        CompatLevel.ADJUSTED -> DuoIcon(Duo.Warning, Modifier.semantics { contentDescription = "Changed on this phone" }, tint = AdjustedAmber, size = 18.dp)
         CompatLevel.CLEAN -> Unit
     }
     }

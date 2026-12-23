@@ -1,5 +1,8 @@
 package com.presetcam.ui
 
+import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.halo.DuoIcon
+import com.presetcam.ui.halo.Duo
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -10,10 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -43,12 +43,7 @@ fun PermissionScreen(askedBefore: Boolean, onRequest: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Decorative: the title says the same thing.
-            Icon(
-                Icons.Outlined.PhotoCamera,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(48.dp),
-            )
+            DuoIcon(Duo.Camera, tint = Color.White, accent = CamColors.Accent, size = 48.dp)
             Spacer(Modifier.height(16.dp))
             Text(
                 "PresetCam needs the camera",

@@ -1,5 +1,8 @@
 package com.presetcam.ui.common
 
+import androidx.compose.ui.graphics.Color
+import com.presetcam.ui.halo.DuoIcon
+import com.presetcam.ui.halo.Duo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,19 +14,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -38,8 +35,8 @@ import com.presetcam.ui.theme.CamColors
  * users can jump to it; the layout wraps and grows with large fonts instead of clipping.
  */
 @Composable
-fun EmptyState(
-    icon: ImageVector,
+internal fun EmptyState(
+    icon: Duo,
     title: String,
     message: String,
     modifier: Modifier = Modifier,
@@ -55,7 +52,7 @@ fun EmptyState(
             modifier = Modifier.size(72.dp).background(CamColors.Card, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = CamColors.Accent, modifier = Modifier.size(36.dp))
+            DuoIcon(icon, tint = Color.White, accent = CamColors.Accent, size = 36.dp)
         }
         Spacer(Modifier.height(16.dp))
         Text(
@@ -84,12 +81,12 @@ fun EmptyState(
 }
 
 /** The texts and icons of the app's empty states, kept together so they read as one voice. */
-object EmptyStates {
-    data class Content(val icon: ImageVector, val title: String, val message: String, val actionLabel: String?)
+internal object EmptyStates {
+    data class Content(val icon: Duo, val title: String, val message: String, val actionLabel: String?)
 
     /** The gallery before PresetCam has saved a photo. Action: back to the camera. */
     val GALLERY = Content(
-        icon = Icons.Outlined.CameraAlt,
+        icon = Duo.Camera,
         title = "Take your first photo",
         message = "Photos you take with PresetCam appear here, ready to edit or try looks on.",
         actionLabel = "Open the camera",
@@ -97,7 +94,7 @@ object EmptyStates {
 
     /** Imported styles before anything was imported. Action: open the import screen. */
     val IMPORTED_STYLES = Content(
-        icon = Icons.Outlined.FileUpload,
+        icon = Duo.UploadSimple,
         title = "Import from Lightroom",
         message = "Bring your presets: .xmp, .lrtemplate, DNG or .cube files, several at once, a folder or a zip.",
         actionLabel = "Import presets",
@@ -105,7 +102,7 @@ object EmptyStates {
 
     /** The favourites view with no favourite yet. No button: the gesture is the action. */
     val NO_FAVOURITES = Content(
-        icon = Icons.Outlined.StarBorder,
+        icon = Duo.Star,
         title = "No favourites yet",
         message = "Long-press a preset and tap the star to keep it on the camera strip.",
         actionLabel = null,
@@ -114,7 +111,7 @@ object EmptyStates {
 
 /** [EmptyState] filled from one of [EmptyStates]; [onAction] is ignored when it has no button. */
 @Composable
-fun EmptyState(content: EmptyStates.Content, modifier: Modifier = Modifier, onAction: (() -> Unit)? = null) {
+internal fun EmptyState(content: EmptyStates.Content, modifier: Modifier = Modifier, onAction: (() -> Unit)? = null) {
     EmptyState(
         icon = content.icon,
         title = content.title,
