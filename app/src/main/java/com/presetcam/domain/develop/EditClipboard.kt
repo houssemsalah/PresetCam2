@@ -1,5 +1,6 @@
 package com.presetcam.domain.develop
 
+import com.presetcam.domain.Look
 import kotlinx.serialization.Serializable
 
 /**
@@ -15,11 +16,15 @@ data class CopiedEdits(
     /** Whether white balance comes along: off when the photos were lit differently. */
     val whiteBalance: Boolean = true,
     val at: Long = 0L,
+    /** The look over the edits and its strength (R-036); null when the photo had none. Older clipboards have none. */
+    val look: Look? = null,
+    val lookStrength: Float = 1f,
 ) {
-    /** "Light, Colour, Effects" for the paste button and its message. */
-    val label: String get() = DevelopGroup.entries.filter { it in groups }.joinToString(", ") { it.label }
+    /** "Light, Colour, Effects, Look" for the paste button and its message. */
+    val label: String get() = (DevelopGroup.entries.filter { it in groups }.map { it.label } + listOfNotNull("Look".takeIf { look != null }))
+        .joinToString(", ")
 
-    val isEmpty: Boolean get() = groups.none { !settings.isDefault(it) }
+    val isEmpty: Boolean get() = groups.none { !settings.isDefault(it) } && look == null
 }
 
 object EditPaste {
@@ -39,6 +44,20 @@ object EditPaste {
         }
         return out
     }
+
+    /** [target] with the copied groups and, when one was copied, the copied look in place of its own (R-036). */
+    fun apply(target: EditState, copied: CopiedEdits): EditState {
+        val settings = apply(target.settings, copied)
+        return if (copied.look == null) {
+            target.copy(settings = settings)
+        } else {
+            target.copy(settings = settings, look = copied.look, lookStrength = copied.lookStrength)
+        }
+    }
+
+    /** What a photo's [settings] and [look] would copy (R-036: the look comes along, as on the photo). */
+    fun copy(settings: DevelopSettings, look: Look?, lookStrength: Float, at: Long = 0L): CopiedEdits =
+        copy(settings, at).copy(look = look?.takeIf { it != Look.NONE }, lookStrength = lookStrength)
 
     /** What [settings] would copy: nothing from a group still at its defaults, so a paste never wipes a group for nothing. */
     fun copy(settings: DevelopSettings, at: Long = 0L, whiteBalance: Boolean = true): CopiedEdits =

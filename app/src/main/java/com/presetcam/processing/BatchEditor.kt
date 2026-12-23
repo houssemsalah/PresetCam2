@@ -7,9 +7,12 @@ import com.presetcam.ai.DeviceProfiler
 import com.presetcam.ai.ModelStore
 import com.presetcam.data.EditStore
 import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.domain.Look
 import com.presetcam.domain.develop.CopiedEdits
 import com.presetcam.domain.develop.EditPaste
 import com.presetcam.domain.develop.PhotoDocument
+import com.presetcam.ui.editor.EditorLookRender
+import com.presetcam.ui.editor.LookChoice
 import com.presetcam.ui.editor.crop.GeometryBitmap
 import kotlinx.coroutines.CancellationException
 
@@ -70,8 +73,10 @@ class BatchEditor(private val context: Context, private val diagnostics: Diagnos
     private suspend fun pasteOne(uri: Uri, copied: CopiedEdits, engine: DevelopEngine, editor: PhotoEditor, edits: EditStore): Boolean {
         val document = edits.load(uri) ?: PhotoDocument()
         val current = document.current
-        val settings = EditPaste.apply(current.settings, copied)
-        val next = current.copy(settings = settings)
+        // R-036: a copied look comes along, so the saved copy matches what the editor shows.
+        val next = EditPaste.apply(current, copied)
+        val settings = next.settings
+        val look = LookChoice(next.look ?: Look.NONE, next.lookStrength).clamped()
         edits.save(uri, document.commit("Paste edits", next, System.currentTimeMillis()))
         if (current.steps.isNotEmpty()) return false
 
@@ -86,10 +91,13 @@ class BatchEditor(private val context: Context, private val diagnostics: Diagnos
                 if (small !== full) small.recycle()
                 developed = engine.develop(full, settings, analysis, full.width, full.height, tile = SAVE_TILE)
             }
-            framed = GeometryBitmap.apply(developed, next.geometry)
+            val cropped = GeometryBitmap.apply(developed, next.geometry)
+            framed = EditorLookRender.apply(cropped, look)
+            if (cropped !== framed && cropped !== developed) cropped.recycle()
             val summary = "PresetCam edits: " + listOfNotNull(
                 settings.summary().takeIf { it.isNotEmpty() },
                 "Crop & rotate".takeIf { !GeometryBitmap.isIdentity(next.geometry) },
+                look.look.label.takeIf { look.active },
             ).joinToString(", ")
             editor.saveCopy(framed, uri, summary)
             return true

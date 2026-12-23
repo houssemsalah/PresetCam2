@@ -658,12 +658,15 @@ class EditorViewModel(
 
     /** Copies this photo's global edits (not its crop, retouching or masks) to paste on other photos. */
     fun copyEdits() {
-        val settings = _state.value.document.current.settings
-        if (settings.isDefault) {
+        val document = _state.value.document
+        val settings = document.current.settings
+        val look = document.look?.takeIf { it != Look.NONE }
+        if (settings.isDefault && look == null) {
             _state.update { it.copy(message = "Nothing to copy yet: move a slider first") }
             return
         }
-        val copied = EditPaste.copy(settings, now())
+        // R-036: the look comes along with the sliders.
+        val copied = EditPaste.copy(settings, look, document.lookStrength, now())
         clipboard.put(copied)
         _state.update { it.copy(message = "Copied ${copied.label}. Paste it here on another photo, or on several from the gallery.") }
     }
@@ -672,12 +675,12 @@ class EditorViewModel(
     fun pasteEdits() {
         val copied = clipboard.copied.value ?: return
         val s = _state.value
-        val next = EditPaste.apply(s.document.current.settings, copied)
-        if (next == s.document.current.settings) {
+        val next = EditPaste.apply(s.document.current, copied)
+        if (next == s.document.current) {
             _state.update { it.copy(message = "This photo already has those edits") }
             return
         }
-        commitDocument(s.document.commit("Paste edits", s.document.current.copy(settings = next), now()))
+        commitDocument(s.document.commit("Paste edits", next, now()))
     }
 
     /** Puts an imported style on this photo as one history step: the groups it sets, nothing else (R-028). */

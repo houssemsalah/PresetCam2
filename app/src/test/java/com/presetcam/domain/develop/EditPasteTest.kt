@@ -1,7 +1,9 @@
 package com.presetcam.domain.develop
 
+import com.presetcam.domain.Look
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,5 +54,32 @@ class EditPasteTest {
         val back = json.decodeFromString(CopiedEdits.serializer(), json.encodeToString(CopiedEdits.serializer(), copied))
         assertEquals(copied, back)
         assertTrue(!back.isEmpty)
+    }
+
+    @Test
+    fun theLookComesAlongWithTheEdits() {
+        // R-036: a look copied from one photo is pasted with the sliders, at its strength.
+        val source = DevelopSettings().with(DevelopParam.EXPOSURE, 0.5f)
+        val copied = EditPaste.copy(source, Look.RICH, 0.6f)
+        assertEquals("Light, Look", copied.label)
+        val pasted = EditPaste.apply(EditState(), copied)
+        assertEquals(Look.RICH, pasted.look)
+        assertEquals(0.6f, pasted.lookStrength, 0f)
+        assertEquals(0.5f, pasted.settings[DevelopParam.EXPOSURE], 1e-4f)
+    }
+
+    @Test
+    fun noLookCopiedKeepsTheTargetsLook() {
+        val copied = EditPaste.copy(DevelopSettings().with(DevelopParam.EXPOSURE, 0.5f), Look.NONE, 1f)
+        assertNull(copied.look)
+        val pasted = EditPaste.apply(EditState(look = Look.BRIGHT), copied)
+        assertEquals(Look.BRIGHT, pasted.look)
+    }
+
+    @Test
+    fun olderClipboardsWithoutALookStillDecode() {
+        val old = """{"settings":{},"groups":["LIGHT"],"whiteBalance":true,"at":1}"""
+        val back = Json { ignoreUnknownKeys = true }.decodeFromString(CopiedEdits.serializer(), old)
+        assertNull(back.look)
     }
 }
