@@ -6,8 +6,8 @@ Re-read this file at the start of every cycle. Evidence labels: **verified** (I 
 
 ## Resume here
 
-- State: cycle 1 done (report sent once its emulator RTL test result is in); cycle 2 starting. Latest pushed commit is on `origin/claude/presetcam-deep-review`.
-- Next action: dispatch `ui-tests.yml` with `only="ViewfinderRtlTest:600"` once run 51303473522 (screen tour) ends (same concurrency group cancels it); read the tour result; then cycle 2 in the order of the cycle 2 focus line below.
+- State: cycle 2 in progress. Fixed so far in cycle 2: R-020, R-021, R-051, R-044, R-046, R-047, R-035, R-036. Local commits may be ahead of origin; push only after the running android CI run ends.
+- Next action: read the ui-tests run for ViewfinderRtlTest, TouchTargetTest, UserStylesPanelTest, LargeTextCameraTest and record R-038/R-041/R-028/R-046; then image processing R-009, R-013, R-011, R-012, R-052, R-053, R-049, small controls; then a fresh 10-area pass and the cycle 2 report.
 - Merge new commits from `claude/presetcam-1.20-full-test` (never push there). Push at most once per finished CI run.
 - Local checks: `/home/claude/harness` (JVM build of domain + pure data codecs): `cd /home/claude/harness && timeout 2400 gradle --no-daemon -q --max-workers=2 test`. Android code is checked only by CI.
 - No physical phone here. Device tests = CI emulator. Phone-only checks are in `docs/NEEDS_HOUSSEM.md` and stay **unverified**.
@@ -104,8 +104,8 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-032 | 4 | P2 | Edits keyed by raw URI; trimmed at 500 | EditStore.kt:42-56 | open | | |
 | R-033 | 4 | P2 | A decode failure overwrites saved edits | EditStore.kt:23 | fixed | 4e8d676 | Unreadable edit file set aside as .damaged-<time> (newest 20 kept) before the editor starts blank; DamagedFilesTest 3/3 |
 | R-034 | 4 | P2 | Golden hour preset lacks its documented 0.6 look intensity | DefaultPresets.kt:118-131 vs PRESETS.md:43 | fixed | 2059c58 | GoldenHourPresetTest passes locally |
-| R-035 | 4 | P2 | Texture and grain not live during drag | EditorViewModel.kt:1271-1273 | open | | |
-| R-036 | 4 | P2 | Look overlay stale, histogram ignores look, copy/paste drops look, save race, GPU self-check coverage | various | open | | |
+| R-035 | 4 | P2 | Texture and grain not live during drag | EditorViewModel.kt:1271-1273 | fixed | 18b9bcc | DraftPolicyTest 2/2 (JVM); drag on phone unverified |
+| R-036 | 4 | P2 | Look overlay stale, histogram ignores look, copy/paste drops look, save race, GPU self-check coverage | various | fixed | 49a264b, 9720ce8, 834b311 | EditPasteTest 7/7, OverlayFitTest 2/2, DevelopSelfCheckTest 2/2 (JVM; every slider now in a start-up case). GPU check on emulator: next CI tour |
 | R-037 | 9 | — | No localisation: about 1,426 UI literals, no French or Arabic | strings.xml has only app_name | won't do | | Houssem, Dec 23 10:29: "No arabic frensh plz no need". App stays English. Area 9 target for French and Arabic strings removed by his decision, not lowered by me; RTL layout (R-038) still matters because an Arabic phone language turns the layout right to left |
 | R-038 | 9 | P1 | RTL breaks viewfinder geometry in 7 places | ViewfinderOverlays.kt:107, CameraControls.kt:671,680, ViewfinderExtras.kt:289, SceneChip.kt:153, CaptureExtrasOverlay.kt:120,148, CameraScreen.kt:568-570 | fixed | 15f1a4a | absoluteOffset/AbsoluteAlignment for sensor-placed marks; mode swipe follows reading order. ViewfinderRtlTest (emulator, LTR+RTL focus box). Arabic screenshot on phone: NEEDS_HOUSSEM #7 |
 | R-039 | 5 | P2 | Zoom row hidden on launch | CameraScreen.kt:308,772,923 | open, needs reference | | The quick-settings pill opens on launch and takes the zoom row's place (One UI layout commit e6cbc0d, by design). Samsung's S25 page says quick settings sit at the bottom and expand, but not whether zoom shows on launch (samsung.com/in/support/mobile-devices/changes-in-camera-controls-layout-on-galaxy-s25). Stock-camera launch screenshot: NEEDS_HOUSSEM #15 |
@@ -116,8 +116,8 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-043 | 7 | P2 | previewView.bitmap read on the main thread (9 sites); pro levels recompose per frame | CameraScreen.kt:338-671 | open, needs measurement | | PreviewView.getBitmap is main-thread only (documented on the View), so reads can't move off it; real fix is one shared sampled frame or an ImageAnalysis stream. Each read copies the whole view (about 11 MB). Frame-time trace on phone first: NEEDS_HOUSSEM #17 |
 | R-044 | 9 | P2 | AE/AF lock only on release | CameraScreen.kt viewfinder gesture | fixed | 44f226a | Lock fires mid-press after 550 ms still, as on an iPhone; the release does nothing. PressLockTest 2/2 |
 | R-045 | 9 | P2 | Camera and mic permissions asked together; not rechecked on resume | MainActivity.kt:386-399 | fixed | 39085d9 | Mic asked once (not every launch after a no); 'Mic off · tap to allow' asks again or opens app settings; both reread on ON_RESUME. MicRequestTest 2/2 (JVM). Dialog flow on device untested: NEEDS_HOUSSEM #18 |
-| R-046 | 9 | P2 | Large font scale clips camera controls | | open | | |
-| R-047 | 6 | P3 | Haptics missing on zoom snap and mode change | | open | | |
+| R-046 | 9 | P2 | Large font scale clips camera controls | CameraScreen root | fixed | 9eea0b5 | CameraTextScaleTest 1/1; LargeTextCameraTest (emulator) dispatched |
+| R-047 | 6 | P3 | Haptics missing on zoom snap and mode change | CameraScreen gestures | fixed | a657f82 | ZoomTickTest 2/2; feel on phone unverified |
 | R-048 | 6 | P3 | 17 raw tweens outside the motion tokens | | open | | |
 | R-049 | 7 | P3 | Cold start waits for ExtensionsManager; preview fps cap in bind key forces rebinds | | open | | |
 | R-050 | 10 | P3 | Raw exception text shown to users | EditorViewModel.kt:485,864,1258,1299,1528 | fixed | a5b483f | FailureText names a plain cause (moved or deleted, out of memory, no access, read/write); full text still in the log. FailureTextTest 2/2 |
