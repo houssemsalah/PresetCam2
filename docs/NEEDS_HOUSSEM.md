@@ -83,3 +83,11 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 2. In Lightroom Mobile, apply it to one photo from your S25 Ultra and export a JPEG.
 3. Install the latest debug APK, import the same preset, and apply it to the same photo in PresetCam's editor. Colour > Profile shows the Calibration sliders it set.
 4. Save, and send me both JPEGs. I'll tune how strong the primaries' hue and saturation are to match.
+
+## 25. A photo's edits come back when opened another way (R-032)
+
+1. Install the newest test APK from this branch.
+2. Open a photo from PresetCam's own gallery, move Exposure to +1, and go back.
+3. Open the same photo from Samsung Gallery with Share > PresetCam, or from the Files app with Open with > PresetCam.
+4. Tell me whether Exposure shows +1. If it shows 0, tell me which app you opened it from.
+

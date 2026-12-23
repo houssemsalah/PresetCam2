@@ -39,6 +39,11 @@ class LargeTextCameraTest {
         val node = compose.onNodeWithText("3.2x", useUnmergedTree = true).fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()
         node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-        assertFalse("The zoom number is clipped at 2x text", layouts.single().hasVisualOverflow)
+        val l = layouts.single()
+        // The sizes go in the message so a failure on the emulator says which way it overflows.
+        val why = "size ${l.size}, constraints ${l.layoutInput.constraints}, lines ${l.lineCount}, " +
+            "text width ${l.multiParagraph.width}, height ${l.multiParagraph.height}, " +
+            "width overflow ${l.didOverflowWidth}, height overflow ${l.didOverflowHeight}, font scale ${l.layoutInput.density.fontScale}"
+        assertFalse("The zoom number is clipped at 2x text: $why", l.hasVisualOverflow)
     }
 }
