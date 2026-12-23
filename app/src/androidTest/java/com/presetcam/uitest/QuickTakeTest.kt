@@ -27,11 +27,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * QuickTake on the emulator: in photo mode, hold the shutter, slide up to zoom, slide right onto
- * the lock, lift, stop with a tap; then a plain hold that ends when the finger lifts. The touches
+ * QuickTake on the emulator: in photo mode, hold the shutter, slide up to zoom, slide sideways and
+ * lift (no lock, so the take ends); then a plain hold that ends when the finger lifts. The touches
  * are real MotionEvents injected through UiAutomation, so the shutter's own gesture code runs.
  *
- * Results: ui-gallery/quick-take/summary.md with screenshots of the hold, the zoom and the lock.
+ * Results: ui-gallery/quick-take/summary.md with screenshots of the hold and the zoom.
  */
 @RunWith(AndroidJUnit4::class)
 class QuickTakeTest {
@@ -50,7 +50,7 @@ class QuickTakeTest {
 
     @Test
     fun holdSlideToZoomAndLock() {
-        Gallery.note(section, "# QuickTake: hold to record, slide up to zoom, slide right to lock (emulator, API ${Build.VERSION.SDK_INT})\n")
+        Gallery.note(section, "# QuickTake: hold to record, slide up to zoom, no slide-to-lock (emulator, API ${Build.VERSION.SDK_INT})\n")
         Gallery.note(section, "| Check | Verdict | Detail |")
         Gallery.note(section, "|---|---|---|")
         val extras = (Gallery.target.applicationContext as PresetCamApp).container.cameraExtras
@@ -64,7 +64,7 @@ class QuickTakeTest {
         val startZoom = camera().uiState.value.working.zoomRatio
         Gallery.note(section, "- Camera zoom range ${caps?.minZoom}..${caps?.maxZoom}, start ${startZoom}x")
 
-        check("Holding the shutter starts a video and shows the lock") {
+        check("Holding the shutter starts a video") {
             press()
             waitFor("hold-to-record take", 8_000) { extras.quickTake.value }
             waitFor("recording", 8_000) { device.hasObject(By.desc(Pattern.compile("Stop recording.*"))) }
@@ -91,20 +91,13 @@ class QuickTakeTest {
             val now = camera().uiState.value.working.zoomRatio
             if ((caps?.maxZoom ?: 1f) > startZoom * 1.05f && now >= before) error("zoom did not fall: $before -> $now")
         }
-        check("Sliding right onto the lock keeps recording after the finger lifts") {
-            val lockPx = 110f * Gallery.target.resources.displayMetrics.density
-            slideTo(fx + lockPx, fy, steps = 15, totalMs = 400)
+        check("Sliding sideways locks nothing: the take ends when the finger lifts and the photo zoom comes back") {
+            val sidePx = 110f * Gallery.target.resources.displayMetrics.density
+            slideTo(fx + sidePx, fy, steps = 15, totalMs = 400)
             SystemClock.sleep(400)
-            shot("locked")
+            shot("slid-sideways")
             release()
-            SystemClock.sleep(1500)
-            if (!extras.quickTake.value) error("the take ended when the finger lifted after the lock")
-            shot("locked-after-lift")
-        }
-        check("A tap stops the locked take and the photo zoom comes back") {
-            val stop = device.wait(Until.findObject(By.desc(Pattern.compile("Stop recording.*"))), 4_000) ?: error("no stop button")
-            stop.click()
-            waitFor("take finished", 20_000) { !extras.quickTake.value }
+            waitFor("take finished after lift", 20_000) { !extras.quickTake.value }
             waitFor("zoom back to ${startZoom}x", 8_000) { abs(camera().uiState.value.working.zoomRatio - startZoom) < 0.05f }
             waitFor("back on the photo shutter", 10_000) { device.hasObject(By.desc(Pattern.compile("Take photo.*"))) }
         }

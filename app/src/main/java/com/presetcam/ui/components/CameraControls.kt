@@ -156,7 +156,7 @@ fun ShutterButton(
     // inside the ring, and busy shrinks the disc so the ring shows.
     // QuickTake: while the finger is down and not locked, the disc is a big red record button that
     // follows the finger toward the lock; once locked or lifted it is the usual stop square.
-    val quickHold = onHoldLock != null && holdState?.holding == true && holdState.locked.not()
+    val quickHold = (onHoldLock != null || onHoldDrag != null) && holdState?.holding == true && holdState.locked.not()
     val innerSize by animateDpAsState(
         when {
             quickHold -> 58.dp
@@ -217,7 +217,8 @@ fun ShutterButton(
                     } else {
                         hold()
                         val lock = currentHoldLock
-                        if (lock == null) {
+                        val drag = currentHoldDrag
+                        if (lock == null && drag == null) {
                             waitForUpOrCancellation()
                             currentHoldEnd()
                         } else {
@@ -231,8 +232,8 @@ fun ShutterButton(
                                     if (!change.pressed) break
                                     val dx = change.position.x - down.position.x
                                     currentHoldDrag?.invoke(down.position.y - change.position.y)
-                                    state?.progress = QuickTakeLock.progress(dx, lockDistance)
-                                    if (!locked && QuickTakeLock.locks(dx, lockDistance)) {
+                                    if (lock != null) state?.progress = QuickTakeLock.progress(dx, lockDistance)
+                                    if (lock != null && !locked && QuickTakeLock.locks(dx, lockDistance)) {
                                         locked = true
                                         state?.locked = true
                                         lock()
@@ -277,7 +278,7 @@ fun ShutterButton(
                 .clip(RoundedCornerShape(corner))
                 .background(if (enabled) inner else inner.copy(alpha = 0.4f)),
         )
-        if (onHoldLock != null) {
+        if (onHoldLock != null || onHoldDrag != null) {
             QuickTakeZoomReadout(zoomReadout, size)
         }
         if (progress != null) {

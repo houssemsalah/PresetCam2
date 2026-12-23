@@ -1083,7 +1083,7 @@ fun CameraScreen(
                 }
                 }
                 // QuickTake, as on the iPhone: hold the shutter in photo mode to record, slide up to
-                // zoom (down to zoom out), slide right onto the lock to keep recording hands-free.
+                // zoom (down to zoom out); the take ends when the finger lifts.
                 val shutterHold = remember { ShutterHoldState() }
                 val holdDensity = LocalDensity.current
                 val holdScreenPx = with(holdDensity) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
@@ -1190,12 +1190,7 @@ fun CameraScreen(
                         } else {
                             viewModel::stopBurst
                         },
-                        holdHint = if (holdRecords) "Hold to record a video, slide up to zoom, slide right to keep recording" else "Hold for burst",
-                        onHoldLock = if (holdRecords) {
-                            { if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
-                        } else {
-                            null
-                        },
+                        holdHint = if (holdRecords) "Hold to record a video, slide up to zoom" else "Hold for burst",
                         onHoldDrag = if (holdRecords) {
                             { travelUp ->
                                 holdZoom?.let { z ->

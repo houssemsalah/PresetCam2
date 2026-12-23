@@ -91,7 +91,7 @@ fun CameraExtrasShootingRows(presets: List<CameraPreset>, burstOnHold: Boolean, 
         label = { it.label },
         description = {
             when (it) {
-                HoldShutter.RECORD_VIDEO -> "Records while you hold it in photo mode; slide left to keep recording hands-free"
+                HoldShutter.RECORD_VIDEO -> "Records while you hold it in photo mode; slide up to zoom"
                 HoldShutter.BURST -> "Photos keep coming while you hold it (up to 50)"
                 HoldShutter.NOTHING -> "Holding works like a tap"
             }
