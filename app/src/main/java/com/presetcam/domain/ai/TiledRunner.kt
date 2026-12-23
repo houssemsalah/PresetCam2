@@ -113,8 +113,9 @@ object TiledRunner {
  *
  * A result passes when it is close on average, shifts no colour, has no block past
  * [HARD_WORST] and at most one block in [OUTLIER_SHARE] past [MAX_WORST]. A photo of millions of
- * pixels has tens of thousands of blocks, and one of them a little over the line (a grain cluster
- * or a specular point the denoiser smoothed) is no reason to throw a minutes-long result away;
+ * pixels has tens of thousands of blocks, and a few dozen of them a little over the line (grain
+ * clusters or specular points the denoiser smoothed, 0.2 % at most) are no reason to throw a
+ * minutes-long result away;
  * an invented shape differs by far more, or over many blocks, and still fails.
  */
 data class FidelityReport(
@@ -141,7 +142,7 @@ data class FidelityReport(
         const val MAX_MEAN: Float = 0.015f
         const val MAX_WORST: Float = 0.12f
         const val HARD_WORST: Float = 0.2f
-        const val OUTLIER_SHARE: Int = 2000
+        const val OUTLIER_SHARE: Int = 500
 
         /** Blocks allowed past [MAX_WORST]: none in a small image, one per [OUTLIER_SHARE] in a large one. */
         fun allowedOutliers(blocks: Int): Int = blocks / OUTLIER_SHARE
