@@ -3,17 +3,17 @@
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Panorama, RAW HDR
 - Beauty: label not on screen, set directly
-- capture-beauty: saved 1280×960 in 28611 ms. Message: No face found: saved without retouch
+- capture-beauty: saved 1280×960 in 83736 ms. Message: none
 - ok: Mode Beauty
 - Auto: label not on screen, set directly
-- capture-auto: saved 1280×960 in 26438 ms. Message: none
+- capture-auto: saved 1280×960 in 57764 ms. Message: none
 - ok: Mode Auto
-- capture-photo: saved 1280×960 in 13631 ms. Message: none
+- capture-photo: saved 1280×960 in 17292 ms. Message: none
 - ok: Mode Photo
 - Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
 - ok: Mode Video
 - Pro: label not on screen, set directly
-- capture-pro: saved 1280×960 in 10834 ms. Message: none
+- capture-pro: saved 1280×960 in 16021 ms. Message: none
 - ok: Mode Pro
 - Pro video: label not on screen, set directly
 - ok: Mode Pro video
@@ -21,14 +21,14 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Mode Panorama
 - RAW HDR: label not on screen, set directly
 - ok: Mode RAW HDR
-- capture-look-mono-red-teal: saved 1280×960 in 10533 ms. Message: none
-- ok: Looks panel
+- capture-look-mono-red-teal: saved 1280×960 in 15419 ms. Message: none
+- FAIL: Looks panel: StaleObjectException: null
 - ok: Front camera
 - ok: Live sensor info
 - ok: Preset editor sheet
 - ok: Settings pages
 - ok: Camera Lab
-- capture-for-editor: saved 1280×960 in 2219 ms. Message: none
+- capture-for-editor: saved 1280×960 in 11585 ms. Message: none
 - Editor from the camera thumbnail: opened with 960x1280
 - ok: Gallery opens from the camera thumbnail, Edit opens the editor
 - ok: Editor opens from Settings
@@ -86,9 +86,9 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Colour slider Saturation
 - ok: Colour sub-sliders appear under a used slider
 - ok: Effects tab
-- Effects / Texture: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0 (1 double tap(s) missed the first time)
+- Effects / Texture: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
 - ok: Effects slider Texture
-- Effects / Clarity: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
+- Effects / Clarity: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0 (1 double tap(s) missed the first time)
 - ok: Effects slider Clarity
 - Effects / Dehaze: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
 - ok: Effects slider Dehaze
@@ -112,16 +112,19 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Effects Reset: Effects is default again: true
 - ok: Group Reset button
 - AI denoise without a model says: AI denoise needs a 63 MB download. It runs on the phone after that.; models sheet open: true
-- Denoise model downloaded from the app in 10 s
-- AI denoise preview took 90 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 3 min on this phone. It starts when you tap Apply and goes on while you edit
+- Denoise model downloaded from the app in 13 s
+- AI denoise preview took 158 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 4 min on this phone. It starts when you tap Apply and goes on while you edit
 - ok: AI tab: download the denoise model and run it
 - Compare mode now SIDE_BY_SIDE, against: Original
 - ok: Compare: before and after, side by side, off
-- Histogram shown: true; shadows clipped 0.08712333, highlights clipped 0.022756053
-- Clipping view on: true, label shown: true
+- Histogram shown: true; shadows clipped 0.087120645, highlights clipped 0.022756053
+- Clipping view on: true, label shown: false
 - ok: Histogram and clipping
-- FAIL: Hold to compare (button and long press on the photo): StaleObjectException: null
-- FAIL: History and versions: IllegalStateException: Not on screen: BySelector [RES='\Qeditor_more\E']
+- Long press on the photo shows: no Before label
+- ok: Hold to compare (button and long press on the photo)
+- History: 115 entries (Colour noise 0, Sharpening 75, Exposure +1.25, Vignette -40, Grain 30, Reset Effects), at 114
+- Saved a version, jumped to step 57, restored the version: settings back to 5 changed sliders; versions [Test version]
+- ok: History and versions
 - Detail patch while zoomed in: false
 - Detail patch after zooming out: false
 - ok: Pinch zoom and full-size detail
@@ -137,4 +140,4 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Gallery Edit with PresetCam: editor opened 512x512
 - ok: Gallery Edit with PresetCam
 
-2 step(s) failed.
+1 step(s) failed.
