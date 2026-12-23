@@ -1,6 +1,9 @@
 package com.presetcam.domain.ai
 
 import com.presetcam.domain.image.Plane
+import com.presetcam.domain.inpaint.HoleMask
+import com.presetcam.domain.inpaint.InpaintImage
+import com.presetcam.domain.inpaint.PatchMatchInpainter
 import com.presetcam.domain.retouch.Box
 import com.presetcam.domain.retouch.RgbImage
 import kotlin.math.ceil
@@ -23,7 +26,10 @@ data class PixelRect(val left: Int, val top: Int, val width: Int, val height: In
  * the surroundings to know what belongs there. Only the painted area, grown a little to catch
  * the object's edge and soft shadow, is replaced; everything else in the photo stays bit for bit
  * as it was. Because the model works at 512 px, a crop larger than that comes back softer than
- * the photo, so the photo's own grain is measured around the hole and added back inside it.
+ * the photo. So for a large crop the model only decides what goes in the hole, and content-aware
+ * fill then rebuilds that layout from the photo's own pixels at up to [REFINE_MAX_SIDE], the way
+ * pro tools pair a generative model with patch synthesis. Any detail still missing is measured
+ * around the hole and added back as the photo's own grain.
  */
 object Inpaint {
     /** The model's fixed input size. */
@@ -43,6 +49,15 @@ object Inpaint {
 
     /** Width of the soft blend at model scale, in pixels. */
     const val FEATHER_PX: Int = 3
+
+    /** A crop this many times the model's side or more gets the full-resolution rebuild. */
+    const val REFINE_FROM: Float = 1.4f
+
+    /** Longest side of the full-resolution rebuild: past it the rebuilt fill is enlarged the rest of the way. */
+    const val REFINE_MAX_SIDE: Int = 1536
+
+    /** Mean patch error (per channel, 0..1 squared) above which the photo held nothing that fits: keep the AI fill. */
+    const val REFINE_MAX_ERROR: Float = 0.01f
 
     /** A painted area larger than this share of the crop is beyond what the model fills well. */
     const val MAX_HOLE_SHARE: Float = 0.6f
@@ -105,7 +120,7 @@ object Inpaint {
      *
      * @return the blend weight used at each crop pixel, so the caller writes back only what changed.
      */
-    fun merge(crop: RgbImage, prepared: Prepared, output: FloatArray, amount: Float, seed: Int): Plane {
+    fun merge(crop: RgbImage, prepared: Prepared, output: FloatArray, amount: Float, seed: Int, refine: Boolean = true): Plane {
         val n = SIZE * SIZE
         require(output.size == 3 * n) { "Model output must be 3 × $SIZE × $SIZE" }
         val w = crop.width
@@ -116,7 +131,8 @@ object Inpaint {
         val reach = dilate(prepared.hole, FEATHER_PX)
         for (i in 0 until n) soft.values[i] = if (reach.values[i] > 0f) max(soft.values[i], prepared.hole.values[i]) else 0f
         val alpha = resize(soft, w, h)
-        val big = fill.map { resize(it, w, h) }
+        val enlarged = fill.map { resize(it, w, h) }
+        val big = if (refine && max(w, h) >= SIZE * REFINE_FROM) rebuild(crop, enlarged, alpha) ?: enlarged else enlarged
         val strength = amount.coerceIn(0f, 1f)
         for (i in 0 until w * h) alpha.values[i] = (alpha.values[i] * strength).coerceIn(0f, 1f)
         val grain = grainToAdd(crop, big, alpha)
@@ -132,6 +148,36 @@ object Inpaint {
             }
         }
         return alpha
+    }
+
+    /**
+     * Rebuilds the enlarged AI [fill] from the photo's own pixels with content-aware fill, at the
+     * crop's size or [REFINE_MAX_SIDE], whichever is smaller. The AI fill is the starting layout, so
+     * what goes in the hole stays the model's choice; only the texture becomes real. Returns null
+     * when the photo holds nothing that fits, so the AI fill is kept.
+     */
+    internal fun rebuild(crop: RgbImage, fill: List<Plane>, alpha: Plane): List<Plane>? {
+        val w = crop.width
+        val h = crop.height
+        val k = min(1f, REFINE_MAX_SIDE / max(w, h).toFloat())
+        val ww = max(1, (w * k).roundToInt())
+        val wh = max(1, (h * k).roundToInt())
+        val photo = interleave(crop.channels.map { resize(it, ww, wh) })
+        val guide = interleave(fill.map { resize(it, ww, wh) })
+        val soft = resize(alpha, ww, wh)
+        // Everything the blend touches is rebuilt, so no half-real, half-AI ring is left at the edge.
+        val mask = HoleMask(ww, wh, BooleanArray(ww * wh) { soft.values[it] > 0.02f })
+        if (mask.bounds() == null) return null
+        val result = PatchMatchInpainter().fill(photo, mask, guide = guide)
+        if (result.meanPatchDistance > REFINE_MAX_ERROR) return null
+        return List(3) { c -> resize(Plane(ww, wh, FloatArray(ww * wh) { i -> result.image.data[i * 3 + c] }), w, h) }
+    }
+
+    private fun interleave(channels: List<Plane>): InpaintImage {
+        val p = channels[0]
+        val out = InpaintImage(p.width, p.height)
+        for (i in 0 until p.width * p.height) for (c in 0 until 3) out.data[i * 3 + c] = channels[c].values[i]
+        return out
     }
 
     /**

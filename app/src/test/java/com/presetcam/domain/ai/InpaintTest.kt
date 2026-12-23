@@ -112,4 +112,58 @@ class InpaintTest {
         val small = Inpaint.resize(p, 512, 512)
         assertEquals(p.values.average(), small.values.average(), 0.003)
     }
+
+    private fun RgbImage.copy() = RgbImage(r.copy(), g.copy(), b.copy())
+
+    /** Mean step between neighbours inside a circle, across (x) and down (y). */
+    private fun steps(p: Plane, cx: Float, cy: Float, r: Float): Pair<Float, Float> {
+        var ax = 0.0
+        var ay = 0.0
+        var n = 0
+        for (y in 0 until p.height - 1) for (x in 0 until p.width - 1) {
+            val dx = x - cx
+            val dy = y - cy
+            if (dx * dx + dy * dy >= r * r) continue
+            val i = y * p.width + x
+            ax += abs(p.values[i + 1] - p.values[i])
+            ay += abs(p.values[i + p.width] - p.values[i])
+            n++
+        }
+        return (ax / n).toFloat() to (ay / n).toFloat()
+    }
+
+    @Test
+    fun aLargeEraseIsRebuiltFromThePhotosOwnTextureNotNoise() {
+        val w = 900
+        // Fine vertical stripes, like a fence or fabric weave: a soft enlarged fill loses them.
+        fun plane(base: Float) = Plane(w, w, FloatArray(w * w) { i -> base + if ((i % w) / 3 % 2 == 0) 0.08f else -0.08f })
+        val img = RgbImage(plane(0.45f), plane(0.5f), plane(0.4f))
+        val mask = disc(w, w, 450f, 450f, 120f)
+        val p = requireNotNull(Inpaint.prepare(img, mask))
+        // The model's layout: the right colour, no texture (what a 512 px fill looks like enlarged).
+        val out = FloatArray(3 * 512 * 512)
+        for (c in 0 until 3) out.fill(listOf(0.45f, 0.5f, 0.4f)[c] * 2f - 1f, c * 512 * 512, (c + 1) * 512 * 512)
+        val rebuilt = img.copy()
+        Inpaint.merge(rebuilt, p, out, 1f, seed = 4)
+        val (across, down) = steps(rebuilt.g, 450f, 450f, 80f)
+        assertTrue("stripes come back: across $across, down $down", across > 0.03f && across > down * 4f)
+        // The colour stays the AI's choice: the mean inside matches the surroundings.
+        var sum = 0.0
+        var n = 0
+        for (y in 400 until 500) for (x in 400 until 500) { sum += rebuilt.g.values[y * w + x]; n++ }
+        assertEquals(0.5, sum / n, 0.03)
+    }
+
+    @Test
+    fun aSmallCropKeepsTheModelsFillAsItIs() {
+        val img = photo(400, 400, 0.0f)
+        val mask = disc(400, 400, 200f, 200f, 50f)
+        val p = requireNotNull(Inpaint.prepare(img, mask))
+        val out = FloatArray(3 * 512 * 512) { 0f }
+        val a = img.copy()
+        val b = img.copy()
+        Inpaint.merge(a, p, out, 1f, seed = 1, refine = true)
+        Inpaint.merge(b, p, out, 1f, seed = 1, refine = false)
+        assertTrue(a.g.values.contentEquals(b.g.values))
+    }
 }
