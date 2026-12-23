@@ -131,15 +131,18 @@ object LightroomFieldCatalog {
         mapped("Saturation", p, DevelopParam.SATURATION)
 
         val tc = LightroomPanel.TONE_CURVE
-        val curveNote = "PresetCam has no tone curve yet; the curve is kept with the import and can be baked to a lookup table."
+        val curveNote = "Applied as PresetCam's own point curve; Lightroom's spline can differ very slightly."
         listOf("ToneCurvePV2012", "ToneCurvePV2012Red", "ToneCurvePV2012Green", "ToneCurvePV2012Blue").forEach {
-            list.add(LightroomField(it, tc, FieldSupport.KEPT, impact = Impact.HIGH, note = curveNote))
+            approx(it, tc, null, null, curveNote)
         }
-        listOf("ParametricShadows", "ParametricDarks", "ParametricLights", "ParametricHighlights").forEach { kept(it, tc, 0.0, Impact.HIGH, curveNote) }
-        kept("ParametricShadowSplit", tc, 25.0, Impact.LOW, curveNote)
-        kept("ParametricMidtoneSplit", tc, 50.0, Impact.LOW, curveNote)
-        kept("ParametricHighlightSplit", tc, 75.0, Impact.LOW, curveNote)
-        list.add(LightroomField("ToneCurve", LightroomPanel.LEGACY, FieldSupport.KEPT, impact = Impact.HIGH, note = "An old process version's curve, kept as the master curve when the preset has no newer one."))
+        mapped("ParametricHighlights", tc, DevelopParam.CURVE_HIGHLIGHTS)
+        mapped("ParametricLights", tc, DevelopParam.CURVE_LIGHTS)
+        mapped("ParametricDarks", tc, DevelopParam.CURVE_DARKS)
+        mapped("ParametricShadows", tc, DevelopParam.CURVE_SHADOWS)
+        mapped("ParametricShadowSplit", tc, DevelopParam.CURVE_SPLIT_SHADOWS)
+        mapped("ParametricMidtoneSplit", tc, DevelopParam.CURVE_SPLIT_MIDTONES)
+        mapped("ParametricHighlightSplit", tc, DevelopParam.CURVE_SPLIT_HIGHLIGHTS)
+        approx("ToneCurve", LightroomPanel.LEGACY, null, null, "An old process version's curve, applied as the master curve when the preset has no newer one.")
         meta("ToneCurveName", "ToneCurveName2012")
 
         val mix = LightroomPanel.COLOR_MIXER

@@ -152,6 +152,11 @@ dependencies {
     implementation(libs.mlkit.image.labeling)
     implementation(libs.mlkit.pose.detection)
     implementation(libs.mlkit.document.scanner)
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
+    implementation(libs.media3.common)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
     // On-device AI editing. Runtime only: models are downloaded on demand, none are bundled.
     implementation(libs.tflite)
     implementation(libs.tflite.gpu)

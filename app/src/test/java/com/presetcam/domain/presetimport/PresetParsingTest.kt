@@ -1,6 +1,7 @@
 package com.presetcam.domain.presetimport
 
 import com.presetcam.domain.develop.DevelopParam
+import com.presetcam.domain.develop.DevelopSection
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -176,7 +177,8 @@ class PresetParsingTest {
     @Test
     fun everyPresetCamSliderHasALightroomSource() {
         val mapped = LightroomFieldCatalog.fields.mapNotNull { it.param }.toSet()
-        val missing = DevelopParam.entries.filter { it !in mapped }
+        // PresetCam's own colour profiles have no Lightroom counterpart, so their amount has none either.
+        val missing = DevelopParam.entries.filter { it !in mapped && it.section != DevelopSection.PROFILE }
         assertTrue("No Lightroom source for: $missing", missing.isEmpty())
     }
 
@@ -184,10 +186,11 @@ class PresetParsingTest {
     fun missingListCoversTheBigGaps() {
         val missing = LightroomFieldCatalog.missingInPresetCam()
         val names = missing.values.flatten().map { it.name }.toSet()
-        assertTrue(names.containsAll(listOf("ToneCurvePV2012", "ParametricShadows", "RedHue", "Look", "MaskGroupBasedCorrections", "PointColors", "LensProfileEnable")))
+        assertTrue(names.containsAll(listOf("RedHue", "Look", "MaskGroupBasedCorrections", "PointColors", "LensProfileEnable")))
         assertFalse("mapped sliders aren't missing", "Exposure2012" in names)
+        assertFalse("the tone curve is applied now", "ParametricShadows" in names || "ToneCurvePV2012" in names)
         val md = LightroomFieldCatalog.missingAsMarkdown()
-        assertTrue(md.contains("## Tone curve"))
+        assertFalse(md.contains("## Tone curve"))
         assertTrue(md.contains("## Calibration"))
     }
 

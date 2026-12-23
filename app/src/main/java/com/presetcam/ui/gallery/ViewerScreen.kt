@@ -134,6 +134,8 @@ fun ViewerScreen(
     // The photo the looks view is on, held by address: saving a copy adds a photo to the list.
     var looksUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var looksStart by remember { mutableStateOf<Pair<Look?, Float>?>(null) }
+    // The video open in the video editor (trim, speed, sound, rotate), as in Samsung Gallery.
+    var videoEditFor by remember { mutableStateOf<GalleryItem?>(null) }
 
     if (items.isEmpty()) {
         LaunchedEffect(Unit) { onBack() }
@@ -184,6 +186,23 @@ fun ViewerScreen(
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp))
             }
         }
+        return
+    }
+
+    val videoTarget = videoEditFor
+    if (videoTarget != null) {
+        val name = remember(videoTarget.uri) { displayName(context, videoTarget) }
+        VideoEditorScreen(
+            item = videoTarget,
+            name = name,
+            diagnostics = viewModel.diagnostics,
+            onClose = { videoEditFor = null },
+            onSaved = { _, summary ->
+                videoEditFor = null
+                viewModel.refresh()
+                scope.launch { snackbar.showSnackbar("New video saved: $summary", duration = SnackbarDuration.Short) }
+            },
+        )
         return
     }
 
@@ -317,6 +336,9 @@ fun ViewerScreen(
                             looksStart = null
                             looksUri = item.uri
                         }
+                    }
+                    if (item.isVideo) {
+                        ViewerAction(Icons.Outlined.Edit, "Edit video") { videoEditFor = item }
                     }
                     ViewerAction(Icons.Outlined.Share, "Share") { share(context, item) }
                     if (item.id >= 0) ViewerAction(Icons.Outlined.Delete, "Delete") { viewModel.delete(item) }
@@ -542,3 +564,14 @@ private fun openExternally(context: Context, item: GalleryItem): Boolean {
 
 private const val SCREEN_EDGE = 2048
 private const val VIDEO_POSTER_PX = 1024
+
+/** The file's own name ("VID_20261223.mp4"), or a name from its date when the phone doesn't say. */
+private fun displayName(context: Context, item: GalleryItem): String {
+    val fromStore = runCatching {
+        context.contentResolver.query(item.uri, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+    return fromStore?.takeIf { it.isNotBlank() }
+        ?: "Video " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date(item.timeMillis))
+}

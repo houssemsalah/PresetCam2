@@ -1,6 +1,9 @@
 package com.presetcam.domain.presetimport
 
+import com.presetcam.domain.develop.CurveChannel
 import com.presetcam.domain.develop.DevelopParam
+import com.presetcam.domain.develop.PointCurves
+import com.presetcam.domain.develop.CurvePoint as DevelopCurvePoint
 import com.presetcam.domain.develop.DevelopSettings
 import kotlin.math.abs
 import kotlin.math.sign
@@ -63,6 +66,7 @@ object LightroomPresetMapper {
         val notes = ArrayList<ImportNote>()
         val applied = ArrayList<String>()
         val handled = HashSet<String>()
+        var pointCurves = PointCurves.NONE
 
         fun run(fallbackName: String?): PresetImportResult {
             mapLegacyTone()
@@ -74,7 +78,7 @@ object LightroomPresetMapper {
             mapSplitToningBlending()
             mapNested()
 
-            val settings = DevelopSettings().with(target)
+            val settings = DevelopSettings().with(target).with(pointCurves)
             reportClamped(settings)
             return PresetImportResult(
                 name = raw.name ?: cleanPresetName(fallbackName) ?: DEFAULT_NAME,
@@ -215,21 +219,28 @@ object LightroomPresetMapper {
                 green = PointCurve(raw.curves["ToneCurvePV2012Green"].orEmpty()),
                 blue = PointCurve(raw.curves["ToneCurvePV2012Blue"].orEmpty()),
             )
-            fun describe(points: List<CurvePoint>) = points.joinToString(" ") { "${it.x.toInt()},${it.y.toInt()}" }
+            // The editor has Lightroom's curves now: the parametric sliders map one to one and the
+            // point curves become PresetCam's own (0..255 to 0..1).
+            val p = curve.parametric
+            put(DevelopParam.CURVE_HIGHLIGHTS, p.highlights.toDouble(), "ParametricHighlights")
+            put(DevelopParam.CURVE_LIGHTS, p.lights.toDouble(), "ParametricLights")
+            put(DevelopParam.CURVE_DARKS, p.darks.toDouble(), "ParametricDarks")
+            put(DevelopParam.CURVE_SHADOWS, p.shadows.toDouble(), "ParametricShadows")
+            put(DevelopParam.CURVE_SPLIT_SHADOWS, p.shadowSplit.toDouble(), "ParametricShadowSplit")
+            put(DevelopParam.CURVE_SPLIT_MIDTONES, p.midtoneSplit.toDouble(), "ParametricMidtoneSplit")
+            put(DevelopParam.CURVE_SPLIT_HIGHLIGHTS, p.highlightSplit.toDouble(), "ParametricHighlightSplit")
+            if (!p.isIdentity) applied.add("ParametricShadows")
+            fun points(c: PointCurve) = if (c.isIdentity) emptyList() else c.points.map { DevelopCurvePoint(it.x / 255f, it.y / 255f) }
+            pointCurves = PointCurves.NONE
+                .with(CurveChannel.MASTER, points(curve.master))
+                .with(CurveChannel.RED, points(curve.red))
+                .with(CurveChannel.GREEN, points(curve.green))
+                .with(CurveChannel.BLUE, points(curve.blue))
             val pv = if (raw.curves["ToneCurvePV2012"] != null) "ToneCurvePV2012" else "ToneCurve"
-            if (!curve.master.isIdentity) note(pv, describe(curve.master.points), NoteKind.KEPT, "")
-            if (!curve.red.isIdentity) note("ToneCurvePV2012Red", describe(curve.red.points), NoteKind.KEPT, "")
-            if (!curve.green.isIdentity) note("ToneCurvePV2012Green", describe(curve.green.points), NoteKind.KEPT, "")
-            if (!curve.blue.isIdentity) note("ToneCurvePV2012Blue", describe(curve.blue.points), NoteKind.KEPT, "")
-            if (!curve.parametric.isIdentity) {
-                val p = curve.parametric
-                note(
-                    "ParametricShadows",
-                    "shadows ${p.shadows.toInt()}, darks ${p.darks.toInt()}, lights ${p.lights.toInt()}, highlights ${p.highlights.toInt()}",
-                    NoteKind.KEPT,
-                    "PresetCam has no tone curve yet; the parametric curve is kept (its shape is an approximation of Lightroom's).",
-                )
-            }
+            if (!curve.master.isIdentity) applied.add(pv)
+            if (!curve.red.isIdentity) applied.add("ToneCurvePV2012Red")
+            if (!curve.green.isIdentity) applied.add("ToneCurvePV2012Green")
+            if (!curve.blue.isIdentity) applied.add("ToneCurvePV2012Blue")
             return curve
         }
 

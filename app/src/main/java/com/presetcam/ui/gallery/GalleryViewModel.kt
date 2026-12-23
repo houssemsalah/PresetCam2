@@ -32,7 +32,7 @@ class GalleryViewModel(
     val library: MediaLibrary,
     private val saver: LookCopySaver,
     private val edits: EditStore,
-    private val diagnostics: DiagnosticsLog,
+    val diagnostics: DiagnosticsLog,
     private val batch: BatchEditor,
     private val clipboard: EditClipboardStore,
     private val saveScan: suspend (GmsDocumentScanningResult) -> DocumentScans.Saved,

@@ -1,6 +1,9 @@
 package com.presetcam.domain.presetimport
 
+import com.presetcam.domain.develop.CurveChannel
+import com.presetcam.domain.develop.CurvePoint as DevelopCurvePoint
 import com.presetcam.domain.develop.DevelopParam
+import com.presetcam.domain.develop.PointCurves
 import com.presetcam.domain.develop.DevelopSettings
 import kotlinx.serialization.Serializable
 
@@ -102,7 +105,15 @@ data class PresetImportResult(
         val a = amount.coerceIn(0f, MAX_AMOUNT)
         if (a == 1f) return settings
         val scaled = settings.values.mapValues { (p, v) -> if (p in UNSCALED) v else p.default + (v - p.default) * a }
-        return DevelopSettings().with(scaled)
+        // The point curves move toward the straight line by the same amount, and the profile stays.
+        fun soften(points: List<DevelopCurvePoint>) = points.map { DevelopCurvePoint(it.x, (it.x + (it.y - it.x) * a).coerceIn(0f, 1f)) }
+        val c = settings.curve
+        val curve = PointCurves.NONE
+            .with(CurveChannel.MASTER, soften(c.master))
+            .with(CurveChannel.RED, soften(c.red))
+            .with(CurveChannel.GREEN, soften(c.green))
+            .with(CurveChannel.BLUE, soften(c.blue))
+        return DevelopSettings(profile = settings.profile).with(scaled).with(curve)
     }
 
     companion object {
@@ -117,6 +128,9 @@ data class PresetImportResult(
             DevelopParam.GRADE_GLOBAL_HUE,
             DevelopParam.GRADE_BLENDING,
             DevelopParam.GRADE_BALANCE,
+            DevelopParam.CURVE_SPLIT_SHADOWS,
+            DevelopParam.CURVE_SPLIT_MIDTONES,
+            DevelopParam.CURVE_SPLIT_HIGHLIGHTS,
             DevelopParam.VIGNETTE_MIDPOINT,
             DevelopParam.VIGNETTE_FEATHER,
             DevelopParam.VIGNETTE_ROUNDNESS,
