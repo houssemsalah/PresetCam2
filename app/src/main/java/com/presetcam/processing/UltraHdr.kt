@@ -29,6 +29,12 @@ object UltraHdr {
         bitmap.gainmap = gainmap(HighlightGainMap.build(pixels, maxStops))
     }
 
+    /** Attaches [map], built for [bitmap]'s pixels (a bracket's scene map, R-010), to [bitmap]. */
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    fun attach(bitmap: Bitmap, map: HighlightGainMap.Map) {
+        bitmap.gainmap = gainmap(map)
+    }
+
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun gainmap(map: HighlightGainMap.Map): Gainmap {
         val alpha = createBitmap(map.width, map.height, Bitmap.Config.ALPHA_8)

@@ -12,6 +12,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.capture.BracketPlanner
 import com.presetcam.domain.hdr.HighlightGainMap
+import com.presetcam.domain.hdr.SceneGainMap
 import com.presetcam.domain.image.MemoryBudget
 import com.presetcam.domain.stack.ArgbFrame
 import com.presetcam.domain.stack.ExposureFusion
@@ -103,12 +104,13 @@ class StackProcessor(
         val heap = HeapMonitor.start()
         return try {
             val started = System.currentTimeMillis()
-            val (merged, reference, note, out) = when {
+            val result = when {
                 mode == MultiFrame.HDR -> fuse(shots, progress)
                 mode == MultiFrame.FOCUS_STACK -> focusStack(shots, progress)
                 mode.isTimeStack -> timeStack(mode, shots, progress)
                 else -> stack(mode, shots, hiRes, progress)
             }
+            val (merged, reference, note, out) = result
             val report = MergeReport(
                 mode = mode,
                 epochMs = System.currentTimeMillis(),
@@ -131,7 +133,7 @@ class StackProcessor(
             progress("Saving")
             val saveStarted = System.currentTimeMillis()
             val stops = if (mode == MultiFrame.HDR) HighlightGainMap.HDR_STOPS else HighlightGainMap.DEFAULT_STOPS
-            val uri = save(merged, reference, target, stops) ?: return Result.Failed("The photo could not be saved")
+            val uri = save(merged, reference, target, stops, result.gainMap) ?: return Result.Failed("The photo could not be saved")
             val saveMs = System.currentTimeMillis() - saveStarted
             diagnostics.event(TAG, "$mode timings: merge ${report.durationMs} ms, encode and save $saveMs ms, ${heap.summary()}")
             Result.Saved(uri, shots.size, note, report.durationMs, saveMs)
@@ -238,7 +240,14 @@ class StackProcessor(
         Merged(frame, shots.first(), note, StackPipeline.Output(frame, 0, stack.frames, 1f, note))
     }
 
-    private data class Merged(val frame: ArgbFrame, val reference: Shot, val note: String?, val output: StackPipeline.Output)
+    /** [gainMap]: an HDR bracket's map from the scene's real brightness (R-010); others get the highlight map. */
+    private data class Merged(
+        val frame: ArgbFrame,
+        val reference: Shot,
+        val note: String?,
+        val output: StackPipeline.Output,
+        val gainMap: HighlightGainMap.Map? = null,
+    )
 
     private suspend fun stack(mode: MultiFrame, shots: List<Shot>, hiRes: Boolean, progress: (String) -> Unit): Merged {
         // The sharpest of the first frames is the reference: it decides the moment and the detail.
@@ -319,7 +328,9 @@ class StackProcessor(
         }
         val out = StackPipeline.fuse(exposures)
         diagnostics.event(TAG, "HDR fused ${shots.size} exposures ${shots.map { it.ev }}")
-        return Merged(out.frame, shots[out.referenceIndex], budget.note, out.copy(note = budget.note))
+        // The lift on HDR screens comes from how bright the scene was in the darker frame (R-010).
+        val gainMap = SceneGainMap.forBracket(out.frame, exposures, out.referenceIndex)
+        return Merged(out.frame, shots[out.referenceIndex], budget.note, out.copy(note = budget.note), gainMap)
     }
 
     /** The one bitmap a burst's frames are decoded into, in turn. */
@@ -399,12 +410,17 @@ class StackProcessor(
         return FrameStats.gradient(luma).values.average().toFloat()
     }
 
-    private suspend fun save(frame: ArgbFrame, reference: Shot, target: Target, gainStops: Float): Uri? = withContext(Dispatchers.IO) {
+    private suspend fun save(frame: ArgbFrame, reference: Shot, target: Target, gainStops: Float, gainMap: HighlightGainMap.Map? = null): Uri? = withContext(Dispatchers.IO) {
         val pixels = if (target.mirror) mirrored(frame, reference.rotationDegrees) else frame.pixels
         val bitmap = Bitmap.createBitmap(pixels, frame.width, frame.height, Bitmap.Config.ARGB_8888)
         // Merged photos are Ultra HDR like single ones: the gain map lifts their highlights on HDR screens.
         if (target.ultraHdr && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            UltraHdr.attach(bitmap, ArgbFrame(frame.width, frame.height, pixels), gainStops)
+            if (gainMap != null) {
+                val flipRows = reference.rotationDegrees == ROTATE_90 || reference.rotationDegrees == ROTATE_270
+                UltraHdr.attach(bitmap, if (target.mirror) HighlightGainMap.mirrored(gainMap, flipRows) else gainMap)
+            } else {
+                UltraHdr.attach(bitmap, ArgbFrame(frame.width, frame.height, pixels), gainStops)
+            }
         }
         val encoded = ByteArrayOutputStream(reference.jpeg.size).use { out ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
