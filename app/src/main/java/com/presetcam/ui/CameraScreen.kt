@@ -707,12 +707,8 @@ fun CameraScreen(
                 // Battery and heat care speaks first (it forecasts throttling); else the system's own heat note.
                 (powerPlan.warning ?: thermal.warning)?.let { InfoTag(it, highlight = powerPlan.urgent || thermal >= ThermalLevel.SEVERE) }
                 storage?.let { free ->
-                    if (!isVideo && (free.low || showOverlay)) {
-                        InfoTag(
-                            String.format(Locale.US, "%.1f GB free · about %d photos", free.freeBytes / BYTES_PER_GB, free.shotsRemaining),
-                            highlight = free.low,
-                        )
-                    }
+                    com.presetcam.domain.storage.StorageNote.text(free.freeBytes, free.shotsRemaining, free.low, isVideo, showOverlay)
+                        ?.let { InfoTag(it, highlight = free.low) }
                 }
             }
             PostviewBadge(postview, progress, Modifier.align(Alignment.TopEnd).padding(10.dp))
@@ -1323,7 +1319,6 @@ private fun PreviewView.toBufferPoint(x: Float, y: Float): PointF =
     meteringPointFactory.createPoint(x, y).let { PointF(it.x, it.y) }
 private const val SMART_TRACK_INTERVAL_MS = 100L
 private const val SMART_SCENE_INTERVAL_MS = 1200L
-private const val BYTES_PER_GB = 1024f * 1024f * 1024f
 private const val FULL_CIRCLE_DEGREES = 360f
 
 private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
