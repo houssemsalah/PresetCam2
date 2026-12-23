@@ -3165,10 +3165,16 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
-    /** Sets a manual exposure and waits until the preview frames show it (so a captured frame has it). */
+    /**
+     * Sets a manual exposure and waits until the preview frames show it (so a captured frame has it).
+     * White balance is held too (R-008): with exposure off auto, AWB re-estimates on each darker or
+     * brighter frame, so a bracket's frames came out in slightly different colours and the merge
+     * blended them into colour shifts at the seams. It is held at the converged preview value.
+     */
     private suspend fun setExposure(control: Camera2CameraControl, exposure: ManualExposure) {
         val options = CaptureRequestOptions.Builder()
             .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+            .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
             .setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, exposure.iso)
             .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, exposure.shutterNanos)
             .setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(exposure.shutterNanos, MIN_FRAME_DURATION_NANOS))

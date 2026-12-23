@@ -33,3 +33,9 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 1. Close the Samsung Camera app fully, then open it in Photo mode.
 2. Before touching anything, take a screenshot.
 3. Send it, so I can match whether the zoom numbers or the quick-settings panel show first.
+
+## 16. HDR bracket colour under mixed light (R-008)
+1. Pick a preset with HDR bracket, in a room lit by a window and a warm lamp.
+2. Turn on the details overlay (it shows AWB state) and take 3 photos.
+3. While "Hold still" shows, the overlay should read AWB LOCKED.
+4. Send one photo and the Camera Lab log; I'll check the frames merged without colour bands.
