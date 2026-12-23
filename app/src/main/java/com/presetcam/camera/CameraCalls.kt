@@ -16,24 +16,19 @@ enum class CameraCallEnd { DONE, SUPERSEDED, DROPPED, FAILED }
  * crashed on it after 1,339 taps (R-062).
  */
 suspend fun runCameraCall(block: suspend () -> Unit, onEnd: (CameraCallEnd, Throwable?) -> Unit) {
-    val end: CameraCallEnd
-    var failure: Throwable? = null
-    try {
+    val (end, failure) = try {
         block()
-        end = CameraCallEnd.DONE
+        CameraCallEnd.DONE to null
     } catch (e: CancellationException) {
         throw e
     } catch (e: Error) {
         throw e
     } catch (e: CameraControl.OperationCanceledException) {
-        failure = e
-        end = CameraCallEnd.SUPERSEDED
+        CameraCallEnd.SUPERSEDED to e
     } catch (e: Exception) {
-        failure = e
-        end = CameraCallEnd.FAILED
+        CameraCallEnd.FAILED to e
     } catch (e: Throwable) {
-        failure = e
-        end = CameraCallEnd.DROPPED
+        CameraCallEnd.DROPPED to e
     }
     onEnd(end, failure)
 }
