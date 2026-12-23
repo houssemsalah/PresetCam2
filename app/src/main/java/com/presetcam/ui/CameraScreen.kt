@@ -1377,7 +1377,8 @@ fun CameraScreen(
                 val dockAway = gathering || (isRecording && !quickTake)
                 val dockAlpha by animateFloatAsState(if (dockAway) 0f else 1f, motionTween(Motion.SHORT_MS), label = "dock")
                 Box(contentAlignment = Alignment.Center) {
-                hold?.let { Text("Frame ${it.frame} of ${it.frames}", style = HaloType.Small, color = Color.White) }
+                // Shown only once the dock has faded, so the two never draw over each other.
+                if (dockAlpha < 0.5f) hold?.let { Text("Frame ${it.frame} of ${it.frames}", style = HaloType.Small, color = Color.White) }
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp).putAway(dockAway, dockAlpha),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

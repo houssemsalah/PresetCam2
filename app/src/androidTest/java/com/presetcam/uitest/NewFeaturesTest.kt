@@ -591,7 +591,7 @@ class NewFeaturesTest {
     }
 
     private fun percentShown(): Int? =
-        device.findObject(By.text(Pattern.compile("\\d+ %")))?.text?.substringBefore(' ')?.toIntOrNull()
+        device.findObject(By.text(Pattern.compile("\\d+ ?%")))?.text?.filter { it.isDigit() }?.toIntOrNull()
 
     /** The photo's IS_FAVORITE flag in MediaStore. */
     private fun isFavourite(uri: Uri): Boolean =

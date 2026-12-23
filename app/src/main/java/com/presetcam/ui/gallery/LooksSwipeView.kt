@@ -427,7 +427,7 @@ fun LooksSwipeView(
                         },
                 )
                 Text(
-                    "${LooksSwipeMath.percent(intensity)} %",
+                    "${LooksSwipeMath.percent(intensity)}%",
                     style = HaloType.Label,
                     color = if (current != Look.NONE) accent else CamColors.TextSoft,
                     textAlign = TextAlign.End,

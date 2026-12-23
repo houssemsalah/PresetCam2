@@ -149,7 +149,12 @@ class V2PlusScreensTest {
             pause(1500)
         }
         step("14-editor") {
-            (device.findObject(By.desc("Edit")) ?: device.findObject(By.text("Edit")) ?: error("no Edit")).click()
+            // The viewer redraws as its photo loads, so a found button can go stale: find it again.
+            for (attempt in 1..5) {
+                val edit = device.findObject(By.desc("Edit")) ?: device.findObject(By.text("Edit")) ?: error("no Edit")
+                if (runCatching { edit.click() }.isSuccess) break
+                pause(600)
+            }
             waitFor("editor", 15_000) { device.hasObject(By.text("Save")) }
             pause(3000)
             shot("14-editor")
