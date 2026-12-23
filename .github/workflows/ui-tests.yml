@@ -239,8 +239,10 @@ jobs:
         run: |
           mkdir -p ui-out/ui-gallery
           status=0
-          for g in groups/ui-gallery-*; do
+          # With one group, download-artifact puts its files straight into groups/.
+          for g in groups/ui-gallery-* groups; do
             [ -d "$g" ] || continue
+            [ "$g" = groups ] && [ ! -d groups/ui-gallery ] && continue
             [ -d "$g/ui-gallery" ] && cp -r "$g/ui-gallery/." ui-out/ui-gallery/
             cp "$g"/*.txt ui-out/ 2>/dev/null || true
             s=$(cat "$g/status.txt" 2>/dev/null || echo 1)
