@@ -1,5 +1,12 @@
 package com.presetcam.ui.editor
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import com.presetcam.ui.halo.AccentButton
+import com.presetcam.ui.halo.Duo
+import com.presetcam.ui.halo.DuoIcon
+import com.presetcam.ui.halo.GlassButton
+import com.presetcam.ui.theme.HaloType
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -69,14 +76,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.AutoFixNormal
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BlurCircular
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.Brightness1
@@ -102,7 +106,6 @@ import androidx.compose.material.icons.outlined.Grain
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Healing
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.ViewColumn
 import androidx.compose.material.icons.outlined.InvertColors
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.WbIncandescent
@@ -114,7 +117,6 @@ import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.Texture
 import androidx.compose.material.icons.outlined.Thermostat
-import androidx.compose.material.icons.outlined.VerticalSplit
 import androidx.compose.material.icons.outlined.Vignette
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.ZoomIn
@@ -136,11 +138,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Crop
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -233,8 +231,8 @@ internal object EditorColors {
     val AccentSoft = CamColors.Accent.copy(alpha = 0.16f)
     val Ink = Color.White
     val Muted = CamColors.Secondary
-    val Panel = Color.Black
-    val PhotoBackground = Color.Black
+    val Panel = CamColors.Ink
+    val PhotoBackground = Color(0xFF141217)
     val Chip = CamColors.Card
     val ChipPressed = CamColors.CardPressed
     val Track = CamColors.Divider
@@ -262,6 +260,9 @@ private val EditorScheme = darkColorScheme(
 
 /** The furthest the photo can be zoomed, and the zoom from which a sharper full-size patch is rendered. */
 private const val MAX_ZOOM = 8f
+
+/** The photo frame's corners. */
+private val PHOTO_CORNER = 32.dp
 private const val DETAIL_ZOOM = 2f
 
 /**
@@ -357,7 +358,15 @@ fun EditorScreen(
                         pasteLabel = copied?.label,
                         onPasteEdits = viewModel::pasteEdits,
                     )
-                    Box(Modifier.fillMaxWidth().weight(1f).background(EditorColors.PhotoBackground)) {
+                    // The photo in its frame, with room around it, as in the gallery's viewer.
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 12.dp)
+                            .clip(RoundedCornerShape(PHOTO_CORNER))
+                            .background(EditorColors.PhotoBackground),
+                    ) {
                         when {
                             state.source == null -> Intro(state.loading, pick)
                             state.preview == null -> LoadingPhoto()
@@ -466,7 +475,6 @@ private fun BottomPanel(
                         )
                     }
                     EditorSection.ADJUST -> Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
                         AdjustSegments(state, viewModel::selectTab)
                         state.tab.developGroup?.let { group ->
                             DevelopPanel(
@@ -480,7 +488,6 @@ private fun BottomPanel(
                     }
                     EditorSection.PORTRAIT -> PortraitPanel(state, viewModel, portraitRow, lastTool, Modifier.fillMaxSize())
                     EditorSection.AI -> Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
                         PanelNote(
                             "AI tools run on the phone. Each needs its model once; Models shows what is on the phone.",
                             Modifier.weight(1f),
@@ -584,81 +591,65 @@ private fun TopBar(
     pasteLabel: String?,
     onPasteEdits: () -> Unit,
 ) {
+    // Glass discs over the page, as in the stock photo editor: close, undo and redo on the left,
+    // history, the menu and the gold Save on the right.
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp),
     ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-        }
-        // Undo and redo in the middle of the bar, as in the stock photo editor.
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
-            IconButton(onClick = onUndo, enabled = state.canUndo && !state.saving) {
-                Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "Undo")
-            }
-            IconButton(onClick = onRedo, enabled = state.canRedo && !state.saving) {
-                Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = "Redo")
-            }
-        }
-        IconButton(onClick = onHistory, enabled = state.source != null && !state.saving) {
-            Icon(Icons.Outlined.History, contentDescription = "History and versions")
-        }
+        GlassButton(Duo.X, "Back", turnWithPhone = false, onClick = onBack)
+        GlassButton(Duo.ArrowUUpLeft, "Undo", enabled = state.canUndo && !state.saving, turnWithPhone = false, onClick = onUndo)
+        GlassButton(Duo.ArrowUUpRight, "Redo", enabled = state.canRedo && !state.saving, turnWithPhone = false, onClick = onRedo)
+        Spacer(Modifier.weight(1f))
+        GlassButton(
+            Duo.ClockCounterClockwise,
+            "History and versions",
+            enabled = state.source != null && !state.saving,
+            turnWithPhone = false,
+            onClick = onHistory,
+        )
         Box {
             var menu by remember { mutableStateOf(false) }
-            IconButton(onClick = { menu = true }) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = "More options")
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            GlassButton(Duo.DotsThreeVertical, "More options", turnWithPhone = false) { menu = true }
+            DropdownMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                shape = RoundedCornerShape(20.dp),
+                containerColor = CamColors.Card,
+            ) {
                 // Sends the photo as it is, or the saved copy of the edit (saving it first when needed).
-                DropdownMenuItem(
-                    text = { Text("Share") },
-                    leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-                    enabled = shareEnabled,
-                    onClick = { menu = false; onShare() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Copy edits") },
-                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                    enabled = state.preview != null && state.edited && !state.saving,
-                    onClick = { menu = false; onCopyEdits() },
-                )
+                MenuRow("Share", Duo.Export, shareEnabled) { menu = false; onShare() }
+                MenuRow("Copy edits", Duo.Copy, state.preview != null && state.edited && !state.saving) { menu = false; onCopyEdits() }
                 if (pasteLabel != null) {
-                    DropdownMenuItem(
-                        text = { Text("Paste edits") },
-                        leadingIcon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
-                        enabled = state.preview != null && !state.saving,
-                        onClick = { menu = false; onPasteEdits() },
-                    )
+                    MenuRow("Paste edits", Duo.ClipboardText, state.preview != null && !state.saving) { menu = false; onPasteEdits() }
                 }
-                DropdownMenuItem(
-                    text = { Text("Open another photo") },
-                    leadingIcon = { Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null) },
-                    enabled = !state.saving,
-                    onClick = { menu = false; onImport() },
-                )
+                MenuRow("Open another photo", Duo.ImageSquare, !state.saving) { menu = false; onImport() }
             }
         }
         val canSave = state.source != null && !state.saving && (state.edited || state.session != null)
-        Button(
-            onClick = onSave,
-            enabled = canSave,
-            shape = CircleShape,
-            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 6.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = EditorColors.Accent,
-                contentColor = EditorColors.OnAccent,
-                disabledContainerColor = EditorColors.Track,
-                disabledContentColor = EditorColors.Muted,
-            ),
-            modifier = Modifier.padding(end = 8.dp).height(36.dp),
-        ) {
-            if (state.saving) {
-                CircularProgressIndicator(strokeWidth = 2.dp, color = EditorColors.OnAccent, modifier = Modifier.size(16.dp))
-            } else {
-                Text("Save", fontWeight = FontWeight.SemiBold)
+        if (state.saving) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(EditorColors.Accent).semantics { contentDescription = "Saving" },
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(strokeWidth = 2.dp, color = EditorColors.OnAccent, modifier = Modifier.size(18.dp))
             }
+        } else {
+            AccentButton("Save", height = 48.dp, side = 20.dp, enabled = canSave, onClick = onSave)
         }
     }
+}
+
+/** One line of the editor's menu, with its two-tone icon. */
+@Composable
+private fun MenuRow(text: String, icon: Duo, enabled: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text, style = HaloType.Body) },
+        leadingIcon = { DuoIcon(icon, tint = if (enabled) Color.White else Color.White.copy(alpha = 0.4f), size = 22.dp) },
+        enabled = enabled,
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -992,19 +983,29 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
                 Label("Clipping shown", Modifier.align(Alignment.TopStart).padding(12.dp))
             }
 
+            // Auto on the left, the compare tools on the right, on glass over the photo.
+            if (state.session == null) {
+                AutoPill(
+                    on = state.auto?.kind == AutoKind.AUTO,
+                    busy = state.autoBusy,
+                    enabled = !state.autoBusy && !state.saving,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+                    onClick = { viewModel.runAuto(AutoKind.AUTO) },
+                )
+            }
             Row(
                 Modifier.align(Alignment.BottomEnd).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 RoundButton(
-                    Icons.Outlined.BarChart,
+                    Duo.ChartBar,
                     if (showHistogram) "Hide histogram" else "Show histogram",
                     enabled = state.histogram != null,
                     onClick = { showHistogram = !showHistogram },
                     selected = showHistogram && state.compare == CompareMode.OFF,
                 )
                 RoundButton(
-                    if (sideBySide) Icons.Outlined.ViewColumn else Icons.Outlined.VerticalSplit,
+                    Duo.SplitHorizontal,
                     when (state.compare) {
                         CompareMode.OFF -> "Compare with a split view"
                         CompareMode.SPLIT -> "Compare side by side"
@@ -1022,7 +1023,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
                     },
                     selected = split || sideBySide,
                 )
-                HoldButton(Icons.Outlined.Compare, "Hold to compare", enabled = state.before != null) { holding = it }
+                HoldButton(Duo.CircleHalf, "Hold to compare", enabled = state.before != null) { holding = it }
             }
 
             // The white balance and colour mix eyedroppers: tap the photo to pick.
@@ -1157,9 +1158,10 @@ private fun DrawScope.drawBrushCursor(at: Offset, radius: Float) {
     drawCircle(Color.White, radius = radius, center = at, style = DrawStroke(width = 2f))
 }
 
+/** A 48 dp glass disc over the photo; [selected] fills it with the accent. */
 @Composable
 private fun RoundButton(
-    icon: ImageVector,
+    icon: Duo,
     description: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -1167,33 +1169,33 @@ private fun RoundButton(
 ) {
     Box(
         Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(if (selected) EditorColors.Accent else EditorColors.Overlay)
-            .clickable(enabled = enabled, onClick = onClick),
+            .background(if (selected) EditorColors.Accent else CamColors.Glass)
+            .border(1.dp, if (selected) Color.Transparent else CamColors.GlassLine, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = when {
-                selected -> EditorColors.OnAccent
-                enabled -> EditorColors.Ink
-                else -> EditorColors.Ink.copy(alpha = 0.3f)
-            },
-            modifier = Modifier.size(22.dp),
-        )
+        val ink = when {
+            selected -> EditorColors.OnAccent
+            enabled -> EditorColors.Ink
+            else -> EditorColors.Ink.copy(alpha = 0.3f)
+        }
+        DuoIcon(icon, tint = ink, accent = if (selected) EditorColors.OnAccent else EditorColors.Accent.copy(alpha = if (enabled) 1f else 0.3f), size = 22.dp)
     }
 }
 
+/** Shows the photo as it was while it is held. */
 @Composable
-private fun HoldButton(icon: ImageVector, description: String, enabled: Boolean, onHold: (Boolean) -> Unit) {
+private fun HoldButton(icon: Duo, description: String, enabled: Boolean, onHold: (Boolean) -> Unit) {
     val hold by rememberUpdatedState(onHold)
     Box(
         Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(EditorColors.Overlay)
+            .background(CamColors.Glass)
+            .border(1.dp, CamColors.GlassLine, CircleShape)
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(onPress = {
@@ -1204,15 +1206,41 @@ private fun HoldButton(icon: ImageVector, description: String, enabled: Boolean,
                         hold(false)
                     }
                 })
-            },
+            }
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
+        DuoIcon(
             icon,
-            contentDescription = description,
             tint = if (enabled) EditorColors.Ink else EditorColors.Ink.copy(alpha = 0.3f),
-            modifier = Modifier.size(22.dp),
+            accent = EditorColors.Accent.copy(alpha = if (enabled) 1f else 0.3f),
+            size = 22.dp,
         )
+    }
+}
+
+/** The one-tap Auto on the photo: a glass pill that lights up while Auto is applied. */
+@Composable
+private fun AutoPill(on: Boolean, busy: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(if (on) EditorColors.Accent else CamColors.Glass)
+            .border(1.dp, if (on) Color.Transparent else CamColors.GlassLine, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Auto adjust the photo", onClick = onClick)
+            .semantics { if (on) stateDescription = "On" }
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val ink = if (on) EditorColors.OnAccent else Color.White
+        if (busy) {
+            CircularProgressIndicator(strokeWidth = 2.dp, color = ink, modifier = Modifier.size(16.dp))
+        } else {
+            DuoIcon(Duo.Sparkle, tint = ink, accent = if (on) EditorColors.OnAccent else EditorColors.Accent, size = 20.dp)
+        }
+        Text("Auto", style = HaloType.Label, color = ink.copy(alpha = if (enabled || on) 1f else 0.5f))
     }
 }
 
@@ -1437,15 +1465,20 @@ private fun ToolPicker(
  * The editor's tab bar: Looks, Adjust, Portrait, AI and Crop (UX analysis §F9). The tabs share the
  * width equally, so none is pushed off a narrow screen; TalkBack says "Adjust, tab, selected, 2 of 5".
  */
+/** The editor's sections on one glass pill along the bottom; the one in use sits on a lighter segment. */
 @Composable
 private fun SectionTabs(selected: EditorSection, cropEnabled: Boolean, onSelect: (EditorSection) -> Unit) {
     val indicator = motionTween<Color>(Motion.SHORT_MS)
     Row(
         Modifier
             .fillMaxWidth()
-            .background(EditorColors.Panel)
-            .padding(horizontal = 4.dp)
-            .padding(bottom = 6.dp)
+            .padding(horizontal = 12.dp)
+            .padding(top = 6.dp, bottom = 8.dp)
+            .height(64.dp)
+            .clip(RoundedCornerShape(32.dp))
+            .background(CamColors.Glass)
+            .border(1.dp, CamColors.GlassLine, RoundedCornerShape(32.dp))
+            .padding(4.dp)
             .selectableGroup(),
     ) {
         EditorSection.entries.forEach { section ->
@@ -1454,36 +1487,43 @@ private fun SectionTabs(selected: EditorSection, cropEnabled: Boolean, onSelect:
             val tint by animateColorAsState(
                 targetValue = when {
                     on -> EditorColors.Accent
-                    enabled -> EditorColors.Muted
-                    else -> EditorColors.Track
+                    enabled -> EditorColors.Ink
+                    else -> EditorColors.Ink.copy(alpha = 0.35f)
                 },
                 animationSpec = indicator,
                 label = "tab ${section.label}",
             )
+            val ground by animateColorAsState(
+                targetValue = if (on) CamColors.GlassHigh else Color.Transparent,
+                animationSpec = indicator,
+                label = "tab ground ${section.label}",
+            )
             Column(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .selectable(selected = on, enabled = enabled, role = Role.Tab) { onSelect(section) }
-                    .padding(vertical = 8.dp),
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(ground)
+                    .selectable(selected = on, enabled = enabled, role = Role.Tab) { onSelect(section) },
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                Icon(
+                DuoIcon(
                     when (section) {
-                        EditorSection.LOOKS -> Icons.Outlined.AutoAwesome
-                        EditorSection.ADJUST -> Icons.Outlined.Tune
-                        EditorSection.PORTRAIT -> Icons.Outlined.Face
-                        EditorSection.AI -> Icons.Outlined.AutoFixHigh
-                        EditorSection.CROP -> Icons.Outlined.Crop
+                        EditorSection.LOOKS -> Duo.Swatches
+                        EditorSection.ADJUST -> Duo.SlidersHorizontal
+                        EditorSection.PORTRAIT -> Duo.UserFocus
+                        EditorSection.AI -> Duo.MagicWand
+                        EditorSection.CROP -> Duo.Crop
                     },
-                    contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(24.dp),
+                    accent = tint,
+                    size = 22.dp,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     section.label,
-                    fontSize = 11.sp,
+                    style = HaloType.Micro,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
@@ -1508,43 +1548,43 @@ private fun AdjustSegments(state: EditorState, onSelect: (EditorTab) -> Unit) {
     )
 }
 
-/** Equal-width segments in one rounded track, each a tab for TalkBack. */
+/** Text tabs, the one in use in white over a short gold line; a gold dot marks a tab with changes. */
 @Composable
 private fun SegmentRow(labels: List<String>, selected: Int, marked: List<Boolean>, onSelect: (Int) -> Unit) {
+    val ease = motionTween<Color>(Motion.SHORT_MS)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(CircleShape)
-            .background(EditorColors.Chip)
-            .padding(3.dp)
+            .padding(horizontal = 12.dp)
             .selectableGroup(),
     ) {
         labels.forEachIndexed { i, label ->
             val on = i == selected
-            Row(
+            val changed = marked.getOrElse(i) { false }
+            val ink by animateColorAsState(if (on) EditorColors.Ink else EditorColors.Muted, ease, label = "segment $label")
+            val line by animateColorAsState(if (on) EditorColors.Accent else Color.Transparent, ease, label = "segment line $label")
+            Column(
                 Modifier
                     .weight(1f)
-                    .clip(CircleShape)
-                    .background(if (on) EditorColors.Accent else Color.Transparent)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .selectable(selected = on, role = Role.Tab) { onSelect(i) }
-                    .semantics { if (marked.getOrElse(i) { false }) stateDescription = if (on) "Selected, changed" else "Changed" }
-                    .padding(vertical = 7.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                    .semantics { if (changed) stateDescription = if (on) "Selected, changed" else "Changed" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
+                Box(Modifier.size(4.dp).clip(CircleShape).background(if (changed) EditorColors.Accent else Color.Transparent))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     label,
-                    fontSize = 13.sp,
+                    style = HaloType.Label,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (on) EditorColors.OnAccent else EditorColors.Muted,
+                    color = ink,
                 )
-                if (marked.getOrElse(i) { false }) {
-                    Spacer(Modifier.width(4.dp))
-                    Box(Modifier.size(4.dp).clip(CircleShape).background(if (on) EditorColors.OnAccent else EditorColors.Accent))
-                }
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.size(width = 18.dp, height = 3.dp).clip(CircleShape).background(line))
             }
         }
     }
