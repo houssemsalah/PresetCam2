@@ -371,6 +371,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     ) {
         var applied: DetailModes? = null
         var framesSinceFace: Int = Int.MAX_VALUE
+        /** The lens [isoScale] was worked out for. */
+        var scaledLens: String? = null
+        var isoScale: Float = 1f
     }
 
     @Volatile
@@ -3364,7 +3367,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 val mergedAt = SystemClock.elapsedRealtime()
                 progress("Developing")
                 val dng = (merge?.bytes ?: reference)?.let { com.presetcam.domain.raw.RawDng.parse(it) }
-                val developed = dng?.let { com.presetcam.domain.raw.RawDevelop.develop(it) }
+                // The noise ceiling follows how many frames' worth of light the merge averaged (1 = one frame).
+                val settings = com.presetcam.domain.raw.RawDevelop.Settings(effectiveFrames = merge?.effectiveFrames ?: 1.0)
+                val developed = dng?.let { com.presetcam.domain.raw.RawDevelop.develop(it, settings) }
                     ?: return@withContext saveCameraJpeg(burst, stamp, RAW_FUSION_FAILED_NOTE)
                 val developedAt = SystemClock.elapsedRealtime()
                 if (tags.mirror && boundKey?.facing == LensFacing.FRONT) mirrorRows(developed.argb, developed.width, developed.height)
@@ -4246,8 +4251,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 lastAutoMetering = SceneMetering(iso, exposure, aperture ?: 0f)
             }
             val faceCount = result.get(CaptureResult.STATISTICS_FACES)?.size ?: 0
-            if (iso != null) adaptDetail(iso, faceCount > 0)
             val activeLens = boundKey?.lockedLensId ?: result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+            if (iso != null) adaptDetail(iso, faceCount > 0, activeLens)
             val afState = result.get(CaptureResult.CONTROL_AF_STATE)
             val focus = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
             lastFocusDiopters = focus
@@ -4336,10 +4341,16 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /** Moves NR / edge modes with the live ISO and faces; called for every preview frame. */
-    private fun adaptDetail(iso: Int, faces: Boolean) {
+    private fun adaptDetail(iso: Int, faces: Boolean, lensId: String?) {
         val state = adaptiveDetail ?: return
         state.framesSinceFace = if (faces) 0 else minOf(state.framesSinceFace, FACE_HOLD_FRAMES) + 1
-        state.tuner.update(iso)
+        // Smaller sensors are noisier at the same ISO: the bands follow the main lens's noise.
+        if (lensId != state.scaledLens) {
+            val lenses = lastApply?.caps?.lenses.orEmpty()
+            state.isoScale = DetailTuner.isoScale(lenses.firstOrNull { it.id == lensId }, lenses)
+            state.scaledLens = lensId
+        }
+        state.tuner.update((iso * state.isoScale).roundToInt())
         val modes = DetailTuner.modesFor(
             state.tuner.band,
             facesInFrame = state.framesSinceFace <= FACE_HOLD_FRAMES,

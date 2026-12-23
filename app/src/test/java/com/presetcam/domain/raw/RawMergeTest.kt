@@ -46,7 +46,7 @@ class RawMergeTest {
     private fun truth(): DoubleArray = DoubleArray(width * height) { black + scene(it % width, it / width) }
 
     /** Minimal DngCreator-like file: IFD0 holds a 16-bit uncompressed CFA image in one strip. */
-    private fun dng(pixels: ShortArray, rationalBlack: Boolean = true, noise: DoubleArray? = null): ByteArray {
+    private fun dng(pixels: ShortArray, rationalBlack: Boolean = true, noise: DoubleArray? = null, blackFraction: Pair<Int, Int> = black to 1): ByteArray {
         val entries = mutableListOf<IntArray>() // tag, type, count, value-or-offset
         val extra = ByteArrayOutputStream()
         val headerSize = 8
@@ -55,7 +55,7 @@ class RawMergeTest {
         val extraStart = headerSize + ifdSize
         fun le32(v: Int) = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array()
         val blackOffset = extraStart + extra.size()
-        if (rationalBlack) repeat(4) { extra.write(le32(black)); extra.write(le32(1)) }
+        if (rationalBlack) repeat(4) { extra.write(le32(blackFraction.first)); extra.write(le32(blackFraction.second)) }
         val noiseOffset = extraStart + extra.size()
         noise?.forEach { extra.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putDouble(it).array()) }
         val pixelOffset = extraStart + extra.size()
@@ -179,6 +179,17 @@ class RawMergeTest {
             worst = maxOf(worst, (merged[i].toInt() and 0xFFFF) / result.scale.toDouble() - t[i])
         }
         assertTrue("ghost $worst", worst < 60.0)
+    }
+
+    @Test
+    fun hugeBlackFractionScalesWithoutOverflow() {
+        // Stored as 4294967295 / 82138896 (about 52.29): times 4 the numerator passes 32 bits, and
+        // before the fix the black level came out wrong and the whole photo turned purple.
+        val bytes = dng(frame(1), blackFraction = -1 to 82138896)
+        val parsed = RawDng.parse(bytes)!!
+        assertEquals(4294967295.0 / 82138896.0, parsed.black.toDouble(), 0.01)
+        val scaled = RawDng.parse(parsed.withPixels(parsed.pixels(), scale = 4))!!
+        assertEquals(4294967295.0 / 82138896.0 * 4, scaled.black.toDouble(), 0.01)
     }
 
     @Test

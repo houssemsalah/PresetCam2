@@ -24,7 +24,7 @@ enum class MultiFrame(val label: String, val description: String, val proOnly: B
      * RAW HDR mode: a burst of RAW frames merged ([com.presetcam.domain.raw.RawMerge]) and developed
      * by PresetCam's own developer ([com.presetcam.domain.raw.RawDevelop]) into the saved JPEG.
      */
-    RAW_FUSION("RAW HDR", "8 RAW frames merged and developed by PresetCam: cleaner shadows, more highlight detail"),
+    RAW_FUSION("RAW HDR", "8 RAW frames merged and developed by PresetCam: cleaner shadows and less noise"),
     ;
 
     /** Exposure brackets saved one by one (AEB), not merged. */

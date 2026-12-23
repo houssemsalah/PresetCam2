@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap
 import android.graphics.BitmapFactory
+import android.graphics.ColorSpace
 import android.graphics.Gainmap
 import android.net.Uri
 import android.opengl.EGLSurface
@@ -122,6 +123,7 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
                     inMutable = face != null || finishing != null
                 })
             } ?: return Result.Skipped("Photo could not be decoded")
+            diagnostics.event(TAG, "Look input colour space: ${decoded.colorSpace?.name ?: "none"}")
             var note: String? = null
             var changed = false
             // Built from the photo as captured, before the look and retouch, as UltraHdr does.
@@ -365,11 +367,15 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
      * The look on the CPU ([GradeCpu]), in row strips so only one strip of pixels is held at a time;
      * null when even that does not fit in memory. Used when the GPU render is too large or rejected.
      */
+    /** [source]'s own RGB colour space, sRGB when it has none. */
+    private fun colourSpaceOf(source: Bitmap): ColorSpace =
+        source.colorSpace?.takeIf { it.model == ColorSpace.Model.RGB } ?: ColorSpace.get(ColorSpace.Named.SRGB)
+
     private fun cpuRender(source: Bitmap, grade: GradeParams): Bitmap? = try {
         val started = android.os.SystemClock.elapsedRealtime()
         val width = source.width
         val height = source.height
-        val out = createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val out = createBitmap(width, height, Bitmap.Config.ARGB_8888, true, colourSpaceOf(source))
         val strip = IntArray(width * CPU_STRIP_ROWS)
         var row = 0
         while (row < height) {
@@ -432,7 +438,9 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
             val pixels = ByteBuffer.allocateDirect(width * height * BYTES_PER_PIXEL).order(ByteOrder.nativeOrder())
             GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
             pixels.rewind()
-            return createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(pixels) }
+            // The look works on the photo's own encoded values, so the result keeps the photo's colour
+            // space: a Display P3 photo labelled sRGB would lose its wider colours.
+            return createBitmap(width, height, Bitmap.Config.ARGB_8888, true, colourSpaceOf(source)).apply { copyPixelsFromBuffer(pixels) }
         } finally {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             if (framebuffers[0] != 0) GLES20.glDeleteFramebuffers(1, framebuffers, 0)

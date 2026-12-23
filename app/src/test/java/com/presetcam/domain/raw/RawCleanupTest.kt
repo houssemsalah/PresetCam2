@@ -99,6 +99,37 @@ class RawCleanupTest {
         assertEquals(expected, nz.sigma(0.2f), expected * 0.15f)
     }
 
+    @Test
+    fun textureDoesNotReadAsNoiseWhenTheCameraKnowsItsNoise() {
+        // Fine texture on one green of each pair (hair, leaves) plus real noise from the profile.
+        val w = 400
+        val h = 300
+        val rnd = java.util.Random(5)
+        val s = 1e-3
+        val o = 1e-5
+        val mosaic = FloatArray(w * h) { i ->
+            val x = i % w
+            val y = i / w
+            val level = 0.03f + 0.4f * x / w
+            val texture = if (x % 2 == 1 && y % 2 == 0) 0.08f * kotlin.math.sin(x * 1.7f + y * 0.9f) else 0f
+            (level + texture + rnd.nextGaussian() * sqrt(s * level + o)).toFloat()
+        }
+        val profile = doubleArrayOf(s, o, s, o, s, o)
+        val blind = RawDenoise.of(mosaic, w, h, DngColour.RGGB, null)
+        val capped = RawDenoise.of(mosaic, w, h, DngColour.RGGB, profile)
+        val truth = sqrt(s * 0.2 + o).toFloat()
+        assertTrue("texture should inflate the blind reading", blind.sigma(0.2f) > truth * 1.5f)
+        assertTrue("capped ${capped.sigma(0.2f)} vs $truth", capped.sigma(0.2f) <= truth * sqrt(1.2f) * 1.02f)
+        // Eight frames' worth of light: the ceiling falls with them.
+        val merged = RawDenoise.of(mosaic, w, h, DngColour.RGGB, profile, effectiveFrames = 8.0)
+        assertTrue(merged.sigma(0.2f) <= truth * sqrt(1.2f / 8f) * 1.02f)
+        // A smooth scene that matches the profile reads the same with or without it.
+        val smooth = FloatArray(w * h) { i -> val level = 0.03f + 0.4f * (i % w) / w; (level + rnd.nextGaussian() * sqrt(s * level + o)).toFloat() }
+        val a = RawDenoise.of(smooth, w, h, DngColour.RGGB, null).sigma(0.2f)
+        val b = RawDenoise.of(smooth, w, h, DngColour.RGGB, profile).sigma(0.2f)
+        assertEquals(a, b, a * 0.05f)
+    }
+
     /** A balanced mosaic of grey with heavy colour noise and a red square, RGGB. */
     private fun noisy(w: Int, h: Int, sigma: Float): FloatArray {
         val rnd = java.util.Random(9)

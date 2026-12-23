@@ -1,5 +1,7 @@
 package com.presetcam.domain.raw
 
+import kotlin.math.roundToLong
+
 /**
  * An uncompressed 16-bit CFA DNG, as Android's DngCreator writes it: just enough TIFF reading to
  * get the Bayer pixels out and to write merged pixels back into a copy of the same file, so every
@@ -105,7 +107,17 @@ class RawDng private constructor(
         val base = u32(entry.valuePos)
         for (i in 0 until entry.count) {
             val pos = base + i * RATIONAL_SIZE
-            put32(out, pos, read32(out, pos) * scale)
+            val numerator = read32(out, pos).toLong() and MASK32
+            val denominator = read32(out, pos + 4).toLong() and MASK32
+            val scaled = numerator * scale
+            if (scaled <= MASK32) {
+                put32(out, pos, scaled.toInt())
+            } else if (denominator > 0) {
+                // Some cameras store the level as a huge fraction (4294967295 / 82138896): times 4 it
+                // overflowed 32 bits, black came out wrong and the whole photo turned purple.
+                put32(out, pos, (scaled.toDouble() / denominator * BLACK_DENOMINATOR).roundToLong().coerceIn(0, MASK32).toInt())
+                put32(out, pos + 4, BLACK_DENOMINATOR)
+            }
         }
     }
 
@@ -142,6 +154,10 @@ class RawDng private constructor(
     companion object {
         private const val MASK8 = 0xFF
         private const val MASK16 = 0xFFFF
+        private const val MASK32 = 0xFFFFFFFFL
+
+        /** Denominator for black levels rewritten as a fraction: 1/65536 of a raw step is plenty. */
+        private const val BLACK_DENOMINATOR = 65536
         private const val TYPE_SHORT = 3
         private const val TYPE_LONG = 4
         private const val TYPE_RATIONAL = 5

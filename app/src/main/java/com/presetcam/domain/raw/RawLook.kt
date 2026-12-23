@@ -24,7 +24,14 @@ internal object RawLook {
 
     private const val N = 33
 
-    /** Sky band: hues from [SKY_FROM] to [SKY_TO] degrees, turned by up to [SKY_TURN] at [SKY_PEAK]. */
+    /**
+     * Sky band: hues from [SKY_FROM] to [SKY_TO] degrees, turned by up to [SKY_TURN] at [SKY_PEAK].
+     * Past the peak the turn falls in a straight line, at 32/36 of a degree per degree, so hue order
+     * always holds: with a smooth (S-shaped) fall the middle was steeper than 1, every blue from 236°
+     * up landed on the same shade and some swapped order, so a blue shirt and a violet one matched.
+     * A wider band kept the order too, but it turned violets as well and moved two skies further from
+     * the phone's (on 9 HDR+ bursts the colour gap summed 60.3 against 59.5 for this).
+     */
     private const val SKY_FROM = 195.0
     private const val SKY_PEAK = 236.0
     private const val SKY_TO = 272.0
@@ -104,7 +111,7 @@ internal object RawLook {
         val greyFade = smooth((chroma - GREY_CHROMA) / GREY_CHROMA)
         var hue = Math.toDegrees(atan2(lab[2], lab[1]))
         if (hue < 0) hue += 360.0
-        val turn = SKY_TURN * band(hue, SKY_FROM, SKY_PEAK, SKY_TO) * amount * greyFade
+        val turn = SKY_TURN * band(hue, SKY_FROM, SKY_PEAK, SKY_TO, straightFall = true) * amount * greyFade
         val gain = 1.0 + (GREEN_GAIN - 1.0) * band(hue, GREEN_FROM, GREEN_PEAK, GREEN_TO) * amount * greyFade
         if (turn == 0.0 && gain == 1.0) return
         val h = Math.toRadians(hue + turn)
@@ -114,10 +121,11 @@ internal object RawLook {
         fromLab(lab, rgb)
     }
 
-    /** 0 outside [from]..[to], 1 at [peak], smooth in between. */
-    private fun band(h: Double, from: Double, peak: Double, to: Double): Double = when {
+    /** 0 outside [from]..[to], 1 at [peak], smooth in between; past the peak a straight line if [straightFall]. */
+    private fun band(h: Double, from: Double, peak: Double, to: Double, straightFall: Boolean = false): Double = when {
         h <= from || h >= to -> 0.0
         h <= peak -> smooth((h - from) / (peak - from))
+        straightFall -> (to - h) / (to - peak)
         else -> smooth((to - h) / (to - peak))
     }
 
