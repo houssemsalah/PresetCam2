@@ -1,5 +1,9 @@
 package com.presetcam.ui.editor
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.presetcam.ui.halo.Duo
+import com.presetcam.ui.halo.DuoIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,10 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -100,8 +101,8 @@ internal fun HistorySheet(state: EditorState, viewModel: EditorViewModel) {
                         Text(if (state.compareWith == version.name && state.compare != CompareMode.OFF) "Comparing" else "Compare", fontSize = 13.sp)
                     }
                     TextButton(onClick = { viewModel.restoreVersion(version.name) }) { Text("Restore", fontSize = 13.sp) }
-                    IconButton(onClick = { viewModel.deleteVersion(version.name) }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Delete ${version.name}", tint = EditorColors.Muted, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { viewModel.deleteVersion(version.name) }, modifier = Modifier.size(48.dp)) {
+                        DuoIcon(Duo.Trash, Modifier.semantics { contentDescription = "Delete ${version.name}" }, tint = EditorColors.Muted, size = 18.dp)
                     }
                 }
             }

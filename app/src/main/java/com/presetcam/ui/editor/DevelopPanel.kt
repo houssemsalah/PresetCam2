@@ -1,14 +1,12 @@
 package com.presetcam.ui.editor
 
+import com.presetcam.ui.halo.Duo
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Brush as BrushIcon
 import androidx.compose.runtime.key
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -120,12 +118,12 @@ internal fun DevelopPanel(
                 // Inside a section of its own (Tone curve, Profile, Colour mix ...): the way back, and where you are.
                 PanelChip(
                     text = group.label,
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    icon = Duo.ArrowLeft,
                     onClick = { viewModel.selectSection(group, DevelopSection.BASIC) },
                 )
                 Text(section.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             } else if (onOpenArea != null) {
-                PanelChip(text = "Area & fixes…", icon = Icons.Outlined.BrushIcon, enabled = !state.saving, onClick = onOpenArea)
+                PanelChip(text = "Area & fixes…", icon = Duo.PaintBrush, enabled = !state.saving, onClick = onOpenArea)
             }
             Spacer(Modifier.weight(1f))
             TextButton(

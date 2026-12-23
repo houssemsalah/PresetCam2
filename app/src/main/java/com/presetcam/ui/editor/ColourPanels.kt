@@ -1,12 +1,13 @@
 package com.presetcam.ui.editor
 
+import com.presetcam.ui.halo.Duo
+import com.presetcam.ui.halo.DuoIcon
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,13 +38,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Colorize
-import androidx.compose.material.icons.outlined.Face
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,7 +59,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -167,9 +160,9 @@ internal fun AutoRow(state: EditorState, viewModel: EditorViewModel) {
             PanelChip(
                 text = kind.label,
                 icon = when (kind) {
-                    AutoKind.AUTO -> Icons.Outlined.AutoFixHigh
-                    AutoKind.ENHANCE -> Icons.Outlined.AutoAwesome
-                    AutoKind.RETOUCH -> Icons.Outlined.Face
+                    AutoKind.AUTO -> Duo.Sparkle
+                    AutoKind.ENHANCE -> Duo.MagicWand
+                    AutoKind.RETOUCH -> Duo.UserFocus
                 },
                 selected = state.auto?.kind == kind,
                 enabled = !state.autoBusy && !state.saving && state.preview != null,
@@ -228,7 +221,7 @@ internal fun WhiteBalanceRow(state: EditorState, viewModel: EditorViewModel) {
                         text = { Text(preset.label, fontWeight = if (preset == selected) FontWeight.SemiBold else FontWeight.Normal) },
                         enabled = !(preset == WhiteBalancePreset.AUTO && state.autoBusy),
                         trailingIcon = if (preset == selected) {
-                            { Icon(Icons.Outlined.Check, contentDescription = "Selected", tint = EditorColors.Accent) }
+                            { DuoIcon(Duo.Check, Modifier.semantics { contentDescription = "Selected" }, tint = EditorColors.Accent, size = 20.dp) }
                         } else {
                             null
                         },
@@ -241,7 +234,7 @@ internal fun WhiteBalanceRow(state: EditorState, viewModel: EditorViewModel) {
             }
         }
         IconChip(
-            icon = Icons.Outlined.Colorize,
+            icon = Duo.Eyedropper,
             description = if (state.picking == PickTarget.WHITE_BALANCE) "Stop picking white balance" else "Pick white balance on the photo",
             selected = state.picking == PickTarget.WHITE_BALANCE,
             enabled = !state.saving && state.preview != null,
@@ -289,7 +282,7 @@ internal fun ColourMixPanel(state: EditorState, viewModel: EditorViewModel, onTy
             }
         }
         IconChip(
-            Icons.Outlined.Colorize,
+            Duo.Eyedropper,
             "Pick a colour on the photo",
             selected = state.picking == PickTarget.MIX_COLOUR,
             enabled = !state.saving && state.preview != null,
@@ -376,7 +369,7 @@ internal fun MonoPanel(state: EditorState, viewModel: EditorViewModel, onType: (
     ) {
         PanelChip(
             text = "Auto",
-            icon = Icons.Outlined.AutoFixHigh,
+            icon = Duo.Sparkle,
             enabled = !state.saving && !state.autoBusy && state.preview != null,
             onClick = viewModel::autoMono,
         )
@@ -480,7 +473,7 @@ internal fun PanelChip(
     text: String,
     selected: Boolean = false,
     enabled: Boolean = true,
-    icon: ImageVector? = null,
+    icon: Duo? = null,
     dot: Color? = null,
     marked: Boolean = false,
     modifier: Modifier = Modifier,
@@ -505,7 +498,7 @@ internal fun PanelChip(
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = if (enabled) EditorColors.Ink else EditorColors.Muted, modifier = Modifier.size(16.dp))
+            DuoIcon(icon, tint = if (enabled) EditorColors.Ink else EditorColors.Muted, size = 16.dp)
             Spacer(Modifier.width(4.dp))
         }
         if (dot != null) {
@@ -531,7 +524,7 @@ internal fun PanelChip(
 }
 
 @Composable
-private fun IconChip(icon: ImageVector, description: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun IconChip(icon: Duo, description: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             // 34 dp to look at, 48 dp to touch.
@@ -543,7 +536,7 @@ private fun IconChip(icon: ImageVector, description: String, selected: Boolean, 
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = if (selected) EditorColors.Accent else EditorColors.Ink, modifier = Modifier.size(18.dp))
+        DuoIcon(icon, Modifier.semantics { contentDescription = description }, tint = if (selected) EditorColors.Accent else EditorColors.Ink, size = 18.dp)
     }
 }
 
@@ -637,14 +630,14 @@ internal fun PickOverlay(
                 .padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.Colorize, contentDescription = null, tint = EditorColors.Accent, modifier = Modifier.size(16.dp))
+            DuoIcon(Duo.Eyedropper, tint = EditorColors.Accent, size = 16.dp)
             Spacer(Modifier.width(6.dp))
             Text(target.hint, fontSize = 13.sp, color = EditorColors.Ink)
             Box(
                 Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onCancel),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.Close, contentDescription = "Stop picking", tint = EditorColors.Ink, modifier = Modifier.size(18.dp))
+                DuoIcon(Duo.X, Modifier.semantics { contentDescription = "Stop picking" }, tint = EditorColors.Ink, size = 18.dp)
             }
         }
     }
