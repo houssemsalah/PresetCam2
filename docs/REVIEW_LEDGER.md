@@ -6,8 +6,8 @@ Re-read this file at the start of every cycle. Evidence labels: **verified** (I 
 
 ## Resume here
 
-- State: cycle 2 fixes done: R-020, R-021, R-051, R-044, R-047, R-035, R-036, R-013, R-009, R-012, R-053, R-054, R-038, R-056, R-030, R-032, R-024, R-046, R-041, R-052/R-011 (f744ad0, ebe238b), R-010 (5b5ee83, 05abe29). Verified on the emulator: R-038, R-030, R-046, R-041.
-- Next action: when the android run on 05abe29 passes, dispatch ui-tests only="EditorQualityTest:1200 UserStylesPanelTest:600 DevelopGpuCheckTest:600" and read the P3 and gain map tests. Then the fresh 10-area pass (cycle 3 review), re-score with measured evidence only, and send the cycle 2 report.
+- State: cycle 2 done and scored (see Scores). Cycle 3 started: fresh pass of all 10 areas, including cycle 2's changes.
+- Next action: cycle 3 review. Candidates already seen: R-043 viewfinder frame copies (one shared sampler), R-049 start-up without waiting for extensions, contrast measurement on light and dark scenes (R-040 target), a 30-minute monkey run on the emulator (area 8 target).
 
 ## Baseline (Step 0)
 
@@ -45,18 +45,18 @@ Re-read this file at the start of every cycle. Evidence labels: **verified** (I 
 
 ## Scores
 
-| Area | Step 0 | After cycle 1 | Evidence for the score |
-|---|---|---|---|
-| 1 Image processing | 4 | 5 | measured on emulator: P3 colours kept, gain map stays in place after a flip (EditorQualityTest, run 51303473522); one XMP packet (JVM test). Merge heap on phone, ΔE, banding, ghosting unmeasured |
-| 2 Capture | 4 | 4 | queue and pinch fixes JVM-tested only; shutter lag not measured (NEEDS_HOUSSEM #1, #13) |
-| 3 Video | 4 | 4 | low storage in video (JVM test); fps, drops, heat stop unmeasured |
-| 4 Presets and editor | 5 | 6 | emulator EditorQualityTest pass; Lightroom WB curve and look strength JVM tests; unreadable edits kept (DamagedFilesTest). Undo of looks (R-031) open |
-| 5 UI and styling | 5 | 5 | one touch-target fix; zoom row on launch (R-039) and contrast (R-040) open; screenshots pending |
-| 6 Motion and feel | 5 | 5 | nothing measured |
-| 7 Performance | 3 | 3 | cold start and frame times unmeasured (NEEDS_HOUSSEM #17) |
-| 8 Reliability | 5 | 6 | rewrite journal recovers a cut-short save (RewriteJournalTest); queue survives screen exit (JVM); emulator suite and monkey run not yet on this branch |
-| 9 Access., l10n, privacy | 3 | 3 | RTL fix waiting for its emulator test; no French or Arabic strings yet (R-037) |
-| 10 Code quality | 6 | 7 | lint clean on CI for 6c9d297; 8 new unit test classes on critical paths (about 15 of 20 named paths) |
+| Area | Step 0 | After cycle 1 | After cycle 2 | Evidence for the score |
+|---|---|---|---|---|
+| 1 Image processing | 4 | 5 | 6 | measured on emulator: P3 kept through edit and save, scene gain map written into the JPEG, flipped gain map in place (EditorQualityTest 7/7, run 51332726263); GPU and CPU vignette agree (DevelopGpuCheckTest). Merge heap on phone, ΔE, banding, ghosting unmeasured |
+| 2 Capture | 4 | 4 | 4 | AE/AF lock and queue JVM-tested only; shutter lag not measured (R-015, NEEDS_HOUSSEM #1, #13) |
+| 3 Video | 4 | 4 | 4 | bind plan, 24/60 fps and heat stop JVM-tested; delivered fps and drops unmeasured on a phone |
+| 4 Presets and editor | 5 | 6 | 7 | Lightroom styles, .cube and Calibration import JVM-tested; UserStylesPanelTest and EditorQualityTest pass on the emulator; GPU parity check passes. Lightroom ΔE vs reference renders unmeasured (NEEDS_HOUSSEM #23, #24) |
+| 5 UI and styling | 5 | 5 | 6 | TouchTargetTest 4/4 on the emulator (all zoom stops, lens pills, fine zoom ≥ 48 dp). Contrast (R-040 fixed earlier) not measured on scenes; zoom row on launch (R-039) needs a reference |
+| 6 Motion and feel | 5 | 5 | 6 | MotionTokensTest: no animation outside the shared tokens (one of three target items met). Jank frames and haptics unmeasured |
+| 7 Performance | 3 | 3 | 3 | cold start and frame times unmeasured (NEEDS_HOUSSEM #17) |
+| 8 Reliability | 5 | 6 | 6 | merge service and heat stop JVM-tested; emulator suite classes run pass; 30-min monkey run not yet done |
+| 9 Access., l10n, privacy | 3 | 3 | 5 | RTL viewfinder (ViewfinderRtlTest) and 2x text on camera controls (LargeTextCameraTest) pass on the emulator; English only by Houssem's choice; permissions split and rechecked (R-045). TalkBack coverage not measured with a scanner |
+| 10 Code quality | 6 | 7 | 7 | lint clean on CI for f0eaf10; new tests for gain maps, P3, motion tokens; no TODO or stub (source scan) |
 
 Scores rise only when a measurement improves; a fix without a measurement keeps the area **unverified**.
 
@@ -76,8 +76,8 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-007 | 1, 8 | P1 | In-place "wt" rewrites of saved photos (look, Ultra HDR, read-back) can truncate a photo if killed mid-write; merges published without IS_PENDING | PhotoFilter.kt:196, UltraHdr.kt:72, CameraEngine.kt:2626, StackProcessor.kt:430-436 | fixed | b14f778 | RewriteJournalTest (4) passes locally: a write cut short is restored on the next start, once. All five photo rewrites (look, Ultra HDR, read-back, motion photo, RAW merge) go through SafeRewrite; merges saved IS_PENDING until EXIF is in. Kill-mid-write on a device: untested |
 | R-008 | 1 | P2 | HDR bracket frames don't lock AWB | setExposure :3157 | fixed, device check pending | e18921b | setExposure now holds AWB (CONTROL_AWB_LOCK) with AE off, for HDR, AEB, stacks and the auto-ISO shot; restored with the session options afterwards. No JVM test possible (Camera2 request); phone check NEEDS_HOUSSEM #16 |
 | R-009 | 1 | P2 | ExposureFusion single-scale: halos; clamp repeats edges; ghost check skipped in clipped areas | ExposureFusion.kt:85-86, :120-126; Aligner.kt alignExposures, globalOffset | fixed | 946bd77, 6eedc12, fa0041c | Root cause was two parts: MTB alignment drifted to (-8,-8) on frames with nothing to match (unnormalised counts, first offset won ties), and blurred weights spilled the window's weight onto the wall. Now: normalised cost + smaller-step tie rule (shared with Night/Smart globalOffset, which moved a flat frame 16 px), joint guided filter on weights, out-of-frame samples left out, ghost check covers clipped reference. **Measured** (JVM, ExposureFusionHaloTest 5/5): wall beside window 22 levels darker-or-brighter than far wall before (123 vs 101), 2 after (98.7 vs 101.1). Real scene **unverified**: NEEDS_HOUSSEM #22 |
-| R-010 | 1 | P2 | Gain maps of HDR merges guessed from the merged picture: a well-exposed white shirt glows like the sky on an HDR screen | HighlightGainMap lifts every pixel brighter than 0.65 up to 2 stops, with no scene information | fixed (HDR brackets) | 5b5ee83, 05abe29 | SceneGainMap: lift = log2(scene / merged), scene from the reference where it held detail and from the aligned frame 2 stops darker where it clipped. SceneGainMapTest 7/7 (white shirt 0 lift where the guess gives > 0.5; sky regains its stops; sun gets 2 stops; brightened shadows 0; darker frame read at the aligned shift; bracket picks the darkest frame; selfie map mirrored). Emulator: hdrBracketSceneMapIsWrittenIntoTheJpeg, pending run. Smart and Night merges keep the highlight map (they have no darker frame). HDR screen look: NEEDS_HOUSSEM #26 |
-| R-011 | 1 | P2 | Display P3 colours clipped in look output | Looks and thumbnails drawn as sRGB | fixed | f744ad0, ebe238b | Same fix as R-052: look overlay and thumbnails labelled Display P3 on screen for P3 photos. Emulator proof with R-052 |
+| R-010 | 1 | P2 | Gain maps of HDR merges guessed from the merged picture: a well-exposed white shirt glows like the sky on an HDR screen | HighlightGainMap lifts every pixel brighter than 0.65 up to 2 stops, with no scene information | fixed (HDR brackets) | 5b5ee83, 05abe29 | SceneGainMap: lift = log2(scene / merged), scene from the reference where it held detail and from the aligned frame 2 stops darker where it clipped. SceneGainMapTest 7/7 (white shirt 0 lift where the guess gives > 0.5; sky regains its stops; sun gets 2 stops; brightened shadows 0; darker frame read at the aligned shift; bracket picks the darkest frame; selfie map mirrored). Emulator: hdrBracketSceneMapIsWrittenIntoTheJpeg passes (run 51332726263). Smart and Night merges keep the highlight map (they have no darker frame). HDR screen look: NEEDS_HOUSSEM #26 |
+| R-011 | 1 | P2 | Display P3 colours clipped in look output | Looks and thumbnails drawn as sRGB | fixed | f744ad0, ebe238b | Same fix as R-052: look overlay and thumbnails labelled Display P3 on screen for P3 photos. Emulator proof with R-052 (run 51332726263) |
 | R-012 | 1 | P3 | Stale EXIF IFD1 thumbnail after look/edit | JpegExif.insert copied the camera's EXIF with IFD1, so Gallery and file managers showed the unedited thumbnail | fixed | 8908175 | IFD0's link to IFD1 zeroed in place (II and MM), no bytes moved; JpegExifThumbnailTest 2/2 (JVM) |
 | R-013 | 1 | P3 | No dither in 8-bit look output (banding on skies) | FilterShaders BODY, GradeCpu.apply | fixed | 41c70ad | ±0.4/255 hash dither in GPU and CPU twin. GradeCpuTest dither test (a smooth area between two levels keeps its average). Sky banding on phone **unverified** |
 | R-014 | 2 | P1 | Rapid shutter taps dropped (busy gate until save): 10 taps gave 4 files | CameraViewModel.kt:1005 | fixed | c40ac2b | PendingPressesTest (2) pass locally; tap run on phone in NEEDS_HOUSSEM #1 |
@@ -122,7 +122,7 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-049 | 7 | P3 | Cold start waits for ExtensionsManager; preview fps cap in bind key forces rebinds | | open | | |
 | R-050 | 10 | P3 | Raw exception text shown to users | EditorViewModel.kt:485,864,1258,1299,1528 | fixed | a5b483f | FailureText names a plain cause (moved or deleted, out of memory, no access, read/write); full text still in the log. FailureTextTest 2/2 |
 | R-051 | 8 | P2 | A Night merge runs only in the app process: if Android kills the app in the background mid-merge, the photo is lost (no foreground service) | FinishingPhotosService | fixed (unverified on phone) | a341a21 | Short foreground service while the capture queue has photos finishing. FinishingHoldTest 2/2. Phone step 21 |
-| R-052 | 4 | P2 | P3 photos are edited in sRGB: colours outside sRGB are clipped (Samsung and iPhone keep P3 end to end) | PhotoEditor.loadDecoded decoded to sRGB | fixed | f744ad0, ebe238b | WorkingGamut: P3 photos decode as P3 numbers (labelled sRGB for getPixels/setPixels), shown and saved labelled Display P3 with its ICC. EditorQualityTest displayP3PhotoKeepsItsColours and editedDisplayP3PhotoIsSavedAsDisplayP3: emulator run pending (first run did not compile; fixed in ebe238b) |
+| R-052 | 4 | P2 | P3 photos are edited in sRGB: colours outside sRGB are clipped (Samsung and iPhone keep P3 end to end) | PhotoEditor.loadDecoded decoded to sRGB | fixed | f744ad0, ebe238b | WorkingGamut: P3 photos decode as P3 numbers (labelled sRGB for getPixels/setPixels), shown and saved labelled Display P3 with its ICC. EditorQualityTest displayP3PhotoKeepsItsColours and editedDisplayP3PhotoIsSavedAsDisplayP3 pass on the emulator (run 51332726263, 7/7) |
 
 ## Checked and fine (not findings)
 
@@ -143,3 +143,6 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 - Later in cycle 2: R-047, R-035, R-036, R-013, R-009, R-012, R-053, R-038, R-056, R-054, R-030, R-032, R-024, R-046 (test fixed, passes), R-041, R-052/R-011 Display P3, R-010 scene gain map. See rows for commits and proof.
 
 - Cycle 2 focus (set at end of cycle 1): R-031 look undo, R-028 preset import (Houssem: "Finish preset import"), R-040/R-041 contrast and touch targets, R-045 permissions, R-051 merge service, video R-020..R-022.
+- Cycle 2 proof: CI android runs pass on f0eaf10 (unit tests, lint, APKs, release); emulator runs 51320857503, 51323758630, 51325564596, 51332726263 pass the classes listed in the rows. New P2s found and fixed in the cycle: R-052, R-056; R-048 (P3) fixed.
+### Cycle 3 (started 2026-12-23)
+
