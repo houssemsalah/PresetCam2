@@ -1045,6 +1045,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val needsRebind = (camera == null && !highSpeedRunning) || key != requestedKey || surfaceProvider !== boundSurfaceProvider ||
             refusals.isFailed(boundKey)
         if (needsRebind) {
+            // A hold-to-record take runs its own video session: never rebind under it (even in the
+            // moment between its bind and the recording start), but keep zoom live, so sliding the
+            // finger up zooms the video even when the zoom crosses to another lens.
+            if (_quickTake.value) {
+                applyQuickTakeZoom(plan, caps)
+                return@withLock ApplyResult.BusyRecording
+            }
             if (activeRecording != null) return@withLock ApplyResult.BusyRecording
             diagnostics.event(
                 TAG,
@@ -2269,6 +2276,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         if (!state.isExposureCompensationSupported) return
         diagnostics.event(TAG, "Highlight priority: ${String.format(Locale.US, "%+.1f", thirds / 3f)} EV")
         guarded("Highlight priority") { boundCamera.cameraControl.setExposureCompensationIndex(evIndex(state, presetEvThirds + thirds)).await() }
+    }
+
+    /** Zoom alone on the hold-to-record session (the logical camera), clamped to its range. */
+    private suspend fun applyQuickTakeZoom(plan: ExposurePlan, caps: CameraCapabilities) {
+        val bound = camera ?: return
+        val zoom = (plan.lens?.zoomBase ?: plan.preset.zoomRatio).coerceIn(caps.minZoom, caps.maxZoom)
+        val range = bound.cameraInfo.zoomState.value
+        val toSet = range?.let { zoom.coerceIn(it.minZoomRatio, it.maxZoomRatio) } ?: zoom
+        guarded("Zoom") { bound.cameraControl.setZoomRatio(toSet).await() }
     }
 
     /**

@@ -66,12 +66,50 @@ import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.LensMap
 import com.presetcam.domain.ZoomStop
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.motionSpring
+import com.presetcam.domain.gesture.QuickTakeLock
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.wrapContentSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/**
+ * What the shutter's hold is doing, shared with the screen: whether the finger is down after the
+ * hold started, how far along the lock track it is (0..1) and whether it reached the lock.
+ */
+@Stable
+class ShutterHoldState {
+    var holding by mutableStateOf(false)
+        internal set
+    var progress by mutableFloatStateOf(0f)
+        internal set
+    var locked by mutableStateOf(false)
+        internal set
+
+    internal fun begin() {
+        progress = 0f
+        locked = false
+        holding = true
+    }
+
+    internal fun end() {
+        holding = false
+        progress = 0f
+        locked = false
+    }
+}
 
 /** One UI-style shutter: white ring, solid white disc for photo, red disc / square for video. */
 /**
@@ -94,8 +132,17 @@ fun ShutterButton(
     fireOnPress: Boolean = false,
     /** Read out after the label when holding does something ("Hold for burst"). */
     holdHint: String = "Hold for burst",
-    /** Sliding left while holding: the hold keeps going after release (hold-to-record lock); [onHoldEnd] is then not called. */
+    /**
+     * Sliding right while holding: the hold keeps going after release (hold-to-record lock, as on
+     * the iPhone); [onHoldEnd] is then not called. Set, it also shows the lock target while holding.
+     */
     onHoldLock: (() -> Unit)? = null,
+    /** While holding: the finger's travel above (positive) or below (negative) where it went down, in px. */
+    onHoldDrag: ((travelUpPx: Float) -> Unit)? = null,
+    /** Shared with the screen, which fades the side buttons while the shutter is held. */
+    holdState: ShutterHoldState? = null,
+    /** The zoom shown above the shutter while sliding to zoom ("2.4x"); null hides it. */
+    zoomReadout: String? = null,
 ) {
     val inner by animateColorAsState(
         when {
@@ -107,8 +154,12 @@ fun ShutterButton(
     val scale = size / 80.dp
     // A photo shutter is one solid white disc (the ring and disc meet); video keeps the red disc
     // inside the ring, and busy shrinks the disc so the ring shows.
+    // QuickTake: while the finger is down and not locked, the disc is a big red record button that
+    // follows the finger toward the lock; once locked or lifted it is the usual stop square.
+    val quickHold = onHoldLock != null && holdState?.holding == true && holdState.locked.not()
     val innerSize by animateDpAsState(
         when {
+            quickHold -> 58.dp
             isRecording -> 28.dp
             busy -> 52.dp
             isVideo -> 62.dp
@@ -116,7 +167,7 @@ fun ShutterButton(
         } * scale,
         label = "shutterSize",
     )
-    val corner by animateDpAsState((if (isRecording) 7.dp else 32.dp) * scale, label = "shutterCorner")
+    val corner by animateDpAsState((if (isRecording && !quickHold) 7.dp else 32.dp) * scale, motionSpring(), label = "shutterCorner")
     val label = when {
         isRecording -> "Stop recording"
         isVideo -> "Start recording"
@@ -128,11 +179,12 @@ fun ShutterButton(
     val currentEnabled by androidx.compose.runtime.rememberUpdatedState(enabled)
     val currentFireOnPress by androidx.compose.runtime.rememberUpdatedState(fireOnPress)
     val currentHoldLock by androidx.compose.runtime.rememberUpdatedState(onHoldLock)
+    val currentHoldDrag by androidx.compose.runtime.rememberUpdatedState(onHoldDrag)
+    val currentHoldState by androidx.compose.runtime.rememberUpdatedState(holdState)
     Box(
         modifier = modifier
             .size(size)
             .border(3.5.dp * scale, Color.White, CircleShape)
-            .clip(CircleShape)
             // Not keyed on enabled: the shot itself makes the button busy, and restarting the input
             // there would drop the gesture, so the burst would never hear the finger lift.
             .pointerInput(Unit) {
@@ -169,15 +221,26 @@ fun ShutterButton(
                             waitForUpOrCancellation()
                             currentHoldEnd()
                         } else {
-                            val lockDistance = HOLD_LOCK_DISTANCE.toPx()
+                            val lockDistance = HOLD_LOCK_DISTANCE.toPx() * scale
+                            val state = currentHoldState
                             var locked = false
-                            while (true) {
-                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                if (!locked && down.position.x - change.position.x > lockDistance) {
-                                    locked = true
-                                    lock()
+                            state?.begin()
+                            try {
+                                while (true) {
+                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    val dx = change.position.x - down.position.x
+                                    currentHoldDrag?.invoke(down.position.y - change.position.y)
+                                    state?.progress = QuickTakeLock.progress(dx, lockDistance)
+                                    if (!locked && QuickTakeLock.locks(dx, lockDistance)) {
+                                        locked = true
+                                        state?.locked = true
+                                        lock()
+                                    }
+                                    change.consume()
                                 }
+                            } finally {
+                                state?.end()
                             }
                             if (!locked) currentHoldEnd()
                         }
@@ -198,12 +261,25 @@ fun ShutterButton(
             },
         contentAlignment = Alignment.Center,
     ) {
+        if (onHoldLock != null && holdState != null) {
+            QuickTakeLockTrack(holdState, scale)
+        }
+        val slide by androidx.compose.animation.core.animateFloatAsState(
+            if (quickHold) holdState?.progress ?: 0f else 0f,
+            // Stiff while the finger drives it (no visible lag), a soft spring home when it lets go.
+            if (quickHold) androidx.compose.animation.core.spring(stiffness = 2200f) else motionSpring(),
+            label = "quickTakeSlide",
+        )
         Box(
             Modifier
+                .graphicsLayer { translationX = slide * HOLD_LOCK_DISTANCE.toPx() * scale }
                 .size(innerSize)
                 .clip(RoundedCornerShape(corner))
                 .background(if (enabled) inner else inner.copy(alpha = 0.4f)),
         )
+        if (onHoldLock != null) {
+            QuickTakeZoomReadout(zoomReadout, size)
+        }
         if (progress != null) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val stroke = 4.dp.toPx()
@@ -565,7 +641,106 @@ private fun awbName(state: Int?): String = when (state) {
 }
 
 /** How far left to slide a held shutter to lock hold-to-record. */
-private val HOLD_LOCK_DISTANCE = 56.dp
+/**
+ * The QuickTake lock, to the right of the shutter while it is held: a faint glass track from the
+ * shutter to a round lock target that fills in as the record disc reaches it, then turns white
+ * with a closed padlock. Springs in when the hold starts and away when it ends.
+ */
+@Composable
+private fun QuickTakeLockTrack(state: ShutterHoldState, scale: Float) {
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (state.holding) 1f else 0f, motionSpring(), label = "lockShown")
+    if (shown <= 0.01f) return
+    val distance = HOLD_LOCK_DISTANCE * scale
+    val target = LOCK_TARGET_SIZE * scale
+    val reach = state.progress
+    val lockFill by animateColorAsState(
+        when {
+            state.locked -> Color.White
+            reach > 0.85f -> Color.White.copy(alpha = 0.45f)
+            else -> CamColors.Pill
+        },
+        label = "lockFill",
+    )
+    val turn = LocalIconRotation.current
+    // The track runs from the shutter's centre to the target's, under the ring and the disc.
+    Box(
+        Modifier
+            .offset(x = distance / 2)
+            .requiredWidth(distance + target)
+            .requiredHeight(target)
+            .graphicsLayer { alpha = shown * 0.9f }
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f)),
+    )
+    Box(
+        Modifier
+            .offset(x = distance)
+            .requiredSize(target)
+            .graphicsLayer {
+                alpha = shown
+                val pop = if (state.locked) 1.12f else 1f + 0.08f * reach
+                scaleX = shown * pop
+                scaleY = shown * pop
+            }
+            .clip(CircleShape)
+            .background(lockFill),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (state.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+            contentDescription = null,
+            tint = if (state.locked) Color.Black else Color.White,
+            modifier = Modifier.size(20.dp * scale).rotateWithPhone(turn),
+        )
+    }
+}
+
+/**
+ * The zoom ratio in a glass pill above the shutter while the finger slides to zoom, like the
+ * iPhone's QuickTake readout. Fades in and out; the text turns with the phone.
+ */
+@Composable
+private fun QuickTakeZoomReadout(text: String?, shutterSize: androidx.compose.ui.unit.Dp) {
+    // Keeps the last ratio on screen while the pill fades out (a plain holder: no recomposition).
+    val held = remember { arrayOf("") }
+    if (text != null) held[0] = text
+    val last = held[0]
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (text != null) 1f else 0f, motionSpring(), label = "zoomReadout")
+    if (shown <= 0.01f) return
+    val turn = LocalIconRotation.current
+    Box(
+        Modifier
+            .offset(y = -(shutterSize / 2 + READOUT_GAP))
+            .wrapContentSize(unbounded = true)
+            .graphicsLayer {
+                alpha = shown
+                scaleX = 0.85f + 0.15f * shown
+                scaleY = 0.85f + 0.15f * shown
+            }
+            .clip(CircleShape)
+            .background(CamColors.Pill)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .semantics { contentDescription = "Zoom $last" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            last,
+            color = CamColors.Accent,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.rotateWithPhone(turn),
+        )
+    }
+}
+
+private val LOCK_TARGET_SIZE = 44.dp
+
+/** From the shutter's edge up to the zoom readout's centre. */
+private val READOUT_GAP = 72.dp
+
+/** From the shutter's centre to the lock target's centre, for an 80 dp shutter. */
+private val HOLD_LOCK_DISTANCE = 80.dp
 
 /**
  * Pro lenses as the stock Expert RAW names them, in one dark pill: UW (ultra wide), W (main),

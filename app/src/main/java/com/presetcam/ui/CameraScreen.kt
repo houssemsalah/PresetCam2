@@ -6,6 +6,15 @@ import com.presetcam.PresetCamApp
 import com.presetcam.camera.ProVideoContext
 import com.presetcam.camera.ExtrasContext
 import com.presetcam.domain.extras.HoldShutter
+import com.presetcam.ui.components.ShutterHoldState
+import com.presetcam.ui.components.formatZoom
+import com.presetcam.domain.gesture.QuickTakeZoom
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import com.presetcam.ui.components.ModeOrderDialog
 import com.presetcam.ui.components.MultiExposureBar
 import com.presetcam.ui.components.MultiExposureGhost
@@ -1032,6 +1041,42 @@ fun CameraScreen(
                     }
                 }
                 }
+                // QuickTake, as on the iPhone: hold the shutter in photo mode to record, slide up to
+                // zoom (down to zoom out), slide right onto the lock to keep recording hands-free.
+                val shutterHold = remember { ShutterHoldState() }
+                val holdDensity = LocalDensity.current
+                val holdScreenPx = with(holdDensity) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+                var holdZoom by remember { mutableStateOf<QuickTakeZoom?>(null) }
+                var holdZoomTarget by remember { mutableStateOf<Float?>(null) }
+                var holdZoomShown by remember { mutableStateOf(false) }
+                var holdZoomBefore by remember { mutableStateOf<Float?>(null) }
+                val holdZoomAnim = remember { Animatable(1f) }
+                LaunchedEffect(holdZoom) {
+                    val z = holdZoom ?: return@LaunchedEffect
+                    holdZoomAnim.snapTo(z.start)
+                    // A critically damped spring behind the finger: no wobble, no stair-steps from
+                    // touch events, and a new target keeps the zoom's speed instead of restarting it.
+                    snapshotFlow { holdZoomTarget }.filterNotNull().collectLatest { target ->
+                        holdZoomAnim.animateTo(target, spring(dampingRatio = 1f, stiffness = QUICK_TAKE_ZOOM_STIFFNESS)) {
+                            viewModel.setZoom(value)
+                        }
+                    }
+                }
+                LaunchedEffect(shutterHold.holding) {
+                    if (!shutterHold.holding) {
+                        holdZoom = null
+                        holdZoomTarget = null
+                        holdZoomShown = false
+                    }
+                }
+                // The take is over (lifted or stopped after the lock): back to the framing the photo had.
+                LaunchedEffect(quickTake) {
+                    if (!quickTake) holdZoomBefore?.let {
+                        holdZoomBefore = null
+                        viewModel.setZoom(it)
+                    }
+                }
+                val sideAlpha by animateFloatAsState(if (shutterHold.holding) 0f else 1f, motionTween(Motion.SHORT_MS), label = "quickTakeSides")
                 // Thumbnail, shutter and flip, with the mode names underneath (as on the stock camera).
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = 36.dp, end = 36.dp, top = 12.dp, bottom = 4.dp),
@@ -1050,12 +1095,14 @@ fun CameraScreen(
                     }
                     // A tap opens PresetCam's gallery on the last capture (the grid when there is
                     // none yet); a long press opens the phone's own gallery.
-                    GalleryThumbnail(
-                        uri = last,
-                        onLongClick = if (last != null) openInGallery else null,
-                        showEditBadge = false,
-                        finishing = finishing,
-                    ) { onOpenGallery(last) }
+                    Box(Modifier.graphicsLayer { alpha = sideAlpha }) {
+                        GalleryThumbnail(
+                            uri = last,
+                            onLongClick = if (last != null) openInGallery else null,
+                            showEditBadge = false,
+                            finishing = finishing,
+                        ) { onOpenGallery(last) }
+                    }
                     val holdRecords = !isVideo && state.mode != ShootingMode.PANORAMA && extras.holdShutter == HoldShutter.RECORD_VIDEO && preset.options.timerSeconds == 0
                     val holdBursts = !isVideo && state.mode != ShootingMode.PANORAMA && extras.holdShutter == HoldShutter.BURST && assistant.burstOnHold && preset.options.timerSeconds == 0
                     ShutterButton(
@@ -1076,6 +1123,18 @@ fun CameraScreen(
                             holdRecords -> {
                                 {
                                     if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val px = { dp: Float -> dp * holdDensity.density }
+                                    holdZoomBefore = currentZoom
+                                    holdZoom = QuickTakeZoom(
+                                        startZoom = currentZoom,
+                                        minZoom = caps?.minZoom ?: 1f,
+                                        maxZoom = caps?.maxZoom ?: 1f,
+                                        // Up to about the top of the viewfinder covers the whole range, as on the iPhone.
+                                        upRangePx = holdScreenPx * QUICK_TAKE_UP_RANGE,
+                                        downRangePx = px(QUICK_TAKE_DOWN_RANGE_DP),
+                                        deadZonePx = px(QUICK_TAKE_DEAD_ZONE_DP),
+                                        stops = caps?.zoomStops?.map { it.zoom }.orEmpty(),
+                                    )
                                     extrasCtl.startQuickTake(audioGranted, assistant.locationTags, assistant.recordingSounds)
                                 }
                             }
@@ -1089,12 +1148,29 @@ fun CameraScreen(
                         } else {
                             viewModel::stopBurst
                         },
-                        holdHint = if (holdRecords) "Hold to record a video, slide left to keep recording" else "Hold for burst",
+                        holdHint = if (holdRecords) "Hold to record a video, slide up to zoom, slide right to keep recording" else "Hold for burst",
                         onHoldLock = if (holdRecords) {
-                            { if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+                            { if (assistant.haptics) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
                         } else {
                             null
                         },
+                        onHoldDrag = if (holdRecords) {
+                            { travelUp ->
+                                holdZoom?.let { z ->
+                                    val target = z.zoomFor(travelUp)
+                                    val previous = holdZoomTarget ?: z.start
+                                    if (z.stopReached(previous, target) != null && assistant.haptics) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                    }
+                                    if (target != z.start) holdZoomShown = true
+                                    if (target != previous || holdZoomTarget == null) holdZoomTarget = target
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        holdState = shutterHold,
+                        zoomReadout = if (holdZoomShown && shutterHold.holding) formatZoom(preset.zoomRatio) else null,
                         fireOnPress = !isVideo && !holdRecords && assistant.quickShutter && preset.options.timerSeconds == 0 && state.countdown == null,
                     )
                     // The flip turns half a circle each time it is used, like the stock camera's.
@@ -1103,7 +1179,7 @@ fun CameraScreen(
                     IconButton(
                         onClick = { tick(); flips++; viewModel.switchFacing() },
                         enabled = state.hasFrontCamera && !isRecording,
-                        modifier = Modifier.size(52.dp).clip(CircleShape).background(CamColors.RoundButton).testTag("switch_camera"),
+                        modifier = Modifier.graphicsLayer { alpha = sideAlpha }.size(52.dp).clip(CircleShape).background(CamColors.RoundButton).testTag("switch_camera"),
                     ) {
                         Icon(
                             Icons.Outlined.Cached,
@@ -2096,3 +2172,15 @@ private fun RoundIconButton(icon: ImageVector, label: String, modifier: Modifier
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp).rotateWithPhone(turn))
     }
 }
+
+/** QuickTake slide-to-zoom: share of the screen height that sweeps from the start zoom to the top. */
+private const val QUICK_TAKE_UP_RANGE = 0.5f
+
+/** Travel down (past the dead zone) to the widest lens: the finger starts near the bottom edge. */
+private const val QUICK_TAKE_DOWN_RANGE_DP = 140f
+
+/** Finger wobble ignored before zooming starts. */
+private const val QUICK_TAKE_DEAD_ZONE_DP = 14f
+
+/** How tightly the camera zoom follows the finger (critically damped). */
+private const val QUICK_TAKE_ZOOM_STIFFNESS = 700f
