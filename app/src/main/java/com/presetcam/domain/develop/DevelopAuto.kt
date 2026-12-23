@@ -206,10 +206,11 @@ object DevelopAuto {
         }
         s = s.with(DevelopParam.WHITES, whites)
 
-        // 4. Blacks: only a lifted (grey) or crushed bottom moves, to a soft black with depth.
+        // 4. Blacks: only a lifted (grey) or crushed bottom moves, to a soft black with depth
+        // (about sRGB 10, like a well-processed photo, never crushed to pure black).
         val tones = work.measure(s)
         val low = tones.at(0.005f)
-        val blacks = if (low > 0.06f || low < 0.012f) {
+        val blacks = if (low > 0.14f || low < 0.03f) {
             solve(BLACKS_FLOOR - BLACKS_HAZE * ColorMath.smoothstep(0.22f, 0.4f, low), 30f) { b -> work.measure(s.with(DevelopParam.BLACKS, b)).at(0.005f) - BLACK_POINT }
         } else {
             0f
@@ -242,7 +243,7 @@ object DevelopAuto {
         val clip = ColorMath.smoothstep(0.002f, 0.02f, t.clippedHigh)
         val flat = ColorMath.smoothstep(0.42f, 0.25f, t.spread)
         val harsh = ColorMath.smoothstep(0.62f, 0.78f, t.spread)
-        val lifted = ColorMath.smoothstep(0.06f, 0.14f, t.at(0.005f))
+        val lifted = ColorMath.smoothstep(0.16f, 0.28f, t.at(0.005f))
         val dark = ColorMath.smoothstep(0.12f, 0.35f, t.below(0.12f))
         return maxOf(offKey, clip, flat, harsh, lifted, dark)
     }
@@ -293,7 +294,7 @@ object DevelopAuto {
     private const val KEY_KEEP = 0.7f
     private const val KEY_SOFT = 0.09f
     private const val WHITE_POINT = 0.95f
-    private const val BLACK_POINT = 0.03f
+    private const val BLACK_POINT = 0.065f
 
     /** Blacks reaches this far, and [BLACKS_HAZE] further on a hazy photo whose darkest parts are lifted grey. */
     private const val BLACKS_FLOOR = -50f
