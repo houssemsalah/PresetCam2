@@ -58,9 +58,11 @@ class StackProcessor(
 
         val jpeg: ByteArray get() = bytes ?: requireNotNull(file).readBytes()
 
-        /** Deletes the cache file of a file-backed frame. */
+        /** Deletes the cache file of a file-backed frame, and its burst's folder once that is empty. */
         fun discard() {
-            file?.delete()
+            val f = file ?: return
+            f.delete()
+            f.parentFile?.takeIf { it.list()?.isEmpty() == true }?.delete()
         }
 
         companion object {

@@ -2930,8 +2930,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 mode.isTimeStack -> captureTimeStack(capture, mode, onTripod, shots)
                 else -> {
                     // Every request is queued at once: the camera starts the next frame as soon as the
-                    // sensor is free instead of waiting for each JPEG to come back first.
-                    shots += takeQueued(capture, mode.frames(onTripod), 0f, spillDir = null)
+                    // sensor is free instead of waiting for each JPEG to come back first. The frames
+                    // go to cache files, not the heap: a few queued Night bursts of 12-50 MB JPEGs
+                    // each would otherwise crowd out the merge's own buffers.
+                    shots += takeQueued(capture, mode.frames(onTripod), 0f, spillDir = stackDir(BURST_CACHE))
                 }
             }
             diagnostics.event(TAG, "Burst $mode: ${shots.size} frames")
@@ -3060,12 +3062,21 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         diagnostics.event(TAG, "$mode frames $frame (metered $metered, ${"%+.2f".format(Locale.US, ev)} EV)")
     }
 
-    /** A fresh cache folder for one time stack; folders left by an earlier crash are removed. */
-    private fun timeStackDir(): java.io.File {
-        val root = java.io.File(appContext.cacheDir, "time_stack")
-        root.listFiles()?.forEach { it.deleteRecursively() }
-        return java.io.File(root, SystemClock.elapsedRealtimeNanos().toString()).apply { mkdirs() }
+    /** A fresh cache folder for one time stack. */
+    private fun timeStackDir(): java.io.File = stackDir(TIME_STACK_CACHE)
+
+    /**
+     * A fresh cache folder under [root] for one burst's frames; its files go when the merge ends.
+     * Folders an earlier run left (a crash mid-merge) are removed once per run, never while this
+     * run may still be merging an earlier burst from them.
+     */
+    private fun stackDir(root: String): java.io.File {
+        val parent = java.io.File(appContext.cacheDir, root)
+        if (staleStackRoots.add(root)) parent.listFiles()?.forEach { it.deleteRecursively() }
+        return java.io.File(parent, SystemClock.elapsedRealtimeNanos().toString()).apply { mkdirs() }
     }
+
+    private val staleStackRoots = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /**
      * AEB: the bracket's frames each saved as their own photo in the preset's format (named with
@@ -3390,17 +3401,23 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     val shot = try {
                         if (image.planes.size == 1) {
                             val buffer = image.planes[0].buffer
-                            val bytes = ByteArray(buffer.remaining())
-                            buffer.get(bytes)
                             if (spillTo == null) {
+                                val bytes = ByteArray(buffer.remaining())
+                                buffer.get(bytes)
                                 StackProcessor.Shot(bytes, image.imageInfo.rotationDegrees, ev)
                             } else {
-                                spill(bytes, spillTo, image.imageInfo.rotationDegrees, ev)
+                                // Straight from the camera's buffer to the file, with no heap copy.
+                                spill(buffer, spillTo, image.imageInfo.rotationDegrees, ev)
                             }
                         } else {
                             diagnostics.warn(TAG, "Burst frame in format ${image.format} is not JPEG; skipped")
                             null
                         }
+                    } catch (e: OutOfMemoryError) {
+                        // The frame is dropped (the burst keeps the frames before it) instead of the
+                        // camera thread dying and taking the app with it.
+                        diagnostics.warn(TAG, "Burst frame dropped: out of memory")
+                        null
                     } finally {
                         image.close()
                     }
@@ -3416,9 +3433,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /** Writes a stack frame to [file]; null (frame dropped) when the cache is full. */
-    private fun spill(bytes: ByteArray, file: java.io.File, rotation: Int, ev: Float): StackProcessor.Shot? =
+    private fun spill(buffer: java.nio.ByteBuffer, file: java.io.File, rotation: Int, ev: Float): StackProcessor.Shot? =
         try {
-            file.writeBytes(bytes)
+            java.io.FileOutputStream(file).channel.use { channel -> while (buffer.hasRemaining()) channel.write(buffer) }
             StackProcessor.Shot.inFile(file, rotation, ev)
         } catch (e: java.io.IOException) {
             diagnostics.warn(TAG, "Stack frame not written to the cache: ${e.message.orEmpty()}")
@@ -3450,6 +3467,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         } finally {
             if (!sessionLock.isLocked) _stackProgress.value = null
             _mergePreview.value = null
+            // Cache-file frames are no longer needed once the merge has saved (or given up).
+            shots.forEach { it.discard() }
         }
     }
 
@@ -4204,6 +4223,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private fun timestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
 
     companion object {
+        private const val BURST_CACHE = "burst"
+        private const val TIME_STACK_CACHE = "time_stack"
         /** Long side in pixels of the thumbnail picture shown while a merge runs. */
         private const val MERGE_PREVIEW_PX = 192
         /** 35 mm-equivalent focal lengths a phone's 1x (main) lens has, wide to short tele. */
