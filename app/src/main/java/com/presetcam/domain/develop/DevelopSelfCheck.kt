@@ -133,6 +133,12 @@ object DevelopSelfCheck {
             "+profVibranceOnly" to base.with(DevelopParam.VIBRANCE, base[DevelopParam.VIBRANCE] + 14f),
             "+profMixOnly" to Profile.effective(DevelopSettings().with(Profile.LANDSCAPE)).with(Profile.COLOUR)
                 .let { m -> base.with(DevelopParam.entries.filter { it.name.startsWith("MIX_") }.associateWith { m[it] }) },
+            "+mixSatOnly" to base.with(MixColour.entries.associate { it.saturationParam to (Profile.LANDSCAPE.look.mix[it]?.second ?: 0f) }),
+            "+mixHueOnly" to base.with(MixColour.entries.associate { it.hueParam to (Profile.LANDSCAPE.look.mix[it]?.first ?: 0f) }),
+            "+mixLumOnly" to base.with(MixColour.entries.associate { it.luminanceParam to (Profile.LANDSCAPE.look.mix[it]?.third ?: 0f) }),
+            "+mixNoSatVib" to Profile.effective(settings).with(Profile.COLOUR).with(mapOf(DevelopParam.SATURATION to 0f, DevelopParam.VIBRANCE to 0f)),
+            "+mixNoExposure" to Profile.effective(settings).with(Profile.COLOUR).with(DevelopParam.EXPOSURE, 0f),
+            "+mixNoWb" to Profile.effective(settings).with(Profile.COLOUR).with(mapOf(DevelopParam.TEMPERATURE to 0f, DevelopParam.TINT to 0f)),
             "+profCurveOnly" to base.with(PointCurves.NONE.with(CurveChannel.MASTER, Profile.LANDSCAPE.look.curve)),
         ).joinToString(" ") { (name, s) -> "$name:${fmt(check(s))}" }
         // Where the full check differs most: pixel index, source, CPU and GPU colours.
