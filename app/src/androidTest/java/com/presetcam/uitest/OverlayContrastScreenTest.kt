@@ -49,8 +49,8 @@ class OverlayContrastScreenTest {
         assertTrue("$tag has no backing over white", x1 >= x0 && y1 >= y0)
         val cw = ((x1 - x0 + 1) * centre).toInt().coerceAtLeast(1)
         val ch = ((y1 - y0 + 1) * centre).toInt().coerceAtLeast(1)
-        val cx = (x0 + x1) / 2 - cw / 2
-        val cy = (y0 + y1) / 2 - ch / 2
+        val cx = x0 + (x1 - x0 + 1 - cw) / 2
+        val cy = y0 + (y1 - y0 + 1 - ch) / 2
         val values = buildList { for (y in cy until cy + ch) for (x in cx until cx + cw) add(luminance(map[x, y])) }.sorted()
         val text = values[values.size - 1 - values.size / 100]
         val back = values[values.size / 2]
