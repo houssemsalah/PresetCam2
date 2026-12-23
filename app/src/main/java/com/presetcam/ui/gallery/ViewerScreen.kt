@@ -5,6 +5,24 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -184,78 +202,116 @@ fun ViewerScreen(
         }
 
         AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+            // As in One UI 9's viewer: Back in a round button on the left, the rest in a pill on the right.
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)))
                     .statusBarsPadding()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-                Column(Modifier.weight(1f)) {
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(CamColors.Pill).border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(
                         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.timeMillis)),
                         color = Color.White,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text("${page + 1} of ${items.size}", color = CamColors.Secondary, fontSize = 12.sp)
                 }
-                if (onShowAll != null) {
-                    IconButton(onClick = onShowAll) { Icon(Icons.Outlined.GridView, "All photos", tint = Color.White) }
-                }
-                // ⋮ holds what the stock gallery keeps there: open in the phone's own gallery.
-                Box {
-                    var menu by remember { mutableStateOf(false) }
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More options", tint = Color.White) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Open in phone's gallery") },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
-                            onClick = {
-                                menu = false
-                                if (!openExternally(context, item)) scope.launch { snackbar.showSnackbar("No app can open this file") }
-                            },
-                            modifier = Modifier.semantics { contentDescription = "Phone gallery" },
-                        )
+                Row(
+                    Modifier
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(CamColors.Pill)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (onShowAll != null) {
+                        IconButton(onClick = onShowAll) { Icon(Icons.Outlined.GridView, "All photos", tint = Color.White) }
+                    }
+                    // ⋮ holds what the stock gallery keeps there: open in the phone's own gallery.
+                    Box {
+                        var menu by remember { mutableStateOf(false) }
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More options", tint = Color.White) }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Open in phone's gallery") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
+                                onClick = {
+                                    menu = false
+                                    if (!openExternally(context, item)) scope.launch { snackbar.showSnackbar("No app can open this file") }
+                                },
+                                modifier = Modifier.semantics { contentDescription = "Phone gallery" },
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // The stock gallery's bottom bar: plain outline icons, no labels (each is named for TalkBack).
+        // One UI 9's viewer bottom: a strip of every photo to swipe through (the one shown is the
+        // larger tile in the middle), then the actions in a floating pill, plain icons, no labels.
         AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
-            Row(
+            Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
                     .navigationBarsPadding()
-                    .padding(top = 18.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(top = 12.dp, bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (item.id >= 0 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                    ViewerAction(
-                        if (item.favourite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        if (item.favourite) "Remove from favourites" else "Add to favourites",
-                        tint = if (item.favourite) CamColors.Record else Color.White,
-                    ) { viewModel.toggleFavourite(item) }
+                if (items.size > 1) {
+                    Filmstrip(
+                        items = items,
+                        library = viewModel.library,
+                        page = page,
+                        onSelect = { index, animate ->
+                            scope.launch { if (animate) pager.animateScrollToPage(index) else pager.scrollToPage(index) }
+                        },
+                    )
                 }
-                if (!item.isVideo) {
-                    ViewerAction(Icons.Outlined.AutoAwesome, "Looks") {
-                        looksStart = null
-                        looksUri = item.uri
+                Row(
+                    Modifier
+                        .padding(start = 24.dp, end = 24.dp, top = 12.dp)
+                        .fillMaxWidth()
+                        .height(ACTION_PILL_HEIGHT)
+                        .clip(RoundedCornerShape(50))
+                        .background(CamColors.Pill)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50)),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (item.id >= 0 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                        ViewerAction(
+                            if (item.favourite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            if (item.favourite) "Remove from favourites" else "Add to favourites",
+                            tint = if (item.favourite) CamColors.Record else Color.White,
+                        ) { viewModel.toggleFavourite(item) }
                     }
-                    ViewerAction(Icons.Outlined.Edit, "Edit") { onOpenEditor(item.uri) }
+                    if (!item.isVideo) {
+                        ViewerAction(Icons.Outlined.Edit, "Edit") { onOpenEditor(item.uri) }
+                        ViewerAction(Icons.Outlined.AutoAwesome, "Looks") {
+                            looksStart = null
+                            looksUri = item.uri
+                        }
+                    }
+                    ViewerAction(Icons.Outlined.Share, "Share") { share(context, item) }
+                    if (item.id >= 0) ViewerAction(Icons.Outlined.Delete, "Delete") { viewModel.delete(item) }
                 }
-                ViewerAction(Icons.Outlined.Share, "Share") { share(context, item) }
-                if (item.id >= 0) ViewerAction(Icons.Outlined.Delete, "Delete") { viewModel.delete(item) }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 190.dp))
     }
 }
 
@@ -340,7 +396,7 @@ private fun ViewerPage(library: MediaLibrary, item: GalleryItem, context: Contex
 }
 
 @Composable
-private fun ViewerAction(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
+internal fun ViewerAction(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(52.dp)
@@ -352,6 +408,88 @@ private fun ViewerAction(icon: ImageVector, label: String, tint: Color = Color.W
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
     }
 }
+
+/**
+ * The strip of thumbnails under the photo, as in One UI's Gallery. Tapping a tile goes to that
+ * photo; dragging the strip shows whichever photo is under its centre, and it snaps to a tile.
+ * When the photo changes another way (swiping the photo), the strip follows it.
+ */
+@Composable
+private fun Filmstrip(
+    items: List<GalleryItem>,
+    library: MediaLibrary,
+    page: Int,
+    onSelect: (index: Int, animate: Boolean) -> Unit,
+) {
+    val strip = rememberLazyListState(initialFirstVisibleItemIndex = page)
+    val dragged by strip.interactionSource.collectIsDraggedAsState()
+    // True from the moment the user drags the strip until it comes to rest.
+    var scrubbing by remember { mutableStateOf(false) }
+    LaunchedEffect(dragged) { if (dragged) scrubbing = true }
+    LaunchedEffect(strip.isScrollInProgress) { if (!strip.isScrollInProgress) scrubbing = false }
+    val slotPx = with(LocalDensity.current) { (STRIP_TILE + STRIP_GAP).toPx() }
+    val latestItems by rememberUpdatedState(items)
+    val latestSelect by rememberUpdatedState(onSelect)
+    LaunchedEffect(strip) {
+        snapshotFlow { FilmstripMath.centred(strip.firstVisibleItemIndex, strip.firstVisibleItemScrollOffset, slotPx) }
+            .collect { centred -> if (scrubbing) latestSelect(centred.coerceIn(0, latestItems.lastIndex), false) }
+    }
+    LaunchedEffect(page) { if (!scrubbing) strip.animateScrollToItem(page.coerceIn(0, items.lastIndex)) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val side = ((maxWidth - STRIP_TILE) / 2).coerceAtLeast(0.dp)
+        LazyRow(
+            state = strip,
+            contentPadding = PaddingValues(horizontal = side),
+            horizontalArrangement = Arrangement.spacedBy(STRIP_GAP),
+            flingBehavior = rememberSnapFlingBehavior(strip, SnapPosition.Center),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().height(STRIP_HEIGHT).semantics { contentDescription = "Photo strip" },
+        ) {
+            itemsIndexed(items, key = { _, it -> it.uri.toString() }, contentType = { _, _ -> "tile" }) { index, item ->
+                StripTile(library, item, selected = index == page) { latestSelect(index, true) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StripTile(library: MediaLibrary, item: GalleryItem, selected: Boolean, onClick: () -> Unit) {
+    val px = with(LocalDensity.current) { STRIP_HEIGHT.roundToPx() }
+    var thumb by remember(item.uri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(item.uri) { thumb = library.thumbnail(item.uri, px) }
+    val grow by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tile")
+    Box(
+        Modifier
+            .width(STRIP_TILE)
+            .height(STRIP_HEIGHT * (0.78f + 0.22f * grow))
+            .graphicsLayer {
+                scaleX = 1f + 0.16f * grow
+                alpha = 0.7f + 0.3f * grow
+            }
+            .clip(RoundedCornerShape(6.dp))
+            .background(CamColors.Card)
+            .clickable(role = Role.Button, onClickLabel = "Show", onClick = onClick)
+            .semantics { contentDescription = if (item.isVideo) "Video" else "Photo"; this.selected = selected },
+    ) {
+        val shown = thumb
+        if (shown != null) {
+            Image(remember(shown) { shown.asImageBitmap() }, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        if (item.isVideo) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(16.dp))
+        }
+    }
+}
+
+/** Which strip tile sits under the centre: the first visible one, or the next once it is half past. */
+internal object FilmstripMath {
+    fun centred(firstIndex: Int, firstOffsetPx: Int, slotPx: Float): Int =
+        if (slotPx > 0f && firstOffsetPx > slotPx / 2f) firstIndex + 1 else firstIndex
+}
+
+private val STRIP_TILE = 44.dp
+private val STRIP_GAP = 6.dp
+private val STRIP_HEIGHT = 58.dp
 
 /** Keeps a zoomed photo covering the screen: it can pan only as far as its enlarged edges. */
 internal object ViewerZoom {

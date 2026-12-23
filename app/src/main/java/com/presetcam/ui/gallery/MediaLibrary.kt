@@ -176,6 +176,14 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
         }
     }
 
+    /** One system dialog that moves several files that are not PresetCam's to the trash (Android 11+). */
+    fun trashRequest(uris: List<Uri>): IntentSender? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { MediaStore.createTrashRequest(resolver, uris, true).intentSender }.getOrNull()
+        } else {
+            null
+        }
+
     /**
      * Adds [uri] to the phone's Favourites or takes it out (Android 11+). PresetCam's own files
      * change at once; others need the system's dialog, returned as [FavouriteOutcome.NeedsConsent].

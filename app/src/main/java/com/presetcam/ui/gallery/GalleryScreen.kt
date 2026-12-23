@@ -1,6 +1,23 @@
 package com.presetcam.ui.gallery
 
 import android.graphics.Bitmap
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.core.content.ContextCompat
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -139,7 +156,11 @@ fun GalleryScreen(
     LaunchedEffect(state.pendingDelete) {
         val pending = state.pendingDelete ?: return@LaunchedEffect
         val result = deleteBar.showSnackbar(
-            message = if (pending.item.isVideo) "Video deleted" else "Photo deleted",
+            message = when {
+                pending.count > 1 -> "${pending.count} items deleted"
+                pending.item.isVideo -> "Video deleted"
+                else -> "Photo deleted"
+            },
             actionLabel = "Undo",
             withDismissAction = false,
             duration = SnackbarDuration.Long,
@@ -183,6 +204,8 @@ fun GalleryScreen(
                 },
                 onPickMore = pickMore,
                 onClose = onClose,
+                onDelete = viewModel::deleteMany,
+                onAccessChanged = viewModel::refresh,
             )
         }
     }
@@ -193,7 +216,8 @@ fun GalleryScreen(
 /**
  * The grid as in the stock gallery: a large title that scrolls away under a small pinned bar,
  * square photos with hairline gaps in 4 columns (pinch to show 3 to 6), bold date headings, and
- * a heart on favourites.
+ * a heart on favourites. A long press starts selecting (tap to add or remove, All, then Share or
+ * Delete from the bar at the bottom), as in One UI's Gallery.
  */
 @Composable
 private fun GalleryGrid(
@@ -202,25 +226,72 @@ private fun GalleryGrid(
     onOpen: (Int) -> Unit,
     onPickMore: () -> Unit,
     onClose: () -> Unit,
+    onDelete: (List<GalleryItem>) -> Unit,
+    onAccessChanged: () -> Unit,
 ) {
-    BackHandler(onBack = onClose)
+    val context = LocalContext.current
+    var selectMode by rememberSaveable { mutableStateOf(false) }
+    var selectedIds by rememberSaveable { mutableStateOf(listOf<Long>()) }
+    val selected = remember(selectedIds) { selectedIds.toSet() }
+    // A photo deleted or gone from the list leaves the selection too.
+    LaunchedEffect(state.items) {
+        val present = state.items.mapTo(HashSet()) { it.id }
+        if (selectedIds.any { it !in present }) selectedIds = selectedIds.filter { it in present }
+    }
+    val endSelect = {
+        selectMode = false
+        selectedIds = emptyList()
+    }
+    BackHandler { if (selectMode) endSelect() else onClose() }
+
+    // Older photos (before a reinstall) need read access; asked only when the user taps Allow.
+    val sdk = Build.VERSION.SDK_INT
+    val checkAccess = { GalleryAccess.hasFullAccess(sdk) { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED } }
+    var fullAccess by remember { mutableStateOf(checkAccess()) }
+    var accessDismissed by rememberSaveable { mutableStateOf(false) }
+    val accessLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        fullAccess = checkAccess()
+        onAccessChanged()
+    }
+    val askAccess = { accessLauncher.launch(GalleryAccess.permissions(sdk)) }
+    val showAccess = !fullAccess && !accessDismissed && !selectMode
+
     val now = remember { System.currentTimeMillis() }
     val groups = remember(state.items) { GalleryDays.group(state.items.withIndex().toList(), { it.value.timeMillis }, now) }
     var columns by rememberSaveable { mutableIntStateOf(GalleryColumns.DEFAULT) }
     val gridState = rememberLazyGridState()
     // The small title shows in the pinned bar once the large one has scrolled away.
     val titleGone by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the camera", tint = Color.White) }
-            Box(Modifier.weight(1f)) {
-                androidx.compose.animation.AnimatedVisibility(titleGone || state.items.isEmpty(), enter = fadeIn(), exit = fadeOut()) {
-                    Text(TITLE, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            if (selectMode) {
+                IconButton(onClick = endSelect) { Icon(Icons.Filled.Close, "Cancel selection", tint = Color.White) }
+                Text(
+                    if (selected.isEmpty()) "Select items" else "${selected.size} selected",
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                val all = selected.size == state.items.size && state.items.isNotEmpty()
+                TextButton(onClick = { selectedIds = if (all) emptyList() else state.items.map { it.id } }) {
+                    Text(if (all) "None" else "All", color = Color.White)
                 }
-            }
-            TextButton(onClick = onPickMore) {
-                Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                Text("  More photos", color = Color.White)
+            } else {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the camera", tint = Color.White) }
+                Box(Modifier.weight(1f)) {
+                    androidx.compose.animation.AnimatedVisibility(titleGone || state.items.isEmpty(), enter = fadeIn(), exit = fadeOut()) {
+                        Text(TITLE, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (state.items.isNotEmpty()) {
+                    TextButton(onClick = { selectMode = true }) { Text("Select", color = Color.White) }
+                }
+                TextButton(onClick = onPickMore) {
+                    Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Text("  More photos", color = Color.White)
+                }
             }
         }
         when {
@@ -237,13 +308,17 @@ private fun GalleryGrid(
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                TextButton(onClick = onPickMore, modifier = Modifier.padding(top = 12.dp)) { Text("More photos") }
+                if (!fullAccess) {
+                    TextButton(onClick = askAccess, modifier = Modifier.padding(top = 12.dp)) { Text("Show older PresetCam photos") }
+                }
+                TextButton(onClick = onPickMore, modifier = Modifier.padding(top = 4.dp)) { Text("More photos") }
             }
             else -> LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
                 horizontalArrangement = Arrangement.spacedBy(GAP),
                 verticalArrangement = Arrangement.spacedBy(GAP),
+                contentPadding = PaddingValues(bottom = if (selectMode) 110.dp else 24.dp),
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) {
@@ -282,6 +357,11 @@ private fun GalleryGrid(
                         )
                     }
                 }
+                if (showAccess) {
+                    item(key = "access", span = { GridItemSpan(maxLineSpan) }, contentType = "access") {
+                        AccessCard(onAllow = askAccess, onDismiss = { accessDismissed = true })
+                    }
+                }
                 groups.forEach { (header, entries) ->
                     item(key = "h-$header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                         Text(
@@ -293,47 +373,172 @@ private fun GalleryGrid(
                         )
                     }
                     items(entries, key = { it.value.uri.toString() }, contentType = { "photo" }) { entry ->
-                        GridCell(library, entry.value) { onOpen(entry.index) }
+                        val id = entry.value.id
+                        GridCell(
+                            library = library,
+                            item = entry.value,
+                            selecting = selectMode,
+                            selected = id in selected,
+                            onClick = {
+                                if (selectMode) selectedIds = if (id in selected) selectedIds - id else selectedIds + id
+                                else onOpen(entry.index)
+                            },
+                            onLongClick = {
+                                if (!selectMode) selectMode = true
+                                if (id !in selected) selectedIds = selectedIds + id
+                            },
+                        )
                     }
                 }
             }
         }
     }
+    // One UI's selection bar: a floating pill with Share and Delete for everything chosen.
+    androidx.compose.animation.AnimatedVisibility(
+        selectMode && selected.isNotEmpty(),
+        enter = fadeIn() + scaleIn(initialScale = 0.9f),
+        exit = fadeOut() + scaleOut(targetScale = 0.9f),
+        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+    ) {
+        val chosen = state.items.filter { it.id in selected }
+        Row(
+            Modifier
+                .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .height(ACTION_PILL_HEIGHT)
+                .clip(RoundedCornerShape(50))
+                .background(CamColors.Pill)
+                .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50)),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ViewerAction(Icons.Outlined.Share, "Share selected") { shareMany(context, chosen) }
+            ViewerAction(Icons.Outlined.Delete, "Delete selected") {
+                onDelete(chosen)
+                endSelect()
+            }
+        }
+    }
+    }
+}
+
+/** Why older photos may be missing, and the one tap that brings them in. */
+@Composable
+private fun AccessCard(onAllow: () -> Unit, onDismiss: () -> Unit) {
+    Column(
+        Modifier
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(CamColors.Card)
+            .padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
+    ) {
+        Text("Show all your PresetCam photos", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Photos and videos taken before PresetCam was reinstalled need access to show here.",
+            color = CamColors.Secondary,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 4.dp, end = 10.dp),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onDismiss) { Text("Not now", color = CamColors.Secondary) }
+            TextButton(onClick = onAllow) { Text("Allow", color = CamColors.Accent, fontWeight = FontWeight.SemiBold) }
+        }
+    }
 }
 
 @Composable
-private fun GridCell(library: MediaLibrary, item: GalleryItem, onClick: () -> Unit) {
+private fun GridCell(
+    library: MediaLibrary,
+    item: GalleryItem,
+    selecting: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
     val px = with(LocalDensity.current) { THUMB_DP.dp.roundToPx() }
     var thumb by remember(item.uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(item.uri) { thumb = library.thumbnail(item.uri, px) }
+    // A chosen photo shrinks into a rounded tile, as in One UI.
+    val inset by animateDpAsState(if (selected) 8.dp else 0.dp, label = "cell-inset")
     Box(
         Modifier
             .aspectRatio(1f)
-            .background(CamColors.Card)
-            .clickable(role = Role.Button, onClickLabel = "Open", onClick = onClick)
-            .semantics { contentDescription = if (item.isVideo) "Video" else "Photo" },
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = if (selecting) "Select" else "Open",
+                onLongClickLabel = "Select",
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .semantics {
+                contentDescription = if (item.isVideo) "Video" else "Photo"
+                if (selecting) this.selected = selected
+            },
     ) {
-        val shown = thumb
-        if (shown != null) {
-            Image(remember(shown) { shown.asImageBitmap() }, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
-        if (item.isVideo) {
-            Row(
-                Modifier.align(Alignment.TopEnd).padding(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (item.durationMs > 0) Text(duration(item.durationMs), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(inset)
+                .clip(RoundedCornerShape(if (selected) 10.dp else 0.dp))
+                .background(CamColors.Card),
+        ) {
+            val shown = thumb
+            if (shown != null) {
+                Image(remember(shown) { shown.asImageBitmap() }, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            if (item.isVideo) {
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (item.durationMs > 0) Text(duration(item.durationMs), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                }
+            }
+            if (item.favourite) {
+                Icon(
+                    Icons.Filled.Favorite,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).size(14.dp),
+                )
             }
         }
-        if (item.favourite) {
+        if (selecting) {
             Icon(
-                Icons.Filled.Favorite,
+                if (selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
                 contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).size(14.dp),
+                tint = if (selected) CamColors.Accent else Color.White,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(4.dp)
+                    .size(22.dp)
+                    .background(if (selected) Color.Black else Color.Black.copy(alpha = 0.25f), CircleShape),
             )
         }
+    }
+}
+
+/** Shares one or several photos and videos in one go. */
+internal fun shareMany(context: Context, items: List<GalleryItem>) {
+    if (items.isEmpty()) return
+    val uris = ArrayList(items.map { it.uri })
+    val type = when {
+        items.none { it.isVideo } -> "image/*"
+        items.all { it.isVideo } -> "video/*"
+        else -> "*/*"
+    }
+    val send = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).setType(items[0].mimeType ?: type).putExtra(Intent.EXTRA_STREAM, uris[0])
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+    }
+    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        context.startActivity(Intent.createChooser(send, null))
+    } catch (e: ActivityNotFoundException) {
+        // Nothing to share with; the chooser itself is always there on a phone.
     }
 }
 
@@ -360,6 +565,7 @@ internal object GalleryColumns {
 }
 
 private const val TITLE = "PresetCam photos"
+internal val ACTION_PILL_HEIGHT = 64.dp
 private val LARGE_TITLE_HEIGHT = 200.dp
 private val GAP = 1.5.dp
 

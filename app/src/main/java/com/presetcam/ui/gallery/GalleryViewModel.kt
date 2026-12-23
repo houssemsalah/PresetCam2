@@ -30,8 +30,11 @@ class GalleryViewModel(
     private val diagnostics: DiagnosticsLog,
 ) : ViewModel() {
 
-    /** A delete waiting for its Undo window to close. */
-    data class PendingDelete(val item: GalleryItem, val index: Int, val deferred: Boolean)
+    /** A delete waiting for its Undo window to close: each item with the place it had in the list. */
+    data class PendingDelete(val entries: List<Pair<GalleryItem, Int>>, val deferred: Boolean) {
+        val item: GalleryItem get() = entries.first().first
+        val count: Int get() = entries.size
+    }
 
     data class UiState(
         val items: List<GalleryItem> = emptyList(),
@@ -39,8 +42,8 @@ class GalleryViewModel(
         /** Photos chosen with "More photos"; shown in the viewer, never deleted from here. */
         val picked: List<GalleryItem> = emptyList(),
         val pendingDelete: PendingDelete? = null,
-        /** A file that is not PresetCam's: the system's own delete dialog has to be shown. */
-        val consent: Pair<GalleryItem, IntentSender>? = null,
+        /** Files that are not PresetCam's: the system's own delete dialog has to be shown. */
+        val consent: Pair<List<GalleryItem>, IntentSender>? = null,
         val saving: Boolean = false,
         val message: String? = null,
         /** The copy just saved, so the viewer can jump to it. */
@@ -61,8 +64,8 @@ class GalleryViewModel(
     fun refresh() {
         viewModelScope.launch {
             val items = library.loadOwn()
-            val hidden = _state.value.pendingDelete?.item?.id
-            _state.update { s -> s.copy(items = items.filter { it.id != hidden }, loading = false) }
+            val hidden = _state.value.pendingDelete?.entries.orEmpty().map { it.first.id }.toSet()
+            _state.update { s -> s.copy(items = items.filter { it.id !in hidden }, loading = false) }
         }
     }
 
@@ -74,37 +77,59 @@ class GalleryViewModel(
         }
     }
 
-    fun delete(item: GalleryItem) {
-        if (item.id < 0) {
+    fun delete(item: GalleryItem) = deleteMany(listOf(item))
+
+    /**
+     * Moves [chosen] to the phone's trash with one Undo for all of them. Photos from the picker
+     * are left alone; files that are not PresetCam's are asked about in one system dialog.
+     */
+    fun deleteMany(chosen: List<GalleryItem>) {
+        val own = chosen.filter { it.id >= 0 }
+        if (own.isEmpty()) {
             _state.update { it.copy(message = "Delete this photo from the phone's gallery") }
             return
         }
         finishDelete()
         viewModelScope.launch {
-            when (val outcome = library.trash(item.uri)) {
-                TrashOutcome.Trashed -> hide(item, deferred = false)
-                TrashOutcome.Deferred -> hide(item, deferred = true)
-                is TrashOutcome.NeedsConsent -> _state.update { it.copy(consent = item to outcome.request) }
-                is TrashOutcome.Failed -> _state.update { it.copy(message = "Not deleted: ${outcome.reason}") }
+            val gone = ArrayList<GalleryItem>()
+            val ask = ArrayList<GalleryItem>()
+            var deferred = false
+            var failure: String? = null
+            for (item in own) {
+                when (val outcome = library.trash(item.uri)) {
+                    TrashOutcome.Trashed -> gone += item
+                    TrashOutcome.Deferred -> { gone += item; deferred = true }
+                    is TrashOutcome.NeedsConsent -> ask += item
+                    is TrashOutcome.Failed -> failure = outcome.reason
+                }
             }
+            if (gone.isNotEmpty()) hide(gone, deferred)
+            if (ask.isNotEmpty()) {
+                val request = library.trashRequest(ask.map { it.uri })
+                if (request != null) _state.update { it.copy(consent = ask to request) }
+                else _state.update { it.copy(message = "Not deleted: the phone did not allow it") }
+            }
+            if (gone.isEmpty() && ask.isEmpty() && failure != null) _state.update { it.copy(message = "Not deleted: $failure") }
         }
     }
 
-    private fun hide(item: GalleryItem, deferred: Boolean) {
-        library.forget(item.uri)
+    private fun hide(items: List<GalleryItem>, deferred: Boolean) {
+        items.forEach { library.forget(it.uri) }
+        val ids = items.map { it.id }.toSet()
         _state.update { s ->
-            val index = s.items.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
-            s.copy(items = s.items.filter { it.id != item.id }, pendingDelete = PendingDelete(item, index, deferred))
+            val entries = items.map { item -> item to s.items.indexOfFirst { it.id == item.id }.coerceAtLeast(0) }.sortedBy { it.second }
+            s.copy(items = s.items.filter { it.id !in ids }, pendingDelete = PendingDelete(entries, deferred))
         }
     }
 
     /** The system dialog's answer; a consented trash is final from here (it is in the phone's trash). */
     fun onConsentResult(granted: Boolean) {
-        val item = _state.value.consent?.first
+        val asked = _state.value.consent?.first.orEmpty()
         _state.update { it.copy(consent = null) }
-        if (granted && item != null) {
-            library.forget(item.uri)
-            _state.update { s -> s.copy(items = s.items.filter { it.id != item.id }, message = "Moved to the phone's trash") }
+        if (granted && asked.isNotEmpty()) {
+            asked.forEach { library.forget(it.uri) }
+            val ids = asked.map { it.id }.toSet()
+            _state.update { s -> s.copy(items = s.items.filter { it.id !in ids }, message = "Moved to the phone's trash") }
         }
     }
 
@@ -112,24 +137,26 @@ class GalleryViewModel(
         val pending = _state.value.pendingDelete ?: return
         _state.update { it.copy(pendingDelete = null) }
         viewModelScope.launch {
-            val back = library.restore(pending.item.uri)
-            if (back) {
+            val back = pending.entries.filter { (item, _) -> library.restore(item.uri) }
+            if (back.isNotEmpty()) {
                 _state.update { s ->
                     val list = s.items.toMutableList()
-                    list.add(pending.index.coerceIn(0, list.size), pending.item)
+                    // Lowest place first, so each item lands where it was.
+                    back.forEach { (item, index) -> list.add(index.coerceIn(0, list.size), item) }
                     s.copy(items = list)
                 }
-            } else {
-                _state.update { it.copy(message = "Could not undo; the photo is in the phone's trash") }
+            }
+            if (back.size < pending.count) {
+                _state.update { it.copy(message = "Could not undo every delete; the rest is in the phone's trash") }
             }
         }
     }
 
-    /** The Undo window closed: on Android 10 the file is deleted now; on 11+ it stays in the trash. */
+    /** The Undo window closed: on Android 10 the files are deleted now; on 11+ they stay in the trash. */
     fun finishDelete() {
         val pending = _state.value.pendingDelete ?: return
         _state.update { it.copy(pendingDelete = null) }
-        if (pending.deferred) viewModelScope.launch { library.deleteNow(pending.item.uri) }
+        if (pending.deferred) viewModelScope.launch { pending.entries.forEach { library.deleteNow(it.first.uri) } }
     }
 
     fun messageShown() = _state.update { it.copy(message = null, savedCopy = null) }
@@ -195,7 +222,7 @@ class GalleryViewModel(
         // Android 10: a delete still waiting for Undo is carried out, as the snackbar promised.
         val pending = _state.value.pendingDelete
         if (pending?.deferred == true) {
-            kotlinx.coroutines.runBlocking { library.deleteNow(pending.item.uri) }
+            kotlinx.coroutines.runBlocking { pending.entries.forEach { library.deleteNow(it.first.uri) } }
         }
         super.onCleared()
     }
