@@ -39,6 +39,7 @@ object PresetSearch {
                 when (preset.multiFrame) {
                     MultiFrame.NIGHT -> addAll(listOf("night", "stack"))
                     MultiFrame.HDR -> addAll(listOf("hdr", "merge"))
+                    MultiFrame.RAW_FUSION -> addAll(listOf("raw", "hdr", "merge"))
                     MultiFrame.OFF -> Unit
                     else -> add("merge")
                 }

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FaceRetouchingNatural
 import androidx.compose.material.icons.outlined.Portrait
 import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.RawOn
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
@@ -335,6 +336,7 @@ internal object ModeIcons {
         ShootingMode.BEAUTY -> androidx.compose.material.icons.Icons.Outlined.FaceRetouchingNatural
         ShootingMode.AUTO -> androidx.compose.material.icons.Icons.Outlined.AutoAwesome
         ShootingMode.PHOTO -> androidx.compose.material.icons.Icons.Outlined.PhotoCamera
+        ShootingMode.RAW_HDR -> androidx.compose.material.icons.Icons.Outlined.RawOn
         ShootingMode.VIDEO -> androidx.compose.material.icons.Icons.Outlined.Videocam
         ShootingMode.PANORAMA -> androidx.compose.material.icons.Icons.Outlined.Panorama
         ShootingMode.SLOW_MOTION -> androidx.compose.material.icons.Icons.Outlined.SlowMotionVideo

@@ -21,6 +21,11 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
     SLOW_MOTION("Slow motion", null),
     /** Guided sweep: frames are taken as the phone turns and stitched on the phone. Needs no vendor extension. */
     PANORAMA("Panorama", null),
+    /**
+     * PresetCam's own RAW pipeline: a RAW burst merged and developed on the phone into the JPEG.
+     * Needs a camera that streams RAW and JPEG together ([available]). Last, so it sits after Video on the strip.
+     */
+    RAW_HDR("RAW HDR", null),
     ;
 
     val isVideo: Boolean get() = this == VIDEO || this == PRO_VIDEO || this == SLOW_MOTION
@@ -33,7 +38,12 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
         val noRetouch = preset.retouch.copy(enabled = false)
         // The night stack belongs to Night and the pro captures (AEB, focus stack, long exposure,
         // astro) to Pro; other photo modes keep Smart / HDR merge.
-        val dayMerge = if (preset.multiFrame == MultiFrame.NIGHT || preset.multiFrame.proOnly) MultiFrame.OFF else preset.multiFrame
+        // RAW HDR's own burst belongs to RAW HDR.
+        val dayMerge = if (preset.multiFrame == MultiFrame.NIGHT || preset.multiFrame == MultiFrame.RAW_FUSION || preset.multiFrame.proOnly) {
+            MultiFrame.OFF
+        } else {
+            preset.multiFrame
+        }
         // Smart Auto belongs to Auto: every other mode hands the choices back to the preset.
         val manual = preset.copy(smartAuto = false)
         return when (this) {
@@ -75,6 +85,12 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
                 mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto,
                 retouch = noRetouch, multiFrame = dayMerge,
             )
+            // The preset stays JPEG: the planner sets the session to RAW+JPEG for the burst, and the
+            // saved photo is the developed JPEG.
+            RAW_HDR -> manual.copy(
+                mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, photoFormat = PhotoFormat.JPEG, exposure = auto,
+                focus = FocusSetting.Auto, retouch = noRetouch, multiFrame = MultiFrame.RAW_FUSION,
+            )
             // A RAW or manual night stack (Tripod night RAW) is a Pro preset and keeps its stack there.
             PRO -> manual.copy(
                 mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, retouch = noRetouch,
@@ -109,6 +125,7 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
         fun of(preset: CameraPreset): ShootingMode = when {
             preset.mode == CaptureMode.VIDEO && preset.video.fps > ExposurePlanner.MAX_NORMAL_FPS -> SLOW_MOTION
             preset.mode == CaptureMode.VIDEO -> if (preset.exposure.isManual || preset.focus != FocusSetting.Auto) PRO_VIDEO else VIDEO
+            preset.multiFrame == MultiFrame.RAW_FUSION && preset.extension == ExtensionKind.NONE -> RAW_HDR
             preset.smartAuto && preset.extension == ExtensionKind.NONE -> AUTO
             preset.extension == ExtensionKind.NIGHT -> NIGHT
             preset.multiFrame == MultiFrame.NIGHT && preset.extension == ExtensionKind.NONE && !preset.isProNightStack -> NIGHT
@@ -125,11 +142,13 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
 
         /**
          * Modes this camera can really run; extension modes are hidden when the vendor does not expose
-         * them, and Slow motion when the camera has no high-speed video ([highSpeed]).
+         * them, Slow motion when the camera has no high-speed video ([highSpeed]), and RAW HDR when it
+         * can't stream RAW and JPEG together ([rawPlusJpeg]).
          */
-        fun available(extensions: Set<ExtensionKind>, highSpeed: Boolean = true): List<ShootingMode> =
+        fun available(extensions: Set<ExtensionKind>, highSpeed: Boolean = true, rawPlusJpeg: Boolean = true): List<ShootingMode> =
             entries.filter { mode ->
-                (mode.requiredExtension == null || mode.requiredExtension in extensions) && (mode != SLOW_MOTION || highSpeed)
+                (mode.requiredExtension == null || mode.requiredExtension in extensions) && (mode != SLOW_MOTION || highSpeed) &&
+                    (mode != RAW_HDR || rawPlusJpeg)
             }
     }
 }
