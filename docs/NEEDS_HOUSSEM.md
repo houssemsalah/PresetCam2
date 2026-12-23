@@ -91,3 +91,9 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 3. Open the same photo from Samsung Gallery with Share > PresetCam, or from the Files app with Open with > PresetCam.
 4. Tell me whether Exposure shows +1. If it shows 0, tell me which app you opened it from.
 
+## 26. An HDR photo's bright parts on the phone's HDR screen (R-010)
+1. Install the newest test APK from this branch.
+2. Outside on a sunny day, put someone in a white shirt in front of a bright sky.
+3. Take one photo in PresetCam with HDR on, and the same shot in Samsung Camera.
+4. Open both in Samsung Gallery at full brightness. Tell me whether the white shirt glows in either one, and whether the sky looks as bright as in Samsung's photo.
+5. Send both photos.
