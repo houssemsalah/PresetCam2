@@ -1690,6 +1690,18 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /**
+     * Hold-to-compare at once: the viewfinder's look, filter and retouch switch to [viewPreset]
+     * (back to the plan's when null) on the next frame, without waiting for the session to apply.
+     * The camera's own exposure compensation and white balance follow through [apply].
+     */
+    fun showCompareNow(viewPreset: CameraPreset?) {
+        val last = lastApply ?: return
+        val shown = viewPreset ?: last.plan.preset
+        filterProcessor.setGrade(FilterSupport.grade(shown, last.assistant.protectSkinTones))
+        filterProcessor.peaking = last.plan.preset.options.focusPeaking && viewPreset == null
+    }
+
+    /**
      * [viewPreset]: while a compare chip is held, the viewfinder shows this preset's look,
      * filter, exposure compensation and white balance (the normal camera, or the preset
      * without the user's changes) in place of the plan's. Everything else stays the plan's.

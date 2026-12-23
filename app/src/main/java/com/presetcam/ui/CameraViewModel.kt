@@ -651,6 +651,10 @@ class CameraViewModel(
     /** Hold-to-compare: the viewfinder shows [view] until it is set back to [CameraCompare.NONE]. */
     fun setCompare(view: CameraCompare) {
         compare.value = view
+        // The viewfinder's grade switches on the next frame; the session catches up behind it.
+        val state = uiState.value
+        val plan = state.plan ?: return
+        engine.showCompareNow(CompareView.shown(view, plan.preset, state.compareReference))
     }
 
     fun toggleFavourite(id: String) {
