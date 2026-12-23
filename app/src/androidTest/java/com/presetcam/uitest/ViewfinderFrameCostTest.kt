@@ -47,6 +47,8 @@ class ViewfinderFrameCostTest {
             SystemClock.sleep(SETTLE_MS)
             val times = mutableListOf<Double>()
             var size = ""
+            var mode = ""
+            instrumentation.runOnMainSync { mode = view!!.implementationMode.name }
             repeat(COPIES) {
                 instrumentation.runOnMainSync {
                     val start = System.nanoTime()
@@ -60,7 +62,7 @@ class ViewfinderFrameCostTest {
             val median = sorted[sorted.size / 2]
             val p90 = sorted[(sorted.size * 9) / 10]
             val text = "frame copy ${"%.1f".format(median)} ms median, ${"%.1f".format(p90)} ms p90, " +
-                "max ${"%.1f".format(sorted.last())} ms over $COPIES copies of $size (${view!!.implementationMode})"
+                "max ${"%.1f".format(sorted.last())} ms over $COPIES copies of $size ($mode)"
             instrumentation.sendStatus(0, Bundle().apply { putString("frame-cost", text) })
             assertTrue("A viewfinder copy blocks the main thread longer than one frame: $text", median <= FRAME_MS)
         }
