@@ -155,6 +155,8 @@ data class EditorState(
     val loading: Boolean = false,
     val preview: Bitmap? = null,
     val before: Bitmap? = null,
+    /** The open photo holds Display P3 values, drawn and saved as P3 (R-052). */
+    val wideGamut: Boolean = false,
     val originalWidth: Int = 0,
     val originalHeight: Int = 0,
     val tab: EditorTab = EditorTab.LIGHT,
@@ -500,7 +502,7 @@ class EditorViewModel(
                 _state.update {
                     it.copy(
                         loading = false, faces = originalFaces.size, originalWidth = fullWidth, originalHeight = fullHeight,
-                        document = document, settings = document.current.settings,
+                        document = document, settings = document.current.settings, wideGamut = editor.isWideGamut(uri),
                     )
                 }
                 rerender(0)
@@ -784,7 +786,9 @@ class EditorViewModel(
                 val developed = work.develop(StyleApply.onto(settings, style))
                 // A .cube style is drawn over the photo as it is, in the look's place (R-053).
                 val shown = if (StyleApply.isLut(style)) lutFor(style)?.applyTo(developed) ?: developed else developed
-                style.id to Bitmap.createBitmap(shown, w, h, Bitmap.Config.ARGB_8888)
+                style.id to com.presetcam.processing.WorkingGamut.labelForScreen(
+                    Bitmap.createBitmap(shown, w, h, Bitmap.Config.ARGB_8888), _state.value.wideGamut,
+                )
             }
         }
     }

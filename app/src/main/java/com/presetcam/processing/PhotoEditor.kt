@@ -126,8 +126,10 @@ class PhotoEditor(
 
     /** The photo at [uri], upright (EXIF rotation applied), as a mutable ARGB_8888 bitmap. */
     suspend fun load(uri: Uri): Bitmap = withContext(Dispatchers.IO) {
-        loadOwnRaw(uri) ?: loadDecoded(uri)
+        loadOwnRaw(uri)?.also { wideSources.remove(uri) } ?: loadDecoded(uri)
     }
+
+    private val wideSources: MutableSet<Uri> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
      * Spec B-08: a DNG developed by PresetCam's own RAW developer, when that lab switch is on.
@@ -160,20 +162,29 @@ class PhotoEditor(
 
     private fun loadDecoded(uri: Uri): Bitmap {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
+        var wide = false
         val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.isMutableRequired = true
-            // The develop shaders and the saved JPEG work in sRGB; a Display P3 photo (iPhone,
-            // Pixel, many Android cameras) decoded as P3 lost saturation on the GPU path.
-            decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
+            // A Display P3 photo (iPhone, Pixel) keeps its P3 values, labelled sRGB while it is
+            // edited and Display P3 again on screen and in the saved file (R-052); converting it
+            // to sRGB here clipped its most saturated colours.
+            val target = WorkingGamut.decodeTo(info.colorSpace)
+            wide = target == WorkingGamut.P3
+            decoder.setTargetColorSpace(target)
             val pixels = info.size.width.toLong() * info.size.height
             if (pixels > MAX_SOURCE_PIXELS) {
                 val k = kotlin.math.sqrt(MAX_SOURCE_PIXELS.toDouble() / pixels)
                 decoder.setTargetSize((info.size.width * k).toInt(), (info.size.height * k).toInt())
             }
         }.let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, true).also { _ -> it.recycle() } }
-        return if (isDng(uri)) uprightDng(uri, decoded) else decoded
+        val upright = if (isDng(uri)) uprightDng(uri, decoded) else decoded
+        if (wide) wideSources.add(uri) else wideSources.remove(uri)
+        return WorkingGamut.asWorking(upright)
     }
+
+    /** True when the photo at [uri], as last loaded, holds Display P3 values (R-052). */
+    fun isWideGamut(uri: Uri): Boolean = uri in wideSources
 
     private fun isDng(uri: Uri): Boolean =
         context.contentResolver.getType(uri) == "image/x-adobe-dng" || uri.lastPathSegment?.endsWith(".dng", ignoreCase = true) == true
@@ -744,7 +755,10 @@ class PhotoEditor(
         val temp = File(context.cacheDir, "edit-${System.nanoTime()}.jpg")
         try {
             val hdr = attachGainmap(bitmap, original, reframe)
-            temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+            // A Display P3 photo is written with its P3 profile, so its colours stay as shot (R-052).
+            WorkingGamut.labelledWhile(bitmap, isWideGamut(original)) {
+                temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+            }
             copyExif(original, temp, bitmap.width, bitmap.height, summary)
             // After the EXIF rewrite, which would not keep a segment it does not know. An Ultra HDR
             // file's own XMP (it tells viewers where the gain map is) keeps its fields; ours join
@@ -936,7 +950,9 @@ class PhotoEditor(
     /** EXIF and XMP for a streamed save, taken from a one-pixel JPEG written the usual way. */
     private fun headerSegments(original: Uri, width: Int, height: Int, summary: String, xmp: String?): ByteArray {
         val probe = File(context.cacheDir, "header-${System.nanoTime()}.jpg")
-        val dot = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        // The dot's colour profile (sRGB or Display P3) is one of the segments the streamed photo takes.
+        val space = if (isWideGamut(original)) WorkingGamut.P3 else WorkingGamut.SRGB
+        val dot = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888, true, space)
         return try {
             probe.outputStream().use { dot.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
             copyExif(original, probe, width, height, summary)

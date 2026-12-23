@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import com.presetcam.processing.WorkingGamut
 import com.presetcam.ui.theme.Motion
 import com.presetcam.ui.theme.motionTween
 import com.presetcam.ui.theme.rememberReduceMotion
@@ -451,6 +452,7 @@ private fun BottomPanel(
                         val styleThumbs by viewModel.styleThumbs.collectAsStateWithLifecycle()
                         LooksPanel(
                             preview = state.preview,
+                            wideGamut = state.wideGamut,
                             choice = look,
                             enabled = lookEnabled,
                             previewOnly = lookPreviewOnly,
@@ -788,18 +790,21 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
         }
     })
 
-    val preview = remember(state.preview) { state.preview?.asImageBitmap() }
-    val before = remember(state.before) { state.before?.asImageBitmap() }
-    val compared = remember(state.compareImage) { state.compareImage?.asImageBitmap() } ?: before
+    // A Display P3 photo's working pixels hold P3 values: the screen gets them labelled P3 (R-052).
+    val wide = state.wideGamut
+    fun shown(b: Bitmap?) = b?.let { WorkingGamut.forScreen(it, wide).asImageBitmap() }
+    val preview = remember(state.preview, wide) { shown(state.preview) }
+    val before = remember(state.before, wide) { shown(state.before) }
+    val compared = remember(state.compareImage, wide) { shown(state.compareImage) } ?: before
     val detail = state.detail
-    val detailImage = remember(detail) { detail?.bitmap?.asImageBitmap() }
-    val detailBefore = remember(detail) { detail?.before?.asImageBitmap() }
+    val detailImage = remember(detail, wide) { shown(detail?.bitmap) }
+    val detailBefore = remember(detail, wide) { shown(detail?.before) }
     val lookShown = if (look.active) look else LookChoice()
-    val lookImage = rememberLookOverlay(state.preview, lookShown)
-    val detailLook = rememberLookOverlay(detail?.bitmap, lookShown)
+    val lookImage = rememberLookOverlay(state.preview, lookShown, wide)
+    val detailLook = rememberLookOverlay(detail?.bitmap, lookShown, wide)
     val lookAlpha = overlayAlpha(look)
     // A section's or tool's "before" keeps the look, so only that section's change shows.
-    val compareLook = rememberLookOverlay(state.compareImage?.takeIf { state.compareLooked }, lookShown)
+    val compareLook = rememberLookOverlay(state.compareImage?.takeIf { state.compareLooked }, lookShown, wide)
 
     // The histogram has its own strip above the photo, so it never covers it (UX analysis §F9). The
     // strip is kept while the histogram is on, even before the first one is ready, so the photo

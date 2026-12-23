@@ -66,6 +66,7 @@ import com.presetcam.domain.Look
 import com.presetcam.domain.look.LookLuts
 import com.presetcam.domain.presetimport.CubeLut
 import com.presetcam.domain.presetimport.UserStyle
+import com.presetcam.processing.WorkingGamut
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -318,12 +319,13 @@ object EditorLookRender {
  * slider moves.
  */
 @Composable
-internal fun rememberLookOverlay(base: Bitmap?, look: LookChoice): ImageBitmap? {
+internal fun rememberLookOverlay(base: Bitmap?, look: LookChoice, wideGamut: Boolean = false): ImageBitmap? {
     var shown by remember { mutableStateOf<Pair<LookChoice, ImageBitmap>?>(null) }
     // The newest preview waits here; one being graded is finished rather than dropped, so the
     // look follows a slider drag frame after frame instead of only once the finger stops.
     val requests = remember { Channel<Pair<Bitmap?, LookChoice>>(Channel.CONFLATED) }
     val drawn = look.atFull
+    val wideNow by rememberUpdatedState(wideGamut)
     LaunchedEffect(base, drawn) { requests.trySend(base to drawn) }
     LaunchedEffect(requests) {
         for ((b, l) in requests) {
@@ -338,7 +340,7 @@ internal fun rememberLookOverlay(base: Bitmap?, look: LookChoice): ImageBitmap? 
                 shown = null
             }
             val graded = withContext(Dispatchers.Default) { EditorLookRender.full(b, l) }
-            if (graded != null) shown = l to graded.asImageBitmap()
+            if (graded != null) shown = l to WorkingGamut.labelForScreen(graded, wideNow).asImageBitmap()
         }
     }
     // Until the new look is ready the last one stays, rather than flashing the photo without a look.
@@ -350,14 +352,18 @@ private const val THUMB_SETTLE_MS = 400L
 
 /** One thumbnail per look of [base] (the photo as edited), remade a moment after the photo settles. */
 @Composable
-private fun rememberLookThumbnails(base: Bitmap?): Map<Look, ImageBitmap> {
+private fun rememberLookThumbnails(base: Bitmap?, wideGamut: Boolean): Map<Look, ImageBitmap> {
     var thumbs by remember { mutableStateOf<Map<Look, ImageBitmap>>(emptyMap()) }
-    LaunchedEffect(base) {
+    LaunchedEffect(base, wideGamut) {
         if (base == null) return@LaunchedEffect
         if (thumbs.isNotEmpty()) delay(THUMB_SETTLE_MS)
         val made = withContext(Dispatchers.Default) {
             val small = EditorLookRender.thumbnailBase(base, THUMB_LONG_SIDE) ?: return@withContext null
-            Look.entries.associateWith { look -> (EditorLookRender.full(small, look) ?: small).asImageBitmap() }
+            Look.entries.associateWith { look ->
+                val graded = EditorLookRender.full(small, look)
+                if (graded != null) WorkingGamut.labelForScreen(graded, wideGamut).asImageBitmap()
+                else WorkingGamut.forScreen(small, wideGamut).asImageBitmap()
+            }
         }
         if (made != null) thumbs = made
     }
@@ -371,6 +377,8 @@ private fun rememberLookThumbnails(base: Bitmap?): Map<Look, ImageBitmap> {
 @Composable
 internal fun LooksPanel(
     preview: Bitmap?,
+    /** The photo holds Display P3 values (R-052): thumbnails are drawn as P3. */
+    wideGamut: Boolean = false,
     choice: LookChoice,
     enabled: Boolean,
     previewOnly: Boolean,
@@ -383,7 +391,7 @@ internal fun LooksPanel(
     onApplyStyle: (UserStyle) -> Unit = {},
     onNeedStyleThumbs: () -> Unit = {},
 ) {
-    val thumbs = rememberLookThumbnails(preview)
+    val thumbs = rememberLookThumbnails(preview, wideGamut)
     LaunchedEffect(preview, styles) {
         if (styles.isNotEmpty() && preview != null) {
             delay(THUMB_SETTLE_MS)

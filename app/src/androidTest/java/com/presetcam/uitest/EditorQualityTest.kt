@@ -110,24 +110,64 @@ class EditorQualityTest {
     /** A Display P3 photo is read into the sRGB the develop engine and the saved JPEG use, colours kept. */
     @Test
     fun displayP3PhotoKeepsItsColours() = runBlocking {
+        // R-052: a Display P3 photo keeps its P3 values while it is edited (labelled sRGB, so
+        // getPixels and setPixels leave them alone), including a green sRGB cannot show.
         val p3 = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.DISPLAY_P3)
         val srgb = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB)
         val source = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888, false, p3)
-        val colour = Color.pack(0.75f, 0.35f, 0.25f, 1f, p3)
+        val colour = Color.pack(0.20f, 0.80f, 0.25f, 1f, p3)
         source.eraseColor(colour)
         val file = java.io.File(context.cacheDir, "p3-sample.png")
         file.outputStream().use { source.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        val loaded = editor().load(android.net.Uri.fromFile(file))
-        val expected = Color.convert(colour, srgb)
-        val got = Color.valueOf(loaded.getPixel(32, 32))
-        Gallery.note("colour-space", "- Display P3 (0.75, 0.35, 0.25) loaded as ${loaded.colorSpace?.name}: " +
-            "(%.3f, %.3f, %.3f), expected sRGB (%.3f, %.3f, %.3f)".format(got.red(), got.green(), got.blue(),
-                Color.red(expected), Color.green(expected), Color.blue(expected)))
-        assertTrue("decoded as ${loaded.colorSpace?.name}", loaded.colorSpace == srgb)
-        assertTrue("red ${got.red()}", abs(got.red() - Color.red(expected)) < 0.02f)
-        assertTrue("green ${got.green()}", abs(got.green() - Color.green(expected)) < 0.02f)
-        assertTrue("blue ${got.blue()}", abs(got.blue() - Color.blue(expected)) < 0.02f)
+        val uri = android.net.Uri.fromFile(file)
+        val photos = editor()
+        val loaded = photos.load(uri)
+        val got = loaded.getPixel(32, 32)
+        val inSrgb = Color.convert(colour, srgb)
+        Gallery.note("colour-space", "- Display P3 (0.20, 0.80, 0.25) opened with values (%d, %d, %d), wide %s; as sRGB it would be (%.3f, %.3f, %.3f)".format(
+            Color.red(got), Color.green(got), Color.blue(got), photos.isWideGamut(uri), Color.red(inSrgb), Color.green(inSrgb), Color.blue(inSrgb)))
+        assertTrue("labelled ${loaded.colorSpace?.name}", loaded.colorSpace == srgb)
+        assertTrue("not marked wide", photos.isWideGamut(uri))
+        assertTrue("red ${Color.red(got)}", abs(Color.red(got) - 51) <= 2)
+        assertTrue("green ${Color.green(got)}", abs(Color.green(got) - 204) <= 2)
+        assertTrue("blue ${Color.blue(got)}", abs(Color.blue(got) - 64) <= 2)
         file.delete()
+    }
+
+    @Test
+    fun editedDisplayP3PhotoIsSavedAsDisplayP3() = runBlocking {
+        // R-052: the saved copy carries the P3 profile and the colour sRGB cannot show, after an
+        // edit on the GPU path, as Samsung's and Apple's editors keep it.
+        val p3 = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.DISPLAY_P3)
+        val source = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888, false, p3)
+        source.eraseColor(Color.pack(0.20f, 0.80f, 0.25f, 1f, p3))
+        val file = java.io.File(context.cacheDir, "p3-edit.png")
+        file.outputStream().use { source.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val uri = android.net.Uri.fromFile(file)
+        val photos = editor()
+        val loaded = photos.load(uri)
+        val gpu = DevelopEngine(diagnostics).also { it.start() }
+        val settings = DevelopSettings.DEFAULT.with(DevelopParam.EXPOSURE, 0.3f)
+        val edited = gpu.develop(loaded, settings, gpu.analyse(loaded), loaded.width, loaded.height)
+        val editedPixel = edited.getPixel(32, 32)
+        val saved = photos.saveCopy(edited, uri, "PresetCam edits: Exposure 0.3")
+        var savedSpace: android.graphics.ColorSpace? = null
+        val back = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver, saved)) { d, info, _ ->
+            savedSpace = info.colorSpace
+            d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            d.setTargetColorSpace(p3)
+        }
+        val px = back.getColor(32, 32)
+        Gallery.note("colour-space", "- Edited P3 photo (${gpu.mode}) saved as ${savedSpace?.name}: P3 (%.3f, %.3f, %.3f); edited values (%d, %d, %d)".format(
+            px.red(), px.green(), px.blue(), Color.red(editedPixel), Color.green(editedPixel), Color.blue(editedPixel)))
+        context.contentResolver.delete(saved, null, null)
+        file.delete()
+        assertTrue("saved as ${savedSpace?.name}", savedSpace?.isWideGamut == true && savedSpace?.name == p3.name)
+        // The saved P3 values are the edited ones (JPEG rounding aside), not an sRGB-clipped copy.
+        assertTrue("red ${px.red()}", abs(px.red() * 255f - Color.red(editedPixel)) <= 4f)
+        assertTrue("green ${px.green()}", abs(px.green() * 255f - Color.green(editedPixel)) <= 4f)
+        assertTrue("blue ${px.blue()}", abs(px.blue() * 255f - Color.blue(editedPixel)) <= 4f)
+        assertTrue("edit brightened green ${Color.green(editedPixel)}", Color.green(editedPixel) > 204)
     }
 
     @Test
