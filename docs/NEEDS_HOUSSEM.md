@@ -22,3 +22,9 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
     preset file; I compare PresetCam's import against it.
 12. **Reference photos.** The same scene shot with the Samsung camera (1x and 3x, and Night) and with PresetCam, side by side, for
     colour and detail scoring.
+13. **Shutter lag, Quality against Speed (R-015).** Photo mode, Daily preset, 1x, good light, flash off, Ultra HDR off
+    (Settings > Auto HDR). Settings > Capture priority > Best quality: tap 10 times, a second apart. Then Fastest shot: the same 10 taps.
+    Camera Lab > Export and send the file (it has a "frames in N ms" line per photo), plus one photo of each, same scene,
+    so detail and noise can be compared at 100%.
+14. **Saved photo after a closed app (R-007).** Take a photo with a look on, then swipe PresetCam away from Recents at once.
+    Reopen PresetCam, then open the photo in Gallery: does it open and show the look? Repeat 3 times.
