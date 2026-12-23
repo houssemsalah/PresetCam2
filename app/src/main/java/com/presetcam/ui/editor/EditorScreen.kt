@@ -1271,6 +1271,9 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.AI_DENOISE -> Icons.Outlined.AutoFixHigh
     EditTool.AI_UPSCALE_2X -> Icons.Outlined.PhotoSizeSelectLarge
     EditTool.AI_ERASE -> Icons.Outlined.AutoFixNormal
+    EditTool.HEAL -> Icons.Outlined.Healing
+    EditTool.REMOVE -> Icons.Outlined.AutoFixHigh
+    EditTool.LENS_BLUR -> Icons.Outlined.BlurOn
 }
 
 /** What to do with the brush for each tool, in plain words. */
@@ -1319,6 +1322,8 @@ private fun EditTool.paintHint(): String = when (this) {
     EditTool.FACE_LIGHT -> "Paint where you want more light"
     EditTool.SLIM -> "Drag from an edge inward to slim it"
     EditTool.AI_ERASE -> "Paint over what to remove, with its shadow and a little margin"
+    EditTool.HEAL -> "Paint over the spot, a little wider than it"
+    EditTool.REMOVE -> "Paint over the object and its shadow"
     EditTool.BODY_SLIM -> "Paint over the waist, arm or leg to slim it"
     else -> "Paint where you want the change"
 }

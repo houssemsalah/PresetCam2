@@ -56,12 +56,14 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -228,6 +230,15 @@ class PhotoEditor(
             currentCoroutineContext().ensureActive()
             if (step.isNoOp) {
                 reports += StepReport(step.tool.name, step.intensity, false, "No change")
+                return@forEachIndexed
+            }
+            if (step.tool.builtIn) {
+                progress(label, 0f)
+                val bitmap = current
+                val stepFrame = currentFrame
+                reports += withContext(Dispatchers.Default) {
+                    if (step.tool == EditTool.LENS_BLUR) applyLensBlur(bitmap, step, segmentBase) else applyFill(bitmap, stepFrame, step)
+                }
                 return@forEachIndexed
             }
             if (step.tool.kind == ToolKind.AI) {
@@ -466,6 +477,101 @@ class PhotoEditor(
         return StepReport(step.tool.name, step.intensity, true)
     }
 
+    /**
+     * Heal and Remove without a model (Lightroom's Heal and Remove): the stroke plus generous
+     * context is filled by [com.presetcam.domain.inpaint.InpaintEngine], patch match with a
+     * Poisson tone blend, or healed from the best nearby source for small spots.
+     */
+    private suspend fun applyFill(bitmap: Bitmap, frame: Frame, step: EditStep): StepReport {
+        val box = BrushMask.bounds(step.strokes, 1f) ?: return StepReport(step.tool.name, step.intensity, false, "Paint over the area first")
+        val side = max(frame.toOutputX(box.right) - frame.toOutputX(box.left), frame.toOutputY(box.bottom) - frame.toOutputY(box.top))
+        val region = paintedRegion(bitmap, frame, step, 1f, max(FILL_MIN_CONTEXT, (side * FILL_CONTEXT).roundToInt()))
+            ?: return StepReport(step.tool.name, step.intensity, false, "Paint over the area first")
+        val pixels = IntArray(region.width * region.height)
+        bitmap.getPixels(pixels, 0, region.width, region.left, region.top, region.width, region.height)
+        val paint = BrushMask.rasterize(step.strokes, frame.shifted(region.left, region.top), region.width, region.height)
+        val stroke = com.presetcam.domain.inpaint.PlacedMask.fromAlpha(0, 0, region.width, region.height, paint.values, 0.35f)
+        val mode = if (step.tool == EditTool.HEAL) com.presetcam.domain.inpaint.InpaintMode.HEAL else com.presetcam.domain.inpaint.InpaintMode.REMOVE
+        val job = currentCoroutineContext()
+        val result = com.presetcam.domain.inpaint.InpaintEngine().apply(
+            pixels, region.width, region.height, stroke,
+            com.presetcam.domain.inpaint.InpaintRequest(mode = mode, allowAi = false),
+            cancel = { !job.isActive },
+        )
+        return when (result) {
+            is com.presetcam.domain.inpaint.InpaintResult.Refused -> StepReport(step.tool.name, step.intensity, false, result.reason)
+            is com.presetcam.domain.inpaint.InpaintResult.Done -> {
+                bitmap.setPixels(pixels, 0, region.width, region.left, region.top, region.width, region.height)
+                diagnostics.event(TAG, "${step.tool.label}: ${result.method.label} in ${result.millis} ms, match ${(result.quality * 100).roundToInt()} %")
+                StepReport(step.tool.name, step.intensity, true, result.note ?: result.method.label, millis = result.millis)
+            }
+        }
+    }
+
+    /**
+     * Background blur like a wide-aperture lens: the Subject mask is the focus plane, the rest is
+     * pushed back with a little depth from bottom (near) to top (far), and the blur runs on a
+     * copy of at most [LENS_BLUR_WORK_PIXELS]; the full-size subject is laid back in sharp.
+     */
+    private suspend fun applyLensBlur(bitmap: Bitmap, step: EditStep, base: Bitmap): StepReport {
+        fun skipped(note: String) = StepReport(step.tool.name, step.intensity, false, note)
+        val subject = segmenter.planes(base, listOf(com.presetcam.domain.mask.SegmentKind.SUBJECT))[com.presetcam.domain.mask.SegmentKind.SUBJECT]
+            ?: run {
+                val problem = segmenter.prepare(listOf(com.presetcam.domain.mask.SegmentKind.SUBJECT))
+                if (problem != null) return skipped(problem)
+                segmenter.planes(base, listOf(com.presetcam.domain.mask.SegmentKind.SUBJECT))[com.presetcam.domain.mask.SegmentKind.SUBJECT]
+                    ?: return skipped("Couldn't find the subject")
+            }
+        val started = System.currentTimeMillis()
+        val k = min(1f, kotlin.math.sqrt(LENS_BLUR_WORK_PIXELS.toFloat() / (bitmap.width.toLong() * bitmap.height)))
+        val ww = max(1, (bitmap.width * k).roundToInt())
+        val wh = max(1, (bitmap.height * k).roundToInt())
+        val work = if (k >= 1f) bitmap else Bitmap.createScaledBitmap(bitmap, ww, wh, true)
+        val px = IntArray(ww * wh)
+        work.getPixels(px, 0, ww, 0, 0, ww, wh)
+        if (work !== bitmap) work.recycle()
+        val matte = com.presetcam.domain.image.Raster.upsample(subject, ww, wh).values
+        val disparity = FloatArray(ww * wh) { i ->
+            val y = i / ww
+            val background = LENS_FAR + (LENS_NEAR_GROUND - LENS_FAR) * (y.toFloat() / wh)
+            matte[i] * LENS_FOCUS + (1f - matte[i]) * background
+        }
+        val t = step.intensity / 100f
+        val settings = com.presetcam.domain.inpaint.LensBlurSettings(
+            fNumber = LENS_F_MAX * (LENS_F_MIN / LENS_F_MAX).pow(t),
+            focusDisparity = LENS_FOCUS,
+        )
+        val job = currentCoroutineContext()
+        val result = com.presetcam.domain.inpaint.LensBlur.render(
+            com.presetcam.domain.inpaint.InpaintImage.fromArgb(px, ww, wh), disparity, settings, matte, cancel = { !job.isActive },
+        )
+        // Blurred background scaled up, the full-size photo kept wherever the subject is.
+        val blurredSmall = Bitmap.createBitmap(result.image.toArgb(), ww, wh, Bitmap.Config.ARGB_8888)
+        val blurred = if (k >= 1f) blurredSmall else Bitmap.createScaledBitmap(blurredSmall, bitmap.width, bitmap.height, true).also { blurredSmall.recycle() }
+        val w = bitmap.width
+        val h = bitmap.height
+        val fullMatte = com.presetcam.domain.image.Raster.upsample(subject, w, h).values
+        val sharpRow = IntArray(w)
+        val blurRow = IntArray(w)
+        for (y in 0 until h) {
+            bitmap.getPixels(sharpRow, 0, w, 0, y, w, 1)
+            blurred.getPixels(blurRow, 0, w, 0, y, w, 1)
+            for (x in 0 until w) {
+                val m = fullMatte[y * w + x].coerceIn(0f, 1f)
+                if (m >= 0.999f) continue
+                val a = sharpRow[x]
+                val b = blurRow[x]
+                fun mix(shift: Int): Int = (((a shr shift) and 0xFF) * m + ((b shr shift) and 0xFF) * (1f - m)).roundToInt().coerceIn(0, 255)
+                sharpRow[x] = (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
+            }
+            bitmap.setPixels(sharpRow, 0, w, 0, y, w, 1)
+        }
+        blurred.recycle()
+        val millis = System.currentTimeMillis() - started
+        diagnostics.event(TAG, "Lens blur f/${String.format(Locale.US, "%.1f", settings.fNumber)} in $millis ms")
+        return StepReport(step.tool.name, step.intensity, true, "f/${String.format(Locale.US, "%.1f", settings.fNumber)}", millis = millis)
+    }
+
     private class ModelOutcome(val bitmap: Bitmap?, val faces: List<FaceLandmarks>, val report: StepReport)
 
     private fun cacheKey(model: AcceptedModel): String = LiteRtSession.cacheKeyOf(model.spec.id, model.spec.version, model.spec.sha256)
@@ -698,6 +804,14 @@ class PhotoEditor(
     companion object {
         private const val TAG = "Editor"
         private const val GAINMAP_PROBE_SIDE = 2048
+        private const val FILL_MIN_CONTEXT = 96
+        private const val FILL_CONTEXT = 1.5f
+        private const val LENS_BLUR_WORK_PIXELS = 2_500_000
+        private const val LENS_FOCUS = 0.85f
+        private const val LENS_FAR = 0.15f
+        private const val LENS_NEAR_GROUND = 0.45f
+        private const val LENS_F_MAX = 8f
+        private const val LENS_F_MIN = 1.4f
         private const val ASPECT_TOLERANCE = 0.01f
         private const val CROP_MARGIN = 0.35f
         /** Head size and hair reach well past the face box. */
