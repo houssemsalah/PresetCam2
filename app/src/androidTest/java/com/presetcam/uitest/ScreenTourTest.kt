@@ -419,10 +419,11 @@ class ScreenTourTest {
             shot("editor-clipping-shown")
             Gallery.note(section, "- Clipping view on: ${editor().state.value.showClipping}, label shown: ${device.hasObject(By.text("Clipping shown"))}")
             editor().let { vm -> onMain { vm.toggleClipping() } }
-            click(By.desc("Hide histogram"))
-            pause(500)
-            shot("editor-histogram-hidden")
+            // The histogram starts hidden for a clean photo: show it, then hide it again.
             click(By.desc("Show histogram"))
+            pause(500)
+            shot("editor-histogram-shown")
+            click(By.desc("Hide histogram"))
             pause(400)
         }
         step("Hold to compare (button and long press on the photo)") {
@@ -666,7 +667,10 @@ class ScreenTourTest {
 
     /** The develop panel's slider list on screen: (Reset's centre, top of the tool row or the tabs), or null while it isn't laid out. */
     private fun panelArea(): Pair<Int, Int>? = runCatching {
-        val tabsTop = device.findObject(By.text("AI"))?.visibleBounds?.top ?: return null
+        // "AI" is the label under its icon in the bottom bar: the bar (and its touch targets) starts
+        // about an icon's height above that text, so the list must end there, not at the text.
+        val dpx = Gallery.target.resources.displayMetrics.density
+        val tabsTop = device.findObject(By.text("AI"))?.visibleBounds?.top?.let { it - (36 * dpx).toInt() } ?: return null
         // The slider list ends where the tab's tool row starts (its title), else at the tabs: a
         // swipe over the tool row scrolls the row sideways, never the sliders.
         val listBottom = device.findObject(By.textStartsWith("Local tools"))?.visibleBounds?.top ?: tabsTop
