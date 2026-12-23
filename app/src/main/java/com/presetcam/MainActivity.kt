@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.lifecycleScope
 import com.presetcam.camera.LensFacing
 import com.presetcam.domain.ShootingMode
+import com.presetcam.domain.permission.MicRequest
 import com.presetcam.ui.CameraScreen
 import com.presetcam.ui.CameraViewModel
 import com.presetcam.ui.PermissionScreen
@@ -167,12 +169,13 @@ class MainActivity : ComponentActivity() {
                         initialUris = importUris,
                     )
                 } else {
-                    PermissionGate { audioGranted ->
+                    PermissionGate { audioGranted, requestAudio ->
                         when (screen) {
                             Screen.CAMERA -> Box(Modifier.fillMaxSize()) {
                                 CameraScreen(
                                     viewModel = viewModel,
                                     audioGranted = audioGranted,
+                                    onRequestAudio = requestAudio,
                                     onOpenSettings = { screen = Screen.SETTINGS },
                                     onOpenGallery = { uri -> openGallery(uri) },
                                 )
@@ -375,14 +378,18 @@ class MainActivity : ComponentActivity() {
 
 /**
  * CAMERA is required. RECORD_AUDIO is optional: without it video records silently and the UI
- * says so, rather than failing.
+ * says so, rather than failing. The microphone is asked for once (R-045), not again on every
+ * launch after a no; the "Mic off" note asks again, or opens the app's settings once Android
+ * stops showing the request. Both are read again whenever the app comes back to the front, so a
+ * permission given in Settings counts at once.
  */
 @Composable
-private fun PermissionGate(content: @Composable (audioGranted: Boolean) -> Unit) {
+private fun PermissionGate(content: @Composable (audioGranted: Boolean, requestAudio: () -> Unit) -> Unit) {
     val context = LocalContext.current
     fun granted(permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
+    val prefs = remember(context) { context.getSharedPreferences(PERMISSION_PREFS, android.content.Context.MODE_PRIVATE) }
     var cameraGranted by remember { mutableStateOf(granted(Manifest.permission.CAMERA)) }
     var audioGranted by remember { mutableStateOf(granted(Manifest.permission.RECORD_AUDIO)) }
     var asked by remember { mutableStateOf(false) }
@@ -392,19 +399,54 @@ private fun PermissionGate(content: @Composable (audioGranted: Boolean) -> Unit)
         audioGranted = result[Manifest.permission.RECORD_AUDIO] ?: granted(Manifest.permission.RECORD_AUDIO)
         asked = true
     }
+    fun request(camera: Boolean) {
+        val micFirstTime = MicRequest.askAtLaunch(audioGranted, prefs.getBoolean(KEY_MIC_ASKED, false))
+        val wanted = buildList {
+            if (camera) add(Manifest.permission.CAMERA)
+            if (micFirstTime) add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (micFirstTime) prefs.edit().putBoolean(KEY_MIC_ASKED, true).apply()
+        if (wanted.isNotEmpty()) launcher.launch(wanted.toTypedArray())
+    }
+
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                cameraGranted = granted(Manifest.permission.CAMERA)
+                audioGranted = granted(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(Unit) {
-        if (!cameraGranted || !audioGranted) {
-            launcher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
-        }
+        if (!cameraGranted) request(camera = true) else if (!audioGranted) request(camera = false)
     }
 
     if (cameraGranted) {
-        content(audioGranted)
+        content(audioGranted) {
+            val activity = context as? android.app.Activity
+            val rationale = activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
+            if (MicRequest.onTap(prefs.getBoolean(KEY_MIC_ASKED, false), rationale) == MicRequest.Action.ASK) {
+                prefs.edit().putBoolean(KEY_MIC_ASKED, true).apply()
+                launcher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+            } else {
+                // Android no longer shows the request after a second no: the app's settings page can.
+                context.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(android.net.Uri.fromParts("package", context.packageName, null)),
+                )
+            }
+        }
     } else {
         PermissionScreen(
             askedBefore = asked,
-            onRequest = { launcher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
+            onRequest = { request(camera = true) },
         )
     }
 }
+
+private const val PERMISSION_PREFS = "permissions"
+private const val KEY_MIC_ASKED = "mic_asked"

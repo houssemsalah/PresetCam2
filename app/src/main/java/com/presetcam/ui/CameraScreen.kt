@@ -268,6 +268,7 @@ fun CameraScreen(
     audioGranted: Boolean,
     onOpenSettings: () -> Unit,
     onOpenGallery: (Uri?) -> Unit,
+    onRequestAudio: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showPresetBrowser by rememberSaveable { mutableStateOf(false) }
@@ -741,7 +742,14 @@ fun CameraScreen(
                 )
             }
             if (isVideo && !audioGranted) {
-                InfoTag("Mic off", Modifier.align(Alignment.TopEnd).padding(10.dp))
+                InfoTag(
+                    "Mic off · tap to allow",
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .clickable(onClickLabel = "Allow the microphone", onClick = onRequestAudio)
+                        .testTag("micOff"),
+                )
             }
         }
 
