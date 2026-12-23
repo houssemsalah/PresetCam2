@@ -67,10 +67,12 @@ class UserStylesPanelTest {
                 styles = listOf(cube),
             )
         }
-        compose.onNodeWithText("Teal film 60 %").assertIsDisplayed()
-        compose.onNodeWithText("Intensity").assertIsDisplayed()
+        // Editor Style A: the style's name shows over the photo; the panel offers its Strength.
+        compose.onNodeWithText("Strength").assertIsDisplayed()
+        compose.onNodeWithText("60%").assertIsDisplayed()
         compose.onNodeWithContentDescription("Style Teal film").performScrollTo().assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Applied"))
-        compose.onNodeWithText("Remove look").assertIsEnabled()
+        // Original takes the style off the photo.
+        compose.onNodeWithContentDescription("Original", substring = true).assertIsEnabled()
     }
 }

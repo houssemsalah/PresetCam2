@@ -6,6 +6,7 @@ import com.presetcam.ui.halo.AccentButton
 import com.presetcam.ui.halo.Duo
 import com.presetcam.ui.halo.DuoIcon
 import com.presetcam.ui.halo.GlassButton
+import com.presetcam.ui.halo.PhotoShadow
 import com.presetcam.ui.theme.HaloType
 import android.app.Activity
 import android.content.Context
@@ -69,6 +70,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -100,6 +104,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -145,6 +150,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -175,8 +181,9 @@ internal object EditorColors {
     val AccentSoft = CamColors.Accent.copy(alpha = 0.16f)
     val Ink = Color.White
     val Muted = CamColors.Secondary
-    val Panel = CamColors.Ink
-    val PhotoBackground = Color(0xFF141217)
+    // Editor Style A: a neutral near-black with no coloured light, so photo colours are judged right.
+    val Panel = Color(0xFF0A0A0B)
+    val PhotoBackground = Color(0xFF0A0A0B)
     val Chip = CamColors.Card
     val ChipPressed = CamColors.CardPressed
     val Track = CamColors.Divider
@@ -206,7 +213,10 @@ private val EditorScheme = darkColorScheme(
 private const val MAX_ZOOM = 8f
 
 /** The photo frame's corners. */
-private val PHOTO_CORNER = 32.dp
+private val PHOTO_CORNER = 28.dp
+
+/** Room either side of the photo frame: 366 dp wide on a 412 dp screen. */
+private val PHOTO_SIDE = 23.dp
 private const val DETAIL_ZOOM = 2f
 
 /**
@@ -226,13 +236,6 @@ fun EditorScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var looksOpen by rememberSaveable { mutableStateOf(false) }
-    BackHandler {
-        when {
-            state.session != null -> viewModel.cancelTool()
-            looksOpen -> looksOpen = false
-            else -> onBack()
-        }
-    }
     DarkSystemBars()
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -252,6 +255,28 @@ fun EditorScreen(
     LaunchedEffect(state.tab) { if (state.tab in EditorSections.adjustTabs) lastAdjust = state.tab }
     val section = EditorSections.of(state.tab, looksOpen)
     var areaSheet by remember { mutableStateOf(false) }
+    // Off by default, so the photo gets the whole space; More options shows it.
+    var showHistogram by rememberSaveable { mutableStateOf(false) }
+    // The before and after screen: the photo split in two and the list of changes under it.
+    var compareOpen by rememberSaveable { mutableStateOf(false) }
+    val closeCompare = {
+        if (compareOpen) {
+            compareOpen = false
+            viewModel.setCompare(CompareMode.OFF)
+        }
+    }
+    // Something else ended the split (a new edit, a version picked): close the list with it.
+    LaunchedEffect(state.compare) {
+        if (state.compare != CompareMode.SPLIT) compareOpen = false
+    }
+    BackHandler {
+        when {
+            state.session != null -> viewModel.cancelTool()
+            compareOpen -> closeCompare()
+            looksOpen -> looksOpen = false
+            else -> onBack()
+        }
+    }
     // The photo is on screen and the controls can work on it.
     val ready = state.source != null && state.preview != null && !state.loading
 
@@ -290,7 +315,20 @@ fun EditorScreen(
                 Column(Modifier.fillMaxSize()) {
                     TopBar(
                         state = state,
-                        onBack = onBack,
+                        onBack = {
+                            // The X closes what is open first, as Back does: the tool, then the before and after screen.
+                            when {
+                                state.session != null -> viewModel.cancelTool()
+                                compareOpen -> closeCompare()
+                                else -> onBack()
+                            }
+                        },
+                        showHistogram = showHistogram,
+                        onHistogram = { showHistogram = !showHistogram },
+                        onSideBySide = {
+                            compareOpen = false
+                            viewModel.setCompare(if (state.compare == CompareMode.SIDE_BY_SIDE) CompareMode.OFF else CompareMode.SIDE_BY_SIDE)
+                        },
                         onImport = pick,
                         onHistory = { viewModel.showHistory(true) },
                         onSave = viewModel::save,
@@ -302,19 +340,35 @@ fun EditorScreen(
                         pasteLabel = copied?.label,
                         onPasteEdits = viewModel::pasteEdits,
                     )
-                    // The photo in its frame, with room around it, as in the gallery's viewer.
+                    // The photo in its frame (366 x 488 on a 412 x 892 screen); other shapes fit whole inside it.
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .padding(horizontal = 12.dp)
+                            .padding(horizontal = PHOTO_SIDE)
                             .clip(RoundedCornerShape(PHOTO_CORNER))
                             .background(EditorColors.PhotoBackground),
                     ) {
                         when {
                             state.source == null -> Intro(state.loading, pick)
                             state.preview == null -> LoadingPhoto()
-                            else -> PhotoArea(state, viewModel, look)
+                            else -> PhotoArea(
+                                state = state,
+                                viewModel = viewModel,
+                                look = look,
+                                showHistogram = showHistogram,
+                                onToggleHistogram = { showHistogram = !showHistogram },
+                                onCompareTap = {
+                                    if (compareOpen) {
+                                        closeCompare()
+                                    } else {
+                                        compareOpen = true
+                                        viewModel.setCompare(CompareMode.SPLIT)
+                                    }
+                                },
+                                showAuto = section == EditorSection.ADJUST && !compareOpen,
+                                photoTitle = if (section == EditorSection.LOOKS && !compareOpen && look.active) look.lutName ?: look.look.label else null,
+                            )
                         }
                         state.message?.let { Toast(it, viewModel::dismissMessage, Modifier.align(Alignment.BottomCenter)) }
                     }
@@ -340,8 +394,10 @@ fun EditorScreen(
                                 aiRow = aiRow,
                                 lastTool = lastTool,
                                 cropEnabled = onOpenCrop != null && ready,
+                                compareOpen = compareOpen && state.session == null,
                                 onOpenArea = { areaSheet = true },
                                 onSection = { s ->
+                                    closeCompare()
                                     when (s) {
                                         EditorSection.LOOKS -> looksOpen = true
                                         EditorSection.CROP -> onOpenCrop?.invoke()
@@ -383,6 +439,7 @@ private fun BottomPanel(
     aiRow: LazyListState,
     lastTool: EditTool?,
     cropEnabled: Boolean,
+    compareOpen: Boolean,
     onOpenArea: () -> Unit,
     onSection: (EditorSection) -> Unit,
 ) {
@@ -393,8 +450,10 @@ private fun BottomPanel(
     }
     val fade = motionTween<Float>(Motion.SHORT_MS)
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            AnimatedContent(
+        Box(Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp)) {
+            if (compareOpen) {
+                ChangesPanel(state, look, Modifier.fillMaxSize())
+            } else AnimatedContent(
                 targetState = section,
                 transitionSpec = { fadeIn(animationSpec = fade) togetherWith fadeOut(animationSpec = fade) },
                 label = "editor tab",
@@ -431,26 +490,87 @@ private fun BottomPanel(
                         }
                     }
                     EditorSection.PORTRAIT -> PortraitPanel(state, viewModel, portraitRow, lastTool, Modifier.fillMaxSize())
-                    EditorSection.AI -> Column(Modifier.fillMaxSize()) {
-                        PanelNote(
-                            "AI tools run on the phone. Each needs its model once; Models shows what is on the phone.",
-                            Modifier.weight(1f),
-                        )
-                        ToolPicker(
-                            state = state,
-                            viewModel = viewModel,
-                            tools = EditorTools.onTab(EditorTab.AI),
-                            listState = aiRow,
-                            lastTool = lastTool,
-                            showModels = true,
-                        )
-                    }
+                    EditorSection.AI -> AiGrid(state, viewModel, Modifier.fillMaxSize())
                     // Crop is a screen of its own; its tab only opens it.
                     EditorSection.CROP -> Unit
                 }
             }
         }
         SectionTabs(section, cropEnabled, onSection)
+    }
+}
+
+/** The short line under each AI tool's name on the AI screen. */
+private val AI_LINES = mapOf(
+    EditTool.REMOVE to "Objects and marks",
+    EditTool.HEAL to "Spots and dust",
+    EditTool.LENS_BLUR to "Soft background",
+    EditTool.AI_ERASE to "Bigger objects",
+    EditTool.AI_DENOISE to "Clean night photos",
+    EditTool.AI_UPSCALE_2X to "2x size",
+    EditTool.AI_UPSCALE_4X to "4x size",
+)
+
+/**
+ * Editor Style A's AI screen: the AI tools in two columns, each a thin icon, its name and a short
+ * line; Models, for the downloads on the phone, comes last. Scrolls when the panel is short.
+ */
+@Composable
+private fun AiGrid(state: EditorState, viewModel: EditorViewModel, modifier: Modifier) {
+    val onTab = remember { EditorTools.onTab(EditorTab.AI) }
+    val tools = remember(onTab) { AI_LINES.keys.filter { it in onTab } + onTab.filter { it !in AI_LINES } }
+    val applied = remember(state.history.steps) { state.history.steps.map { it.tool }.toSet() }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier,
+    ) {
+        gridItems(tools, key = { it.name }) { tool ->
+            AiCell(
+                icon = tool.icon(),
+                name = tool.label,
+                line = AI_LINES[tool] ?: "",
+                dimmed = state.unavailable(tool) != null,
+                applied = tool in applied,
+                onClick = { viewModel.openTool(tool) },
+            )
+        }
+        item(key = "models") {
+            AiCell(Duo.DownloadSimple, "Models", "Downloads on the phone", dimmed = false, applied = false) { viewModel.showModels(true) }
+        }
+    }
+}
+
+@Composable
+private fun AiCell(icon: Duo, name: String, line: String, dimmed: Boolean, applied: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (applied) stateDescription = "Applied" else if (dimmed) stateDescription = "Not in use"
+            }
+            .alpha(if (dimmed) 0.45f else 1f)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(42.dp).clip(CircleShape).background(if (applied) Color.White else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            DuoIcon(icon, tint = if (applied) EditorColors.OnAccent else EditorColors.Ink, size = if (applied) 22.dp else 26.dp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name, style = HaloType.Label, color = EditorColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (line.isNotEmpty()) {
+                Text(line, fontSize = 12.sp, color = EditorColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
@@ -524,6 +644,9 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 private fun TopBar(
     state: EditorState,
     onBack: () -> Unit,
+    showHistogram: Boolean,
+    onHistogram: () -> Unit,
+    onSideBySide: () -> Unit,
     onImport: () -> Unit,
     onHistory: () -> Unit,
     onSave: () -> Unit,
@@ -535,24 +658,17 @@ private fun TopBar(
     pasteLabel: String?,
     onPasteEdits: () -> Unit,
 ) {
-    // Glass discs over the page, as in the stock photo editor: close, undo and redo on the left,
-    // history, the menu and the gold Save on the right.
+    // Editor Style A: close, undo and redo as thin icons on the left; the menu and the white Save
+    // pill on the right. History, the histogram, side by side, share and copy and paste are in the menu.
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.fillMaxWidth().height(64.dp).padding(start = 6.dp, end = 16.dp),
     ) {
         GlassButton(Duo.X, "Back", turnWithPhone = false, onClick = onBack)
         GlassButton(Duo.ArrowUUpLeft, "Undo", enabled = state.canUndo && !state.saving, turnWithPhone = false, onClick = onUndo)
         GlassButton(Duo.ArrowUUpRight, "Redo", enabled = state.canRedo && !state.saving, turnWithPhone = false, onClick = onRedo)
         Spacer(Modifier.weight(1f))
-        GlassButton(
-            Duo.ClockCounterClockwise,
-            "History and versions",
-            enabled = state.source != null && !state.saving,
-            turnWithPhone = false,
-            onClick = onHistory,
-        )
         Box {
             var menu by remember { mutableStateOf(false) }
             GlassButton(Duo.DotsThreeVertical, "More options", turnWithPhone = false) { menu = true }
@@ -562,6 +678,13 @@ private fun TopBar(
                 shape = RoundedCornerShape(20.dp),
                 containerColor = CamColors.Card,
             ) {
+                MenuRow("History and versions", Duo.ClockCounterClockwise, state.source != null && !state.saving) { menu = false; onHistory() }
+                MenuRow(if (showHistogram) "Hide histogram" else "Show histogram", Duo.ChartBar, state.histogram != null) { menu = false; onHistogram() }
+                MenuRow(
+                    if (state.compare == CompareMode.SIDE_BY_SIDE) "Stop side by side" else "Side by side",
+                    Duo.SplitHorizontal,
+                    state.before != null,
+                ) { menu = false; onSideBySide() }
                 // Sends the photo as it is, or the saved copy of the edit (saving it first when needed).
                 MenuRow("Share", Duo.Export, shareEnabled) { menu = false; onShare() }
                 MenuRow("Copy edits", Duo.Copy, state.preview != null && state.edited && !state.saving) { menu = false; onCopyEdits() }
@@ -574,13 +697,13 @@ private fun TopBar(
         val canSave = state.source != null && !state.saving && (state.edited || state.session != null)
         if (state.saving) {
             Box(
-                Modifier.size(48.dp).clip(CircleShape).background(EditorColors.Accent).semantics { contentDescription = "Saving" },
+                Modifier.size(44.dp).clip(CircleShape).background(EditorColors.Accent).semantics { contentDescription = "Saving" },
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(strokeWidth = 2.dp, color = EditorColors.OnAccent, modifier = Modifier.size(18.dp))
             }
         } else {
-            AccentButton("Save", height = 48.dp, side = 20.dp, enabled = canSave, onClick = onSave)
+            AccentButton("Save", height = 44.dp, side = 22.dp, enabled = canSave, onClick = onSave)
         }
     }
 }
@@ -676,7 +799,16 @@ private class GestureInputs(
 private enum class GestureAction { PAINT, PAN, SPLIT, TRANSFORM }
 
 @Composable
-private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: LookChoice) {
+private fun PhotoArea(
+    state: EditorState,
+    viewModel: EditorViewModel,
+    look: LookChoice,
+    showHistogram: Boolean,
+    onToggleHistogram: () -> Unit,
+    onCompareTap: () -> Unit,
+    showAuto: Boolean,
+    photoTitle: String?,
+) {
     val density = LocalDensity.current
     var canvasSize by remember { mutableStateOf(Size.Zero) }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -685,8 +817,6 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
     val sideBySide = state.compare == CompareMode.SIDE_BY_SIDE
     var splitAt by remember { mutableFloatStateOf(0.5f) }
     var holding by remember { mutableStateOf(false) }
-    // Off by default, so the photo gets the whole space; the chart button shows it.
-    var showHistogram by remember { mutableStateOf(false) }
     var cursor by remember { mutableStateOf<Offset?>(null) }
     val stroke = remember { mutableStateListOf<Offset>() }
 
@@ -914,56 +1044,45 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
             state.busy?.let { BusyPill(it, state.progress, Modifier.align(Alignment.TopCenter).padding(top = 10.dp)) }
 
             if (holding) {
-                Label(compareLabel(state), Modifier.align(Alignment.TopStart).padding(12.dp))
+                Label(compareLabel(state), Modifier.align(Alignment.TopStart).padding(16.dp))
             } else if (split || sideBySide) {
-                Label(compareLabel(state), Modifier.align(Alignment.TopStart).padding(12.dp))
-                Label("Edited", Modifier.align(Alignment.TopEnd).padding(12.dp))
+                Label(compareLabel(state), Modifier.align(Alignment.TopStart).padding(16.dp))
+                Label("After", Modifier.align(Alignment.TopEnd).padding(16.dp))
             } else if (!showHistogram && (state.showClipping || state.dragging == DevelopParam.WHITES || state.dragging == DevelopParam.BLACKS)) {
                 Label("Clipping shown", Modifier.align(Alignment.TopStart).padding(12.dp))
             }
 
             // Auto on the left, the compare tools on the right, on glass over the photo.
-            if (state.session == null) {
+            if (photoTitle != null && state.session == null && !split && !sideBySide && !holding) {
+                // Looks: the look's name large over the photo's lower left, as in the design.
+                Text(
+                    photoTitle,
+                    color = Color.White,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = HaloType.Head.copy(shadow = PhotoShadow),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 64.dp, bottom = 14.dp),
+                )
+            } else if (showAuto && state.session == null) {
                 AutoPill(
                     on = state.auto?.kind == AutoKind.AUTO,
                     busy = state.autoBusy,
                     enabled = !state.autoBusy && !state.saving,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
                     onClick = { viewModel.runAuto(AutoKind.AUTO) },
                 )
             }
-            Row(
-                Modifier.align(Alignment.BottomEnd).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                RoundButton(
-                    Duo.ChartBar,
-                    if (showHistogram) "Hide histogram" else "Show histogram",
-                    enabled = state.histogram != null,
-                    onClick = { showHistogram = !showHistogram },
-                    selected = showHistogram && state.compare == CompareMode.OFF,
-                )
-                RoundButton(
-                    Duo.SplitHorizontal,
-                    when (state.compare) {
-                        CompareMode.OFF -> "Compare with a split view"
-                        CompareMode.SPLIT -> "Compare side by side"
-                        CompareMode.SIDE_BY_SIDE -> "Stop comparing"
-                    },
-                    enabled = state.before != null,
-                    onClick = {
-                        viewModel.setCompare(
-                            when (state.compare) {
-                                CompareMode.OFF -> CompareMode.SPLIT
-                                CompareMode.SPLIT -> CompareMode.SIDE_BY_SIDE
-                                CompareMode.SIDE_BY_SIDE -> CompareMode.OFF
-                            },
-                        )
-                    },
-                    selected = split || sideBySide,
-                )
-                HoldButton(Duo.CircleHalf, "Hold to compare", enabled = state.before != null) { holding = it }
-            }
+            // Editor Style A: one compare icon at the photo's lower right. Hold it to see the original;
+            // tap it for the before and after screen.
+            CompareButton(
+                enabled = state.before != null,
+                open = split || sideBySide,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                onHold = { holding = it },
+                onTap = onCompareTap,
+            )
 
             // The white balance and colour mix eyedroppers: tap the photo to pick.
             state.picking?.let { target ->
@@ -1124,6 +1243,61 @@ private fun RoundButton(
     }
 }
 
+/**
+ * The compare icon on the photo: held, it shows the photo as it was (after a short moment, so a tap
+ * does not flash the original); tapped, it opens or closes the before and after screen.
+ */
+@Composable
+private fun CompareButton(enabled: Boolean, open: Boolean, modifier: Modifier, onHold: (Boolean) -> Unit, onTap: () -> Unit) {
+    val hold by rememberUpdatedState(onHold)
+    val tap by rememberUpdatedState(onTap)
+    Box(
+        modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(if (open) Color.White else Color.Transparent)
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onPress = {
+                        kotlinx.coroutines.coroutineScope {
+                            val shown = launch {
+                                delay(HOLD_DELAY_MS)
+                                hold(true)
+                            }
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                shown.cancel()
+                                hold(false)
+                            }
+                        }
+                    },
+                    onTap = { tap() },
+                )
+            }
+            .semantics {
+                contentDescription = if (open) "Close before and after" else "Before and after. Hold to compare"
+                role = Role.Button
+                if (enabled) onClick(label = if (open) "Close before and after" else "Open before and after") { tap(); true }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        DuoIcon(
+            Duo.SplitHorizontal,
+            tint = when {
+                open -> EditorColors.OnAccent
+                enabled -> EditorColors.Ink
+                else -> EditorColors.Ink.copy(alpha = 0.3f)
+            },
+            size = if (open) 24.dp else 28.dp,
+        )
+    }
+}
+
+/** How long the compare icon is held before the original shows. */
+private const val HOLD_DELAY_MS = 150L
+
 /** Shows the photo as it was while it is held. */
 @Composable
 private fun HoldButton(icon: Duo, description: String, enabled: Boolean, onHold: (Boolean) -> Unit) {
@@ -1175,21 +1349,18 @@ private fun AutoPill(on: Boolean, busy: Boolean, enabled: Boolean, modifier: Mod
         } else {
             DuoIcon(Duo.Sparkle, tint = ink, accent = if (on) EditorColors.OnAccent else EditorColors.Accent, size = 20.dp)
         }
-        Text("Auto", style = HaloType.Label, color = ink.copy(alpha = if (enabled || on) 1f else 0.5f))
+        Text("Auto", style = if (on) HaloType.Label else HaloType.Label.copy(shadow = PhotoShadow), color = ink.copy(alpha = if (enabled || on) 1f else 0.5f))
     }
 }
 
 @Composable
 private fun Label(text: String, modifier: Modifier) {
+    // Style A: white text with a soft shadow on the photo, no pill behind it.
     Text(
         text,
         color = Color.White,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = modifier
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.45f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+        style = HaloType.Label.copy(shadow = PhotoShadow),
+        modifier = modifier,
     )
 }
 
@@ -1234,7 +1405,7 @@ private fun Toast(text: String, onDismiss: () -> Unit, modifier: Modifier) {
     )
 }
 
-private fun EditTool.icon(): Duo = when (this) {
+internal fun EditTool.icon(): Duo = when (this) {
     EditTool.SKIN_SMOOTH -> Duo.FlowerLotus
     EditTool.BLEMISHES -> Duo.Bandaids
     EditTool.SKIN_TONE -> Duo.Palette
@@ -1401,64 +1572,39 @@ private fun ToolPicker(
 /** The editor's sections on one glass pill along the bottom; the one in use sits on a lighter segment. */
 @Composable
 private fun SectionTabs(selected: EditorSection, cropEnabled: Boolean, onSelect: (EditorSection) -> Unit) {
-    val indicator = motionTween<Color>(Motion.SHORT_MS)
+    // Editor Style A: the sections as text with no box around the row; the open one is a white pill.
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
             .padding(top = 6.dp, bottom = 8.dp)
-            .height(64.dp)
-            // Style A: the tab row has no background; the open tab is a white pill.
-            .padding(4.dp)
+            .height(48.dp)
             .selectableGroup(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         EditorSection.entries.forEach { section ->
             val on = section == selected
             val enabled = section != EditorSection.CROP || cropEnabled
-            val tint by animateColorAsState(
-                targetValue = when {
-                    on -> EditorColors.Accent
-                    enabled -> EditorColors.Ink
-                    else -> EditorColors.Ink.copy(alpha = 0.35f)
-                },
-                animationSpec = indicator,
-                label = "tab ${section.label}",
-            )
-            val ground by animateColorAsState(
-                targetValue = if (on) CamColors.GlassHigh else Color.Transparent,
-                animationSpec = indicator,
-                label = "tab ground ${section.label}",
-            )
-            Column(
+            Box(
                 Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(ground)
-                    .selectable(selected = on, enabled = enabled, role = Role.Tab) { onSelect(section) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                    .height(44.dp)
+                    .clip(CircleShape)
+                    .background(if (on) Color.White else Color.Transparent)
+                    .selectable(selected = on, enabled = enabled, role = Role.Tab) { onSelect(section) }
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                DuoIcon(
-                    when (section) {
-                        EditorSection.LOOKS -> Duo.Swatches
-                        EditorSection.ADJUST -> Duo.SlidersHorizontal
-                        EditorSection.PORTRAIT -> Duo.UserFocus
-                        EditorSection.AI -> Duo.MagicWand
-                        EditorSection.CROP -> Duo.Crop
-                    },
-                    tint = tint,
-                    accent = tint,
-                    size = 22.dp,
-                )
-                Spacer(Modifier.height(2.dp))
                 Text(
                     section.label,
-                    style = HaloType.Micro,
+                    fontSize = 16.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = tint,
+                    color = when {
+                        on -> EditorColors.OnAccent
+                        enabled -> EditorColors.Ink
+                        else -> EditorColors.Ink.copy(alpha = 0.35f)
+                    },
                 )
             }
         }
@@ -1479,46 +1625,45 @@ private fun AdjustSegments(state: EditorState, onSelect: (EditorTab) -> Unit) {
     )
 }
 
-/** Text tabs, the one in use in white over a short gold line; a gold dot marks a tab with changes. */
+/**
+ * Group tabs (Light, Colour, Effects, Detail; Skin, Face shape ...) in editor Style A: text, the one
+ * in use a white pill with near-black text. A changed group says so to TalkBack.
+ */
 @Composable
 private fun SegmentRow(labels: List<String>, selected: Int, marked: List<Boolean>, onSelect: (Int) -> Unit) {
-    val ease = motionTween<Color>(Motion.SHORT_MS)
-    Row(
+    // Centred when the tabs fit; scrolls sideways when they do not.
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Row(
         Modifier
-            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp)
             .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         labels.forEachIndexed { i, label ->
             val on = i == selected
             val changed = marked.getOrElse(i) { false }
-            val ink by animateColorAsState(if (on) EditorColors.Ink else EditorColors.Muted, ease, label = "segment $label")
-            val line by animateColorAsState(if (on) EditorColors.Accent else Color.Transparent, ease, label = "segment line $label")
-            Column(
+            Box(
                 Modifier
-                    .weight(1f)
                     .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
                     .selectable(selected = on, role = Role.Tab) { onSelect(i) }
                     .semantics { if (changed) stateDescription = if (on) "Selected, changed" else "Changed" },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.size(4.dp).clip(CircleShape).background(if (changed) EditorColors.Accent else Color.Transparent))
-                Spacer(Modifier.height(4.dp))
                 Text(
                     label,
-                    style = HaloType.Label,
+                    fontSize = 15.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = ink,
+                    color = if (on) EditorColors.OnAccent else EditorColors.Ink,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (on) Color.White else Color.Transparent)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.size(width = 18.dp, height = 3.dp).clip(CircleShape).background(line))
             }
         }
-    }
+    } }
 }
 
 /**
@@ -1530,41 +1675,48 @@ private fun SegmentRow(labels: List<String>, selected: Int, marked: List<Boolean
 private fun PortraitPanel(state: EditorState, viewModel: EditorViewModel, listState: LazyListState, lastTool: EditTool?, modifier: Modifier) {
     val tools = remember { EditorSections.portraitOrder(EditorTools.onTab(EditorTab.PORTRAIT)) }
     val groups = remember(tools) { PortraitGroup.entries.filter { g -> tools.any { EditorSections.groupOf(it) == g } } }
-    val current by remember(tools) {
-        derivedStateOf {
-            val tool = if (!listState.canScrollForward) tools.lastOrNull() else tools.getOrNull(listState.firstVisibleItemIndex)
-            tool?.let(EditorSections::groupOf) ?: PortraitGroup.SKIN
-        }
-    }
-    val scope = rememberCoroutineScope()
-    val reduceMotion = rememberReduceMotion()
-    val applied = remember(state.history.steps) { state.history.steps.map { it.tool }.toSet() }
+    val applied = remember(state.history.steps) { state.history.steps.associate { it.tool to it.intensity } }
+    // Editor Style A: the groups (Skin, Face shape, Makeup, Body) as text tabs, then the group's
+    // tools in one row that scrolls sideways: a thin icon, the name and the amount applied.
+    var groupIndex by rememberSaveable { mutableIntStateOf(lastTool?.let { groups.indexOf(EditorSections.groupOf(it)) }?.coerceAtLeast(0) ?: 0) }
+    val group = groups.getOrElse(groupIndex) { groups.first() }
     Column(modifier) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
         SegmentRow(
             labels = groups.map { it.label },
-            selected = groups.indexOf(current),
+            selected = groupIndex,
             marked = groups.map { g -> g.tools.any { it in applied } },
-            onSelect = { i ->
-                val index = EditorSections.firstIndexOf(groups[i], tools) ?: return@SegmentRow
-                scope.launch { if (reduceMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index) }
-            },
+            onSelect = { groupIndex = it },
         )
+        ToolStrip(portraitStrip(tools, group, state, applied, lastTool, viewModel::openTool))
         PanelNote(
             if (state.faces == 0) "No face found. Auto needs a face; Manual paints the change by hand."
-            else "Tap a tool, then set how much. Hold the photo to see it without.",
+            else "Tap a tool, then set how much. Hold the compare icon to see the photo without.",
             Modifier.weight(1f),
         )
-        ToolPicker(
-            state = state,
-            viewModel = viewModel,
-            tools = tools,
-            listState = listState,
-            lastTool = lastTool,
-            showModels = false,
-            groupStart = { tool -> tool != tools.first() && tools.getOrNull(tools.indexOf(tool) - 1)?.let(EditorSections::groupOf) != EditorSections.groupOf(tool) },
-        )
     }
+}
+
+/** The tools of [group] for the tool row; [selected] sits on the white disc. */
+private fun portraitStrip(
+    tools: List<EditTool>,
+    group: PortraitGroup,
+    state: EditorState,
+    applied: Map<EditTool, Int>,
+    selected: EditTool?,
+    onPick: (EditTool) -> Unit,
+): List<StripTool> = tools.filter { EditorSections.groupOf(it) == group }.map { t ->
+    val amount = applied[t]
+    StripTool(
+        key = t.name,
+        icon = t.icon(),
+        label = t.label,
+        value = amount?.let { if (t.bipolar && it > 0) "+$it" else "$it" } ?: "0",
+        selected = t == selected,
+        changed = amount != null,
+        dimmed = state.unavailable(t) != null,
+        description = t.label,
+        onClick = { onPick(t) },
+    )
 }
 
 /**
@@ -1667,8 +1819,23 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
     val step = session.step
     val tool = step.tool
     val manual = step.mode == ToolMode.MANUAL
+    val portrait = tool.tab == EditorTab.PORTRAIT
     Column(modifier.background(EditorColors.Panel)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
+        if (portrait) {
+            // The group's tools stay in view with this one on the white disc; picking another
+            // applies this one first, as moving on in the stock editor keeps the change.
+            val tools = remember { EditorSections.portraitOrder(EditorTools.onTab(EditorTab.PORTRAIT)) }
+            val applied = remember(state.history.steps) { state.history.steps.associate { it.tool to it.intensity } + (tool to step.intensity) }
+            ToolStrip(
+                portraitStrip(tools, EditorSections.groupOf(tool), state, applied, tool) { next ->
+                    if (next != tool) {
+                        viewModel.applyTool()
+                        if (viewModel.state.value.session == null) viewModel.openTool(next)
+                    }
+                },
+                Modifier.padding(top = 6.dp),
+            )
+        }
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1676,7 +1843,7 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(if (portrait) 2.dp else 12.dp))
             if (tool.modes.size > 1 || tool.masks.size > 1) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -1698,7 +1865,7 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
                 Spacer(Modifier.height(8.dp))
             }
 
-            IntensityRow("${tool.label} strength", step.intensity, tool.minIntensity, tool.bipolar, enabled = !state.saving, onChange = viewModel::setIntensity)
+            IntensityRuler("${tool.label} strength", step.intensity, tool.minIntensity, tool.bipolar, tool.defaultIntensity, enabled = !state.saving, onChange = viewModel::setIntensity)
 
             if (EditStep.hasDetail(tool)) {
                 Text(
@@ -1772,6 +1939,39 @@ private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Un
             )
         }
     }
+}
+
+/**
+ * A tool's strength on the straight ruler of editor Style A: drag the ticks, double tap to go back
+ * to the tool's starting amount. [label] is what TalkBack says it sets.
+ */
+@Composable
+private fun IntensityRuler(label: String, value: Int, minValue: Int, bipolar: Boolean, start: Int, enabled: Boolean, onChange: (Int) -> Unit) {
+    // The ruler follows the finger at once; the photo re-renders a moment later.
+    var local by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    val shown = local.roundToInt()
+    val text = if (bipolar && shown > 0) "+$shown" else "$shown"
+    ValueRuler(
+        label = label,
+        valueText = text,
+        value = local,
+        low = minValue.toFloat(),
+        high = 100f,
+        default = start.toFloat().coerceIn(minValue.toFloat(), 100f),
+        snap = { it.roundToInt().toFloat() },
+        enabled = enabled,
+        onStart = {},
+        onMove = {
+            local = it
+            onChange(it.roundToInt())
+        },
+        onEnd = {},
+        onReset = {
+            local = start.toFloat()
+            onChange(start)
+        },
+        onType = null,
+    )
 }
 
 /** [label] is what a screen reader says the slider sets; the number beside it is read as its value (R-061). */

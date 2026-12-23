@@ -1,5 +1,12 @@
 package com.presetcam.ui.editor
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import com.presetcam.domain.LookGroup
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -398,35 +405,24 @@ internal fun LooksPanel(
             onNeedStyleThumbs()
         }
     }
-    val looks = Look.entries
+    // Editor Style A: group tabs (All, Warm, Vivid ...), a row of small photos 56 x 70 with the
+    // look's name under each, then Strength. The look's own name shows large over the photo.
+    val groups = remember { LookGroup.grouped().map { it.first } }
+    var groupName by rememberSaveable { mutableStateOf<String?>(null) }
+    val group = groups.firstOrNull { it.name == groupName }
+    val looks = remember(group) { if (group == null) Look.entries else listOf(Look.NONE) + Look.entries.filter { it != Look.NONE && it.group == group } }
     val listState = rememberLazyListState()
     val current by rememberUpdatedState(choice)
-    LaunchedEffect(Unit) {
+    LaunchedEffect(group) {
         val i = looks.indexOf(choice.look)
         if (i > 0) listState.scrollToItem((i - 1).coerceAtLeast(0))
     }
     Column(modifier.fillMaxWidth().background(EditorColors.Panel).verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.Track))
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (choice.active) EditorLookMath.label(choice) else "Looks",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { onCommit(LookChoice()) }, enabled = enabled && (choice.look != Look.NONE || choice.lutId != null)) {
-                Text("Remove look", fontSize = 13.sp)
-            }
-        }
+        LookGroupTabs(groups, group) { groupName = it?.name }
         LazyRow(
             state = listState,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
             modifier = Modifier.fillMaxWidth().selectableGroup(),
         ) {
             items(looks, key = { it.name }) { look ->
@@ -435,21 +431,22 @@ internal fun LooksPanel(
                     thumb = thumbs[look],
                     selected = look == choice.look && choice.lutId == null,
                     enabled = enabled,
-                    onClick = { onCommit(EditorLookMath.pick(current, look)) },
+                    // Original takes any look or imported style off the photo.
+                    onClick = {
+                        when {
+                            look != Look.NONE -> onCommit(EditorLookMath.pick(current, look))
+                            current.look != Look.NONE || current.lutId != null -> onCommit(LookChoice())
+                        }
+                    },
                 )
             }
         }
-        if (choice.lutId != null || (choice.look != Look.NONE && EditorLookMath.changes(choice.look))) {
-            LookIntensityRow(choice, enabled, onPreview, onCommit)
-        } else {
-            Text(
-                "Tap a look to see it on your photo. You can take it down with Intensity.",
-                fontSize = 12.sp,
-                color = EditorColors.Muted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            )
-        }
+        LookIntensityRow(
+            choice,
+            enabled && (choice.lutId != null || (choice.look != Look.NONE && EditorLookMath.changes(choice.look))),
+            onPreview,
+            onCommit,
+        )
         if (previewOnly && choice.active) {
             Text(
                 "Shown on screen only for now: Save keeps your other edits.",
@@ -522,12 +519,51 @@ private fun StyleCard(style: UserStyle, thumb: Bitmap?, selected: Boolean, enabl
     }
 }
 
+/** The look groups as text tabs; the one in use is a white pill. "All" shows every look. */
+@Composable
+private fun LookGroupTabs(groups: List<LookGroup>, selected: LookGroup?, onSelect: (LookGroup?) -> Unit) {
+    val all = listOf<LookGroup?>(null) + groups
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        all.forEach { g ->
+            val on = g == selected
+            Box(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .selectable(selected = on, role = Role.Tab) { onSelect(g) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    g?.let(::shortLabel) ?: "All",
+                    fontSize = 15.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    color = if (on) EditorColors.OnAccent else EditorColors.Ink,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (on) Color.White else Color.Transparent)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun shortLabel(group: LookGroup): String = if (group == LookGroup.BW) "B&W" else group.label
+
 @Composable
 private fun LookCard(look: Look, thumb: ImageBitmap?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Column(
         Modifier
-            .width(76.dp)
+            .width(LOOK_CARD_WIDTH)
             .clip(shape)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = "${look.label}. ${look.description}" },
@@ -535,7 +571,7 @@ private fun LookCard(look: Look, thumb: ImageBitmap?, selected: Boolean, enabled
     ) {
         Box(
             Modifier
-                .size(width = 76.dp, height = 76.dp)
+                .size(width = LOOK_CARD_WIDTH, height = 70.dp)
                 .clip(shape)
                 .background(EditorColors.Chip)
                 .then(if (selected) Modifier.border(2.dp, EditorColors.Accent, shape) else Modifier),
@@ -547,15 +583,18 @@ private fun LookCard(look: Look, thumb: ImageBitmap?, selected: Boolean, enabled
         Spacer(Modifier.height(4.dp))
         Text(
             look.label,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = if (selected) EditorColors.Accent else EditorColors.Ink,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = EditorColors.Ink,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             textAlign = TextAlign.Center,
         )
     }
 }
+
+/** A look's small photo: 56 dp wide, 70 high (4:5), as in the design. */
+private val LOOK_CARD_WIDTH = 56.dp
 
 /** Intensity 0–100 %: moving previews, letting go commits; a double tap anywhere on it sets 100 %. */
 @Composable
@@ -563,12 +602,12 @@ private fun LookIntensityRow(choice: LookChoice, enabled: Boolean, onPreview: (L
     var local by remember(choice.look, choice.lutId, choice.strength) { mutableStateOf(EditorLookMath.clamp(choice.strength)) }
     val latest by rememberUpdatedState(choice)
     val commit by rememberUpdatedState(onCommit)
-    val spoken = "Intensity ${EditorLookMath.percent(local)} percent"
+    val spoken = "Strength ${EditorLookMath.percent(local)} percent"
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Intensity", fontSize = 13.sp, color = EditorColors.Muted, modifier = Modifier.width(72.dp))
+        Text("Strength", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = EditorColors.Ink, modifier = Modifier.width(80.dp))
         Slider(
             value = local,
             onValueChange = {
@@ -582,9 +621,10 @@ private fun LookIntensityRow(choice: LookChoice, enabled: Boolean, onPreview: (L
             modifier = Modifier
                 .weight(1f)
                 .semantics {
+                    contentDescription = "Look strength"
                     stateDescription = spoken
                     customActions = listOf(
-                        CustomAccessibilityAction("Full intensity") {
+                        CustomAccessibilityAction("Full strength") {
                             commit(latest.copy(strength = EditorLookMath.FULL))
                             true
                         },
@@ -622,12 +662,12 @@ private fun LookIntensityRow(choice: LookChoice, enabled: Boolean, onPreview: (L
                 },
         )
         Text(
-            "${EditorLookMath.percent(local)} %",
-            fontSize = 14.sp,
+            "${EditorLookMath.percent(local)}%",
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.End,
-            color = if (local < EditorLookMath.FULL) EditorColors.Accent else EditorColors.Ink,
-            modifier = Modifier.width(52.dp),
+            color = EditorColors.Ink,
+            modifier = Modifier.width(52.dp).alpha(if (enabled) 1f else 0.45f),
         )
     }
 }

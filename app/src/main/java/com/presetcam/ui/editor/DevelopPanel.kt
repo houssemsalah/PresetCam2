@@ -74,6 +74,7 @@ import com.presetcam.domain.develop.DevelopSettings
 import com.presetcam.domain.develop.Histogram
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /**
@@ -107,6 +108,35 @@ internal fun DevelopPanel(
         hasSections && section == DevelopSection.BASIC -> basics.any { state.settings[it] != it.default }
         hasSections -> !state.settings.isDefault(section)
         else -> !state.settings.isDefault(group)
+    }
+    val resetBasics: () -> Unit = {
+        when {
+            hasSections && section == DevelopSection.BASIC ->
+                viewModel.applySettings("Reset ${group.label}", basics.associateWith { it.default })
+            hasSections -> viewModel.resetSection(section)
+            else -> viewModel.resetGroup(group)
+        }
+    }
+    if (section == DevelopSection.BASIC) {
+        // Editor Style A: the group's tools in one row (icon, name, value) and a straight ruler for
+        // the one in use; the group's other screens, area tools and reset are at the row's end.
+        BasicTools(
+            group = group,
+            state = state,
+            viewModel = viewModel,
+            onOpenArea = onOpenArea,
+            resetEnabled = resetEnabled && !state.saving,
+            onReset = resetBasics,
+            onType = { typing = it },
+            modifier = modifier,
+        )
+        typing?.let { p ->
+            TypeValueDialog(p, state.settings, onDismiss = { typing = null }) { v ->
+                typing = null
+                viewModel.setSlider(p, v)
+            }
+        }
+        return
     }
     Column(modifier.fillMaxWidth().background(EditorColors.Panel)) {
         Row(
@@ -522,3 +552,174 @@ private fun DrawScope.drawChannel(bins: IntArray, peak: Float, color: Color) {
 
 /** The compare choices shown in the history sheet, and the photo against which it compares. */
 internal fun compareLabel(state: EditorState): String = state.compareTitle
+
+/** The thin icon of each develop setting in the tool row. */
+internal fun DevelopParam.icon(): Duo = when (this) {
+    DevelopParam.EXPOSURE -> Duo.Sun
+    DevelopParam.CONTRAST -> Duo.CircleHalf
+    DevelopParam.HIGHLIGHTS, DevelopParam.VIGNETTE_HIGHLIGHTS -> Duo.SunDim
+    DevelopParam.SHADOWS -> Duo.Moon
+    DevelopParam.WHITES -> Duo.StarFour
+    DevelopParam.BLACKS -> Duo.Drop
+    DevelopParam.TEMPERATURE -> Duo.ThermometerSimple
+    DevelopParam.TINT -> Duo.DropHalf
+    DevelopParam.VIBRANCE -> Duo.Sparkle
+    DevelopParam.SATURATION -> Duo.Palette
+    DevelopParam.TEXTURE -> Duo.Waveform
+    DevelopParam.CLARITY -> Duo.CubeFocus
+    DevelopParam.DEHAZE -> Duo.Cloud
+    DevelopParam.VIGNETTE -> Duo.FrameCorners
+    DevelopParam.VIGNETTE_MIDPOINT -> Duo.Intersect
+    DevelopParam.VIGNETTE_FEATHER -> Duo.Wind
+    DevelopParam.VIGNETTE_ROUNDNESS -> Duo.Polygon
+    DevelopParam.GRAIN -> Duo.DotsNine
+    DevelopParam.GRAIN_SIZE -> Duo.CirclesFour
+    DevelopParam.GRAIN_ROUGHNESS -> Duo.Mountains
+    DevelopParam.SHARPENING -> Duo.Triangle
+    DevelopParam.SHARPEN_RADIUS -> Duo.Ruler
+    DevelopParam.NOISE_REDUCTION -> Duo.Snowflake
+    DevelopParam.COLOR_NOISE -> Duo.Swatches
+    else -> Duo.Faders
+}
+
+/** Thin icons of a group's other screens, at the end of its tool row. */
+internal fun DevelopSection.icon(): Duo = when (this) {
+    DevelopSection.CURVE -> Duo.Gradient
+    DevelopSection.PROFILE -> Duo.Stack
+    DevelopSection.MIX -> Duo.Palette
+    DevelopSection.GRADING -> Duo.CirclesThreePlus
+    DevelopSection.MONO -> Duo.DropHalf
+    DevelopSection.BASIC -> Duo.Sliders
+}
+
+private val SECTION_SHORT = mapOf(
+    DevelopSection.CURVE to "Curve",
+    DevelopSection.PROFILE to "Profile",
+    DevelopSection.MIX to "Colour mix",
+    DevelopSection.GRADING to "Grading",
+    DevelopSection.MONO to "B&W",
+)
+
+private const val KEY_AUTO = "auto"
+private const val KEY_WB = "white_balance"
+
+/** The value shown on the ruler: the setting's number, with % or ° but without " EV". */
+internal fun DevelopParam.rulerText(value: Float): String = format(value) + if (unit.startsWith(" ")) "" else unit
+
+/**
+ * A develop group's main screen in editor Style A: the tool row and, under it, the ruler of the
+ * tool in use (or, for Auto and white balance, their own short controls).
+ */
+@Composable
+private fun BasicTools(
+    group: DevelopGroup,
+    state: EditorState,
+    viewModel: EditorViewModel,
+    onOpenArea: (() -> Unit)?,
+    resetEnabled: Boolean,
+    onReset: () -> Unit,
+    onType: (DevelopParam) -> Unit,
+    modifier: Modifier,
+) {
+    val basics = DevelopParam.inGroup(group)
+    // A setting that refines another (vignette midpoint, sharpening radius ...) joins the row once that one is used.
+    val shown = basics.filter { p -> p.parent?.let { state.settings[it] != it.default } ?: true }
+    var chosen by androidx.compose.runtime.saveable.rememberSaveable(group) { mutableStateOf(basics.first().name) }
+    // A refining setting that left the row (its parent went back to zero) hands back to its parent.
+    val selectedKey = when {
+        chosen == KEY_AUTO || chosen == KEY_WB || shown.any { it.name == chosen } -> chosen
+        else -> basics.firstOrNull { it.name == chosen }?.parent?.name ?: basics.first().name
+    }
+    val selectedParam = shown.firstOrNull { it.name == selectedKey }
+    val tools = buildList {
+        shown.forEach { p ->
+            val v = state.settings[p]
+            add(
+                StripTool(
+                    key = p.name,
+                    icon = p.icon(),
+                    label = p.label,
+                    value = p.format(v),
+                    selected = p.name == selectedKey,
+                    changed = p.snap(v) != p.default,
+                    description = p.label,
+                    onClick = { chosen = p.name },
+                ),
+            )
+        }
+        if (group == DevelopGroup.LIGHT) {
+            add(
+                StripTool(
+                    key = KEY_AUTO,
+                    icon = Duo.MagicWand,
+                    label = "Auto",
+                    value = state.auto?.let { "${it.amount.roundToInt()}%" },
+                    selected = selectedKey == KEY_AUTO,
+                    changed = state.auto != null,
+                    description = "Auto, Enhance and Smart retouch",
+                    onClick = { chosen = KEY_AUTO },
+                ),
+            )
+        }
+        if (group == DevelopGroup.COLOR) {
+            add(
+                StripTool(
+                    key = KEY_WB,
+                    icon = Duo.Eyedropper,
+                    label = "Balance",
+                    value = com.presetcam.domain.develop.WhiteBalancePreset.matching(state.settings, state.autoWhiteBalance)?.label ?: "Custom",
+                    selected = selectedKey == KEY_WB,
+                    description = "White balance presets and picker",
+                    onClick = { chosen = KEY_WB },
+                ),
+            )
+        }
+        DevelopSection.of(group).filter { it != DevelopSection.BASIC }.forEach { s ->
+            add(
+                StripTool(
+                    key = "section_${s.name}",
+                    icon = s.icon(),
+                    label = SECTION_SHORT.getValue(s),
+                    value = if (!state.settings.isDefault(s)) "Edited" else null,
+                    changed = !state.settings.isDefault(s),
+                    dimmed = state.saving,
+                    description = s.label,
+                    onClick = { if (!state.saving) viewModel.selectSection(group, s) },
+                ),
+            )
+        }
+        if (onOpenArea != null) {
+            add(StripTool("area", Duo.PaintBrush, "Area", description = "Area & fixes…", dimmed = state.saving, onClick = { if (!state.saving) onOpenArea() }))
+        }
+        add(StripTool("reset", Duo.ArrowsClockwise, "Reset", description = "Reset ${group.label}", dimmed = !resetEnabled, onClick = { if (resetEnabled) onReset() }))
+    }
+    Column(modifier.fillMaxWidth().background(EditorColors.Panel)) {
+        ToolStrip(tools)
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth().weight(1f, fill = true)) {
+            when {
+                selectedKey == KEY_AUTO -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { AutoRow(state, viewModel) }
+                selectedKey == KEY_WB -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { WhiteBalanceRow(state, viewModel) }
+                selectedParam != null -> {
+                    val p = selectedParam
+                    val v = state.settings[p]
+                    ValueRuler(
+                        label = p.label,
+                        valueText = p.rulerText(v),
+                        value = v,
+                        low = p.min,
+                        high = p.max,
+                        default = p.default,
+                        snap = p::snap,
+                        enabled = !state.saving,
+                        onStart = { viewModel.startSlider(p) },
+                        onMove = { viewModel.moveSlider(p, it) },
+                        onEnd = { viewModel.endSlider(p) },
+                        onReset = { viewModel.setSlider(p, p.default) },
+                        onType = { onType(p) },
+                    )
+                }
+            }
+        }
+    }
+}

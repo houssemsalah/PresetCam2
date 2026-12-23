@@ -322,7 +322,8 @@ class ScreenTourTest {
                 val parent = children.first().parent!!
                 editor().let { vm -> onMain { vm.setSlider(parent, parent.default + (parent.max - parent.default) * 0.5f) } }
                 waitRendered()
-                val shown = children.count { c -> labelRow(c.label, below = labelRow(parent.label)?.top) != null }
+                // Editor Style A: a used slider's sub-sliders join the tool row after it.
+                val shown = children.count { c -> searchToolRow(c.label) != null }
                 shot("editor-${group.name.lowercase()}-children")
                 Gallery.note(section, "- ${parent.label} used: ${shown} of ${children.size} sub-sliders show (${children.joinToString { it.label }})")
                 if (parent !in keep) editor().let { vm -> onMain { vm.setSlider(parent, parent.default) } }
@@ -332,9 +333,13 @@ class ScreenTourTest {
         step("Type a value: tap the Exposure value") {
             tabTo("Light")
             waitRendered()
-            val label = labelRow("Exposure") ?: error("No Exposure slider (shows: ${panelTexts()})")
-            val value = device.findObjects(By.text(Pattern.compile("[+-]?[0-9.]+ EV")))
-                .minByOrNull { abs(it.visibleCenter.y - label.centerY()) } ?: error("No Exposure value")
+            (searchToolRow("Exposure") ?: error("No Exposure in the tool row (shows: ${panelTexts()})")).click()
+            pause(600)
+            val ruler = device.wait(Until.findObject(By.desc("Exposure slider")), 5_000)?.visibleBounds ?: error("No Exposure ruler")
+            // The ruler's value sits just above its ticks (the tool row shows a smaller copy higher up).
+            val value = device.findObjects(By.text(Pattern.compile("[+-]?[0-9]+\\.[0-9]+( EV)?")))
+                .filter { it.visibleCenter.y < ruler.top + 4 }
+                .maxByOrNull { it.visibleCenter.y } ?: error("No Exposure value")
             value.click()
             val field = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000) ?: error("No typing box")
             shot("editor-type-value")
@@ -347,7 +352,7 @@ class ScreenTourTest {
             tabTo("Effects")
             editor().let { vm -> onMain { vm.setSlider(DevelopParam.VIGNETTE, -40f); vm.setSlider(DevelopParam.GRAIN, 30f) } }
             waitRendered()
-            click(By.text("Reset"))
+            (searchToolRow("Reset") ?: error("No Reset in the tool row")).click()
             waitRendered()
             Gallery.note(section, "- Effects Reset: Effects is default again: ${editor().state.value.settings.isDefault(DevelopGroup.EFFECTS)}")
         }
@@ -390,8 +395,10 @@ class ScreenTourTest {
             click(By.desc("Cancel AI denoise"))
             waitRendered()
         }
-        step("Compare: split, side by side, off") {
-            click(By.desc("Compare with a split view"))
+        step("Compare: before and after, side by side, off") {
+            // Editor Style A: tapping the compare icon opens the before and after screen (split photo
+            // and the list of changes); side by side is in More options.
+            click(By.desc(Pattern.compile("Before and after.*")))
             pause(1200)
             shot("editor-compare-split")
             val area = photoArea()
@@ -399,11 +406,15 @@ class ScreenTourTest {
             device.drag(area.centerX(), cy, area.left + area.width() / 4, cy, 30)
             pause(800)
             shot("editor-compare-split-dragged")
-            click(By.desc("Compare side by side"))
+            click(By.desc("Close before and after"))
+            pause(600)
+            click(By.desc("More options"))
+            click(By.text("Side by side"))
             pause(1200)
             shot("editor-compare-side-by-side")
             Gallery.note(section, "- Compare mode now ${editor().state.value.compare}, against: ${editor().state.value.compareTitle}")
-            click(By.desc("Stop comparing"))
+            click(By.desc("More options"))
+            click(By.text("Stop side by side"))
             pause(600)
         }
         step("Histogram and clipping") {
@@ -415,14 +426,16 @@ class ScreenTourTest {
             Gallery.note(section, "- Clipping view on: ${editor().state.value.showClipping}, label shown: ${device.hasObject(By.text("Clipping shown"))}")
             editor().let { vm -> onMain { vm.toggleClipping() } }
             // The histogram starts hidden for a clean photo: show it, then hide it again.
-            click(By.desc("Show histogram"))
+            click(By.desc("More options"))
+            click(By.text("Show histogram"))
             pause(500)
             shot("editor-histogram-shown")
-            click(By.desc("Hide histogram"))
+            click(By.desc("More options"))
+            click(By.text("Hide histogram"))
             pause(400)
         }
         step("Hold to compare (button and long press on the photo)") {
-            val c = (device.findObject(By.desc("Hold to compare")) ?: error("No hold button")).visibleCenter
+            val c = (device.findObject(By.desc(Pattern.compile("Before and after.*"))) ?: error("No compare icon")).visibleCenter
             device.executeShellCommand("input motionevent DOWN ${c.x} ${c.y}")
             pause(900)
             shot("editor-hold-before")
@@ -438,7 +451,8 @@ class ScreenTourTest {
             Gallery.note(section, "- Long press on the photo shows: ${label.ifEmpty { "no Before label" }}")
         }
         step("History and versions") {
-            click(By.desc("History and versions"))
+            click(By.desc("More options"))
+            click(By.text("History and versions"))
             waitFor("history sheet", 6_000) { editor().state.value.showHistory }
             pause(1000)
             shot("editor-history")
@@ -526,22 +540,28 @@ class ScreenTourTest {
         waitRendered()
     }
 
-    /** Drags the slider's thumb from its value to one end, as a finger would (a quick tap doesn't move it). */
-    private fun dragSlider(slider: UiObject2, value: Int, min: Int, right: Boolean) {
-        val b = slider.visibleBounds
-        val inset = (10 * Gallery.target.resources.displayMetrics.density).toInt()
-        val track = (b.width() - 2 * inset).coerceAtLeast(1)
-        val fromX = b.left + inset + ((value - min).toFloat() / (100 - min) * track).toInt()
-        val toX = if (right) (b.right + inset).coerceAtMost(device.displayWidth - 2) else (b.left - inset).coerceAtLeast(2)
-        device.drag(fromX, b.centerY(), toX, b.centerY(), 40)
+    /**
+     * Moves a ruler (editor Style A) to one end, as a finger would: the ticks are dragged, so the value
+     * rises as they move left. Two strokes across cover the whole range.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    private fun dragSlider(slider: UiObject2, value: Int, min: Int, right: Boolean) = dragRuler(slider.visibleBounds, right)
+
+    private fun dragRuler(b: android.graphics.Rect, up: Boolean) {
+        val inset = (16 * Gallery.target.resources.displayMetrics.density).toInt()
+        repeat(3) {
+            if (up) device.drag(b.right - inset, b.centerY(), b.left + inset, b.centerY(), 20)
+            else device.drag(b.left + inset, b.centerY(), b.right - inset, b.centerY(), 20)
+            pause(250)
+        }
     }
 
-    /** The photo area on screen: between the top bar and the round buttons along its bottom (histogram). */
+    /** The photo area on screen: between the top bar and the compare icon at the photo's lower right. */
     private fun photoArea(): android.graphics.Rect {
         val back = device.findObject(By.desc("Back"))?.visibleBounds ?: error("No Back button")
-        val undo = device.findObject(By.desc(Pattern.compile("(Show|Hide) histogram")))?.visibleBounds ?: error("No histogram button")
+        val compare = device.findObject(By.desc(Pattern.compile("Before and after.*|Close before and after")))?.visibleBounds ?: error("No compare icon")
         val dp = Gallery.target.resources.displayMetrics.density
-        return android.graphics.Rect(0, back.bottom + (4 * dp).toInt(), device.displayWidth, undo.bottom + (12 * dp).toInt())
+        return android.graphics.Rect(0, back.bottom + (4 * dp).toInt(), device.displayWidth, compare.bottom + (6 * dp).toInt())
     }
 
     /** Where photo pixel ([x], [y]) is on screen while the photo is fitted (not zoomed). */
@@ -713,7 +733,13 @@ class ScreenTourTest {
     private fun tryDevelopSlider(p: DevelopParam, keepAt: Float?) {
         val dp = Gallery.target.resources.displayMetrics.density
         // The panel can scroll or grow child rows between gestures, so find the slider's row again each time.
-        fun rowY(): Int = (labelRow(p.label) ?: error("No ${p.label} slider in the panel (shows: ${panelTexts()}; $lastLabelLook)")).bottom + (15 * dp).toInt()
+        // Editor Style A: the slider's name is in the tool row; picking it shows its ruler under the row.
+        fun rowY(): Int {
+            device.findObject(By.desc("${p.label} slider"))?.let { return it.visibleCenter.y }
+            (searchToolRow(p.label) ?: error("No ${p.label} in the tool row (shows: ${panelTexts()})")).click()
+            pause(500)
+            return (device.wait(Until.findObject(By.desc("${p.label} slider")), 3_000) ?: error("No ${p.label} ruler")).visibleCenter.y
+        }
         // A slider that comes into use shows its child sliders and the panel grows (Detail grows up to
         // its height limit), so the row moves: wait for it to stand still before a tap lands on it.
         fun settledRowY(): Int {
@@ -741,11 +767,12 @@ class ScreenTourTest {
         val right = device.displayWidth - (16 * dp).toInt()
         val mid = (left + right) / 2
         val ends = if (p.bipolar) listOf(p.max to (mid to device.displayWidth - 2), p.min to (mid to 2)) else listOf(p.max to (left + 4 to device.displayWidth - 2))
-        val got = ends.mapIndexed { i, (end, path) ->
+        val got = ends.mapIndexed { i, (end, _) ->
             // The drag is relative to the current value, so start each end from the default.
             if (i > 0) resetSlider()
             val y = settledRowY()
-            device.drag(path.first, y, path.second, y, 25)
+            // The ruler's ticks move under a fixed line: dragging left raises the value.
+            dragRuler(android.graphics.Rect(0, y - 10, device.displayWidth, y + 10), up = end == p.max)
             waitRendered()
             val v = editor().state.value.settings[p]
             if (i == 0) shot("editor-slider-${p.name.lowercase()}-end")

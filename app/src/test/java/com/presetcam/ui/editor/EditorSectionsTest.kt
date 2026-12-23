@@ -58,7 +58,7 @@ class EditorSectionsTest {
 
     @Test
     fun `panel height is a share of the screen within limits`() {
-        assertEquals(304f, EditorSections.panelHeight(800.dp).value, 0.01f)
+        assertEquals(272f, EditorSections.panelHeight(800.dp).value, 0.01f)
         assertEquals(EditorSections.PANEL_MIN, EditorSections.panelHeight(300.dp))
         assertEquals(EditorSections.PANEL_MAX, EditorSections.panelHeight(2000.dp))
     }

@@ -1,5 +1,24 @@
 package com.presetcam.ui.editor.crop
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.presetcam.ui.editor.ValueRuler
+import com.presetcam.ui.halo.AccentButton
+import com.presetcam.ui.theme.HaloType
 import androidx.compose.ui.graphics.graphicsLayer
 import com.presetcam.ui.theme.LocalAccent
 import com.presetcam.ui.halo.DuoIcon
@@ -84,34 +103,63 @@ fun CropScreen(
     val model = remember(bitmap.width, bitmap.height) { CropModel(bitmap.width, bitmap.height) }
     var settings by remember(model, geometry) { mutableStateOf(model.start(geometry)) }
     var dragging by remember { mutableStateOf(false) }
+    // Undo and redo inside the crop screen: each turn, flip, shape, drag or straighten is one step.
+    val past = remember(model, geometry) { mutableStateListOf<GeometrySettings>() }
+    val ahead = remember(model, geometry) { mutableStateListOf<GeometrySettings>() }
+    val first = remember(model, geometry) { model.start(geometry) }
+    fun change(next: GeometrySettings) {
+        if (next == settings) return
+        past.add(settings)
+        ahead.clear()
+        settings = next
+    }
 
     BackHandler(onBack = onCancel)
 
+    // Editor Style A: the editor's near-black page, thin icons, the photo in its rounded frame,
+    // the shapes as text with the chosen one a white pill, and a straight ruler for straighten.
     Column(
         modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(CROP_PAGE)
             .safeDrawingPadding(),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().height(64.dp).padding(start = 6.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            IconButton(onClick = onCancel, modifier = Modifier.testTag("crop.cancel")) {
-                DuoIcon(Duo.X, Modifier.semantics { contentDescription = "Cancel crop" })
+            BarIcon(Duo.X, "Cancel crop", "crop.cancel", onClick = onCancel)
+            BarIcon(Duo.ArrowUUpLeft, "Undo", "crop.undo", enabled = past.isNotEmpty()) {
+                ahead.add(settings)
+                settings = past.removeAt(past.lastIndex)
             }
-            Text(
-                "Crop and rotate",
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
+            BarIcon(Duo.ArrowUUpRight, "Redo", "crop.redo", enabled = ahead.isNotEmpty()) {
+                past.add(settings)
+                settings = ahead.removeAt(ahead.lastIndex)
+            }
+            Box(Modifier.weight(1f))
+            if (settings != first) {
+                // A second action: white text, no box.
+                Text(
+                    "Reset",
+                    color = Color.White,
+                    style = HaloType.Label,
+                    modifier = Modifier
+                        .testTag("crop.reset")
+                        .heightIn(min = 48.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) { change(model.reset(settings)) }
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                )
+            }
+            AccentButton(
+                "Done",
+                height = 44.dp,
+                side = 22.dp,
+                modifier = Modifier.testTag("crop.apply").semantics { contentDescription = "Apply crop" },
+                onClick = { onApply(settings) },
             )
-            TextButton(onClick = { settings = model.reset(settings) }, modifier = Modifier.testTag("crop.reset")) {
-                Text("Reset", color = Color.White)
-            }
-            IconButton(onClick = { onApply(settings) }, modifier = Modifier.testTag("crop.apply")) {
-                DuoIcon(Duo.Check, Modifier.semantics { contentDescription = "Apply crop" }, tint = LocalAccent.current)
-            }
         }
 
         CropCanvas(
@@ -120,95 +168,153 @@ fun CropScreen(
             settings = settings,
             showGrid = dragging,
             onChange = { settings = it },
-            onDragging = { dragging = it },
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
-        )
-
-        StraightenRow(
-            degrees = settings.straighten,
-            onChange = { settings = model.straightened(settings, snap(it)); dragging = true },
-            onDone = { dragging = false },
-            onReset = { settings = model.straightened(settings, 0f) },
-        )
-
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            ToolButton(Duo.ArrowsClockwise, "Rotate left", "crop.rotateLeft", mirror = true) { settings = model.rotatedCounterClockwise(settings) }
-            ToolButton(Duo.ArrowsClockwise, "Rotate right", "crop.rotateRight") { settings = model.rotatedClockwise(settings) }
-            ToolButton(Duo.FlipHorizontal, "Flip left to right", "crop.flipH") { settings = model.flippedHorizontally(settings) }
-            ToolButton(Duo.FlipVertical, "Flip upside down", "crop.flipV") { settings = model.flippedVertically(settings) }
-            ToolButton(Duo.FrameCorners, "Turn the shape on its side", "crop.swap", enabled = settings.aspectPreset.swapped() != settings.aspectPreset) {
-                settings = model.swapOrientation(settings)
-            }
-        }
-
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val selectedShape = CropModel.ASPECTS.firstOrNull { it == settings.aspectPreset || it == settings.aspectPreset.swapped() }
-            for (preset in CropModel.ASPECTS) {
-                val selected = preset == selectedShape
-                FilterChip(
-                    selected = selected,
-                    onClick = { settings = model.withAspect(settings, preset) },
-                    label = { Text(if (selected) settings.aspectPreset.label else preset.label) },
-                    leadingIcon = if (preset == AspectPreset.FREE) {
-                        { DuoIcon(Duo.Crop, size = 18.dp) }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier
-                        .testTag("crop.aspect.${preset.name}")
-                        .semantics { stateDescription = if (selected) "Selected" else "Not selected" },
-                )
-            }
-        }
-    }
-}
-
-/** Within a quarter of a degree of level counts as level, so the slider finds 0 easily. */
-private fun snap(degrees: Float): Float = if (abs(degrees) < 0.25f) 0f else (degrees * 10f).roundToInt() / 10f
-
-@Composable
-private fun StraightenRow(degrees: Float, onChange: (Float) -> Unit, onDone: () -> Unit, onReset: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = onReset, modifier = Modifier.semantics { contentDescription = "Straighten ${"%.1f".format(degrees)} degrees, tap to level" }) {
-            Text("%+.1f°".format(degrees), color = Color.White)
-        }
-        Slider(
-            value = degrees,
-            onValueChange = onChange,
-            onValueChangeFinished = onDone,
-            valueRange = -CropModel.MAX_STRAIGHTEN..CropModel.MAX_STRAIGHTEN,
+            onDragging = { on ->
+                // A drag is one step: keep where it started.
+                if (on && !dragging) {
+                    past.add(settings)
+                    ahead.clear()
+                }
+                dragging = on
+            },
             modifier = Modifier
                 .weight(1f)
-                .testTag("crop.straighten")
-                .semantics { contentDescription = "Straighten" },
+                .fillMaxWidth()
+                .padding(horizontal = 23.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(CROP_FRAME)
+                .padding(16.dp),
+        )
+
+        Spacer(Modifier.height(12.dp))
+        ShapeRow(
+            selected = CropModel.ASPECTS.firstOrNull { it == settings.aspectPreset || it == settings.aspectPreset.swapped() },
+            selectedLabel = settings.aspectPreset.label,
+        ) { preset ->
+            // Tapping the chosen shape again turns it on its side (4:5 to 5:4).
+            if (preset == settings.aspectPreset || preset == settings.aspectPreset.swapped()) {
+                if (settings.aspectPreset.swapped() != settings.aspectPreset) change(model.swapOrientation(settings))
+            } else {
+                change(model.withAspect(settings, preset))
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            ToolButton(Duo.ArrowsClockwise, "Left", "Rotate left", "crop.rotateLeft", mirror = true) { change(model.rotatedCounterClockwise(settings)) }
+            ToolButton(Duo.ArrowsClockwise, "Right", "Rotate right", "crop.rotateRight") { change(model.rotatedClockwise(settings)) }
+            ToolButton(Duo.FlipHorizontal, "Mirror", "Flip left to right", "crop.flipH") { change(model.flippedHorizontally(settings)) }
+            ToolButton(Duo.FlipVertical, "Flip", "Flip upside down", "crop.flipV") { change(model.flippedVertically(settings)) }
+        }
+
+        var straightenStart by remember { mutableStateOf<GeometrySettings?>(null) }
+        ValueRuler(
+            label = "Straighten",
+            valueText = "%.1f°".format(java.util.Locale.US, settings.straighten),
+            value = settings.straighten,
+            low = -CropModel.MAX_STRAIGHTEN,
+            high = CropModel.MAX_STRAIGHTEN,
+            default = 0f,
+            snap = ::snap,
+            enabled = true,
+            onStart = {
+                straightenStart = settings
+                dragging = true
+            },
+            onMove = { settings = model.straightened(settings, snap(it)) },
+            onEnd = {
+                dragging = false
+                straightenStart?.let { start ->
+                    if (start != settings) {
+                        past.add(start)
+                        ahead.clear()
+                    }
+                }
+                straightenStart = null
+            },
+            onReset = { change(model.straightened(settings, 0f)) },
+            onType = null,
+            modifier = Modifier.testTag("crop.straighten").padding(bottom = 12.dp),
         )
     }
 }
 
+/** The editor page and the photo frame behind the picture: the same near-black, no coloured light. */
+private val CROP_PAGE = Color(0xFF0A0A0B)
+private val CROP_FRAME = Color(0xFF0A0A0B)
+
+/** Within a quarter of a degree of level counts as level, so the ruler finds 0 easily. */
+private fun snap(degrees: Float): Float = if (abs(degrees) < 0.25f) 0f else (degrees * 10f).roundToInt() / 10f
+
+/** Free, Original, 1:1, 4:5, 3:4 and 16:9 as text in one row; the chosen one is a white pill. */
 @Composable
-private fun ToolButton(
-    icon: Duo,
-    label: String,
-    tag: String,
-    mirror: Boolean = false,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.testTag(tag)) {
-        DuoIcon(
-            icon,
-            Modifier.semantics { contentDescription = label }.graphicsLayer { scaleX = if (mirror) -1f else 1f },
-            tint = if (enabled) Color.White else Color.White.copy(alpha = 0.38f),
-        )
+private fun ShapeRow(selected: AspectPreset?, selectedLabel: String, onPick: (AspectPreset) -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (preset in CropModel.ASPECTS) {
+                val on = preset == selected
+                Box(
+                    Modifier
+                        .testTag("crop.aspect.${preset.name}")
+                        .heightIn(min = 48.dp)
+                        .selectable(selected = on, role = Role.Tab) { onPick(preset) }
+                        .semantics { stateDescription = if (on) "Selected" else "Not selected" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (on) selectedLabel else preset.label,
+                        color = if (on) Color(0xFF111111) else Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (on) Color.White else Color.Transparent)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A thin icon in the top bar, no disc behind it; 48 dp to touch. */
+@Composable
+private fun BarIcon(icon: Duo, description: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .testTag(tag)
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        DuoIcon(icon, tint = if (enabled) Color.White else Color.White.copy(alpha = 0.35f), size = 28.dp)
+    }
+}
+
+/** A turn or flip: a thin icon with its short name under it. */
+@Composable
+private fun ToolButton(icon: Duo, name: String, description: String, tag: String, mirror: Boolean = false, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .testTag(tag)
+            .widthIn(min = 64.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = description }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        DuoIcon(icon, Modifier.graphicsLayer { scaleX = if (mirror) -1f else 1f }, tint = Color.White, size = 26.dp)
+        Spacer(Modifier.height(4.dp))
+        Text(name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 

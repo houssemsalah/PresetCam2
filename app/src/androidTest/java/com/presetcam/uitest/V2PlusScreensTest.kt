@@ -156,7 +156,7 @@ class V2PlusScreensTest {
             shot("14-editor")
         }
         step("15-compare") {
-            (device.findObject(By.text("Compare")) ?: device.findObject(By.desc("Compare")) ?: error("no Compare")).click()
+            (device.findObject(By.desc(Pattern.compile("Before and after.*"))) ?: error("no compare icon on the photo")).click()
             pause(2000)
             shot("15-compare")
             repeat(3) { if (!onCamera()) { device.pressBack(); pause(1000) } }
