@@ -1,0 +1,24 @@
+# Checks only Houssem can do (Galaxy S25 Ultra)
+
+Install the debug APK from the GitHub pre-release `apk-claude-presetcam-deep-review` (newest asset). Until each check is done,
+the matching ledger item stays **unverified**. Results: paste the numbers or attach the Camera Lab export in the PresetCam task.
+
+1. **Shutter lag and dropped taps (R-014, R-015).** Photo mode, 1x, good light. Tap the shutter 10 times as fast as you can.
+   Open Settings > Camera Lab > Timings and send the shutter lag and shot-to-shot lines, and how many photos the gallery shows.
+2. **3x RAW (R-016).** Pro mode, RAW+JPEG, tap 3x, take one photo; then pinch to 2.5x and take one. Send both DNG and JPEG names,
+   and say whether the DNG framing matches the JPEG.
+3. **Night merge then Back (R-018).** Dark room, Night mode, take a photo and press Back at once. Reopen the gallery after 1 minute:
+   is the Night photo there?
+4. **Night memory (R-002).** Night mode, take 5 photos back to back without waiting. Any crash? Then Camera Lab > Export and send the file.
+5. **10-minute 4K30 video (R-020, R-024).** Video mode, 4K 30, record 10 minutes indoors. Send the file's resolution and frame rate
+   (Gallery > details) and whether a heat note appeared.
+6. **Heat note (R-003).** Use the camera normally for 15 minutes. Did "Phone is warm" appear? It should not appear unless the phone is hot.
+7. **Arabic (R-037, R-038).** Phone language Arabic. Open the camera: screenshot the viewfinder and the editor.
+8. **Largest font (R-046).** Settings > Display > Font size max. Screenshot the camera and editor.
+9. **Haptics (R-047).** Zoom from 0.6x to 10x slowly and switch modes: do you feel a tick at each lens and mode?
+10. **Display P3 photo edit (R-025).** Take a photo with the Samsung camera (P3), open it in PresetCam editor, apply any look, save.
+    Send both files.
+11. **Lightroom reference (R-029).** Export one of your Mastin Labs or Presetpro presets applied in Lightroom Mobile to a photo, and the
+    preset file; I compare PresetCam's import against it.
+12. **Reference photos.** The same scene shot with the Samsung camera (1x and 3x, and Night) and with PresetCam, side by side, for
+    colour and detail scoring.

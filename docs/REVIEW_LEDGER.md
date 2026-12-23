@@ -1,0 +1,133 @@
+# PresetCam deep review ledger
+
+Branch `claude/presetcam-deep-review`, started 2026-12-23 from `claude/presetcam-1.20-full-test` at a1a227c (1.20.1, code 29).
+Re-read this file at the start of every cycle. Evidence labels: **verified** (I ran it), **measured** (a number from a run or log),
+**inferred** (read from code or a source, not run), **untested**.
+
+## Resume here
+
+- State: cycle 1 in progress. Fixes R-001 (XMP), R-002 (burst memory), R-003 (heat note) committed and pushed (fe64cab); CI run 51294547709 running.
+- Next action: watch CI on fe64cab; then fix R-004 onwards in severity order (P1 first); dispatch `ui-tests.yml` on this branch after the P1 batch;
+  merge any new commits from `claude/presetcam-1.20-full-test` (never push there).
+- Local checks: `/home/claude/harness` is a plain Kotlin JVM build of `app/src/main/java/com/presetcam/domain` + pure `data` codecs with the domain unit tests
+  (1,277 tests, all pass on c78b3b4). Android-side code is checked only by CI (no Android SDK reachable here: dl.google.com is blocked).
+- No physical phone here. Device tests = CI emulator (API 37.2 image). Phone-only checks are in `docs/NEEDS_HOUSSEM.md` and stay **unverified** until done.
+
+## Baseline (Step 0)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Build, unit tests, lint, release APK on 1.20.1 | pass | CI run 51288152199 (2026-12-23 08:35Z), recorded, not rerun by me |
+| Emulator UI suite on 1.20.1 | in progress (owned by the full-test task) | run 51289340998; previous full run 51276661860 passed |
+| Domain unit tests in local JVM harness | 1,277 pass, 0 fail | **verified** on c78b3b4 |
+| Device capabilities | from Galaxy S25 Ultra probe `probe-SM-S938B-20261218.json` and `device-profiles/SM-S938B_android17.json` | max video UHD 30 fps in probe; tele RAW 4000x3000 only on physical camera 6 |
+
+### Competitor reference (cited, current as of 2026-12-23)
+
+| Item | Fact | Source |
+|---|---|---|
+| Galaxy S26 Ultra | 200 MP main f/1.4, 50 MP 5x tele f/2.9; APV up to 8K30; 360-degree horizontal lock; video to external storage | [GSMArena hands-on](https://www.gsmarena.com/samsung_galaxy_s26_ultra_s26_plus_s26_handson-review-2935p5.php) |
+| One UI 9.5 camera (beta, Nov 2026) | quick-control grid, floating setting panels, custom Pro buttons, focal-length labels (23mm/115mm), Pro presets built in | [SamMobile, 2026-11-18](https://www.sammobile.com/news/one-ui-9-5-samsung-camera-app-easier-to-use-customize/) |
+| One UI 9 on S25 | horizon lock arrives on S25 | [SamMobile](https://sammobile.com/news/galaxy-s25-camera-horizon-lock-one-ui-9-update) |
+| iPhone 17 Pro | three 48 MP cameras; 4x and 8x optical-quality tele; 40x digital; 4K120 Dolby Vision; ProRes RAW, Apple Log 2, genlock; vapour chamber, up to 40% better sustained performance | [Apple Newsroom, Sept 2025](https://www.apple.com/uk/newsroom/2025/09/apple-unveils-iphone-17-pro-and-iphone-17-pro-max-the-most-powerful-and-advanced-pro-models-ever/) |
+| iPhone 18 Pro | 48 MP main with variable aperture (about 50% more light wide open), six-blade iris; Cinematic effects after capture | [MacRumors, 2026-09-09](https://www.macrumors.com/2026/09/09/both-iphone-18-pro-models-variable-aperture-camera/) |
+
+## 10/10 targets (written before cycle 1; never lowered)
+
+| # | Area | 10/10 means (all must hold) |
+|---|---|---|
+| 1 | Image processing | Merge peak heap ≤ 60% of maxMemory and 0 OOM/crash in 50 Night merges; merged and single photos ΔE2000 mean ≤ 3 vs reference chart; banding ≤ 1.5x an ideal 8-bit ramp; ghosting < 0.1% of pixels on a moving-subject bracket; every saved JPEG has exactly one XMP packet with PresetCam fields (100%); gain map present on 100% of Ultra HDR saves incl. after edits; 0 truncated files after 30 kills mid-save |
+| 2 | Capture | Shutter lag median ≤ 100 ms, p95 ≤ 150 ms; shot-to-shot ≤ 300 ms with 0 of 10 rapid taps dropped; 0 rebinds while pinching 1x-10x; RAW framing equals the JPEG framing at every zoom or the app says it doesn't; 0 lost photos on Back or process kill |
+| 3 | Video | Delivered fps within ±0.5% of chosen; dropped frames ≤ 0.1% in 10 min 4K30; chosen resolution delivered or a stated reason; slow-motion fps as labelled; recording stops cleanly with a saved file at critical heat; low storage shown in video |
+| 4 | Presets and editor | All 51 presets render as specified (PRESETS.md) on CPU and GPU paths (ΔE ≤ 2 between paths); edits survive reopen 100%; Lightroom import matches reference renders ΔE ≤ 4; every slider live during drag; compare instant (≤ 1 frame) |
+| 5 | UI and styling | Every text and icon meets WCAG contrast (4.5:1 text, 3:1 icons) on light and dark scenes; touch targets ≥ 48 dp; matches One UI 9 layout rules (no clutter, zoom row visible on launch) |
+| 6 | Motion and feel | All animations use the shared motion tokens; 0 jank frames > 32 ms on camera open, mode switch, editor open (macrobenchmark); haptics on shutter, zoom snap, mode change |
+| 7 | Performance | Cold start to live viewfinder ≤ 700 ms (S25 Ultra); PSS ≤ 600 MB during merge; no main-thread work > 16 ms in camera screen (StrictMode clean) |
+| 8 | Reliability | 0 crashes/ANRs in the full emulator suite and 30-min monkey run; every failure path ends in a saved file or a plain message; no data loss on Back, kill, low storage |
+| 9 | Accessibility, localisation, privacy | Full English, French and Arabic strings; RTL layout correct on every screen; TalkBack labels on 100% of controls; font scale 200% without clipping; camera and mic permissions asked separately, rechecked on resume |
+| 10 | Code quality | 0 lint errors/warnings regressions; unit tests on every critical path (20 named paths, currently about 9); no TODO/stub; no dead settings |
+
+## Scores
+
+| Area | Step 0 | After cycle 1 | Evidence for the score |
+|---|---|---|---|
+| 1 Image processing | 4 | unverified | R-001, R-002, R-005..R-013 open at Step 0 |
+| 2 Capture | 4 | — | R-014..R-019 |
+| 3 Video | 4 | — | R-020..R-024 |
+| 4 Presets and editor | 5 | — | R-025..R-036 |
+| 5 UI and styling | 5 | — | R-039..R-042 |
+| 6 Motion and feel | 5 | — | R-047, R-048 |
+| 7 Performance | 3 | — | R-015, R-043, R-049 |
+| 8 Reliability | 5 | — | R-002, R-018, R-019 |
+| 9 Access., l10n, privacy | 3 | — | R-037, R-038, R-044..R-046 |
+| 10 Code quality | 6 | — | about 9 of 20 critical paths tested |
+
+Scores rise only when a measurement improves; a fix without a measurement keeps the area **unverified**.
+
+## Findings
+
+Severity: P0 crash or data loss for many users; P1 wrong result or broken feature users will hit; P2 noticeable gap vs Samsung/iPhone; P3 polish.
+Status: open, fixed (commit, test), blocked (proof), verified (device or emulator proof).
+
+| ID | Area | Sev | Finding | Evidence | Status | Commit | Test proof |
+|---|---|---|---|---|---|---|---|
+| R-001 | 1 | P1 | Ultra HDR and motion photos got no PresetCam capture record (read-back skipped any JPEG with XMP), and editor saves added a second XMP segment that first-packet readers ignore | CameraEngine.kt:2623 `if (JpegXmp.hasXmp) return`; PhotoEditor.kt:743 `append`; autoHdr default true, so most photos | fixed, CI pending | c78b3b4 | JpegXmpMergeTest (6 tests: one packet, gain map dir kept, MPF before XMP re-pointed, no duplicate fields, edit + capture coexist, fallback) **verified** locally |
+| R-002 | 1, 8 | P0 | Night/Smart bursts held every frame JPEG in heap (up to 3 queued bursts), no OOM catch on the burst thread: a failed allocation crashes the app | CameraEngine.kt:2934 `spillDir = null`, :3393 `ByteArray(buffer.remaining())`, CaptureQueue MAX_PENDING 3 | fixed, CI pending; device memory unverified | fe64cab | StackShotTest (frame file read back, folder removed with last frame); heap numbers need NEEDS_HOUSSEM #4 |
+| R-003 | 1, 3 | P1 | Heat note shown at Android "moderate" (ordinary use) naming 8K, though PowerPolicy means to stay quiet there and the S25 Ultra probe offers no 8K; settings status used old 0.70/0.85 thresholds | DeviceStatus.kt:17, CameraScreen.kt:699 fallback, BackupScreen.kt:427 | fixed, CI pending | 22f1c81 | PowerPolicyTest `a warm phone shows no viewfinder note, a hot one does` |
+| R-004 | 1, 8 | P1 | A second time stack wiped the cache folder of an earlier time stack still waiting to merge (frames lost) | CameraEngine.kt timeStackDir deleted all siblings | fixed with R-002 | fe64cab | covered by code review; emulator time-stack run pending |
+| R-005 | 1 | P1 | 50/200 MP merges silently come out at 1/4-1/16 size; no high-res guard or note | StackProcessor budget plan, no PlanWarning | open | | |
+| R-006 | 1 | P1 | superResolve has no memory budget, full-size luma | StackProcessor.kt:272-300 | open | | |
+| R-007 | 1, 8 | P1 | In-place "wt" rewrites of saved photos (look, Ultra HDR, read-back) can truncate a photo if killed mid-write; merges published without IS_PENDING | PhotoFilter.kt:196, UltraHdr.kt:72, CameraEngine.kt:2626, StackProcessor.kt:430-436 | open | | |
+| R-008 | 1 | P2 | HDR bracket frames don't lock AWB | setExposure :3157 | open | | |
+| R-009 | 1 | P2 | ExposureFusion single-scale: halos; clamp repeats edges; ghost check skipped in clipped areas | ExposureFusion.kt:85-86, :120-126 | open | | |
+| R-010 | 1 | P2 | Synthetic gain maps for merges | | open | | |
+| R-011 | 1 | P2 | Display P3 colours clipped in look output | | open | | |
+| R-012 | 1 | P3 | Stale EXIF IFD1 thumbnail after look/edit | | open | | |
+| R-013 | 1 | P3 | No dither in 8-bit look output (banding on skies) | | open | | |
+| R-014 | 2 | P1 | Rapid shutter taps dropped (busy gate until save): 10 taps gave 4 files | CameraViewModel.kt:1005 | open | | |
+| R-015 | 2, 7 | P1 | Shutter lag 255-454 ms (capture priority QUALITY by default) | AssistantSettings.kt:33; earlier phone logs | open | | |
+| R-016 | 2 | P1 | 3x pill locks the tele lens where RAW isn't offered: RAW dropped to JPEG; at other zooms the DNG is the uncropped logical frame | LensMap / probe: tele RAW 4000x3000 only on camera 6 | open | | |
+| R-017 | 2 | P1 | Pinch zoom rebinds the camera at lens bases (3% lock) | LensMap.kt:50,59 | open | | |
+| R-018 | 2, 8 | P1 | Pending merges cancelled on Back (CaptureQueue in viewModelScope): Night photo lost | CameraViewModel.kt:1037; Night finish 62.8 s | open | | |
+| R-019 | 2, 8 | P1 | Capture queue counts photos, not bytes | CaptureQueue.kt:63 | open | | |
+| R-020 | 3 | P2 | Video bind tries stills first; 4K falls to 1440p | CameraEngine.kt:1478-1483 | open | | |
+| R-021 | 3 | P2 | 24/60 fps delivered as 30 | | open | | |
+| R-022 | 3 | P2 | Slow motion labelled 240 delivers about 97 fps | | open | | |
+| R-023 | 3 | P2 | Low storage hidden while in video | CameraScreen.kt:701 | open | | |
+| R-024 | 3 | P2 | No clean stop at critical heat while recording | | open | | |
+| R-025 | 4 | P1 | Display P3 photos get wrong colours on the GPU edit path (no target colour space) | DevelopGpu.uploadSource; PhotoEditor.loadDecoded :161-172 | open | | |
+| R-026 | 4 | P1 | B&W looks: strength slider and output disagree between preview, GPU and saved | Grade.kt:144, FilterProgram.kt:111, GradeCpu.kt:61, LookCopySaver.kt:102 | open | | |
+| R-027 | 4 | P1 | Gain map not transformed after crop/rotate (aspect-only check) | PhotoEditor.attachGainmap :758-784 | open | | |
+| R-028 | 4 | P1 | Imported styles saved but never offered in the Looks panel | StyleRepository used only by ImportViewModel; LooksPanel lists Look.entries | open, needs his choice (on his held list) | | |
+| R-029 | 4 | P1 | Lightroom white balance mapping uses the old formula; its test asserts that old formula | LightroomPresetMapper.kt:55,360-365 vs DevelopUniforms.kt:240-251; PresetParsingTest:157 | open | | |
+| R-030 | 4 | P2 | Vignette applied before crop | | open | | |
+| R-031 | 4 | P2 | Look changes not in undo history | | open | | |
+| R-032 | 4 | P2 | Edits keyed by raw URI; trimmed at 500 | EditStore.kt:42-56 | open | | |
+| R-033 | 4 | P2 | A decode failure overwrites saved edits | EditStore.kt:23 | open | | |
+| R-034 | 4 | P2 | Golden hour preset lacks its documented 0.6 look intensity | DefaultPresets.kt:118-131 vs PRESETS.md:43 | open | | |
+| R-035 | 4 | P2 | Texture and grain not live during drag | EditorViewModel.kt:1271-1273 | open | | |
+| R-036 | 4 | P2 | Look overlay stale, histogram ignores look, copy/paste drops look, save race, GPU self-check coverage | various | open | | |
+| R-037 | 9 | P1 | No localisation: about 1,426 UI literals, no French or Arabic | strings.xml has only app_name | open (multi-cycle) | | |
+| R-038 | 9 | P1 | RTL breaks viewfinder geometry in 7 places | ViewfinderOverlays.kt:107, CameraControls.kt:671,680, ViewfinderExtras.kt:289, SceneChip.kt:153, CaptureExtrasOverlay.kt:120,148, CameraScreen.kt:568-570 | open | | |
+| R-039 | 5 | P2 | Zoom row hidden on launch | CameraScreen.kt:308,772,923 | open | | |
+| R-040 | 5 | P2 | Zoom pill contrast low on bright scenes | RoundButton | open | | |
+| R-041 | 5 | P2 | Touch targets under 48 dp on 14+ control types | | open | | |
+| R-042 | 5 | P2 | Unlabelled HSL swatches and histogram for TalkBack | ColourPanels.kt:273, DevelopPanel.kt:488 | open | | |
+| R-043 | 7 | P2 | previewView.bitmap read on the main thread (9 sites); pro levels recompose per frame | | open | | |
+| R-044 | 9 | P2 | AE/AF lock only on release | CameraScreen.kt:551-581 | open | | |
+| R-045 | 9 | P2 | Camera and mic permissions asked together; not rechecked on resume | MainActivity.kt:386-399 | open | | |
+| R-046 | 9 | P2 | Large font scale clips camera controls | | open | | |
+| R-047 | 6 | P3 | Haptics missing on zoom snap and mode change | | open | | |
+| R-048 | 6 | P3 | 17 raw tweens outside the motion tokens | | open | | |
+| R-049 | 7 | P3 | Cold start waits for ExtensionsManager; preview fps cap in bind key forces rebinds | | open | | |
+| R-050 | 10 | P3 | Raw exception text shown to users | EditorViewModel.kt:485,864,1258,1299,1528 | open | | |
+
+## Checked and fine (not findings)
+
+- The four items done by the full-test task (QuickTake slide-to-lock removed, instant compare, compare scoped to the open section, live sliders): re-check in cycle 2 review.
+- All 37 settings in SettingsCatalog are read somewhere (no dead settings).
+
+## Cycle log
+
+### Cycle 1 (started 2026-12-23)
+- c78b3b4 R-001 XMP merge. 22f1c81 R-003 heat note. fe64cab R-002/R-004 burst frames to cache, frame OOM caught.
