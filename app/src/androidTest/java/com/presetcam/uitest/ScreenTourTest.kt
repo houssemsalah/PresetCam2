@@ -112,7 +112,7 @@ class ScreenTourTest {
         }
         step("Looks panel") {
             selectMode(ShootingMode.PHOTO)
-            CameraUi.control(device, Pattern.compile("Show looks.*")).click()
+            clickAgainIfStale { CameraUi.control(device, Pattern.compile("Show looks.*")) }
             pause(1500)
             shot("looks-open")
             listOf(Look.WARM_FILM, Look.TEAL_ORANGE, Look.MONO_RED, Look.VIVID_POP).forEach { look ->
@@ -133,7 +133,7 @@ class ScreenTourTest {
                 shot("look-${look.name.lowercase()}")
             }
             capture("capture-look-mono-red-teal")
-            CameraUi.control(device, "Hide looks").click()
+            clickAgainIfStale { CameraUi.control(device, "Hide looks") }
             CameraUi.closeControls(device)
             camera().let { vm -> onMain { vm.setLook(Look.NONE) } }
             pause(1000)
@@ -992,6 +992,19 @@ class ScreenTourTest {
     }
 
     /** Waits up to 6 s for [selector], then taps it; retries when the screen redraws under the tap. */
+    /** Clicks what [find] returns, finding it again when the screen redrew under the tap. */
+    private fun clickAgainIfStale(find: () -> UiObject2) {
+        repeat(3) { attempt ->
+            try {
+                find().click()
+                return
+            } catch (e: androidx.test.uiautomator.StaleObjectException) {
+                if (attempt == 2) throw e
+                pause(700)
+            }
+        }
+    }
+
     private fun click(selector: androidx.test.uiautomator.BySelector) {
         repeat(3) { attempt ->
             val obj = device.wait(Until.findObject(selector), 6_000) ?: error("Not on screen: $selector")

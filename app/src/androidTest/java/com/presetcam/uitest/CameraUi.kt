@@ -36,7 +36,7 @@ internal object CameraUi {
     fun control(device: UiDevice, description: String): UiObject2 = control(device, Pattern.compile(Pattern.quote(description)))
 
     fun closeControls(device: UiDevice) {
-        device.findObject(By.res("controls_close"))?.click()
+        runCatching { device.findObject(By.res("controls_close"))?.click() }
         device.wait(Until.gone(By.res("controls_sheet")), WAIT_MS)
     }
 
