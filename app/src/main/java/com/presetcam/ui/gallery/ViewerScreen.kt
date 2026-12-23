@@ -51,6 +51,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.fadeOut
@@ -196,6 +197,9 @@ fun ViewerScreen(
     BackHandler(onBack = onBack)
     // As in the stock gallery: a tap on the photo hides the bars (photo alone on black), another brings them back.
     var chrome by rememberSaveable { mutableStateOf(true) }
+    // The photo whose Details sheet is open, as in One UI 9's Gallery (⋮ > Details).
+    var detailsFor by remember { mutableStateOf<GalleryItem?>(null) }
+    detailsFor?.let { PhotoDetailsSheet(it, onDismiss = { detailsFor = null }) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { items[it].uri.toString() }, beyondViewportPageCount = 1) { index ->
             ViewerPage(viewModel.library, items[index], context, onTap = { chrome = !chrome })
@@ -245,6 +249,14 @@ fun ViewerScreen(
                         var menu by remember { mutableStateOf(false) }
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More options", tint = Color.White) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Details") },
+                                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                onClick = {
+                                    menu = false
+                                    detailsFor = item
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text("Open in phone's gallery") },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
