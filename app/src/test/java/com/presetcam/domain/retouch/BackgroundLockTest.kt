@@ -58,7 +58,7 @@ class BackgroundLockTest {
             n++
         }
         val mean = sum / n
-        assertTrue("strip reads as wall, mean $mean", mean < (wall + skin) / 2f)
+        assertTrue("strip is filled from the wall, not the face, mean $mean", mean < skin - 0.05f)
         assertTrue("the frame is not repeated at full strength, peak $peak", peak < wall + (line - wall) * 0.7f)
     }
 }

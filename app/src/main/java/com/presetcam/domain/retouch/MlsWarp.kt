@@ -335,7 +335,7 @@ object BackgroundLock {
     }
 
     private const val CALM_SPAN = 1.5f
-    private const val CALM_DETAIL = 0.55f
+    private const val CALM_DETAIL = 0.5f
     private const val CALM_MIN_WEIGHT = 0.05f
     private const val SUBJECT_MIN = 0.004f
     private const val SUBJECT_FULL = 0.996f
