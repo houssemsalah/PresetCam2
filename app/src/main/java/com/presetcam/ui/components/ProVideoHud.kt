@@ -269,6 +269,14 @@ private fun SliderRow(title: String, value: String, current: Float, range: Close
             Text(title, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
             Text(value, color = CamColors.Secondary, fontSize = 13.sp)
         }
-        ThinSlider(value = current, onValueChange = onChange, valueRange = range)
+        ThinSlider(
+            value = current,
+            onValueChange = onChange,
+            valueRange = range,
+            modifier = Modifier.semantics {
+                contentDescription = title
+                stateDescription = value
+            },
+        )
     }
 }

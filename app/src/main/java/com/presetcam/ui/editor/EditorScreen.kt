@@ -1727,7 +1727,7 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
                 Spacer(Modifier.height(8.dp))
             }
 
-            IntensityRow(step.intensity, tool.minIntensity, tool.bipolar, enabled = !state.saving, onChange = viewModel::setIntensity)
+            IntensityRow("${tool.label} strength", step.intensity, tool.minIntensity, tool.bipolar, enabled = !state.saving, onChange = viewModel::setIntensity)
 
             if (EditStep.hasDetail(tool)) {
                 Text(
@@ -1736,7 +1736,7 @@ private fun ToolPanel(state: EditorState, session: ToolSession, viewModel: Edito
                     color = EditorColors.Muted,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                IntensityRow(step.detail, 0, false, enabled = !state.saving, onChange = viewModel::setDetail)
+                IntensityRow("Real texture", step.detail, 0, false, enabled = !state.saving, onChange = viewModel::setDetail)
             }
 
             if (manual) BrushRow(state.eraser, state.brushSize, viewModel::setEraser, viewModel::setBrushSize)
@@ -1803,10 +1803,13 @@ private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Un
     }
 }
 
+/** [label] is what a screen reader says the slider sets; the number beside it is read as its value (R-061). */
 @Composable
-private fun IntensityRow(value: Int, minValue: Int, bipolar: Boolean, enabled: Boolean, onChange: (Int) -> Unit) {
+private fun IntensityRow(label: String, value: Int, minValue: Int, bipolar: Boolean, enabled: Boolean, onChange: (Int) -> Unit) {
     // The slider follows the finger at once; the photo re-renders a moment later.
     var local by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    val shown = local.roundToInt()
+    val text = if (bipolar && shown > 0) "+$shown" else "$shown"
     Row(verticalAlignment = Alignment.CenterVertically) {
         Slider(
             value = local,
@@ -1817,15 +1820,17 @@ private fun IntensityRow(value: Int, minValue: Int, bipolar: Boolean, enabled: B
             valueRange = minValue.toFloat()..100f,
             enabled = enabled,
             colors = accentSlider(),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics {
+                contentDescription = label
+                stateDescription = text
+            },
         )
-        val shown = local.roundToInt()
         Text(
-            if (bipolar && shown > 0) "+$shown" else "$shown",
+            text,
+            modifier = Modifier.width(44.dp).clearAndSetSemantics { },
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(44.dp),
         )
     }
 }
@@ -1846,7 +1851,7 @@ private fun BrushRow(eraser: Boolean, size: Float, onEraser: (Boolean) -> Unit, 
             onValueChange = onSize,
             interactionSource = interaction,
             colors = accentSlider(),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics { contentDescription = "Brush size" },
         )
         // A dot that shows the brush size while the size slider is moved.
         val radius = with(density) { (8f + 56f * size).dp.toPx() }
