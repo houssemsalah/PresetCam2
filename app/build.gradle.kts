@@ -36,8 +36,8 @@ android {
         applicationId = "com.presetcam"
         minSdk = 29
         targetSdk = 36
-        versionCode = 29
-        versionName = "1.20.1"
+        versionCode = 30
+        versionName = "1.20.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The app is used on an S25 Ultra (arm64). The x86, x86_64 and armeabi-v7a copies of
         // LiteRT and ML Kit only grow the APK. The emulator UI tests pass -PallAbis=true.
