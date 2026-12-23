@@ -1,0 +1,8 @@
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ScreenTourTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.ScreenTourTest:
+INSTRUMENTATION_STATUS: test=tour
+INSTRUMENTATION_STATUS_CODE: 1
