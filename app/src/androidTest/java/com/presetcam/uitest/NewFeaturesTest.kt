@@ -564,11 +564,17 @@ class NewFeaturesTest {
                 var sound = device.wait(Until.findObject(By.res("sounds")), 5_000)
                 if (sound == null) {
                     if (!device.hasObject(By.res("quick_bar"))) device.findObject(By.res("quick_unfold"))?.click()
-                    repeat(3) {
+                    repeat(4) {
                         if (sound == null) {
-                            device.wait(Until.findObject(By.res("quick_bar")), 3_000)?.let { bar ->
-                                val r = bar.visibleBounds
-                                device.swipe(r.right - r.width() / 5, r.centerY(), r.left + r.width() / 5, r.centerY(), 30)
+                            runCatching {
+                                val bar = device.wait(Until.findObject(By.res("quick_bar")), 3_000)
+                                val row = bar?.findObject(By.scrollable(true))
+                                if (row != null) {
+                                    row.scroll(androidx.test.uiautomator.Direction.RIGHT, 0.8f)
+                                } else if (bar != null) {
+                                    val r = bar.visibleBounds
+                                    device.swipe(r.right - r.width() / 5, r.centerY(), r.left + r.width() / 5, r.centerY(), 30)
+                                }
                             }
                             sound = device.wait(Until.findObject(By.res("sounds")), 1_500)
                         }
@@ -577,7 +583,8 @@ class NewFeaturesTest {
                 }
                 val button = sound ?: error(
                     "no 'sounds' button on the top bar (quick bar ${if (device.hasObject(By.res("quick_bar"))) "shown" else "not shown"}, " +
-                        "facing ${camera().uiState.value.facing}, mode ${camera().uiState.value.mode})",
+                        "facing ${camera().uiState.value.facing}, mode ${camera().uiState.value.mode}, preset ${camera().uiState.value.selectedPresetId}; " +
+                        "bar shows: ${runCatching { device.findObject(By.res("quick_bar"))?.findObjects(By.descStartsWith(""))?.mapNotNull { it.contentDescription } }.getOrNull()})",
                 )
                 val desc = button.contentDescription.orEmpty()
                 note("- Before: shutter ${a.shutterSound}, recording ${a.recordingSounds}, button '$desc'")
