@@ -395,8 +395,19 @@ class NewFeaturesTest {
                         "looks row ${if (device.hasObject(By.desc("Hide looks"))) "open" else "closed"})",
                 )
                 val name = target.label
-                val tapped = device.findObject(androidx.test.uiautomator.UiSelector().resourceId("look_" + target.name.lowercase(java.util.Locale.ROOT)))
-                if (!tapped.click()) error("the '$name' thumbnail could not be tapped")
+                val targetTag = "look_" + target.name.lowercase(java.util.Locale.ROOT)
+                // Read its place from a fresh node each try, and tap that place; a few short tries,
+                // because the strip's nodes can go stale between the look-up and the read.
+                var tries = 0
+                var tappedAt: android.graphics.Rect? = null
+                while (tappedAt == null && tries < 12) {
+                    tries++
+                    tappedAt = runCatching { device.findObject(By.res(targetTag))?.visibleBounds?.takeIf { !it.isEmpty } }.getOrNull()
+                    if (tappedAt == null) pause(300)
+                }
+                val at = tappedAt ?: error("the '$name' thumbnail could not be read in $tries tries")
+                device.click(at.centerX(), at.centerY())
+                if (tries > 1) note("- The '$name' thumbnail took $tries reads before its place could be read")
                 waitFor("look '$name' chosen", 8_000) { camera().uiState.value.working.look.label == name }
                 device.wait(Until.findObject(By.text(name)), 5_000) ?: error("the chosen look's name '$name' is not shown above it")
                 shot("look-picked")

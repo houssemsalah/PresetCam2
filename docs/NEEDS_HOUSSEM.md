@@ -110,3 +110,9 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 3. Then do one more save with one AI tool on (AI denoise), and wait for it to finish.
 4. Settings > Diagnostics > Share error report with AI, and send it to me. Each save writes a line starting "Saved 4000x3000 in ... ms" with the time of each stage and whether the photo was developed on the GPU or the CPU; each AI tool writes how many tiles it ran, on which chip (NPU, GPU or CPU), and how long it took.
 5. Also try pressing Back while a save runs: you should see "Still saving your copy", then a message when it lands in Pictures/PresetCam.
+
+## 29. TalkBack on the looks row (R-078)
+1. Turn on TalkBack (Settings > Accessibility > TalkBack).
+2. Open PresetCam, tap the looks button on the quick bar, then swipe right to move through the looks.
+3. Expected: each swipe reads the next look ("Vivid", "Warm"...) and focus stays put between swipes.
+4. Tell me if focus jumps back, skips, or reads the same look twice. Turn TalkBack off afterwards.
