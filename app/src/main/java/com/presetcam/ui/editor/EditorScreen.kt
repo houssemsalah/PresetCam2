@@ -792,7 +792,7 @@ private fun PhotoArea(state: EditorState, viewModel: EditorViewModel, look: Look
 
     // A Display P3 photo's working pixels hold P3 values: the screen gets them labelled P3 (R-052).
     val wide = state.wideGamut
-    fun shown(b: Bitmap?) = b?.let { WorkingGamut.forScreen(it, wide).asImageBitmap() }
+    fun shown(b: android.graphics.Bitmap?): ImageBitmap? = b?.let { WorkingGamut.forScreen(it, wide).asImageBitmap() }
     val preview = remember(state.preview, wide) { shown(state.preview) }
     val before = remember(state.before, wide) { shown(state.before) }
     val compared = remember(state.compareImage, wide) { shown(state.compareImage) } ?: before
