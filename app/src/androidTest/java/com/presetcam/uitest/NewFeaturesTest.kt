@@ -380,21 +380,30 @@ class NewFeaturesTest {
                 if (chipBounds != null && seen.size < 3) error("only ${seen.size} heading(s) seen after scrolling the row: $seen")
                 // A thumbnail picks its look, and its name shows above it.
                 // The strip redraws as each look's picture arrives, which makes nodes stale: read fresh ones a few times.
-                var thumb: UiObject2? = null
-                repeat(6) {
-                    if (thumb == null) {
-                        thumb = device.findObjects(By.res(Pattern.compile("look_.*"))).firstOrNull { runCatching { !it.isSelected }.getOrDefault(false) }
-                        if (thumb == null) pause(500)
+                if (!device.hasObject(By.desc("Hide looks"))) {
+                    note("- The looks row had closed after scrolling; opened it again")
+                    device.findObject(By.desc("Show looks (filters)"))?.click()
+                    device.wait(Until.findObject(By.desc("Hide looks")), 5_000) ?: error("looks did not open again")
+                }
+                // The thumbnails redraw as their pictures arrive, so a node can go stale between
+                // finding it and reading it: let UiAutomator pick an unselected one, then read its
+                // tag and place in one go and tap that place.
+                var picked: Pair<String, android.graphics.Rect>? = null
+                repeat(10) {
+                    if (picked == null) {
+                        picked = runCatching {
+                            device.wait(Until.findObject(By.res(Pattern.compile("look_.*")).selected(false)), 1_000)
+                                ?.let { it.resourceName.substringAfterLast('/') to it.visibleBounds }
+                        }.getOrNull()
                     }
                 }
-                val thumbFound = thumb ?: error("no look thumbnail to tap")
-                // Read the look from the thumbnail's tag (look_<name>): its description can read null
-                // while the strip redraws as pictures arrive.
-                val tag = runCatching { thumbFound.resourceName }.getOrNull().orEmpty().substringAfterLast('/')
+                val (tag, place) = picked ?: error(
+                    "no look thumbnail to tap (${device.findObjects(By.res(Pattern.compile("look_.*"))).size} thumbnails on screen, " +
+                        "looks row ${if (device.hasObject(By.desc("Hide looks"))) "open" else "closed"})",
+                )
                 val name = Look.entries.firstOrNull { "look_" + it.name.lowercase(java.util.Locale.ROOT) == tag }?.label
-                    ?: runCatching { thumbFound.contentDescription }.getOrNull()
                     ?: error("the thumbnail names no look (tag '$tag')")
-                thumbFound.click()
+                device.click(place.centerX(), place.centerY())
                 waitFor("look '$name' chosen", 8_000) { camera().uiState.value.working.look.label == name }
                 device.wait(Until.findObject(By.text(name)), 5_000) ?: error("the chosen look's name '$name' is not shown above it")
                 shot("look-picked")
@@ -535,7 +544,25 @@ class NewFeaturesTest {
             check("Speaker toggles both sounds") {
                 val a = camera().uiState.value.assistant
                 original = a.shutterSound to a.recordingSounds
-                val button = device.wait(Until.findObject(By.res("sounds")), 5_000) ?: error("no 'sounds' button on the top bar")
+                // The quick bar scrolls when its icons do not fit; the speaker is its last icon.
+                var sound = device.wait(Until.findObject(By.res("sounds")), 5_000)
+                if (sound == null) {
+                    if (!device.hasObject(By.res("quick_bar"))) device.findObject(By.res("quick_unfold"))?.click()
+                    repeat(3) {
+                        if (sound == null) {
+                            device.wait(Until.findObject(By.res("quick_bar")), 3_000)?.let { bar ->
+                                val r = bar.visibleBounds
+                                device.swipe(r.right - r.width() / 5, r.centerY(), r.left + r.width() / 5, r.centerY(), 30)
+                            }
+                            sound = device.wait(Until.findObject(By.res("sounds")), 1_500)
+                        }
+                    }
+                    if (sound != null) note("- The speaker was past the end of the quick bar; scrolled the bar to reach it")
+                }
+                val button = sound ?: error(
+                    "no 'sounds' button on the top bar (quick bar ${if (device.hasObject(By.res("quick_bar"))) "shown" else "not shown"}, " +
+                        "facing ${camera().uiState.value.facing}, mode ${camera().uiState.value.mode})",
+                )
                 val desc = button.contentDescription.orEmpty()
                 note("- Before: shutter ${a.shutterSound}, recording ${a.recordingSounds}, button '$desc'")
                 if (camera().systemPlaysShutterSound()) {
