@@ -80,8 +80,21 @@ run_monkey() {
   grep -n "CRASH\|ANR in\|NOT RESPONDING\|FATAL EXCEPTION" "$OUT/monkey.txt" "$OUT/monkey-logcat.txt" | head -40 || true
   # The run goes on after a crash, so print every crash's stack here: the log is all a reader may get.
   grep -A30 "FATAL EXCEPTION\|ANR in" "$OUT/monkey-errors.txt" | cut -c1-240 | head -300 || true
+  # What took the screen from the app: activity starts the monkey allowed or refused, and the
+  # app's process ending, in the minute before the first freeze (the log is all a reader gets).
+  local first
+  first=$(grep -m1 -n "NOT RESPONDING\|// CRASH" "$OUT/monkey.txt" | cut -d: -f1)
+  if [ -n "$first" ]; then
+    echo "-- monkey.txt before the first crash or freeze"
+    sed -n "$(( first > 60 ? first - 60 : 1 )),$(( first + 5 ))p" "$OUT/monkey.txt" | grep -v "^    // Injection Failed" | cut -c1-200
+  fi
+  echo "-- activity changes"
+  grep -E "ActivityTaskManager: (START|Displayed)|Rejecting start|Allowing start|has died|Force finishing|Process $APP" "$OUT/monkey-logcat.txt" | cut -c1-220 | tail -60 || true
+  grep -c "Monkey finished" "$OUT/monkey.txt" | sed 's/^/monkey finished: /'
   echo "::endgroup::"
-  if grep -q "// CRASH\|// NOT RESPONDING\|ANR in" "$OUT/monkey.txt" || ! grep -q "Monkey finished" "$OUT/monkey.txt"; then
+  # A freeze in another app (the launcher, say) is reported above but is not the app's: the app
+  # fails on its own crash or freeze, or when the run did not reach its end.
+  if grep -q "// CRASH: $APP\|// NOT RESPONDING: $APP\|ANR in $APP" "$OUT/monkey.txt" || ! grep -q "Monkey finished" "$OUT/monkey.txt"; then
     echo "::warning::Monkey run found a crash or ANR, or did not finish; see monkey.txt"
     echo "FAILURES!!! monkey"
     status=1
