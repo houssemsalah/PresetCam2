@@ -52,6 +52,11 @@ object CamColors {
     val GlassHigh = Color(0x24FFFFFF)
     val GlassLow = Color(0x14FFFFFF)
     val TextSoft = Color(0xB8FFFFFF)
+    val TextFaint = Color(0xA6FFFFFF)
+
+    /** Ink over the ambient light: [Scrim60] on pages of pictures, [Scrim85] on pages of text. */
+    val Scrim60 = Color(0x9909080C)
+    val Scrim85 = Color(0xD909080C)
 }
 
 /**
@@ -68,6 +73,9 @@ object Accents {
     val Sand = Color(0xFFEBCFA2)
     val Mono = Color(0xFFEDEDF2)
 }
+
+/** An accent as a quiet background for its own icon. */
+fun Color.soft(): Color = copy(alpha = 0.2f)
 
 /** The accent of the screen being shown; screens tied to a preset provide that preset's colour. */
 val LocalAccent = compositionLocalOf { Accents.Gold }

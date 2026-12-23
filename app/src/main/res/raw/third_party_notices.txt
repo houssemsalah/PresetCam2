@@ -119,3 +119,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+== HDR+ Burst Photography Dataset (sample photos of the presets) ==
+
+Photos by Google, from the HDR+ Burst Photography Dataset (https://hdrplusdata.org/), described in
+S. W. Hasinoff et al., "Burst photography for high dynamic range and low-light imaging on mobile
+cameras", ACM Transactions on Graphics 35(6), 2016.
+
+Released under a Creative Commons Attribution-ShareAlike licence (CC BY-SA),
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes: the photos were cropped and made smaller, one brand logo was blurred, and the app shows
+them through its own colour looks. The changed photos are shared under the same licence.

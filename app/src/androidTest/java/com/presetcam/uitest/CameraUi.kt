@@ -11,6 +11,7 @@ import java.util.regex.Pattern
 /** Finds things on the camera screen the way a person does: the modes in the dock, the rest in the Controls sheet. */
 internal object CameraUi {
     private const val WAIT_MS = 5_000L
+    private const val CLOSE_MS = 1_000L
     private const val SCROLLS = 4
 
     /** [mode]'s name in the dock, when it is on the strip. */
@@ -39,11 +40,28 @@ internal object CameraUi {
         device.wait(Until.gone(By.res("controls_sheet")), WAIT_MS)
     }
 
-    /** Opens the presets list. */
+    /** Opens the presets page. */
     fun openPresets(device: UiDevice) {
-        if (device.hasObject(By.res("preset_search"))) return
+        if (device.hasObject(By.res("presets_screen"))) return
         control(device, "Show presets").click()
-        device.wait(Until.findObject(By.res("preset_search")), WAIT_MS) ?: error("the presets list did not open")
+        device.wait(Until.findObject(By.res("presets_screen")), WAIT_MS) ?: error("the presets page did not open")
+    }
+
+    /** Opens the presets page with its search field, holding [text]. */
+    fun searchPresets(device: UiDevice, text: String) {
+        openPresets(device)
+        device.findObject(By.res("preset_search_open"))?.click()
+        val field = device.wait(Until.findObject(By.res("preset_search")), WAIT_MS) ?: error("no search field")
+        field.text = text
+    }
+
+    /** Closes the presets page: back leaves the keyboard, then the search, then the page. */
+    fun closePresets(device: UiDevice) {
+        repeat(3) {
+            if (!device.hasObject(By.res("presets_screen"))) return
+            device.pressBack()
+            device.wait(Until.gone(By.res("presets_screen")), CLOSE_MS)
+        }
     }
 
     /** [presetId]'s picture on the ring around the shutter, when it is one of those in sight. */

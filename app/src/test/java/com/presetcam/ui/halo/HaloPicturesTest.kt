@@ -1,31 +1,20 @@
 package com.presetcam.ui.halo
 
+import com.presetcam.domain.DefaultPresets
+import com.presetcam.domain.extras.PresetShelf
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HaloPicturesTest {
-    private val source = SourceFrame<String>()
-
     @Test
-    fun `a plain frame is kept while a look is on`() {
-        assertEquals("plain", source.offer("plain", 0, graded = false, monochrome = false))
-        assertEquals("plain", source.offer("teal", 1_500, graded = true, monochrome = false))
-        assertEquals("plain again", source.offer("plain again", 3_000, graded = false, monochrome = false))
-    }
-
-    @Test
-    fun `an old plain frame gives way so the pictures follow the scene`() {
-        source.offer("plain", 0, graded = false, monochrome = false)
-        assertEquals("teal", source.offer("teal", SourceFrame.KEEP_MS + 1, graded = true, monochrome = false))
-    }
-
-    @Test
-    fun `a black and white frame is never used`() {
-        assertNull(source.offer("grey", 0, graded = true, monochrome = true))
-        source.offer("plain", 10, graded = false, monochrome = false)
-        assertEquals("plain", source.offer("grey", SourceFrame.KEEP_MS * 3, graded = true, monochrome = true))
+    fun `every preset has its own photo and no neighbours on the ring share one`() {
+        val named = DefaultPresets.ALL.filter { it.id in PresetSamples.named }
+        assertEquals(DefaultPresets.ALL.map { it.id }, named.map { it.id })
+        val shelf = PresetShelf.DEFAULT_IDS.mapNotNull { id -> DefaultPresets.ALL.firstOrNull { it.id == id } }
+        shelf.groupBy { it.mode to it.facing }.values.forEach { ring ->
+            assertEquals(ring.size, ring.map(PresetSamples::of).toSet().size)
+        }
     }
 
     @Test

@@ -25,11 +25,11 @@ import com.presetcam.ui.halo.LightSlide
 import com.presetcam.ui.halo.ModeDock
 import com.presetcam.ui.halo.PhotoActions
 import com.presetcam.ui.halo.PresetHalo
-import com.presetcam.ui.halo.PresetPicture
+import com.presetcam.ui.halo.PresetSamples
 import com.presetcam.ui.halo.PresetStyles
 import com.presetcam.ui.halo.SHUTTER
 import com.presetcam.ui.halo.ShutterGlyph
-import com.presetcam.ui.halo.SourceFrame
+import com.presetcam.ui.halo.SceneLight
 import com.presetcam.ui.halo.rememberHaloState
 import com.presetcam.ui.halo.viewfinderGestures
 import com.presetcam.ui.theme.Accents
@@ -263,7 +263,6 @@ import com.presetcam.ui.components.HistogramView
 import com.presetcam.ui.components.InfoTag
 import com.presetcam.ui.components.LevelIndicator
 import com.presetcam.ui.components.Live3AOverlay
-import com.presetcam.ui.components.ModeCarousel
 import com.presetcam.ui.components.CustomSlots
 import com.presetcam.ui.components.CustomSlotsState
 import com.presetcam.ui.components.MultiFrameChoice
@@ -294,8 +293,8 @@ import com.presetcam.domain.CameraFacing
 import com.presetcam.domain.PhoneLimits
 import com.presetcam.domain.planContext
 import com.presetcam.ui.presets.LookBrowser
-import com.presetcam.ui.presets.PresetBrowserSheet
-import com.presetcam.ui.presets.PresetFavouritesStrip
+import com.presetcam.ui.presets.PresetsActions
+import com.presetcam.ui.presets.PresetsScreen
 import androidx.compose.runtime.produceState
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -477,26 +476,19 @@ fun CameraScreen(
         else -> PresetStyles.of(state.presets.firstOrNull { it.id == state.selectedPresetId } ?: preset).accent
     }
 
-    // One small copy of the viewfinder feeds the light around the photo and the ring's pictures.
-    var ambient by remember { mutableStateOf<ImageBitmap?>(null) }
+    // The ring's pictures: a photo of what each preset is for, through its own look.
     var orbPictures by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
-    val orbSource = remember(state.facing) { SourceFrame<android.graphics.Bitmap>() }
-    val shownGrade = remember(preset, assistant.protectSkinTones) { FilterSupport.grade(preset, assistant.protectSkinTones) }
-    val gradedNow by rememberUpdatedState(plan?.gpuGrade == true && !shownGrade.isIdentity)
-    val monochromeNow by rememberUpdatedState(shownGrade.monochrome)
-    LaunchedEffect(streaming, isRecording, haloPresets, haloShown, orbSource, powerPlan.frameSampleScale) {
+    LaunchedEffect(haloPresets) {
+        haloPresets.forEach { orbPictures = orbPictures + (it.id to PresetSamples.picture(context, it, PresetSamples.ORB_WIDTH)) }
+    }
+    // A small copy of the viewfinder feeds the light around the photo and behind the pages.
+    LaunchedEffect(streaming, isRecording, powerPlan.frameSampleScale) {
         // Nothing extra runs while a video records: every bit of speed goes to the recording.
         if (!streaming || isRecording) return@LaunchedEffect
         while (true) {
             // The first frames after a rebind are often dark while the exposure settles.
             delay(HALO_FIRST_MS)
-            copier.copy(HALO_FRAME_WIDTH)?.let { frame ->
-                ambient = AmbientLight.of(frame)
-                val source = orbSource.offer(frame, android.os.SystemClock.elapsedRealtime(), gradedNow, monochromeNow)
-                if (haloShown && source != null) {
-                    orbPictures = haloPresets.associate { it.id to PresetPicture.render(source, it).asImageBitmap() }
-                }
-            }
+            copier.copy(HALO_FRAME_WIDTH)?.let { frame -> SceneLight.last = AmbientLight.of(frame) }
             delay(HALO_EVERY_MS * powerPlan.frameSampleScale)
         }
     }
@@ -868,7 +860,7 @@ fun CameraScreen(
         }
 
         // The light around the photo, with an opening for it (and its rounded corners).
-        Ambience(ambient, opening = { photoRect }, corner = PHOTO_CORNER)
+        Ambience(SceneLight.last, opening = { photoRect }, corner = PHOTO_CORNER)
 
         // Layer 2: controls.
         Column(Modifier.fillMaxSize()) {
@@ -1349,18 +1341,30 @@ fun CameraScreen(
             )
         }
 
-        if (showPresetBrowser && !isRecording) {
-            val capsFacing = if (state.facing == LensFacing.FRONT) CameraFacing.FRONT else CameraFacing.BACK
+        AnimatedVisibility(
+            visible = showPresetBrowser && !isRecording,
+            enter = slideInVertically(motionTween(Motion.LONG_MS, Motion.EmphasizedDecelerate)) { it },
+            exit = slideOutVertically(motionTween(Motion.MEDIUM_MS, Motion.EmphasizedAccelerate)) { it },
+        ) {
             val planCtx = remember(assistant) { assistant.planContext() }
-            PresetBrowserSheet(
+            val fitsScene = remember(suggestion, smartScene, state.presets) {
+                val id = smartScene?.presetId ?: suggestion?.presetId
+                state.presets.firstOrNull { it.id == id }
+            }
+            PresetsScreen(
                 presets = state.presets,
                 selectedId = state.selectedPresetId,
+                fitsScene = fitsScene,
                 capabilities = caps,
-                capabilitiesFacing = capsFacing,
+                capabilitiesFacing = if (state.facing == LensFacing.FRONT) CameraFacing.FRONT else CameraFacing.BACK,
                 planContext = planCtx,
-                onSelect = { tick(); viewModel.selectPreset(it.id); showPresetBrowser = false },
-                onToggleFavourite = { p -> tick(); extrasCtl.update { PresetShelf.favouriteChanged(it, p, !p.favourite) }; viewModel.toggleFavourite(p.id) },
-                onDismiss = { showPresetBrowser = false },
+                actions = PresetsActions(
+                    onSelect = { tick(); viewModel.selectPreset(it.id); showPresetBrowser = false },
+                    onToggleFavourite = { p -> tick(); extrasCtl.update { PresetShelf.favouriteChanged(it, p, !p.favourite) }; viewModel.toggleFavourite(p.id) },
+                    onNew = { tick(); viewModel.openEditor() },
+                    onEdit = { tick(); viewModel.openEditor() },
+                    onClose = { showPresetBrowser = false },
+                ),
             )
         }
 
@@ -1420,7 +1424,7 @@ private val MESSAGE_LIFT = 64.dp
 /** Below this screen height the preset's second line makes room for the photo. */
 private const val COMPACT_HEIGHT_DP = 740
 
-/** The ring's pictures and the ambient light: one small copy, refreshed this often. */
+/** The ambient light: one small copy of the viewfinder, refreshed this often. */
 private const val HALO_FRAME_WIDTH = 96
 private const val HALO_FIRST_MS = 350L
 private const val HALO_EVERY_MS = 1_500L

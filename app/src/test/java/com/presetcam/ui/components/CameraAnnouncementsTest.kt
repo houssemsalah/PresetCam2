@@ -1,6 +1,5 @@
 package com.presetcam.ui.components
 
-import com.presetcam.domain.ShootingMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -33,15 +32,5 @@ class CameraAnnouncementsTest {
         assertEquals("A", Notices.folded(listOf("A")))
         assertEquals("A · 2 more", Notices.folded(listOf("A", "B", "C")))
         assertEquals("3 notices. A", Notices.spoken(listOf("A", "B", "C")))
-    }
-
-    @Test
-    fun modeLabelsAreFullAndCentringIsHalfTheItem() {
-        assertEquals("PRO VIDEO", ModeCentring.label(ShootingMode.PRO_VIDEO))
-        assertEquals(50, ModeCentring.centringOffset(100))
-        // Items (index, offset, size) around a centre of 0: the one straddling it wins.
-        val items = listOf(Triple(0, -300, 100), Triple(1, -60, 120), Triple(2, 70, 80))
-        assertEquals(1, ModeCentring.nearest(items, 0))
-        assertNull(ModeCentring.nearest(emptyList(), 0))
     }
 }

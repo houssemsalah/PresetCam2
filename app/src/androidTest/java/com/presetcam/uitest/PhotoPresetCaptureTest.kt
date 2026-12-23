@@ -328,31 +328,13 @@ class PhotoPresetCaptureTest {
         return device.wait(Until.findObject(By.res("preset_card_${preset.id}")), 5_000)
     }
 
-    /** Opens the presets list and searches for [preset] by name, so its card is on screen. */
+    /** Opens the presets page and searches for [preset] by name, so its card is on screen. */
     private fun openBrowserOn(preset: CameraPreset) {
-        CameraUi.openPresets(device)
-        val search = device.wait(Until.findObject(By.res("preset_search")), 5_000) ?: error("the presets list did not open")
-        search.click()
-        search.text = preset.name
+        CameraUi.searchPresets(device, preset.name)
         pause(800)
-        device.pressBack() // hide the keyboard; the list stays open
-        pause(500)
-        if (device.findObject(By.res("preset_search")) == null) {
-            // Back closed the list instead (no keyboard was up): open it again and search.
-            CameraUi.openPresets(device)
-            (device.wait(Until.findObject(By.res("preset_search")), 5_000) ?: error("the presets list did not reopen")).text = preset.name
-            pause(800)
-        }
     }
 
-    /** Closes the "All" browser if it is open. */
-    private fun closeBrowser() {
-        if (device.findObject(By.res("preset_search")) != null) {
-            device.pressBack()
-            if (device.findObject(By.res("preset_search")) != null) device.pressBack()
-            device.wait(Until.gone(By.res("preset_search")), 3_000)
-        }
-    }
+    private fun closeBrowser() = CameraUi.closePresets(device)
 
     private fun selectMode(mode: ShootingMode) {
         if (camera().uiState.value.mode == mode) return

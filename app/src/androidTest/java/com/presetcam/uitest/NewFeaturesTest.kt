@@ -32,6 +32,7 @@ import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.Look
 import com.presetcam.domain.PresetGroups
 import com.presetcam.domain.PresetSearch
+import com.presetcam.ui.presets.PresetShelves
 import com.presetcam.domain.geometry.AspectPreset
 import com.presetcam.domain.geometry.CropRect
 import com.presetcam.domain.geometry.GeometrySettings
@@ -251,10 +252,7 @@ class NewFeaturesTest {
         try {
             launchCamera()
             check("Search 'raw' shows only matching presets") {
-                openBrowser()
-                val search = device.findObject(By.res("preset_search")) ?: error("no search field")
-                search.click()
-                search.text = "raw"
+                CameraUi.searchPresets(device, "raw")
                 pause(1200)
                 val expected = PresetSearch.search(camera().uiState.value.presets, "raw").map { it.id }
                 val shown = visibleCards()
@@ -277,10 +275,7 @@ class NewFeaturesTest {
                 val p = candidate ?: error("no non-favourite back photo preset outside group ${currentGroup.label}")
                 val group = PresetGroups.groupOf(p)
                 openBrowser()
-                // Group tabs hide while a search is typed: clear any search left from before.
-                device.findObject(By.desc("Clear search"))?.click()
-                pause(800)
-                val chip = findGroupChip(group.label) ?: error("no '${group.label}' tab in the browser")
+                val chip = findGroupChip(PresetShelves.label(group)) ?: error("no '${group.label}' tab in the browser")
                 chip.click()
                 pause(1000)
                 val shown = visibleCards()
@@ -292,7 +287,7 @@ class NewFeaturesTest {
             }
             check("A non-favourite preset from another group is chosen from the browser") {
                 val p = candidate ?: error("no candidate preset")
-                if (device.findObject(By.res("preset_search")) == null) openBrowser()
+                openBrowser()
                 var card = device.findObject(By.res("preset_card_${p.id}"))
                 if (card == null) {
                     searchFor(p.name)
@@ -300,9 +295,9 @@ class NewFeaturesTest {
                 }
                 (card ?: error("card preset_card_${p.id} (${p.name}) not found")).click()
                 waitFor("${p.name} selected", 10_000) { camera().uiState.value.selectedPresetId == p.id }
-                device.wait(Until.gone(By.res("preset_search")), 5_000)
+                device.wait(Until.gone(By.res("presets_screen")), 5_000)
                 waitFor("camera ready", 45_000) { camera().uiState.value.cameraReady }
-                if (device.hasObject(By.res("preset_search"))) error("the browser stayed open after choosing")
+                if (device.hasObject(By.res("presets_screen"))) error("the browser stayed open after choosing")
                 if (device.wait(Until.findObject(By.text(p.name)), 5_000) == null) error("the chosen preset's name is not shown above the shutter")
                 shot("chosen-${p.id}")
                 note("- Chose ${p.name} (${PresetGroups.groupOf(p).label}, not a favourite) from ${preset(current).name} (${currentGroup.label})")
@@ -649,20 +644,11 @@ class NewFeaturesTest {
     }
 
     private fun searchFor(text: String) {
-        val search = device.wait(Until.findObject(By.res("preset_search")), 5_000) ?: error("no search field")
-        search.click()
-        search.text = text
+        CameraUi.searchPresets(device, text)
         pause(800)
     }
 
-    private fun closeBrowser() {
-        if (device.findObject(By.res("preset_search")) != null) {
-            device.pressBack()
-            pause(400)
-            if (device.findObject(By.res("preset_search")) != null) device.pressBack()
-            device.wait(Until.gone(By.res("preset_search")), 3_000)
-        }
-    }
+    private fun closeBrowser() = CameraUi.closePresets(device)
 
     /** Preset ids of the cards on screen, top first. */
     /** Card ids top to bottom; read again when the list was still settling (stale nodes). */
@@ -680,14 +666,11 @@ class NewFeaturesTest {
         error("the preset list kept changing while it was read")
     }
 
-    /** The browser's tab for [label] (clickable; the group headers are not), swiping the tab row if needed. */
+    /** The page's chip for [label], swiping the row of chips if needed. */
     private fun findGroupChip(label: String): UiObject2? {
-        // A FilterChip's text sits in a child node and the clickable parent carries none, so the
-        // tab is told from the group headers by its row: the same height as the "All" tab.
-        // The row's height and position are read once: "All" scrolls away with the first swipe.
-        val all = device.findObject(By.text("All")) ?: return null
-        val y = all.visibleBounds.centerY()
-        val tolerance = all.visibleBounds.height()
+        val row = device.findObject(By.res("preset_groups")) ?: return null
+        val y = row.visibleBounds.centerY()
+        val tolerance = row.visibleBounds.height()
         fun find(): UiObject2? = device.findObjects(By.text(label)).firstOrNull { o ->
             runCatching { kotlin.math.abs(o.visibleBounds.centerY() - y) < tolerance }.getOrDefault(false)
         }
