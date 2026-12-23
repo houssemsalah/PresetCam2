@@ -162,7 +162,9 @@ class V2PlusScreensTest {
                 pause(600)
             }
             waitFor("editor", 15_000) { device.hasObject(By.text("Save")) }
-            pause(3000)
+            // The compare icon shows once the photo has opened.
+            device.wait(Until.findObject(By.desc(Pattern.compile("Before and after.*"))), 20_000)
+            pause(1500)
             shot("14-editor")
         }
         step("15-compare") {
