@@ -3,6 +3,7 @@ package com.presetcam.data
 import android.content.Context
 import android.net.Uri
 import com.presetcam.domain.develop.PhotoDocument
+import com.presetcam.domain.storage.DamagedFiles
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +21,12 @@ class EditStore(context: Context) {
     suspend fun load(uri: Uri): PhotoDocument? = withContext(Dispatchers.IO) {
         val file = fileFor(uri)
         if (!file.exists()) return@withContext null
-        runCatching { JSON.decodeFromString(PhotoDocument.serializer(), file.readText()) }.getOrNull()
+        runCatching { JSON.decodeFromString(PhotoDocument.serializer(), file.readText()) }.getOrElse {
+            // Unreadable (cut short, or written by a newer version): keep it aside, or the next
+            // save would replace every setting and version with a blank document (R-033).
+            DamagedFiles.setAside(file)
+            null
+        }
     }
 
     suspend fun save(uri: Uri, document: PhotoDocument) = withContext(Dispatchers.IO) {
