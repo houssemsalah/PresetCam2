@@ -105,6 +105,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.ViewColumn
 import androidx.compose.material.icons.outlined.InvertColors
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.WbIncandescent
 import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
@@ -1258,6 +1259,7 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.EYE_SIZE -> Icons.Outlined.ZoomIn
     EditTool.SLIM -> Icons.Outlined.Compress
     EditTool.FACE_LIGHT -> Icons.Outlined.LightMode
+    EditTool.RELIGHT -> Icons.Outlined.WbIncandescent
     EditTool.CONTOUR -> Icons.Outlined.Gradient
     EditTool.RETOUCH -> Icons.Outlined.AutoFixNormal
     EditTool.MAKEUP -> Icons.Outlined.Brush

@@ -11,6 +11,7 @@ import com.presetcam.domain.retouch.HairTools
 import com.presetcam.domain.retouch.Makeup
 import com.presetcam.domain.retouch.OneTapRetouch
 import com.presetcam.domain.retouch.PortraitExtra
+import com.presetcam.domain.retouch.Relight
 import com.presetcam.domain.retouch.ProxyRender
 import com.presetcam.domain.retouch.RetouchEngine
 import com.presetcam.domain.retouch.RgbImage
@@ -116,6 +117,7 @@ object PortraitTools {
             PortraitExtra.HEAD_SIZE -> moved(FaceReshaper.headSize(image, requireNotNull(c), amount, person))
             PortraitExtra.BODY_SLIM -> Result(false, "Paint over the part to slim")
             PortraitExtra.TALLER -> Result(false, "Taller works on the whole photo")
+            PortraitExtra.RELIGHT -> Result(Relight.apply(image, face, amount, person))
         }
         if (result.applied) clamp(image)
         return result
@@ -201,7 +203,7 @@ object PortraitTools {
         EditTool.SKIN_SMOOTH, EditTool.BLEMISHES, EditTool.SKIN_TONE, EditTool.REDNESS, EditTool.DARK_CIRCLES,
         EditTool.EYES, EditTool.TEETH, EditTool.FACE_LIGHT, EditTool.CONTOUR,
     )
-    private val COLOUR_EXTRAS = setOf(PortraitExtra.RETOUCH, PortraitExtra.MAKEUP, PortraitExtra.HAIR)
+    private val COLOUR_EXTRAS = setOf(PortraitExtra.RETOUCH, PortraitExtra.MAKEUP, PortraitExtra.HAIR, PortraitExtra.RELIGHT)
     private const val OFF_SKIN = 0.3f
     private const val TEXTURE_DROP = 0.7f
     private const val EYE_PER_FACE = 0.22f

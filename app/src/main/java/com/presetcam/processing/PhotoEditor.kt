@@ -269,6 +269,7 @@ class PhotoEditor(
             val stepFaces = currentFaces
             reports += withContext(Dispatchers.Default) {
                 when {
+                    step.needsFace && step.tool == EditTool.RELIGHT -> applyPortrait(bitmap, stepFaces, step, peopleFor(segmentBase))
                     step.needsFace -> applyPortrait(bitmap, stepFaces, step)
                     step.tool.kind == ToolKind.ADJUST -> applyAdjust(bitmap, stepFrame, step, segmentBase, segmentFrame)
                     step.tool.kind == ToolKind.RESHAPE -> applyLiquify(bitmap, stepFrame, step)
@@ -317,7 +318,28 @@ class PhotoEditor(
     }
 
     /** Auto portrait and reshape tools: on each face, through the tool's own masks. */
-    private fun applyPortrait(bitmap: Bitmap, faces: List<FaceLandmarks>, step: EditStep): StepReport {
+    /**
+     * The People mask of the unedited photo for tools that light or shape around a person, or null
+     * when the mask model can't be had (the tool then stays on the face).
+     */
+    private suspend fun peopleFor(base: Bitmap): com.presetcam.domain.image.Plane? {
+        val kind = com.presetcam.domain.mask.SegmentKind.PEOPLE
+        return runCatching {
+            segmenter.planes(base, listOf(kind))[kind]
+                ?: if (segmenter.prepare(listOf(kind)) == null) segmenter.planes(base, listOf(kind))[kind] else null
+        }.onFailure { diagnostics.warn(TAG, "People mask unavailable: ${it.message.orEmpty()}") }.getOrNull()
+    }
+
+    /** [plane] (any size, covering the whole photo) sampled for the crop [r] of [bitmap]. */
+    private fun cropPlane(plane: com.presetcam.domain.image.Plane, bitmap: Bitmap, r: Region): com.presetcam.domain.image.Plane {
+        val sx = plane.width.toFloat() / bitmap.width
+        val sy = plane.height.toFloat() / bitmap.height
+        return com.presetcam.domain.image.Plane(r.width, r.height, FloatArray(r.width * r.height) { i ->
+            plane.sample((r.left + i % r.width + 0.5f) * sx - 0.5f, (r.top + i / r.width + 0.5f) * sy - 0.5f)
+        })
+    }
+
+    private fun applyPortrait(bitmap: Bitmap, faces: List<FaceLandmarks>, step: EditStep, people: com.presetcam.domain.image.Plane? = null): StepReport {
         if (faces.isEmpty()) return StepReport(step.tool.name, step.intensity, false, "No face found")
         var applied = 0
         var note: String? = null
@@ -334,7 +356,7 @@ class PhotoEditor(
             if (right - left < 2 || bottom - top < 2) return@forEach
             val region = Region(left, top, right - left, bottom - top)
             val local = face.translated(-left.toFloat(), -top.toFloat())
-            val (pixels, image, result) = portraitWithMemoryFallback(bitmap, region, local, step)
+            val (pixels, image, result) = portraitWithMemoryFallback(bitmap, region, local, step, people?.let { cropPlane(it, bitmap, region) })
             if (!result.applied || pixels == null || image == null) {
                 note = result.note
                 return@forEach
@@ -354,10 +376,10 @@ class PhotoEditor(
      * 12 MP photo crashed the editor in R1) is retried on a fresh read of the crop at the smallest
      * working size; a tool that cannot work reduced (it moves pixels) reports it instead of crashing.
      */
-    private fun portraitWithMemoryFallback(bitmap: Bitmap, region: Region, face: FaceLandmarks, step: EditStep): PortraitRun {
+    private fun portraitWithMemoryFallback(bitmap: Bitmap, region: Region, face: FaceLandmarks, step: EditStep, people: com.presetcam.domain.image.Plane? = null): PortraitRun {
         try {
             val (pixels, image) = read(bitmap, region)
-            return PortraitRun(pixels, image, PortraitTools.apply(image, face, step))
+            return PortraitRun(pixels, image, PortraitTools.apply(image, face, step, people))
         } catch (e: OutOfMemoryError) {
             val first = PortraitTools.workFactor(face, step)
             val retry = PortraitTools.workFactor(face, step, minFactor = com.presetcam.domain.retouch.ProxyRender.MAX_FACTOR)
@@ -366,7 +388,7 @@ class PhotoEditor(
             return try {
                 // The bitmap is written only after a tool succeeds, so a fresh read is the untouched crop.
                 val (pixels, image) = read(bitmap, region)
-                PortraitRun(pixels, image, PortraitTools.apply(image, face, step, minFactor = retry))
+                PortraitRun(pixels, image, PortraitTools.apply(image, face, step, people, minFactor = retry))
                     .also { diagnostics.event(TAG, "${step.tool.name} retried at 1/$retry after running out of memory") }
             } catch (again: OutOfMemoryError) {
                 diagnostics.error(TAG, "${step.tool.name} out of memory again at 1/$retry", again)
@@ -816,7 +838,7 @@ class PhotoEditor(
         private const val CROP_MARGIN = 0.35f
         /** Head size and hair reach well past the face box. */
         private const val WIDE_MARGIN = 0.8f
-        private val WIDE_CROP = setOf("HEAD_SIZE", "HAIR")
+        private val WIDE_CROP = setOf("HEAD_SIZE", "HAIR", "RELIGHT")
         private const val INV_255 = 1f / 255f
         private const val BAND_ROWS = 256
         /** Extra pixels around a painted area so the tools' filters see real surroundings. */

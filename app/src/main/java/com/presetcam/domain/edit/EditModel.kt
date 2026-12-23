@@ -74,6 +74,7 @@ enum class EditTool(
     NOSE("Nose", ToolKind.RESHAPE, "Slimmer nose wings and bridge", false, defaultIntensity = 35),
     FACE_VOLUME("Volume", ToolKind.RESHAPE, "Fuller or more sculpted cheeks", false, defaultIntensity = 0, bipolar = true),
     HEAD_SIZE("Head", ToolKind.RESHAPE, "Head a little smaller or larger", false, defaultIntensity = 0, bipolar = true),
+    RELIGHT("Relight", ToolKind.PORTRAIT, "A soft key light on the face: slide left to light from the left, right from the right", false, defaultIntensity = 40, bipolar = true),
     BODY_SLIM("Body", ToolKind.PORTRAIT, "Paint a waist, arm or leg to slim it; walls stay straight", true, defaultIntensity = 40),
 
     // Light

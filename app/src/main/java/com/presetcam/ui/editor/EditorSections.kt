@@ -24,7 +24,7 @@ internal enum class PortraitGroup(val label: String, val tools: List<EditTool>) 
         "Skin",
         listOf(
             EditTool.RETOUCH, EditTool.SKIN_SMOOTH, EditTool.BLEMISHES, EditTool.SKIN_TONE, EditTool.REDNESS,
-            EditTool.DARK_CIRCLES, EditTool.TEETH, EditTool.EYES, EditTool.FACE_LIGHT,
+            EditTool.DARK_CIRCLES, EditTool.TEETH, EditTool.EYES, EditTool.FACE_LIGHT, EditTool.RELIGHT,
         ),
     ),
     FACE_SHAPE(
