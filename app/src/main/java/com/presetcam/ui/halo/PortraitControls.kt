@@ -79,9 +79,7 @@ internal fun RetouchStyles(settings: RetouchSettings, onChange: (RetouchSettings
     Row(
         modifier
             .height(48.dp)
-            .clip(CircleShape)
-            .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, CircleShape)
+            // Style A: the segment row has no background; only the lit style is a white pill.
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -104,7 +102,14 @@ internal fun RetouchStyles(settings: RetouchSettings, onChange: (RetouchSettings
                 Box(
                     Modifier.fillMaxWidth().height(36.dp).background(if (active) LocalAccent.current else Color.Transparent, CircleShape),
                     contentAlignment = Alignment.Center,
-                ) { Text(style.label, style = HaloType.SmallStrong, color = if (active) CamColors.OnAccent else Color.White, maxLines = 1) }
+                ) {
+                    Text(
+                        style.label,
+                        style = if (active) HaloType.SmallStrong else HaloType.SmallStrong.copy(shadow = PhotoShadow),
+                        color = if (active) CamColors.OnAccent else Color.White,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -161,12 +166,13 @@ internal fun ValueKnob(
     ) {
         Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
             ValueRing(value = (value ?: 0) / 100f, width = 4.dp, color = accent.copy(alpha = fade), modifier = Modifier.fillMaxSize())
-            Box(Modifier.size(50.dp).background(if (open) accent else CamColors.GlassHigh, CircleShape), contentAlignment = Alignment.Center) {
-                DuoIcon(icon, tint = (if (open) CamColors.OnAccent else Color.White).copy(alpha = fade), accent = if (open) CamColors.OnAccent else accent.copy(alpha = fade), size = 24.dp)
+            // Style A: no disc behind the icon; a white disc only while its settings are open.
+            Box(Modifier.size(50.dp).background(if (open) Color.White else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                DuoIcon(icon, tint = (if (open) CamColors.OnAccent else Color.White).copy(alpha = fade), size = if (open) 24.dp else 28.dp)
             }
         }
-        Text(label, style = HaloType.SmallStrong, color = if (open) accent else Color.White.copy(alpha = fade), maxLines = 1)
-        Text(text, style = HaloType.Micro, color = CamColors.TextSoft, maxLines = 1)
+        Text(label, style = HaloType.SmallStrong.copy(shadow = PhotoShadow), color = Color.White.copy(alpha = fade), maxLines = 1)
+        Text(text, style = HaloType.Micro.copy(shadow = PhotoShadow), color = Color.White, maxLines = 1)
     }
 }
 
@@ -255,7 +261,6 @@ private fun GlassCard(modifier: Modifier, content: @Composable () -> Unit) {
             .padding(horizontal = 16.dp)
             .clip(CARD)
             .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, CARD)
             .padding(horizontal = 14.dp, vertical = 6.dp),
     ) { content() }
 }

@@ -547,7 +547,6 @@ private fun RecipeCard(recipe: PhotoRecipe, photo: Bitmap, usable: Map<String, C
             .heightIn(min = 68.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, RoundedCornerShape(28.dp))
             .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

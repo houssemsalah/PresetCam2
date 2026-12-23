@@ -52,7 +52,6 @@ internal fun ProValues(values: List<ProValue>, chosen: ProParam, onChoose: (ProP
             .height(64.dp)
             .clip(CARD)
             .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, CARD)
             .padding(horizontal = 5.dp, vertical = 4.dp)
             .semantics { contentDescription = "Pro values" },
         verticalAlignment = Alignment.CenterVertically,
@@ -64,7 +63,7 @@ internal fun ProValues(values: List<ProValue>, chosen: ProParam, onChoose: (ProP
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(VALUE)
-                    .background(if (active) LocalAccent.current else Color.Transparent)
+                    .background(if (active) Color.White else Color.Transparent)
                     .clickable(role = Role.Tab) { onChoose(value.param) }
                     .semantics(mergeDescendants = true) {
                         selected = active
@@ -155,10 +154,11 @@ internal fun SideDisc(label: String, active: Boolean, modifier: Modifier = Modif
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
-            Modifier.size(52.dp).background(if (active) LocalAccent.current else CamColors.GlassHigh, CircleShape),
+            // Style A: a white disc only for the lit choice; the others are bare icons.
+            Modifier.size(52.dp).background(if (active) Color.White else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,
         ) { content(ink) }
-        Text(label, style = HaloType.Micro, color = CamColors.TextSoft.copy(alpha = if (enabled) 0.8f else 0.4f), maxLines = 1)
+        Text(label, style = HaloType.Micro.copy(shadow = PhotoShadow), color = Color.White.copy(alpha = if (enabled) 1f else 0.5f), maxLines = 1)
     }
 }
 
@@ -222,12 +222,17 @@ internal fun OverPhotoChip(label: String, active: Boolean, modifier: Modifier = 
             Modifier
                 .height(36.dp)
                 .clip(CAPSULE)
-                .background(if (active) LocalAccent.current else CamColors.Glass)
-                .border(1.dp, if (active) Color.Transparent else CamColors.GlassLine, CAPSULE)
+                .background(if (active) Color.White else Color.Transparent)
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, style = HaloType.SmallStrong, color = (if (active) CamColors.OnAccent else Color.White).copy(alpha = if (enabled) 1f else 0.5f), maxLines = 1, softWrap = false)
+            Text(
+                label,
+                style = if (active) HaloType.SmallStrong else HaloType.SmallStrong.copy(shadow = PhotoShadow),
+                color = (if (active) CamColors.OnAccent else Color.White).copy(alpha = if (enabled) 1f else 0.5f),
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }

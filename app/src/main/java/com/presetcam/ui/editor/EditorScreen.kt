@@ -1110,8 +1110,7 @@ private fun RoundButton(
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(if (selected) EditorColors.Accent else CamColors.Glass)
-            .border(1.dp, if (selected) Color.Transparent else CamColors.GlassLine, CircleShape)
+            .background(if (selected) Color.White else Color.Transparent)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -1121,7 +1120,7 @@ private fun RoundButton(
             enabled -> EditorColors.Ink
             else -> EditorColors.Ink.copy(alpha = 0.3f)
         }
-        DuoIcon(icon, tint = ink, accent = if (selected) EditorColors.OnAccent else EditorColors.Accent.copy(alpha = if (enabled) 1f else 0.3f), size = 22.dp)
+        DuoIcon(icon, tint = ink, size = if (selected) 24.dp else 28.dp)
     }
 }
 
@@ -1133,8 +1132,6 @@ private fun HoldButton(icon: Duo, description: String, enabled: Boolean, onHold:
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, CircleShape)
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(onPress = {
@@ -1165,8 +1162,7 @@ private fun AutoPill(on: Boolean, busy: Boolean, enabled: Boolean, modifier: Mod
         modifier
             .height(48.dp)
             .clip(CircleShape)
-            .background(if (on) EditorColors.Accent else CamColors.Glass)
-            .border(1.dp, if (on) Color.Transparent else CamColors.GlassLine, CircleShape)
+            .background(if (on) Color.White else Color.Transparent)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Auto adjust the photo", onClick = onClick)
             .semantics { if (on) stateDescription = "On" }
             .padding(horizontal = 16.dp),
@@ -1203,7 +1199,6 @@ private fun BusyPill(label: String, progress: Float?, modifier: Modifier) {
         modifier
             .clip(CircleShape)
             .background(EditorColors.Chip)
-            .border(1.dp, EditorColors.Track, CircleShape)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1234,7 +1229,6 @@ private fun Toast(text: String, onDismiss: () -> Unit, modifier: Modifier) {
             .padding(start = 24.dp, end = 24.dp, bottom = 64.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(EditorColors.Chip)
-            .border(1.dp, EditorColors.Track, RoundedCornerShape(14.dp))
             .clickable(onClick = onDismiss)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     )
@@ -1414,9 +1408,7 @@ private fun SectionTabs(selected: EditorSection, cropEnabled: Boolean, onSelect:
             .padding(horizontal = 12.dp)
             .padding(top = 6.dp, bottom = 8.dp)
             .height(64.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, RoundedCornerShape(32.dp))
+            // Style A: the tab row has no background; the open tab is a white pill.
             .padding(4.dp)
             .selectableGroup(),
     ) {
@@ -1644,11 +1636,11 @@ private fun ToolItem(icon: Duo, label: String, dimmed: Boolean, applied: Boolean
                 Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(EditorColors.Chip)
-                    .border(1.dp, if (applied) EditorColors.Accent else EditorColors.Track, CircleShape),
+                    // Style A: no disc behind a tool; a white disc once it is applied.
+                    .background(if (applied) Color.White else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
-                DuoIcon(icon, tint = if (applied) EditorColors.Accent else EditorColors.Ink, size = 22.dp)
+                DuoIcon(icon, tint = if (applied) EditorColors.OnAccent else EditorColors.Ink, size = if (applied) 22.dp else 28.dp)
             }
             if (applied) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(EditorColors.Accent))
@@ -1851,12 +1843,11 @@ private fun BrushToggle(icon: ImageVector, description: String, selected: Boolea
         Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(if (selected) EditorColors.AccentSoft else EditorColors.Chip)
-            .border(1.5.dp, if (selected) EditorColors.Accent else Color.Transparent, CircleShape)
+            .background(if (selected) Color.White else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = if (selected) EditorColors.Accent else EditorColors.Ink, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = description, tint = if (selected) EditorColors.OnAccent else EditorColors.Ink, modifier = Modifier.size(22.dp))
     }
 }
 

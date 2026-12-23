@@ -51,8 +51,8 @@ fun CustomSlots(state: CustomSlotsState, onRecall: (Int) -> Unit, onSave: (Int) 
                 Box(
                     Modifier
                         .size(38.dp)
-                        .background(if (active) LocalAccent.current else CamColors.Glass, CircleShape)
-                        .border(1.dp, if (active) Color.Transparent else CamColors.GlassLine, CircleShape),
+                        // Style A: a white disc only for the slot in use.
+                        .background(if (active) Color.White else Color.Transparent, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

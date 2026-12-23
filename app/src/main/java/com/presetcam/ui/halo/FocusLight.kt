@@ -112,11 +112,9 @@ internal fun FocusLight(position: Offset?, key: Long, evThirds: Int?, onLock: ()
                 Box(
                     Modifier
                         .graphicsLayer { translationY = -rise * ((TRACK - KNOB) / 2).toPx() }
-                        .size(KNOB)
-                        .clip(CircleShape)
-                        .background(CamColors.Glass),
+                        .size(KNOB),
                     contentAlignment = Alignment.Center,
-                ) { DuoIcon(Duo.Sun, tint = Color.White, accent = accent, size = 22.dp) }
+                ) { DuoIcon(Duo.Sun, size = 28.dp) }
             }
         }
         // Lock, under the ring (above it near the bottom edge). 48 dp to press, smaller to look at.
@@ -132,22 +130,19 @@ internal fun FocusLight(position: Offset?, key: Long, evThirds: Int?, onLock: ()
                 .semantics { contentDescription = "Lock focus and light here" },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(30.dp).clip(CircleShape).background(CamColors.Glass), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-            }
+            DuoIcon(Duo.Lock, size = 22.dp)
         }
         if (evThirds != null && evThirds != 0) {
             Text(
                 "Light ${LightSlide.label(evThirds)}",
-                color = accent,
+                color = Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
+                style = androidx.compose.material3.LocalTextStyle.current.copy(shadow = PhotoShadow),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 14.dp)
                     .graphicsLayer { alpha = fade.value }
-                    .clip(CircleShape)
-                    .background(CamColors.Glass)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }

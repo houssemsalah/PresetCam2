@@ -503,7 +503,7 @@ private fun StyleCard(style: UserStyle, thumb: Bitmap?, selected: Boolean, enabl
                 .size(width = 76.dp, height = 76.dp)
                 .clip(shape)
                 .background(EditorColors.Chip)
-                .border(if (selected) 2.dp else 1.dp, if (selected) EditorColors.Accent else EditorColors.Track, shape),
+                .then(if (selected) Modifier.border(2.dp, EditorColors.Accent, shape) else Modifier),
         ) {
             if (image != null) {
                 Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(shape))
@@ -538,7 +538,7 @@ private fun LookCard(look: Look, thumb: ImageBitmap?, selected: Boolean, enabled
                 .size(width = 76.dp, height = 76.dp)
                 .clip(shape)
                 .background(EditorColors.Chip)
-                .border(if (selected) 2.dp else 1.dp, if (selected) EditorColors.Accent else EditorColors.Track, shape),
+                .then(if (selected) Modifier.border(2.dp, EditorColors.Accent, shape) else Modifier),
         ) {
             if (thumb != null) {
                 Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(shape))

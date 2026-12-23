@@ -34,7 +34,7 @@ fun ThinSlider(
 ) {
     val colors: SliderColors = SliderDefaults.colors(
         thumbColor = Color.White,
-        activeTrackColor = LocalAccent.current,
+        activeTrackColor = Color.White,
         inactiveTrackColor = Color.White.copy(alpha = INACTIVE_ALPHA),
         activeTickColor = Color.Transparent,
         inactiveTickColor = Color.Transparent,

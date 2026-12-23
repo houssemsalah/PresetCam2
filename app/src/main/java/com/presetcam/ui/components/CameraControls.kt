@@ -450,9 +450,10 @@ fun ZoomRuler(
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             formatZoom(current).replace("x", " x"),
-            color = CamColors.Accent,
+            color = Color.White,
             fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
+            style = androidx.compose.material3.LocalTextStyle.current.copy(shadow = com.presetcam.ui.halo.PhotoShadow),
             modifier = Modifier.padding(bottom = 6.dp),
         )
         Row(
@@ -460,8 +461,7 @@ fun ZoomRuler(
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
                 .height(48.dp)
-                .clip(CircleShape)
-                .background(CamColors.Pill)
+                // Style A: no pill behind the ruler; the photo's lower edge is shaded instead.
                 .testTag("zoom_ruler")
                 .semantics {
                     contentDescription = "Fine zoom, ${formatZoom(current)}"
@@ -521,15 +521,13 @@ fun ZoomRuler(
             }
             Box(
                 Modifier
-                    .padding(end = 8.dp)
-                    .size(32.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(CamColors.PillButton)
                     .clickable(role = Role.Button, onClickLabel = "Close fine zoom", onClick = onClose)
                     .semantics { contentDescription = "Close fine zoom" },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                DuoIcon(Duo.X, size = 28.dp)
             }
         }
         Row(
@@ -539,11 +537,15 @@ fun ZoomRuler(
             stops.forEach { stop ->
                 Text(
                     LensMap.label(stop.zoom),
-                    color = if (abs(stop.zoom - current) <= stop.zoom * 0.02f) CamColors.Accent else Color.White,
+                    color = if (abs(stop.zoom - current) <= stop.zoom * 0.02f) CamColors.OnAccent else Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
+                    style = androidx.compose.material3.LocalTextStyle.current.copy(
+                        shadow = if (abs(stop.zoom - current) <= stop.zoom * 0.02f) null else com.presetcam.ui.halo.PhotoShadow,
+                    ),
                     modifier = Modifier
                         .clip(CircleShape)
+                        .background(if (abs(stop.zoom - current) <= stop.zoom * 0.02f) Color.White else Color.Transparent)
                         .clickable(role = Role.Button, onClickLabel = "Zoom ${LensMap.label(stop.zoom)}x") { onZoom(stop.zoom) }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
@@ -603,8 +605,8 @@ fun GalleryThumbnail(
                 .align(Alignment.Center)
                 .rotateWithPhone(turn)
                 .clip(CircleShape)
-                .background(CamColors.Glass)
-                .border(if (preview != null || bitmap != null) 2.dp else 1.dp, if (preview != null || bitmap != null) Color.White else CamColors.GlassLine, CircleShape)
+                // Style A: a photo gets a white border; with no photo yet, only the bare icon.
+                .then(if (preview != null || bitmap != null) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
                 .combinedClickable(
                     role = Role.Button,
                     onClick = onClick,
@@ -624,7 +626,7 @@ fun GalleryThumbnail(
             if (image != null) {
                 Image(image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).padding(2.dp).clip(CircleShape))
             } else {
-                DuoIcon(Duo.ImageSquare, accent = LocalAccent.current, size = 22.dp)
+                DuoIcon(Duo.ImageSquare, size = 28.dp)
             }
         }
         if (finishing > 0) {
@@ -644,7 +646,7 @@ fun GalleryThumbnail(
                     .size(20.dp)
                     .align(Alignment.BottomEnd)
                     .clip(CircleShape)
-                    .background(CamColors.Accent)
+                    .background(Color.White)
                     .border(1.5.dp, Color.Black, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -787,17 +789,16 @@ private fun QuickTakeZoomReadout(text: String?, shutterSize: androidx.compose.ui
                 scaleX = 0.85f + 0.15f * shown
                 scaleY = 0.85f + 0.15f * shown
             }
-            .clip(CircleShape)
-            .background(CamColors.Pill)
             .padding(horizontal = 14.dp, vertical = 6.dp)
             .semantics { contentDescription = "Zoom $last" },
         contentAlignment = Alignment.Center,
     ) {
         Text(
             last,
-            color = CamColors.Accent,
+            color = Color.White,
             fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
+            style = androidx.compose.material3.LocalTextStyle.current.copy(shadow = com.presetcam.ui.halo.PhotoShadow),
             maxLines = 1,
             modifier = Modifier.rotateWithPhone(turn),
         )
@@ -824,7 +825,7 @@ fun LensPills(stops: List<ZoomStop>, current: Float, onSelect: (Float) -> Unit, 
     val active = lenses.lastOrNull { current >= it.zoom * 0.98f } ?: lenses.first()
     val turn = LocalIconRotation.current
     Row(
-        modifier = modifier.clip(CircleShape).background(CamColors.Pill).padding(4.dp),
+        modifier = modifier.padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -834,7 +835,7 @@ fun LensPills(stops: List<ZoomStop>, current: Float, onSelect: (Float) -> Unit, 
                 Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(if (on) LocalAccent.current else Color.Transparent)
+                    .background(if (on) Color.White else Color.Transparent)
                     .clickable(role = Role.Button, onClickLabel = "Zoom ${LensMap.label(stop.zoom)}x") { onSelect(stop.zoom) }
                     .semantics {
                         contentDescription = "${names[i]} lens, zoom ${LensMap.label(stop.zoom)}x"
@@ -846,7 +847,8 @@ fun LensPills(stops: List<ZoomStop>, current: Float, onSelect: (Float) -> Unit, 
                     names[i],
                     color = if (on) CamColors.OnAccent else Color.White,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
+                    style = androidx.compose.material3.LocalTextStyle.current.copy(shadow = if (on) null else com.presetcam.ui.halo.PhotoShadow),
                     modifier = Modifier.rotateWithPhone(turn),
                 )
             }

@@ -142,7 +142,6 @@ fun HistogramView(histogram: Histogram?, modifier: Modifier = Modifier) {
             .height(64.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, RoundedCornerShape(20.dp))
             .semantics { contentDescription = "Histogram" + (warn?.let { ". $it" } ?: "") },
     ) {
         Canvas(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 10.dp)) {

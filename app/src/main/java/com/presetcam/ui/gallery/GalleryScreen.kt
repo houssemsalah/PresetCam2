@@ -581,7 +581,6 @@ private fun GalleryGrid(
                 .padding(bottom = 24.dp)
                 .clip(CircleShape)
                 .background(CamColors.Glass)
-                .border(1.dp, CamColors.GlassLine, CircleShape)
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -620,7 +619,6 @@ private fun AccessCard(onAllow: () -> Unit, onDismiss: () -> Unit) {
             .fillMaxWidth()
             .clip(CamShapes.Card)
             .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, CamShapes.Card)
             .padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 12.dp),
     ) {
         Text("Show all your PresetCam photos", style = HaloType.Label, color = Color.White)
@@ -651,7 +649,6 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modi
             .height(48.dp)
             .clip(CircleShape)
             .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, CircleShape)
             .padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -924,8 +924,6 @@ private fun SheetButton(
         modifier
             .heightIn(min = 48.dp)
             .clip(CircleShape)
-            .background(CamColors.GlassHigh)
-            .border(1.dp, CamColors.GlassLine, CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else 0.4f)
             .padding(horizontal = 14.dp, vertical = 12.dp),

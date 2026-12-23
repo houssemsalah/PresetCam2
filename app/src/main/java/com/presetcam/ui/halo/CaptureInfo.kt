@@ -61,7 +61,7 @@ internal fun CaptureInfo(facts: List<InfoFact>, modifier: Modifier = Modifier) {
 @Composable
 private fun RowScope.Facts(facts: List<InfoFact>, strong: Boolean = false) {
     facts.forEachIndexed { index, fact ->
-        val style = if (strong) HaloType.SmallStrong else HaloType.Micro
+        val style = (if (strong) HaloType.SmallStrong else HaloType.Micro).copy(shadow = PhotoShadow)
         if (index > 0) Text("·", style = style, color = CamColors.TextFaint)
         Text(
             fact.text,
@@ -80,9 +80,7 @@ internal fun FormatPill(facts: List<InfoFact>, modifier: Modifier = Modifier) {
     Row(
         modifier
             .height(32.dp)
-            .clip(CircleShape)
-            .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, CircleShape)
+            // Style A: plain text over the shaded top of the picture, no pill.
             .padding(horizontal = 16.dp)
             .clearAndSetSemantics { contentDescription = "Status: " + facts.joinToString(", ") { it.spoken } },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -105,7 +103,6 @@ internal fun RecordingPill(recording: State<RecordingState>, modifier: Modifier 
             .widthIn(min = 160.dp)
             .clip(CircleShape)
             .background(if (running) CamColors.Record else CamColors.Glass)
-            .then(if (running) Modifier else Modifier.border(1.dp, CamColors.GlassLine, CircleShape))
             .padding(horizontal = 20.dp)
             .testTag(if (running) "recording_timer" else "recording_ready")
             .clearAndSetSemantics {
@@ -141,7 +138,6 @@ internal fun SoundPill(level: State<AudioLevel?>, modifier: Modifier = Modifier)
             .size(220.dp, 52.dp)
             .clip(CircleShape)
             .background(CamColors.Glass)
-            .border(1.dp, CamColors.GlassLine, CircleShape)
             .semantics { contentDescription = "Sound is being recorded" },
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
