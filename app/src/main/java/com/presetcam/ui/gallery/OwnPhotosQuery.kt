@@ -19,6 +19,7 @@ object OwnPhotosQuery {
     const val COLUMN_WIDTH: String = "width"
     const val COLUMN_HEIGHT: String = "height"
     const val COLUMN_DURATION: String = "duration"
+    const val COLUMN_DISPLAY_NAME: String = "_display_name"
 
     /** MediaStore.MediaColumns.IS_FAVORITE: Android 11 and later only (see [projectionFor]). */
     const val COLUMN_FAVORITE: String = "is_favorite"
@@ -33,7 +34,7 @@ object OwnPhotosQuery {
 
     val projection: Array<String> = arrayOf(
         COLUMN_ID, COLUMN_MEDIA_TYPE, COLUMN_DATE_TAKEN, COLUMN_DATE_ADDED, COLUMN_MIME_TYPE,
-        COLUMN_WIDTH, COLUMN_HEIGHT, COLUMN_DURATION,
+        COLUMN_WIDTH, COLUMN_HEIGHT, COLUMN_DURATION, COLUMN_BUCKET, COLUMN_DISPLAY_NAME,
     )
 
     /** [projection], plus the favourite flag where the phone has it (Android 11+). */

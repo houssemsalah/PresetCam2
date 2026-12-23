@@ -30,6 +30,10 @@ data class GalleryItem(
     val durationMs: Long,
     /** In the phone's Favourites (the heart in the viewer); always false before Android 11. */
     val favourite: Boolean = false,
+    /** The album (folder) it sits in, as the phone's gallery names it; for search. */
+    val album: String? = null,
+    /** The file name; for search. */
+    val displayName: String? = null,
 )
 
 /** What adding to or taking out of Favourites came to. */
@@ -151,6 +155,8 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
                 val heightCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_HEIGHT)
                 val durationCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_DURATION)
                 val favouriteCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_FAVORITE)
+                val albumCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_BUCKET)
+                val nameCol = c.getColumnIndex(OwnPhotosQuery.COLUMN_DISPLAY_NAME)
                 while (c.moveToNext()) {
                     val id = c.getLong(idCol)
                     val video = c.getInt(typeCol) == OwnPhotosQuery.MEDIA_TYPE_VIDEO
@@ -168,6 +174,8 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
                         height = if (heightCol >= 0) c.getInt(heightCol) else 0,
                         durationMs = if (durationCol >= 0 && !c.isNull(durationCol)) c.getLong(durationCol) else 0L,
                         favourite = favouriteCol >= 0 && !c.isNull(favouriteCol) && c.getInt(favouriteCol) == 1,
+                        album = if (albumCol >= 0) c.getString(albumCol) else null,
+                        displayName = if (nameCol >= 0) c.getString(nameCol) else null,
                     )
                 }
             }
@@ -175,6 +183,26 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
             diagnostics.warn(TAG, "Gallery list failed: ${e.message.orEmpty()}")
         }
         items
+    }
+
+    /** Preset names read from photos' EXIF, by item id; null when the photo has none. */
+    private val presetNames = HashMap<Long, String?>()
+
+    /**
+     * The PresetCam preset [item] was taken with, from the EXIF description PresetCam writes, or
+     * null. Read once per photo and kept; videos and other apps' photos have none.
+     */
+    suspend fun presetName(item: GalleryItem): String? = withContext(Dispatchers.IO) {
+        synchronized(presetNames) { if (presetNames.containsKey(item.id)) return@withContext presetNames[item.id] }
+        val name = if (item.isVideo || item.mimeType?.startsWith("image/jpeg") != true) null else try {
+            resolver.openInputStream(item.uri)?.use { stream ->
+                GallerySearch.presetFromDescription(androidx.exifinterface.media.ExifInterface(stream).getAttribute(androidx.exifinterface.media.ExifInterface.TAG_IMAGE_DESCRIPTION))
+            }
+        } catch (e: Exception) {
+            null
+        }
+        synchronized(presetNames) { presetNames[item.id] = name }
+        name
     }
 
     /** A square-ish thumbnail for the grid and the strip, cached. Null when the file is gone. */
