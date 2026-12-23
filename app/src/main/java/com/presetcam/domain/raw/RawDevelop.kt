@@ -50,6 +50,14 @@ object RawDevelop {
         val saturation: Float? = null,
         /** Capture sharpening amount (see [RawSharpen]); 0 turns it off. Lowered for noisy photos. */
         val sharpen: Float = RawSharpen.DEFAULT_AMOUNT,
+        /** Local contrast at the 4 to 80 pixel scale (see [RawClarity]); 0 = off. */
+        val clarity: Float = RawClarity.DEFAULT_AMOUNT,
+        /** Set the darkest sliver to black where haze left it grey (see [RawClarity]). */
+        val blackPoint: Boolean = true,
+        /** How far the photo's middle moves toward middle grey (see [RawExposure]); 0 = off. */
+        val balance: Float = RawExposure.SHARE,
+        /** Phone-style colour: bluer skies, richer greens (see [RawLook]); 0 = off. */
+        val look: Float = RawLook.DEFAULT_AMOUNT,
     )
 
     /**
@@ -442,6 +450,11 @@ object RawDevelop {
             if (y > 0) finishRow(y - 1)
         }
         finishRow(h - 1)
+        if (settings.balance > 0f) RawExposure.apply(argb, settings.balance)
+        if (settings.look > 0f) RawLook.apply(argb, RawLook.amountFor(settings.look, relNoise))
+        if (settings.clarity > 0f || settings.blackPoint) {
+            RawClarity.apply(argb, w, h, RawClarity.amountFor(settings.clarity, relNoise), settings.blackPoint)
+        }
         if (settings.sharpen > 0f) {
             RawSharpen.apply(argb, w, h, RawSharpen.amountFor(settings.sharpen, relNoise), relNoise)
         }
