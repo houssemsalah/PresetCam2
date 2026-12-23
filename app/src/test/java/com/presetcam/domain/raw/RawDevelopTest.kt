@@ -164,4 +164,20 @@ class RawDevelopTest {
         // The default base curve renders about a stop brighter than plain linear sRGB, like the camera's JPEG.
         assertTrue("grey came out $r $g $b", abs(r - g) <= 3 && abs(b - g) <= 3 && g in 60..235)
     }
+
+    @Test
+    fun toeDeepensBlacksAndKeepsWhite() {
+        val a = RawDevelop.DEFAULT_TOE
+        org.junit.Assert.assertEquals(1.0, RawDevelop.toe(1.0, a), 1e-9)
+        org.junit.Assert.assertEquals(0.0, RawDevelop.toe(0.0, a), 1e-9)
+        // Deep shadows fall a lot, middle grey only a little, and the curve never turns back.
+        org.junit.Assert.assertTrue(RawDevelop.toe(0.01, a) < 0.3 * 0.01)
+        org.junit.Assert.assertTrue(RawDevelop.toe(0.18, a) > 0.8 * 0.18)
+        var last = 0.0
+        for (i in 1..1000) {
+            val v = RawDevelop.toe(i / 1000.0, a)
+            org.junit.Assert.assertTrue(v > last)
+            last = v
+        }
+    }
 }

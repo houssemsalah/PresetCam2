@@ -38,6 +38,8 @@ object RawDevelop {
          * carry no BaselineExposure, which is what Android's DngCreator writes. 0 turns it off.
          */
         val baseCurveStops: Double = DEFAULT_BASE_CURVE_STOPS,
+        /** Black toe of the base curve (see [toe]); 0 turns it off. Used with the base curve only. */
+        val toe: Double = DEFAULT_TOE,
         /** Apply the lens shading the file carries (OpcodeList2 GainMaps). */
         val lensShading: Boolean = true,
         /** Remove hot photosites and reduce chroma noise, as the camera's own pipeline does. */
@@ -60,6 +62,22 @@ object RawDevelop {
         if (stops <= 0.0 || x <= 0.0) return x
         val k = 2.0.pow(stops)
         return x * k / (1.0 + x * (k - 1.0))
+    }
+
+    /**
+     * Default black toe. The base curve alone lifts black, so RAWs came out grey and hazy next to the
+     * camera's photo: the darkest 5% sat at L* 31 against 21 on a backlit desert and at 15 against
+     * 2 in a dim museum. The toe gives back deep blacks and a little mid-tone contrast.
+     */
+    const val DEFAULT_TOE: Double = 0.04
+
+    /**
+     * A toe in linear light: x²(1 + a) / (x + a). Slope 0 at black, white stays white, and
+     * contrast rises through the shadows; middle grey drops about a quarter of a stop at a = 0.04.
+     */
+    internal fun toe(x: Double, a: Double): Double {
+        if (a <= 0.0 || x <= 0.0) return max(0.0, x)
+        return x * x * (1.0 + a) / (x + a)
     }
 
     /** A developed image: [argb] is upright (EXIF orientation applied), row by row. */
@@ -319,7 +337,7 @@ object RawDevelop {
                 // On luminance, so colour keeps its ratios.
                 val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
                 if (lum > 1e-9) {
-                    val scale = baseCurve(lum, curveStops) / lum
+                    val scale = toe(baseCurve(lum, curveStops), settings.toe) / lum
                     r *= scale
                     g *= scale
                     b *= scale
