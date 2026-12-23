@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.presetcam.PresetCamApp
 import com.presetcam.data.EditClipboardStore
 import com.presetcam.processing.DocumentScans
 import com.presetcam.data.EditStore
@@ -18,6 +19,7 @@ import com.presetcam.domain.develop.CopiedEdits
 import com.presetcam.domain.develop.PhotoDocument
 import com.presetcam.processing.BatchEditor
 import com.presetcam.processing.LookCopySaver
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +38,8 @@ class GalleryViewModel(
     private val batch: BatchEditor,
     private val clipboard: EditClipboardStore,
     private val saveScan: suspend (GmsDocumentScanningResult) -> DocumentScans.Saved,
+    /** Work that must finish after this screen is gone (a delete the snackbar promised). */
+    private val outlives: CoroutineScope,
 ) : ViewModel() {
 
     /** The edits last copied in the editor, which the selection bar can paste onto several photos. */
@@ -344,7 +348,8 @@ class GalleryViewModel(
         // Android 10: a delete still waiting for Undo is carried out, as the snackbar promised.
         val pending = _state.value.pendingDelete
         if (pending?.deferred == true) {
-            kotlinx.coroutines.runBlocking { pending.entries.forEach { library.deleteNow(it.first.uri) } }
+            // Not runBlocking: onCleared runs on the main thread, and each delete is a disk write.
+            outlives.launch { pending.entries.forEach { library.deleteNow(it.first.uri) } }
         }
         super.onCleared()
     }
@@ -366,6 +371,7 @@ class GalleryViewModel(
                     BatchEditor(app, diagnostics),
                     EditClipboardStore.get(app),
                     { result -> DocumentScans.save(app, result) },
+                    (app as PresetCamApp).container.appScope,
                 )
             }
         }
