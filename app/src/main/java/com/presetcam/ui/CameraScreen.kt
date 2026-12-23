@@ -574,14 +574,10 @@ fun CameraScreen(
                                     drag.getDistance(), tapSlopPx, pinched, isRecording, locked,
                                 )
                                 if (wait == 0L) lockHere()
-                                val event = if (wait != null && wait > 0L) {
-                                    withTimeoutOrNull(wait) { awaitPointerEvent() } ?: run {
-                                        lockHere()
-                                        awaitPointerEvent()
-                                    }
-                                } else {
-                                    awaitPointerEvent()
-                                }
+                                var timed = if (wait != null && wait > 0L) withTimeoutOrNull(wait) { awaitPointerEvent() } else null
+                                if (wait != null && wait > 0L && timed == null) lockHere()
+                                if (timed == null) timed = awaitPointerEvent()
+                                val event = timed
                                 if (event.changes.count { it.pressed } >= 2) {
                                     val zoom = event.calculateZoom()
                                     if (zoom != 1f) {
