@@ -2862,6 +2862,38 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     /** What the multi-frame capture is doing ("Hold still 3/8", "Merging 5/8"), or null. */
     val stackProgress: StateFlow<String?> = _stackProgress.asStateFlow()
 
+    private val _mergePreview = MutableStateFlow<Bitmap?>(null)
+
+    /**
+     * A small picture of the first frame of the merge now running, for the gallery thumbnail, so a
+     * Night or Smart photo shows at once (as the stock camera does) instead of a spinner over the
+     * last photo. Null when no merge runs.
+     */
+    val mergePreview: StateFlow<Bitmap?> = _mergePreview.asStateFlow()
+
+    /** Decodes [shot] at about [MERGE_PREVIEW_PX] on its long side, turned upright. */
+    private fun previewOf(shot: StackProcessor.Shot): Bitmap? = try {
+        val bytes = shot.jpeg
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MERGE_PREVIEW_PX) sample *= 2
+        val small = android.graphics.BitmapFactory.decodeByteArray(
+            bytes, 0, bytes.size,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+        )
+        if (small == null || shot.rotationDegrees % 360 == 0) {
+            small
+        } else {
+            val turn = android.graphics.Matrix().apply { postRotate(shot.rotationDegrees.toFloat()) }
+            Bitmap.createBitmap(small, 0, 0, small.width, small.height, turn, true).also { if (it !== small) small.recycle() }
+        }
+    } catch (e: OutOfMemoryError) {
+        null
+    } catch (e: java.io.IOException) {
+        null
+    }
+
     /**
      * Captures the frames of [mode]. HDR sets each exposure of the bracket by hand from the
      * metered one (no waiting for auto exposure to settle); focus stacks step the lens from near
@@ -3375,6 +3407,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     /** Merges [shots] and saves the photo; null when it could not be saved. */
     private suspend fun mergeBurst(shots: List<StackProcessor.Shot>, tags: PhotoTags, stamp: String): CaptureOutcome.Saved? {
         try {
+            shots.firstOrNull()?.let { first -> previewOf(first)?.let { _mergePreview.value = it } }
             val target = StackProcessor.Target(
                 displayName = "PC_$stamp",
                 mirror = tags.mirror && boundKey?.facing == LensFacing.FRONT,
@@ -3395,6 +3428,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
         } finally {
             if (!sessionLock.isLocked) _stackProgress.value = null
+            _mergePreview.value = null
         }
     }
 
@@ -4149,6 +4183,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private fun timestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
 
     companion object {
+        /** Long side in pixels of the thumbnail picture shown while a merge runs. */
+        private const val MERGE_PREVIEW_PX = 192
         /** 35 mm-equivalent focal lengths a phone's 1x (main) lens has, wide to short tele. */
         private val PLAUSIBLE_ONE_X_MM = 10f..60f
         /** Any phone lens, ultra-wide to the longest periscope at its digital limit. */

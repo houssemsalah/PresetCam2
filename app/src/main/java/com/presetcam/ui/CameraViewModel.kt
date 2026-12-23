@@ -1035,6 +1035,9 @@ class CameraViewModel(
     /** How many photos are still finishing; the gallery thumbnail shows a ring while any are. */
     val finishing: StateFlow<Int> = captureQueue.pending
 
+    /** The first frame of the merge now running, shown in the thumbnail until the photo is saved. */
+    val mergePreview: StateFlow<android.graphics.Bitmap?> = engine.mergePreview
+
     /**
      * One photo with the preset's name, location (when on) and mirroring. Returns as soon as the
      * camera has the frames (true) so the next photo can be taken; the photo finishes in the

@@ -286,6 +286,7 @@ fun CameraScreen(
     val postview by viewModel.postview.collectAsStateWithLifecycle()
     val stackProgress by viewModel.stackProgress.collectAsStateWithLifecycle()
     val finishing by viewModel.finishing.collectAsStateWithLifecycle()
+    val mergePreview by viewModel.mergePreview.collectAsStateWithLifecycle()
     val panorama by viewModel.panorama.collectAsStateWithLifecycle()
     val gestures by viewModel.gestures.collectAsStateWithLifecycle()
     val motionLive by viewModel.motionLive.collectAsStateWithLifecycle()
@@ -1130,6 +1131,7 @@ fun CameraScreen(
                             onLongClick = if (last != null) openInGallery else null,
                             showEditBadge = false,
                             finishing = finishing,
+                            preview = mergePreview,
                         ) { onOpenGallery(last) }
                     }
                     val holdRecords = !isVideo && state.mode != ShootingMode.PANORAMA && extras.holdShutter == HoldShutter.RECORD_VIDEO && preset.options.timerSeconds == 0
