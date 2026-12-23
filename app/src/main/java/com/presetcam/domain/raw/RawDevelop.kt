@@ -262,6 +262,27 @@ object RawDevelop {
         }
     }
 
+    /**
+     * How close the photosites around (x, y) came to the sensor's white, as a share of it (before
+     * lens shading lift): the highest of the 5×5 block of the balanced [m], times each photosite's
+     * own [neutral]. The demosaic reads this far, so a clipped photosite here can bend the colour
+     * of (x, y) even when the interpolated values stay under their clip.
+     */
+    internal fun clipAround(m: FloatArray, w: Int, h: Int, cfa: IntArray, neutral: FloatArray, x: Int, y: Int): Float {
+        var top = 0f
+        for (dy in -2..2) {
+            val yy = reflect(y + dy, h)
+            val row = yy * w
+            val k0 = (yy and 1) * 2
+            for (dx in -2..2) {
+                val xx = reflect(x + dx, w)
+                val v = m[row + xx] * neutral[cfa[k0 + (xx and 1)]]
+                if (v > top) top = v
+            }
+        }
+        return top
+    }
+
     // ---- Tone -----------------------------------------------------------------------------
 
     /** A soft shoulder from [start] towards 1, so highlights roll off instead of clipping flat. */
@@ -318,6 +339,7 @@ object RawDevelop {
         val du = 1.0 / max(1, w - 1)
         // Each balanced channel clips where its photosites reached the sensor's white: 1 / neutral.
         val clip = FloatArray(3) { c -> (1.0 / neutral[c].coerceAtLeast(1e-6)).toFloat() }
+        val neutral32 = FloatArray(3) { c -> neutral[c].toFloat() }
         val gain = 2.0.pow(colour.baselineExposure + settings.exposureEv)
         // A DNG with its own BaselineExposure already says how bright it should render.
         val curveStops = if (colour.baselineExposure == 0.0) settings.baseCurveStops else 0.0
@@ -339,9 +361,10 @@ object RawDevelop {
                 demosaicPixel(mosaic, w, h, colour.cfa, x, y, px)
                 if (chroma != null) denoise.chromaAt(chroma, x, y, px)
                 // Near a channel's clip, pull the colour towards white at the brightest channel, so
-                // blown highlights go white instead of magenta or cyan.
+                // blown highlights go white instead of magenta or cyan. The photosites the demosaic
+                // read count too: their edge otherwise left pink and green dots around blown lights.
                 val lift = shadingAt?.gainAt(y * dv, x * du) ?: 1f
-                val nearClip = max(px[0] / clip[0], max(px[1] / clip[1], px[2] / clip[2])) / lift
+                val nearClip = max(max(px[0] / clip[0], max(px[1] / clip[1], px[2] / clip[2])), clipAround(mosaic, w, h, colour.cfa, neutral32, x, y)) / lift
                 if (nearClip > CLIP_KNEE) {
                     val t = min(1f, (nearClip - CLIP_KNEE) / (1f - CLIP_KNEE))
                     val peak = max(px[0], max(px[1], px[2]))

@@ -236,4 +236,32 @@ class RawDevelopTest {
         assertTrue("black specks $specks of ${inner.size}", specks < inner.size / 75)
         assertTrue("colour dots $dots", dots < inner.size / 200)
     }
+
+    @Test
+    fun blownHighlightEdgesStayWhiteInsteadOfMagenta() {
+        // A blown light on a dark wall: every photosite of the disc is at the sensor's white.
+        val neutral = doubleArrayOf(0.5, 1.0, 0.8)
+        val w = 96
+        val h = 64
+        val bytes = dng(w, h, { x, y ->
+            val c = intArrayOf(0, 1, 1, 2)[(y and 1) * 2 + (x and 1)]
+            val dx = x - 47.5
+            val dy = y - 31.5
+            if (dx * dx + dy * dy < 13.0 * 13.0) 1023 else (64 + 60 * neutral[c]).toInt()
+        }, neutral)
+        val result = RawDevelop.develop(RawDng.parse(bytes)!!)!!
+        var tinted = 0
+        var bright = 0
+        for (y in 4 until h - 4) for (x in 4 until w - 4) {
+            val p = result.argb[y * w + x]
+            val r = (p shr 16) and 0xFF
+            val g = (p shr 8) and 0xFF
+            val b = p and 0xFF
+            if (maxOf(r, g, b) < 150) continue
+            bright++
+            if (maxOf(r, g, b) - minOf(r, g, b) > 24) tinted++
+        }
+        assertTrue("bright $bright", bright > 400)
+        assertTrue("tinted edge pixels $tinted of $bright", tinted == 0)
+    }
 }
