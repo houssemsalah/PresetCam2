@@ -2,13 +2,37 @@ package com.presetcam.domain.upscale
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import javax.imageio.ImageIO
+import java.io.InputStream
 import kotlin.math.log10
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class StreamingJpegWriterTest {
+    /** The desktop JDK's JPEG decoder, reached by reflection because android.jar hides javax.imageio at compile time. */
+    private class Decoded(val width: Int, val height: Int, val argb: IntArray)
+
+    private fun decode(bytes: ByteArray): Decoded? {
+        val io = try {
+            Class.forName("javax.imageio.ImageIO")
+        } catch (e: ClassNotFoundException) {
+            return null
+        }
+        val img = io.getMethod("read", InputStream::class.java).invoke(null, ByteArrayInputStream(bytes)) ?: return null
+        val c = img.javaClass
+        val w = c.getMethod("getWidth").invoke(img) as Int
+        val h = c.getMethod("getHeight").invoke(img) as Int
+        val px = IntArray(w * h)
+        c.getMethod(
+            "getRGB", Int::class.java, Int::class.java, Int::class.java, Int::class.java,
+            IntArray::class.java, Int::class.java, Int::class.java,
+        ).invoke(img, 0, 0, w, h, px, 0, w)
+        return Decoded(w, h, px)
+    }
+
+    private fun hasDecoder(): Boolean = runCatching { Class.forName("javax.imageio.ImageIO") }.isSuccess
+
     private fun photo(w: Int, h: Int): IntArray = IntArray(w * h) { i ->
         val x = i % w
         val y = i / w
@@ -48,10 +72,11 @@ class StreamingJpegWriterTest {
         val w = 203
         val h = 117
         val px = photo(w, h)
-        val decoded = ImageIO.read(ByteArrayInputStream(encode(px, w, h, 7)))
+        assumeTrue(hasDecoder())
+        val decoded = decode(encode(px, w, h, 7))!!
         assertEquals(w, decoded.width)
         assertEquals(h, decoded.height)
-        val back = decoded.getRGB(0, 0, w, h, null, 0, w)
+        val back = decoded.argb
         val q = psnr(px, back)
         assertTrue("PSNR $q", q > 36.0)
     }
@@ -74,6 +99,6 @@ class StreamingJpegWriterTest {
         }
         val out = bytes.toByteArray()
         assertEquals(0xE1, out[3].toInt() and 0xFF)
-        assertTrue(ImageIO.read(ByteArrayInputStream(out)) != null)
+        if (hasDecoder()) assertTrue(decode(out) != null)
     }
 }
