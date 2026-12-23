@@ -214,6 +214,7 @@ class CameraViewModel(
     private val edit = MutableStateFlow(EditState(DefaultPresets.DAILY.id, DefaultPresets.DAILY, ShootingMode.PHOTO))
     private val device = MutableStateFlow(DeviceState(capabilities = null, ready = false, hasFront = false))
     private var timerJob: Job? = null
+    private val pendingPresses = com.presetcam.domain.capture.PendingPresses()
 
     val presets: StateFlow<List<CameraPreset>> = presetRepository.presets
         .stateIn(viewModelScope, SharingStarted.Eagerly, DefaultPresets.ALL)
@@ -1004,11 +1005,18 @@ class CameraViewModel(
             panoramaShutter(state, plan)
             return
         }
-        if (state.busy) return
+        if (state.busy) {
+            // A tap while a photo is still being taken is taken right after it (as the stock
+            // camera does), not ignored: 10 quick taps gave only 4 photos before.
+            val untimed = (timerSeconds ?: plan.preset.options.timerSeconds) == 0
+            if (plan.preset.mode == CaptureMode.PHOTO && untimed && timerJob?.isActive == true) pendingPresses.add()
+            return
+        }
         val settings = state.assistant
         when (plan.preset.mode) {
             CaptureMode.PHOTO -> {
                 val seconds = timerSeconds ?: plan.preset.options.timerSeconds
+                pendingPresses.clear()
                 timerJob = viewModelScope.launch {
                     for (remaining in seconds downTo 1) {
                         edit.update { it.copy(countdown = remaining) }
@@ -1016,6 +1024,12 @@ class CameraViewModel(
                     }
                     edit.update { it.copy(countdown = null, busy = true) }
                     capture(plan, settings)
+                    while (pendingPresses.take()) {
+                        val next = uiState.value.plan ?: break
+                        if (next.preset.mode != CaptureMode.PHOTO) break
+                        capture(next, uiState.value.assistant)
+                    }
+                    pendingPresses.clear()
                     edit.update { it.copy(busy = false) }
                     refreshStorage()
                 }
@@ -1259,6 +1273,7 @@ class CameraViewModel(
     }
 
     private fun cancelTimer() {
+        pendingPresses.clear()
         timerJob?.cancel()
         timerJob = null
         edit.update { it.copy(countdown = null, busy = false) }
