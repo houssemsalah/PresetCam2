@@ -243,11 +243,17 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
         const val WB_MIRED_WARM: Float = 70f
         const val WB_DUV: Float = 0.014f
 
+        /**
+         * Mired shift for a temperature slider position ([temp] from -1 to 1). Gentle near the
+         * middle for fine moves, strong at the ends so the eyedropper and Auto can still correct
+         * an indoor photo the camera left orange. Positive warms.
+         */
+        fun miredShift(temp: Float): Float =
+            (if (temp < 0f) WB_MIRED_COOL else WB_MIRED_WARM) * temp * (0.35f + 0.65f * abs(temp))
+
         fun whiteBalance(temp: Float, tint: Float): FloatArray {
             val neutralMired = 1e6f / NEUTRAL_KELVIN
-            // Gentle near the middle for fine moves, strong at the ends so the eyedropper and
-            // Auto can still correct an indoor photo the camera left orange.
-            val mired = neutralMired + (if (temp < 0f) WB_MIRED_COOL else WB_MIRED_WARM) * temp * (0.35f + 0.65f * abs(temp))
+            val mired = neutralMired + miredShift(temp)
             val duv = -WB_DUV * tint * (0.35f + 0.65f * abs(tint))
             val from = ColorMath.whitePoint(NEUTRAL_KELVIN, 0f)
             val to = ColorMath.whitePoint(1e6f / mired, duv)

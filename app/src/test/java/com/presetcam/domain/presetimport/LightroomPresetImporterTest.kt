@@ -142,7 +142,14 @@ class LightroomPresetImporterTest {
         assertEquals(25f, s[DevelopParam.GRADE_SHADOW_SAT], 0f)
         assertEquals(-10f, s[DevelopParam.GRADE_BALANCE], 0f)
         assertEquals("old split toning gets Lightroom's legacy blending", 100f, s[DevelopParam.GRADE_BLENDING], 0f)
-        assertEquals("6500 K is warmer than daylight", 60f, s[DevelopParam.TEMPERATURE], 1f)
+        // 6500 K is 28 mired warmer than daylight; the editor's warm curve reaches that at 56.
+        assertEquals("6500 K is warmer than daylight", 56f, s[DevelopParam.TEMPERATURE], 1f)
+        assertEquals(
+            "the slider value gives back the preset's own warmth",
+            1e6f / 5500f - 1e6f / 6500f,
+            com.presetcam.domain.develop.DevelopUniforms.miredShift(s[DevelopParam.TEMPERATURE] / 100f),
+            1f,
+        )
         assertEquals(4f, s[DevelopParam.TINT], 0f)
         assertEquals(listOf(CurvePoint(0f, 40f), CurvePoint(128f, 120f), CurvePoint(255f, 235f)), r.toneCurve.master.points)
         assertTrue(r.toneCurve.parametric.isIdentity)

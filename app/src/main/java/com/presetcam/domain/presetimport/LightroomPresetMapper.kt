@@ -5,6 +5,7 @@ import com.presetcam.domain.develop.DevelopParam
 import com.presetcam.domain.develop.PointCurves
 import com.presetcam.domain.develop.CurvePoint as DevelopCurvePoint
 import com.presetcam.domain.develop.DevelopSettings
+import com.presetcam.domain.develop.DevelopUniforms
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlin.math.sqrt
@@ -50,9 +51,6 @@ object LightroomPresetMapper {
     )
     const val DAYLIGHT_KELVIN: Double = 5500.0
     const val DAYLIGHT_TINT: Double = 10.0
-
-    /** Mired PresetCam's temperature slider moves at ±100 (see DevelopUniforms.whiteBalance). */
-    const val PRESETCAM_MIRED_AT_FULL: Double = 55.0
 
     /** Lightroom's raw tint runs ±150, PresetCam's ±100. */
     const val RAW_TINT_SCALE: Double = 100.0 / 150.0
@@ -353,14 +351,15 @@ object LightroomPresetMapper {
 
     /**
      * PresetCam's temperature slider (-100 to 100) for a raw preset's Kelvin value: the mired
-     * shift from daylight, run back through PresetCam's slider curve
-     * (mired = 55 · t · (0.6 + 0.4 |t|), t = slider / 100). A higher Kelvin value warms the photo,
-     * as in Lightroom.
+     * shift from daylight, run back through the slider curve the editor uses
+     * ([DevelopUniforms.miredShift]: mired = K · t · (0.35 + 0.65 |t|), t = slider / 100, K the
+     * warm or cool range). A higher Kelvin value warms the photo, as in Lightroom.
      */
     fun presetCamTemperature(kelvin: Double): Double {
         val mired = 1e6 / DAYLIGHT_KELVIN - 1e6 / kelvin
-        val m = (abs(mired) / PRESETCAM_MIRED_AT_FULL).coerceAtMost(1.0)
-        val t = (-0.6 + sqrt(0.36 + 1.6 * m)) / 0.8
+        val range = if (mired < 0.0) DevelopUniforms.WB_MIRED_COOL.toDouble() else DevelopUniforms.WB_MIRED_WARM.toDouble()
+        val m = (abs(mired) / range).coerceAtMost(1.0)
+        val t = (-0.35 + sqrt(0.35 * 0.35 + 4 * 0.65 * m)) / (2 * 0.65)
         return sign(mired) * t.coerceIn(0.0, 1.0) * 100.0
     }
 

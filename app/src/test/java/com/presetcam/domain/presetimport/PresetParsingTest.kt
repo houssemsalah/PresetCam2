@@ -2,6 +2,7 @@ package com.presetcam.domain.presetimport
 
 import com.presetcam.domain.develop.DevelopParam
 import com.presetcam.domain.develop.DevelopSection
+import com.presetcam.domain.develop.DevelopUniforms
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -152,10 +153,12 @@ class PresetParsingTest {
         assertTrue(LightroomPresetMapper.presetCamTemperature(3200.0) < 0.0)
         assertEquals(-100.0, LightroomPresetMapper.presetCamTemperature(2000.0), 1e-9)
         assertEquals("beyond the slider end it clamps", 100.0, LightroomPresetMapper.presetCamTemperature(12000.0), 1e-9)
-        for (k in listOf(4500.0, 5000.0, 6000.0, 7000.0)) {
-            val t = LightroomPresetMapper.presetCamTemperature(k) / 100.0
-            val mired = LightroomPresetMapper.PRESETCAM_MIRED_AT_FULL * t * (0.6 + 0.4 * abs(t))
-            assertEquals("round trip at $k K", 1e6 / LightroomPresetMapper.DAYLIGHT_KELVIN - 1e6 / k, mired, 1e-6)
+        // Round trip through the editor's own curve, so the importer can't drift from the engine.
+        assertEquals("past the warm end it clamps", 100.0, LightroomPresetMapper.presetCamTemperature(9000.0), 1e-9)
+        for (k in listOf(3500.0, 4500.0, 5000.0, 6000.0, 7000.0, 8500.0)) {
+            val t = (LightroomPresetMapper.presetCamTemperature(k) / 100.0).toFloat()
+            val mired = DevelopUniforms.miredShift(t).toDouble()
+            assertEquals("round trip at $k K", 1e6 / LightroomPresetMapper.DAYLIGHT_KELVIN - 1e6 / k, mired, 1e-3)
         }
     }
 
