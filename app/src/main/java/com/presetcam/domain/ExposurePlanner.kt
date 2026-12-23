@@ -291,9 +291,12 @@ object ExposurePlanner {
         return wanted
     }
 
-    /** RAW+JPEG keeps one DNG (the first frame) and merges the JPEG frames; only the night stack does this. */
+    /**
+     * RAW+JPEG keeps one DNG, merged with the burst's other DNGs ([com.presetcam.domain.raw.RawMerge]),
+     * and merges the JPEG frames: the night stack and Smart (a merged RAW in every photo, as Expert RAW does).
+     */
     fun rawStackAllowed(mode: MultiFrame, format: PhotoFormat): Boolean =
-        mode == MultiFrame.NIGHT && format == PhotoFormat.RAW_JPEG
+        (mode == MultiFrame.NIGHT || mode == MultiFrame.SMART) && format == PhotoFormat.RAW_JPEG
 
     /** Slowest handheld shutter for a 35 mm-equivalent focal length: exposure time <= 1 / (2 x f). */
     fun handheldMinShutterNanos(equivalentFocalMm: Float): Long {

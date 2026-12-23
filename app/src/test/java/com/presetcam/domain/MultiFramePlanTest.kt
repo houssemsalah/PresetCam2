@@ -18,11 +18,19 @@ class MultiFramePlanTest {
     }
 
     @Test
-    fun rawPresetsCannotMerge() {
-        val preset = DefaultPresets.DAILY.copy(multiFrame = MultiFrame.SMART, photoFormat = PhotoFormat.RAW_JPEG)
+    fun rawOnlyPresetsCannotMerge() {
+        val preset = DefaultPresets.DAILY.copy(multiFrame = MultiFrame.SMART, photoFormat = PhotoFormat.RAW)
         val plan = ExposurePlanner.plan(preset, caps)
         assertEquals(MultiFrame.OFF, plan.multiFrame)
         assertTrue(plan.warnings.contains(PlanWarning.MultiFrameOff(MultiFrame.SMART, MultiFrameBlock.RAW_FORMAT)))
+    }
+
+    @Test
+    fun smartRawJpegKeepsAMergedRaw() {
+        val preset = DefaultPresets.DAILY.copy(multiFrame = MultiFrame.SMART, photoFormat = PhotoFormat.RAW_JPEG)
+        val plan = ExposurePlanner.plan(preset, caps)
+        assertEquals(MultiFrame.SMART, plan.multiFrame)
+        assertFalse(plan.warnings.any { it is PlanWarning.MultiFrameOff })
     }
 
     @Test
@@ -79,8 +87,10 @@ class MultiFramePlanTest {
     }
 
     @Test
-    fun onlyTheNightStackKeepsRawFrames() {
+    fun nightAndSmartKeepRawFrames() {
         assertTrue(ExposurePlanner.rawStackAllowed(MultiFrame.NIGHT, PhotoFormat.RAW_JPEG))
+        assertTrue(ExposurePlanner.rawStackAllowed(MultiFrame.SMART, PhotoFormat.RAW_JPEG))
+        assertFalse(ExposurePlanner.rawStackAllowed(MultiFrame.SMART, PhotoFormat.RAW))
         assertFalse(ExposurePlanner.rawStackAllowed(MultiFrame.NIGHT, PhotoFormat.RAW))
         assertFalse(ExposurePlanner.rawStackAllowed(MultiFrame.HDR, PhotoFormat.RAW_JPEG))
         val rawOnly = ExposurePlanner.plan(DefaultPresets.TRIPOD_NIGHT_RAW.copy(photoFormat = PhotoFormat.RAW), caps)
