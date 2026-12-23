@@ -384,30 +384,28 @@ class NewFeaturesTest {
                     device.findObject(By.desc("Show looks (filters)"))?.click()
                     device.wait(Until.findObject(By.desc("Hide looks")), 5_000) ?: error("looks did not open again")
                 }
-                // The thumbnails redraw as their pictures arrive, so a node read from the screen can
-                // go stale before it is used. Ask by tag instead: hasObject holds no node, and the
-                // UiSelector object is found again at the moment of the tap.
-                val current = camera().uiState.value.working.look
-                val target = Look.entries.firstOrNull { look ->
-                    look != current && device.hasObject(By.res("look_" + look.name.lowercase(java.util.Locale.ROOT)))
-                } ?: error(
-                    "no look thumbnail to tap (${device.findObjects(By.res(Pattern.compile("look_.*"))).size} thumbnails on screen, " +
+                // The strip keeps thumbnails just past its edges in the tree with nothing on screen,
+                // and nodes can go stale between the look-up and the read: take the place of each
+                // thumbnail at least mostly on screen (a few short tries), pick one not in use, tap there.
+                val currentTag = "look_" + camera().uiState.value.working.look.name.lowercase(java.util.Locale.ROOT)
+                val minWidth = device.displayWidth / 40
+                var tries = 0
+                var picked: Pair<String, android.graphics.Rect>? = null
+                while (picked == null && tries < 12) {
+                    tries++
+                    picked = device.findObjects(By.res(Pattern.compile("look_.*"))).mapNotNull { o ->
+                        runCatching { o.resourceName.substringAfterLast('/') to o.visibleBounds }.getOrNull()
+                    }.firstOrNull { (tag, r) -> tag != currentTag && r.height() >= minWidth && r.width() * 10 >= r.height() * 8 }
+                    if (picked == null) pause(300)
+                }
+                val (tag, at) = picked ?: error(
+                    "no look thumbnail on screen to tap after $tries tries (${device.findObjects(By.res(Pattern.compile("look_.*"))).size} in the tree, " +
                         "looks row ${if (device.hasObject(By.desc("Hide looks"))) "open" else "closed"})",
                 )
-                val name = target.label
-                val targetTag = "look_" + target.name.lowercase(java.util.Locale.ROOT)
-                // Read its place from a fresh node each try, and tap that place; a few short tries,
-                // because the strip's nodes can go stale between the look-up and the read.
-                var tries = 0
-                var tappedAt: android.graphics.Rect? = null
-                while (tappedAt == null && tries < 12) {
-                    tries++
-                    tappedAt = runCatching { device.findObject(By.res(targetTag))?.visibleBounds?.takeIf { !it.isEmpty } }.getOrNull()
-                    if (tappedAt == null) pause(300)
-                }
-                val at = tappedAt ?: error("the '$name' thumbnail could not be read in $tries tries")
+                val name = Look.entries.firstOrNull { "look_" + it.name.lowercase(java.util.Locale.ROOT) == tag }?.label
+                    ?: error("the thumbnail names no look (tag '$tag')")
                 device.click(at.centerX(), at.centerY())
-                if (tries > 1) note("- The '$name' thumbnail took $tries reads before its place could be read")
+                if (tries > 1) note("- A thumbnail on screen took $tries reads before its place could be read")
                 waitFor("look '$name' chosen", 8_000) { camera().uiState.value.working.look.label == name }
                 device.wait(Until.findObject(By.text(name)), 5_000) ?: error("the chosen look's name '$name' is not shown above it")
                 shot("look-picked")
