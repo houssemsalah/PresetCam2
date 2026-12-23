@@ -1,0 +1,26 @@
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ViewfinderFrameCostTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.ViewfinderFrameCostTest:
+INSTRUMENTATION_STATUS: test=oneViewfinderCopyFitsInAFrame
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: frame-cost=getBitmap 351.4 ms median (p90 584.4, max 584.4) on the main thread; ViewfinderCopier 3.9 ms median (p90 8.5, max 47.0) on the main thread, 69.8 ms until the copy is ready, 30 copies of 270x360 (PERFORMANCE)
+INSTRUMENTATION_STATUS: framing=copier 270x360 vs getBitmap scaled 270x360, mean difference 3.65 of 255
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ViewfinderFrameCostTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=oneViewfinderCopyFitsInAFrame
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 18.029
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1

@@ -1,0 +1,488 @@
+--------- beginning of system
+12-23 17:45:35.820   633   870 D OomAdjuster: Not killing cached processes
+--------- beginning of main
+12-23 17:45:35.851   510   510 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-G' '16M''
+12-23 17:45:35.945   510   510 I adbd    : adbd service requested 'shell,v2,raw:am instrument -w -r -e class com.presetcam.uitest.DevelopTilesMatchTest com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner'
+12-23 17:45:35.954  5304  5304 W libprocessgroup: A JoinCgroup action in the SystemMemoryProcess profile is used for controller memory in the cgroup v2 hierarchy and will be ignored
+12-23 17:45:35.954  5304  5304 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/cpuctl/top-app/tasks: Permission denied
+12-23 17:45:35.954  5304  5304 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/blkio/tasks: Permission denied
+12-23 17:45:35.954  5304  5304 E libprocessgroup: set_timerslack_ns write failed: Operation not permitted
+12-23 17:45:35.992  5302  5302 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-23 17:45:35.994  5302  5302 I AndroidRuntime: Using default boot image
+12-23 17:45:35.994  5302  5302 I AndroidRuntime: Leaving lock profiling enabled
+12-23 17:45:35.995  5302  5302 I app_process: Core platform API enforcement reporting only by runtime option
+12-23 17:45:35.995  5302  5302 I app_process: Using generational CollectorTypeCMC GC.
+12-23 17:45:36.025  5302  5302 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-23 17:45:36.031  5302  5302 D nativeloader: Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 17:45:36.031  5302  5302 D app_process: u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/10/icu") succeeded. 
+12-23 17:45:36.031  5302  5302 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt78l.dat
+12-23 17:45:36.032  5302  5302 D nativeloader: Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 17:45:36.032  5302  5302 D nativeloader: Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 17:45:36.033  5302  5302 I app_process: Priority-to-niceness mapping: 19, 16, 13, 10, 0, -2, -4, -5, -6, -8
+12-23 17:45:36.033  5302  5302 W app_process: Unexpected CPU variant for x86: x86_64.
+12-23 17:45:36.033  5302  5302 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-23 17:45:36.045  5302  5302 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-23 17:45:36.045  5302  5302 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-23 17:45:36.046  5302  5302 I AconfigPackage: android.media.swcodec.flags is mapped to com.android.media.swcodec
+12-23 17:45:36.046  5302  5302 I AconfigPackage: com.android.permission.flags is mapped to com.android.permission
+12-23 17:45:36.046  5302  5302 I AconfigPackage: com.android.permissioncontroller.flags is mapped to com.android.permission
+12-23 17:45:36.046  5302  5302 I AconfigPackage: com.google.android.widevine.flags is mapped to com.google.android.widevine
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.icu is mapped to com.android.i18n
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.appsearch.flags is mapped to com.android.appsearch
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.uprobestats.flags is mapped to com.android.uprobestats
+12-23 17:45:36.047  5302  5302 I AconfigPackage: android.uprobestats.mainline.flags is mapped to com.android.uprobestats
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.crashrecovery.flags is mapped to com.android.crashrecovery
+12-23 17:45:36.047  5302  5302 I AconfigPackage: android.provider.flags is mapped to com.android.configinfrastructure
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.server.deviceconfig is mapped to com.android.configinfrastructure
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.art.flags is mapped to com.android.art
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.art.rw.flags is mapped to com.android.art
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.libcore is mapped to com.android.art
+12-23 17:45:36.047  5302  5302 I AconfigPackage: android.telecom.flags is mapped to com.android.telephonycore
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.internal.telecom.flags is mapped to com.android.telephonycore
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.telephony.flags is mapped to com.android.telephonycore
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.media.extractor.flags is mapped to com.android.media
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.media.metrics.flags is mapped to com.android.media
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.media.mainline.flags is mapped to com.android.media
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.wifi.flags is mapped to com.android.wifi
+12-23 17:45:36.047  5302  5302 I AconfigPackage: com.android.org.conscrypt.flags is mapped to com.android.conscrypt
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.org.conscrypt.net.flags is mapped to com.android.conscrypt
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.healthfitness.flags is mapped to com.android.healthfitness
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.healthfitness.beta is mapped to com.android.healthfitness
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.ipsec.flags is mapped to com.android.ipsec
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.nfc.module.flags is mapped to com.android.nfcservices
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.nfc.module.nonexported.flags is mapped to com.android.nfcservices
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.scheduling.flags is mapped to com.android.scheduling
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.adbd.flags is mapped to com.android.adbd
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.bluetooth.beta.flags is mapped to com.android.bt
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.bluetooth.flags is mapped to com.android.bt
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.devicelock.flags is mapped to com.android.devicelock
+12-23 17:45:36.048  5302  5302 I AconfigPackage: android.os.profiling is mapped to com.android.profiling
+12-23 17:45:36.048  5302  5302 I AconfigPackage: android.os.profiling.anomaly.beta.flags is mapped to com.android.profiling
+12-23 17:45:36.048  5302  5302 I AconfigPackage: android.os.profiling.anomaly.flags is mapped to com.android.profiling
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.os.statsd.flags is mapped to com.android.os.statsd
+12-23 17:45:36.048  5302  5302 I AconfigPackage: com.android.webapp.flags is mapped to com.android.webapp
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.rkpd.flags is mapped to com.android.rkpd
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.cellbroadcastreceiver.flags is mapped to com.android.cellbroadcast
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.adservices.flags is mapped to com.android.adservices
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.sdksandbox.flags is mapped to com.android.adservices
+12-23 17:45:36.049  5302  5302 I AconfigPackage: android.app.sdksandbox.flags is mapped to com.android.adservices
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.uwb.flags is mapped to com.android.uwb
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.ranging.flags is mapped to com.android.uwb
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.npumanager is mapped to com.android.npumanager
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.signature.flags is mapped to com.android.mediaprovider
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.providers.media.flags is mapped to com.android.mediaprovider
+12-23 17:45:36.049  5302  5302 I AconfigPackage: android.graphics.pdf.flags is mapped to com.android.mediaprovider
+12-23 17:45:36.049  5302  5302 I AconfigPackage: android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.tethering.mainline.beta is mapped to com.android.tethering
+12-23 17:45:36.049  5302  5302 I AconfigPackage: android.net.http is mapped to com.android.tethering
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.tethering.readonly.flags is mapped to com.android.tethering
+12-23 17:45:36.049  5302  5302 I AconfigPackage: android.net.vcn is mapped to com.android.tethering
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.net.flags is mapped to com.android.tethering
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.tethering.flags is mapped to com.android.tethering
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.tethering.beta.test is mapped to com.android.tethering
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.nearby.flags is mapped to com.android.tethering
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.net.thread.flags is mapped to com.android.tethering
+12-23 17:45:36.049  5302  5302 I AconfigPackage: android.net.http.flags is mapped to com.android.tethering
+12-23 17:45:36.049  5302  5302 I AconfigPackage: com.android.system.virtualmachine.flags is mapped to com.android.virt
+12-23 17:45:36.049  5302  5302 E FeatureFlagsImplExport: android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
+12-23 17:45:36.050  5302  5302 D UiAutomationConnection: Created on user UserHandle{0}
+12-23 17:45:36.051   633   932 I ActivityManager: Force stopping com.presetcam.debug appid=10237 user=0: start instr
+12-23 17:45:36.053   633   932 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 10237, packageName = null, attributionTag = null, token = android.os.Binder@b7c5290, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-23 17:45:36.060   421   445 I netd    : tetherGetStats() -> {[]} <0.27ms>
+12-23 17:45:36.060   426   426 D Zygote  : Forked child process 5314
+12-23 17:45:36.060   633   667 I ActivityManager: Start proc 5314:com.presetcam.debug/u0a237 for added application com.presetcam.debug
+12-23 17:45:36.062  5314  5314 I libprocessgroup: Created cgroup /sys/fs/cgroup/apps/uid_10237/pid_5314
+12-23 17:45:36.080  5314  5314 I Zygote  : Process 5314 created for com.presetcam.debug
+12-23 17:45:36.080  5314  5314 I presetcam.debug: Late-enabling -Xcheck:jni
+12-23 17:45:36.089  5314  5314 I presetcam.debug: Using generational CollectorTypeCMC GC.
+12-23 17:45:36.090  5314  5314 W presetcam.debug: Unexpected CPU variant for x86: x86_64.
+12-23 17:45:36.090  5314  5314 W presetcam.debug: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-23 17:45:36.092   510   548 I adbd    : jdwp connection from 5314
+12-23 17:45:36.095  5314  5314 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-23 17:45:36.108  5314  5314 W ActivityThread: Package uses different ABI(s) than its instrumentation: package[com.presetcam.debug]: x86_64, null instrumentation[com.presetcam.debug.test]: null, null
+12-23 17:45:36.111  5314  5314 W presetcam.debug: ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]} | PCL[])
+12-23 17:45:36.112  5314  5314 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187])
+12-23 17:45:36.112  5314  5314 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796])
+12-23 17:45:36.169  5264  5264 E libnfc_nci: Timeout waiting for NFC AIDL service (future).
+12-23 17:45:36.170  5264  5264 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: Failed to retrieve the NFC AIDL!
+12-23 17:45:36.170  5264  5264 E libnfc_nci: Exit current process to recover.
+12-23 17:45:36.199   633   932 I ActivityManager: Process com.google.android.nfc (pid 5264) has died: pers PER 
+12-23 17:45:36.199   426   426 I Zygote  : Process 5264 exited cleanly (0)
+12-23 17:45:36.200   633   932 W ActivityManager: Re-adding persistent process ProcessRecord{5db3efa 5264:com.google.android.nfc/1027}
+12-23 17:45:36.200   633   932 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 1027, packageName = null, attributionTag = null, token = android.os.Binder@b7c5290, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-23 17:45:36.203   633   668 I libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1027/pid_5264
+12-23 17:45:36.206   426   426 D Zygote  : Forked child process 5328
+12-23 17:45:36.207  5328  5328 I libprocessgroup: Created cgroup /sys/fs/cgroup/system/uid_1027/pid_5328
+12-23 17:45:36.209   633   667 I ActivityManager: Start proc 5328:com.google.android.nfc/1027 for restart com.google.android.nfc
+12-23 17:45:36.220  5328  5328 I Zygote  : Process 5328 created for com.google.android.nfc
+12-23 17:45:36.221  5328  5328 I gle.android.nfc: Using generational CollectorTypeCMC GC.
+12-23 17:45:36.221  5328  5328 W gle.android.nfc: Unexpected CPU variant for x86: x86_64.
+12-23 17:45:36.221  5328  5328 W gle.android.nfc: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-23 17:45:36.223  5328  5328 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-23 17:45:36.228  5328  5328 D CompatChangeReporter: Compat change id reported: 333566037; UID 1027; state: ENABLED
+12-23 17:45:36.228  5328  5328 D nativeloader: Configuring clns-shared-9 for other apk /apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/NfcNciApexGoogle.apk. target_sdk_version=37, uses_libraries=, library_path=/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/lib/x86_64:/system/lib64:/system_ext/lib64, permitted_path=/data:/mnt/expand:/data/user_de/0/com.google.android.nfc:/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100:/system/lib64:/system_ext/lib64
+12-23 17:45:36.229  5328  5328 D nativeloader: InitApexLibraries:
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_adservices: libhpke_jni.so:libtflite_support_classifiers_native.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_appsearch: libappsearchservice.so:libicing_anywhere.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_art: libartservice.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_bt: libbluetooth_jni.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_conscrypt: libjavacrypto.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_mediaprovider: libpdfclient.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_nfcservices: libnfc_nci_jni.so:libnfc_rust_jni.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_npumanager: libnpumanager_service_jni.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_ondevicepersonalization: libfcp_cpp_dep_jni.so:libfcp_hpke_jni.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_os_statsd: libstats_jni.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_profiling: libanomaly_detector_service_jni.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_tethering: libandroid_net_connectivity_com_android_net_module_util_jni.so:libandroid_net_connectivity_com_android_net_module_util_jni_CommonConnectivityJni.so:libcrypto_httpengine.so:libframework-connectivity-jni.so:libframework-connectivity-tiramisu-jni.so:libhttpengine.so:libservice-connectivity.so:libservice-thread-jni.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_android_uwb: libuwb_uci_jni_rust.so
+12-23 17:45:36.229  5328  5328 D nativeloader:   com_andr
+12-23 17:45:36.231  5328  5328 D ActivityThread: Set OS env TMPDIR to /data/user_de/0/com.google.android.nfc/cache
+12-23 17:45:36.231  5328  5328 V GraphicsEnvironment: Currently set values for:
+12-23 17:45:36.231  5328  5328 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-23 17:45:36.232  5328  5328 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-23 17:45:36.232  5328  5328 V GraphicsEnvironment: com.google.android.nfc is not listed in per-application setting
+12-23 17:45:36.232  5328  5328 V GraphicsEnvironment: No special selections for ANGLE, returning default driver choice
+12-23 17:45:36.232  5328  5328 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-23 17:45:36.233  5328  5328 D CompatChangeReporter: Compat change id reported: 407952621; UID 1027; state: ENABLED
+12-23 17:45:36.233  5328  5328 D CompatChangeReporter: Compat change id reported: 419020719; UID 1027; state: ENABLED
+12-23 17:45:36.239  5328  5328 I RegisteredComponentCache: generateComponentsList: New Components => 
+12-23 17:45:36.239  5328  5328 I RegisteredComponentCache: ComponentInfo: ResolveInfo{1487cfe com.google.android.tag/com.android.apps.tag.TagViewer m=0x108000 userHandle=UserHandle{0}}, techs: android.nfc.tech.Ndef, 
+12-23 17:45:36.239  5328  5328 I RegisteredComponentCache: generateComponentsList: Removed Components => 
+12-23 17:45:36.240  5328  5339 D CompatChangeReporter: Compat change id reported: 458413887; UID 1027; state: ENABLED
+12-23 17:45:36.241  5328  5340 I NfcEventLog: readListFromLogFile: No NFC events found in log file
+12-23 17:45:36.243  5328  5328 I NfcService: Starting NFC service
+12-23 17:45:36.243  5328  5328 I NativeNfcManager: Loading C NFC Support
+12-23 17:45:36.246  5328  5328 D nativeloader: Load libnfc_nci_jni.so using class loader ns clns-shared-9 (caller=/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/NfcNciApexGoogle.apk): ok
+12-23 17:45:36.246  5328  5328 I libnfc_nci: JNI_OnLoad: NFC Service: loading nci JNI
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - Parsing file '/apex/com.android.nfcservices/etc/libnfc-nci.conf'
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [NFC_DEBUG_ENABLED] = 0
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [NFA_STORAGE] = "/data/nfc"
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [PRESERVE_STORAGE] = 0x01
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [POLLING_TECH_MASK] = 0x0F
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [UICC_LISTEN_TECH_MASK] = 0x07
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [NFA_MAX_EE_SUPPORTED] = 0x02
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [AID_FOR_EMPTY_SELECT] = {08:A0:00:00:01:51:00:00:00}
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [AID_MATCHING_MODE] = 0x01
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [NCI_RESET_TYPE] = 0x00
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [PRESENCE_CHECK_RETRY_COUNT] = 0
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [EUICC_MEP_MODE] = 0x03
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [NFCEE_EVENT_RF_DISCOVERY_OPTION] = 0x00
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [OPTIMIZE_ROUTING_TABLE_UPDATE] = 0x00
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [NFA_EE_ROUTE_DEBOUNCE_TIMER] = 0x01
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [KOVIO_PRESENCE_CHECK_TYPE] = 0x00
+12-23 17:45:36.246  5328  5328 I libnfc_nci: ConfigFile - [RECOVERY_OPTION] = 1
+12-23 17:45:36.246  5328  5328 I libnfc_nci: NfcAdaptation:440
+12-23 17:45:36.246  5328  5328 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: INfc::getService()
+12-23 17:45:36.250   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.2::INfc/default in either framework or device VINTF manifest.
+12-23 17:45:36.251   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.1::INfc/default in either framework or device VINTF manifest.
+12-23 17:45:36.251   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.0::INfc/default in either framework or device VINTF manifest.
+--------- beginning of kernel
+12-23 17:45:36.406     0     0 I servicemanager: Caller(pid=5328,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-23 17:45:36.409     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 274 (/system/bin/servicemanager)
+12-23 17:45:36.412     0     0 I servicemanager: Caller(pid=5328,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-23 17:45:36.257   274  5342 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-23 17:45:36.302  5314  5314 D nativeloader: Configuring clns-9 for other apk /system/framework/android.test.runner.jar:/system/framework/android.test.mock.jar:/system/framework/android.test.base.jar:/data/app/~~a1BAHawx5Pf3Ppky-lc3GA==/com.presetcam.debug.test-KyIGDIXMbyCxsk-BAQXDYQ==/base.apk:/data/app/~~YSSTJkXXjJrAFUB_jYf-mQ==/com.presetcam.debug-evxQoi9dk8Jm7MnTEyuKKw==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~a1BAHawx5Pf3Ppky-lc3GA==/com.presetcam.debug.test-KyIGDIXMbyCxsk-BAQXDYQ==/lib/x86_64:/data/app/~~YSSTJkXXjJrAFUB_jYf-mQ==/com.presetcam.debug-evxQoi9dk8Jm7MnTEyuKKw==/lib/x86_64:/data/app/~~a1BAHawx5Pf3Ppky-lc3GA==/com.presetcam.debug.test-KyIGDIXMbyCxsk-BAQXDYQ==/base.apk!/lib/x86_64:/data/app/~~YSSTJkXXjJrAFUB_jYf-mQ==/com.presetcam.debug-evxQoi9dk8Jm7MnTEyuKKw==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.presetcam.debug
+12-23 17:45:36.306  5314  5314 D ActivityThread: Set OS env TMPDIR to /data/user/0/com.presetcam.debug/cache
+12-23 17:45:36.307  5314  5314 V GraphicsEnvironment: Currently set values for:
+12-23 17:45:36.307  5314  5314 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-23 17:45:36.307  5314  5314 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-23 17:45:36.307  5314  5314 V GraphicsEnvironment: com.presetcam.debug is not listed in per-application setting
+12-23 17:45:36.307  5314  5314 V GraphicsEnvironment: No special selections for ANGLE, returning default driver choice
+12-23 17:45:36.307  5314  5314 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-23 17:45:36.308  5314  5314 D ApplicationLoaders: Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-23 17:45:36.309  5314  5314 D nativeloader: Configuring clns-10 for other apk /system/framework/android.test.mock.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~a1BAHawx5Pf3Ppky-lc3GA==/com.presetcam.debug.test-KyIGDIXMbyCxsk-BAQXDYQ==/lib/x86_64:/data/app/~~YSSTJkXXjJrAFUB_jYf-mQ==/com.presetcam.debug-evxQoi9dk8Jm7MnTEyuKKw==/lib/x86_64, permitted_path=/data:/mnt/expand
+12-23 17:45:36.310  5314  5314 D ApplicationLoaders: Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-23 17:45:36.310  5314  5314 D nativeloader: Configuring clns-11 for other apk /system/framework/android.test.runner.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~a1BAHawx5Pf3Ppky-lc3GA==/com.presetcam.debug.test-KyIGDIXMbyCxsk-BAQXDYQ==/lib/x86_64:/data/app/~~YSSTJkXXjJrAFUB_jYf-mQ==/com.presetcam.debug-evxQoi9dk8Jm7MnTEyuKKw==/lib/x86_64, permitted_path=/data:/mnt/expand
+12-23 17:45:36.312  5314  5314 W presetcam.debug: ClassLoaderContext shared library size mismatch. Expected=2, found=3 (PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]} | PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~a1BAHawx5Pf3Ppky-lc3GA==/com.presetcam.debug.test-KyIGDIXMbyCxsk-BAQXDYQ==/base.apk*3511604269:/data/app/~~YSSTJkXXjJrAFUB_jYf-mQ==/com.presetcam.debug-evxQoi9dk8Jm7MnTEyuKKw==/base.apk*1945327079])
+12-23 17:45:36.312  5314  5314 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~a1BAHawx5Pf3Ppky-lc3GA==/com.presetcam.debug.test-KyIGDIXMbyCxsk-BAQXDYQ==/base.apk*3511604269:/data/app/~~YSSTJkXXjJrAFUB_jYf-mQ==/com.presetcam.debug-evxQoi9dk8Jm7MnTEyuKKw==/base.apk*1945327079])
+12-23 17:45:36.313  5314  5314 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~a1BAHawx5Pf3Ppky-lc3GA==/com.presetcam.debug.test-KyIGDIXMbyCxsk-BAQXDYQ==/base.apk*3511604269:/data/app/~~YSSTJkXXjJrAFUB_jYf-mQ==/com.presetcam.debug-evxQoi9dk8Jm7MnTEyuKKw==/base.apk*1945327079])
+12-23 17:45:36.471  5314  5314 I AndroidJUnitRunner: newApplication com.presetcam.PresetCamApp
+12-23 17:45:36.490  5314  5314 D WM-WrkMgrInitializer: Initializing WorkManager with default configuration.
+12-23 17:45:36.497  5314  5314 I AndroidJUnitRunner: onCreate Bundle[mParcelledData.dataSize=116]
+12-23 17:45:36.498  5314  5314 D AndroidJUnitRunner: Use the raw file system for managing file I/O.
+12-23 17:45:36.532  5314  5314 V TestEventClient: No service name argument was given (testDiscoveryService, testRunEventService or orchestratorService)
+12-23 17:45:36.532  5314  5346 D AndroidJUnitRunner: onStart is called.
+12-23 17:45:36.580  5314  5314 D AudioSystem: onNewService: media.audio_policy service obtained 0x7a7e76c9a630
+12-23 17:45:36.580  5314  5314 D AudioSystem: getService: IAudioPolicyService retrieved: 0x7a7e76c9a630  cached: 0x7a7e76c9a630
+12-23 17:45:36.580  5314  5314 I AudioPortEventHandler: init: AudioPortEventHandler successfully initialized
+12-23 17:45:36.584  5314  5350 I AudioManager: broadcastDeviceListChange_sync: device update event from native but no device diff found
+12-23 17:45:36.608  5314  5314 I PresetCamDiag: === App start: PresetCam 1.20.2 (30, debug) ===
+12-23 17:45:36.616  5314  5346 I InstrConnection: Could not send broadcast or register receiver (isolatedProcess?)
+12-23 17:45:36.622  5314  5346 I TestRunner: run started: 1 tests
+12-23 17:45:36.622  5314  5346 I TestRunner: started: tiledDevelopEqualsOnePass(com.presetcam.uitest.DevelopTilesMatchTest)
+12-23 17:45:36.747  5314  5357 I GFXSTREAM: [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+12-23 17:45:36.747  5314  5357 I GFXSTREAM: [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+12-23 17:45:36.751  5314  5357 W libc    : Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-23 17:45:37.259  5328  5341 W libbinder.ServiceManagerCppClient: Waited one second for android.hardware.nfc.INfc/default (is service started? Number of threads started in the threadpool: 16. Are binder threads started and available?)
+12-23 17:45:37.265  1684  2220 I libbinder.IPCThreadState: oneway function results for code 2 on binder at 0x7a7e86c341d0 will be dropped but finished with status UNKNOWN_TRANSACTION
+12-23 17:45:37.414     0     0 I servicemanager: Caller(pid=5328,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-23 17:45:37.269   274  5358 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-23 17:45:37.422     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 274 (/system/bin/servicemanager)
+12-23 17:45:37.424     0     0 I servicemanager: Caller(pid=5328,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-23 17:45:37.674   633   796 I WifiScanningService: Registering listener= com.android.server.wifi.scanner.WifiScannerInternal$ScanListener@fef9657 uid=1000 packageName=null workSource=WorkSource{1000}
+12-23 17:45:37.674   633   796 I WifiScanningService: start scan: ClientInfo[uid=1000, package=null, attributionTag=null, com.android.server.wifi.scanner.WifiScannerInternal$ScanListener@fef9657] package null AttributionTag null
+12-23 17:45:37.674   633   796 I WifiScanningService: addSingleScanRequest: ClientInfo[uid=1000, package=null, attributionTag=null, com.android.server.wifi.scanner.WifiScannerInternal$ScanListener@fef9657],WorkSource{1010}, ScanSettings {  type:HIGH ACCURACY band:24Ghz & 5Ghz (DFS incl) & 6Ghz ignoreLocationSettings:false period:0 reportEvents:3 numBssidsPerScan:0 maxScansToCache:0 rnrSetting:1 6GhzPscOnlyEnabled:true channels:[  ]  } 
+12-23 17:45:37.674   633   796 D WifiScanningService: replySucceeded onSuccess
+12-23 17:45:37.674   633   796 E Nl80211Native: getChannelsMhzForBand: Wiphy index not recorded for band 8
+12-23 17:45:37.674   633   796 E Nl80211Native: getChannelsMhzForBand: Wiphy index not recorded for band 16
+12-23 17:45:37.674   633   796 D Nl80211Native: Ignoring unsupported scan type 2
+12-23 17:45:37.674   633   796 I Nl80211Proxy: Sending Nl80211 message: GenericNetlinkMsg{ nlHeader{StructNlMsgHdr{ nlmsg_len{352}, nlmsg_type{30()}, nlmsg_flags{5(NLM_F_REQUEST|NLM_F_ACK)}, nlmsg_seq{16}, nlmsg_pid{0} }}, genNlHeader{StructGenNlMsgHdr{ command{33}, version{1}, reserved{0} }}, attributes{[StructNlAttr{ nla_len{8}, nla_type{-32723}, nla_value{04000000}, }, StructNlAttr{ nla_len{8}, nla_type{3}, nla_value{0F000000}, }, StructNlAttr{ nla_len{308}, nla_type{-32724}, nla_value{080000006C09000008000100710900000800020076090000080003007B09000008000400800900000800050085090000080006008A090000080007008F0900000800080094090000080009009909000008000A009E09000008000B00A309000008000C00A809000008000D00B409000008000E003C14000008000F005014000008001000641400000800110078140000080012008C14000008001300A014000008001400B414000008001500C8140000080016007C150000080017009015000008001800A415000008001900B815000008001A00CC15000008001B00E015000008001C00F415000008001D000816000008001E001C16000008001F0030160000080020004416000008002100711600000800220085160000080023009916000008002400AD16000008002500C1160000}, }, StructNlAttr{ nla_len{8}, nla_type{158}, nla_value{08000000}, }]} }
+12-23 17:45:37.674   891   891 D wpa_supplicant: nl80211: Drv Event 33 (NL80211_CMD_TRIGGER_SCAN) received for wlan0
+12-23 17:45:37.674   891   891 D wpa_supplicant: wlan0: nl80211: Scan trigger
+12-23 17:45:37.674   891   891 D wpa_supplicant: wlan0: Event SCAN_STARTED (47) received
+12-23 17:45:37.674   891   891 D wpa_supplicant: wlan0: External program started a scan
+12-23 17:45:37.675   633   792 V WifiConnectivityManager: schedulePeriodicScanTimer intervalMs 160000
+12-23 17:45:37.675   633   796 I Nl80211Proxy: Received NLMSG_ERROR with error 0 for message GenericNetlinkMsg{ nlHeader{StructNlMsgHdr{ nlmsg_len{352}, nlmsg_type{30()}, nlmsg_flags{5(NLM_F_REQUEST|NLM_F_ACK)}, nlmsg_seq{16}, nlmsg_pid{0} }}, genNlHeader{StructGenNlMsgHdr{ command{33}, version{1}, reserved{0} }}, attributes{[StructNlAttr{ nla_len{8}, nla_type{-32723}, nla_value{04000000}, }, StructNlAttr{ nla_len{8}, nla_type{3}, nla_value{0F000000}, }, StructNlAttr{ nla_len{308}, nla_type{-32724}, nla_value{080000006C09000008000100710900000800020076090000080003007B09000008000400800900000800050085090000080006008A090000080007008F0900000800080094090000080009009909000008000A009E09000008000B00A309000008000C00A809000008000D00B409000008000E003C14000008000F005014000008001000641400000800110078140000080012008C14000008001300A014000008001400B414000008001500C8140000080016007C150000080017009015000008001800A415000008001900B815000008001A00CC15000008001B00E015000008001C00F415000008001D000816000008001E001C16000008001F0030160000080020004416000008002100711600000800220085160000080023009916000008002400AD16000008002500C1160000}, }, StructNlAttr{ nla_len{8}, nla_type{158}, nla_value{08000000}, }]} }
+12-23 17:45:38.267  5328  5341 W libbinder.ServiceManagerCppClient: Waited one second for android.hardware.nfc.INfc/default (is service started? Number of threads started in the threadpool: 16. Are binder threads started and available?)
+12-23 17:45:38.422     0     0 I servicemanager: Caller(pid=5328,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-23 17:45:38.428     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 274 (/system/bin/servicemanager)
+12-23 17:45:38.431     0     0 I servicemanager: Caller(pid=5328,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-23 17:45:38.276   274  5359 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-23 17:45:39.251  5328  5328 E libnfc_nci: Timeout waiting for NFC AIDL service (future).
+12-23 17:45:39.251  5328  5328 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: Failed to retrieve the NFC AIDL!
+12-23 17:45:39.251  5328  5328 E libnfc_nci: Exit current process to recover.
+12-23 17:45:39.256   633   710 I ActivityManager: Process com.google.android.nfc (pid 5328) has died: pers PER 
+12-23 17:45:39.257   633   710 W ActivityManager: Re-adding persistent process ProcessRecord{5db3efa 5328:com.google.android.nfc/1027}
+12-23 17:45:39.257   633   710 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 1027, packageName = null, attributionTag = null, token = android.os.Binder@b7c5290, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-23 17:45:39.257   633   668 I libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1027/pid_5328
+12-23 17:45:39.263   426   426 I Zygote  : Process 5328 exited cleanly (0)
+12-23 17:45:39.268   426   426 D Zygote  : Forked child process 5360
+12-23 17:45:39.268   633   667 I ActivityManager: Start proc 5360:com.google.android.nfc/1027 for restart com.google.android.nfc
+12-23 17:45:39.270  5360  5360 I libprocessgroup: Created cgroup /sys/fs/cgroup/system/uid_1027/pid_5360
+12-23 17:45:39.285  5360  5360 I Zygote  : Process 5360 created for com.google.android.nfc
+12-23 17:45:39.285  5360  5360 I gle.android.nfc: Using generational CollectorTypeCMC GC.
+12-23 17:45:39.285  5360  5360 W gle.android.nfc: Unexpected CPU variant for x86: x86_64.
+12-23 17:45:39.285  5360  5360 W gle.android.nfc: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-23 17:45:39.288  5360  5360 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-23 17:45:39.293  5360  5360 D CompatChangeReporter: Compat change id reported: 333566037; UID 1027; state: ENABLED
+12-23 17:45:39.294  5360  5360 D nativeloader: Configuring clns-shared-9 for other apk /apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/NfcNciApexGoogle.apk. target_sdk_version=37, uses_libraries=, library_path=/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/lib/x86_64:/system/lib64:/system_ext/lib64, permitted_path=/data:/mnt/expand:/data/user_de/0/com.google.android.nfc:/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100:/system/lib64:/system_ext/lib64
+12-23 17:45:39.295  5360  5360 D nativeloader: InitApexLibraries:
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_adservices: libhpke_jni.so:libtflite_support_classifiers_native.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_appsearch: libappsearchservice.so:libicing_anywhere.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_art: libartservice.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_bt: libbluetooth_jni.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_conscrypt: libjavacrypto.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_mediaprovider: libpdfclient.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_nfcservices: libnfc_nci_jni.so:libnfc_rust_jni.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_npumanager: libnpumanager_service_jni.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_ondevicepersonalization: libfcp_cpp_dep_jni.so:libfcp_hpke_jni.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_os_statsd: libstats_jni.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_profiling: libanomaly_detector_service_jni.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_tethering: libandroid_net_connectivity_com_android_net_module_util_jni.so:libandroid_net_connectivity_com_android_net_module_util_jni_CommonConnectivityJni.so:libcrypto_httpengine.so:libframework-connectivity-jni.so:libframework-connectivity-tiramisu-jni.so:libhttpengine.so:libservice-connectivity.so:libservice-thread-jni.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_android_uwb: libuwb_uci_jni_rust.so
+12-23 17:45:39.295  5360  5360 D nativeloader:   com_andr
+12-23 17:45:39.297  5360  5360 D ActivityThread: Set OS env TMPDIR to /data/user_de/0/com.google.android.nfc/cache
+12-23 17:45:39.298  5360  5360 V GraphicsEnvironment: Currently set values for:
+12-23 17:45:39.298  5360  5360 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-23 17:45:39.298  5360  5360 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-23 17:45:39.298  5360  5360 V GraphicsEnvironment: com.google.android.nfc is not listed in per-application setting
+12-23 17:45:39.298  5360  5360 V GraphicsEnvironment: No special selections for ANGLE, returning default driver choice
+12-23 17:45:39.298  5360  5360 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-23 17:45:39.299  5360  5360 D CompatChangeReporter: Compat change id reported: 407952621; UID 1027; state: ENABLED
+12-23 17:45:39.299  5360  5360 D CompatChangeReporter: Compat change id reported: 419020719; UID 1027; state: ENABLED
+12-23 17:45:39.309  5360  5360 I RegisteredComponentCache: generateComponentsList: New Components => 
+12-23 17:45:39.309  5360  5360 I RegisteredComponentCache: ComponentInfo: ResolveInfo{1487cfe com.google.android.tag/com.android.apps.tag.TagViewer m=0x108000 userHandle=UserHandle{0}}, techs: android.nfc.tech.Ndef, 
+12-23 17:45:39.309  5360  5360 I RegisteredComponentCache: generateComponentsList: Removed Components => 
+12-23 17:45:39.313  5360  5372 D CompatChangeReporter: Compat change id reported: 458413887; UID 1027; state: ENABLED
+12-23 17:45:39.314  5360  5372 I NfcEventLog: readListFromLogFile: No NFC events found in log file
+12-23 17:45:39.316  5360  5360 I NfcService: Starting NFC service
+12-23 17:45:39.316  5360  5360 I NativeNfcManager: Loading C NFC Support
+12-23 17:45:39.319  5360  5360 D nativeloader: Load libnfc_nci_jni.so using class loader ns clns-shared-9 (caller=/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/NfcNciApexGoogle.apk): ok
+12-23 17:45:39.319  5360  5360 I libnfc_nci: JNI_OnLoad: NFC Service: loading nci JNI
+12-23 17:45:39.320  5360  5360 I libnfc_nci: ConfigFile - Parsing file '/apex/com.android.nfcservices/etc/libnfc-nci.conf'
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [NFC_DEBUG_ENABLED] = 0
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [NFA_STORAGE] = "/data/nfc"
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [PRESERVE_STORAGE] = 0x01
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [POLLING_TECH_MASK] = 0x0F
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [UICC_LISTEN_TECH_MASK] = 0x07
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [NFA_MAX_EE_SUPPORTED] = 0x02
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [AID_FOR_EMPTY_SELECT] = {08:A0:00:00:01:51:00:00:00}
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [AID_MATCHING_MODE] = 0x01
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [NCI_RESET_TYPE] = 0x00
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [PRESENCE_CHECK_RETRY_COUNT] = 0
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [EUICC_MEP_MODE] = 0x03
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [NFCEE_EVENT_RF_DISCOVERY_OPTION] = 0x00
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [OPTIMIZE_ROUTING_TABLE_UPDATE] = 0x00
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [NFA_EE_ROUTE_DEBOUNCE_TIMER] = 0x01
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [KOVIO_PRESENCE_CHECK_TYPE] = 0x00
+12-23 17:45:39.323  5360  5360 I libnfc_nci: ConfigFile - [RECOVERY_OPTION] = 1
+12-23 17:45:39.323  5360  5360 I libnfc_nci: NfcAdaptation:440
+12-23 17:45:39.323  5360  5360 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: INfc::getService()
+12-23 17:45:39.324   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.2::INfc/default in either framework or device VINTF manifest.
+12-23 17:45:39.324   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.1::INfc/default in either framework or device VINTF manifest.
+12-23 17:45:39.324   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.0::INfc/default in either framework or device VINTF manifest.
+12-23 17:45:39.479     0     0 I servicemanager: Caller(pid=5360,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-23 17:45:39.490     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 274 (/system/bin/servicemanager)
+12-23 17:45:39.492     0     0 I servicemanager: Caller(pid=5360,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-23 17:45:39.338   274  5374 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-23 17:45:39.760   421   445 I netd    : tetherGetStats() -> {[]} <0.46ms>
+12-23 17:45:40.338  5360  5373 W libbinder.ServiceManagerCppClient: Waited one second for android.hardware.nfc.INfc/default (is service started? Number of threads started in the threadpool: 16. Are binder threads started and available?)
+12-23 17:45:40.345   274  5376 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-23 17:45:40.493     0     0 I servicemanager: Caller(pid=5360,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-23 17:45:40.498     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 274 (/system/bin/servicemanager)
+12-23 17:45:40.500     0     0 I servicemanager: Caller(pid=5360,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-23 17:45:41.343  5360  5373 W libbinder.ServiceManagerCppClient: Waited one second for android.hardware.nfc.INfc/default (is service started? Number of threads started in the threadpool: 16. Are binder threads started and available?)
+12-23 17:45:41.498     0     0 I servicemanager: Caller(pid=5360,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-23 17:45:41.505     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 274 (/system/bin/servicemanager)
+12-23 17:45:41.354   274  5377 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-23 17:45:41.509     0     0 I servicemanager: Caller(pid=5360,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-23 17:45:41.451   891   891 D wpa_supplicant: nl80211: Drv Event 34 (NL80211_CMD_NEW_SCAN_RESULTS) received for wlan0
+12-23 17:45:41.451   891   891 D wpa_supplicant: wlan0: nl80211: New scan results available
+12-23 17:45:41.451   891   891 D wpa_supplicant: nl80211: Scan probed for SSID ''
+12-23 17:45:41.451   891   891 D wpa_supplicant: nl80211: Scan included frequencies: 2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462 2467 2472 2484 5180 5200 5220 5240 5260 5280 5300 5320 5500 5520 5540 5560 5580 5600 5620 5640 5660 5680 5700 5745 5765 5785 5805 5825
+12-23 17:45:41.451   891   891 D wpa_supplicant: wlan0: Event SCAN_RESULTS (3) received
+12-23 17:45:41.451   891   891 D wpa_supplicant: nl80211: Received scan results (1 BSSes)
+12-23 17:45:41.451   891   891 D wpa_supplicant: wlan0: BSS: Start scan result update 4
+12-23 17:45:41.451   891   891 D wpa_supplicant: BSS: last_scan_res_used=1/32
+12-23 17:45:41.451   891   891 D wpa_supplicant: wlan0: New scan results available (own=0 ext=1)
+12-23 17:45:41.451   891   891 D wpa_supplicant: wlan0: Do not use results from externally requested scan operation for network selection
+12-23 17:45:41.451   633   792 D Nl80211Native: Received NL80211 broadcast: GenericNetlinkMsg{ nlHeader{StructNlMsgHdr{ nlmsg_len{372}, nlmsg_type{30()}, nlmsg_flags{0()}, nlmsg_seq{0}, nlmsg_pid{0} }}, genNlHeader{StructGenNlMsgHdr{ command{34}, version{1}, reserved{0} }}, attributes{[StructNlAttr{ nla_len{8}, nla_type{1}, nla_value{00000000}, }, StructNlAttr{ nla_len{8}, nla_type{3}, nla_value{0F000000}, }, StructNlAttr{ nla_len{12}, nla_type{153}, nla_value{0100000000000000}, }, StructNlAttr{ nla_len{308}, nla_type{44}, nla_value{080000006C09000008000100710900000800020076090000080003007B09000008000400800900000800050085090000080006008A090000080007008F0900000800080094090000080009009909000008000A009E09000008000B00A309000008000C00A809000008000D00B409000008000E003C14000008000F005014000008001000641400000800110078140000080012008C14000008001300A014000008001400B414000008001500C8140000080016007C150000080017009015000008001800A415000008001900B815000008001A00CC15000008001B00E015000008001C00F415000008001D000816000008001E001C16000008001F0030160000080020004416000008002100711600000800220085160000080023009916000008002400AD16000008002500C1160000}, }, StructNlAttr{ nla_len{8}, nla_type{45}, nla_value{04000000}, }, StructNlAttr{ nla_len{8}, nla_type{158}, nla_value{08000000}, }]} }
+12-23 17:45:41.451   633   792 D WifiNative: Scan result ready event
+12-23 17:45:41.452   633   796 I Nl80211Proxy: Sending Nl80211 message: GenericNetlinkMsg{ nlHeader{StructNlMsgHdr{ nlmsg_len{20}, nlmsg_type{30()}, nlmsg_flags{769(NLM_F_REQUEST|NLM_F_DUMP)}, nlmsg_seq{17}, nlmsg_pid{0} }}, genNlHeader{StructGenNlMsgHdr{ command{5}, version{1}, reserved{0} }}, attributes{[]} }
+12-23 17:45:41.452   633   796 I Nl80211Proxy: Received NLMSG_DONE for message GenericNetlinkMsg{ nlHeader{StructNlMsgHdr{ nlmsg_len{20}, nlmsg_type{30()}, nlmsg_flags{769(NLM_F_REQUEST|NLM_F_DUMP)}, nlmsg_seq{17}, nlmsg_pid{0} }}, genNlHeader{StructGenNlMsgHdr{ command{5}, version{1}, reserved{0} }}, attributes{[]} }
+12-23 17:45:41.452   633   796 W Nl80211Utils: Malformed NEW_INTERFACE response: missing attributes
+12-23 17:45:41.452   633   796 I Nl80211Proxy: Sending Nl80211 message: GenericNetlinkMsg{ nlHeader{StructNlMsgHdr{ nlmsg_len{28}, nlmsg_type{30()}, nlmsg_flags{769(NLM_F_REQUEST|NLM_F_DUMP)}, nlmsg_seq{18}, nlmsg_pid{0} }}, genNlHeader{StructGenNlMsgHdr{ command{32}, version{1}, reserved{0} }}, attributes{[StructNlAttr{ nla_len{8}, nla_type{3}, nla_value{0F000000}, }]} }
+12-23 17:45:41.452   633   796 I Nl80211Proxy: Received NLMSG_DONE for message GenericNetlinkMsg{ nlHeader{StructNlMsgHdr{ nlmsg_len{28}, nlmsg_type{30()}, nlmsg_flags{769(NLM_F_REQUEST|NLM_F_DUMP)}, nlmsg_seq{18}, nlmsg_pid{0} }}, genNlHeader{StructGenNlMsgHdr{ command{32}, version{1}, reserved{0} }}, attributes{[StructNlAttr{ nla_len{8}, nla_type{3}, nla_value{0F000000}, }]} }
+12-23 17:45:41.452   633   796 D WifiNative: get 1 scan results from nl80211
+12-23 17:45:41.453  1204  1725 I WifiScanner: onFullResults
+12-23 17:45:41.453   633   796 I WifiScanningService: singleScanResults: ClientInfo[uid=1000, package=null, attributionTag=null, com.android.server.wifi.scanner.WifiScannerInternal$ScanListener@fef9657],results=1
+12-23 17:45:41.453   633   796 I WifiScanningService: singleScanResults listener: ClientInfo[uid=1000, package=android, attributionTag=null, com.android.server.wifi.scanner.WifiScannerInternal$ScanListener@3336aa8],results=1
+12-23 17:45:41.453   633   792 D WifiScanRequestProxy: Scan results received
+12-23 17:45:41.454   633   792 D WifiScanRequestProxy: Received 1 scan results
+12-23 17:45:41.454   633   796 I WifiScanningService: singleScanResults listener: ClientInfo[uid=1000, package=android, attributionTag=null, com.android.server.wifi.scanner.WifiScannerInternal$ScanListener@6be566],results=1
+12-23 17:45:41.454   633   870 I WifiService: getScanResults uid=10197
+12-23 17:45:41.454   633   710 I WifiService: getScanResults uid=10197
+12-23 17:45:41.455   633   792 D WifiHealthMonitor:  2G scanResult count: 1, Above2g scanResult count: 0
+12-23 17:45:41.455   633   796 I WifiScanningService: singleScanResults listener: ClientInfo[uid=1000, package=android, attributionTag=null, com.android.server.wifi.scanner.WifiScannerInternal$ScanListener@c12f564],results=1
+12-23 17:45:41.456   633   792 I HalDevMgr: bestIfaceCreationProposal is null, requestIface=STA, existingIface=[name=wlan0 type=STA]
+12-23 17:45:41.456   633   792 V WifiConnectivityManager: Clearing blocklist for REASON_FRAMEWORK_DISCONNECT_FAST_RECONNECT
+12-23 17:45:41.456   633   792 V WifiConnectivityManager: AllSingleScanListener onResults: start network selection
+12-23 17:45:41.457   633   792 D WifiNetworkSelector: No configured networks.
+12-23 17:45:41.457   633   792 D WifiNetworkSelector: About to run SavedNetworkNominator :
+12-23 17:45:41.457   633   792 D WifiNetworkSelector: About to run NetworkSuggestionNominator :
+12-23 17:45:41.458   633   792 V WifiLastResortWatchdog: updateAvailableNetworks: size = 0
+12-23 17:45:41.458   633   796 I WifiScanningService: singleScanResults listener: ClientInfo[uid=10206, package=com.google.android.gms, attributionTag=network_location_provider, android.net.wifi.IWifiScannerListener$Stub$Proxy@2832800],results=1
+12-23 17:45:41.458   633   792 V WifiLastResortWatchdog: mWatchdogFeatureEnabled: true
+12-23 17:45:41.458   633   792 V WifiLastResortWatchdog: mWatchdogAllowedToTrigger: true
+12-23 17:45:41.458   633   792 V WifiLastResortWatchdog: mRecentAvailableNetworks: 0
+12-23 17:45:41.458   633   792 V WifiLastResortWatchdog: mSsidFailureCount:
+12-23 17:45:41.458   633   792 V WifiConnectivityManager: AllSingleScanListener:  No candidates
+12-23 17:45:41.459   633   796 I WifiScanningService: Unregistering listener= com.android.server.wifi.scanner.WifiScannerInternal$ScanListener@fef9657 uid=1000 packageName=null workSource=WorkSource{1000}
+12-23 17:45:41.868   633   870 D OomAdjuster: Not killing cached processes
+12-23 17:45:42.207   421   445 I netd    : tetherGetStats() -> {[]} <0.28ms>
+12-23 17:45:42.279  5314  5378 D ProfileInstaller: Installing profile for com.presetcam.debug
+12-23 17:45:42.324  5360  5360 E libnfc_nci: Timeout waiting for NFC AIDL service (future).
+12-23 17:45:42.325  5360  5360 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: Failed to retrieve the NFC AIDL!
+12-23 17:45:42.325  5360  5360 E libnfc_nci: Exit current process to recover.
+12-23 17:45:42.330   633   932 I ActivityManager: Process com.google.android.nfc (pid 5360) has died: pers PER 
+12-23 17:45:42.330   426   426 I Zygote  : Process 5360 exited cleanly (0)
+12-23 17:45:42.330   633   668 I libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1027/pid_5360
+12-23 17:45:42.331   633   932 W ActivityManager: Re-adding persistent process ProcessRecord{5db3efa 5360:com.google.android.nfc/1027}
+12-23 17:45:42.331   633   932 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 1027, packageName = null, attributionTag = null, token = android.os.Binder@b7c5290, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-23 17:45:42.340   426   426 D Zygote  : Forked child process 5379
+12-23 17:45:42.340   633   667 I ActivityManager: Start proc 5379:com.google.android.nfc/1027 for restart com.google.android.nfc
+12-23 17:45:42.341  5379  5379 I libprocessgroup: Created cgroup /sys/fs/cgroup/system/uid_1027/pid_5379
+12-23 17:45:42.353  5379  5379 I Zygote  : Process 5379 created for com.google.android.nfc
+12-23 17:45:42.353  5379  5379 I gle.android.nfc: Using generational CollectorTypeCMC GC.
+12-23 17:45:42.354  5379  5379 W gle.android.nfc: Unexpected CPU variant for x86: x86_64.
+12-23 17:45:42.354  5379  5379 W gle.android.nfc: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-23 17:45:42.357  5379  5379 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-23 17:45:42.363  5379  5379 D CompatChangeReporter: Compat change id reported: 333566037; UID 1027; state: ENABLED
+12-23 17:45:42.364  5379  5379 D nativeloader: Configuring clns-shared-9 for other apk /apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/NfcNciApexGoogle.apk. target_sdk_version=37, uses_libraries=, library_path=/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/lib/x86_64:/system/lib64:/system_ext/lib64, permitted_path=/data:/mnt/expand:/data/user_de/0/com.google.android.nfc:/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100:/system/lib64:/system_ext/lib64
+12-23 17:45:42.365  5379  5379 D nativeloader: InitApexLibraries:
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_adservices: libhpke_jni.so:libtflite_support_classifiers_native.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_appsearch: libappsearchservice.so:libicing_anywhere.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_art: libartservice.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_bt: libbluetooth_jni.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_conscrypt: libjavacrypto.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_mediaprovider: libpdfclient.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_nfcservices: libnfc_nci_jni.so:libnfc_rust_jni.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_npumanager: libnpumanager_service_jni.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_ondevicepersonalization: libfcp_cpp_dep_jni.so:libfcp_hpke_jni.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_os_statsd: libstats_jni.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_profiling: libanomaly_detector_service_jni.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_tethering: libandroid_net_connectivity_com_android_net_module_util_jni.so:libandroid_net_connectivity_com_android_net_module_util_jni_CommonConnectivityJni.so:libcrypto_httpengine.so:libframework-connectivity-jni.so:libframework-connectivity-tiramisu-jni.so:libhttpengine.so:libservice-connectivity.so:libservice-thread-jni.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_android_uwb: libuwb_uci_jni_rust.so
+12-23 17:45:42.365  5379  5379 D nativeloader:   com_andr
+12-23 17:45:42.367  5379  5379 D ActivityThread: Set OS env TMPDIR to /data/user_de/0/com.google.android.nfc/cache
+12-23 17:45:42.367  5379  5379 V GraphicsEnvironment: Currently set values for:
+12-23 17:45:42.367  5379  5379 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-23 17:45:42.367  5379  5379 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-23 17:45:42.367  5379  5379 V GraphicsEnvironment: com.google.android.nfc is not listed in per-application setting
+12-23 17:45:42.367  5379  5379 V GraphicsEnvironment: No special selections for ANGLE, returning default driver choice
+12-23 17:45:42.368  5379  5379 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-23 17:45:42.369  5379  5379 D CompatChangeReporter: Compat change id reported: 407952621; UID 1027; state: ENABLED
+12-23 17:45:42.369  5379  5379 D CompatChangeReporter: Compat change id reported: 419020719; UID 1027; state: ENABLED
+12-23 17:45:42.376  5379  5379 I RegisteredComponentCache: generateComponentsList: New Components => 
+12-23 17:45:42.376  5379  5379 I RegisteredComponentCache: ComponentInfo: ResolveInfo{1487cfe com.google.android.tag/com.android.apps.tag.TagViewer m=0x108000 userHandle=UserHandle{0}}, techs: android.nfc.tech.Ndef, 
+12-23 17:45:42.376  5379  5379 I RegisteredComponentCache: generateComponentsList: Removed Components => 
+12-23 17:45:42.376  5379  5390 D CompatChangeReporter: Compat change id reported: 458413887; UID 1027; state: ENABLED
+12-23 17:45:42.377  5379  5391 I NfcEventLog: readListFromLogFile: No NFC events found in log file
+12-23 17:45:42.379  5379  5379 I NfcService: Starting NFC service
+12-23 17:45:42.379  5379  5379 I NativeNfcManager: Loading C NFC Support
+12-23 17:45:42.382  5379  5379 D nativeloader: Load libnfc_nci_jni.so using class loader ns clns-shared-9 (caller=/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/NfcNciApexGoogle.apk): ok
+12-23 17:45:42.382  5379  5379 I libnfc_nci: JNI_OnLoad: NFC Service: loading nci JNI
+12-23 17:45:42.382  5379  5379 I libnfc_nci: ConfigFile - Parsing file '/apex/com.android.nfcservices/etc/libnfc-nci.conf'
+12-23 17:45:42.382  5379  5379 I libnfc_nci: ConfigFile - [NFC_DEBUG_ENABLED] = 0
+12-23 17:45:42.382  5379  5379 I libnfc_nci: ConfigFile - [NFA_STORAGE] = "/data/nfc"
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [PRESERVE_STORAGE] = 0x01
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [POLLING_TECH_MASK] = 0x0F
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [UICC_LISTEN_TECH_MASK] = 0x07
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [NFA_MAX_EE_SUPPORTED] = 0x02
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [AID_FOR_EMPTY_SELECT] = {08:A0:00:00:01:51:00:00:00}
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [AID_MATCHING_MODE] = 0x01
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [NCI_RESET_TYPE] = 0x00
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [PRESENCE_CHECK_RETRY_COUNT] = 0
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [EUICC_MEP_MODE] = 0x03
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [NFCEE_EVENT_RF_DISCOVERY_OPTION] = 0x00
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [OPTIMIZE_ROUTING_TABLE_UPDATE] = 0x00
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [NFA_EE_ROUTE_DEBOUNCE_TIMER] = 0x01
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [KOVIO_PRESENCE_CHECK_TYPE] = 0x00
+12-23 17:45:42.383  5379  5379 I libnfc_nci: ConfigFile - [RECOVERY_OPTION] = 1
+12-23 17:45:42.383  5379  5379 I libnfc_nci: NfcAdaptation:440
+12-23 17:45:42.383  5379  5379 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: INfc::getService()
+12-23 17:45:42.383   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.2::INfc/default in either framework or device VINTF manifest.
+12-23 17:45:42.384   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.1::INfc/default in either framework or device VINTF manifest.
+12-23 17:45:42.384   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.0::INfc/default in either framework or device VINTF manifest.
+12-23 17:45:42.539     0     0 I servicemanager: Caller(pid=5379,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-23 17:45:42.544     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 274 (/system/bin/servicemanager)
+12-23 17:45:42.392   274  5393 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-23 17:45:42.547     0     0 I servicemanager: Caller(pid=5379,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-23 17:45:43.393  5379  5392 W libbinder.ServiceManagerCppClient: Waited one second for android.hardware.nfc.INfc/default (is service started? Number of threads started in the threadpool: 16. Are binder threads started and available?)
+12-23 17:45:43.548     0     0 I servicemanager: Caller(pid=5379,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-23 17:45:43.437   274  5394 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-23 17:45:43.586     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 274 (/system/bin/servicemanager)
+12-23 17:45:43.592     0     0 I servicemanager: Caller(pid=5379,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-23 17:45:43.710   633   870 W JobScheduler: Job didn't exist in JobStore: 1fe8ce6 #u0a189/1034 com.google.android.apps.photos/com.google.android.libraries.social.mediamonitor.MediaMonitorJobSchedulerService
+12-23 17:45:43.711   633   665 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-23 17:45:43.714   633   870 W UriGrantsManagerService: No permission grants found for com.google.android.apps.photos
+12-23 17:45:43.714   633   710 W UriGrantsManagerService: No permission grants found for com.google.android.apps.photos
+12-23 17:45:43.724   633   665 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-23 17:45:43.735   633   665 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-23 17:45:43.741   633   665 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-23 17:45:43.791   633   710 W JobInfo : Job 'com.google.android.apps.photos/com.google.android.libraries.social.async.BackgroundTaskJobService#1043' has a deadline with no functional constraints. The deadline won't improve job execution latency. Consider removing the deadline.
+12-23 17:45:44.430  5379  5392 W libbinder.ServiceManagerCppClient: Waited one second for android.hardware.nfc.INfc/default (is service started? Number of threads started in the threadpool: 16. Are binder threads started and available?)
+12-23 17:45:44.585     0     0 I servicemanager: Caller(pid=5379,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-23 17:45:44.599     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 274 (/system/bin/servicemanager)
+12-23 17:45:44.454   274  5396 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-23 17:45:44.610     0     0 I servicemanager: Caller(pid=5379,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-23 17:45:44.701  5314  5346 I TestRunner: finished: tiledDevelopEqualsOnePass(com.presetcam.uitest.DevelopTilesMatchTest)
+12-23 17:45:44.704  5314  5346 I TestRunner: run finished: 1 tests, 0 failed, 0 ignored
+12-23 17:45:44.706   633   870 I ActivityManager: Force stopping com.presetcam.debug appid=10237 user=0: finished inst
+12-23 17:45:44.708  5302  5302 I app_process: System.exit called, status: 0
+12-23 17:45:44.708  5302  5302 I AndroidRuntime: VM exiting with result code 0.
+12-23 17:45:44.709   633   870 E ActivityManager: Unable to freeze binder for 5314: -11
+12-23 17:45:44.861     0     0 I binder  : 633:870 ioctl 400c620e 7a7d869ec70c returned -11
+12-23 17:45:44.863     0     0 I binder  : 633:870 ioctl 400c620e 7a7d869ec70c returned -11
+12-23 17:45:44.711   633   870 I ActivityManager: Killing 5314:com.presetcam.debug/u0a237 (adj 0): stop com.presetcam.debug due to finished inst
+12-23 17:45:44.715   633   870 W ProcessStats: Tracking association SourceState{33831b1 system/1000 ImpFg #6612} whose proc state 5 is better than process ProcessState{21bf14c com.google.android.permissioncontroller/10234 pkg=com.google.android.permissioncontroller} proc state 14 (16 skipped)
+12-23 17:45:44.720   510   510 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-d''
+12-23 17:45:44.727   421   445 I netd    : tetherGetStats() -> {[]} <4.09ms>
+12-23 17:45:44.729   633  1814 D SensorService: Unregistering client listener for PID 5314
+12-23 17:45:44.729   510   510 I adbd    : Remote process closed the socket (on MSG_PEEK)
+12-23 17:45:44.729   633   932 V ActivityManager: Got obituary of 5314:com.presetcam.debug
+12-23 17:45:44.730   426   426 I Zygote  : Process 5314 exited due to signal 9 (Killed)
+12-23 17:45:44.882     0     0 I binder  : undelivered TRANSACTION_COMPLETE
+12-23 17:45:44.883     0     0 I binder  : undelivered transaction 290961, process died.
+12-23 17:45:44.885     0     0 I logd    : logdr: UID=2000 GID=2000 PID=5400 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
