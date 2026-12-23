@@ -32,6 +32,30 @@ object SuperResolution {
     /** Largest output this merge writes (25 MP): the scale is lowered to stay under it. */
     const val MAX_OUTPUT_PIXELS: Long = 25_000_000L
 
+    /** Accumulator memory of the strips drawn at once (about 12 MB each). */
+    const val STRIP_BYTES: Long = 12L * 1024 * 1024
+
+    /**
+     * How many of a burst's frames (the reference among them) the merge can hold at once in
+     * [heap]: every frame is kept decoded for alignment, plus the output at [scale] and [strips]
+     * strips of accumulators. A 12-frame 12 MP burst needs about 700 MB, more than the 512 MB
+     * heap, so the frames nearest the reference are kept and the rest left out. At least 1.
+     */
+    fun framesThatFit(width: Int, height: Int, frames: Int, scale: Float, strips: Int, heap: com.presetcam.domain.image.MemoryBudget.Heap): Int {
+        val frameBytes = com.presetcam.domain.image.MemoryBudget.planeBytes(width, height)
+        val outW = (width * scale).toInt()
+        val outH = (height * scale).toInt()
+        val fixed = com.presetcam.domain.image.MemoryBudget.planeBytes(outW, outH) + strips * STRIP_BYTES +
+            com.presetcam.domain.image.MemoryBudget.RESERVE_BYTES
+        val room = heap.free - fixed
+        if (frameBytes <= 0L || room <= 0L) return 1
+        return (room / frameBytes).toInt().coerceIn(1, frames.coerceAtLeast(1))
+    }
+
+    /** The [count] frame indices nearest [referenceIndex] in a burst of [size], in burst order. */
+    fun nearest(size: Int, referenceIndex: Int, count: Int): List<Int> =
+        (0 until size).sortedBy { kotlin.math.abs(it - referenceIndex) }.take(count.coerceIn(1, size)).sorted()
+
     /** Linear scale for a [width]×[height] input: 2 when it fits under [maxPixels], less otherwise. */
     fun scaleFor(width: Int, height: Int, maxPixels: Long = MAX_OUTPUT_PIXELS): Float {
         val input = width.toLong() * height

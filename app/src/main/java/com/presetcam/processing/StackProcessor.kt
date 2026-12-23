@@ -274,13 +274,22 @@ class StackProcessor(
     private suspend fun superResolve(shots: List<Shot>, referenceIndex: Int, progress: (String) -> Unit): Merged = withContext(Dispatchers.Default) {
         val started = System.currentTimeMillis()
         val reference = decode(shots[referenceIndex])
-        progress("Aligning ${shots.size} frames")
+        // Every aligned frame stays decoded until the merge, so a long burst can outgrow the heap
+        // (R-006): keep only as many frames, nearest the reference, as fit next to the output.
+        val scale = SuperResolution.scaleFor(reference.width, reference.height)
+        val strips = min(THREADS, 4)
+        val fit = SuperResolution.framesThatFit(reference.width, reference.height, shots.size, scale, strips, MemoryBudget.Heap.runtime())
+        val kept = SuperResolution.nearest(shots.size, referenceIndex, fit)
+        if (kept.size < shots.size) {
+            diagnostics.warn(TAG, "Super-resolution keeps ${kept.size} of ${shots.size} frames: memory for the rest is not free")
+        }
+        progress("Aligning ${kept.size} frames")
         // Each frame is aligned on its own thread (the alignments are independent), but decoded one
         // at a time: a decode briefly holds a 50 MB bitmap and a 50 MB pixel array, and three at
         // once would not fit in the 512 MB heap next to the frames already held.
         val decodeLock = kotlinx.coroutines.sync.Mutex()
         val others = coroutineScope {
-            shots.indices.filter { it != referenceIndex }.map { i ->
+            kept.filter { it != referenceIndex }.map { i ->
                 async(Dispatchers.Default) {
                     val frame = decodeLock.withLock { decode(shots[i]) }
                     if (frame.width != reference.width || frame.height != reference.height) null else SuperResolution.Aligned(frame, SuperResolution.align(reference, frame))
@@ -290,9 +299,8 @@ class StackProcessor(
         val aligned = System.currentTimeMillis()
         progress("Super-resolution")
         val sigma = FrameStats.noiseSigma(reference.luma(1)) * 255f
-        val scale = SuperResolution.scaleFor(reference.width, reference.height)
         // Four strips at a time: each holds about 12 MB of accumulators, and the heap is capped at 512 MB.
-        val result = SuperResolution.merge(reference, others, scale, sigma, threads = min(THREADS, 4))
+        val result = SuperResolution.merge(reference, others, scale, sigma, threads = strips)
         val note = String.format(java.util.Locale.US, "Super-resolution %.1f× from %d frames (lab)", scale, result.framesUsed)
         diagnostics.event(
             TAG,
