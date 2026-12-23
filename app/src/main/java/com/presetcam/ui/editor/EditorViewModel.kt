@@ -1,7 +1,5 @@
 package com.presetcam.ui.editor
 
-import com.presetcam.domain.develop.CopiedEdits
-import com.presetcam.domain.develop.EditClipboard
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -124,8 +122,6 @@ data class AutoAmount(val kind: AutoKind, val base: DevelopSettings, val full: M
 
 data class EditorState(
     val source: Uri? = null,
-    /** Edits copied from a photo (Copy edits), ready to paste; null when none. */
-    val copied: CopiedEdits? = null,
     val loading: Boolean = false,
     val preview: Bitmap? = null,
     val before: Bitmap? = null,
@@ -203,9 +199,6 @@ data class EditorState(
 
     /** True when the photo differs from the original. */
     val edited: Boolean get() = !document.current.isOriginal
-
-    /** True when the photo has sliders or automatic tools that Copy edits can carry to another photo. */
-    val canCopyEdits: Boolean get() = session == null && EditClipboard.copyOf(document.current) != null
 
     /** Why [tool] cannot be opened now, or null. */
     fun unavailable(tool: EditTool): String? {
@@ -323,7 +316,6 @@ class EditorViewModel(
 
     init {
         refreshLibrary(refresh = true)
-        loadCopiedEdits()
         viewModelScope.launch {
             engine.start()
             _state.update { it.copy(engine = engine.mode) }
@@ -718,30 +710,6 @@ class EditorViewModel(
         developRequests.trySend(Unit)
         if (detailArea != null) renderDetail(DETAIL_DELAY_MS)
         refreshCompare()
-    }
-
-    // --- Copy and paste edits -----------------------------------------------------------
-
-    /** Copies this photo's sliders and automatic tools, to paste on other photos. */
-    fun copyEdits() {
-        val copied = EditClipboard.copyOf(_state.value.document.current) ?: return
-        _state.update { it.copy(copied = copied, message = "Edits copied: ${copied.summary.lowercase()}") }
-        viewModelScope.launch { edits.saveCopied(copied) }
-    }
-
-    /** Pastes the copied edits as one step that Undo takes back. */
-    fun pasteEdits() {
-        val s = _state.value
-        val copied = s.copied ?: return
-        if (s.session != null) return
-        commitDocument(s.document.commit("Paste edits", EditClipboard.paste(s.document.current, copied), now()))
-    }
-
-    private fun loadCopiedEdits() {
-        viewModelScope.launch {
-            val copied = edits.loadCopied() ?: return@launch
-            _state.update { if (it.copied == null) it.copy(copied = copied) else it }
-        }
     }
 
     // --- History and versions ----------------------------------------------------------

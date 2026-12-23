@@ -2,7 +2,6 @@ package com.presetcam.data
 
 import android.content.Context
 import android.net.Uri
-import com.presetcam.domain.develop.CopiedEdits
 import com.presetcam.domain.develop.PhotoDocument
 import java.io.File
 import java.security.MessageDigest
@@ -40,17 +39,6 @@ class EditStore(context: Context) {
         trim()
     }
 
-    /** The edits last copied with Copy edits, kept so they can be pasted after the app restarts. */
-    suspend fun loadCopied(): CopiedEdits? = withContext(Dispatchers.IO) {
-        val file = File(dir.parentFile, COPIED_FILE)
-        if (!file.exists()) return@withContext null
-        runCatching { JSON.decodeFromString(CopiedEdits.serializer(), file.readText()) }.getOrNull()
-    }
-
-    suspend fun saveCopied(copied: CopiedEdits) = withContext(Dispatchers.IO) {
-        runCatching { File(dir.parentFile, COPIED_FILE).writeText(JSON.encodeToString(CopiedEdits.serializer(), copied)) }
-    }
-
     private fun trim() {
         val files = dir.listFiles { f -> f.name.endsWith(".json") } ?: return
         if (files.size <= MAX_DOCUMENTS) return
@@ -63,7 +51,6 @@ class EditStore(context: Context) {
         /** Apart from the edit reports, which the app trims on its own. */
         const val DIR: String = "edit-documents"
         private const val MAX_DOCUMENTS = 500
-        private const val COPIED_FILE = "copied-edits.json"
         private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
         fun key(address: String): String =
