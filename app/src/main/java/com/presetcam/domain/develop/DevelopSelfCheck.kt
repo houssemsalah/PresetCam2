@@ -129,8 +129,23 @@ object DevelopSelfCheck {
             "+profileOnly" to base.with(Profile.LANDSCAPE),
             "profileAlone" to DevelopSettings().with(Profile.LANDSCAPE),
             "curveAlone" to DevelopSettings().with(PointCurves.NONE.with(CurveChannel.RED, listOf(CurvePoint(0f, 0.03f), CurvePoint(0.5f, 0.54f), CurvePoint(1f, 1f)))),
+            "+profColourOnly" to Profile.effective(base.with(Profile.LANDSCAPE)).with(Profile.COLOUR),
+            "+profVibranceOnly" to base.with(DevelopParam.VIBRANCE, base[DevelopParam.VIBRANCE] + 14f),
+            "+profMixOnly" to Profile.effective(DevelopSettings().with(Profile.LANDSCAPE)).with(Profile.COLOUR)
+                .let { m -> base.with(DevelopParam.entries.filter { it.name.startsWith("MIX_") }.associateWith { m[it] }) },
+            "+profCurveOnly" to base.with(PointCurves.NONE.with(CurveChannel.MASTER, Profile.LANDSCAPE.look.curve)),
         ).joinToString(" ") { (name, s) -> "$name:${fmt(check(s))}" }
-        return "first failing as added: $firstFail; leave one out: $leaveOut; extras: $extras"
+        // Where the full check differs most: pixel index, source, CPU and GPU colours.
+        val worst = runCatching {
+            val ref = reference(analysis, settings)
+            val got = develop(settings)
+            val src = pixels()
+            fun d(i: Int) = intArrayOf(16, 8, 0).maxOf { sh -> abs(((ref[i] shr sh) and 0xFF) - ((got[i] shr sh) and 0xFF)) }
+            ref.indices.sortedByDescending { d(it) }.take(8).joinToString(" ") { i ->
+                "${i % WIDTH},${i / WIDTH} src %06x cpu %06x gpu %06x".format(src[i] and 0xFFFFFF, ref[i] and 0xFFFFFF, got[i] and 0xFFFFFF)
+            }
+        }.getOrElse { "failed: ${it.message}" }
+        return "first failing as added: $firstFail; leave one out: $leaveOut; extras: $extras; worst pixels: $worst"
     }
 
     /** A few pixels of both images as RRGGBB, corners and centre. */
