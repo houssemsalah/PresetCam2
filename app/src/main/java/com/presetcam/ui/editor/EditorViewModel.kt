@@ -1325,8 +1325,8 @@ class EditorViewModel(
             val k = EditHistory(steps).scale
             // While a finger moves a slider the photo is drawn at about screen size, so it follows
             // the finger at once; the full preview is drawn the moment the finger lifts. Detail
-            // sliders keep the full preview, since fine detail is what they change.
-            val live = (s.dragging != null && s.dragging.group != DevelopGroup.DETAIL) || s.curveDragging
+            // sliders, Texture and grain keep the full preview, since fine detail is what they change (R-035).
+            val live = com.presetcam.domain.develop.DraftPolicy.usesDraft(s.dragging, s.curveDragging)
             val source = if (live) draftOf(pixels.bitmap) else pixels.bitmap
             val target = outputFor(source.width, source.height)
             val developed = engine.develop(source, s.settings, a, fullWidth * k, fullHeight * k, clipping, target = target)
