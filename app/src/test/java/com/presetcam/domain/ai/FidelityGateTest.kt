@@ -12,10 +12,10 @@ class FidelityGateTest {
 
     @Test
     fun aFewSlightlyOffBlocksInALargePhotoPass() {
-        // The case from the screen tour: 52,224 blocks, one at 0.137, nothing else wrong.
-        val report = FidelityReport(0.0067f, 0.137f, still, 52_224, outliers = 1)
+        // The case from the screen tour: 52,224 blocks, 44 a little over 0.12 (worst 0.137), nothing else wrong.
+        val report = FidelityReport(0.0067f, 0.137f, still, 52_224, outliers = 44)
         assertTrue(report.passed)
-        assertEquals(26, FidelityReport.allowedOutliers(52_224))
+        assertEquals(104, FidelityReport.allowedOutliers(52_224))
     }
 
     @Test
