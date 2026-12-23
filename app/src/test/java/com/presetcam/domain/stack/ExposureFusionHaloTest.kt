@@ -74,4 +74,13 @@ class ExposureFusionHaloTest {
         assertTrue(ExposureFusion.moved(0.6f, 0.01f, 4f))
         assertFalse(ExposureFusion.moved(0.04f, 0.01f, 4f))
     }
+
+    @Test
+    fun aFlatPictureIsNotShiftedByTheNightAligner() {
+        // Every offset matches a flat frame equally; the search used to take the first, the largest.
+        val flat = com.presetcam.domain.image.Plane(192, 128, FloatArray(192 * 128) { 0.2f })
+        val field = Aligner.align(flat, flat.copy(), 2)
+        assertTrue("dx ${field.dx.toList().distinct()}", field.dx.all { it == 0f })
+        assertTrue("dy ${field.dy.toList().distinct()}", field.dy.all { it == 0f })
+    }
 }

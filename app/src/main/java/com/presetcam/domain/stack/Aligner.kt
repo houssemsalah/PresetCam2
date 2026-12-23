@@ -109,7 +109,7 @@ object Aligner {
         for (oy in -GLOBAL_SEARCH..GLOBAL_SEARCH) {
             for (ox in -GLOBAL_SEARCH..GLOBAL_SEARCH) {
                 val cost = sad(ref, frame, 0, 0, ref.width, ref.height, ox, oy, step = 1)
-                if (cost < best) {
+                if (better(cost, best, ox, oy, bx, by)) {
                     best = cost
                     bx = ox
                     by = oy
@@ -155,7 +155,7 @@ object Aligner {
                     for (ox in -SEARCH..SEARCH) {
                         val cost = sad(ref, frame, x0, y0, x1, y1, startX + ox, startY + oy, step = 1)
                         costs[(oy + SEARCH) * (2 * SEARCH + 1) + (ox + SEARCH)] = cost
-                        if (cost < best) {
+                        if (better(cost, best, ox, oy, bx, by)) {
                             best = cost
                             bx = ox
                             by = oy
@@ -173,6 +173,16 @@ object Aligner {
             }
         }
         return LevelField(tilesX, tilesY, TILE, ix, iy, fx, fy)
+    }
+
+    /**
+     * Whether offset ([ox], [oy]) with [cost] beats the best so far. On a tie the smaller step wins:
+     * a picture with nothing to align by (a flat sky, a clipped window) stays where it is instead of
+     * taking the first offset searched, the largest (R-009).
+     */
+    private fun better(cost: Float, best: Float, ox: Int, oy: Int, bx: Int, by: Int): Boolean {
+        val tie = abs(cost - best) <= TIE
+        return (cost < best && !tie) || (tie && ox * ox + oy * oy < bx * bx + by * by)
     }
 
     /** Vertex of the parabola through three equally spaced costs, limited to ±0.5. */
@@ -250,11 +260,7 @@ object Aligner {
             for (oy in -range..range) {
                 for (ox in -range..range) {
                     val cost = Mtb.difference(a, b, sx + ox, sy + oy)
-                    // On a tie the smaller step wins: a picture with nothing to align by (a flat
-                    // sky, a clipped window) stays where it is instead of taking the first offset
-                    // searched, the largest (R-009).
-                    val tie = abs(cost - best) <= TIE
-                    if ((cost < best && !tie) || (tie && ox * ox + oy * oy < bx * bx + by * by)) {
+                    if (better(cost, best, ox, oy, bx, by)) {
                         best = cost
                         bx = ox
                         by = oy
