@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.outlined.Panorama
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FaceRetouchingNatural
@@ -336,6 +337,7 @@ internal object ModeIcons {
         ShootingMode.PHOTO -> androidx.compose.material.icons.Icons.Outlined.PhotoCamera
         ShootingMode.VIDEO -> androidx.compose.material.icons.Icons.Outlined.Videocam
         ShootingMode.PANORAMA -> androidx.compose.material.icons.Icons.Outlined.Panorama
+        ShootingMode.SLOW_MOTION -> androidx.compose.material.icons.Icons.Outlined.SlowMotionVideo
         ShootingMode.PRO, ShootingMode.PRO_VIDEO -> null
     }
 

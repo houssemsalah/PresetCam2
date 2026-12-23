@@ -17,11 +17,13 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
     VIDEO("Video", null),
     PRO("Pro", null),
     PRO_VIDEO("Pro video", null),
+    /** Slow motion at 120 or 240 fps in a high-speed session, as on the stock camera. Needs a camera with high-speed video. */
+    SLOW_MOTION("Slow motion", null),
     /** Guided sweep: frames are taken as the phone turns and stitched on the phone. Needs no vendor extension. */
     PANORAMA("Panorama", null),
     ;
 
-    val isVideo: Boolean get() = this == VIDEO || this == PRO_VIDEO
+    val isVideo: Boolean get() = this == VIDEO || this == PRO_VIDEO || this == SLOW_MOTION
     val isPro: Boolean get() = this == PRO || this == PRO_VIDEO
 
     /** Applies this mode to [preset], keeping every value the mode does not own. */
@@ -82,8 +84,18 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
                     else -> dayMerge
                 },
             )
-            VIDEO -> manual.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto, retouch = noRetouch)
-            PRO_VIDEO -> manual.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, retouch = noRetouch)
+            // Slow-motion rates belong to Slow motion: Video and Pro video go back to a normal rate.
+            VIDEO -> manual.copy(
+                mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto, retouch = noRetouch,
+                video = preset.video.normalRate(),
+            )
+            PRO_VIDEO -> manual.copy(mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, retouch = noRetouch, video = preset.video.normalRate())
+            // High-speed sessions only run auto exposure and focus; sound is off, as on the stock camera.
+            SLOW_MOTION -> manual.copy(
+                mode = CaptureMode.VIDEO, extension = ExtensionKind.NONE, exposure = auto, focus = FocusSetting.Auto, retouch = noRetouch,
+                video = if (preset.video.fps > ExposurePlanner.MAX_NORMAL_FPS) preset.video
+                else preset.video.copy(quality = VideoQuality.FHD, fps = SLOW_MOTION_FPS, audio = false),
+            )
             // Plain processed frames from the viewfinder stream; the stitcher evens out exposure itself.
             PANORAMA -> manual.copy(
                 mode = CaptureMode.PHOTO, extension = ExtensionKind.NONE, photoFormat = PhotoFormat.JPEG, exposure = auto,
@@ -95,6 +107,7 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
     companion object {
         /** The mode a stored preset naturally opens in. */
         fun of(preset: CameraPreset): ShootingMode = when {
+            preset.mode == CaptureMode.VIDEO && preset.video.fps > ExposurePlanner.MAX_NORMAL_FPS -> SLOW_MOTION
             preset.mode == CaptureMode.VIDEO -> if (preset.exposure.isManual || preset.focus != FocusSetting.Auto) PRO_VIDEO else VIDEO
             preset.smartAuto && preset.extension == ExtensionKind.NONE -> AUTO
             preset.extension == ExtensionKind.NIGHT -> NIGHT
@@ -107,11 +120,22 @@ enum class ShootingMode(val label: String, val requiredExtension: ExtensionKind?
             else -> PHOTO
         }
 
-        /** Modes this camera can really run; extension modes are hidden when the vendor does not expose them. */
-        fun available(extensions: Set<ExtensionKind>): List<ShootingMode> =
-            entries.filter { mode -> mode.requiredExtension == null || mode.requiredExtension in extensions }
+        /** The rate Slow motion opens at: 240 fps, or the highest high-speed rate below it that the camera has. */
+        const val SLOW_MOTION_FPS: Int = 240
+
+        /**
+         * Modes this camera can really run; extension modes are hidden when the vendor does not expose
+         * them, and Slow motion when the camera has no high-speed video ([highSpeed]).
+         */
+        fun available(extensions: Set<ExtensionKind>, highSpeed: Boolean = true): List<ShootingMode> =
+            entries.filter { mode ->
+                (mode.requiredExtension == null || mode.requiredExtension in extensions) && (mode != SLOW_MOTION || highSpeed)
+            }
     }
 }
+
+/** The rate Video and Pro video use when a preset left Slow motion at 120 or 240 fps. */
+private fun VideoSettings.normalRate(): VideoSettings = if (fps > ExposurePlanner.MAX_NORMAL_FPS) copy(fps = 30, audio = true) else this
 
 /** A night stack with RAW frames or manual exposure: it opens in Pro, since Night mode is JPEG on auto exposure. */
 private val CameraPreset.isProNightStack: Boolean

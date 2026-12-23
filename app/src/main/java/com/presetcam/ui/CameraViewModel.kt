@@ -288,7 +288,7 @@ class CameraViewModel(
             selectedPresetId = e.selectedPresetId,
             working = e.working,
             mode = e.mode,
-            availableModes = ShootingMode.available(caps?.extensions.orEmpty()),
+            availableModes = ShootingMode.available(caps?.extensions.orEmpty(), highSpeed = caps?.highSpeedFps?.isNotEmpty() ?: true),
             isModified = stored != null && stored != e.working,
             plan = caps?.let { ExposurePlanner.plan(e.working.withAuto(facts.auto), it, engine.autoMetering, context) },
             capabilities = caps,
@@ -580,7 +580,9 @@ class CameraViewModel(
         val facing = if (preset.facing == CameraFacing.FRONT && device.value.hasFront) LensFacing.FRONT else LensFacing.BACK
         if (facing != edit.value.facing) device.update { it.copy(capabilities = engine.capabilities(facing)) }
         val extensions = device.value.capabilities?.extensions.orEmpty()
-        val mode = ShootingMode.of(preset).takeIf { it in ShootingMode.available(extensions) } ?: ShootingMode.PHOTO
+        val highSpeed = device.value.capabilities?.highSpeedFps?.isNotEmpty() ?: true
+        val fallback = if (preset.mode == CaptureMode.VIDEO) ShootingMode.VIDEO else ShootingMode.PHOTO
+        val mode = ShootingMode.of(preset).takeIf { it in ShootingMode.available(extensions, highSpeed) } ?: fallback
         cancelTimer()
         forcedCloseUp.value = false
         engine.resetFocusEnhancer()
@@ -691,6 +693,12 @@ class CameraViewModel(
 
     private fun ShootingMode.applyToIfNeeded(preset: CameraPreset): CameraPreset =
         if (ShootingMode.of(preset) == this) preset else applyTo(preset)
+
+    /** Slow motion's rate (120 or 240 fps); a high-speed rate never leaves Slow motion. */
+    fun setSlowMotionRate(fps: Int) {
+        if (edit.value.mode != ShootingMode.SLOW_MOTION || fps <= ExposurePlanner.MAX_NORMAL_FPS) return
+        updateWorking { it.copy(video = it.video.copy(fps = fps)) }
+    }
 
     fun setShootingMode(mode: ShootingMode) {
         if (recording.value != RecordingState.Idle || mode == edit.value.mode || extras.panorama.isBusy) return

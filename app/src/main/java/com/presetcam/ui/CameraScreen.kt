@@ -197,6 +197,7 @@ import com.presetcam.domain.PlanWarning
 import com.presetcam.domain.PresetCaveats
 import com.presetcam.domain.PresetOptions
 import com.presetcam.domain.ShootingMode
+import com.presetcam.domain.ExposurePlanner
 import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.ZoomStop
 import com.presetcam.domain.isResultRisk
@@ -800,6 +801,9 @@ fun CameraScreen(
                     videoKind = if (extrasContext.videoKinds) extras.videoKind else null,
                     dualAvailable = true,
                     onVideoKind = { kind -> tick(); extrasCtl.update { it.copy(videoKind = kind) } },
+                    slowRates = if (state.mode == ShootingMode.SLOW_MOTION) SlowRates.of(caps?.highSpeedFps, preset.video.quality) else emptyList(),
+                    slowRate = preset.video.fps,
+                    onSlowRate = { fps -> tick(); viewModel.setSlowMotionRate(fps) },
                 ),
                 expanded = quickOpen,
                 onExpanded = { quickOpen = it },
@@ -1552,6 +1556,7 @@ private fun QuickBarItems(
         )
         extra.multiFrame?.let { choice -> MultiFrameQuick(choice, enabled, extra.onMultiFrame) }
         extra.videoKind?.let { kind -> VideoKindQuick(kind, enabled, extra.dualAvailable, extra.onVideoKind) }
+        if (extra.slowRates.size > 1) SlowRateQuick(extra.slowRates, extra.slowRate, enabled, extra.onSlowRate)
         QuickIcon(
             Icons.Outlined.PhotoFilter,
             if (extra.presetsOpen) "Hide presets" else "Show presets",
@@ -1600,7 +1605,53 @@ internal class QuickExtras(
     val videoKind: VideoKind?,
     val dualAvailable: Boolean,
     val onVideoKind: (VideoKind) -> Unit,
+    /** Slow-motion rates this camera records (120, 240...); empty outside Slow motion. */
+    val slowRates: List<Int> = emptyList(),
+    val slowRate: Int = 0,
+    val onSlowRate: (Int) -> Unit = {},
 )
+
+/** Slow-motion rates on offer: the high-speed rates of the chosen quality, or of any quality when it has none. */
+internal object SlowRates {
+    fun of(highSpeed: Map<VideoQuality, Set<Int>>?, quality: VideoQuality): List<Int> {
+        val all = highSpeed.orEmpty()
+        val rates = all[quality].orEmpty().ifEmpty { all.values.flatten().toSet() }
+        return rates.filter { it > ExposurePlanner.MAX_NORMAL_FPS }.sorted()
+    }
+
+    /** "240 fps, 8x slower": how much slower the clip plays at 30 fps. */
+    fun label(fps: Int): String = "$fps fps, ${fps / PLAYBACK_FPS}x slower"
+
+    private const val PLAYBACK_FPS = 30
+}
+
+/** The slow-motion rate as one pill control, as on the stock camera's Slow motion mode. */
+@Composable
+private fun SlowRateQuick(rates: List<Int>, selected: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Text(
+            "$selected",
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = enabled, onClickLabel = "Change slow-motion speed, now ${SlowRates.label(selected)}") { open = true }
+                .testTag("slow_rate")
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .rotateWithPhone(LocalIconRotation.current),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(22.dp), containerColor = CamColors.Card) {
+            rates.forEach { fps ->
+                DropdownMenuItem(
+                    text = { Text(SlowRates.label(fps), color = if (fps == selected) CamColors.Accent else Color.White) },
+                    onClick = { open = false; onSelect(fps) },
+                )
+            }
+        }
+    }
+}
 
 /** The capture type as one pill control: a short label that opens a menu of the choices. */
 @Composable

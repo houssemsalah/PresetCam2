@@ -83,4 +83,36 @@ class ShootingModeTest {
         assertTrue(ShootingMode.PANORAMA in ShootingMode.available(emptySet()))
         DefaultPresets.ALL.forEach { assertTrue(ShootingMode.of(it) != ShootingMode.PANORAMA) }
     }
+
+    @Test
+    fun `slow motion opens at 240 fps full HD without sound and keeps a slow rate already chosen`() {
+        val slow = ShootingMode.SLOW_MOTION.applyTo(DefaultPresets.DAILY)
+        assertEquals(CaptureMode.VIDEO, slow.mode)
+        assertEquals(ShootingMode.SLOW_MOTION_FPS, slow.video.fps)
+        assertEquals(VideoQuality.FHD, slow.video.quality)
+        assertFalse(slow.video.audio)
+        assertFalse(slow.exposure.isManual)
+        assertEquals(ShootingMode.SLOW_MOTION, ShootingMode.of(slow))
+        assertEquals(120, ShootingMode.SLOW_MOTION.applyTo(DefaultPresets.SLOW_MO_120).video.fps)
+        assertEquals(ShootingMode.SLOW_MOTION, ShootingMode.of(DefaultPresets.SLOW_MO_240))
+        assertEquals(ShootingMode.SLOW_MOTION, ShootingMode.of(DefaultPresets.SLOW_MO_120))
+    }
+
+    @Test
+    fun `video and pro video leave slow motion at a normal rate with sound`() {
+        val slow = ShootingMode.SLOW_MOTION.applyTo(DefaultPresets.DAILY)
+        listOf(ShootingMode.VIDEO, ShootingMode.PRO_VIDEO).forEach { mode ->
+            val video = mode.applyTo(slow).video
+            assertEquals("$mode", 30, video.fps)
+            assertTrue("$mode", video.audio)
+        }
+        assertTrue(ShootingMode.SLOW_MOTION.isVideo)
+    }
+
+    @Test
+    fun `slow motion only shows on a camera with high-speed video`() {
+        assertTrue(ShootingMode.SLOW_MOTION in ShootingMode.available(emptySet()))
+        assertFalse(ShootingMode.SLOW_MOTION in ShootingMode.available(emptySet(), highSpeed = false))
+        assertTrue(ShootingMode.VIDEO in ShootingMode.available(emptySet(), highSpeed = false))
+    }
 }
