@@ -6,7 +6,7 @@ Re-read this file at the start of every cycle. Evidence labels: **verified** (I 
 
 ## Resume here
 
-- State: cycle 4 in progress. Fixed so far: R-069 (AI whole-photo time), R-070, R-071, R-072 (default emulator run = all 24 classes). Whole suite dispatched 17:35Z on 596070a.
+- State: cycle 4 in progress. Fixed so far: R-069 (AI whole-photo time; model opening left out in 4fbb587), R-070, R-071, R-072 (default emulator run = all 24 classes), R-073 (capture hang on a refused camera), R-074 (restore facing), R-075 (tests). Whole suite on 596070a: 16 of 17 groups passed; the failing group rerun on b33b028.
 - Next action: read that run (every job), fix any failure; then review areas 1, 2, 3, 5, 6 fresh; re-score cycle 4 and report. Phone numbers: NEEDS_HOUSSEM #28. Open P3s: frozen frame on rebind uses getBitmap once; JPEG_QUALITY duplicated.
 
 ## Baseline (Step 0)
@@ -137,6 +137,9 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-070 | 7 | P3 | Start-up called the system's shortcut service on the main thread before the first frame | MainActivity.onCreate publishShortcuts() | fixed | 4fbef43 | Runs on Dispatchers.Default (StartupAndCancelSourceTest); start-up gain not measured separately |
 | R-071 | 8 | P3 | The gallery's place look-up turned its own cancellation into "no address" | MediaLibrary.lookUp catch (e: Exception) | fixed | 4fbef43 | Rethrows CancellationException (StartupAndCancelSourceTest) |
 | R-072 | 10 | P2 | The default emulator run ran 5 of 24 test classes; the save, AI, StrictMode, contrast and RTL checks only ran when named | ui-tests.yml default entries | fixed | 596070a | Default run names all 24 on 17 emulators; EmulatorSuiteCoversEveryTestTest fails when a class is left out |
+| R-073 | 8 | P1 | A photo taken while the camera refused its configuration never finished: frozen viewfinder, no photo, and every later photo and video failed until the app restarted (emulator, selfie camera with its 1x lens locked) | CameraEngine.takePhoto waited for the camera inside sessionLock and then sent the request anyway; the rebind to an accepted configuration needs the same lock | fixed | b33b028 | Waits outside the lock first; no request to a camera that reports an error, it says the camera is restarting (CameraOpenWaitTest, CaptureWaitsOutsideLockSourceTest; emulator PhotoPresetCaptureTest#frontCameraPresets rerun) |
+| R-074 | 4 | P2 | After a restart the last preset came back but the back camera opened, so "Selfie natural" ran on the back camera | CameraViewModel.init restored selectedPresetId/working/mode, never facing | fixed | b33b028 | Opens the camera the preset is for; no front camera falls back to Daily (RestoredCameraTest 3) |
+| R-075 | 10 | P2 | Three emulator tests no longer matched the redesigned screens ("All" tab now "All 51", look thumbnails redraw, strip test assumed the back camera); the settings test needs more than 10 min of HDR shots on the emulator | test code | fixed | b33b028 | Same checks, new anchors; no check removed or loosened |
 | R-052 | 4 | P2 | P3 photos are edited in sRGB: colours outside sRGB are clipped (Samsung and iPhone keep P3 end to end) | PhotoEditor.loadDecoded decoded to sRGB | fixed | f744ad0, ebe238b | WorkingGamut: P3 photos decode as P3 numbers (labelled sRGB for getPixels/setPixels), shown and saved labelled Display P3 with its ICC. EditorQualityTest displayP3PhotoKeepsItsColours and editedDisplayP3PhotoIsSavedAsDisplayP3 pass on the emulator (run 51332726263, 7/7) |
 
 ## Critical paths for area 10 (named in cycle 3)
