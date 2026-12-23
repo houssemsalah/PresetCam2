@@ -18,6 +18,7 @@ mlkitFace = "16.1.7"
 mlkitLabeling = "17.0.9"
 mlkitPose = "18.0.0-beta5"
 litert = "1.4.0"
+qnn = "2.53.0"
 androidxTestRunner = "1.6.2"
 androidxTestRules = "1.6.1"
 androidxTestCore = "1.6.1"
@@ -54,6 +55,8 @@ mlkit-pose-detection = { module = "com.google.mlkit:pose-detection", version.ref
 tflite = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 tflite-gpu = { module = "com.google.ai.edge.litert:litert-gpu", version.ref = "litert" }
 tflite-gpu-api = { module = "com.google.ai.edge.litert:litert-gpu-api", version.ref = "litert" }
+qnn-delegate = { module = "com.qualcomm.qti:qnn-litert-delegate", version.ref = "qnn" }
+qnn-runtime = { module = "com.qualcomm.qti:qnn-runtime", version.ref = "qnn" }
 junit = { module = "junit:junit", version.ref = "junit" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }

@@ -3,8 +3,12 @@ package com.presetcam.domain.ai
 import kotlin.math.ceil
 import kotlin.math.max
 
-/** Where a model runs. GPU means the LiteRT GPU delegate; CPU is LiteRT's XNNPACK path. */
-enum class Backend(val label: String) { GPU("GPU"), CPU("CPU") }
+/**
+ * Where a model runs. NPU is the phone's neural processor through Qualcomm's QNN delegate (tried
+ * first on a Snapdragon, kept only when it is faster than the GPU for that model); GPU is the
+ * LiteRT GPU delegate; CPU is LiteRT's XNNPACK path.
+ */
+enum class Backend(val label: String) { NPU("NPU"), GPU("GPU"), CPU("CPU") }
 
 /**
  * What the phone can give an AI edit right now.
@@ -80,7 +84,7 @@ object DeviceGate {
                     val backend = if (device.gpuDelegate) Backend.GPU else Backend.CPU
                     val tiles = tileCount(model, width, height)
                     val seconds = model.spec.msPerTileGpu?.let { ms ->
-                        val perTile = if (backend == Backend.GPU) ms else ms * CPU_SLOWDOWN
+                        val perTile = if (backend != Backend.CPU) ms else ms * CPU_SLOWDOWN
                         ceil(tiles * perTile / 1000.0).toInt()
                     }
                     GateDecision.Allowed(backend, outW.toInt(), outH.toInt(), tiles, peak, seconds, streamed)

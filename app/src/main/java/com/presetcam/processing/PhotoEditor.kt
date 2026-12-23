@@ -108,6 +108,10 @@ class PhotoEditor(
     private val gpuCache = File(context.noBackupFilesDir, "gpu-cache")
     private val faceFinder = FaceFinder()
 
+    init {
+        com.presetcam.ai.NpuSupport.init(context)
+    }
+
     /** The photo at [uri], upright (EXIF rotation applied), as a mutable ARGB_8888 bitmap. */
     suspend fun load(uri: Uri): Bitmap = withContext(Dispatchers.IO) {
         loadOwnRaw(uri) ?: loadDecoded(uri)
