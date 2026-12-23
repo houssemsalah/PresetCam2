@@ -47,6 +47,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.HaloType
+import com.presetcam.ui.theme.LocalAccent
+import com.presetcam.ui.theme.soft
+import com.presetcam.ui.halo.Duo
+import com.presetcam.ui.halo.DuoIcon
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextOverflow
 
 /** A One UI settings group: optional small header, then rows inside one rounded card. */
 @Composable
@@ -55,7 +65,7 @@ fun SettingsGroup(title: String?, content: @Composable () -> Unit) {
         if (title != null) {
             Text(
                 title,
-                color = CamColors.Accent,
+                color = LocalAccent.current,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 12.dp, bottom = 6.dp, top = 10.dp).semantics { heading() },
             )
@@ -80,7 +90,7 @@ fun LazyListScope.settingsGroup(title: String?, key: String, rows: Int, row: @Co
         if (title != null) {
             Text(
                 title,
-                color = CamColors.Accent,
+                color = LocalAccent.current,
                 fontSize = 13.sp,
                 modifier = Modifier
                     .padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 6.dp)
@@ -294,6 +304,70 @@ fun BackupCard(
                 color = CamColors.Secondary,
                 fontSize = 12.sp,
             )
+        }
+    }
+}
+
+/**
+ * The top of the settings, "Your camera": a wide Presets tile, then Photo, Video, Gestures and
+ * Backup as four tiles. Photo, Video and Gestures scroll to their groups; Presets and Backup open
+ * their screens.
+ */
+@Composable
+internal fun YourCameraTiles(
+    presetCount: Int,
+    onPresets: () -> Unit,
+    onPhoto: () -> Unit,
+    onVideo: () -> Unit,
+    onGestures: () -> Unit,
+    onBackup: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CameraTile(Duo.Stack, "Presets", "$presetCount presets: star, sort, share and import", wide = true, onClick = onPresets)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CameraTile(Duo.Camera, "Photo", "Quality, flash and shutter", Modifier.weight(1f), onClick = onPhoto)
+            CameraTile(Duo.VideoCamera, "Video", "Stabilisation and sound", Modifier.weight(1f), onClick = onVideo)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CameraTile(Duo.HandTap, "Gestures", "Grid, level and viewfinder", Modifier.weight(1f), onClick = onGestures)
+            CameraTile(Duo.CloudArrowUp, "Backup", "Drive, QR codes and battery", Modifier.weight(1f), onClick = onBackup)
+        }
+        Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun CameraTile(icon: Duo, title: String, line: String, modifier: Modifier = Modifier, wide: Boolean = false, onClick: () -> Unit) {
+    val accent = LocalAccent.current
+    val disc = @Composable {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(accent.soft()), contentAlignment = Alignment.Center) {
+            DuoIcon(icon, tint = Color.White, accent = accent, size = 24.dp)
+        }
+    }
+    val words = @Composable { m: Modifier ->
+        Column(m) {
+            Text(title, style = HaloType.Head, color = Color.White, maxLines = 1)
+            Text(line, style = HaloType.Small, color = CamColors.TextSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    val tile = modifier
+        .fillMaxWidth()
+        .heightIn(min = if (wide) 88.dp else 124.dp)
+        .clip(RoundedCornerShape(28.dp))
+        .background(CamColors.Card)
+        .clickable(role = Role.Button, onClickLabel = "Open $title", onClick = onClick)
+        .padding(16.dp)
+    if (wide) {
+        Row(tile, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            disc()
+            words(Modifier.weight(1f))
+            DuoIcon(Duo.CaretRight, tint = CamColors.TextSoft, size = 20.dp)
+        }
+    } else {
+        Column(tile, verticalArrangement = Arrangement.SpaceBetween) {
+            disc()
+            Spacer(Modifier.height(12.dp))
+            words(Modifier)
         }
     }
 }

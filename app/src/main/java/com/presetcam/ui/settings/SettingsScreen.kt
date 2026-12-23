@@ -20,12 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,9 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.ui.components.CameraExtrasShootingRows
 import com.presetcam.ui.components.CameraExtrasVideoRows
@@ -67,6 +60,16 @@ import androidx.core.content.ContextCompat
 import com.presetcam.PresetCamApp
 import com.presetcam.ui.CameraViewModel
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.Accents
+import com.presetcam.ui.theme.HaloType
+import com.presetcam.ui.theme.LocalAccent
+import com.presetcam.ui.halo.Duo
+import com.presetcam.ui.halo.GlassButton
+import com.presetcam.ui.halo.HaloMessages
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -166,43 +169,35 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
         viewModel.dismissMessage()
     }
 
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
+    CompositionLocalProvider(LocalAccent provides Accents.Aqua) {
+    Column(Modifier.fillMaxSize().background(CamColors.Ink)) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 16.dp).height(56.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 16.dp).height(64.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White) }
-            if (collapsed) Text("Camera settings", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            GlassButton(Duo.ArrowLeft, "Back", turnWithPhone = false, onClick = onBack)
+            if (collapsed) Text("Camera settings", color = Color.White, style = HaloType.Head)
         }
         LazyColumn(state = listState, modifier = Modifier.weight(1f).navigationBarsPadding()) {
             item {
-                Text(
-                    "Camera settings",
-                    color = Color.White,
-                    fontSize = 34.sp,
-                    modifier = Modifier.fillMaxWidth().padding(start = 28.dp, top = 56.dp, bottom = 40.dp),
-                )
-            }
-            item {
-                BackupCard(
-                    presetCount = presets.size,
-                    extracting = extracting,
-                    onExtract = { extractLauncher.launch("presetcam-extract-${dateStamp()}.json") },
-                    onExportAll = { exportAllLauncher.launch("presetcam-config-${dateStamp()}.json") },
-                    onImportAll = { importLauncher.launch(arrayOf(JSON_MIME, "text/plain", "application/octet-stream")) },
-                )
-            }
-            settingsGroup(null, key = "group", rows = 1) { index ->
-                when (index) {
-                    0 -> {
-                        ActionRow(
-                            "Backup, sharing and battery",
-                            "Full backup with photo edits, Google Drive, presets as QR codes, battery and heat care",
-                        ) { showBackup = true }
-                    }
+                Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 20.dp)) {
+                    Text("Your camera", color = Color.White, style = HaloType.Display, modifier = Modifier.semantics { heading() })
+                    Text("Camera settings, presets and backup", color = CamColors.TextSoft, style = HaloType.Body)
                 }
             }
-            settingsGroup("Camera Assistant", key = "camera-assistant", rows = 11) { index ->
+            item {
+                // The places people go most, as tiles; every setting is still in the list below.
+                YourCameraTiles(
+                    presetCount = presets.size,
+                    onPresets = { showPresets = true },
+                    onPhoto = { scope.launch { listState.animateScrollToItem(SHOOTING_HEAD) } },
+                    onVideo = { scope.launch { listState.animateScrollToItem(VIDEO_HEAD) } },
+                    onGestures = { scope.launch { listState.animateScrollToItem(VIEWFINDER_HEAD) } },
+                    onBackup = { showBackup = true },
+                )
+            }
+            settingsGroup("Camera Assistant", key = "camera-assistant", rows = ASSISTANT_ROWS) { index ->
                 when (index) {
                     0 -> {
                         ChoiceRow(
@@ -368,7 +363,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     }
                 }
             }
-            settingsGroup("Shooting", key = "shooting", rows = 12) { index ->
+            settingsGroup("Shooting", key = "shooting", rows = SHOOTING_ROWS) { index ->
                 val flashOverrides = presets.count { it.options.flash != null }
                 when (index) {
                     0 -> {
@@ -496,7 +491,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     }
                 }
             }
-            settingsGroup("Video", key = "video", rows = 2) { index ->
+            settingsGroup("Video", key = "video", rows = VIDEO_ROWS) { index ->
                 when (index) {
                     0 -> {
                         ChoiceRow(
@@ -625,6 +620,15 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     }
                 }
             }
+            item {
+                BackupCard(
+                    presetCount = presets.size,
+                    extracting = extracting,
+                    onExtract = { extractLauncher.launch("presetcam-extract-${dateStamp()}.json") },
+                    onExportAll = { exportAllLauncher.launch("presetcam-config-${dateStamp()}.json") },
+                    onImportAll = { importLauncher.launch(arrayOf(JSON_MIME, "text/plain", "application/octet-stream")) },
+                )
+            }
             settingsGroup("Presets", key = "presets", rows = 2) { index ->
                 val custom = presets.count { !it.builtIn }
                 val favourites = presets.count { it.favourite }
@@ -750,7 +754,8 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             }
             item { Spacer(Modifier.height(32.dp)) }
         }
-        SnackbarHost(snackbar)
+        HaloMessages(snackbar)
+    }
     }
 
     if (confirmClear) {
@@ -932,6 +937,16 @@ private const val LEGALLY_REQUIRED_SOUND = "Required by law in this region: Andr
 private const val JSON_MIME = "application/json"
 
 private const val SHARE_MAX_CHARS = 90_000
+
+/** Rows of the groups above Shooting, Video and Viewfinder, so the tiles can scroll to them. */
+private const val ASSISTANT_ROWS = 11
+private const val SHOOTING_ROWS = 12
+private const val VIDEO_ROWS = 2
+
+/** List positions of the group headers: the title and the tiles come first, then each group is a header and its rows. */
+private const val SHOOTING_HEAD = 2 + 1 + ASSISTANT_ROWS
+private const val VIDEO_HEAD = SHOOTING_HEAD + 1 + SHOOTING_ROWS
+private const val VIEWFINDER_HEAD = VIDEO_HEAD + 1 + VIDEO_ROWS
 
 private fun dateStamp(): String = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
 
