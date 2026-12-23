@@ -1,5 +1,6 @@
 package com.presetcam.domain.stack
 
+import com.presetcam.domain.image.GuidedCoefficients
 import com.presetcam.domain.image.Plane
 import com.presetcam.domain.image.Raster
 import kotlin.math.abs
@@ -19,7 +20,10 @@ import kotlin.math.roundToInt
  * Frames are aligned with exposure-invariant bitmaps ([Aligner.alignExposures]); a frame is
  * ignored wherever it contradicts the reference beyond what its exposure difference explains, so
  * subjects that moved between frames do not ghost. Weights are computed at low resolution and
- * smoothed, which keeps the blend free of seams.
+ * smoothed with a guided filter led by the reference's brightness, then brought to full size with
+ * the reference's own detail (He and Sun's guided upsampling): the blend stays free of seams but
+ * follows edges, so a wall beside a bright window gets no glow or dark band from the window's
+ * frame (R-009), which a plain blur gave.
  */
 object ExposureFusion {
     /** One bracketed frame and its exposure relative to the reference, in stops. */
@@ -33,6 +37,8 @@ object ExposureFusion {
     /** Disagreement (in stops, after exposure correction) beyond which a frame is treated as moved. */
     private const val GHOST_STOPS = 0.6f
     private const val MIN_WEIGHT = 1e-4f
+    /** Guided-filter regulariser: edges with less brightness change than about 0.03 are smoothed over. */
+    private const val GUIDE_EPS = 1e-3f
 
     fun fuse(exposures: List<Exposure>, referenceIndex: Int): ArgbFrame {
         require(exposures.isNotEmpty() && referenceIndex in exposures.indices) { "No reference frame" }
@@ -62,28 +68,38 @@ object ExposureFusion {
             })
             weightMap(shifted, refSmall, e.ev - exposures[referenceIndex].ev, isReference = k == referenceIndex)
         }
-        // Normalise, smooth (seam-free blend), normalise again.
+        // Normalise, smooth along the reference's edges (seam-free, no halo), weigh per pixel.
         normalise(weights)
         val radius = max(2, min(sw, sh) / 40)
-        val smooth = weights.map { Raster.softBlur(it, radius) }
-        normalise(smooth)
+        val guide = weights.map { edgeAwareCoefficients(refSmall, it, radius, width, height) }
 
         val out = IntArray(width * height)
-        val inv = 1f / WEIGHT_SCALE
+        val wk = FloatArray(exposures.size)
         for (y in 0 until height) {
-            val wy = (y + 0.5f) * inv - 0.5f
             for (x in 0 until width) {
-                val wx = (x + 0.5f) * inv - 0.5f
+                val refL = ArgbFrame.lumaOf(reference.pixels[y * width + x]) / ArgbFrame.LUMA_SCALE
+                var sum = 0f
+                for (k in exposures.indices) {
+                    val (dx, dy) = shifts[k]
+                    // A shifted frame has nothing to give past its own edge: it is left out there,
+                    // rather than its last row or column being repeated into the border (R-009).
+                    val inside = x + dx in 0 until width && y + dy in 0 until height
+                    val wgt = if (inside) guide[k].at(x, y, refL).coerceAtLeast(0f) else 0f
+                    wk[k] = wgt
+                    sum += wgt
+                }
+                if (sum < MIN_WEIGHT) {
+                    out[y * width + x] = reference.pixels[y * width + x] or OPAQUE
+                    continue
+                }
                 var r = 0f
                 var g = 0f
                 var b = 0f
                 for (k in exposures.indices) {
-                    val wgt = smooth[k].sample(wx, wy)
+                    val wgt = wk[k] / sum
                     if (wgt < MIN_WEIGHT) continue
                     val (dx, dy) = shifts[k]
-                    val sx = (x + dx).coerceIn(0, width - 1)
-                    val sy = (y + dy).coerceIn(0, height - 1)
-                    val p = exposures[k].frame.pixels[sy * width + sx]
+                    val p = exposures[k].frame.pixels[(y + dy) * width + x + dx]
                     r += wgt * ((p shr 16) and 0xFF)
                     g += wgt * ((p shr 8) and 0xFF)
                     b += wgt * (p and 0xFF)
@@ -92,6 +108,34 @@ object ExposureFusion {
             }
         }
         return ArgbFrame(width, height, out)
+    }
+
+    /**
+     * Guided-filter coefficients of [input] (a weight map) led by [guide] (the reference's
+     * brightness), both at weight resolution: per window, input ≈ a × guide + b. Evaluated at full
+     * size with the reference's own pixel brightness, the weight changes where the photo does.
+     */
+    private fun edgeAwareCoefficients(guide: Plane, input: Plane, radius: Int, width: Int, height: Int): GuidedCoefficients {
+        val n = guide.size
+        val meanI = Raster.boxBlur(guide, radius)
+        val meanP = Raster.boxBlur(input, radius)
+        val meanIp = Raster.boxBlur(Plane(guide.width, guide.height, FloatArray(n) { guide.values[it] * input.values[it] }), radius)
+        val meanII = Raster.boxBlur(Plane(guide.width, guide.height, FloatArray(n) { guide.values[it] * guide.values[it] }), radius)
+        val a = FloatArray(n)
+        val b = FloatArray(n)
+        for (i in 0 until n) {
+            val mi = meanI.values[i]
+            val variance = max(0f, meanII.values[i] - mi * mi)
+            val cov = meanIp.values[i] - mi * meanP.values[i]
+            a[i] = cov / (variance + GUIDE_EPS)
+            b[i] = meanP.values[i] - a[i] * mi
+        }
+        return GuidedCoefficients(
+            Raster.boxBlur(Plane(guide.width, guide.height, a), radius),
+            Raster.boxBlur(Plane(guide.width, guide.height, b), radius),
+            width,
+            height,
+        )
     }
 
     /** Well-exposedness x local contrast, zeroed where the frame contradicts the reference. */

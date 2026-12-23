@@ -52,6 +52,8 @@ object Aligner {
     private const val TILE = 16
     private const val SEARCH = 2
     private const val GLOBAL_SEARCH = 4
+    /** Disagreement shares this close count as equal when choosing a shift. */
+    private const val TIE = 1e-6f
     private const val MIN_LEVEL_SIDE = 48
     private const val MAX_LEVELS = 5
     /** Tiles flatter than this (mean gradient, 0..1 luma) keep their parent's offset: no texture to match. */
@@ -241,14 +243,18 @@ object Aligner {
             sy *= 2
             val a = Mtb.of(refLevels[level])
             val b = Mtb.of(frameLevels[level])
-            var best = Int.MAX_VALUE
+            var best = Float.MAX_VALUE
             var bx = 0
             var by = 0
             val range = if (level == refLevels.size - 1) GLOBAL_SEARCH else 1
             for (oy in -range..range) {
                 for (ox in -range..range) {
                     val cost = Mtb.difference(a, b, sx + ox, sy + oy)
-                    if (cost < best) {
+                    // On a tie the smaller step wins: a picture with nothing to align by (a flat
+                    // sky, a clipped window) stays where it is instead of taking the first offset
+                    // searched, the largest (R-009).
+                    val tie = abs(cost - best) <= TIE
+                    if ((cost < best && !tie) || (tie && ox * ox + oy * oy < bx * bx + by * by)) {
                         best = cost
                         bx = ox
                         by = oy
@@ -304,8 +310,14 @@ object Aligner {
                 return values[k]
             }
 
-            fun difference(a: Mtb, b: Mtb, ox: Int, oy: Int): Int {
+            /**
+             * The share of the pixels both bitmaps can compare at shift ([ox], [oy]) that disagree. A
+             * share, not a count: a count falls as a bigger shift leaves less overlap, which pulled
+             * the search to its largest shift even for frames that had not moved (R-009).
+             */
+            fun difference(a: Mtb, b: Mtb, ox: Int, oy: Int): Float {
                 var count = 0
+                var compared = 0
                 for (y in 0 until a.height) {
                     val by = y + oy
                     if (by < 0 || by >= b.height) continue
@@ -314,10 +326,13 @@ object Aligner {
                         if (bx < 0 || bx >= b.width) continue
                         val i = y * a.width + x
                         val j = by * b.width + bx
-                        if (a.valid[i] && b.valid[j] && a.bits[i] != b.bits[j]) count++
+                        if (a.valid[i] && b.valid[j]) {
+                            compared++
+                            if (a.bits[i] != b.bits[j]) count++
+                        }
                     }
                 }
-                return count
+                return if (compared == 0) 1f else count.toFloat() / compared
             }
         }
     }
