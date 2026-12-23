@@ -928,7 +928,8 @@ class SettingsEffectTest {
     }
 
     private companion object {
-        const val APP_PACKAGE = "com.presetcam.debug"
+        /** The app under test, whichever package this build gives it. */
+        val APP_PACKAGE: String get() = InstrumentationRegistry.getInstrumentation().targetContext.packageName
         const val ROW_SETTLE_MS = 1_200L
     }
 }

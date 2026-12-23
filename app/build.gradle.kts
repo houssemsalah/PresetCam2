@@ -28,6 +28,8 @@ val releaseKeyPassword: String? = signingValue("PRESETCAM_KEY_PASSWORD", "keyPas
 val hasReleaseSigning: Boolean = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
     .all { !it.isNullOrBlank() }
 
+val sideBySide: Boolean = providers.gradleProperty("presetcam.sideBySide").map { it.toBoolean() }.getOrElse(false)
+
 android {
     namespace = "com.presetcam"
     compileSdk = 36
@@ -39,6 +41,7 @@ android {
         versionCode = 37
         versionName = "1.20.9-iq7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
         // The app is used on an S25 Ultra (arm64). The x86, x86_64 and armeabi-v7a copies of
         // LiteRT and ML Kit only grow the APK. The emulator UI tests pass -PallAbis=true.
         if (!providers.gradleProperty("allAbis").map { it.toBoolean() }.getOrElse(false)) {
@@ -77,7 +80,10 @@ android {
             }
         }
         debug {
-            applicationIdSuffix = ".debug"
+            // presetcam.sideBySide (gradle.properties) gives a test build of a redesign its own
+            // package and name, so it installs next to the usual debug app instead of over it.
+            applicationIdSuffix = if (sideBySide) ".v2plus" else ".debug"
+            manifestPlaceholders["appLabel"] = if (sideBySide) "PresetCam V2+" else "@string/app_name"
             signingConfig = signingConfigs.getByName("debug")
         }
     }

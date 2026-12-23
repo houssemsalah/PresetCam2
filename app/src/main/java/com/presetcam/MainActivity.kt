@@ -165,6 +165,11 @@ class MainActivity : ComponentActivity() {
                         onOpenEditor = { uri -> galleryStart = uri; openEditor(uri, from = Screen.GALLERY) },
                         onClose = { screen = Screen.CAMERA },
                         startUri = galleryStart,
+                        presets = viewModel.presets.collectAsState().value,
+                        onUsePreset = { id ->
+                            viewModel.selectPreset(id)
+                            screen = Screen.CAMERA
+                        },
                     )
                 } else if (screen == Screen.IMPORT) {
                     BackHandler { screen = importReturn }

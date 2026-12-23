@@ -1,5 +1,29 @@
 package com.presetcam.ui.gallery
 
+import android.content.res.Configuration
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.presetcam.domain.CameraPreset
+import com.presetcam.ui.halo.AccentButton
+import com.presetcam.ui.halo.Ambience
+import com.presetcam.ui.halo.Duo
+import com.presetcam.ui.halo.DuoIcon
+import com.presetcam.ui.halo.GlassButton
+import com.presetcam.ui.halo.HaloMessages
+import com.presetcam.ui.halo.PhotoFit
+import com.presetcam.ui.halo.PresetStyles
+import com.presetcam.ui.halo.rememberPhotoLight
+import com.presetcam.ui.theme.HaloType
+import com.presetcam.ui.theme.LocalAccent
+import com.presetcam.ui.theme.Motion
+import com.presetcam.ui.theme.motionTween
+import com.presetcam.ui.theme.rememberReduceMotion
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -39,19 +63,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -71,14 +84,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,19 +111,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.domain.Look
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
 
 /**
  * The full-screen viewer (UX analysis §B7): swipe between photos, and for each one Looks (swipe
  * between looks, §B8), Edit, Share, Delete with Undo, and Open in phone gallery.
  *
  * [items] is the list to page through (PresetCam's photos, or photos chosen in the picker);
- * [onBack] leaves the viewer; [onShowAll] opens the grid.
+ * [onBack] leaves the viewer; [onShowAll] opens the grid. [presets] lets the card under a photo
+ * offer "Use again" for the preset it was taken with; [onUsePreset] picks that preset (by id) and
+ * goes back to the camera.
  */
 @Composable
 fun ViewerScreen(
@@ -126,6 +133,8 @@ fun ViewerScreen(
     onBack: () -> Unit,
     onShowAll: (() -> Unit)?,
     onPageChanged: (Int) -> Unit = {},
+    presets: List<CameraPreset> = emptyList(),
+    onUsePreset: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -190,7 +199,7 @@ fun ViewerScreen(
                         looksStart = null
                     },
                 )
-                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp))
+                HaloMessages(snackbar, Modifier.align(Alignment.BottomCenter), bottom = 140.dp)
             }
         }
         return
@@ -221,95 +230,110 @@ fun ViewerScreen(
     }
 
     BackHandler(onBack = onBack)
-    // As in the stock gallery: a tap on the photo hides the bars (photo alone on black), another brings them back.
+    // As in the stock gallery: a tap on the photo hides the bars (photo alone, full screen), another brings them back.
     var chrome by rememberSaveable { mutableStateOf(true) }
     // The photo whose Details sheet is open, as in One UI 9's Gallery (⋮ > Details).
     var detailsFor by remember { mutableStateOf<GalleryItem?>(null) }
     detailsFor?.let { PhotoDetailsSheet(it, onDismiss = { detailsFor = null }) }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val calm = rememberReduceMotion()
+    // The page's soft light comes from the photo on show, as around the viewfinder.
+    var lightSource by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(item.uri) { lightSource = viewModel.library.thumbnail(item.uri, LIGHT_PX) ?: lightSource }
+    val light = rememberPhotoLight(lightSource)
+    // Where the photo sits: under the top row and over the strip and actions; the whole screen
+    // when the bars are hidden or the phone is on its side.
+    val framed = chrome && !landscape
+    val top by animateDpAsState(if (framed) TOP_AREA else 0.dp, motionTween(calm, Motion.MEDIUM_MS, Motion.EmphasizedDecelerate), label = "photo-top")
+    val bottom by animateDpAsState(
+        if (framed) (if (items.size > 1) BOTTOM_AREA else BOTTOM_AREA_ALONE) else 0.dp,
+        motionTween(calm, Motion.MEDIUM_MS, Motion.EmphasizedDecelerate),
+        label = "photo-bottom",
+    )
+    val side by animateDpAsState(if (framed) PHOTO_SIDE else 0.dp, motionTween(calm, Motion.MEDIUM_MS, Motion.EmphasizedDecelerate), label = "photo-side")
+    val usable = remember(presets) { presets.associateBy { it.name } }
+    Box(Modifier.fillMaxSize().background(CamColors.Ink)) {
+        Ambience(light, opening = { Rect.Zero }, corner = 0.dp)
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { items[it].uri.toString() }, beyondViewportPageCount = 1) { index ->
-            ViewerPage(viewModel.library, items[index], context, onTap = { chrome = !chrome })
+            ViewerPage(
+                library = viewModel.library,
+                item = items[index],
+                context = context,
+                framed = framed,
+                place = PaddingValues(start = side, end = side, top = top, bottom = bottom),
+                showCard = framed,
+                usable = usable,
+                onUsePreset = onUsePreset,
+                onTap = { chrome = !chrome },
+                onZoom = { chrome = false },
+            )
         }
 
         AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
-            // As in One UI 9's viewer: Back in a round button on the left, the rest in a pill on the right.
+            // V2 Plus: Back on the left, when and where in the middle, All photos and more on the right.
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)))
+                    .then(if (landscape) Modifier.background(Brush.verticalGradient(listOf(CamColors.Ink.copy(alpha = 0.55f), Color.Transparent))) else Modifier)
                     .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(CamColors.Pill).border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-                }
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                GlassButton(Duo.ArrowLeft, "Back", turnWithPhone = false, onClick = onBack)
+                Column(Modifier.weight(1f).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val now = remember(item.uri) { System.currentTimeMillis() }
                     Text(
-                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.timeMillis)),
+                        GalleryDays.moment(item.timeMillis, now),
+                        style = HaloType.Label,
                         color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text("${page + 1} of ${items.size}", color = CamColors.Secondary, fontSize = 12.sp)
+                    Text("${page + 1} of ${items.size}", style = HaloType.Small, color = CamColors.TextSoft, maxLines = 1)
                 }
-                Row(
-                    Modifier
-                        .height(52.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(CamColors.Pill)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (onShowAll != null) {
-                        IconButton(onClick = onShowAll) { Icon(Icons.Outlined.GridView, "All photos", tint = Color.White) }
-                    }
-                    // ⋮ holds what the stock gallery keeps there: open in the phone's own gallery.
-                    Box {
-                        var menu by remember { mutableStateOf(false) }
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More options", tint = Color.White) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Details") },
-                                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
-                                onClick = {
-                                    menu = false
-                                    detailsFor = item
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Open in phone's gallery") },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
-                                onClick = {
-                                    menu = false
-                                    if (!openExternally(context, item)) scope.launch { snackbar.showSnackbar("No app can open this file") }
-                                },
-                                modifier = Modifier.semantics { contentDescription = "Phone gallery" },
-                            )
-                        }
+                if (onShowAll != null) {
+                    GlassButton(Duo.GridFour, "All photos", turnWithPhone = false, onClick = onShowAll)
+                    Spacer(Modifier.width(8.dp))
+                }
+                // ⋮ holds what the stock gallery keeps there: Details, and open in the phone's own gallery.
+                Box {
+                    var menu by remember { mutableStateOf(false) }
+                    GlassButton(Duo.DotsThreeVertical, "More options", turnWithPhone = false) { menu = true }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Details") },
+                            leadingIcon = { DuoIcon(Duo.Info, size = 20.dp) },
+                            onClick = {
+                                menu = false
+                                detailsFor = item
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Open in phone's gallery") },
+                            leadingIcon = { DuoIcon(Duo.ArrowSquareOut, size = 20.dp) },
+                            onClick = {
+                                menu = false
+                                if (!openExternally(context, item)) scope.launch { snackbar.showSnackbar("No app can open this file") }
+                            },
+                            modifier = Modifier.semantics { contentDescription = "Phone gallery" },
+                        )
                     }
                 }
             }
         }
 
-        // One UI 9's viewer bottom: a strip of every photo to swipe through (the one shown is the
-        // larger tile in the middle), then the actions in a floating pill, plain icons, no labels.
+        // V2 Plus bottom: a strip of every photo (the one shown larger, in the accent), then the
+        // actions with their names in one floating pill.
         AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+                    .then(if (landscape) Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, CamColors.Ink.copy(alpha = 0.6f)))) else Modifier)
                     .navigationBarsPadding()
-                    .padding(top = 12.dp, bottom = 12.dp),
+                    .padding(bottom = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (items.size > 1) {
+                if (items.size > 1 && !landscape) {
                     Filmstrip(
                         items = items,
                         library = viewModel.library,
@@ -321,124 +345,62 @@ fun ViewerScreen(
                 }
                 Row(
                     Modifier
-                        .padding(start = 24.dp, end = 24.dp, top = 12.dp)
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp)
+                        .widthIn(max = 420.dp)
                         .fillMaxWidth()
                         .height(ACTION_PILL_HEIGHT)
-                        .clip(RoundedCornerShape(50))
-                        .background(CamColors.Pill)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50)),
+                        .clip(RoundedCornerShape(36.dp))
+                        .background(CamColors.Glass)
+                        .border(1.dp, CamColors.GlassLine, RoundedCornerShape(36.dp))
+                        .padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (item.id >= 0 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                        ViewerAction(
-                            if (item.favourite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        PillAction(
+                            Duo.Heart,
+                            "Favourite",
                             if (item.favourite) "Remove from favourites" else "Add to favourites",
-                            tint = if (item.favourite) CamColors.Record else Color.White,
+                            lit = item.favourite,
                         ) { viewModel.toggleFavourite(item) }
                     }
                     if (!item.isVideo) {
-                        ViewerAction(Icons.Outlined.Edit, "Edit") { onOpenEditor(item.uri) }
-                        ViewerAction(Icons.Outlined.AutoAwesome, "Looks") {
+                        PillAction(Duo.SlidersHorizontal, "Edit", "Edit") { onOpenEditor(item.uri) }
+                        PillAction(Duo.MagicWand, "Looks", "Looks") {
                             looksStart = null
                             looksUri = item.uri
                         }
                     }
                     if (item.isVideo) {
-                        ViewerAction(Icons.Outlined.Edit, "Edit video") { videoEditFor = item }
+                        PillAction(Duo.Scissors, "Edit", "Edit video") { videoEditFor = item }
                     }
-                    ViewerAction(Icons.Outlined.Share, "Share") { share(context, item) }
-                    if (item.id >= 0) ViewerAction(Icons.Outlined.Delete, "Delete") { viewModel.delete(item) }
+                    PillAction(Duo.Export, "Share", "Share") { share(context, item) }
+                    if (item.id >= 0) PillAction(Duo.Trash, "Delete", "Delete") { viewModel.delete(item) }
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 190.dp))
+        HaloMessages(snackbar, Modifier.align(Alignment.BottomCenter), bottom = 190.dp)
     }
 }
 
+/** One action of the viewer's pill: a two-tone icon over its name. [lit] fills it in the accent (a favourite). */
 @Composable
-private fun ViewerPage(library: MediaLibrary, item: GalleryItem, context: Context, onTap: () -> Unit) {
-    // The full photo if it was decoded ahead, else the grid's thumbnail as a stand-in while it decodes.
-    var bitmap by remember(item.uri) {
-        mutableStateOf(
-            if (item.isVideo) library.cachedThumbnail(item.uri, VIDEO_POSTER_PX) ?: library.anyCachedThumbnail(item.uri)
-            else library.cachedScreen(item.uri, SCREEN_EDGE) ?: library.anyCachedThumbnail(item.uri),
-        )
-    }
-    var failed by remember(item.uri) { mutableStateOf(false) }
-    LaunchedEffect(item.uri) {
-        val decoded = if (item.isVideo) library.thumbnail(item.uri, VIDEO_POSTER_PX) else library.screenPhoto(item.uri, SCREEN_EDGE)
-        if (decoded != null) bitmap = decoded
-        failed = decoded == null && bitmap == null
-    }
-    // Pinch to zoom and double tap (2.5x on the tapped point, again to fit), as in the stock gallery.
-    // At fit, one finger is left to the pager; zoomed in, it pans the photo instead.
-    var scale by remember(item.uri) { mutableStateOf(1f) }
-    var offset by remember(item.uri) { mutableStateOf(Offset.Zero) }
-    Box(
+private fun PillAction(icon: Duo, name: String, label: String, lit: Boolean = false, onClick: () -> Unit) {
+    val accent = LocalAccent.current
+    Column(
         Modifier
-            .fillMaxSize()
-            .clipToBounds()
-            .pointerInput(item.uri) {
-                detectTapGestures(
-                    onTap = { onTap() },
-                    onDoubleTap = { at ->
-                        if (scale > 1.01f) {
-                            scale = 1f
-                            offset = Offset.Zero
-                        } else {
-                            scale = DOUBLE_TAP_ZOOM
-                            val centre = Offset(size.width / 2f, size.height / 2f)
-                            offset = ViewerZoom.clamp((centre - at) * (DOUBLE_TAP_ZOOM - 1f), DOUBLE_TAP_ZOOM, size.width.toFloat(), size.height.toFloat())
-                        }
-                    },
-                )
-            }
-            .pointerInput(item.uri) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        val fingers = event.changes.count { it.pressed }
-                        if (fingers >= 2 || scale > 1.01f) {
-                            val zoom = event.calculateZoom()
-                            val pan = event.calculatePan()
-                            scale = (scale * zoom).coerceIn(1f, MAX_ZOOM)
-                            offset = if (scale <= 1.01f) Offset.Zero else ViewerZoom.clamp(offset + pan, scale, size.width.toFloat(), size.height.toFloat())
-                            event.changes.forEach { if (it.positionChanged()) it.consume() }
-                        }
-                    } while (event.changes.any { it.pressed })
-                }
-            },
-        contentAlignment = Alignment.Center,
+            .widthIn(min = 56.dp)
+            .height(64.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = label }
+            .padding(horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        val shown = bitmap
-        when {
-            shown != null -> Image(
-                bitmap = remember(shown) { shown.asImageBitmap() },
-                contentDescription = if (item.isVideo) "Video" else "Photo",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = offset.x
-                    translationY = offset.y
-                },
-            )
-            failed -> Text("This file can't be shown", color = Color.White)
-            else -> CircularProgressIndicator(color = Color.White)
-        }
-        if (item.isVideo) {
-            Box(
-                Modifier
-                    .size(72.dp)
-                    .background(CamColors.RoundButton, CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = "Play video") { openExternally(context, item) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = "Play video", tint = Color.White, modifier = Modifier.size(40.dp))
-            }
-        }
+        DuoIcon(icon, tint = if (lit) accent else Color.White, accent = accent, size = 26.dp)
+        Spacer(Modifier.height(4.dp))
+        Text(name, style = HaloType.Small, color = CamColors.TextSoft, maxLines = 1, softWrap = false)
     }
 }
 
@@ -457,9 +419,178 @@ internal fun ViewerAction(icon: ImageVector, label: String, tint: Color = Color.
 }
 
 /**
- * The strip of thumbnails under the photo, as in One UI's Gallery. Tapping a tile goes to that
- * photo; dragging the strip shows whichever photo is under its centre, and it snaps to a tile.
- * When the photo changes another way (swiping the photo), the strip follows it.
+ * One photo of the viewer. With the bars shown ([framed]) it sits whole inside [place] with
+ * rounded corners and its recipe card over its lower edge; hidden, it fills the screen.
+ */
+@Composable
+private fun ViewerPage(
+    library: MediaLibrary,
+    item: GalleryItem,
+    context: Context,
+    framed: Boolean,
+    place: PaddingValues,
+    showCard: Boolean,
+    usable: Map<String, CameraPreset>,
+    onUsePreset: ((String) -> Unit)?,
+    onTap: () -> Unit,
+    onZoom: () -> Unit,
+) {
+    // The full photo if it was decoded ahead, else the grid's thumbnail as a stand-in while it decodes.
+    var bitmap by remember(item.uri) {
+        mutableStateOf(
+            if (item.isVideo) library.cachedThumbnail(item.uri, VIDEO_POSTER_PX) ?: library.anyCachedThumbnail(item.uri)
+            else library.cachedScreen(item.uri, SCREEN_EDGE) ?: library.anyCachedThumbnail(item.uri),
+        )
+    }
+    var failed by remember(item.uri) { mutableStateOf(false) }
+    LaunchedEffect(item.uri) {
+        val decoded = if (item.isVideo) library.thumbnail(item.uri, VIDEO_POSTER_PX) else library.screenPhoto(item.uri, SCREEN_EDGE)
+        if (decoded != null) bitmap = decoded
+        failed = decoded == null && bitmap == null
+    }
+    var recipe by remember(item.uri) { mutableStateOf<PhotoRecipe?>(null) }
+    LaunchedEffect(item.uri) { recipe = library.recipe(item) }
+    // Pinch to zoom and double tap (2.5x on the tapped point, again to fit), as in the stock gallery.
+    // At fit, one finger is left to the pager; zoomed in, it pans the photo instead.
+    var scale by remember(item.uri) { mutableStateOf(1f) }
+    var offset by remember(item.uri) { mutableStateOf(Offset.Zero) }
+    val zoomed by rememberUpdatedState(onZoom)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .pointerInput(item.uri) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = { at ->
+                        if (scale > 1.01f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = DOUBLE_TAP_ZOOM
+                            val centre = Offset(size.width / 2f, size.height / 2f)
+                            offset = ViewerZoom.clamp((centre - at) * (DOUBLE_TAP_ZOOM - 1f), DOUBLE_TAP_ZOOM, size.width.toFloat(), size.height.toFloat())
+                            zoomed()
+                        }
+                    },
+                )
+            }
+            .pointerInput(item.uri) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val fingers = event.changes.count { it.pressed }
+                        if (fingers >= 2 || scale > 1.01f) {
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            val was = scale
+                            scale = (scale * zoom).coerceIn(1f, MAX_ZOOM)
+                            offset = if (scale <= 1.01f) Offset.Zero else ViewerZoom.clamp(offset + pan, scale, size.width.toFloat(), size.height.toFloat())
+                            if (was <= 1.01f && scale > 1.01f) zoomed()
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(place), contentAlignment = Alignment.Center) {
+            val shown = bitmap
+            val box = with(LocalDensity.current) { Size(maxWidth.toPx(), maxHeight.toPx()) }
+            val fit = if (shown != null) PhotoFit.size(shown.width, shown.height, box) else box
+            val fitW = with(LocalDensity.current) { fit.width.toDp() }
+            val fitH = with(LocalDensity.current) { fit.height.toDp() }
+            val corner by animateDpAsState(if (framed && scale <= 1.01f) PHOTO_CORNER else 0.dp, motionTween(), label = "photo-corner")
+            when {
+                shown != null -> Box(Modifier.size(fitW, fitH)) {
+                    Image(
+                        bitmap = remember(shown) { shown.asImageBitmap() },
+                        contentDescription = if (item.isVideo) "Video" else "Photo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = offset.x
+                                translationY = offset.y
+                                shape = RoundedCornerShape(corner)
+                                clip = true
+                            },
+                    )
+                    val card = recipe
+                    AnimatedVisibility(
+                        showCard && card != null && scale <= 1.01f,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) {
+                        if (card != null) RecipeCard(card, shown, usable, onUsePreset)
+                    }
+                }
+                failed -> Text("This file can't be shown", style = HaloType.Body, color = Color.White)
+                else -> CircularProgressIndicator(color = Color.White)
+            }
+        }
+        if (item.isVideo) {
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(CamColors.Glass)
+                    .border(1.dp, CamColors.GlassLine, CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "Play video") { openExternally(context, item) }
+                    .semantics { contentDescription = "Play video" },
+                contentAlignment = Alignment.Center,
+            ) {
+                DuoIcon(Duo.Play, size = 36.dp)
+            }
+        }
+    }
+}
+
+/**
+ * What the photo was made with, over its lower edge: a small round copy of it in the preset's
+ * colour, the name and what it is, and "Use again" when that preset still exists.
+ */
+@Composable
+private fun RecipeCard(recipe: PhotoRecipe, photo: Bitmap, usable: Map<String, CameraPreset>, onUsePreset: ((String) -> Unit)?) {
+    val preset = recipe.preset?.let { usable[it] }
+    val accent = preset?.let { PresetStyles.of(it).accent } ?: LocalAccent.current
+    Row(
+        Modifier
+            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+            .widthIn(max = 364.dp)
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(CamColors.Glass)
+            .border(1.dp, CamColors.GlassLine, RoundedCornerShape(28.dp))
+            .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            remember(photo) { photo.asImageBitmap() },
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(44.dp).clip(CircleShape).border(2.dp, accent, CircleShape),
+        )
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(recipe.title, style = HaloType.Label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(recipe.detail, style = HaloType.Small, color = CamColors.TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (preset != null && onUsePreset != null) {
+            AccentButton("Use again", color = accent, height = 40.dp, side = 16.dp) { onUsePreset(preset.id) }
+        }
+    }
+}
+
+/**
+ * The strip of thumbnails under the photo. It starts at the left, and the tile at the left is the
+ * photo shown (larger, in the accent). Tapping a tile goes to that photo; dragging the strip shows
+ * whichever photo reaches the left, and it snaps to a tile. When the photo changes another way
+ * (swiping the photo), the strip follows it.
  */
 @Composable
 private fun Filmstrip(
@@ -474,23 +605,26 @@ private fun Filmstrip(
     var scrubbing by remember { mutableStateOf(false) }
     LaunchedEffect(dragged) { if (dragged) scrubbing = true }
     LaunchedEffect(strip.isScrollInProgress) { if (!strip.isScrollInProgress) scrubbing = false }
-    val slotPx = with(LocalDensity.current) { (STRIP_TILE + STRIP_GAP).toPx() }
+    val gapPx = with(LocalDensity.current) { STRIP_GAP.toPx() }
     val latestItems by rememberUpdatedState(items)
     val latestSelect by rememberUpdatedState(onSelect)
     LaunchedEffect(strip) {
-        snapshotFlow { FilmstripMath.centred(strip.firstVisibleItemIndex, strip.firstVisibleItemScrollOffset, slotPx) }
-            .collect { centred -> if (scrubbing) latestSelect(centred.coerceIn(0, latestItems.lastIndex), false) }
+        snapshotFlow {
+            val first = strip.layoutInfo.visibleItemsInfo.firstOrNull()
+            FilmstripMath.centred(strip.firstVisibleItemIndex, strip.firstVisibleItemScrollOffset, (first?.size ?: 0) + gapPx)
+        }.collect { at -> if (scrubbing) latestSelect(at.coerceIn(0, latestItems.lastIndex), false) }
     }
     LaunchedEffect(page) { if (!scrubbing) strip.animateScrollToItem(page.coerceIn(0, items.lastIndex)) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val side = ((maxWidth - STRIP_TILE) / 2).coerceAtLeast(0.dp)
+        // Room after the last tile, so the last photo can reach the left too.
+        val end = (maxWidth - STRIP_START - STRIP_SELECTED).coerceAtLeast(STRIP_START)
         LazyRow(
             state = strip,
-            contentPadding = PaddingValues(horizontal = side),
+            contentPadding = PaddingValues(start = STRIP_START, end = end),
             horizontalArrangement = Arrangement.spacedBy(STRIP_GAP),
-            flingBehavior = rememberSnapFlingBehavior(strip, SnapPosition.Center),
+            flingBehavior = rememberSnapFlingBehavior(strip, SnapPosition.Start),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().height(STRIP_HEIGHT).semantics { contentDescription = "Photo strip" },
+            modifier = Modifier.fillMaxWidth().height(STRIP_SELECTED).semantics { contentDescription = "Photo strip" },
         ) {
             itemsIndexed(items, key = { _, it -> it.uri.toString() }, contentType = { _, _ -> "tile" }) { index, item ->
                 StripTile(library, item, selected = index == page) { latestSelect(index, true) }
@@ -501,29 +635,33 @@ private fun Filmstrip(
 
 @Composable
 private fun StripTile(library: MediaLibrary, item: GalleryItem, selected: Boolean, onClick: () -> Unit) {
-    val px = with(LocalDensity.current) { STRIP_HEIGHT.roundToPx() }
+    val px = with(LocalDensity.current) { STRIP_SELECTED.roundToPx() }
     var thumb by remember(item.uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(item.uri) { thumb = library.thumbnail(item.uri, px) }
     val grow by animateFloatAsState(if (selected) 1f else 0f, motionSpring(), label = "tile")
+    val edge = STRIP_TILE + (STRIP_SELECTED - STRIP_TILE) * grow
+    val shape = RoundedCornerShape(16.dp + 4.dp * grow)
+    val accent = LocalAccent.current
     Box(
         Modifier
-            .width(STRIP_TILE)
-            .height(STRIP_HEIGHT * (0.78f + 0.22f * grow))
-            .graphicsLayer {
-                scaleX = 1f + 0.16f * grow
-                alpha = 0.7f + 0.3f * grow
-            }
-            .clip(RoundedCornerShape(6.dp))
+            .size(edge)
+            .clip(shape)
             .background(CamColors.Card)
+            .then(if (selected) Modifier.border(3.dp, accent, shape) else Modifier)
             .clickable(role = Role.Button, onClickLabel = "Show", onClick = onClick)
             .semantics { contentDescription = if (item.isVideo) "Video" else "Photo"; this.selected = selected },
     ) {
         val shown = thumb
         if (shown != null) {
-            Image(remember(shown) { shown.asImageBitmap() }, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Image(
+                remember(shown) { shown.asImageBitmap() },
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().padding(if (selected) 3.dp else 0.dp).clip(RoundedCornerShape(14.dp + 3.dp * grow)),
+            )
         }
         if (item.isVideo) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(16.dp))
+            DuoIcon(Duo.Play, Modifier.align(Alignment.Center), size = 16.dp)
         }
     }
 }
@@ -534,9 +672,19 @@ internal object FilmstripMath {
         if (slotPx > 0f && firstOffsetPx > slotPx / 2f) firstIndex + 1 else firstIndex
 }
 
-private val STRIP_TILE = 44.dp
-private val STRIP_GAP = 6.dp
-private val STRIP_HEIGHT = 58.dp
+private val STRIP_TILE = 48.dp
+private val STRIP_SELECTED = 64.dp
+private val STRIP_GAP = 8.dp
+private val STRIP_START = 16.dp
+
+/** The top row: 48 dp of buttons and the status bar above them. */
+private val TOP_AREA = 96.dp
+/** Strip, actions and the gaps between them. */
+private val BOTTOM_AREA = 196.dp
+private val BOTTOM_AREA_ALONE = 124.dp
+private val PHOTO_SIDE = 12.dp
+private val PHOTO_CORNER = 36.dp
+private const val LIGHT_PX = 256
 
 /** Keeps a zoomed photo covering the screen: it can pan only as far as its enlarged edges. */
 internal object ViewerZoom {

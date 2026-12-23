@@ -125,6 +125,8 @@ fun GalleryScreen(
     onOpenEditor: (Uri) -> Unit,
     onClose: () -> Unit,
     startUri: Uri? = null,
+    presets: List<com.presetcam.domain.CameraPreset> = emptyList(),
+    onUsePreset: ((String) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val copied by viewModel.copiedEdits.collectAsStateWithLifecycle()
@@ -240,6 +242,8 @@ fun GalleryScreen(
                     viewerIndex = -1
                 },
                 onPageChanged = { viewerIndex = it },
+                presets = presets,
+                onUsePreset = onUsePreset,
             )
         } else {
             GalleryGrid(
