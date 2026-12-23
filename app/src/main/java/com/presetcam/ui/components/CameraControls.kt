@@ -303,6 +303,14 @@ fun ShutterButton(
  * One UI zoom pills: small dark circles with the stop number; the active one grows, turns accent
  * and shows the exact current ratio. Labels come from [LensMap.label] (2.74 reads "3").
  */
+/**
+ * Zoom disc and text opacities, chosen so every number keeps 4.5:1 over a white sky
+ * (ZoomPillContrastTest).
+ */
+internal const val ZOOM_DISC_ALPHA = 0.62f
+internal const val ZOOM_DISC_ACTIVE_ALPHA = 0.72f
+internal const val ZOOM_CROP_TEXT_ALPHA = 0.85f
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ZoomPills(
@@ -333,7 +341,8 @@ fun ZoomPills(
                 modifier = Modifier
                     .size(size)
                     .clip(CircleShape)
-                    .background(if (active) CamColors.RoundButton else Color.Transparent)
+                    // Each number sits on its own disc so it reads over a white sky (R-040).
+                    .background(Color.Black.copy(alpha = if (active) ZOOM_DISC_ACTIVE_ALPHA else ZOOM_DISC_ALPHA))
                     .combinedClickable(
                         role = Role.Button,
                         onClickLabel = spoken,
@@ -350,7 +359,7 @@ fun ZoomPills(
                     text = text,
                     color = when {
                         active -> CamColors.Accent
-                        crop -> Color.White.copy(alpha = 0.7f)
+                        crop -> Color.White.copy(alpha = ZOOM_CROP_TEXT_ALPHA)
                         else -> Color.White
                     },
                     fontSize = if (active) 13.sp else 12.sp,
