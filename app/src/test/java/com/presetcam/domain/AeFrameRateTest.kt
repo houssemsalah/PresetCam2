@@ -49,4 +49,15 @@ class AeFrameRateTest {
     fun brokenRangesAreIgnored() {
         assertEquals(30 to 30, AeFrameRate.forSlowestShutter(30, listOf(30 to 15, 30 to 30)))
     }
+
+    @Test
+    fun manualVideoKeepsTheBoundFrameRate() {
+        // R-021: 1/250 s at 24 and 60 fps must not run at 30 fps.
+        val fast = 4_000_000L
+        assertEquals(41_666_666L, AeFrameRate.manualFrameDurationNs(fast, 24))
+        assertEquals(16_666_666L, AeFrameRate.manualFrameDurationNs(fast, 60))
+        assertEquals(33_333_333L, AeFrameRate.manualFrameDurationNs(fast, null))
+        // A shutter slower than a frame stretches the frame.
+        assertEquals(50_000_000L, AeFrameRate.manualFrameDurationNs(50_000_000L, 60))
+    }
 }

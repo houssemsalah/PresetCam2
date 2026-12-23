@@ -14,6 +14,19 @@ package com.presetcam.domain
  */
 object AeFrameRate {
     /**
+     * R-021: the frame duration for manual exposure. A photo viewfinder runs at up to 30 fps; a video
+     * runs at the rate it was bound at (24 or 60 fps), or a fixed 1/30 s frame would record 24 fps as
+     * 30 and 60 fps as 30. A shutter slower than a frame stretches the frame, as on any camera.
+     */
+    fun manualFrameDurationNs(shutterNanos: Long, videoFps: Int?): Long {
+        val frame = if (videoFps != null && videoFps > 0) NANOS_PER_SECOND / videoFps else PHOTO_FRAME_NANOS
+        return maxOf(shutterNanos, frame)
+    }
+
+    private const val NANOS_PER_SECOND = 1_000_000_000L
+    private const val PHOTO_FRAME_NANOS = 33_333_333L
+
+    /**
      * The range for [slowestPerSecond] (the setting's N in 1/N s; 0 or less = no limit) from the
      * camera's [available] ranges (lower to upper fps), at most [maxFps] (the heat or battery cap; null =
      * none), or null when there is no limit or nothing would change: no range with a lowest rate of at

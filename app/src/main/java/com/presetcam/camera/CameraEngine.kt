@@ -351,6 +351,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private var boundKey: BindKey? = null
     /** What the caller last asked for; differs from [boundKey] when a fallback was bound. */
     private var requestedKey: BindKey? = null
+    /** The rate the running video session was bound at (null outside video): manual exposure keeps it. */
+    private var boundVideoFps: Int? = null
     private val filterProcessor: FilterSurfaceProcessor by lazy { FilterSurfaceProcessor(diagnostics) }
     private val horizonSensor: HorizonSensor by lazy { HorizonSensor(appContext) { roll -> filterProcessor.setHorizonRoll(roll) } }
     private val photoFilter: PhotoFilter by lazy { PhotoFilter(appContext, diagnostics) }
@@ -1402,6 +1404,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         camera = boundCamera
         watchState(lifecycleOwner, boundCamera)
         boundKey = key
+        boundVideoFps = boundFps.takeIf { key.session.mode == CaptureMode.VIDEO }
         levelHorizon(key.gpuFilter && key.session.mode == CaptureMode.VIDEO && key.recorder.extras.horizonLock)
         boundSurfaceProvider = surfaceProvider
         clearOverrides(boundCamera)
@@ -1797,7 +1800,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
             builder.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, manual.iso)
             builder.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, manual.shutterNanos)
-            builder.setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(manual.shutterNanos, MIN_FRAME_DURATION_NANOS))
+            builder.setCaptureRequestOption(
+                CaptureRequest.SENSOR_FRAME_DURATION,
+                com.presetcam.domain.AeFrameRate.manualFrameDurationNs(manual.shutterNanos, boundVideoFps),
+            )
         }
         aeIsAuto = manual == null
 
