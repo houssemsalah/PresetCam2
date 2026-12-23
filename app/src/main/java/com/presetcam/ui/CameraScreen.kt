@@ -322,6 +322,8 @@ fun CameraScreen(
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
     }
+    // R-043: small viewfinder copies made off the main thread (getBitmap held it for about 118 ms each).
+    val copier = remember(previewView) { com.presetcam.camera.ViewfinderCopier(previewView) }
 
     // Last frame shown (blurred) while the camera rebinds, so switching presets does not flash black.
     var frozenFrame by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -409,13 +411,7 @@ fun CameraScreen(
             return@LaunchedEffect
         }
         while (true) {
-            previewView.bitmap?.let { full ->
-                val w = LOOK_FRAME_WIDTH
-                val h = (full.height * w / full.width.coerceAtLeast(1)).coerceAtLeast(1)
-                val small = android.graphics.Bitmap.createScaledBitmap(full, w, h, true)
-                if (small !== full) full.recycle()
-                lookFrame = small
-            }
+            copier.copy(LOOK_FRAME_WIDTH)?.let { small -> lookFrame = small }
             delay(LOOK_FRAME_EVERY_MS)
         }
     }
@@ -438,7 +434,7 @@ fun CameraScreen(
         histogram = null
         if (!assistant.showHistogram || !streaming) return@LaunchedEffect
         while (true) {
-            val frame = previewView.bitmap
+            val frame = copier.copy(HISTOGRAM_SAMPLE_W)
             if (frame != null) {
                 histogram = withContext(Dispatchers.Default) {
                     val small = frame.scale(HISTOGRAM_SAMPLE_W, HISTOGRAM_SAMPLE_H, filter = false)
@@ -493,7 +489,7 @@ fun CameraScreen(
     LaunchedEffect(autoActive, streaming) {
         if (!autoActive || !streaming) return@LaunchedEffect
         while (true) {
-            previewView.bitmap?.let { frame -> viewModel.onViewfinderFrame(frame) }
+            copier.copy(AUTO_FRAME_WIDTH)?.let { frame -> viewModel.onViewfinderFrame(frame) }
             delay(AUTO_SAMPLE_INTERVAL_MS * powerPlan.frameSampleScale)
         }
     }
@@ -527,7 +523,7 @@ fun CameraScreen(
     LaunchedEffect(smartTracking != null, streaming) {
         if (smartTracking == null || !streaming) return@LaunchedEffect
         while (true) {
-            val frame = previewView.bitmap
+            val frame = copier.copy(SMART_FRAME_WIDTH)
             if (frame != null) smart.onTrackingFrame(frame, previewView.width, previewView.height, toBuffer)
             delay(SMART_TRACK_INTERVAL_MS)
         }
@@ -538,7 +534,7 @@ fun CameraScreen(
         if (!sceneSampling) return@LaunchedEffect
         while (true) {
             delay(SMART_SCENE_INTERVAL_MS)
-            previewView.bitmap?.let { frame -> smart.onSceneFrame(frame) }
+            copier.copy(SMART_FRAME_WIDTH)?.let { frame -> smart.onSceneFrame(frame) }
         }
     }
 
@@ -620,7 +616,7 @@ fun CameraScreen(
                                 if (smart.wantsTaps) {
                                     // Tap to track: follow what was tapped; a flat area falls back to tap focus.
                                     smartScope.launch {
-                                        val handled = smart.onTap(previewView.bitmap, tap.x, tap.y, previewView.width, previewView.height, toBuffer)
+                                        val handled = smart.onTap(copier.copy(SMART_FRAME_WIDTH), tap.x, tap.y, previewView.width, previewView.height, toBuffer)
                                         if (!handled) plainFocus()
                                     }
                                 } else {
@@ -685,13 +681,13 @@ fun CameraScreen(
             // Peaking is drawn by the GPU look stage when it runs; otherwise from sampled viewfinder frames.
             PeakingOverlay(
                 active = preset.options.focusPeaking && streaming && highSpeedPreview == null && plan?.gpuGrade != true,
-                frame = { previewView.bitmap },
+                frame = { copier.copy(previewView.width / 2) },
             )
             ExposureMonitorLayer(
                 settings = proSettings,
                 active = state.mode.isPro && streaming,
                 video = proVideoMode,
-                sample = { previewView.bitmap },
+                sample = { copier.copy(MONITOR_FRAME_WIDTH) },
                 levels = proLevels,
                 audioInput = proInput,
                 status = if (proSaving) "Mixing pro audio" else null,
@@ -1337,6 +1333,11 @@ private val STRENGTH_LABEL_WIDTH = 72.dp
 private const val HISTOGRAM_SAMPLE_W = 72
 private const val HISTOGRAM_SAMPLE_H = 96
 private const val HISTOGRAM_INTERVAL_MS = 500L
+
+/** Copy widths: each at least what its user scales down to (Auto labels at 320, tracking and scenes at 160 and 320, monitors at 270). */
+private const val AUTO_FRAME_WIDTH = 320
+private const val SMART_FRAME_WIDTH = 320
+private const val MONITOR_FRAME_WIDTH = 270
 private const val AUTO_SAMPLE_INTERVAL_MS = 330L
 
 /**

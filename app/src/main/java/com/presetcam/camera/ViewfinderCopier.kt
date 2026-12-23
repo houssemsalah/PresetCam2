@@ -1,0 +1,140 @@
+package com.presetcam.camera
+
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.RectF
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.PixelCopy
+import android.view.SurfaceView
+import androidx.camera.view.PreviewView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
+
+/**
+ * Small copies of what the viewfinder shows, for the histogram, Smart Auto, tracking, peaking,
+ * the exposure monitors and the looks strip.
+ *
+ * PreviewView.getBitmap copies the whole view on the main thread and waits for it there: 118 ms
+ * median, 196 ms p90 per copy on the CI emulator (R-043), and the screen takes several copies a
+ * second. In PERFORMANCE mode the preview is a SurfaceView, so this asks PixelCopy for a copy no
+ * wider than the caller needs and is told on a worker when it is ready; the main thread only reads
+ * the view's size and position. The copy is cropped to the part the person sees, exactly as
+ * getBitmap does, so tap and tracking positions keep their meaning. A TextureView preview (the
+ * COMPATIBLE fallback) still goes through getBitmap.
+ */
+class ViewfinderCopier(private val previewView: PreviewView) {
+
+    /** What to copy: the surface at [copyWidth] x [copyHeight], then [crop] of that, mirrored if [mirror]. */
+    internal data class Plan(val copyWidth: Int, val copyHeight: Int, val crop: android.graphics.Rect, val mirror: Boolean)
+
+    /** A copy at most [maxWidth] pixels wide of what the viewfinder shows, or null when there is none. Call on the main thread. */
+    suspend fun copy(maxWidth: Int): Bitmap? {
+        val surface = previewView.surfaceView()
+            ?: return previewView.bitmap?.let { full -> withContext(Dispatchers.Default) { fit(full, maxWidth) } }
+        val plan = plan(surface, maxWidth) ?: return null
+        val copied = request(surface, plan) ?: return null
+        return withContext(Dispatchers.Default) { finish(copied, plan) }
+    }
+
+    /** The sizes for a copy, read from the views on the main thread. */
+    private fun plan(surface: SurfaceView, maxWidth: Int): Plan? {
+        if (!surface.holder.surface.isValid || surface.width <= 0 || surface.height <= 0) return null
+        if (previewView.width <= 0 || previewView.height <= 0) return null
+        return planFor(
+            surfaceWidth = surface.width,
+            surfaceHeight = surface.height,
+            surfaceToPreview = Matrix(surface.matrix).apply { postTranslate(surface.left.toFloat(), surface.top.toFloat()) },
+            previewWidth = previewView.width,
+            previewHeight = previewView.height,
+            maxWidth = maxWidth,
+        )
+    }
+
+    /** Starts the copy (returns at once) and resumes on the copy thread when it is done. */
+    private suspend fun request(surface: SurfaceView, plan: Plan): Bitmap? = suspendCancellableCoroutine { cont ->
+        val target = Bitmap.createBitmap(plan.copyWidth, plan.copyHeight, Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(surface, target, { result ->
+                if (result == PixelCopy.SUCCESS && cont.isActive) {
+                    cont.resume(target)
+                } else {
+                    target.recycle()
+                    if (cont.isActive) cont.resume(null)
+                }
+            }, copyHandler)
+        } catch (e: IllegalArgumentException) {
+            // The surface went away between the check and the request.
+            target.recycle()
+            cont.resume(null)
+        }
+    }
+
+    internal companion object {
+        private val copyHandler: Handler by lazy {
+            Handler(HandlerThread("ViewfinderCopy").apply { start() }.looper)
+        }
+
+        /**
+         * Where the visible part of the surface lies, scaled so that part is at most [maxWidth] wide.
+         * [surfaceToPreview] maps surface-view pixels to preview-view pixels (CameraX scales and moves
+         * the SurfaceView to fill the PreviewView; a mirrored preview has a negative x scale).
+         */
+        fun planFor(
+            surfaceWidth: Int,
+            surfaceHeight: Int,
+            surfaceToPreview: Matrix,
+            previewWidth: Int,
+            previewHeight: Int,
+            maxWidth: Int,
+        ): Plan? {
+            val toSurface = Matrix()
+            if (!surfaceToPreview.invert(toSurface)) return null
+            val seen = RectF(0f, 0f, previewWidth.toFloat(), previewHeight.toFloat())
+            toSurface.mapRect(seen)
+            if (!seen.intersect(0f, 0f, surfaceWidth.toFloat(), surfaceHeight.toFloat())) return null
+            val values = FloatArray(9).also(surfaceToPreview::getValues)
+            val mirror = values[Matrix.MSCALE_X] < 0f
+            val scale = (maxWidth.coerceAtLeast(1) / seen.width()).coerceAtMost(1f)
+            val copyWidth = (surfaceWidth * scale).roundToInt().coerceAtLeast(1)
+            val copyHeight = (surfaceHeight * scale).roundToInt().coerceAtLeast(1)
+            val left = (seen.left * scale).roundToInt().coerceIn(0, copyWidth - 1)
+            val top = (seen.top * scale).roundToInt().coerceIn(0, copyHeight - 1)
+            val right = (seen.right * scale).roundToInt().coerceIn(left + 1, copyWidth)
+            val bottom = (seen.bottom * scale).roundToInt().coerceIn(top + 1, copyHeight)
+            return Plan(copyWidth, copyHeight, android.graphics.Rect(left, top, right, bottom), mirror)
+        }
+
+        /** Crops the copy to the visible part; recycles [copied] when a new bitmap is made. */
+        fun finish(copied: Bitmap, plan: Plan): Bitmap {
+            val c = plan.crop
+            val whole = c.left == 0 && c.top == 0 && c.width() == copied.width && c.height() == copied.height
+            if (whole && !plan.mirror) return copied
+            val flip = if (plan.mirror) Matrix().apply { setScale(-1f, 1f) } else null
+            val out = Bitmap.createBitmap(copied, c.left, c.top, c.width(), c.height(), flip, false)
+            if (out !== copied) copied.recycle()
+            return out
+        }
+
+        /** [full] scaled down to at most [maxWidth] wide; recycles [full] when a new bitmap is made. */
+        fun fit(full: Bitmap, maxWidth: Int): Bitmap {
+            if (full.width <= maxWidth) return full
+            val h = (full.height.toLong() * maxWidth / full.width).toInt().coerceAtLeast(1)
+            val small = Bitmap.createScaledBitmap(full, maxWidth, h, true)
+            if (small !== full) full.recycle()
+            return small
+        }
+    }
+}
+
+/** The SurfaceView PreviewView draws into in PERFORMANCE mode, or null for a TextureView preview. */
+private fun PreviewView.surfaceView(): SurfaceView? {
+    for (i in 0 until childCount) {
+        val child = getChildAt(i)
+        if (child is SurfaceView) return child
+    }
+    return null
+}

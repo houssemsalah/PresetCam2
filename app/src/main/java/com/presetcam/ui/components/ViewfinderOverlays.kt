@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.scale
 import com.presetcam.domain.FocusPeaking
 import com.presetcam.domain.settings.GridStyle
 import com.presetcam.ui.theme.CamColors
@@ -183,10 +182,10 @@ fun CaptureBlink(key: Long, modifier: Modifier = Modifier) {
 /**
  * Focus peaking drawn over the viewfinder from sampled frames, for sessions without the GPU look
  * stage (which draws its own peaking live). [frame] returns the viewfinder as shown, or null; it
- * is sampled about five times a second at half size while [active].
+ * is sampled about five times a second while [active], at the size the copy comes in (half the view).
  */
 @Composable
-fun PeakingOverlay(active: Boolean, frame: () -> Bitmap?, modifier: Modifier = Modifier) {
+fun PeakingOverlay(active: Boolean, frame: suspend () -> Bitmap?, modifier: Modifier = Modifier) {
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(active) {
         image = null
@@ -195,12 +194,11 @@ fun PeakingOverlay(active: Boolean, frame: () -> Bitmap?, modifier: Modifier = M
             val source = frame()
             if (source != null) {
                 image = withContext(Dispatchers.Default) {
-                    val w = (source.width / PEAKING_DOWNSCALE).coerceAtLeast(2)
-                    val h = (source.height / PEAKING_DOWNSCALE).coerceAtLeast(2)
-                    val small = source.scale(w, h, filter = true)
+                    // [frame] hands over a copy already at the size peaking works at (half the view).
+                    val w = source.width
+                    val h = source.height
                     val pixels = IntArray(w * h)
-                    small.getPixels(pixels, 0, w, 0, 0, w, h)
-                    if (small !== source) small.recycle()
+                    source.getPixels(pixels, 0, w, 0, 0, w, h)
                     source.recycle()
                     val mask = FocusPeaking.overlay(pixels, w, h)
                     Bitmap.createBitmap(mask, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
@@ -218,7 +216,6 @@ fun PeakingOverlay(active: Boolean, frame: () -> Bitmap?, modifier: Modifier = M
     )
 }
 
-private const val PEAKING_DOWNSCALE: Int = 2
 private const val PEAKING_INTERVAL_MS: Long = 200L
 
 /**

@@ -1,5 +1,7 @@
 package com.presetcam.uitest
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -9,17 +11,28 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.presetcam.MainActivity
+import com.presetcam.camera.ViewfinderCopier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 /**
- * R-043: what one viewfinder copy (PreviewView.getBitmap) costs on the main thread. Auto mode,
- * the histogram, scene sampling, peaking and tracking each take one on their own timer, and the
- * main thread is blocked for the whole copy. The bar is one frame at 60 Hz (16.7 ms): a copy that
- * takes longer drops a frame of the viewfinder and of every animation on screen. The numbers are
- * printed in the instrumentation output as "frame-cost".
+ * R-043: what a viewfinder copy costs the main thread. Auto mode, the histogram, scene sampling,
+ * peaking, tracking and the exposure monitors each take one on their own timer. PreviewView.getBitmap
+ * blocks the main thread for the whole copy (118 ms median measured here before the fix), so the
+ * screen now uses ViewfinderCopier, which only starts the copy on the main thread.
+ *
+ * The bar is one frame at 60 Hz (16.7 ms) of main-thread time per copy, and the copy must show the
+ * same picture getBitmap does (same framing and orientation), or tap and tracking positions would
+ * be wrong. Numbers go to the instrumentation output as "frame-cost" and "framing".
  */
 @RunWith(AndroidJUnit4::class)
 class ViewfinderFrameCostTest {
@@ -32,8 +45,27 @@ class ViewfinderFrameCostTest {
         else -> null
     }
 
+    private fun summary(times: List<Double>): Triple<Double, Double, Double> {
+        val sorted = times.sorted()
+        return Triple(sorted[sorted.size / 2], sorted[(sorted.size * 9) / 10], sorted.last())
+    }
+
+    private fun ms(v: Double) = "%.1f".format(v)
+
+    /** Mean difference per colour channel (0 to 255) between two bitmaps of the same size. */
+    private fun meanDifference(a: Bitmap, b: Bitmap): Double {
+        val n = a.width * a.height
+        val pa = IntArray(n).also { a.getPixels(it, 0, a.width, 0, 0, a.width, a.height) }
+        val pb = IntArray(n).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+        var sum = 0L
+        for (i in 0 until n) {
+            sum += abs(Color.red(pa[i]) - Color.red(pb[i])) + abs(Color.green(pa[i]) - Color.green(pb[i])) + abs(Color.blue(pa[i]) - Color.blue(pb[i]))
+        }
+        return sum / (3.0 * n)
+    }
+
     @Test
-    fun oneViewfinderCopyFitsInAFrame() {
+    fun oneViewfinderCopyFitsInAFrame() = runBlocking<Unit> {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             var preview: PreviewView? = null
             val end = SystemClock.elapsedRealtime() + START_TIMEOUT_MS
@@ -45,26 +77,69 @@ class ViewfinderFrameCostTest {
             val view = preview
             assertNotNull("The viewfinder never showed a frame", view)
             SystemClock.sleep(SETTLE_MS)
-            val times = mutableListOf<Double>()
-            var size = ""
             var mode = ""
             instrumentation.runOnMainSync { mode = view!!.implementationMode.name }
-            repeat(COPIES) {
+            val copier = ViewfinderCopier(view!!)
+
+            // The old way, for the record: getBitmap on the main thread.
+            val old = mutableListOf<Double>()
+            repeat(OLD_COPIES) {
                 instrumentation.runOnMainSync {
                     val start = System.nanoTime()
-                    val bitmap = view!!.bitmap
-                    times += (System.nanoTime() - start) / 1e6
-                    if (bitmap != null) size = "${bitmap.width}x${bitmap.height}"
+                    view.bitmap?.recycle()
+                    old += (System.nanoTime() - start) / 1e6
                 }
                 SystemClock.sleep(GAP_MS)
             }
-            val sorted = times.sorted()
-            val median = sorted[sorted.size / 2]
-            val p90 = sorted[(sorted.size * 9) / 10]
-            val text = "frame copy ${"%.1f".format(median)} ms median, ${"%.1f".format(p90)} ms p90, " +
-                "max ${"%.1f".format(sorted.last())} ms over $COPIES copies of $size ($mode)"
-            instrumentation.sendStatus(0, Bundle().apply { putString("frame-cost", text) })
-            assertTrue("A viewfinder copy blocks the main thread longer than one frame: $text", median <= FRAME_MS)
+
+            // The new way: main-thread time is what runs before the copy is handed to PixelCopy.
+            val onMain = mutableListOf<Double>()
+            val whole = mutableListOf<Double>()
+            var size = ""
+            repeat(COPIES) {
+                var job: Job? = null
+                var result: Bitmap? = null
+                var started = 0L
+                instrumentation.runOnMainSync {
+                    started = System.nanoTime()
+                    job = CoroutineScope(Dispatchers.Main.immediate).launch { result = copier.copy(WIDTH) }
+                    onMain += (System.nanoTime() - started) / 1e6
+                }
+                job!!.join()
+                whole += (System.nanoTime() - started) / 1e6
+                result?.let { size = "${it.width}x${it.height}"; it.recycle() }
+                SystemClock.sleep(GAP_MS)
+            }
+            assertTrue("ViewfinderCopier gave no frame", size.isNotEmpty())
+
+            // Same picture as getBitmap: compare at the same small size.
+            var reference: Bitmap? = null
+            instrumentation.runOnMainSync { reference = view.bitmap }
+            val fresh = withContext(Dispatchers.Main) { copier.copy(WIDTH) }
+            assertNotNull(fresh)
+            val expected = ViewfinderCopier.fit(reference!!, WIDTH)
+            val sameSize = abs(expected.width - fresh!!.width) <= 1 && abs(expected.height - fresh.height) <= 1
+            val difference = if (sameSize) {
+                val matched = if (fresh.width == expected.width && fresh.height == expected.height) fresh else Bitmap.createScaledBitmap(fresh, expected.width, expected.height, true)
+                meanDifference(matched, expected)
+            } else {
+                Double.NaN
+            }
+
+            val (oldMedian, oldP90, oldMax) = summary(old)
+            val (median, p90, max) = summary(onMain)
+            val (wholeMedian, _, _) = summary(whole)
+            val text = "getBitmap ${ms(oldMedian)} ms median (p90 ${ms(oldP90)}, max ${ms(oldMax)}) on the main thread; " +
+                "ViewfinderCopier ${ms(median)} ms median (p90 ${ms(p90)}, max ${ms(max)}) on the main thread, " +
+                "${ms(wholeMedian)} ms until the copy is ready, $COPIES copies of $size ($mode)"
+            val framing = "copier ${fresh.width}x${fresh.height} vs getBitmap scaled ${expected.width}x${expected.height}, " +
+                "mean difference ${"%.2f".format(difference)} of 255"
+            instrumentation.sendStatus(0, Bundle().apply {
+                putString("frame-cost", text)
+                putString("framing", framing)
+            })
+            assertTrue("A viewfinder copy holds the main thread longer than one frame: $text", p90 <= FRAME_MS)
+            assertTrue("The copy is not the picture getBitmap shows: $framing", sameSize && difference <= MAX_DIFFERENCE)
         }
     }
 
@@ -72,8 +147,13 @@ class ViewfinderFrameCostTest {
         const val START_TIMEOUT_MS = 20_000L
         const val POLL_MS = 250L
         const val SETTLE_MS = 2_000L
+        const val OLD_COPIES = 10
         const val COPIES = 30
         const val GAP_MS = 60L
+        const val WIDTH = 270
         const val FRAME_MS = 16.7
+
+        /** Two copies a few milliseconds apart of a live picture, one scaled by the GPU and one on the CPU. */
+        const val MAX_DIFFERENCE = 12.0
     }
 }

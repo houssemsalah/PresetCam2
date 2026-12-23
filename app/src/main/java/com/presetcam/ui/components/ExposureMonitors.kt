@@ -149,7 +149,7 @@ fun BoxScope.ExposureMonitorLayer(
     settings: ProVideoSettings,
     active: Boolean,
     video: Boolean,
-    sample: () -> Bitmap?,
+    sample: suspend () -> Bitmap?,
     levels: AudioLevel?,
     audioInput: String?,
     status: String?,
