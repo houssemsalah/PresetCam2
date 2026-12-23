@@ -890,7 +890,20 @@ class EditorViewModel(
     fun setMask(mask: MaskTarget) = updateSession(0) { it.withMask(mask) }
 
     /** Where a Light, Colour or Detail tool works (spec B-49). */
-    fun setArea(area: com.presetcam.domain.edit.EditArea) = updateSession(0) { it.withArea(area) }
+    fun setArea(area: com.presetcam.domain.edit.EditArea) {
+        if (!area.isAi) {
+            updateSession(0) { it.withArea(area) }
+            return
+        }
+        // AI areas: the model comes down the first time (2 to 16 MB), then the mask is found on
+        // the photo; the preview re-renders with the tool limited to it.
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Finding ${area.label.lowercase()}", progress = null) }
+            val problem = editor.prepareArea(area) { f -> _state.update { it.copy(busy = "Getting the ${area.label.lowercase()} mask", progress = f) } }
+            _state.update { it.copy(busy = null, progress = null, message = problem ?: it.message) }
+            if (problem == null) updateSession(0) { it.withArea(area) }
+        }
+    }
 
     fun setBrushSize(size: Float) = _state.update { it.copy(brushSize = size.coerceIn(0f, 1f)) }
 

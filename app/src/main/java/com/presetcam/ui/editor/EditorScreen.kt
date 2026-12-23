@@ -1274,25 +1274,36 @@ private fun EditTool.icon(): ImageVector = when (this) {
 }
 
 /** What to do with the brush for each tool, in plain words. */
-/** Where a Light, Colour or Detail tool works: whole photo, a gradient, an oval or a tonal range (spec B-49). */
+/**
+ * Where a Light, Colour or Detail tool works (spec B-49): the AI areas first (Subject, Sky,
+ * People…, found on the phone like Lightroom's Select Subject), then the drawn ones (gradients,
+ * oval, tonal ranges), as two rows so neither list gets long.
+ */
 @Composable
 private fun AreaChips(selected: com.presetcam.domain.edit.EditArea, enabled: Boolean, onPick: (com.presetcam.domain.edit.EditArea) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        com.presetcam.domain.edit.EditArea.entries.forEach { area ->
-            val on = area == selected
-            Text(
-                area.label,
-                fontSize = 12.sp,
-                color = if (on) EditorColors.OnAccent else EditorColors.Ink,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (on) EditorColors.Accent else EditorColors.Chip)
-                    .clickable(enabled = enabled) { onPick(area) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+    val (ai, drawn) = com.presetcam.domain.edit.EditArea.entries.partition { it.isAi }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Select" to ai, "Area" to drawn).forEach { (title, areas) ->
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, fontSize = 11.sp, color = EditorColors.Ink.copy(alpha = 0.6f), modifier = Modifier.padding(end = 2.dp))
+                areas.forEach { area ->
+                    val on = area == selected
+                    Text(
+                        area.label,
+                        fontSize = 12.sp,
+                        color = if (on) EditorColors.OnAccent else EditorColors.Ink,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (on) EditorColors.Accent else EditorColors.Chip)
+                            .clickable(enabled = enabled) { onPick(area) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
         }
     }
 }

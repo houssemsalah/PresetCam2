@@ -79,4 +79,30 @@ class EditAreaTest {
         val portrait = ToolSession(EditStep.of(EditTool.SKIN_SMOOTH)).withArea(EditArea.TOP)
         assertEquals(EditArea.WHOLE, portrait.step.area)
     }
+
+    @Test
+    fun `AI areas draw the model's map, and skin joins face and body`() {
+        val face = com.presetcam.domain.image.Plane(w, h, FloatArray(w * h) { if (it % w < w / 2) 1f else 0f })
+        val body = com.presetcam.domain.image.Plane(w, h, FloatArray(w * h) { if (it / w >= h / 2) 1f else 0f })
+        val lookup = com.presetcam.domain.mask.SegmentLookup { ref ->
+            when (ref.kind) {
+                com.presetcam.domain.mask.SegmentKind.FACE_SKIN -> com.presetcam.domain.mask.PhotoPlane(face, w.toFloat(), h.toFloat())
+                com.presetcam.domain.mask.SegmentKind.BODY_SKIN -> com.presetcam.domain.mask.PhotoPlane(body, w.toFloat(), h.toFloat())
+                else -> null
+            }
+        }
+        val skin = MaskRenderer.render(requireNotNull(EditArea.SKIN.mask(w.toFloat(), h.toFloat())), canvas, MaskSources(segments = lookup))
+        assertTrue(skin.values[2 * w + 5] > 0.9f) // face, top left
+        assertTrue(skin.values[(h - 3) * w + w - 5] > 0.9f) // body, bottom right
+        assertTrue(skin.values[2 * w + w - 5] < 0.1f) // neither, top right
+        // No model on the phone: the area is empty rather than the whole photo.
+        val sky = MaskRenderer.render(requireNotNull(EditArea.SKY.mask(w.toFloat(), h.toFloat())), canvas, MaskSources())
+        assertTrue(sky.values.all { it < 1e-3f })
+    }
+
+    @Test
+    fun `saved areas keep their names`() {
+        listOf("WHOLE", "TOP", "BOTTOM", "CENTRE", "EDGES", "SHADOWS", "MIDTONES", "HIGHLIGHTS").forEach { EditArea.valueOf(it) }
+        assertTrue(EditArea.entries.count { it.isAi } >= 10)
+    }
 }

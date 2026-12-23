@@ -13,6 +13,7 @@ import com.presetcam.ai.DeviceProfiler
 import com.presetcam.ai.Eraser
 import com.presetcam.ai.LiteRtInpaintModel
 import com.presetcam.ai.LiteRtSession
+import com.presetcam.ai.SegmentationRunner
 import com.presetcam.ai.LiteRtTileModel
 import com.presetcam.ai.NoiseProbe
 import com.presetcam.ai.ModelStore
@@ -32,6 +33,7 @@ import com.presetcam.domain.edit.Adjust
 import com.presetcam.domain.edit.AdjustGeometry
 import com.presetcam.domain.edit.GridAverager
 import com.presetcam.domain.edit.BrushMask
+import com.presetcam.domain.edit.EditArea
 import com.presetcam.domain.edit.EditStep
 import com.presetcam.domain.edit.EditTool
 import com.presetcam.domain.edit.Frame
@@ -104,6 +106,14 @@ class PhotoEditor(
     /** Compiled GPU programs, so a model's second open skips the slow shader build. */
     private val gpuCache = File(context.noBackupFilesDir, "gpu-cache")
     private val faceFinder = FaceFinder()
+    private val segmenter = SegmentationRunner(context, diagnostics)
+
+    /**
+     * Gets the AI model behind [area] (Subject, Sky, People…) onto the phone the first time it is
+     * picked. Null when it is ready, otherwise why not.
+     */
+    suspend fun prepareArea(area: EditArea, progress: (Float) -> Unit = {}): String? =
+        if (area.isAi) segmenter.prepare(area.kinds, progress) else null
 
     /** The photo at [uri], upright (EXIF rotation applied), as a mutable ARGB_8888 bitmap. */
     suspend fun load(uri: Uri): Bitmap = withContext(Dispatchers.IO) {
@@ -209,6 +219,9 @@ class PhotoEditor(
         var current = base.copy(Bitmap.Config.ARGB_8888, true)
         var currentFaces = faces
         var currentFrame = frame.withPhotoSizeOf(base.width, base.height)
+        // AI areas are found on the unedited photo, so the mask doesn't move as the edit changes.
+        val segmentBase = base
+        val segmentFrame = currentFrame
         val reports = mutableListOf<StepReport>()
         steps.forEachIndexed { index, step ->
             val label = "${index + 1}/${steps.size} ${step.tool.label}"
@@ -246,7 +259,7 @@ class PhotoEditor(
             reports += withContext(Dispatchers.Default) {
                 when {
                     step.needsFace -> applyPortrait(bitmap, stepFaces, step)
-                    step.tool.kind == ToolKind.ADJUST -> applyAdjust(bitmap, stepFrame, step)
+                    step.tool.kind == ToolKind.ADJUST -> applyAdjust(bitmap, stepFrame, step, segmentBase, segmentFrame)
                     step.tool.kind == ToolKind.RESHAPE -> applyLiquify(bitmap, stepFrame, step)
                     else -> applyPainted(bitmap, stepFrame, stepFaces, step)
                 }
@@ -383,7 +396,7 @@ class PhotoEditor(
      * the whole photo (local tone, clarity, dehaze) first average it into a coarse grid, also
      * band by band, so the full-size photo never has to sit in memory as floats.
      */
-    private suspend fun applyAdjust(bitmap: Bitmap, frame: Frame, step: EditStep): StepReport {
+    private suspend fun applyAdjust(bitmap: Bitmap, frame: Frame, step: EditStep, base: Bitmap, baseFrame: Frame): StepReport {
         if (step.mode == ToolMode.MANUAL) {
             val pad = Adjust.padFor(step.tool, AdjustGeometry(bitmap.width, bitmap.height, frame))
             val region = paintedRegion(bitmap, frame, step, 1f, pad + CONTEXT_PX)
@@ -415,6 +428,17 @@ class PhotoEditor(
         val plan = Adjust.plan(step.tool, step.amount, geometry, analysis)
         // Spec B-49: a region (gradient, oval or tonal range) limits the tool; drawn per band.
         val areaMask = step.area.mask(geometry.photoWidth, geometry.photoHeight)
+        val segments = if (step.area.isAi) {
+            val planes = segmenter.planes(base, step.area.kinds)
+            if (planes.isEmpty()) return StepReport(step.tool.name, step.intensity, false, "The ${step.area.label} mask isn't ready yet")
+            val extentW = base.width / baseFrame.scale
+            val extentH = base.height / baseFrame.scale
+            com.presetcam.domain.mask.SegmentLookup { ref ->
+                planes[ref.kind]?.let { com.presetcam.domain.mask.PhotoPlane(it, extentW, extentH, baseFrame.left, baseFrame.top) }
+            }
+        } else {
+            com.presetcam.domain.mask.SegmentLookup.NONE
+        }
         // Every band reads its context rows from the untouched photo, so sharpening one band
         // never sees the sharpened rows of the band above it.
         val source = if (plan.pad > 0) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
@@ -429,7 +453,7 @@ class PhotoEditor(
                 val (pixels, image) = read(source, region)
                 val bandMask = areaMask?.let { m ->
                     val canvas = com.presetcam.domain.mask.MaskCanvas(frame.shifted(0, readTop), w, readBottom - readTop, geometry.photoWidth, geometry.photoHeight)
-                    val sources = if (step.area.needsImage) com.presetcam.domain.mask.MaskSources(image = image) else com.presetcam.domain.mask.MaskSources()
+                    val sources = com.presetcam.domain.mask.MaskSources(image = if (step.area.needsImage) image else null, segments = segments)
                     com.presetcam.domain.mask.MaskRenderer.render(m, canvas, sources)
                 }
                 Adjust.apply(image, plan, bandMask, top - readTop, bottom - readTop, 0, readTop)

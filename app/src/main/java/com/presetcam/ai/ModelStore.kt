@@ -33,8 +33,14 @@ import kotlin.coroutines.coroutineContext
  * to a temporary file, its SHA-256 compared with the manifest, and only then renamed into place,
  * so a cut connection or a tampered file never ends up being run. Interrupted downloads resume.
  */
-class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
-    private val dir: File = File(context.noBackupFilesDir, "models").apply { mkdirs() }
+class ModelStore(
+    context: Context,
+    private val diagnostics: DiagnosticsLog,
+    /** The list to read; the AI masks keep their own list and folder so this store never deletes their models. */
+    private val manifestUrl: String = MANIFEST_URL,
+    folder: String = "models",
+) {
+    private val dir: File = File(context.noBackupFilesDir, folder).apply { mkdirs() }
     /** Cached copy of the model list. Not "manifest.json": 0.13 cached the old list there, with a model this runtime can't load. */
     private val manifestCache: File = File(dir, "model-list-v2.json")
     private val prefs = context.getSharedPreferences("model_store", Context.MODE_PRIVATE)
@@ -224,7 +230,7 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
     private fun partial(model: AcceptedModel): File = File(dir, "${model.spec.id}-${model.spec.version}.part")
 
     /** The newest model list; the first-generation list while the newer one isn't published yet. */
-    private fun fetchManifest(): String = try {
+    private fun fetchManifest(): String = if (manifestUrl != MANIFEST_URL) fetchText(manifestUrl) else try {
         fetchText(MANIFEST_URL)
     } catch (e: NotPublishedError) {
         fetchText(MANIFEST_URL_V1)
@@ -288,6 +294,7 @@ class ModelStore(context: Context, private val diagnostics: DiagnosticsLog) {
         const val MANIFEST_URL: String = "https://github.com/houssemsalah/PresetCam2/releases/download/models/manifest-v2.json"
 
         /** The first model list, still published unchanged for PresetCam 0.13 and earlier. */
+        const val MASKS_MANIFEST_URL: String = "https://github.com/houssemsalah/PresetCam2/releases/download/models/manifest-masks.json"
         const val MANIFEST_URL_V1: String = "https://github.com/houssemsalah/PresetCam2/releases/download/models/manifest.json"
         private const val TAG = "Models"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_licences"
