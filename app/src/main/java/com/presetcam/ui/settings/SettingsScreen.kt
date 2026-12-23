@@ -189,7 +189,11 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             item {
                 // The places people go most, as tiles; every setting is still in the list below.
                 YourCameraTiles(
-                    presetCount = presets.size,
+                    presets = presets,
+                    photoLine = listOf(
+                        if (settings.photoMegapixels == 0) "Full size" else "${settings.photoMegapixels} MP",
+                        if (settings.autoHdr) "HDR auto" else "HDR off",
+                    ).joinToString(", "),
                     onPresets = { showPresets = true },
                     onPhoto = { scope.launch { listState.animateScrollToItem(SHOOTING_HEAD) } },
                     onVideo = { scope.launch { listState.animateScrollToItem(VIDEO_HEAD) } },

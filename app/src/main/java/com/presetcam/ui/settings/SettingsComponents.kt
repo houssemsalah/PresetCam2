@@ -52,6 +52,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.ContentScale
+import com.presetcam.domain.CameraPreset
+import com.presetcam.domain.Look
+import com.presetcam.ui.halo.PresetSamples
+import com.presetcam.ui.halo.rememberPresetPicture
 
 /** A One UI settings group: optional small header, then rows inside one rounded card. */
 @Composable
@@ -310,7 +318,8 @@ fun BackupCard(
  */
 @Composable
 internal fun YourCameraTiles(
-    presetCount: Int,
+    presets: List<CameraPreset>,
+    photoLine: String,
     onPresets: () -> Unit,
     onPhoto: () -> Unit,
     onVideo: () -> Unit,
@@ -318,18 +327,49 @@ internal fun YourCameraTiles(
     onBackup: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        CameraTile(Duo.Stack, "Presets", "$presetCount presets: star, sort, share and import", wide = true, onClick = onPresets)
+        PresetsTile(presets, onPresets)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CameraTile(Duo.Camera, "Photo", "Quality, flash and shutter", Modifier.weight(1f), onClick = onPhoto)
-            CameraTile(Duo.VideoCamera, "Video", "Stabilisation and sound", Modifier.weight(1f), onClick = onVideo)
+            CameraTile(Duo.Camera, "Photo", photoLine, Modifier.weight(1f), onClick = onPhoto)
+            CameraTile(Duo.VideoCamera, "Video", "Steady, sound and quality", Modifier.weight(1f), onClick = onVideo)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CameraTile(Duo.HandTap, "Gestures", "Grid, level and viewfinder", Modifier.weight(1f), onClick = onGestures)
-            CameraTile(Duo.CloudArrowUp, "Backup", "Drive, QR codes and battery", Modifier.weight(1f), onClick = onBackup)
+            CameraTile(Duo.HandTap, "Gestures", "Hold, volume, palm", Modifier.weight(1f), onClick = onGestures)
+            CameraTile(Duo.CloudArrowUp, "Backup", "Files or Drive", Modifier.weight(1f), onClick = onBackup)
         }
         Spacer(Modifier.height(6.dp))
     }
 }
+
+/** The design's wide tile: how many presets and looks there are, with four of their photos. */
+@Composable
+private fun PresetsTile(presets: List<CameraPreset>, onClick: () -> Unit) {
+    val shown = remember(presets) { presets.filter { it.id in PresetSamples.named }.distinctBy { PresetSamples.of(it) }.take(PHOTOS) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 104.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(CamColors.Card)
+            .clickable(role = Role.Button, onClickLabel = "Open presets", onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("${presets.size} presets", style = HaloType.Title, color = Color.White, maxLines = 1)
+            Text("${Look.entries.size - 1} looks, import your own", style = HaloType.Small, color = CamColors.TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) {
+            shown.forEach { preset ->
+                val picture = rememberPresetPicture(preset, PresetSamples.ORB_WIDTH)
+                Box(Modifier.size(52.dp).clip(CircleShape).background(CamColors.Ink).border(2.dp, CamColors.Ink, CircleShape)) {
+                    picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().clip(CircleShape)) }
+                }
+            }
+        }
+    }
+}
+
+private const val PHOTOS = 4
 
 @Composable
 private fun CameraTile(icon: Duo, title: String, line: String, modifier: Modifier = Modifier, wide: Boolean = false, onClick: () -> Unit) {
