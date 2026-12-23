@@ -203,7 +203,9 @@ object BackgroundLock {
         val w = image.width
         val h = image.height
         val src = image.channels.map { it.copy() }
-        val edge = subject?.let { EdgeIndex(it, max(4, (field.maxMove * 3f).roundToInt() + EDGE_PAD)) }
+        val reach = max(4, (field.maxMove * 3f).roundToInt() + EDGE_PAD)
+        val edge = subject?.let { EdgeIndex(it, reach) }
+        val calm = subject?.let { BackgroundTone(src, it, max(3, (field.maxMove * CALM_SPAN).roundToInt())) }
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val i = y * w + x
@@ -222,14 +224,19 @@ object BackgroundLock {
                 // background, otherwise the background mirrored across the old outline.
                 var bx = x.toFloat()
                 var by = y.toFloat()
-                if (mw < SUBJECT_FULL && m >= 0.5f) {
+                val revealed = mw < SUBJECT_FULL && m >= 0.5f
+                if (revealed) {
                     val mirror = edge.mirror(x.toFloat(), y.toFloat(), subject)
                     bx = mirror.x
                     by = mirror.y
                 }
                 for (c in 0 until 3) {
                     val warped = src[c].sample(sx, sy)
-                    val back = if (mw >= SUBJECT_FULL) 0f else src[c].sample(bx, by)
+                    val back = when {
+                        mw >= SUBJECT_FULL -> 0f
+                        revealed && calm != null -> calm.fill(c, bx, by, src[c].sample(bx, by))
+                        else -> src[c].sample(bx, by)
+                    }
                     image.channels[c].values[i] = warped * mw + back * (1f - mw)
                 }
             }
@@ -279,7 +286,9 @@ object BackgroundLock {
             // The outline sits half a pixel outside the last inside pixel.
             for (i in d.indices) if (d[i] > 0f) d[i] -= 0.5f
             inside = Plane(w, h, d)
-            smooth = Raster.boxBlur(inside, SMOOTH_RADIUS)
+            // Outward directions from a wider smoothing than the outline's own pixel steps, so
+            // neighbouring strip pixels mirror from neighbouring places and the strip has no tears.
+            smooth = Raster.boxBlur(inside, max(SMOOTH_RADIUS, reach / 4))
         }
 
         /** ([x], [y]) mirrored across the old outline into the background beside it. */
@@ -304,6 +313,30 @@ object BackgroundLock {
         }
     }
 
+    /**
+     * The background's own colour, blurred over background pixels only. A mirrored strip keeps
+     * the background's grain but only part of its strong edges, so an object right beside the
+     * person (a door frame, a knob, a strap) is not printed a second time, reversed, in the strip.
+     */
+    private class BackgroundTone(src: List<Plane>, subject: Plane, radius: Int) {
+        private val weight: Plane = Raster.softBlur(Plane(subject.width, subject.height, FloatArray(subject.size) { (1f - subject.values[it]).coerceIn(0f, 1f) }), radius)
+        private val tone: List<Plane> = src.map { channel ->
+            val held = Plane(channel.width, channel.height, FloatArray(channel.size) { channel.values[it] * (1f - subject.values[it]).coerceIn(0f, 1f) })
+            Raster.softBlur(held, radius)
+        }
+
+        /** The strip colour for channel [c] at the mirror point, from the mirrored [sample]. */
+        fun fill(c: Int, x: Float, y: Float, sample: Float): Float {
+            val wt = weight.sample(x, y)
+            if (wt < CALM_MIN_WEIGHT) return sample
+            val base = tone[c].sample(x, y) / wt
+            return base + (sample - base) * CALM_DETAIL
+        }
+    }
+
+    private const val CALM_SPAN = 1.5f
+    private const val CALM_DETAIL = 0.55f
+    private const val CALM_MIN_WEIGHT = 0.05f
     private const val SUBJECT_MIN = 0.004f
     private const val SUBJECT_FULL = 0.996f
     private const val EDGE_PAD = 6
