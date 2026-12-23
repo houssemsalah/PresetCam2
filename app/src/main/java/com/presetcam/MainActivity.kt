@@ -118,7 +118,8 @@ class MainActivity : ComponentActivity() {
             galleryStart = saved.getString(KEY_GALLERY_START)?.let(Uri::parse)
         }
         if (savedInstanceState == null) handleIncomingIntent(intent)
-        publishShortcuts()
+        // A call to the system's shortcut service: off the main thread, so it doesn't hold up the first frame.
+        lifecycleScope.launch(Dispatchers.Default) { publishShortcuts() }
         lifecycleScope.launch {
             firstRunSeen = if (skipFirstRunForTests()) FirstRun.CURRENT_VERSION else firstRunStore.seenVersionNow()
         }

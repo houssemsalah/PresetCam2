@@ -264,6 +264,9 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
                 @Suppress("DEPRECATION")
                 geocoder.getFromLocation(latitude, longitude, 1).orEmpty()
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // A closed gallery stops the look-up; it is not a failed place name.
+            throw e
         } catch (e: Exception) {
             null
         }
