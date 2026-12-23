@@ -103,3 +103,10 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 2. Start a 4K video and leave it running until it stops by itself.
 3. Expected: a message at the top says "Recording stopped and saved: the storage is full." and the clip is in the gallery.
 4. Tell me what it said, or that nothing showed. Free the space again afterwards.
+
+## 28. Where a save's time goes on your phone (R-066)
+1. Install the newest test APK from this branch.
+2. Open a 12 MP photo in the editor, make the same kind of edit as the one that felt slow (a preset or sliders), and press Save. Note roughly how many seconds it took.
+3. Then do one more save with one AI tool on (AI denoise), and wait for it to finish.
+4. Settings > Diagnostics > Share error report with AI, and send it to me. Each save writes a line starting "Saved 4000x3000 in ... ms" with the time of each stage and whether the photo was developed on the GPU or the CPU; each AI tool writes how many tiles it ran, on which chip (NPU, GPU or CPU), and how long it took.
+5. Also try pressing Back while a save runs: you should see "Still saving your copy", then a message when it lands in Pictures/PresetCam.
