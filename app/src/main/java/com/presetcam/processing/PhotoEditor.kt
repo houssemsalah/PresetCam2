@@ -584,10 +584,17 @@ class PhotoEditor(
     suspend fun saveCopy(bitmap: Bitmap, original: Uri, summary: String, xmp: String? = null): Uri = withContext(Dispatchers.IO) {
         val temp = File(context.cacheDir, "edit-${System.nanoTime()}.jpg")
         try {
+            val hdr = attachGainmap(bitmap, original)
             temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
             copyExif(original, temp, bitmap.width, bitmap.height, summary)
-            // After the EXIF rewrite, which would not keep a segment it does not know.
-            if (xmp != null) temp.writeBytes(com.presetcam.domain.edit.JpegXmp.insert(temp.readBytes(), xmp))
+            // After the EXIF rewrite, which would not keep a segment it does not know. An Ultra HDR
+            // file keeps its own XMP (it tells viewers where the gain map is) first, ours after it.
+            if (xmp != null) {
+                val bytes = temp.readBytes()
+                val xmpJpeg = com.presetcam.domain.edit.JpegXmp
+                temp.writeBytes(if (xmpJpeg.hasXmp(bytes)) xmpJpeg.append(bytes, xmp) else xmpJpeg.insert(bytes, xmp))
+            }
+            if (hdr) checkGainmap(temp)
             val name = "PC_EDIT_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -608,6 +615,49 @@ class PhotoEditor(
         } finally {
             temp.delete()
         }
+    }
+
+    /**
+     * Keeps an Ultra HDR photo HDR after editing (One UI's and Google Photos' editors do too): the
+     * original's gain map goes onto the edited picture, so its highlights still light up on an HDR
+     * screen. Only when the picture still has the original's shape; a crop would misplace it.
+     * True when a gain map was attached.
+     */
+    private fun attachGainmap(bitmap: Bitmap, original: Uri): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        if (bitmap.hasGainmap()) return true
+        return try {
+            val source = ImageDecoder.createSource(context.contentResolver, original)
+            var ratio = 0f
+            val small = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                ratio = info.size.width.toFloat() / info.size.height
+                val k = min(1f, GAINMAP_PROBE_SIDE.toFloat() / max(info.size.width, info.size.height))
+                decoder.setTargetSize(max(1, (info.size.width * k).roundToInt()), max(1, (info.size.height * k).roundToInt()))
+            }
+            val gainmap = small.gainmap ?: return false
+            val edited = bitmap.width.toFloat() / bitmap.height
+            if (kotlin.math.abs(edited - ratio) / ratio > ASPECT_TOLERANCE) {
+                diagnostics.event(TAG, "Ultra HDR not kept: the edit changed the photo's shape")
+                return false
+            }
+            bitmap.gainmap = gainmap
+            diagnostics.event(TAG, "Ultra HDR kept: original gain map attached")
+            true
+        } catch (e: Exception) {
+            diagnostics.warn(TAG, "Gain map not read: ${e.message}")
+            false
+        }
+    }
+
+    /** Logs whether the written file still reads as Ultra HDR after the EXIF and XMP rewrites. */
+    private fun checkGainmap(file: File) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val probe = runCatching {
+            android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 16 })
+        }.getOrNull()
+        if (probe?.hasGainmap() != true) diagnostics.warn(TAG, "Saved edit lost its gain map")
+        probe?.recycle()
     }
 
     private fun copyExif(original: Uri, target: File, width: Int, height: Int, summary: String) {
@@ -647,6 +697,8 @@ class PhotoEditor(
 
     companion object {
         private const val TAG = "Editor"
+        private const val GAINMAP_PROBE_SIDE = 2048
+        private const val ASPECT_TOLERANCE = 0.01f
         private const val CROP_MARGIN = 0.35f
         /** Head size and hair reach well past the face box. */
         private const val WIDE_MARGIN = 0.8f

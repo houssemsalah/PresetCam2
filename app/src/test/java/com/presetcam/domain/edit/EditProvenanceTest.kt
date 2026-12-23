@@ -45,4 +45,20 @@ class EditProvenanceTest {
         val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
         assertEquals(png.toList(), JpegXmp.insert(png, "<x/>").toList())
     }
+
+    @Test
+    fun `append keeps an ultra hdr file's own xmp first and the rest of the file untouched`() {
+        fun seg(marker: Int, body: ByteArray) = byteArrayOf(0xFF.toByte(), marker.toByte(), ((body.size + 2) shr 8).toByte(), ((body.size + 2) and 0xFF).toByte()) + body
+        val header = "http://ns.adobe.com/xap/1.0/\u0000".encodeToByteArray()
+        val theirs = seg(0xE1, header + "<gainmap/>".encodeToByteArray())
+        val mpf = seg(0xE2, "MPF\u0000rest".encodeToByteArray())
+        val tail = byteArrayOf(0xFF.toByte(), 0xDA.toByte(), 0, 2, 1, 2, 3, 0xFF.toByte(), 0xD9.toByte(), 9, 9)
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + theirs + mpf + tail
+        val out = JpegXmp.append(jpeg, "<ours/>")
+        val text = String(out, Charsets.ISO_8859_1)
+        assertTrue(text.indexOf("<gainmap/>") < text.indexOf("<ours/>"))
+        assertTrue(text.indexOf("<ours/>") < text.indexOf("MPF"))
+        val suffix = mpf + tail
+        assertArrayEquals(suffix, out.copyOfRange(out.size - suffix.size, out.size))
+    }
 }
