@@ -81,7 +81,7 @@ class SaveCostTest {
                 made += saved
                 developed.recycle()
                 val total = openMs + developMs + writeMs
-                val line = "$label (${w}x$h): open $openMs ms, develop $developMs ms, write $writeMs ms (of which JPEG encode $encodeMs ms, ${encoded / 1_000_000} MB), total $total ms"
+                val line = "$label (${w}x$h): open $openMs ms, develop $developMs ms, write $writeMs ms (of which JPEG encode $encodeMs ms, ${encoded / 1_000_000} MB), total $total ms, develop on ${engine.mode}"
                 lines += line
                 send("save-$label", line)
             }

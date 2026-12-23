@@ -125,7 +125,12 @@ class AiToolCostTest {
                 report == null -> "no report"
                 else -> "applied ${report.applied}${report.note?.let { " ($it)" } ?: ""}, ${report.tiles} tiles in $ms ms, ${r.bitmap.width}x${r.bitmap.height}"
             }
-            if (report?.applied != true) failures += "${tool.label} on a ${side}px crop: $line"
+            // A refusal is a failure unless it is the memory rule this device is under, word for word:
+            // the emulator has under 8 GB, so 4x is refused there and allowed on a 12 GB phone.
+            val model = installed.getValue(checkNotNull(tool.modelTask))
+            val ruled = DeviceGate.decide(model, profile, side, side) as? GateDecision.Blocked
+            val expected = report != null && !report.applied && ruled != null && report.note == ruled.reason && "memory" in ruled.reason
+            if (report?.applied != true && !expected) failures += "${tool.label} on a ${side}px crop: $line"
             send("ai-editor-${tool.name}", "${tool.label} on a ${side}px crop: $line")
         }
         editor.close()
