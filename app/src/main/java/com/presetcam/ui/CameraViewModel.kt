@@ -221,6 +221,25 @@ class CameraViewModel(
     private var timerJob: Job? = null
     private val pendingPresses = com.presetcam.domain.capture.PendingPresses()
 
+    /**
+     * The largest frame a stacked merge fits at full size, from the heap as the camera screen
+     * opens (read once, so the plan doesn't change as garbage comes and goes).
+     */
+    private val mergePixelsMax: Long = com.presetcam.domain.image.MemoryBudget.maxPixels(
+        com.presetcam.domain.image.MemoryBudget.Heap.runtime(),
+        com.presetcam.domain.stack.StackPipeline.peakPlanes(prefetch = false),
+    )
+
+    /** Pixels of the photo the session saves: the picked size, or the largest standard size. */
+    private fun savedPhotoPixels(caps: com.presetcam.domain.CameraCapabilities, settings: AssistantSettings): Long {
+        val size = if (settings.photoMegapixels == com.presetcam.domain.PhotoResolutions.LARGEST) {
+            caps.photoSizes.filter { !it.highResolution }.maxByOrNull { it.width.toLong() * it.height }
+        } else {
+            com.presetcam.domain.PhotoResolutions.pick(caps.photoSizes, settings.photoAspect, settings.photoMegapixels)
+        }
+        return size?.let { it.width.toLong() * it.height } ?: 0L
+    }
+
     val presets: StateFlow<List<CameraPreset>> = presetRepository.presets
         .stateIn(viewModelScope, SharingStarted.Eagerly, DefaultPresets.ALL)
 
@@ -299,7 +318,13 @@ class CameraViewModel(
         // The focus enhancer only acts when enabled; the chip works regardless.
         val closeUp = facts.forced || (facts.live.closeUp && settings.focusEnhancer)
         val context = settings.planContext(closeUp = closeUp, oisActiveLensIds = facts.live.oisLensIds)
-            .copy(closeUp = closeUp, zooming = facts.live.zoomHold != null, heldLensId = facts.live.zoomHold?.lensId)
+            .copy(
+                closeUp = closeUp,
+                zooming = facts.live.zoomHold != null,
+                heldLensId = facts.live.zoomHold?.lensId,
+                photoPixels = caps?.let { savedPhotoPixels(it, settings) } ?: 0L,
+                mergePixelsMax = mergePixelsMax,
+            )
         CameraUiState(
             presets = list,
             visiblePresets = visible,

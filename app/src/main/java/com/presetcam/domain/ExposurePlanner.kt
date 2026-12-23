@@ -47,6 +47,10 @@ data class PlanContext(
      */
     val zooming: Boolean = false,
     val heldLensId: String? = null,
+    /** Pixels of the photo size the session saves at (0: not known). */
+    val photoPixels: Long = 0L,
+    /** The largest frame a merge fits in memory at full size (0: not known); see [MemoryBudget.maxPixels]. */
+    val mergePixelsMax: Long = 0L,
 )
 
 data class ExposurePlan(
@@ -146,6 +150,11 @@ sealed interface PlanWarning {
     data object HyperfocalUnknown : PlanWarning
     /** The preset asks for a multi-frame merge that cannot run with its other settings; one frame is taken. */
     data class MultiFrameOff(val mode: MultiFrame, val reason: MultiFrameBlock) : PlanWarning
+    /**
+     * The photo size is larger than a merge fits in memory, so [mode] merges at [megapixels]
+     * (half or quarter width) and saves that size, said before the shot instead of after it.
+     */
+    data class MergeBelowPhotoSize(val mode: MultiFrame, val megapixels: Int) : PlanWarning
     /** The look is applied to the saved photo; the viewfinder shows the camera's own colours. */
     data class LookAfterCapture(val reason: AfterCaptureGrade) : PlanWarning
 }
@@ -217,6 +226,9 @@ object ExposurePlanner {
         val hdrVideo = !slowMotion && resolveHdrVideo(resolved, caps, context, warnings)
         var gpu = !slowMotion && FilterSupport.active(resolved, hlgVideo = hdrVideo, protectSkin = context.protectSkin)
         val multiFrame = resolveMultiFrame(resolved, warnings)
+        if (isPhoto && resolved.extension == ExtensionKind.NONE && multiFrame != MultiFrame.OFF && !multiFrame.savesEachFrame) {
+            mergeMegapixels(context.photoPixels, context.mergePixelsMax)?.let { warnings += PlanWarning.MergeBelowPhotoSize(multiFrame, it) }
+        }
         // Merged photos are encoded by PresetCam as standard JPEG, so Ultra HDR is off for them.
         val ultraHdrCandidate = multiFrame == MultiFrame.OFF && !preset.smartAuto && isPhoto && resolved.extension == ExtensionKind.NONE &&
             context.ultraHdrWanted && resolved.photoFormat == PhotoFormat.JPEG && caps.supportsUltraHdr
@@ -378,6 +390,18 @@ object ExposurePlanner {
             result = result.copy(exposure = result.exposure.copy(iso = null, shutterNanos = null))
         }
         return result
+    }
+
+    /**
+     * The size a merge of [photoPixels] frames runs at when only [mergePixelsMax] fit at full size:
+     * the first of the merge's scales (half, quarter width) that fits, in whole megapixels, or null
+     * when the full size fits or either figure is unknown.
+     */
+    internal fun mergeMegapixels(photoPixels: Long, mergePixelsMax: Long): Int? {
+        if (photoPixels <= 0L || mergePixelsMax <= 0L || photoPixels <= mergePixelsMax) return null
+        val scale = com.presetcam.domain.image.MemoryBudget.SCALES.firstOrNull { photoPixels / (it.toLong() * it) <= mergePixelsMax }
+            ?: com.presetcam.domain.image.MemoryBudget.SCALES.last()
+        return (photoPixels / (scale.toLong() * scale) / 1_000_000L).toInt().coerceAtLeast(1)
     }
 
     /**

@@ -74,5 +74,15 @@ object MemoryBudget {
         SCALES.firstOrNull { s -> fits(bytes((width / s).coerceAtLeast(1), (height / s).coerceAtLeast(1), planes), heap, reserve) }
 
     /** Megabytes, for logs. */
+    /**
+     * The largest frame, in pixels, whose merge needs [planes] full-size planes and still leaves
+     * [reserve] of [heap] free: the size a merge runs at full resolution.
+     */
+    fun maxPixels(heap: Heap, planes: Double, reserve: Long = RESERVE_BYTES): Long {
+        val room = heap.free - reserve
+        if (room <= 0L || planes <= 0.0) return 0L
+        return (room / (BYTES_PER_PIXEL * planes)).toLong()
+    }
+
     fun mb(bytes: Long): Long = bytes / (1024 * 1024)
 }

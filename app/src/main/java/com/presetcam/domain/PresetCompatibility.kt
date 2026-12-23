@@ -110,6 +110,7 @@ val PlanWarning.isHardwareAdjustment: Boolean
         is PlanWarning.StabilizationUnavailable,
         PlanWarning.HdrVideoUnavailable,
         is PlanWarning.MultiFrameOff,
+        is PlanWarning.MergeBelowPhotoSize,
         -> true
         is PlanWarning.CropZoom,
         is PlanWarning.ZoomMostlyDigital,

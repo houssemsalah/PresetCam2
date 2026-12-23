@@ -79,6 +79,8 @@ fun PlanWarning.describe(): String = when (this) {
             if (mode == MultiFrame.NIGHT) "it needs JPEG frames to merge. Use RAW+JPEG or JPEG" else "it saves JPEG only. Switch the format to JPEG"
         MultiFrameBlock.MANUAL_EXPOSURE -> "the bracket needs auto exposure. Clear manual ISO and shutter"
     }
+    is PlanWarning.MergeBelowPhotoSize ->
+        "${mode.label} merges at about $megapixels MP: the frames at this photo size don't fit in memory together. Pick a smaller size to merge in full"
     PlanWarning.HyperfocalUnknown -> "This lens doesn't report its optics, so focus is set to infinity instead of the hyperfocal distance"
     is PlanWarning.LookAfterCapture -> when (reason) {
         AfterCaptureGrade.VENDOR_PHOTO ->
