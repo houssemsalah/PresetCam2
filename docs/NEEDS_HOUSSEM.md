@@ -44,3 +44,8 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 1. Turn on Smart Auto, the live histogram and scene suggestions; tap a subject to track it.
 2. Pan slowly for 20 seconds.
 3. Export the Camera Lab log and say whether the preview stuttered.
+
+## 18. Microphone permission (R-045)
+1. In Android Settings > Apps > PresetCam > Permissions, set Microphone to "Don't allow".
+2. Open PresetCam, switch to Video: it should show "Mic off · tap to allow" and not ask on its own.
+3. Tap the note and allow. Record 5 seconds and check the video has sound, without restarting the app.

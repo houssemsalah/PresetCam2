@@ -114,7 +114,7 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-042 | 5 | P2 | Unlabelled HSL swatches and histogram for TalkBack | ColourPanels.kt:273, DevelopPanel.kt:488 | fixed | 9ebdb1e | Swatch cell takes the tap (was 24 dp) and reads colour, selected, edited; histogram reads tones and clipping (HistogramSpokenTest 3/3). TalkBack pass on phone untested |
 | R-043 | 7 | P2 | previewView.bitmap read on the main thread (9 sites); pro levels recompose per frame | CameraScreen.kt:338-671 | open, needs measurement | | PreviewView.getBitmap is main-thread only (documented on the View), so reads can't move off it; real fix is one shared sampled frame or an ImageAnalysis stream. Each read copies the whole view (about 11 MB). Frame-time trace on phone first: NEEDS_HOUSSEM #17 |
 | R-044 | 9 | P2 | AE/AF lock only on release | CameraScreen.kt:551-581 | open | | |
-| R-045 | 9 | P2 | Camera and mic permissions asked together; not rechecked on resume | MainActivity.kt:386-399 | open | | |
+| R-045 | 9 | P2 | Camera and mic permissions asked together; not rechecked on resume | MainActivity.kt:386-399 | fixed | 39085d9 | Mic asked once (not every launch after a no); 'Mic off · tap to allow' asks again or opens app settings; both reread on ON_RESUME. MicRequestTest 2/2 (JVM). Dialog flow on device untested: NEEDS_HOUSSEM #18 |
 | R-046 | 9 | P2 | Large font scale clips camera controls | | open | | |
 | R-047 | 6 | P3 | Haptics missing on zoom snap and mode change | | open | | |
 | R-048 | 6 | P3 | 17 raw tweens outside the motion tokens | | open | | |
