@@ -6,9 +6,11 @@ Re-read this file at the start of every cycle. Evidence labels: **verified** (I 
 
 ## Resume here
 
-- State: cycle 1 in progress. Fixes R-001 (XMP), R-002 (burst memory), R-003 (heat note) committed and pushed (fe64cab); CI run 51294547709 running.
-- Next action: watch CI on fe64cab; then fix R-004 onwards in severity order (P1 first); dispatch `ui-tests.yml` on this branch after the P1 batch;
-  merge any new commits from `claude/presetcam-1.20-full-test` (never push there).
+- State: cycle 1 in progress. Fixed so far: R-001..R-004, R-014, R-017, R-018, R-025, R-026, R-027, R-029, R-034 (latest c82da72).
+  Unit tests passed on CI for fe64cab and 2059c58 (later jobs cancelled by newer pushes); run 51297127152 on 56b3006 running.
+- Next action: push fe02df1..c82da72 once 51297127152 ends; then R-016 (3x RAW), R-015 (shutter lag), R-005/R-006 (high-res merge),
+  R-007 (safe writes), R-019 (queue in bytes); dispatch `ui-tests.yml` (EditorQualityTest, ScreenTourTest) on this branch;
+  merge any new commits from `claude/presetcam-1.20-full-test` (never push there). Push at most once per finished CI run, so runs are not cancelled.
 - Local checks: `/home/claude/harness` is a plain Kotlin JVM build of `app/src/main/java/com/presetcam/domain` + pure `data` codecs with the domain unit tests
   (1,277 tests, all pass on c78b3b4). Android-side code is checked only by CI (no Android SDK reachable here: dl.google.com is blocked).
 - No physical phone here. Device tests = CI emulator (API 37.2 image). Phone-only checks are in `docs/NEEDS_HOUSSEM.md` and stay **unverified** until done.
@@ -84,27 +86,27 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-011 | 1 | P2 | Display P3 colours clipped in look output | | open | | |
 | R-012 | 1 | P3 | Stale EXIF IFD1 thumbnail after look/edit | | open | | |
 | R-013 | 1 | P3 | No dither in 8-bit look output (banding on skies) | | open | | |
-| R-014 | 2 | P1 | Rapid shutter taps dropped (busy gate until save): 10 taps gave 4 files | CameraViewModel.kt:1005 | open | | |
+| R-014 | 2 | P1 | Rapid shutter taps dropped (busy gate until save): 10 taps gave 4 files | CameraViewModel.kt:1005 | fixed | c40ac2b | PendingPressesTest (2) pass locally; tap run on phone in NEEDS_HOUSSEM #1 |
 | R-015 | 2, 7 | P1 | Shutter lag 255-454 ms (capture priority QUALITY by default) | AssistantSettings.kt:33; earlier phone logs | open | | |
 | R-016 | 2 | P1 | 3x pill locks the tele lens where RAW isn't offered: RAW dropped to JPEG; at other zooms the DNG is the uncropped logical frame | LensMap / probe: tele RAW 4000x3000 only on camera 6 | open | | |
-| R-017 | 2 | P1 | Pinch zoom rebinds the camera at lens bases (3% lock) | LensMap.kt:50,59 | open | | |
-| R-018 | 2, 8 | P1 | Pending merges cancelled on Back (CaptureQueue in viewModelScope): Night photo lost | CameraViewModel.kt:1037; Night finish 62.8 s | open | | |
+| R-017 | 2 | P1 | Pinch zoom rebinds the camera at lens bases (3% lock) | LensMap.kt:50,59 | fixed | 56b3006 | ExposurePlannerHardwareTest pinch case passes locally |
+| R-018 | 2, 8 | P1 | Pending merges cancelled on Back (CaptureQueue in viewModelScope): Night photo lost | CameraViewModel.kt:1037; Night finish 62.8 s | fixed | 9d0db92 | CaptureQueueTest survival case passes locally; a process kill mid-merge is still a risk (R-051) |
 | R-019 | 2, 8 | P1 | Capture queue counts photos, not bytes | CaptureQueue.kt:63 | open | | |
 | R-020 | 3 | P2 | Video bind tries stills first; 4K falls to 1440p | CameraEngine.kt:1478-1483 | open | | |
 | R-021 | 3 | P2 | 24/60 fps delivered as 30 | | open | | |
 | R-022 | 3 | P2 | Slow motion labelled 240 delivers about 97 fps | | open | | |
 | R-023 | 3 | P2 | Low storage hidden while in video | CameraScreen.kt:701 | open | | |
 | R-024 | 3 | P2 | No clean stop at critical heat while recording | | open | | |
-| R-025 | 4 | P1 | Display P3 photos get wrong colours on the GPU edit path (no target colour space) | DevelopGpu.uploadSource; PhotoEditor.loadDecoded :161-172 | open | | |
-| R-026 | 4 | P1 | B&W looks: strength slider and output disagree between preview, GPU and saved | Grade.kt:144, FilterProgram.kt:111, GradeCpu.kt:61, LookCopySaver.kt:102 | open | | |
-| R-027 | 4 | P1 | Gain map not transformed after crop/rotate (aspect-only check) | PhotoEditor.attachGainmap :758-784 | open | | |
+| R-025 | 4 | P1 | Display P3 photos get wrong colours on the GPU edit path (no target colour space) | DevelopGpu.uploadSource; PhotoEditor.loadDecoded :161-172 | fixed | fe02df1 | EditorQualityTest.displayP3PhotoKeepsItsColours (emulator, pending run) |
+| R-026 | 4 | P1 | B&W looks: strength slider and output disagree between preview, GPU and saved | Grade.kt:144, FilterProgram.kt:111, GradeCpu.kt:61, LookCopySaver.kt:102 | fixed | aff4ff7 | MonoLookStrengthTest (2) pass locally |
+| R-027 | 4 | P1 | Gain map not transformed after crop/rotate (aspect-only check) | PhotoEditor.attachGainmap :758-784 | fixed | c82da72 | EditorQualityTest.flippedUltraHdrKeepsItsGainMapInPlace (emulator, pending run) |
 | R-028 | 4 | P1 | Imported styles saved but never offered in the Looks panel | StyleRepository used only by ImportViewModel; LooksPanel lists Look.entries | open, needs his choice (on his held list) | | |
-| R-029 | 4 | P1 | Lightroom white balance mapping uses the old formula; its test asserts that old formula | LightroomPresetMapper.kt:55,360-365 vs DevelopUniforms.kt:240-251; PresetParsingTest:157 | open | | |
+| R-029 | 4 | P1 | Lightroom white balance mapping uses the old formula; its test asserts that old formula | LightroomPresetMapper.kt:55,360-365 vs DevelopUniforms.kt:240-251; PresetParsingTest:157 | fixed | b802289 | PresetParsingTest round trip and LightroomPresetImporterTest pass locally |
 | R-030 | 4 | P2 | Vignette applied before crop | | open | | |
 | R-031 | 4 | P2 | Look changes not in undo history | | open | | |
 | R-032 | 4 | P2 | Edits keyed by raw URI; trimmed at 500 | EditStore.kt:42-56 | open | | |
 | R-033 | 4 | P2 | A decode failure overwrites saved edits | EditStore.kt:23 | open | | |
-| R-034 | 4 | P2 | Golden hour preset lacks its documented 0.6 look intensity | DefaultPresets.kt:118-131 vs PRESETS.md:43 | open | | |
+| R-034 | 4 | P2 | Golden hour preset lacks its documented 0.6 look intensity | DefaultPresets.kt:118-131 vs PRESETS.md:43 | fixed | 2059c58 | GoldenHourPresetTest passes locally |
 | R-035 | 4 | P2 | Texture and grain not live during drag | EditorViewModel.kt:1271-1273 | open | | |
 | R-036 | 4 | P2 | Look overlay stale, histogram ignores look, copy/paste drops look, save race, GPU self-check coverage | various | open | | |
 | R-037 | 9 | P1 | No localisation: about 1,426 UI literals, no French or Arabic | strings.xml has only app_name | open (multi-cycle) | | |
@@ -121,6 +123,8 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-048 | 6 | P3 | 17 raw tweens outside the motion tokens | | open | | |
 | R-049 | 7 | P3 | Cold start waits for ExtensionsManager; preview fps cap in bind key forces rebinds | | open | | |
 | R-050 | 10 | P3 | Raw exception text shown to users | EditorViewModel.kt:485,864,1258,1299,1528 | open | | |
+| R-051 | 8 | P2 | A Night merge runs only in the app process: if Android kills the app in the background mid-merge, the photo is lost (no foreground service) | CaptureQueue app-wide since 9d0db92 | open | | |
+| R-052 | 4 | P2 | P3 photos are edited in sRGB: colours outside sRGB are clipped (Samsung and iPhone keep P3 end to end) | PhotoEditor.loadDecoded after fe02df1 | open | | |
 
 ## Checked and fine (not findings)
 
