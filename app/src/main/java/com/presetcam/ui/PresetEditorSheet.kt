@@ -15,13 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -70,6 +68,39 @@ import com.presetcam.domain.settings.FlashSetting
 import com.presetcam.domain.settings.UltraHdrPriority
 import com.presetcam.domain.settings.VideoStabilization
 import com.presetcam.ui.components.formatZoom
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextOverflow
+import com.presetcam.ui.halo.AccentButton
+import com.presetcam.ui.halo.Duo
+import com.presetcam.ui.halo.DuoIcon
+import com.presetcam.ui.halo.GlassTag
+import com.presetcam.ui.halo.rememberPresetPicture
+import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.HaloType
+import com.presetcam.ui.theme.LocalAccent
+import com.presetcam.ui.theme.soft
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -83,7 +114,15 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
     var askName by rememberSaveable { mutableStateOf(false) }
     val isBuiltIn = DefaultPresets.ALL.any { it.id == state.selectedPresetId }
 
-    ModalBottomSheet(onDismissRequest = viewModel::closeEditor, sheetState = sheetState) {
+    val startsFrom = state.presets.firstOrNull { it.id == state.selectedPresetId }?.name
+
+    ModalBottomSheet(
+        onDismissRequest = viewModel::closeEditor,
+        sheetState = sheetState,
+        containerColor = SHEET,
+        contentColor = Color.White,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = CamColors.GlassLine) },
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -92,36 +131,27 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            OutlinedTextField(
-                value = preset.name,
-                onValueChange = { name -> update { it.copy(name = name) } },
-                label = { Text("Preset name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Text("Make a preset", style = HaloType.Title, color = Color.White, modifier = Modifier.semantics { heading() })
+            PresetPreview(preset)
+            NameRow(preset.name, startsFrom.takeIf { it != preset.name }) { name -> update { it.copy(name = name) } }
 
             val conflicts = PresetCompatibility.conflicts(preset)
             val caveats = PresetCaveats.of(preset, state.capabilities)
             if (conflicts.isNotEmpty() || caveats.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        if (conflicts.isNotEmpty()) "These settings can't work together" else "Limits of this preset",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (conflicts.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    )
-                    conflicts.forEach { Text("• ${it.text}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                    caveats.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-                }
+                NoteCard(
+                    title = if (conflicts.isNotEmpty()) "These settings can't work together" else "Limits of this preset",
+                    lines = conflicts.map { it.text } + caveats,
+                    warn = conflicts.isNotEmpty(),
+                )
             }
 
             state.plan?.warnings?.takeIf { it.isNotEmpty() }?.let { warnings ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("What the camera will actually do", style = MaterialTheme.typography.labelLarge)
-                    warnings.forEach {
-                        Text("• ${it.describe()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
+                NoteCard(title = "What the camera will actually do", lines = warnings.map { it.describe() }, warn = false)
             }
+
+            QuickLookCard(preset, state, update)
+
+            Text("Camera and capture", style = HaloType.Head, color = Color.White, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
 
             Section("Mode") {
                 ChoiceRow(
@@ -141,20 +171,7 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                 ) { facing -> update { it.copy(facing = facing) } }
             }
 
-            Section("Look") {
-                ChoiceRow(
-                    options = Look.entries.toList(),
-                    selected = preset.look,
-                    label = { it.label },
-                ) { look -> update { it.copy(look = look) } }
-                Text(
-                    if (preset.extension != ExtensionKind.NONE) "Night and Portrait processing ignore looks: the vendor pipeline controls tone."
-                    else preset.look.description,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-
-            Section("Filter (GPU)") {
+            Section("Colour") {
                 val blocked = FilterSupport.blockReason(preset, hlgVideo = false, gradeVendorPhotos = state.assistant.gradeVendorPhotos)
                 if (blocked != null) {
                     Text(blocked, style = MaterialTheme.typography.bodySmall)
@@ -171,12 +188,6 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                             selected = preset.filter.monoFilter,
                             label = { it.label },
                         ) { f -> update { it.copy(filter = it.filter.copy(monoFilter = f)) } }
-                    }
-                    EditorSlider("Intensity", "${(preset.filter.intensity * 100f).roundToInt()}%", preset.filter.intensity, 0f..FilterSettings.MAX_INTENSITY) { v ->
-                        update { it.copy(filter = it.filter.copy(intensity = v).normalized()) }
-                    }
-                    EditorSlider("Warmth", signedText(preset.filter.warmth), preset.filter.warmth, -1f..1f) { v ->
-                        update { it.copy(filter = it.filter.copy(warmth = v).normalized()) }
                     }
                     EditorSlider("Tint", signedText(preset.filter.tint), preset.filter.tint, -1f..1f) { v ->
                         update { it.copy(filter = it.filter.copy(tint = v).normalized()) }
@@ -195,9 +206,6 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                         -1f..1f,
                         enabled = !preset.filter.monochrome,
                     ) { v -> update { it.copy(filter = it.filter.copy(vibrance = v).normalized()) } }
-                    EditorSlider("Grain", "${(preset.filter.grain * 100f).roundToInt()}", preset.filter.grain, 0f..FilterSettings.MAX_GRAIN) { v ->
-                        update { it.copy(filter = it.filter.copy(grain = v).normalized()) }
-                    }
                 }
             }
 
@@ -233,36 +241,40 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
                 LabeledSwitch("On a tripod (allow slow shutter)", preset.onTripod) { on -> update { it.copy(onTripod = on) } }
             }
 
-            HorizontalDivider()
+            HorizontalDivider(color = CamColors.Divider)
             LabeledSwitch("Favourite (shown first in the preset row)", preset.favourite) { on -> update { it.copy(favourite = on) } }
             preset.createdAt?.let { created ->
                 Text(
                     "Created " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(created)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = HaloType.Small,
+                    color = CamColors.TextSoft,
                 )
             }
+            AccentButton(
+                "Save preset",
+                modifier = Modifier.fillMaxWidth(),
+                height = 56.dp,
+                icon = Duo.Check,
+                enabled = state.isModified,
+                onClick = viewModel::saveWorking,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = viewModel::saveWorking, enabled = state.isModified, modifier = Modifier.weight(1f)) {
-                    Text("Save")
-                }
-                OutlinedButton(onClick = { askName = true }, modifier = Modifier.weight(1f)) { Text("Save as new") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = viewModel::resetWorking, enabled = state.isModified, modifier = Modifier.weight(1f)) {
-                    Text("Revert changes")
-                }
-                OutlinedButton(onClick = viewModel::deleteSelected, modifier = Modifier.weight(1f)) {
-                    Text(if (isBuiltIn) "Reset to default" else "Delete")
-                }
+                SheetButton("Save as new", Duo.Plus, Modifier.weight(1f)) { askName = true }
+                SheetButton("Revert changes", Duo.ArrowUUpLeft, Modifier.weight(1f), enabled = state.isModified, onClick = viewModel::resetWorking)
             }
             val shareTarget = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                 if (uri != null) viewModel.exportPreset(uri, preset)
             }
-            OutlinedButton(
-                onClick = { shareTarget.launch(fileNameFor(preset.name)) },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Save this preset as a file (opens in PresetCam)") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                SheetButton("Share as a file", Duo.Export, Modifier.weight(1f)) { shareTarget.launch(fileNameFor(preset.name)) }
+                SheetButton(
+                    if (isBuiltIn) "Reset to default" else "Delete",
+                    if (isBuiltIn) Duo.ArrowsClockwise else Duo.Trash,
+                    Modifier.weight(1f),
+                    tint = if (isBuiltIn) Color.White else CamColors.Danger,
+                    onClick = viewModel::deleteSelected,
+                )
+            }
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -549,18 +561,6 @@ private fun ExposureSection(preset: CameraPreset, caps: CameraCapabilities?, upd
             label = { MeteringZones.label(it) },
         ) { mode -> update { it.copy(exposure = it.exposure.copy(metering = mode)) } }
     }
-    Section("Exposure compensation ${ExposureFormat.ev(preset.exposure.evThirds)} EV") {
-        Slider(
-            value = preset.exposure.evThirds.toFloat(),
-            onValueChange = { v -> update { it.copy(exposure = it.exposure.copy(evThirds = v.roundToInt())) } },
-            valueRange = -EV_LIMIT_THIRDS.toFloat()..EV_LIMIT_THIRDS.toFloat(),
-            steps = EV_LIMIT_THIRDS * 2 - 1,
-            modifier = Modifier.semantics {
-                contentDescription = "Exposure compensation"
-                stateDescription = "${ExposureFormat.ev(preset.exposure.evThirds)} EV"
-            },
-        )
-    }
 }
 
 @Composable
@@ -757,3 +757,185 @@ private fun signedText(value: Float): String {
     val v = (value * 100f).roundToInt()
     return if (v > 0) "+$v" else "$v"
 }
+
+/** The sheet itself: solid, a step above the camera's ink, so the sections read as cards on it. */
+private val SHEET = Color(0xFF121015)
+private val TILE = Color(0xFF1E1B22)
+private val CARD_SHAPE = RoundedCornerShape(28.dp)
+
+/** The preset on a sample photo; it follows every change to the look, strength, warmth and grain. */
+@Composable
+private fun PresetPreview(preset: CameraPreset) {
+    val picture = rememberPresetPicture(preset, width = PREVIEW_WIDTH)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(208.dp)
+            .clip(CARD_SHAPE)
+            .background(TILE)
+            .semantics { contentDescription = "Preview of ${preset.name} on a sample photo" },
+    ) {
+        picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
+        GlassTag("Live preview", Modifier.align(Alignment.TopStart).padding(12.dp), dot = LocalAccent.current)
+        GlassTag(preset.look.label, Modifier.align(Alignment.BottomStart).padding(12.dp))
+    }
+}
+
+@Composable
+private fun NameRow(name: String, startsFrom: String?, onName: (String) -> Unit) {
+    val accent = LocalAccent.current
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(accent.soft()), contentAlignment = Alignment.Center) {
+            DuoIcon(Duo.Aperture, tint = Color.White, accent = accent, size = 26.dp)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = onName,
+                label = { Text("Preset name") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = accent,
+                    focusedLabelColor = accent,
+                    cursorColor = accent,
+                    unfocusedBorderColor = CamColors.GlassLine,
+                    unfocusedLabelColor = CamColors.TextSoft,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            startsFrom?.let { Text("Starts from $it", style = HaloType.Small, color = CamColors.TextSoft) }
+        }
+    }
+}
+
+@Composable
+private fun NoteCard(title: String, lines: List<String>, warn: Boolean) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TILE).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            DuoIcon(if (warn) Duo.Warning else Duo.Info, tint = if (warn) CamColors.Record else LocalAccent.current, size = 20.dp)
+            Text(title, style = HaloType.Label, color = Color.White)
+        }
+        lines.forEach { Text("• $it", style = HaloType.Small, color = if (warn) CamColors.Record else CamColors.TextSoft) }
+    }
+}
+
+/** The look strip and the four sliders most presets need: strength, light, warmth and grain. */
+@Composable
+private fun QuickLookCard(preset: CameraPreset, state: CameraUiState, update: ((CameraPreset) -> CameraPreset) -> Unit) {
+    val blocked = FilterSupport.blockReason(preset, hlgVideo = false, gradeVendorPhotos = state.assistant.gradeVendorPhotos)
+    Column(
+        Modifier.fillMaxWidth().clip(CARD_SHAPE).background(TILE).padding(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Look", style = HaloType.Head, color = Color.White, modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() })
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.selectableGroup(),
+        ) {
+            items(Look.entries, key = { it.name }) { look ->
+                LookTile(preset, look, selected = look == preset.look) { update { it.copy(look = look) } }
+            }
+        }
+        Text(
+            if (preset.extension != ExtensionKind.NONE) "Night and Portrait processing ignore looks: the vendor pipeline controls tone."
+            else preset.look.description,
+            style = HaloType.Small,
+            color = CamColors.TextSoft,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (blocked != null) {
+                Text(blocked, style = HaloType.Small, color = CamColors.TextSoft)
+            } else {
+                EditorSlider("Strength", "${(preset.filter.intensity * 100f).roundToInt()}%", preset.filter.intensity, 0f..FilterSettings.MAX_INTENSITY) { v ->
+                    update { it.copy(filter = it.filter.copy(intensity = v).normalized()) }
+                }
+            }
+            val ev = "${ExposureFormat.ev(preset.exposure.evThirds)} EV"
+            Text("Light $ev", style = MaterialTheme.typography.bodySmall)
+            com.presetcam.ui.components.ThinSlider(
+                value = preset.exposure.evThirds.toFloat(),
+                onValueChange = { v -> update { it.copy(exposure = it.exposure.copy(evThirds = v.roundToInt())) } },
+                valueRange = -EV_LIMIT_THIRDS.toFloat()..EV_LIMIT_THIRDS.toFloat(),
+                steps = EV_LIMIT_THIRDS * 2 - 1,
+                modifier = Modifier.semantics {
+                    contentDescription = "Exposure compensation"
+                    stateDescription = ev
+                },
+            )
+            if (blocked == null) {
+                EditorSlider("Warmth", signedText(preset.filter.warmth), preset.filter.warmth, -1f..1f) { v ->
+                    update { it.copy(filter = it.filter.copy(warmth = v).normalized()) }
+                }
+                EditorSlider("Grain", "${(preset.filter.grain * 100f).roundToInt()}", preset.filter.grain, 0f..FilterSettings.MAX_GRAIN) { v ->
+                    update { it.copy(filter = it.filter.copy(grain = v).normalized()) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LookTile(preset: CameraPreset, look: Look, selected: Boolean, onClick: () -> Unit) {
+    val accent = LocalAccent.current
+    val picture = rememberPresetPicture(preset.copy(look = look), width = LOOK_TILE_WIDTH)
+    Column(
+        Modifier
+            .width(64.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = look.label },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier
+                .size(width = 64.dp, height = 80.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(CamColors.Card)
+                .then(if (selected) Modifier.border(2.dp, accent, RoundedCornerShape(16.dp)) else Modifier),
+        ) {
+            picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
+        }
+        Text(
+            look.label,
+            style = HaloType.Micro,
+            color = if (selected) accent else CamColors.TextSoft,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SheetButton(
+    label: String,
+    icon: Duo,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = Color.White,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(CamColors.GlassHigh)
+            .border(1.dp, CamColors.GlassLine, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.4f)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DuoIcon(icon, tint = tint, size = 18.dp)
+        Text(label, style = HaloType.Label, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private const val PREVIEW_WIDTH = 640
+private const val LOOK_TILE_WIDTH = 160
