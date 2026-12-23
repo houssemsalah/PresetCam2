@@ -105,4 +105,21 @@ class PresetGroupsTest {
         val grouped = LookGroup.grouped(listOf(Look.TONED_MONO, Look.NATURAL))
         assertEquals(listOf(LookGroup.NATURAL, LookGroup.BW), grouped.map { it.first })
     }
+
+    @Test
+    fun `essentials are twenty real presets and every preset is kept`() {
+        val ids = DefaultPresets.ALL.map { it.id }
+        assertEquals(51, ids.size)
+        assertEquals(ids.size, ids.toSet().size)
+        assertEquals(20, PresetGroups.ESSENTIAL_IDS.size)
+        assertTrue(PresetGroups.ESSENTIAL_IDS.all { it in ids })
+        assertTrue(DefaultPresets.ALL.filter { it.id in PresetGroups.ESSENTIAL_IDS }.all { PresetGroups.isEssential(it) })
+    }
+
+    @Test
+    fun `a favourite or your own preset is always in essentials`() {
+        val other = DefaultPresets.ALL.first { it.id !in PresetGroups.ESSENTIAL_IDS }
+        assertTrue(PresetGroups.isEssential(other.copy(favourite = true)))
+        assertTrue(PresetGroups.isEssential(other.copy(id = "user.mine", builtIn = false)))
+    }
 }
