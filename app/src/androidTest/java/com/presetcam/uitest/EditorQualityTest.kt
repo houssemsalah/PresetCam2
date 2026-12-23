@@ -171,6 +171,43 @@ class EditorQualityTest {
     }
 
     @Test
+    fun hdrBracketSceneMapIsWrittenIntoTheJpeg() {
+        // R-010: the map built from the bracket's darker frame is the one Android writes and reads back.
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val w = 256
+        val h = 128
+        fun halves(left: Int, right: Int) = com.presetcam.domain.stack.ArgbFrame(w, h, IntArray(w * h) { i ->
+            val v = if (i % w < w / 2) left else right
+            (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        })
+        val fused = halves(102, 204)
+        val bracket = listOf(
+            com.presetcam.domain.stack.ExposureFusion.Exposure(halves(102, 255), 0f),
+            com.presetcam.domain.stack.ExposureFusion.Exposure(halves(51, 153), -2f),
+        )
+        val map = com.presetcam.domain.hdr.SceneGainMap.forBracket(fused, bracket, 0) ?: error("no scene map")
+        val bitmap = Bitmap.createBitmap(fused.pixels, w, h, Bitmap.Config.ARGB_8888)
+        com.presetcam.processing.UltraHdr.attach(bitmap, map)
+        val bytes = java.io.ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            out.toByteArray()
+        }
+        val back = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        assertTrue("no gain map after encoding", back.hasGainmap())
+        val contents = back.gainmap!!.gainmapContents
+        fun level(x: Int): Int {
+            val c = contents.getPixel(x, contents.height / 2)
+            return if (contents.config == Bitmap.Config.ALPHA_8) Color.alpha(c) else Color.red(c)
+        }
+        val sky = level(contents.width - 4)
+        val ground = level(3)
+        val expected = (map.values[(map.height / 2) * map.width + map.width - 2].toInt() and 0xFF)
+        Gallery.note("gain-map", "- HDR bracket scene map read back: sky $sky (built $expected), ground $ground")
+        assertTrue("sky lift $sky, built $expected", kotlin.math.abs(sky - expected) <= 8 && sky > 60)
+        assertTrue("ground lift $ground", ground <= 2)
+    }
+
+    @Test
     fun previewDetailAndSaveAgree() = runBlocking {
         val section = "preview-vs-save"
         Gallery.note(section, "# Does the saved photo look like the preview and the 100 % zoom?\n")
