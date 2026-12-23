@@ -1,0 +1,62 @@
+# Built-in presets on fixed photos (look + filter + Retouch Studio, as after capture)
+
+Camera controls (exposure, focus, lens, night, HDR) need a real sensor; presets that only set those show the photo unchanged here.
+
+- astronaut / Golden hour: look Golden hour, retouch off, change 9.20, 2151 ms
+- astronaut / Portrait 3x warm: look Warm film, retouch off, change 12.00, 377 ms
+- astronaut / Food: look Fresh food, retouch off, change 15.07, 326 ms
+- astronaut / Night city: look Night tungsten, retouch off, change 10.24, 510 ms
+- astronaut / Selfie bright: look Bright & airy, retouch off, change 25.32, 444 ms
+- astronaut / Selfie warm glow: look Golden hour, retouch off, change 14.89, 91 ms
+- astronaut / Selfie beauty: look Soft glow, retouch on, change 21.05, 2691 ms
+- astronaut / Reels 1080p: look Rich contrast, retouch off, change 13.46, 205 ms
+- astronaut / Vlog selfie: look Bright & airy, retouch off, change 25.32, 48 ms
+- astronaut / Cinematic 24: look Teal & orange, retouch off, change 11.14, 296 ms
+- astronaut / Cinematic flat: look Flat, retouch off, change 21.57, 201 ms
+- astronaut / Cinematic night: look Night tungsten, retouch off, change 10.24, 80 ms
+- astronaut / Beauty portrait: look Soft glow, retouch on, change 21.05, 853 ms
+- astronaut / Vivid everyday: look Vivid pop, retouch off, change 15.81, 242 ms
+- astronaut / True tone: look True tone, retouch off, change 12.67, 314 ms
+- astronaut / Mono street: look Rich contrast, retouch off, change 25.58, 85 ms
+- astronaut / Film 400: look Warm film, retouch off, change 12.00, 62 ms
+- astronaut / Vivid: look Rich contrast, retouch off, change 13.46, 47 ms
+- astronaut / Muted fade: look Matte fade, retouch off, change 18.33, 272 ms
+- astronaut / Selfie B&W: look Rich contrast, retouch off, change 27.59, 161 ms
+- astronaut / Cinematic B&W: look Rich contrast, retouch off, change 23.44, 89 ms
+- astronaut / Cinematic film: look Teal & orange, retouch off, change 11.16, 117 ms
+- astronaut / Vlog walk: look Bright & airy, retouch off, change 25.32, 114 ms
+- astronaut / Street zone focus: look Rich contrast, retouch off, change 13.46, 103 ms
+- astronaut: same processing in Portrait 3x warm, Film 400
+- astronaut: same processing in Night city, Cinematic night
+- astronaut: same processing in Selfie bright, Vlog selfie, Vlog walk
+- astronaut: same processing in Reels 1080p, Vivid, Street zone focus
+- chelsea / Golden hour: look Golden hour, retouch off, change 11.64, 52 ms
+- chelsea / Portrait 3x warm: look Warm film, retouch off, change 10.66, 85 ms
+- chelsea / Food: look Fresh food, retouch off, change 22.14, 76 ms
+- chelsea / Night city: look Night tungsten, retouch off, change 13.25, 201 ms
+- chelsea / Selfie bright: look Bright & airy, retouch off, change 34.41, 161 ms
+- chelsea / Selfie warm glow: look Golden hour, retouch off, change 19.35, 143 ms
+- chelsea / Selfie beauty: look Soft glow, retouch on, change 28.01, 607 ms
+- chelsea / Reels 1080p: look Rich contrast, retouch off, change 15.46, 144 ms
+- chelsea / Vlog selfie: look Bright & airy, retouch off, change 34.41, 111 ms
+- chelsea / Cinematic 24: look Teal & orange, retouch off, change 7.73, 131 ms
+- chelsea / Cinematic flat: look Flat, retouch off, change 10.60, 87 ms
+- chelsea / Cinematic night: look Night tungsten, retouch off, change 13.25, 112 ms
+- chelsea / Beauty portrait: look Soft glow, retouch on, change 28.01, 462 ms
+- chelsea / Vivid everyday: look Vivid pop, retouch off, change 19.38, 72 ms
+- chelsea / True tone: look True tone, retouch off, change 10.75, 88 ms
+- chelsea / Mono street: look Rich contrast, retouch off, change 23.92, 127 ms
+- chelsea / Film 400: look Warm film, retouch off, change 10.66, 79 ms
+- chelsea / Vivid: look Rich contrast, retouch off, change 15.46, 47 ms
+- chelsea / Muted fade: look Matte fade, retouch off, change 7.20, 52 ms
+- chelsea / Selfie B&W: look Rich contrast, retouch off, change 24.47, 66 ms
+- chelsea / Cinematic B&W: look Rich contrast, retouch off, change 24.80, 108 ms
+- chelsea / Cinematic film: look Teal & orange, retouch off, change 7.84, 58 ms
+- chelsea / Vlog walk: look Bright & airy, retouch off, change 34.41, 48 ms
+- chelsea / Street zone focus: look Rich contrast, retouch off, change 15.46, 40 ms
+- chelsea: same processing in Portrait 3x warm, Film 400
+- chelsea: same processing in Night city, Cinematic night
+- chelsea: same processing in Selfie bright, Vlog selfie, Vlog walk
+- chelsea: same processing in Reels 1080p, Vivid, Street zone focus
+
+Camera-only presets (nothing to show here): Daily, Daylight RAW, Portrait 3x, Night, Tripod night RAW, Action, Zoom 5x, Video 4K30, Landscape, Architecture 0.6x, Close-up / macro, Concert, Kids & pets, Selfie natural, Selfie portrait, Selfie night, Smooth 60, Slow-mo 240, Slow-mo 120, HDR 60, Moon, Sport 5x, Backlit portrait, Snow & beach, Smart photo, Night stack, HDR merge
