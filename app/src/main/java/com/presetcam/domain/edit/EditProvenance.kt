@@ -150,6 +150,107 @@ object JpegXmp {
         return out.toByteArray()
     }
 
+    /**
+     * [jpeg] with the descriptions of [xmp] merged into the XMP segment it already has, so the file
+     * keeps one XMP packet (the standard allows only one; readers that stop at the first never see a
+     * second). An earlier PresetCam description in the same namespace as one of [xmp]'s is replaced, so
+     * writing twice does not repeat fields. Everything else in the old packet (an Ultra HDR file's
+     * gain map directory, a motion photo's video item) stays. A multi-picture index before the
+     * segment is patched for the size change. With no XMP yet this is [insert]; when either packet
+     * has no rdf:RDF, or the merged packet would not fit one segment, it falls back to [append].
+     */
+    fun merge(jpeg: ByteArray, xmp: String): ByteArray {
+        if (jpeg.size < 4 || u8(jpeg, 0) != 0xFF || u8(jpeg, 1) != 0xD8) return jpeg
+        val segments = try {
+            com.presetcam.domain.motion.MotionPhotoWriter.headerSegments(jpeg)
+        } catch (e: com.presetcam.domain.motion.MotionPhotoWriter.NotAJpeg) {
+            return jpeg
+        }
+        val seg = segments.firstOrNull { it.marker == APP1 && startsWith(jpeg, it.payloadStart, HEADER) }
+            ?: return insert(jpeg, xmp)
+        val old = String(jpeg, seg.payloadStart + HEADER.length, seg.payloadLength - HEADER.length, Charsets.UTF_8)
+        val merged = mergePackets(old, xmp) ?: return append(jpeg, xmp)
+        val payload = HEADER.encodeToByteArray() + merged.encodeToByteArray()
+        if (payload.size > MAX_SEGMENT) return append(jpeg, xmp)
+        val len = payload.size + 2
+        val out = java.io.ByteArrayOutputStream(jpeg.size + payload.size)
+        out.write(jpeg, 0, seg.start)
+        out.write(0xFF)
+        out.write(APP1)
+        out.write(len shr 8)
+        out.write(len and 0xFF)
+        out.write(payload)
+        out.write(jpeg, seg.end, jpeg.size - seg.end)
+        val result = out.toByteArray()
+        val delta = (len + 2) - (seg.end - seg.start)
+        if (delta != 0) {
+            segments.filter { it.marker == APP2 && it.start < seg.start && startsWith(jpeg, it.payloadStart, "MPF\u0000") }
+                .forEach { com.presetcam.domain.motion.MotionPhotoWriter.patchMpf(result, it.start, delta) }
+        }
+        return result
+    }
+
+    /** [old] with [incoming]'s descriptions in its rdf:RDF, or null when either has no rdf:RDF. */
+    internal fun mergePackets(old: String, incoming: String): String? {
+        val inOpen = incoming.indexOf("<rdf:RDF")
+        val inOpenEnd = if (inOpen < 0) -1 else incoming.indexOf('>', inOpen)
+        val inClose = incoming.lastIndexOf("</rdf:RDF>")
+        if (inOpenEnd < 0 || inClose < inOpenEnd) return null
+        val body = incoming.substring(inOpenEnd + 1, inClose).trim()
+        val oldOpen = old.indexOf("<rdf:RDF")
+        val oldClose = old.lastIndexOf("</rdf:RDF>")
+        if (oldOpen < 0 || oldClose < oldOpen) return null
+        val namespaces = Regex("""xmlns:[A-Za-z0-9_.-]+="([^"]*)"""").findAll(body).map { it.groupValues[1] }
+            .filter { it.startsWith(OWN_NS) }.toSet()
+        var kept = old
+        for (range in topDescriptions(old, oldOpen, oldClose).asReversed()) {
+            val openTagEnd = old.indexOf('>', range.first)
+            val openTag = old.substring(range.first, openTagEnd + 1)
+            val declares = Regex("""xmlns:[A-Za-z0-9_.-]+="([^"]*)"""").findAll(openTag).map { it.groupValues[1] }
+            if (declares.any { it in namespaces }) kept = kept.removeRange(range)
+        }
+        val close = kept.lastIndexOf("</rdf:RDF>")
+        return kept.substring(0, close).trimEnd() + "\n    " + body + "\n  " + kept.substring(close)
+    }
+
+    /** Index ranges of the rdf:Description elements directly inside rdf:RDF. */
+    private fun topDescriptions(xmp: String, rdfOpen: Int, rdfClose: Int): List<IntRange> {
+        val out = mutableListOf<IntRange>()
+        var at = xmp.indexOf("<rdf:Description", rdfOpen)
+        while (at in 0 until rdfClose) {
+            val tagEnd = xmp.indexOf('>', at)
+            if (tagEnd < 0) break
+            var end: Int
+            if (xmp[tagEnd - 1] == '/') {
+                end = tagEnd + 1
+            } else {
+                // Find the matching close, counting nested descriptions.
+                var depth = 1
+                var p = tagEnd + 1
+                end = -1
+                while (depth > 0) {
+                    val nextOpen = xmp.indexOf("<rdf:Description", p)
+                    val nextClose = xmp.indexOf("</rdf:Description>", p)
+                    if (nextClose < 0) break
+                    if (nextOpen in 0 until nextClose) {
+                        val e = xmp.indexOf('>', nextOpen)
+                        if (e < 0) break
+                        if (xmp[e - 1] != '/') depth++
+                        p = e + 1
+                    } else {
+                        depth--
+                        p = nextClose + "</rdf:Description>".length
+                    }
+                }
+                if (depth == 0) end = p
+            }
+            if (end < 0) break
+            out += at until end
+            at = xmp.indexOf("<rdf:Description", end)
+        }
+        return out
+    }
+
     private fun startsWith(data: ByteArray, at: Int, text: String): Boolean {
         if (at + text.length > data.size) return false
         for (k in text.indices) if (data[at + k] != text[k].code.toByte()) return false
@@ -160,6 +261,9 @@ object JpegXmp {
 
     private const val APP0 = 0xE0
     private const val APP1 = 0xE1
+    private const val APP2 = 0xE2
+    /** Namespaces PresetCam writes; only descriptions in these are replaced, never another writer's. */
+    private const val OWN_NS = "https://github.com/houssemsalah/PresetCam2/ns/"
     private const val SOS = 0xDA
     private const val EOI = 0xD9
 }

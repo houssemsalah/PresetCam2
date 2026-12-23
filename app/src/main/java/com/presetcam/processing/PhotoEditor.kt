@@ -736,12 +736,9 @@ class PhotoEditor(
             temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
             copyExif(original, temp, bitmap.width, bitmap.height, summary)
             // After the EXIF rewrite, which would not keep a segment it does not know. An Ultra HDR
-            // file keeps its own XMP (it tells viewers where the gain map is) first, ours after it.
-            if (xmp != null) {
-                val bytes = temp.readBytes()
-                val xmpJpeg = com.presetcam.domain.edit.JpegXmp
-                temp.writeBytes(if (xmpJpeg.hasXmp(bytes)) xmpJpeg.append(bytes, xmp) else xmpJpeg.insert(bytes, xmp))
-            }
+            // file's own XMP (it tells viewers where the gain map is) keeps its fields; ours join
+            // the same packet, since readers take only the first XMP segment.
+            if (xmp != null) temp.writeBytes(com.presetcam.domain.edit.JpegXmp.merge(temp.readBytes(), xmp))
             if (hdr) checkGainmap(temp)
             publish(temp)
         } finally {

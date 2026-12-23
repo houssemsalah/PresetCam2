@@ -2620,9 +2620,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             jpegs.forEach { uri ->
                 try {
                     val bytes = contents[uri] ?: return@forEach
-                    if (JpegXmp.hasXmp(bytes)) return@forEach
-                    val tagged = JpegXmp.insert(bytes, xmp)
-                    if (tagged.size <= bytes.size) return@forEach
+                    // Merged into the XMP an Ultra HDR or motion photo already has, so its gain
+                    // map or video stays found and the capture record is still written.
+                    val tagged = JpegXmp.merge(bytes, xmp)
+                    if (tagged.contentEquals(bytes)) return@forEach
                     resolver.openOutputStream(uri, "wt")?.use { it.write(tagged) }
                 } catch (e: java.io.IOException) {
                     diagnostics.warn(TAG, "Read-back not written to $uri: ${e.message.orEmpty()}")
