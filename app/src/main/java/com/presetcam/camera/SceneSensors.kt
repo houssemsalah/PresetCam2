@@ -15,11 +15,14 @@ import com.presetcam.domain.auto.SceneLabel
 import com.presetcam.domain.auto.SceneLabels
 import com.presetcam.domain.auto.ShakeMeter
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 /**
  * The phone's own sensors for Smart Auto: the gyroscope (is the phone moving, has it been held
@@ -61,8 +64,14 @@ class SceneSensors(context: Context) {
     }.conflate()
 
     /** The scene type of an upright viewfinder bitmap; NONE when nothing is recognised or labelling fails. */
-    suspend fun label(bitmap: Bitmap): SceneLabel = suspendCancellableCoroutine { cont ->
-        labeler.process(InputImage.fromBitmap(bitmap, 0))
+    suspend fun label(bitmap: Bitmap): SceneLabel {
+        // Making the labeler loads ML Kit's model, which held the main thread for 411 ms (R-063).
+        val client = withContext(Dispatchers.Default) { labeler }
+        return suspendCancellableCoroutine { cont -> labelWith(client, bitmap, cont) }
+    }
+
+    private fun labelWith(client: ImageLabeler, bitmap: Bitmap, cont: CancellableContinuation<SceneLabel>) {
+        client.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { labels -> cont.resume(SceneLabels.classify(labels.map { it.text to it.confidence })) }
             .addOnFailureListener { cont.resume(SceneLabel.NONE) }
     }

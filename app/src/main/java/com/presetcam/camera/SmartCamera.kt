@@ -37,6 +37,7 @@ import com.presetcam.domain.scene.TrackState
 import com.presetcam.domain.scene.shiftFrom
 import kotlin.coroutines.resume
 import kotlin.math.abs
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -468,8 +469,14 @@ class SmartCameraController(
         _scene.value = null
     }
 
-    private suspend fun label(bitmap: Bitmap): List<SceneLabelHit> = suspendCancellableCoroutine { cont ->
-        labeler.process(InputImage.fromBitmap(bitmap, 0))
+    private suspend fun label(bitmap: Bitmap): List<SceneLabelHit> {
+        // Making the labeler loads ML Kit's model: 411 ms of the main thread at start-up (R-063).
+        val client = withContext(Dispatchers.Default) { labeler }
+        return suspendCancellableCoroutine { cont -> labelWith(client, bitmap, cont) }
+    }
+
+    private fun labelWith(client: ImageLabeler, bitmap: Bitmap, cont: CancellableContinuation<List<SceneLabelHit>>) {
+        client.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { labels -> if (cont.isActive) cont.resume(labels.map { SceneLabelHit(it.text, it.confidence) }) }
             .addOnFailureListener { if (cont.isActive) cont.resume(emptyList()) }
     }
