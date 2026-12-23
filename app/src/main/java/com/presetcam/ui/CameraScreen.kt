@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -596,6 +597,9 @@ fun CameraScreen(
 
     var photoRect by remember { mutableStateOf(Rect.Zero) }
     var panelTop by remember { mutableFloatStateOf(0f) }
+    // The preset's name stays wholly under the photo: when the panel would reach the photo, its
+    // second line goes; it comes back only once there is room for it again (no flicker between the two).
+    var nameCompact by remember { mutableStateOf(false) }
     var rootHeight by remember { mutableIntStateOf(0) }
     var galleryRect by remember { mutableStateOf(Rect.Zero) }
     // The focus ring's light slider: on until it fades, and what the light was before it was touched.
@@ -678,6 +682,20 @@ fun CameraScreen(
     // Test tags double as resource ids, so UiAutomator finds "shutter", "thumbnail", "modes"... by id.
     // R-046: the controls over the viewfinder follow the phone's text size up to 1.3x, so they don't clip.
     CompositionLocalProvider(LocalIconRotation provides iconTurn, LocalDensity provides com.presetcam.ui.components.cappedTextDensity(), LocalAccent provides accent) {
+    val nameGapPx = with(LocalDensity.current) { NAME_GAP.toPx() }
+    val nameLinePx = with(LocalDensity.current) { NAME_SECOND_LINE.toPx() }
+    val tallNow by rememberUpdatedState(tall)
+    LaunchedEffect(nameGapPx, nameLinePx) {
+        snapshotFlow { panelTop - photoRect.bottom }.collect { gap ->
+            if (tallNow || panelTop <= 0f || photoRect.height <= 0f) {
+                nameCompact = false
+            } else if (!nameCompact && gap < nameGapPx) {
+                nameCompact = true
+            } else if (nameCompact && gap >= nameGapPx + nameLinePx) {
+                nameCompact = false
+            }
+        }
+    }
     Box(Modifier.fillMaxSize().onSizeChanged { rootHeight = it.height }.background(CamColors.Ink).semantics { testTagsAsResourceId = true }) {
         // Layer 1: viewfinder. 3:4 sits under the quick bar like the stock camera; video is full-bleed.
         Box(
@@ -689,7 +707,7 @@ fun CameraScreen(
                     } else {
                         // Shorter shapes (1:1) sit in the middle of the space 3:4 takes, so nothing below moves.
                         val slot = LocalConfiguration.current.screenWidthDp.dp * (1f / SLOT_RATIO - 1f / viewfinderRatio) / 2f
-                        Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = QUICK_BAR_HEIGHT + maxOf(slot, 0.dp))
+                        Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = PHOTO_TOP + maxOf(slot, 0.dp))
                     },
                 )
                 .then(
@@ -909,7 +927,9 @@ fun CameraScreen(
                 }
             } else {
                 // It keeps its height, so the 3:4 viewfinder under it never moves.
-                Box(Modifier.fillMaxWidth().statusBarsPadding().height(QUICK_BAR_HEIGHT)) {
+                // The design's photo starts 28 dp under the status bar; the row's 36 dp buttons may reach past it.
+                Box(Modifier.fillMaxWidth().statusBarsPadding().height(PHOTO_TOP), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().requiredHeight(QUICK_BAR_HEIGHT)) {
                     val sizes = caps?.photoSizes?.let { PhotoResolutions.choices(it, assistant.photoAspect) }.orEmpty()
                     val aperture by remember { derivedStateOf { live3AState.value.aperture } }
                     val facts = when {
@@ -935,6 +955,7 @@ fun CameraScreen(
                         onPresets = { tick(); if (!isRecording) showPresetBrowser = true },
                         onNotices = { noticesNow = noticeLines; showNotices = true },
                     )
+                }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -1215,7 +1236,7 @@ fun CameraScreen(
                     if (audioGranted && preset.video.audio) SoundPill(proVideo.levels.collectAsStateWithLifecycle(), Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
                 } else if (haloShown) {
                     HaloName(
-                        haloPresets, haloState, compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP,
+                        haloPresets, haloState, compact = nameCompact,
                         onOpen = { if (haloActive) { tick(); showPresetBrowser = true } },
                         modifier = Modifier.graphicsLayer { alpha = sideAlpha },
                     )
@@ -1534,6 +1555,9 @@ fun CameraScreen(
 /** The status marks' row above the photo. */
 private val QUICK_BAR_HEIGHT = 40.dp
 
+/** Where the 3:4 photo starts under the status bar (design 02: 64 dp from the top, under a 36 dp status bar). */
+private val PHOTO_TOP = 28.dp
+
 /** The shape of the space under the quick bar: 3:4 fills it, other shapes sit inside it. */
 private const val SLOT_RATIO = 3f / 4f
 private val PHOTO_CORNER = 36.dp
@@ -1551,8 +1575,11 @@ private const val FACE_FRAME_INTERVAL_MS = 350L
 /** Room for the zoom row under a message. */
 private val MESSAGE_LIFT = 64.dp
 
-/** Below this screen height the preset's second line makes room for the photo. */
-private const val COMPACT_HEIGHT_DP = 740
+/** Space kept between the photo's lower edge and the preset's name. */
+private val NAME_GAP = 8.dp
+
+/** The preset's second line (13/17 sp), which goes when the name would reach the photo. */
+private val NAME_SECOND_LINE = 20.dp
 
 /** The ambient light: one small copy of the viewfinder, refreshed this often. */
 private const val HALO_FRAME_WIDTH = 96
