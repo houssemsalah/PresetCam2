@@ -106,7 +106,7 @@ internal object CameraControls {
                 ControlSegments(
                     icon = Duo.Timer,
                     title = "Timer",
-                    note = if (seconds == 0) null else "$seconds seconds",
+                    note = if (seconds == 0) "Takes the photo as you press" else "Waits $seconds seconds after you press",
                     options = PresetOptions.TIMER_CHOICES.map { choice ->
                         ControlOption(if (choice == 0) "Off" else "${choice}s", selected = choice == seconds) { act.options { it.copy(timerSeconds = choice) } }
                     },
@@ -116,7 +116,7 @@ internal object CameraControls {
                 ControlSegments(
                     icon = Duo.Scan,
                     title = "Frame",
-                    note = null,
+                    note = "The shape of the photo",
                     options = PhotoAspect.entries.map { aspect ->
                         ControlOption(aspect.label, selected = aspect == state.assistant.photoAspect) { act.assistant { it.copy(photoAspect = aspect) } }
                     },

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -115,9 +116,9 @@ internal fun ControlsSheet(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(56.dp)
                         .clip(CircleShape)
-                        .background(CamColors.GlassLow)
+                        .background(TILE_GROUND)
                         .clickable(role = Role.Button, onClickLabel = "Settings", onClick = onAllSettings)
                         .semantics(mergeDescendants = true) { contentDescription = "Settings" },
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -138,16 +139,21 @@ private fun SegmentTile(segments: ControlSegments) {
         Modifier
             .fillMaxWidth()
             .clip(TILE)
-            .background(CamColors.GlassLow)
-            .padding(14.dp),
+            .background(TILE_GROUND)
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DuoIcon(segments.icon, accent = accent, size = 20.dp)
-            Text(segments.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            segments.note?.let { Text(it, color = CamColors.TextSoft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(CamColors.GlassHigh), contentAlignment = Alignment.Center) {
+                DuoIcon(segments.icon, accent = accent, size = 22.dp)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(segments.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                // A line on what the choice does, under its name.
+                segments.note?.let { Text(it, color = CamColors.TextSoft, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            }
         }
-        Row(Modifier.fillMaxWidth().clip(CircleShape).background(CamColors.GlassLow).padding(3.dp)) {
+        Row(Modifier.fillMaxWidth().clip(CircleShape).background(CamColors.GlassLow).padding(3.dp).selectableGroup()) {
             segments.options.forEach { option ->
                 Box(
                     Modifier
@@ -198,7 +204,7 @@ private fun ControlTile(item: ControlItem) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.size(58.dp).clip(CircleShape).background(if (item.on) accent else CamColors.GlassHigh),
+                Modifier.size(60.dp).clip(CircleShape).background(if (item.on) accent else TILE_GROUND),
                 contentAlignment = Alignment.Center,
             ) {
                 DuoIcon(
@@ -251,7 +257,9 @@ private fun ControlTile(item: ControlItem) {
     }
 }
 
-private val SHEET = Color(0xF7121015)
+/** Solid, so the ring and the scene behind never show through the controls. */
+private val SHEET = Color(0xFF121015)
+private val TILE_GROUND = Color(0xFF1E1B22)
 private val TILE = RoundedCornerShape(28.dp)
 private val MAX_BODY = 520.dp
 private const val COLUMNS = 4
