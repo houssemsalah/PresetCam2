@@ -28,6 +28,7 @@ import com.presetcam.domain.develop.DevelopSettings
 import com.presetcam.domain.develop.DevelopUniforms
 import com.presetcam.domain.develop.Histogram
 import com.presetcam.domain.develop.PhotoDocument
+import com.presetcam.domain.FailureText
 import com.presetcam.domain.Look
 import com.presetcam.domain.develop.EditState
 import com.presetcam.domain.geometry.GeometrySettings
@@ -482,7 +483,7 @@ class EditorViewModel(
                 throw e
             } catch (e: Exception) {
                 diagnostics.warn(TAG, "Could not open the photo: ${e.message}")
-                _state.update { it.copy(loading = false, source = null, message = "Could not open this photo: ${e.message}") }
+                _state.update { it.copy(loading = false, source = null, message = "Could not open this photo: ${FailureText.cause(e)}") }
             }
         }
     }
@@ -861,7 +862,7 @@ class EditorViewModel(
                 throw e
             } catch (e: Exception) {
                 diagnostics.warn(TAG, "Auto failed: ${e.message}")
-                _state.update { it.copy(message = "Could not work out the settings: ${e.message}") }
+                _state.update { it.copy(message = "Could not work out the settings: ${FailureText.cause(e)}") }
             } finally {
                 _state.update { it.copy(autoBusy = false) }
             }
@@ -1255,7 +1256,7 @@ class EditorViewModel(
                 throw e
             } catch (e: Exception) {
                 diagnostics.warn(TAG, "Render failed: ${e.message}")
-                _state.update { it.copy(busy = null, progress = null, message = "Could not render: ${e.message}") }
+                _state.update { it.copy(busy = null, progress = null, message = "Could not render: ${FailureText.cause(e)}") }
             }
         }
     }
@@ -1296,7 +1297,7 @@ class EditorViewModel(
             throw e
         } catch (e: Exception) {
             diagnostics.warn(TAG, "Develop failed: ${e.message}")
-            _state.update { it.copy(message = "Could not draw the photo: ${e.message}") }
+            _state.update { it.copy(message = "Could not draw the photo: ${FailureText.cause(e)}") }
         }
     }
 
@@ -1528,7 +1529,7 @@ class EditorViewModel(
             } catch (e: Exception) {
                 pendingShare = null
                 diagnostics.warn(TAG, "Save failed: ${e.message}")
-                _state.update { it.copy(saving = false, busy = null, progress = null, message = "Could not save: ${e.message}") }
+                _state.update { it.copy(saving = false, busy = null, progress = null, message = "Could not save: ${FailureText.cause(e)}") }
             } catch (e: OutOfMemoryError) {
                 pendingShare = null
                 diagnostics.warn(TAG, "Save ran out of memory")

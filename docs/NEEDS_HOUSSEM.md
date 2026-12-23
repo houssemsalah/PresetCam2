@@ -39,3 +39,8 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 2. Turn on the details overlay (it shows AWB state) and take 3 photos.
 3. While "Hold still" shows, the overlay should read AWB LOCKED.
 4. Send one photo and the Camera Lab log; I'll check the frames merged without colour bands.
+
+## 17. Viewfinder smoothness with Smart Auto, histogram and tracking on (R-043)
+1. Turn on Smart Auto, the live histogram and scene suggestions; tap a subject to track it.
+2. Pan slowly for 20 seconds.
+3. Export the Camera Lab log and say whether the preview stuttered.

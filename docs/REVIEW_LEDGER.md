@@ -115,14 +115,14 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-040 | 5 | P2 | Zoom pill contrast low on bright scenes | RoundButton | open | | |
 | R-041 | 5 | P2 | Touch targets under 48 dp on 14+ control types | | open | | |
 | R-042 | 5 | P2 | Unlabelled HSL swatches and histogram for TalkBack | ColourPanels.kt:273, DevelopPanel.kt:488 | fixed | 9ebdb1e | Swatch cell takes the tap (was 24 dp) and reads colour, selected, edited; histogram reads tones and clipping (HistogramSpokenTest 3/3). TalkBack pass on phone untested |
-| R-043 | 7 | P2 | previewView.bitmap read on the main thread (9 sites); pro levels recompose per frame | | open | | |
+| R-043 | 7 | P2 | previewView.bitmap read on the main thread (9 sites); pro levels recompose per frame | CameraScreen.kt:338-671 | open, needs measurement | | PreviewView.getBitmap is main-thread only (documented on the View), so reads can't move off it; real fix is one shared sampled frame or an ImageAnalysis stream. Each read copies the whole view (about 11 MB). Frame-time trace on phone first: NEEDS_HOUSSEM #17 |
 | R-044 | 9 | P2 | AE/AF lock only on release | CameraScreen.kt:551-581 | open | | |
 | R-045 | 9 | P2 | Camera and mic permissions asked together; not rechecked on resume | MainActivity.kt:386-399 | open | | |
 | R-046 | 9 | P2 | Large font scale clips camera controls | | open | | |
 | R-047 | 6 | P3 | Haptics missing on zoom snap and mode change | | open | | |
 | R-048 | 6 | P3 | 17 raw tweens outside the motion tokens | | open | | |
 | R-049 | 7 | P3 | Cold start waits for ExtensionsManager; preview fps cap in bind key forces rebinds | | open | | |
-| R-050 | 10 | P3 | Raw exception text shown to users | EditorViewModel.kt:485,864,1258,1299,1528 | open | | |
+| R-050 | 10 | P3 | Raw exception text shown to users | EditorViewModel.kt:485,864,1258,1299,1528 | fixed | (next) | FailureText names a plain cause (moved or deleted, out of memory, no access, read/write); full text still in the log. FailureTextTest 2/2 |
 | R-051 | 8 | P2 | A Night merge runs only in the app process: if Android kills the app in the background mid-merge, the photo is lost (no foreground service) | CaptureQueue app-wide since 9d0db92 | open | | |
 | R-052 | 4 | P2 | P3 photos are edited in sRGB: colours outside sRGB are clipped (Samsung and iPhone keep P3 end to end) | PhotoEditor.loadDecoded after fe02df1 | open | | |
 
