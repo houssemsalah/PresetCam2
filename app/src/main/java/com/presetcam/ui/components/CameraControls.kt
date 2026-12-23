@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -311,6 +312,9 @@ internal const val ZOOM_DISC_ALPHA = 0.62f
 internal const val ZOOM_DISC_ACTIVE_ALPHA = 0.72f
 internal const val ZOOM_CROP_TEXT_ALPHA = 0.85f
 
+/** Room each side of a zoom number before its disc starts to widen. */
+private val ZOOM_TEXT_INSET = 5.dp
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ZoomPills(
@@ -339,7 +343,9 @@ fun ZoomPills(
                 if (crop) ", crop of the ${LensMap.label(stop.lensZoomBase)}x lens" else ", lens"
             Box(
                 modifier = Modifier
-                    .size(size)
+                    // A disc, which widens into a pill when large phone text needs the room (R-046).
+                    .height(size)
+                    .widthIn(min = size)
                     .clip(CircleShape)
                     // Each number sits on its own disc so it reads over a white sky (R-040).
                     .background(Color.Black.copy(alpha = if (active) ZOOM_DISC_ACTIVE_ALPHA else ZOOM_DISC_ALPHA))
@@ -352,7 +358,8 @@ fun ZoomPills(
                     .semantics {
                         contentDescription = spoken
                         selected = active
-                    },
+                    }
+                    .padding(horizontal = ZOOM_TEXT_INSET),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
