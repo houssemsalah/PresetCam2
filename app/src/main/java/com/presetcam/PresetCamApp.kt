@@ -42,6 +42,8 @@ private val Context.smartCameraStore: DataStore<Preferences> by preferencesDataS
 
 /** Manual dependency container. Replace with Hilt once there are several feature modules. */
 class AppContainer(context: Context) {
+    private val appContext: Context = context.applicationContext
+    private val startedAt: Long = System.currentTimeMillis()
     val diagnostics: DiagnosticsLog = DiagnosticsLog(context)
     val presetRepository: PresetRepository = PresetRepository(context.presetStore)
     val sessionStateRepository: SessionStateRepository = SessionStateRepository(context.sessionStore)
@@ -76,6 +78,10 @@ class AppContainer(context: Context) {
 
     /** Battery care follows its switch; the kept backup is refreshed once per app start if something changed. */
     fun startBackgroundCare() {
+        appScope.launch(Dispatchers.IO) {
+            val restored = com.presetcam.processing.SafeRewrite.recover(appContext, startedAt)
+            if (restored > 0) diagnostics.warn("Storage", "Restored $restored photo(s) a closed app left half written")
+        }
         appScope.launch {
             carePreferences.settings.map { it.powerCare }.distinctUntilChanged().collect { powerManager.enabled = it }
         }

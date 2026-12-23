@@ -2624,7 +2624,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     // map or video stays found and the capture record is still written.
                     val tagged = JpegXmp.merge(bytes, xmp)
                     if (tagged.contentEquals(bytes)) return@forEach
-                    resolver.openOutputStream(uri, "wt")?.use { it.write(tagged) }
+                    com.presetcam.processing.SafeRewrite.write(appContext, uri, tagged)
                 } catch (e: java.io.IOException) {
                     diagnostics.warn(TAG, "Read-back not written to $uri: ${e.message.orEmpty()}")
                 } catch (e: SecurityException) {
@@ -3262,7 +3262,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     diagnostics.warn(TAG, "RAW merge skipped: the DNGs were not plain Bayer files")
                     return@withContext RAW_MERGE_FAILED_NOTE
                 }
-                val written = resolver.openOutputStream(uri, "wt")?.use { it.write(result.bytes) } != null
+                val written = com.presetcam.processing.SafeRewrite.write(appContext, uri, result.bytes)
                 diagnostics.event(
                     TAG,
                     "RAW merge: ${result.frames} frames, weight ${String.format(Locale.US, "%.2f", result.meanWeight)}, x${result.scale} " +

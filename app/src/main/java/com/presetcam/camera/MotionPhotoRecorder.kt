@@ -138,7 +138,7 @@ class MotionPhotoRecorder(
             val photo = resolver.openInputStream(jpegUri)?.use { it.readBytes() } ?: throw IOException("Photo unreadable")
             val presentationUs = cut.presentationUs
             val motion = MotionPhotoWriter.write(photo, video, presentationUs)
-            resolver.openOutputStream(jpegUri, "wt")?.use { it.write(motion) } ?: throw IOException("Photo not writable")
+            if (!com.presetcam.processing.SafeRewrite.write(context, jpegUri, motion)) throw IOException("Photo not writable")
             diagnostics.event(
                 TAG,
                 "Motion photo: ${samples.size} frames, ${video.size / 1024} KB video, still at ${presentationUs / 1000} ms " +

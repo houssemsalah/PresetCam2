@@ -69,7 +69,7 @@ object UltraHdr {
                 val original = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext false
                 val encoded = withContext(Dispatchers.Default) { encodeWithGainmap(original, maxStops) } ?: return@withContext false
                 val withExif = JpegExif.extract(original)?.let { JpegExif.insert(encoded, it) } ?: encoded
-                resolver.openOutputStream(uri, "wt")?.use { it.write(withExif) } ?: return@withContext false
+                if (!SafeRewrite.write(context, uri, withExif)) return@withContext false
                 true
             } catch (e: IOException) {
                 diagnostics.warn(TAG, "Ultra HDR not added to $uri: ${e.message.orEmpty()}")

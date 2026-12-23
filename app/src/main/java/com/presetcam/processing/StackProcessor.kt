@@ -433,9 +433,24 @@ class StackProcessor(
             put(MediaStore.MediaColumns.DISPLAY_NAME, target.displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, MIME_JPEG)
             put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+            // Hidden from the gallery until the bytes and EXIF are all in, so a merge cut short
+            // never shows as a broken photo; MediaStore removes a pending row that is left over.
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-        resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return null
+        try {
+            writeContents(uri, bytes, rotationDegrees, target, width, height)
+        } catch (e: IOException) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+        resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        return uri
+    }
+
+    private fun writeContents(uri: Uri, bytes: ByteArray, rotationDegrees: Int, target: Target, width: Int, height: Int) {
+        val resolver = context.contentResolver
+        resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw IOException("Photo not writable")
         resolver.openFileDescriptor(uri, "rw")?.use { fd ->
             val exif = ExifInterface(fd.fileDescriptor)
             exif.setAttribute(ExifInterface.TAG_ORIENTATION, orientationOf(rotationDegrees).toString())
@@ -446,7 +461,6 @@ class StackProcessor(
             target.location?.let { exif.setGpsInfo(it) }
             exif.saveAttributes()
         }
-        return uri
     }
 
     /** Mirrors the upright picture left-right, in the stored (unrotated) pixel order. */

@@ -193,8 +193,7 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
             } else {
                 withExif
             }
-            withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(final) } }
-                ?: return Result.Skipped("Photo could not be written")
+            if (!withContext(Dispatchers.IO) { SafeRewrite.write(context, uri, final) }) return Result.Skipped("Photo could not be written")
             Result.Processed(note, rewritten = presetName != null)
         } catch (e: IOException) {
             diagnostics.event(TAG, "Photo processing I/O failed", e)
