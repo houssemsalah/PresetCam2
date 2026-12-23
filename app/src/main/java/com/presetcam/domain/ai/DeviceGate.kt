@@ -31,6 +31,8 @@ sealed interface GateDecision {
         val tiles: Int,
         val peakMb: Int,
         val estimatedSeconds: Int?,
+        /** True when the result is larger than Android holds as one photo and goes straight to a file. */
+        val streamed: Boolean = false,
     ) : GateDecision
 
     data class Blocked(val reason: String) : GateDecision
@@ -44,9 +46,9 @@ sealed interface GateDecision {
 object DeviceGate {
     /**
      * No size limit of PresetCam's own: an upscale runs whenever the phone has the memory for it.
-     * Only two limits of the formats remain. A JPEG can't be wider or taller than 65,535 pixels,
-     * and Android keeps one photo in a single block of at most 2 GB (about 536 MP). Past those a
-     * photo can't be held or saved at all, so the upscale is refused with that reason.
+     * A JPEG can't be wider or taller than 65,535 pixels, so that limit stays. Android keeps one
+     * photo in a single block of at most 2 GB (about 536 MP); a save past that writes the upscale
+     * straight to the file, a band of rows at a time ([streamToFile]), so it has no pixel limit.
      */
     const val MAX_SIDE: Int = 65_500
     const val MAX_OUTPUT_PIXELS: Long = Int.MAX_VALUE / 4L
@@ -54,7 +56,7 @@ object DeviceGate {
     private const val SAFETY_MB = 600
     private const val CPU_SLOWDOWN = 8
 
-    fun decide(model: AcceptedModel, device: DeviceProfile, width: Int, height: Int): GateDecision {
+    fun decide(model: AcceptedModel, device: DeviceProfile, width: Int, height: Int, streamToFile: Boolean = false): GateDecision {
         val scale = model.scale
         val outW = width.toLong() * scale
         val outH = height.toLong() * scale
@@ -67,10 +69,11 @@ object DeviceGate {
                 GateDecision.Blocked("${model.spec.name} needs ${model.spec.minRamMb / 1024} GB of memory")
             max(outW, outH) > MAX_SIDE ->
                 GateDecision.Blocked("The result would be ${outW}×${outH} pixels, and a JPEG can't be more than 65,535 pixels on a side. ${smaller(scale)}")
-            outW * outH > MAX_OUTPUT_PIXELS ->
+            outW * outH > MAX_OUTPUT_PIXELS && !streamToFile ->
                 GateDecision.Blocked("The result would be ${outMp.toInt()} MP, more than Android can hold as one photo (about ${MAX_OUTPUT_PIXELS / 1_000_000} MP). ${smaller(scale)}")
             else -> {
-                val peak = peakMb(model, width, height)
+                val streamed = outW * outH > MAX_OUTPUT_PIXELS
+                val peak = if (streamed) streamedPeakMb(model, width, height) else peakMb(model, width, height)
                 if (peak + SAFETY_MB > device.availableRamMb) {
                     GateDecision.Blocked("Not enough free memory right now (${device.availableRamMb} MB free, about ${peak + SAFETY_MB} MB needed). Close other apps and try again")
                 } else {
@@ -80,7 +83,7 @@ object DeviceGate {
                         val perTile = if (backend == Backend.GPU) ms else ms * CPU_SLOWDOWN
                         ceil(tiles * perTile / 1000.0).toInt()
                     }
-                    GateDecision.Allowed(backend, outW.toInt(), outH.toInt(), tiles, peak, seconds)
+                    GateDecision.Allowed(backend, outW.toInt(), outH.toInt(), tiles, peak, seconds, streamed)
                 }
             }
         }
@@ -97,6 +100,26 @@ object DeviceGate {
      * model file mapped in, and float input and output tensors with the interpreter's own working
      * set (about four times its output tensor).
      */
+    /**
+     * Memory for an upscale written straight to a file: the full photo and its developed copy,
+     * the rows of the block band being written (twice, while the next band starts), the model and
+     * its tensors. The output itself never sits in memory.
+     */
+    fun streamedPeakMb(model: AcceptedModel, width: Int, height: Int): Int {
+        val scale = model.scale.toLong()
+        val source = width.toLong() * height * 4
+        val tile = model.spec.tile.toLong()
+        val band = width * scale * (tile * scale) * 4 * 2
+        val tensors = tile * tile * 3 * 4 * (1 + 5 * scale * scale)
+        val bytes = 2 * source + band + model.spec.sizeBytes + tensors
+        return (bytes / (1024 * 1024)).toInt() + 1
+    }
+
+    /** Free storage a streamed save needs: the temporary JPEG and its copy in the gallery, about half a byte a pixel each. */
+    fun streamedStorageBytes(outputWidth: Int, outputHeight: Int): Long = outputWidth.toLong() * outputHeight + STORAGE_MARGIN
+
+    private const val STORAGE_MARGIN = 200L * 1024 * 1024
+
     fun peakMb(model: AcceptedModel, width: Int, height: Int): Int {
         val scale = model.scale.toLong()
         val source = width.toLong() * height * 4

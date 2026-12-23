@@ -53,6 +53,19 @@ class DeviceGateTest {
     }
 
     @Test
+    fun aSaveWritesAnUpscaleLargerThanAndroidCanHoldStraightToTheFile() {
+        val big = DeviceGate.decide(sr4, s25Ultra, 8160, 6120, streamToFile = true)
+        assertTrue(big is GateDecision.Allowed && big.streamed && big.outputWidth == 32640)
+        // Only a band of rows is in memory, far less than the 3 GB the whole result would take.
+        assertTrue((big as GateDecision.Allowed).peakMb < 2500)
+        // A JPEG's 65,535-pixel side limit still holds.
+        val wide = DeviceGate.decide(sr4, s25Ultra, 20_000, 1_000, streamToFile = true)
+        assertTrue(wide is GateDecision.Blocked)
+        // Small results stay in memory as before.
+        assertTrue(!(DeviceGate.decide(sr2, s25Ultra, 4000, 3000, streamToFile = true) as GateDecision.Allowed).streamed)
+    }
+
+    @Test
     fun aBigUpscaleNeedsTheMemoryOfTheWholeSave() {
         val busy = DeviceGate.decide(sr2, s25Ultra.copy(availableRamMb = 1_500), 8160, 6120)
         assertTrue(busy is GateDecision.Blocked && busy.reason.contains("memory"))

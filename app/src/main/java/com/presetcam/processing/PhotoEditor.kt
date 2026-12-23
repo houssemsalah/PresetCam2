@@ -24,7 +24,10 @@ import com.presetcam.domain.ai.GateDecision
 import com.presetcam.domain.ai.ModelTask
 import com.presetcam.domain.upscale.BlendTilePlan
 import com.presetcam.domain.upscale.CancelledUpscale
+import com.presetcam.domain.upscale.JpegRowSink
+import com.presetcam.domain.upscale.JpegSegments
 import com.presetcam.domain.upscale.SeamBlendRunner
+import com.presetcam.domain.upscale.StreamingJpegWriter
 import com.presetcam.domain.ai.NoiseReading
 import com.presetcam.domain.ai.TilePlan
 import com.presetcam.domain.ai.TiledRunner
@@ -577,27 +580,129 @@ class PhotoEditor(
             copyExif(original, temp, bitmap.width, bitmap.height, summary)
             // After the EXIF rewrite, which would not keep a segment it does not know.
             if (xmp != null) temp.writeBytes(com.presetcam.domain.edit.JpegXmp.insert(temp.readBytes(), xmp))
-            val name = "PC_EDIT_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            val resolver = context.contentResolver
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("The gallery refused the new photo")
-            try {
-                resolver.openOutputStream(uri)?.use { out -> temp.inputStream().use { it.copyTo(out) } } ?: error("Could not write the new photo")
-                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-            } catch (e: Exception) {
-                resolver.delete(uri, null, null)
-                throw e
-            }
-            uri
+            publish(temp)
         } finally {
             temp.delete()
         }
     }
+
+    /** Copies a finished JPEG into Pictures/PresetCam and returns its gallery address. */
+    private fun publish(temp: File): Uri {
+        val name = "PC_EDIT_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("The gallery refused the new photo")
+        try {
+            resolver.openOutputStream(uri)?.use { out -> temp.inputStream().use { it.copyTo(out) } } ?: error("Could not write the new photo")
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+        return uri
+    }
+
+    /** What a streamed upscale save gives back: the new photo, or null when it was refused, and the step's report. */
+    class StreamedSave(val uri: Uri?, val report: StepReport, val width: Int, val height: Int)
+
+    /**
+     * Saves an AI upscale larger than Android can hold as one photo (about 536 MP): the model's
+     * blocks go to a JPEG encoder a band of rows at a time, so the full result never sits in
+     * memory. [bitmap] is the photo with every other edit already applied; the upscale is the
+     * last step. EXIF and XMP are written into the file's header as for any copy.
+     */
+    suspend fun saveUpscaleStreamed(
+        bitmap: Bitmap,
+        faces: List<FaceLandmarks>,
+        step: EditStep,
+        model: AcceptedModel,
+        original: Uri,
+        summary: String,
+        xmp: String?,
+        progress: (Float) -> Unit,
+    ): StreamedSave {
+        val scale = model.scale
+        val outW = bitmap.width * scale
+        val outH = bitmap.height * scale
+        fun refused(note: String) = StreamedSave(null, StepReport(step.tool.name, step.intensity, false, note), outW, outH)
+        if (!store.isInstalled(model)) return refused("Model not downloaded")
+        val compatibility = runCatching { store.compatibility(model) }.getOrElse { return refused(it.message ?: "Model file is damaged") }
+        if (!compatibility.loads) return refused(compatibility.summary)
+        val allowed = when (val d = DeviceGate.decide(model, profiler.profile(), bitmap.width, bitmap.height, streamToFile = true)) {
+            is GateDecision.Blocked -> return refused(d.reason)
+            is GateDecision.Allowed -> d
+        }
+        val needed = DeviceGate.streamedStorageBytes(outW, outH)
+        val free = runCatching { android.os.StatFs(context.cacheDir.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
+        if (free < needed) {
+            return refused("Not enough free storage for a ${outW.toLong() * outH / 1_000_000} MP photo (about ${needed / (1024 * 1024)} MB needed, ${free / (1024 * 1024)} MB free)")
+        }
+        val temp = File(context.cacheDir, "upscale-${System.nanoTime()}.jpg")
+        val started = System.currentTimeMillis()
+        val job = currentCoroutineContext()
+        try {
+            val segments = withContext(Dispatchers.IO) { headerSegments(original, outW, outH, summary, xmp) }
+            val plan = BlendTilePlan(bitmap.width, bitmap.height, model.spec.tile, model.spec.pad, BlendTilePlan.defaultOverlap(model.spec.tile, model.spec.pad))
+            val weight = RegionMask(faces.map { it.bounds }, step.mask).weight(step.amount)
+            val (fidelity, backend) = withContext(aiThread) {
+                val runner = openModels.getOrPut(model.spec.id) {
+                    LiteRtTileModel(store.file(model), model.spec.tile, scale, allowed.backend, model.spec.range, gpuCache, cacheKey(model))
+                }
+                temp.outputStream().buffered(1 shl 20).use { out ->
+                    StreamingJpegWriter(out, outW, outH, JPEG_QUALITY, segments).use { jpeg ->
+                        val sink = JpegRowSink(jpeg, outW, outH)
+                        val report = SeamBlendRunner.run(
+                            BitmapSource(bitmap), sink, runner, plan, weight,
+                            progress = { done, total -> progress(done.toFloat() / total) },
+                            cancelled = { !job.isActive },
+                        )
+                        check(sink.complete) { "The upscale stopped before the last row" }
+                        jpeg.finish()
+                        report to runner.backend
+                    }
+                }
+            }
+            val millis = System.currentTimeMillis() - started
+            val base = StepReport(step.tool.name, step.intensity, true, backend = backend.label, millis = millis, tiles = plan.tiles, fidelity = fidelity.summary)
+            diagnostics.event(TAG, "${model.spec.id} streamed ${outW}x$outH on ${backend.label}: ${plan.tiles} tiles in $millis ms, ${fidelity.summary}")
+            if (!fidelity.passed) {
+                return StreamedSave(null, base.copy(applied = false, note = "Kept the photo: the model changed colours or shapes too much"), outW, outH)
+            }
+            val uri = withContext(Dispatchers.IO) { publish(temp) }
+            return StreamedSave(uri, base, outW, outH)
+        } catch (e: CancelledUpscale) {
+            throw CancellationException("Save cancelled")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            diagnostics.warn(TAG, "${model.spec.id} streamed save failed: ${e.message}")
+            return refused("The upscale failed on this phone: ${e.message}")
+        } finally {
+            temp.delete()
+        }
+    }
+
+    /** EXIF and XMP for a streamed save, taken from a one-pixel JPEG written the usual way. */
+    private fun headerSegments(original: Uri, width: Int, height: Int, summary: String, xmp: String?): ByteArray {
+        val probe = File(context.cacheDir, "header-${System.nanoTime()}.jpg")
+        val dot = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        return try {
+            probe.outputStream().use { dot.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+            copyExif(original, probe, width, height, summary)
+            var bytes = probe.readBytes()
+            if (xmp != null) bytes = com.presetcam.domain.edit.JpegXmp.insert(bytes, xmp)
+            JpegSegments.leadingApp(bytes)
+        } finally {
+            dot.recycle()
+            probe.delete()
+        }
+    }
+
 
     private fun copyExif(original: Uri, target: File, width: Int, height: Int, summary: String) {
         val source = runCatching { context.contentResolver.openInputStream(original)?.use { ExifInterface(it) } }.getOrNull()

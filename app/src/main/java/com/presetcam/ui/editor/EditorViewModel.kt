@@ -1079,7 +1079,8 @@ class EditorViewModel(
         val model = _state.value.installed[task] ?: return null
         if (working == null) return null
         val scale = _state.value.history.scale
-        return when (val d = DeviceGate.decide(model, profiler.profile(), fullWidth * scale, fullHeight * scale)) {
+        // A save past Android's one-photo limit writes the upscale straight to the file, so only the side limit and memory apply.
+        return when (val d = DeviceGate.decide(model, profiler.profile(), fullWidth * scale, fullHeight * scale, streamToFile = true)) {
             is GateDecision.Blocked -> d.reason
             is GateDecision.Allowed -> null
         }
@@ -1301,6 +1302,15 @@ class EditorViewModel(
             try {
                 _state.update { it.copy(busy = "Full size: opening") }
                 val full = fullSize()
+                val last = history.steps.lastOrNull()
+                val lastScale = last?.tool?.modelTask?.scale ?: 1
+                val lastModel = last?.tool?.modelTask?.let { _state.value.installed[it] }
+                if (last != null && lastModel != null && lastScale > 1 &&
+                    full.width.toLong() * full.height * lastScale * lastScale > DeviceGate.MAX_OUTPUT_PIXELS
+                ) {
+                    saveStreamed(full, uri, history, last, lastModel, look)
+                    return@launch
+                }
                 val result = if (history.steps.isEmpty()) {
                     RenderResult(full, originalFaces, Frame.IDENTITY, emptyList())
                 } else {
@@ -1398,6 +1408,74 @@ class EditorViewModel(
     private fun screenLongSide(): Int = context.resources.displayMetrics.let { max(it.widthPixels, it.heightPixels) }
 
     private fun now(): Long = System.currentTimeMillis()
+
+    /**
+     * A save whose AI upscale would be larger than Android holds as one photo: every other edit,
+     * the adjustments, crop and look are applied at the photo's own size, then the upscale, the
+     * last step, is written straight to the file a band at a time.
+     */
+    private suspend fun saveStreamed(full: Bitmap, uri: Uri, history: EditHistory, last: EditStep, model: AcceptedModel, look: LookChoice) {
+        val current = _state.value.document.current
+        val settings = current.settings
+        val before = history.steps.dropLast(1)
+        val result = if (before.isEmpty()) {
+            RenderResult(full, originalFaces, Frame.IDENTITY, emptyList())
+        } else {
+            editor.render(full, Frame.IDENTITY, originalFaces, before, _state.value.installed, checkIdentity = true) { label, f ->
+                _state.update { it.copy(busy = "Full size: $label", progress = f) }
+            }
+        }
+        _state.update { it.copy(busy = "Full size: developing", progress = null) }
+        val developed = if (settings.isDefault) {
+            result.bitmap
+        } else {
+            val small = editor.downscale(result.bitmap, PREVIEW_LONG_SIDE)
+            val a = engine.analyse(small).also { small.recycle() }
+            engine.develop(result.bitmap, settings, a, result.bitmap.width, result.bitmap.height, tile = SAVE_TILE)
+        }
+        if (developed !== result.bitmap && result.bitmap !== full) result.bitmap.recycle()
+        val cropped = !GeometryBitmap.isIdentity(current.geometry)
+        val framed = withContext(Dispatchers.Default) { GeometryBitmap.apply(developed, current.geometry) }
+        if (framed !== developed && developed !== full) developed.recycle()
+        val finalBitmap = EditorLookRender.apply(framed, look)
+        if (framed !== finalBitmap && framed !== full) framed.recycle()
+        // Face areas are in the uncropped photo's coordinates, so after a crop the upscale covers the whole photo.
+        val step = if (cropped) last.copy(mask = MaskTarget.WHOLE_PHOTO) else last
+        val faces = if (cropped) emptyList() else result.faces
+        val applied = result.reports.filter { it.applied } + StepReport(last.tool.name, last.intensity, true)
+        val lookPart = look.takeIf { it.active }?.let { "Look ${EditorLookMath.label(it)}" }
+        val parts = applied.map { "${EditTool.valueOf(it.tool).label} ${it.intensity}" } +
+            listOfNotNull(settings.summary().takeIf { it.isNotEmpty() }, "Crop & rotate".takeIf { cropped }, lookPart)
+        val summary = "PresetCam edits: " + parts.joinToString(", ")
+        val provenance = EditProvenance.of(applied.mapNotNull { runCatching { EditTool.valueOf(it.tool) }.getOrNull() })
+        _state.update { it.copy(busy = "Full size: ${last.tool.label}, writing to file", progress = 0f) }
+        val saved = editor.saveUpscaleStreamed(finalBitmap, faces, step, model, uri, summary, provenance.xmp()) { f ->
+            _state.update { it.copy(progress = f) }
+        }
+        val reports = result.reports + saved.report
+        val savedUri = saved.uri
+        if (savedUri == null) {
+            if (finalBitmap !== full) finalBitmap.recycle()
+            pendingShare = null
+            _state.update { it.copy(saving = false, busy = null, progress = null, message = "Could not save: ${last.tool.label} (${saved.report.note})") }
+            return
+        }
+        writeReport(uri, savedUri, full, finalBitmap, history, reports, settings)
+        if (finalBitmap !== full) finalBitmap.recycle()
+        _saved.value = savedUri
+        savedFor = current to look
+        pendingShare?.let { share ->
+            pendingShare = null
+            withContext(Dispatchers.Main) { share(savedUri) }
+        }
+        val skipped = reports.filter { !it.applied }
+        val note = if (skipped.isEmpty()) "" else " Skipped: " + skipped.joinToString("; ") { "${EditTool.valueOf(it.tool).label} (${it.note})" }
+        val mp = saved.width.toLong() * saved.height / 1_000_000
+        _state.update {
+            it.copy(saving = false, busy = null, progress = null,
+                message = "Saved a $mp MP copy in Pictures/PresetCam. Your original is unchanged.$note")
+        }
+    }
 
     private suspend fun writeReport(source: Uri, saved: Uri, before: Bitmap, after: Bitmap, history: EditHistory, reports: List<StepReport>, settings: DevelopSettings) = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, REPORT_DIR).apply { mkdirs() }
