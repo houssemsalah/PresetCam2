@@ -151,6 +151,7 @@ dependencies {
     implementation(libs.mlkit.face.detection)
     implementation(libs.mlkit.image.labeling)
     implementation(libs.mlkit.pose.detection)
+    implementation(libs.mlkit.document.scanner)
     // On-device AI editing. Runtime only: models are downloaded on demand, none are bundled.
     implementation(libs.tflite)
     implementation(libs.tflite.gpu)

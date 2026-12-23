@@ -8,7 +8,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.presetcam.data.EditClipboardStore
+import com.presetcam.processing.DocumentScans
 import com.presetcam.data.EditStore
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.Look
@@ -33,6 +35,7 @@ class GalleryViewModel(
     private val diagnostics: DiagnosticsLog,
     private val batch: BatchEditor,
     private val clipboard: EditClipboardStore,
+    private val saveScan: suspend (GmsDocumentScanningResult) -> DocumentScans.Saved,
 ) : ViewModel() {
 
     /** The edits last copied in the editor, which the selection bar can paste onto several photos. */
@@ -190,6 +193,19 @@ class GalleryViewModel(
         }
     }
 
+    /** Keeps the pages and PDF from the document scanner, then shows them in the grid. */
+    fun scanned(result: GmsDocumentScanningResult) {
+        viewModelScope.launch {
+            val saved = runCatching { saveScan(result) }
+                .onFailure { diagnostics.warn(TAG, "Scan not saved: ${it.message.orEmpty()}") }
+                .getOrDefault(DocumentScans.Saved(0, false))
+            _state.update { it.copy(batchMessage = saved.message) }
+            refresh()
+        }
+    }
+
+    fun scanFailed() = _state.update { it.copy(batchMessage = "The document scanner isn't available on this phone right now") }
+
     fun batchMessageShown() = _state.update { it.copy(batchMessage = null) }
 
     fun messageShown() = _state.update { it.copy(message = null, savedCopy = null) }
@@ -273,6 +289,7 @@ class GalleryViewModel(
                     diagnostics,
                     BatchEditor(app, diagnostics),
                     EditClipboardStore.get(app),
+                    { result -> DocumentScans.save(app, result) },
                 )
             }
         }

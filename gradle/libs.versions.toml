@@ -17,6 +17,7 @@ zxing = "3.5.3"
 mlkitFace = "16.1.7"
 mlkitLabeling = "17.0.9"
 mlkitPose = "18.0.0-beta5"
+mlkitDocScanner = "16.0.0"
 litert = "1.4.0"
 androidxTestRunner = "1.6.2"
 androidxTestRules = "1.6.1"
@@ -51,6 +52,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 mlkit-face-detection = { module = "com.google.mlkit:face-detection", version.ref = "mlkitFace" }
 mlkit-image-labeling = { module = "com.google.mlkit:image-labeling", version.ref = "mlkitLabeling" }
 mlkit-pose-detection = { module = "com.google.mlkit:pose-detection", version.ref = "mlkitPose" }
+mlkit-document-scanner = { module = "com.google.android.gms:play-services-mlkit-document-scanner", version.ref = "mlkitDocScanner" }
 tflite = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 tflite-gpu = { module = "com.google.ai.edge.litert:litert-gpu", version.ref = "litert" }
 tflite-gpu-api = { module = "com.google.ai.edge.litert:litert-gpu-api", version.ref = "litert" }
