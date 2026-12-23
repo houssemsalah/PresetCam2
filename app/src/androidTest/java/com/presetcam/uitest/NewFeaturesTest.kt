@@ -392,6 +392,20 @@ class NewFeaturesTest {
                 val nodes = device.findObjects(By.res(Pattern.compile("look_.*")))
                 val stale = nodes.count { o -> runCatching { o.visibleBounds }.isFailure }
                 note("- Thumbnail nodes read: ${nodes.size}, stale on reading: $stale (R-078)")
+                // R-078 measure: 12 reads 500 ms apart (two picture refreshes and more), each finding
+                // the thumbnails afresh and reading every one, as a screen reader does when it moves on.
+                var found = 0
+                var unreadable = 0
+                repeat(12) {
+                    val now = device.findObjects(By.res(Pattern.compile("look_.*")))
+                    found += now.size
+                    unreadable += now.count { o -> runCatching { o.visibleBounds; o.contentDescription }.isFailure }
+                    pause(500)
+                }
+                note("- Over 12 reads: $found thumbnail nodes found, $unreadable could not be read (R-078)")
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                    putString("looks-read", "found $found, unreadable $unreadable over 12 reads")
+                })
                 val strip = device.findObject(By.res("looks_strip"))?.let { runCatching { it.visibleBounds }.getOrNull() }
                     ?: error("the looks strip has no place on screen")
                 if (stale > 0) {
