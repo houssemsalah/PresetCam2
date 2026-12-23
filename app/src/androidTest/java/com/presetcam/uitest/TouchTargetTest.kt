@@ -9,12 +9,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.presetcam.domain.ZoomStop
+import com.presetcam.ui.components.LensPills
 import com.presetcam.ui.components.ZoomPills
+import com.presetcam.ui.components.ZoomRuler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -44,6 +47,33 @@ class TouchTargetTest {
         val min = with(compose.density) { 48.dp.toPx() } - 1f
         val nodes = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
         assertEquals(stops.size, nodes.size)
+        nodes.forEach { node ->
+            val r = node.touchBoundsInRoot
+            assertTrue("${node.config} touch ${r.width}x${r.height} < $min", r.width >= min && r.height >= min)
+        }
+    }
+
+    /** The Pro lens pill draws 36 dp discs 38 dp apart; each still answers to a 48 dp touch. */
+    @Test
+    fun everyProLensReportsAtLeast48dp() {
+        compose.setContent { LensPills(stops = stops, current = 1f, onSelect = {}) }
+        assertAllAtLeast48dp(expected = 4)
+    }
+
+    /** The fine zoom ruler's close button is drawn 32 dp across. */
+    @Test
+    fun fineZoomCloseReportsAtLeast48dp() {
+        compose.setContent { ZoomRuler(stops = stops, current = 1f, minZoom = 0.6f, maxZoom = 10f, onZoom = {}, onClose = {}) }
+        val min = with(compose.density) { 48.dp.toPx() } - 1f
+        val close = compose.onNodeWithContentDescription("Close fine zoom").fetchSemanticsNode()
+        val r = close.touchBoundsInRoot
+        assertTrue("Close fine zoom touch ${r.width}x${r.height} < $min", r.width >= min && r.height >= min)
+    }
+
+    private fun assertAllAtLeast48dp(expected: Int) {
+        val min = with(compose.density) { 48.dp.toPx() } - 1f
+        val nodes = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+        assertEquals(expected, nodes.size)
         nodes.forEach { node ->
             val r = node.touchBoundsInRoot
             assertTrue("${node.config} touch ${r.width}x${r.height} < $min", r.width >= min && r.height >= min)
