@@ -7,6 +7,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
@@ -136,7 +139,15 @@ fun CountdownBadge(seconds: Int?, modifier: Modifier = Modifier) {
             color = Color.White,
             fontSize = 96.sp,
             fontWeight = FontWeight.Light,
-            modifier = Modifier.semantics {
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            // A dark disc behind the number: white on a bright scene had nothing to stand out against.
+            modifier = Modifier
+                .size(COUNTDOWN_DISC)
+                .clip(CircleShape)
+                .background(CamColors.Scrim)
+                .wrapContentHeight(Alignment.CenterVertically)
+                .testTag("countdown")
+                .semantics {
                 liveRegion = LiveRegionMode.Assertive
                 contentDescription = "$seconds seconds"
             },
@@ -235,3 +246,6 @@ fun HighSpeedViewfinder(onTexture: (SurfaceTexture?) -> Unit, modifier: Modifier
         modifier = modifier.fillMaxSize(),
     )
 }
+
+/** The countdown number's disc: room for two digits at 96 sp. */
+private val COUNTDOWN_DISC = 168.dp

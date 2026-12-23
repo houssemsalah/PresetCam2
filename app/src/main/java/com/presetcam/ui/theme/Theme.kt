@@ -23,7 +23,11 @@ object CamColors {
     val CardPressed = Color(0xFF2A2A2D)
     val Divider = Color(0xFF2E2E31)
     val Secondary = Color(0xFF9A9AA0)
-    val Scrim = Color(0x8C000000)
+    /**
+     * Behind text over the viewfinder. 70% black keeps white text above 9:1 and accent text above
+     * 5.5:1 even over a white sky (WCAG 4.5:1 for small text); 55% left accent text at 3.1:1.
+     */
+    val Scrim = Color(0xB3000000)
     val Record = Color(0xFFFF453A)
     val Switch = Color(0xFF3E91FF)
 
