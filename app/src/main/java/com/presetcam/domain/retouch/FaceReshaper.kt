@@ -282,17 +282,25 @@ object FaceReshaper {
     }
 
     /**
-     * What stays still behind the person: the people mask when the app has one, otherwise the
-     * face outline (and the neck below it), slightly feathered.
+     * What moves: the face outline (and the neck below it), slightly feathered. With a people mask
+     * it is the person's own pixels near that outline, so the true jawline moves but clothing,
+     * collars and anything they hold beside the face stay as still as the wall behind them: a
+     * people mask alone takes in the whole body, and the warp dragged a suit fitting beside the
+     * jaw into a streak.
      */
     fun subject(image: RgbImage, f: FaceFrame, people: Plane?, neck: Boolean): Plane {
-        if (people != null && people.width == image.width && people.height == image.height) return people
         val m = Plane(image.width, image.height)
         Raster.fillPolygon(m, f.contours.ovalPolygon(), 1f)
         if (neck) {
             val top = f.chinDown - 0.25f
             val bottom = f.chinDown + 1.2f
             Raster.fillPolygon(m, listOf(f.at(-NECK_HALF, top), f.at(NECK_HALF, top), f.at(NECK_HALF * 1.1f, bottom), f.at(-NECK_HALF * 1.1f, bottom)), 1f)
+        }
+        if (people != null && people.width == image.width && people.height == image.height) {
+            // Grown a little past the landmark outline, which can sit inside the real jaw edge.
+            val grown = Raster.softBlur(m, max(1, (f.faceWidth * SUBJECT_GROW).roundToInt()))
+            for (i in 0 until m.size) m.values[i] = people.values[i] * Raster.smoothstep(0.02f, 0.3f, grown.values[i])
+            return m
         }
         return Raster.softBlur(m, max(1, (f.faceWidth * SUBJECT_FEATHER).roundToInt()))
     }
@@ -403,6 +411,7 @@ object FaceReshaper {
     private const val FADE = 0.05f
     private const val NECK_HALF = 0.26f
     private const val SUBJECT_FEATHER = 0.006f
+    private const val SUBJECT_GROW = 0.025f
     private const val JAW_BAND = 0.025f
     private const val JAW_SHADE = 0.07f
     private const val HOLLOW_SIDE = 0.27f

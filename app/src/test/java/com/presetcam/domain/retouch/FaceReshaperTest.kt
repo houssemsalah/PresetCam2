@@ -59,6 +59,25 @@ class FaceReshaperTest {
     }
 
     @Test
+    fun withAPeopleMaskClothesBesideTheJawStayStill() {
+        // A people mask covers the whole body: suit, collar, anything held. Only the face moves.
+        val people = Plane(SIZE, SIZE, FloatArray(SIZE * SIZE) { 1f })
+        val moving = FaceReshaper.subject(portrait(), FaceFrame(c), people, true)
+        val before = portrait()
+        val after = portrait()
+        assertTrue(FaceReshaper.slim(after, c, 1f, people).moved)
+        var outside = 0
+        var inside = 0
+        for (i in 0 until SIZE * SIZE) {
+            val changed = before.r.values[i] != after.r.values[i] || before.g.values[i] != after.g.values[i]
+            if (!changed) continue
+            if (moving.values[i] < 0.004f) outside++ else inside++
+        }
+        assertEquals("pixels changed away from the face", 0, outside)
+        assertTrue("the jaw itself moved: $inside", inside > 100)
+    }
+
+    @Test
     fun slimMovesTheJawInwardVisiblyAt100AndAboutHalfAt50() {
         val before = portrait()
         val full = portrait().also { FaceReshaper.slim(it, c, 1f) }
