@@ -65,3 +65,8 @@ the matching ledger item stays **unverified**. Results: paste the numbers or att
 2. Open two or three heavy apps (a game, the browser), wait 30 seconds.
 3. Open Gallery: is the Night photo there? Repeat 3 times.
 
+
+## 22. HDR beside a bright window (R-009)
+1. Indoors in daylight, stand so a bright window fills about a third of the frame and a plain wall is next to it.
+2. Take the same shot in PresetCam (HDR on) and in Samsung Camera, holding the phone still.
+3. Send both photos. Look for a dark or bright band on the wall along the window frame, and for doubled edges.
