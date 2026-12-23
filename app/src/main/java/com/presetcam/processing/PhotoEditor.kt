@@ -689,11 +689,15 @@ class PhotoEditor(
         val plan = BlendTilePlan(bitmap.width, bitmap.height, model.spec.tile, model.spec.pad, BlendTilePlan.defaultOverlap(model.spec.tile, model.spec.pad))
         val weight = RegionMask(faces.map { it.bounds }, step.mask).weight(step.amount)
         val context = currentCoroutineContext()
+        // The run's own time, after the model is open, so the whole-photo estimate (R-069) is not
+        // inflated by opening the model the first time.
+        var runStarted = started
         val (fidelity, backend) = try {
             withContext(aiThread) {
                 val runner = openModels.getOrPut(model.spec.id) {
                     LiteRtTileModel(store.file(model), model.spec.tile, scale, allowed.backend, model.spec.range, gpuCache, cacheKey(model))
                 }
+                runStarted = System.currentTimeMillis()
                 val report = SeamBlendRunner.run(
                     BitmapSource(bitmap), BitmapSink(output), com.presetcam.domain.ai.ColourAnchoredModel(runner), plan, weight, texture = step.detail / 100f,
                     progress = { done, total -> progress(done.toFloat() / total) },
@@ -712,9 +716,9 @@ class PhotoEditor(
             diagnostics.warn(TAG, "${model.spec.id} failed: ${e.message}")
             return skipped("The model failed on this phone: ${e.message}")
         }
-        val millis = System.currentTimeMillis() - started
+        val millis = System.currentTimeMillis() - runStarted
         val base = StepReport(step.tool.name, step.intensity, true, backend = backend.label, millis = millis, tiles = plan.tiles, fidelity = fidelity.summary)
-        diagnostics.event(TAG, "${model.spec.id} on ${backend.label}: ${plan.tiles} tiles in $millis ms, ${fidelity.summary}")
+        diagnostics.event(TAG, "${model.spec.id} on ${backend.label}: ${plan.tiles} tiles in $millis ms (model opened in ${runStarted - started} ms), ${fidelity.summary}")
         if (!fidelity.passed) {
             output.recycle()
             return ModelOutcome(null, faces, base.copy(applied = false, note = "Kept the photo: the model changed colours or shapes too much"))
