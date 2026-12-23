@@ -209,6 +209,31 @@ class MediaLibrary(context: Context, private val diagnostics: DiagnosticsLog) {
         name
     }
 
+    /** What each photo was made with, by address; null when PresetCam wrote nothing into it. */
+    private val recipes = HashMap<Uri, PhotoRecipe?>()
+
+    /** What [item] was made with, for the card on the viewer. Read once per photo and kept. */
+    internal suspend fun recipe(item: GalleryItem): PhotoRecipe? {
+        if (item.isVideo) return PhotoRecipes.ofVideo(item.width, item.height, item.durationMs)
+        synchronized(recipes) { if (recipes.containsKey(item.uri)) return recipes[item.uri] }
+        val found = withContext(Dispatchers.IO) {
+            try {
+                resolver.openInputStream(item.uri)?.use { stream ->
+                    val exif = androidx.exifinterface.media.ExifInterface(stream)
+                    PhotoRecipes.ofPhoto(
+                        exif.getAttribute(androidx.exifinterface.media.ExifInterface.TAG_IMAGE_DESCRIPTION),
+                        exif.getAttribute(androidx.exifinterface.media.ExifInterface.TAG_SOFTWARE),
+                    )
+                }
+            } catch (e: Exception) {
+                diagnostics.warn(TAG, "Photo details not readable: ${e.message.orEmpty()}")
+                null
+            }
+        }
+        synchronized(recipes) { recipes[item.uri] = found }
+        return found
+    }
+
     /** Places read from photos' GPS tags, by item id; null when the photo has none. */
     private val placeNames = HashMap<Long, String?>()
 

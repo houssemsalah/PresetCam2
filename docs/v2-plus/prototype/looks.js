@@ -1,0 +1,22 @@
+// The app's 20 looks. Names, descriptions, groups and colour tables come from PresetCam's own look code.
+window.LOOKS=[{"id":"NONE","label":"Original","desc":"The camera's own tone and contrast, unchanged","group":"Natural","lut":-1,"grain":0},
+{"id":"NATURAL","label":"Natural","desc":"The phone's own tone and colour, nothing added","group":"Natural","lut":-1,"grain":0},
+{"id":"RICH","label":"Rich contrast","desc":"Deep contrast, dense rich colour, blues and greens with weight; skin stays natural","group":"Vivid","lut":0,"grain":0.0},
+{"id":"BRIGHT","label":"Bright & airy","desc":"Light and airy: lifted midtones, soft cool-clean colour, quiet greens","group":"Vivid","lut":1,"grain":0.0},
+{"id":"WARM_FILM","label":"Warm film","desc":"Warm portrait film: creamy highlights, soft faded blacks, olive greens, fine grain","group":"Warm","lut":2,"grain":0.12},
+{"id":"COOL","label":"Cool","desc":"Crisp and cool: blue-steel shadows, clean whites, calm warm tones","group":"Cinematic","lut":3,"grain":0.0},
+{"id":"MATTE","label":"Matte fade","desc":"Faded matte film: milky blacks, soft whites, muted earthy colour","group":"Soft","lut":4,"grain":0.06},
+{"id":"TEAL_ORANGE","label":"Teal & orange","desc":"Cinematic teal shadows and amber highlights, skin kept natural","group":"Cinematic","lut":5,"grain":0.0},
+{"id":"NIGHT_TUNGSTEN","label":"Night tungsten","desc":"Night city: deep blue shadows, glowing warm lights, rich neon","group":"Cinematic","lut":6,"grain":0.0},
+{"id":"GOLDEN","label":"Golden hour","desc":"Golden hour: warm low sun, amber highlights, warm greens, no orange skin","group":"Warm","lut":7,"grain":0.0},
+{"id":"FLAT_LOG","label":"Flat","desc":"Flat base: low contrast and colour for grading later (PresetCam's own curve, not a camera Log profile)","group":"Pro","lut":8,"grain":0.0},
+{"id":"FRESH_FOOD","label":"Fresh food","desc":"Appetising: warm, juicy reds, oranges and greens, clean contrast","group":"Warm","lut":9,"grain":0.0},
+{"id":"SOFT_PASTEL","label":"Soft pastel","desc":"Soft pastel: airy lifted tones, minty greens, gentle pink highlights","group":"Soft","lut":10,"grain":0.0},
+{"id":"TUNGSTEN_CINEMA","label":"Tungsten cinema","desc":"Cinema tungsten: cool blue balance, warm highlights, lifted blacks, grain","group":"Cinematic","lut":11,"grain":0.14},
+{"id":"BLEACH_BYPASS","label":"Bleach bypass","desc":"Bleach bypass: hard contrast, silvery desaturated colour, grain","group":"Cinematic","lut":12,"grain":0.1},
+{"id":"MONO_RED","label":"Mono red filter","desc":"Black and white through a red filter: dark skies, bright skin, grain","group":"Black & white","lut":13,"grain":0.14},
+{"id":"TONED_MONO","label":"Toned mono","desc":"Soft black and white with warm sepia-toned shadows and grain","group":"Black & white","lut":14,"grain":0.1},
+{"id":"VIVID_POP","label":"Vivid pop","desc":"Vivid and bright: open shadows, saturated blues and greens, skin kept natural","group":"Vivid","lut":15,"grain":0.0},
+{"id":"TRUE_TONE","label":"True tone","desc":"Warm, rich colour with real contrast, like a classic colour negative","group":"Natural","lut":16,"grain":0.0},
+{"id":"SOFT_GLOW","label":"Soft glow","desc":"Flattering for faces: soft low contrast, warm rosy glow, gentle colour","group":"Warm","lut":17,"grain":0.0}]
+;

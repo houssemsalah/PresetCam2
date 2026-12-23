@@ -1,0 +1,2 @@
+cd /home/user/houssemsalah/presetcam2; R=/tmp/claude-0/s/192139277751/scratchpad/robo
+rm -f $R/*.png; export ANDROID_HOME=/home/user/android-sdk; ROBO=1 timeout 400 ./gradlew :app:testDebugUnitTest --tests "${1:-*RoboScreens*}" --continue --console=plain > $R/log 2>&1; grep -E "^e: |FAILED|BUILD" -A2 $R/log | head -30; ls $R/*.png; grep -h -E "SELECTED|^EV" app/build/test-results/testDebugUnitTest/*Robo*.xml; grep -h -A14 "<failure" app/build/test-results/testDebugUnitTest/*Robo*.xml | cut -c1-240 | head -34
