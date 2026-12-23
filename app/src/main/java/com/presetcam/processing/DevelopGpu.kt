@@ -18,6 +18,7 @@ import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import kotlin.math.max
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -269,16 +270,24 @@ internal class DevelopGpu private constructor(
         check("init")
     }
 
+    /**
+     * Textures at least [w]×[h]. They only ever grow: every read in the shaders is a texelFetch
+     * clamped to uSize, the region's own size, so a larger texture reads the same. A save's tiles
+     * differ in size at the photo's edges, and making all five textures again at each change cost
+     * most of its tiles a fresh allocation (R-066).
+     */
     private fun ensureRegion(w: Int, h: Int) {
-        if (w == regionW && h == regionH && srcTex != 0) return
+        if (w <= regionW && h <= regionH && srcTex != 0) return
+        val tw = max(w, regionW)
+        val th = max(h, regionH)
         deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex)
-        srcTex = texture(GLES30.GL_RGBA8, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, w, h)
-        yccTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, w, h)
-        linTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, w, h)
-        blurHTex = texture(GLES30.GL_RG16F, GLES30.GL_RG, GLES30.GL_HALF_FLOAT, w, h)
-        blurTex = texture(GLES30.GL_RG16F, GLES30.GL_RG, GLES30.GL_HALF_FLOAT, w, h)
-        regionW = w
-        regionH = h
+        srcTex = texture(GLES30.GL_RGBA8, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, tw, th)
+        yccTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
+        linTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
+        blurHTex = texture(GLES30.GL_RG16F, GLES30.GL_RG, GLES30.GL_HALF_FLOAT, tw, th)
+        blurTex = texture(GLES30.GL_RG16F, GLES30.GL_RG, GLES30.GL_HALF_FLOAT, tw, th)
+        regionW = tw
+        regionH = th
         srcKey = null
         detailKey = null
         attach(linTex)
@@ -287,12 +296,15 @@ internal class DevelopGpu private constructor(
         check("allocate ${w}x$h")
     }
 
+    /** The output texture, at least [w]×[h]; it grows only, as [ensureRegion]. The read-back takes the w×h corner. */
     private fun ensureOutput(w: Int, h: Int) {
-        if (w == outW && h == outH && outTex != 0) return
+        if (w <= outW && h <= outH && outTex != 0) return
+        val tw = max(w, outW)
+        val th = max(h, outH)
         deleteTextures(outTex)
-        outTex = texture(GLES30.GL_RGBA8, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, w, h)
-        outW = w
-        outH = h
+        outTex = texture(GLES30.GL_RGBA8, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, tw, th)
+        outW = tw
+        outH = th
     }
 
     private fun uploadSource(region: Bitmap) {
