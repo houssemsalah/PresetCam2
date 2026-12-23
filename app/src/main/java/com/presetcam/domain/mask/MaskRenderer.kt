@@ -45,7 +45,14 @@ data class MaskCanvas(
  * a depth map. Sampled bilinearly at any photo position, so one 1536 px map serves the preview,
  * a zoomed crop and every tile of a 200 MP export without being enlarged in memory.
  */
-class PhotoPlane(val plane: Plane, val photoWidth: Float, val photoHeight: Float) {
+class PhotoPlane(
+    val plane: Plane,
+    val photoWidth: Float,
+    val photoHeight: Float,
+    /** Where the plane starts in the photo, for a map made from part of it. */
+    val left: Float = 0f,
+    val top: Float = 0f,
+) {
     init {
         require(photoWidth > 0f && photoHeight > 0f) { "Photo size must be positive" }
     }
@@ -53,7 +60,7 @@ class PhotoPlane(val plane: Plane, val photoWidth: Float, val photoHeight: Float
     private val sx = plane.width / photoWidth
     private val sy = plane.height / photoHeight
 
-    fun sample(photoX: Float, photoY: Float): Float = plane.sample(photoX * sx - 0.5f, photoY * sy - 0.5f)
+    fun sample(photoX: Float, photoY: Float): Float = plane.sample((photoX - left) * sx - 0.5f, (photoY - top) * sy - 0.5f)
 
     /** This map drawn on [target]. */
     fun render(target: MaskCanvas): Plane {

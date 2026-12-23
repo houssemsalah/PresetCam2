@@ -40,7 +40,7 @@ data class EditProvenance(
 
         /** Provenance of an edit made of [tools] (only those actually applied). */
         fun of(tools: List<EditTool>): EditProvenance = EditProvenance(
-            generated = EditTool.AI_ERASE in tools,
+            generated = EditTool.AI_ERASE in tools || EditTool.REMOVE in tools,
             reconstructed = EditTool.AI_UPSCALE_2X in tools,
             reshaped = tools.any { it.kind == ToolKind.RESHAPE || it == EditTool.BODY_SLIM },
             aiProcessed = tools.any { it.kind == ToolKind.AI },
@@ -111,6 +111,42 @@ object JpegXmp {
         out.write(len and 0xFF)
         out.write(payload)
         copyUpTo(jpeg.size)
+        return out.toByteArray()
+    }
+
+    /**
+     * [jpeg] with [xmp] added as a second XMP segment right after the first, which stays as it is.
+     * For Ultra HDR files: their first XMP points viewers to the gain map, and the multi-picture
+     * index after it counts from its own position, so nothing after the new segment moves for it.
+     */
+    fun append(jpeg: ByteArray, xmp: String): ByteArray {
+        if (jpeg.size < 4 || u8(jpeg, 0) != 0xFF || u8(jpeg, 1) != 0xD8) return jpeg
+        val payload = HEADER.encodeToByteArray() + xmp.encodeToByteArray()
+        require(payload.size <= MAX_SEGMENT) { "XMP packet too large for one segment" }
+        var pos = 2
+        var after = -1
+        while (pos + 4 <= jpeg.size && u8(jpeg, pos) == 0xFF) {
+            val marker = u8(jpeg, pos + 1)
+            if (marker == SOS || marker == EOI) break
+            val length = (u8(jpeg, pos + 2) shl 8) or u8(jpeg, pos + 3)
+            val end = pos + 2 + length
+            if (length < 2 || end > jpeg.size) break
+            if (marker == APP1 && startsWith(jpeg, pos + 4, HEADER)) {
+                after = end
+                break
+            }
+            pos = end
+        }
+        if (after < 0) return insert(jpeg, xmp)
+        val len = payload.size + 2
+        val out = java.io.ByteArrayOutputStream(jpeg.size + len + 2)
+        out.write(jpeg, 0, after)
+        out.write(0xFF)
+        out.write(APP1)
+        out.write(len shr 8)
+        out.write(len and 0xFF)
+        out.write(payload)
+        out.write(jpeg, after, jpeg.size - after)
         return out.toByteArray()
     }
 

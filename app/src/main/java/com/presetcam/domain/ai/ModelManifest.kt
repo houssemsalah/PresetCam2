@@ -24,6 +24,14 @@ enum class ModelTask(val label: String, val scale: Int) {
     /** Fills a masked area from its surroundings (object eraser). Input is RGB plus the mask. */
     @SerialName("inpaint")
     INPAINT("AI eraser", 1),
+
+    /** People, hair, skin and clothes masks for the editor's AI areas. Listed in manifest-masks.json. */
+    @SerialName("segment_people")
+    SEGMENT_PEOPLE("People masks", 1),
+
+    /** Sky, greenery, water and buildings masks for the editor's AI areas. Listed in manifest-masks.json. */
+    @SerialName("segment_scene")
+    SEGMENT_SCENE("Scene masks", 1),
 }
 
 /** The value range a model's RGB tensors use. */

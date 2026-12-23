@@ -1,0 +1,43 @@
+name: PresetCam AI masks models
+
+# The two segmentation models behind the editor's Subject, Sky, Background and People masks: checks
+# each with the app's LiteRT runtime and adds them to the models release with manifest-masks.json.
+# It only uploads its own files, so the models and manifests other app versions read stay as they are.
+on:
+  push:
+    paths:
+      - "tools/models-masks/**"
+      - ".github/workflows/models-masks.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: models-masks
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch and check with the app's runtime
+        working-directory: tools/models-masks
+        run: |
+          pip install "ai-edge-litert==1.4.0" numpy requests
+          python masks.py out
+
+      - name: Publish on the models release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: tools/models-masks/out
+        run: gh release upload models seg-selfie-multiclass-256.tflite seg-deeplab-ade20k.tflite manifest-masks.json --clobber

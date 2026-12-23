@@ -17,6 +17,8 @@ import com.presetcam.domain.ai.DeviceGate
 import com.presetcam.domain.ai.GateDecision
 import com.presetcam.domain.ai.ModelTask
 import com.presetcam.domain.ai.RejectedModel
+import com.presetcam.domain.develop.CurveChannel
+import com.presetcam.domain.develop.CurvePoint
 import com.presetcam.domain.develop.DevelopAnalysis
 import com.presetcam.domain.develop.DevelopFrame
 import com.presetcam.domain.develop.DevelopGroup
@@ -29,6 +31,10 @@ import com.presetcam.domain.Look
 import com.presetcam.domain.develop.EditState
 import com.presetcam.domain.geometry.GeometrySettings
 import com.presetcam.ui.editor.crop.GeometryBitmap
+import com.presetcam.domain.develop.Profile
+import com.presetcam.domain.develop.CopiedEdits
+import com.presetcam.domain.develop.EditPaste
+import com.presetcam.data.EditClipboardStore
 import com.presetcam.domain.edit.BrushPoint
 import com.presetcam.domain.edit.EditHistory
 import com.presetcam.domain.edit.EditProvenance
@@ -174,6 +180,12 @@ data class EditorState(
     val allowPersonalModels: Boolean = false,
     /** Which of the Colour panel's screens is open: the main sliders, Colour mix, Grading or Black & white. */
     val colourSection: DevelopSection = DevelopSection.BASIC,
+    /** Which of the Light panel's screens is open: the main sliders or the tone curve. */
+    val lightSection: DevelopSection = DevelopSection.BASIC,
+    /** The curve the tone curve editor works on; null is the parametric curve. */
+    val curveChannel: CurveChannel? = CurveChannel.MASTER,
+    /** True while a finger moves a point of the tone curve. */
+    val curveDragging: Boolean = false,
     /** The colour the Colour mix sliders work on. */
     val mixColour: MixColour = MixColour.RED,
     /** The grading wheel shown. */
@@ -247,6 +259,10 @@ class EditorViewModel(
     override val lookChoice: StateFlow<LookChoice> = _look.asStateFlow()
     private val _saved = MutableStateFlow<Uri?>(null)
     override val savedCopy: StateFlow<Uri?> = _saved.asStateFlow()
+
+    // --- Copy and paste of edits, kept across photos and restarts (Lightroom's Copy / Paste settings).
+    private val clipboard = EditClipboardStore.get(context)
+    val copiedEdits: StateFlow<CopiedEdits?> = clipboard.copied
 
     /** What [savedCopy] was saved from, so Share re-saves only when the screen has changed since. */
     private var savedFor: Pair<EditState, LookChoice>? = null
@@ -534,6 +550,80 @@ class EditorViewModel(
     }
 
     fun selectColourSection(section: DevelopSection) = _state.update { it.copy(colourSection = section, picking = null) }
+
+    fun selectLightSection(section: DevelopSection) = _state.update { it.copy(lightSection = section, picking = null) }
+
+    /** The section open in [group]'s panel. */
+    fun sectionOf(group: DevelopGroup): DevelopSection = when (group) {
+        DevelopGroup.COLOR -> _state.value.colourSection
+        DevelopGroup.LIGHT -> _state.value.lightSection
+        else -> DevelopSection.BASIC
+    }
+
+    fun selectSection(group: DevelopGroup, section: DevelopSection) = when (group) {
+        DevelopGroup.LIGHT -> selectLightSection(section)
+        else -> selectColourSection(section)
+    }
+
+    // --- Tone curve and profile ----------------------------------------------------------
+
+    fun selectCurveChannel(channel: CurveChannel?) = _state.update { it.copy(curveChannel = channel) }
+
+    /** A point of [channel]'s curve is moving: the photo follows live. */
+    fun moveCurve(channel: CurveChannel, points: List<CurvePoint>) {
+        detailJob?.cancel()
+        val s = _state.value
+        val next = s.settings.with(s.settings.curve.with(channel, points))
+        if (next == s.settings && s.curveDragging) return
+        _state.update { it.copy(settings = next, curveDragging = true, detail = null) }
+        developRequests.trySend(Unit)
+    }
+
+    /** The finger lifted from the curve: the change becomes one history step. */
+    fun endCurve() {
+        val s = _state.value
+        _state.update { it.copy(curveDragging = false) }
+        if (s.settings == s.document.current.settings) return
+        commitDocument(s.document.commit(s.settings.describeChange(s.document.current.settings), s.document.current.copy(settings = s.settings), now()))
+    }
+
+    /** [channel]'s curve back to a straight line. */
+    fun resetCurve(channel: CurveChannel) {
+        val s = _state.value
+        if (s.settings.curve.isDefault(channel)) return
+        val next = s.settings.with(s.settings.curve.with(channel, emptyList()))
+        commitDocument(s.document.commit("Reset ${channel.label.lowercase()} curve", s.document.current.copy(settings = next), now()))
+    }
+
+    fun setProfile(profile: Profile) {
+        val s = _state.value
+        if (s.settings.profile == profile) return
+        commitDocument(s.document.commit("Profile ${profile.label}", s.document.current.copy(settings = s.settings.with(profile)), now()))
+    }
+
+    /** Copies this photo's global edits (not its crop, retouching or masks) to paste on other photos. */
+    fun copyEdits() {
+        val settings = _state.value.document.current.settings
+        if (settings.isDefault) {
+            _state.update { it.copy(message = "Nothing to copy yet: move a slider first") }
+            return
+        }
+        val copied = EditPaste.copy(settings, now())
+        clipboard.put(copied)
+        _state.update { it.copy(message = "Copied ${copied.label}. Paste it here on another photo, or on several from the gallery.") }
+    }
+
+    /** Puts the copied edits onto this photo as one history step, keeping its crop, retouching and masks. */
+    fun pasteEdits() {
+        val copied = clipboard.copied.value ?: return
+        val s = _state.value
+        val next = EditPaste.apply(s.document.current.settings, copied)
+        if (next == s.document.current.settings) {
+            _state.update { it.copy(message = "This photo already has those edits") }
+            return
+        }
+        commitDocument(s.document.commit("Paste edits", s.document.current.copy(settings = next), now()))
+    }
 
     fun selectMixColour(colour: MixColour) = _state.update { it.copy(mixColour = colour) }
 
@@ -890,7 +980,20 @@ class EditorViewModel(
     fun setMask(mask: MaskTarget) = updateSession(0) { it.withMask(mask) }
 
     /** Where a Light, Colour or Detail tool works (spec B-49). */
-    fun setArea(area: com.presetcam.domain.edit.EditArea) = updateSession(0) { it.withArea(area) }
+    fun setArea(area: com.presetcam.domain.edit.EditArea) {
+        if (!area.isAi) {
+            updateSession(0) { it.withArea(area) }
+            return
+        }
+        // AI areas: the model comes down the first time (2 to 16 MB), then the mask is found on
+        // the photo; the preview re-renders with the tool limited to it.
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Finding ${area.label.lowercase()}", progress = null) }
+            val problem = editor.prepareArea(area) { f -> _state.update { it.copy(busy = "Getting the ${area.label.lowercase()} mask", progress = f) } }
+            _state.update { it.copy(busy = null, progress = null, message = problem ?: it.message) }
+            if (problem == null) updateSession(0) { it.withArea(area) }
+        }
+    }
 
     fun setBrushSize(size: Float) = _state.update { it.copy(brushSize = size.coerceIn(0f, 1f)) }
 
@@ -1130,7 +1233,7 @@ class EditorViewModel(
         detailJob = viewModelScope.launch {
             if (delayMs > 0) delay(delayMs)
             val s = _state.value
-            if (s.dragging != null) return@launch
+            if (s.dragging != null || s.curveDragging) return@launch
             // Below 1.3x the preview already shows the detail: no patch needed, and no full-size decode.
             val longest = max(area.right - area.left, area.bottom - area.top).coerceAtLeast(1f)
             val previewScale = previewBase?.frame?.scale ?: 1f

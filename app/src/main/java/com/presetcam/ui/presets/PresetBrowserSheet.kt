@@ -91,6 +91,8 @@ private val AdjustedAmber = Color(0xFFFFA726)
 
 /** What the browser's filter row has chosen: everything, the favourites, or one group. */
 private sealed interface BrowserFilter {
+    /** About 20 presets, one for each kind of shot, plus favourites and the person's own: where the sheet opens. */
+    data object Essentials : BrowserFilter
     data object All : BrowserFilter
     data object Favourites : BrowserFilter
     data class Group(val group: PresetGroup) : BrowserFilter
@@ -156,7 +158,7 @@ fun PresetBrowser(
     planContext: PlanContext = PlanContext(),
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var filterKey by rememberSaveable { mutableStateOf(ALL_KEY) }
+    var filterKey by rememberSaveable { mutableStateOf(ESSENTIALS_KEY) }
     val keyboard = LocalSoftwareKeyboardController.current
     val reduceMotion = rememberReduceMotion()
 
@@ -173,6 +175,7 @@ fun PresetBrowser(
         when {
             searching -> PresetSearch.search(presets, query)
             tab is BrowserFilter.Favourites -> presets.filter { it.favourite }
+            tab is BrowserFilter.Essentials -> presets.filter { PresetGroups.isEssential(it) }
             tab is BrowserFilter.Group -> presets.filter { PresetGroups.groupOf(it) == tab.group }
             else -> presets
         }
@@ -225,8 +228,11 @@ fun PresetBrowser(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                item(key = ESSENTIALS_KEY) {
+                    BrowserChip("Essentials", tab is BrowserFilter.Essentials, onClick = { filterKey = ESSENTIALS_KEY })
+                }
                 item(key = ALL_KEY) {
-                    BrowserChip("All", tab is BrowserFilter.All, onClick = { filterKey = ALL_KEY })
+                    BrowserChip("All ${presets.size}", tab is BrowserFilter.All, onClick = { filterKey = ALL_KEY })
                 }
                 if (hasFavourites) {
                     item(key = FAVOURITES_KEY) {
@@ -253,7 +259,7 @@ fun PresetBrowser(
 
         // Grouped with headers when browsing everything; flat (best match first) when searching.
         val sections: List<Pair<PresetGroup?, List<CameraPreset>>> = remember(shown, searching, tab, groups) {
-            if (!searching && tab is BrowserFilter.All && groups.size >= 2) {
+            if (!searching && (tab is BrowserFilter.All || tab is BrowserFilter.Essentials) && groups.size >= 2) {
                 groups.mapNotNull { g -> shown.filter { PresetGroups.groupOf(it) == g }.takeIf { it.isNotEmpty() }?.let { g to it } }
             } else {
                 listOf(null to shown)
@@ -571,10 +577,12 @@ private fun GroupHeader(group: PresetGroup, count: Int) {
 private fun decodeFilter(key: String, groups: List<PresetGroup>, hasFavourites: Boolean): BrowserFilter = when (key) {
     FAVOURITES_KEY -> if (hasFavourites) BrowserFilter.Favourites else BrowserFilter.All
     ALL_KEY -> BrowserFilter.All
+    ESSENTIALS_KEY -> BrowserFilter.Essentials
     else -> groups.firstOrNull { it.name == key }?.let { BrowserFilter.Group(it) } ?: BrowserFilter.All
 }
 
 private const val ALL_KEY = "all"
+private const val ESSENTIALS_KEY = "essentials"
 private const val FAVOURITES_KEY = "favourites"
 private const val STRIP_NAME_MAX = 14
 private const val SHEET_LIST_HEIGHT = 0.85f

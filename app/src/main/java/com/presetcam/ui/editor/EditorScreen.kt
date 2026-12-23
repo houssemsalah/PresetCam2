@@ -105,6 +105,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.ViewColumn
 import androidx.compose.material.icons.outlined.InvertColors
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.WbIncandescent
 import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
@@ -135,6 +136,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.IconButton
@@ -296,6 +299,7 @@ fun EditorScreen(
     LaunchedEffect(state.source) { if (hooks == null) standIn.commitLook(LookChoice()) }
     val look by editorHooks.lookChoice.collectAsStateWithLifecycle()
     val savedCopy by editorHooks.savedCopy.collectAsStateWithLifecycle()
+    val copied by viewModel.copiedEdits.collectAsStateWithLifecycle()
 
     var lastAdjust by rememberSaveable { mutableStateOf(EditorTab.LIGHT) }
     LaunchedEffect(state.tab) { if (state.tab in EditorSections.adjustTabs) lastAdjust = state.tab }
@@ -347,6 +351,9 @@ fun EditorScreen(
                         onShare = share,
                         onUndo = viewModel::undo,
                         onRedo = viewModel::redo,
+                        onCopyEdits = viewModel::copyEdits,
+                        pasteLabel = copied?.label,
+                        onPasteEdits = viewModel::pasteEdits,
                     )
                     Box(Modifier.fillMaxWidth().weight(1f).background(EditorColors.PhotoBackground)) {
                         when {
@@ -562,6 +569,9 @@ private fun TopBar(
     onShare: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onCopyEdits: () -> Unit,
+    pasteLabel: String?,
+    onPasteEdits: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -595,6 +605,20 @@ private fun TopBar(
                     enabled = shareEnabled,
                     onClick = { menu = false; onShare() },
                 )
+                DropdownMenuItem(
+                    text = { Text("Copy edits") },
+                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                    enabled = state.preview != null && state.edited && !state.saving,
+                    onClick = { menu = false; onCopyEdits() },
+                )
+                if (pasteLabel != null) {
+                    DropdownMenuItem(
+                        text = { Text("Paste edits") },
+                        leadingIcon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
+                        enabled = state.preview != null && !state.saving,
+                        onClick = { menu = false; onPasteEdits() },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Open another photo") },
                     leadingIcon = { Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null) },
@@ -1235,6 +1259,7 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.EYE_SIZE -> Icons.Outlined.ZoomIn
     EditTool.SLIM -> Icons.Outlined.Compress
     EditTool.FACE_LIGHT -> Icons.Outlined.LightMode
+    EditTool.RELIGHT -> Icons.Outlined.WbIncandescent
     EditTool.CONTOUR -> Icons.Outlined.Gradient
     EditTool.RETOUCH -> Icons.Outlined.AutoFixNormal
     EditTool.MAKEUP -> Icons.Outlined.Brush
@@ -1271,28 +1296,42 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.AI_DENOISE -> Icons.Outlined.AutoFixHigh
     EditTool.AI_UPSCALE_2X -> Icons.Outlined.PhotoSizeSelectLarge
     EditTool.AI_ERASE -> Icons.Outlined.AutoFixNormal
+    EditTool.HEAL -> Icons.Outlined.Healing
+    EditTool.REMOVE -> Icons.Outlined.AutoFixHigh
+    EditTool.LENS_BLUR -> Icons.Outlined.BlurOn
 }
 
 /** What to do with the brush for each tool, in plain words. */
-/** Where a Light, Colour or Detail tool works: whole photo, a gradient, an oval or a tonal range (spec B-49). */
+/**
+ * Where a Light, Colour or Detail tool works (spec B-49): the AI areas first (Subject, Sky,
+ * People…, found on the phone like Lightroom's Select Subject), then the drawn ones (gradients,
+ * oval, tonal ranges), as two rows so neither list gets long.
+ */
 @Composable
 private fun AreaChips(selected: com.presetcam.domain.edit.EditArea, enabled: Boolean, onPick: (com.presetcam.domain.edit.EditArea) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        com.presetcam.domain.edit.EditArea.entries.forEach { area ->
-            val on = area == selected
-            Text(
-                area.label,
-                fontSize = 12.sp,
-                color = if (on) EditorColors.OnAccent else EditorColors.Ink,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (on) EditorColors.Accent else EditorColors.Chip)
-                    .clickable(enabled = enabled) { onPick(area) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+    val (ai, drawn) = com.presetcam.domain.edit.EditArea.entries.partition { it.isAi }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Select" to ai, "Area" to drawn).forEach { (title, areas) ->
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, fontSize = 11.sp, color = EditorColors.Ink.copy(alpha = 0.6f), modifier = Modifier.padding(end = 2.dp))
+                areas.forEach { area ->
+                    val on = area == selected
+                    Text(
+                        area.label,
+                        fontSize = 12.sp,
+                        color = if (on) EditorColors.OnAccent else EditorColors.Ink,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (on) EditorColors.Accent else EditorColors.Chip)
+                            .clickable(enabled = enabled) { onPick(area) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -1308,6 +1347,8 @@ private fun EditTool.paintHint(): String = when (this) {
     EditTool.FACE_LIGHT -> "Paint where you want more light"
     EditTool.SLIM -> "Drag from an edge inward to slim it"
     EditTool.AI_ERASE -> "Paint over what to remove, with its shadow and a little margin"
+    EditTool.HEAL -> "Paint over the spot, a little wider than it"
+    EditTool.REMOVE -> "Paint over the object and its shadow"
     EditTool.BODY_SLIM -> "Paint over the waist, arm or leg to slim it"
     else -> "Paint where you want the change"
 }

@@ -26,6 +26,7 @@ enum class PortraitExtra(
     HEAD_SIZE("Head", "The whole head a little smaller or larger", 0, bipolar = true, reshape = true),
     BODY_SLIM("Body", "Slims the body part you paint over", 40, reshape = true, needsOutline = false, painted = true),
     TALLER("Taller", "Longer legs: stretches the photo below the hips", 30, reshape = true, needsOutline = false),
+    RELIGHT("Relight", "A soft key light from the left or right; the face itself never changes", 40, bipolar = true, needsOutline = false),
     ;
 
     companion object {

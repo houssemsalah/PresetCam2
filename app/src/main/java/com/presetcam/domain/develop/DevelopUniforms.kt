@@ -56,13 +56,16 @@ class BlurKernel(val taps: Int, val stride: Int, val weights: FloatArray) {
  * same curves with the same constants.
  */
 class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, val clipping: Boolean = false) {
-    private fun n(p: DevelopParam): Float = settings[p] / 100f
+    /** The settings with the profile's colour offsets folded in: what is actually developed. */
+    private val eff: DevelopSettings = Profile.effective(settings)
+
+    private fun n(p: DevelopParam): Float = eff[p] / 100f
 
     // White balance: a Bradford matrix in linear sRGB, rows r, g, b.
-    val wbOn: Boolean = settings[DevelopParam.TEMPERATURE] != 0f || settings[DevelopParam.TINT] != 0f
+    val wbOn: Boolean = eff[DevelopParam.TEMPERATURE] != 0f || eff[DevelopParam.TINT] != 0f
     val wb: FloatArray = if (wbOn) whiteBalance(n(DevelopParam.TEMPERATURE), n(DevelopParam.TINT)) else IDENTITY
 
-    val ev: Float = settings[DevelopParam.EXPOSURE]
+    val ev: Float = eff[DevelopParam.EXPOSURE]
     val expGain: Float = 2f.pow(ev)
 
     val dehaze: Float = n(DevelopParam.DEHAZE)
@@ -82,7 +85,7 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     val saturation: Float = n(DevelopParam.SATURATION).let { if (it > 0f) it * (0.6f + 0.4f * it) else it }
 
     // Black and white, with its mixer: stops of brightness for each of the eight colours.
-    val mono: Boolean = settings[DevelopParam.BW] >= 0.5f
+    val mono: Boolean = eff[DevelopParam.BW] >= 0.5f
     val monoMix: FloatArray = FloatArray(8) { n(MixColour.entries[it].monoParam) * MONO_STOPS }
     val monoMixOn: Boolean = mono && monoMix.any { it != 0f }
 
@@ -121,7 +124,7 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
 
     /** Differences in perceptual luminance below this are taken for noise and boosted less. */
     val sharpenGate: Float = mix(0.03f, 0.003f, n(DevelopParam.SHARPEN_DETAIL))
-    val maskingOn: Boolean = settings[DevelopParam.SHARPEN_MASKING] > 0f
+    val maskingOn: Boolean = eff[DevelopParam.SHARPEN_MASKING] > 0f
     val maskLow: Float = n(DevelopParam.SHARPEN_MASKING) * 0.06f
     val maskHigh: Float = maskLow + 0.015f
 
@@ -153,7 +156,7 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     val chromaKernel: BlurKernel = BlurKernel.gaussian(max(0.0025f * frame.photoLong * frame.scale, 1.2f).coerceAtMost(24f))
 
     val textureKernel: BlurKernel = BlurKernel.gaussian(max(TEXTURE_RADIUS * frame.photoLong * frame.scale, 0.8f).coerceAtMost(16f))
-    val sharpenKernel: BlurKernel = BlurKernel.gaussian(max(settings[DevelopParam.SHARPEN_RADIUS] * frame.scale, 0.6f))
+    val sharpenKernel: BlurKernel = BlurKernel.gaussian(max(eff[DevelopParam.SHARPEN_RADIUS] * frame.scale, 0.6f))
 
     /** Exposure's gain on perceptual brightness, to move the photo's own white level with it. */
     val expGainP: Float = expGain.pow(DevelopKernel.INV_GAMMA)
@@ -163,6 +166,10 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     val needClarity: Boolean = clarity != 0f
     val needDetail: Boolean = texture != 0f || sharpen > 0f
     val needCurve: Boolean = contrast != 0f || whites != 0f || blacks != 0f
+    /** The tone curves (profile base, parametric, point) as one table per channel, or null when straight. */
+    val curveLut: FloatArray? = ToneCurves.lut(settings)
+    val curveOn: Boolean = curveLut != null
+
     val needChroma: Boolean = vibrance != 0f || saturation != 0f || mixOn || mono
 
     /**
@@ -184,7 +191,7 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
 
     /** Everything the detail passes depend on; when this is unchanged they need not run again. */
     val detailKey: List<Any> = listOf(
-        frame, lumaNoise, colorNoise, lumaRange, chromaRange, settings[DevelopParam.SHARPEN_RADIUS],
+        frame, lumaNoise, colorNoise, lumaRange, chromaRange, eff[DevelopParam.SHARPEN_RADIUS],
     )
 
     /** Rows and columns of context a tile needs on each side. */
@@ -193,7 +200,7 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     private fun gradeZone(z: GradeZone): FloatArray {
         val sat = n(z.saturationParam)
         val chroma = GRADE_CHROMA * sat * (0.4f + 0.6f * sat)
-        val angle = Math.toRadians(settings[z.hueParam].toDouble())
+        val angle = Math.toRadians(eff[z.hueParam].toDouble())
         return floatArrayOf(
             (chroma * kotlin.math.cos(angle)).toFloat(),
             (chroma * kotlin.math.sin(angle)).toFloat(),

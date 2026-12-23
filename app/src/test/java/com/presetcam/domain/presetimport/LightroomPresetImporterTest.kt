@@ -88,8 +88,15 @@ class LightroomPresetImporterTest {
         assertEquals("Adobe Color", r.profileLook)
 
         val kept = r.notes.filter { it.kind == NoteKind.KEPT }.map { it.field }.toSet()
-        assertTrue(kept.containsAll(listOf("ToneCurvePV2012", "ToneCurvePV2012Blue", "ParametricShadows", "RedHue", "BlueSaturation")))
-        assertFalse("identity channel curves aren't reported", "ToneCurvePV2012Red" in kept)
+        assertTrue(kept.containsAll(listOf("RedHue", "BlueSaturation")))
+        // The curves are applied now: parametric to the curve sliders, points to PresetCam's point curves.
+        assertTrue(r.appliedFields.containsAll(listOf("ToneCurvePV2012", "ToneCurvePV2012Blue", "ParametricShadows")))
+        assertFalse("identity channel curves aren't applied", "ToneCurvePV2012Red" in r.appliedFields)
+        assertEquals(-20f, r.settings[DevelopParam.CURVE_HIGHLIGHTS], 1e-4f)
+        assertEquals(10f, r.settings[DevelopParam.CURVE_SHADOWS], 1e-4f)
+        assertEquals(18f / 255f, r.settings.curve.master.first().y, 1e-4f)
+        assertTrue(r.settings.curve.red.isEmpty())
+        assertFalse(r.settings.curve.blue.isEmpty())
         assertFalse("neutral calibration isn't reported", "GreenHue" in kept)
         assertTrue(r.notes.any { it.field == "Look" && it.impact == Impact.HIGH && "Adobe Color" in it.message })
         assertTrue(r.missesImportantParts)
@@ -254,7 +261,7 @@ class LightroomPresetImporterTest {
     fun summaryLineCountsAndNamesMissingPanels() {
         val line = imported(PresetSamples.XMP_MODERN).summaryLine()
         assertTrue(line, line.contains("settings applied"))
-        assertTrue(line, line.contains("Tone curve"))
+        assertFalse("the tone curve is applied now", line.contains("Tone curve"))
         assertTrue(line, line.contains("Calibration"))
     }
 

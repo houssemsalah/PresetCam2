@@ -13,6 +13,7 @@ import com.presetcam.ai.DeviceProfiler
 import com.presetcam.ai.Eraser
 import com.presetcam.ai.LiteRtInpaintModel
 import com.presetcam.ai.LiteRtSession
+import com.presetcam.ai.SegmentationRunner
 import com.presetcam.ai.LiteRtTileModel
 import com.presetcam.ai.NoiseProbe
 import com.presetcam.ai.ModelStore
@@ -32,6 +33,7 @@ import com.presetcam.domain.edit.Adjust
 import com.presetcam.domain.edit.AdjustGeometry
 import com.presetcam.domain.edit.GridAverager
 import com.presetcam.domain.edit.BrushMask
+import com.presetcam.domain.edit.EditArea
 import com.presetcam.domain.edit.EditStep
 import com.presetcam.domain.edit.EditTool
 import com.presetcam.domain.edit.Frame
@@ -54,12 +56,14 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -104,6 +108,14 @@ class PhotoEditor(
     /** Compiled GPU programs, so a model's second open skips the slow shader build. */
     private val gpuCache = File(context.noBackupFilesDir, "gpu-cache")
     private val faceFinder = FaceFinder()
+    private val segmenter = SegmentationRunner(context, diagnostics)
+
+    /**
+     * Gets the AI model behind [area] (Subject, Sky, People…) onto the phone the first time it is
+     * picked. Null when it is ready, otherwise why not.
+     */
+    suspend fun prepareArea(area: EditArea, progress: (Float) -> Unit = {}): String? =
+        if (area.isAi) segmenter.prepare(area.kinds, progress) else null
 
     /** The photo at [uri], upright (EXIF rotation applied), as a mutable ARGB_8888 bitmap. */
     suspend fun load(uri: Uri): Bitmap = withContext(Dispatchers.IO) {
@@ -209,12 +221,24 @@ class PhotoEditor(
         var current = base.copy(Bitmap.Config.ARGB_8888, true)
         var currentFaces = faces
         var currentFrame = frame.withPhotoSizeOf(base.width, base.height)
+        // AI areas are found on the unedited photo, so the mask doesn't move as the edit changes.
+        val segmentBase = base
+        val segmentFrame = currentFrame
         val reports = mutableListOf<StepReport>()
         steps.forEachIndexed { index, step ->
             val label = "${index + 1}/${steps.size} ${step.tool.label}"
             currentCoroutineContext().ensureActive()
             if (step.isNoOp) {
                 reports += StepReport(step.tool.name, step.intensity, false, "No change")
+                return@forEachIndexed
+            }
+            if (step.tool.builtIn) {
+                progress(label, 0f)
+                val bitmap = current
+                val stepFrame = currentFrame
+                reports += withContext(Dispatchers.Default) {
+                    if (step.tool == EditTool.LENS_BLUR) applyLensBlur(bitmap, step, segmentBase) else applyFill(bitmap, stepFrame, step)
+                }
                 return@forEachIndexed
             }
             if (step.tool.kind == ToolKind.AI) {
@@ -245,8 +269,9 @@ class PhotoEditor(
             val stepFaces = currentFaces
             reports += withContext(Dispatchers.Default) {
                 when {
+                    step.needsFace && step.tool == EditTool.RELIGHT -> applyPortrait(bitmap, stepFaces, step, peopleFor(segmentBase))
                     step.needsFace -> applyPortrait(bitmap, stepFaces, step)
-                    step.tool.kind == ToolKind.ADJUST -> applyAdjust(bitmap, stepFrame, step)
+                    step.tool.kind == ToolKind.ADJUST -> applyAdjust(bitmap, stepFrame, step, segmentBase, segmentFrame)
                     step.tool.kind == ToolKind.RESHAPE -> applyLiquify(bitmap, stepFrame, step)
                     else -> applyPainted(bitmap, stepFrame, stepFaces, step)
                 }
@@ -293,7 +318,28 @@ class PhotoEditor(
     }
 
     /** Auto portrait and reshape tools: on each face, through the tool's own masks. */
-    private fun applyPortrait(bitmap: Bitmap, faces: List<FaceLandmarks>, step: EditStep): StepReport {
+    /**
+     * The People mask of the unedited photo for tools that light or shape around a person, or null
+     * when the mask model can't be had (the tool then stays on the face).
+     */
+    private suspend fun peopleFor(base: Bitmap): com.presetcam.domain.image.Plane? {
+        val kind = com.presetcam.domain.mask.SegmentKind.PEOPLE
+        return runCatching {
+            segmenter.planes(base, listOf(kind))[kind]
+                ?: if (segmenter.prepare(listOf(kind)) == null) segmenter.planes(base, listOf(kind))[kind] else null
+        }.onFailure { diagnostics.warn(TAG, "People mask unavailable: ${it.message.orEmpty()}") }.getOrNull()
+    }
+
+    /** [plane] (any size, covering the whole photo) sampled for the crop [r] of [bitmap]. */
+    private fun cropPlane(plane: com.presetcam.domain.image.Plane, bitmap: Bitmap, r: Region): com.presetcam.domain.image.Plane {
+        val sx = plane.width.toFloat() / bitmap.width
+        val sy = plane.height.toFloat() / bitmap.height
+        return com.presetcam.domain.image.Plane(r.width, r.height, FloatArray(r.width * r.height) { i ->
+            plane.sample((r.left + i % r.width + 0.5f) * sx - 0.5f, (r.top + i / r.width + 0.5f) * sy - 0.5f)
+        })
+    }
+
+    private fun applyPortrait(bitmap: Bitmap, faces: List<FaceLandmarks>, step: EditStep, people: com.presetcam.domain.image.Plane? = null): StepReport {
         if (faces.isEmpty()) return StepReport(step.tool.name, step.intensity, false, "No face found")
         var applied = 0
         var note: String? = null
@@ -310,7 +356,7 @@ class PhotoEditor(
             if (right - left < 2 || bottom - top < 2) return@forEach
             val region = Region(left, top, right - left, bottom - top)
             val local = face.translated(-left.toFloat(), -top.toFloat())
-            val (pixels, image, result) = portraitWithMemoryFallback(bitmap, region, local, step)
+            val (pixels, image, result) = portraitWithMemoryFallback(bitmap, region, local, step, people?.let { cropPlane(it, bitmap, region) })
             if (!result.applied || pixels == null || image == null) {
                 note = result.note
                 return@forEach
@@ -330,10 +376,10 @@ class PhotoEditor(
      * 12 MP photo crashed the editor in R1) is retried on a fresh read of the crop at the smallest
      * working size; a tool that cannot work reduced (it moves pixels) reports it instead of crashing.
      */
-    private fun portraitWithMemoryFallback(bitmap: Bitmap, region: Region, face: FaceLandmarks, step: EditStep): PortraitRun {
+    private fun portraitWithMemoryFallback(bitmap: Bitmap, region: Region, face: FaceLandmarks, step: EditStep, people: com.presetcam.domain.image.Plane? = null): PortraitRun {
         try {
             val (pixels, image) = read(bitmap, region)
-            return PortraitRun(pixels, image, PortraitTools.apply(image, face, step))
+            return PortraitRun(pixels, image, PortraitTools.apply(image, face, step, people))
         } catch (e: OutOfMemoryError) {
             val first = PortraitTools.workFactor(face, step)
             val retry = PortraitTools.workFactor(face, step, minFactor = com.presetcam.domain.retouch.ProxyRender.MAX_FACTOR)
@@ -342,7 +388,7 @@ class PhotoEditor(
             return try {
                 // The bitmap is written only after a tool succeeds, so a fresh read is the untouched crop.
                 val (pixels, image) = read(bitmap, region)
-                PortraitRun(pixels, image, PortraitTools.apply(image, face, step, minFactor = retry))
+                PortraitRun(pixels, image, PortraitTools.apply(image, face, step, people, minFactor = retry))
                     .also { diagnostics.event(TAG, "${step.tool.name} retried at 1/$retry after running out of memory") }
             } catch (again: OutOfMemoryError) {
                 diagnostics.error(TAG, "${step.tool.name} out of memory again at 1/$retry", again)
@@ -383,7 +429,7 @@ class PhotoEditor(
      * the whole photo (local tone, clarity, dehaze) first average it into a coarse grid, also
      * band by band, so the full-size photo never has to sit in memory as floats.
      */
-    private suspend fun applyAdjust(bitmap: Bitmap, frame: Frame, step: EditStep): StepReport {
+    private suspend fun applyAdjust(bitmap: Bitmap, frame: Frame, step: EditStep, base: Bitmap, baseFrame: Frame): StepReport {
         if (step.mode == ToolMode.MANUAL) {
             val pad = Adjust.padFor(step.tool, AdjustGeometry(bitmap.width, bitmap.height, frame))
             val region = paintedRegion(bitmap, frame, step, 1f, pad + CONTEXT_PX)
@@ -415,6 +461,17 @@ class PhotoEditor(
         val plan = Adjust.plan(step.tool, step.amount, geometry, analysis)
         // Spec B-49: a region (gradient, oval or tonal range) limits the tool; drawn per band.
         val areaMask = step.area.mask(geometry.photoWidth, geometry.photoHeight)
+        val segments = if (step.area.isAi) {
+            val planes = segmenter.planes(base, step.area.kinds)
+            if (planes.isEmpty()) return StepReport(step.tool.name, step.intensity, false, "The ${step.area.label} mask isn't ready yet")
+            val extentW = base.width / baseFrame.scale
+            val extentH = base.height / baseFrame.scale
+            com.presetcam.domain.mask.SegmentLookup { ref ->
+                planes[ref.kind]?.let { com.presetcam.domain.mask.PhotoPlane(it, extentW, extentH, baseFrame.left, baseFrame.top) }
+            }
+        } else {
+            com.presetcam.domain.mask.SegmentLookup.NONE
+        }
         // Every band reads its context rows from the untouched photo, so sharpening one band
         // never sees the sharpened rows of the band above it.
         val source = if (plan.pad > 0) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
@@ -429,7 +486,7 @@ class PhotoEditor(
                 val (pixels, image) = read(source, region)
                 val bandMask = areaMask?.let { m ->
                     val canvas = com.presetcam.domain.mask.MaskCanvas(frame.shifted(0, readTop), w, readBottom - readTop, geometry.photoWidth, geometry.photoHeight)
-                    val sources = if (step.area.needsImage) com.presetcam.domain.mask.MaskSources(image = image) else com.presetcam.domain.mask.MaskSources()
+                    val sources = com.presetcam.domain.mask.MaskSources(image = if (step.area.needsImage) image else null, segments = segments)
                     com.presetcam.domain.mask.MaskRenderer.render(m, canvas, sources)
                 }
                 Adjust.apply(image, plan, bandMask, top - readTop, bottom - readTop, 0, readTop)
@@ -440,6 +497,101 @@ class PhotoEditor(
             if (source !== bitmap) source.recycle()
         }
         return StepReport(step.tool.name, step.intensity, true)
+    }
+
+    /**
+     * Heal and Remove without a model (Lightroom's Heal and Remove): the stroke plus generous
+     * context is filled by [com.presetcam.domain.inpaint.InpaintEngine], patch match with a
+     * Poisson tone blend, or healed from the best nearby source for small spots.
+     */
+    private suspend fun applyFill(bitmap: Bitmap, frame: Frame, step: EditStep): StepReport {
+        val box = BrushMask.bounds(step.strokes, 1f) ?: return StepReport(step.tool.name, step.intensity, false, "Paint over the area first")
+        val side = max(frame.toOutputX(box.right) - frame.toOutputX(box.left), frame.toOutputY(box.bottom) - frame.toOutputY(box.top))
+        val region = paintedRegion(bitmap, frame, step, 1f, max(FILL_MIN_CONTEXT, (side * FILL_CONTEXT).roundToInt()))
+            ?: return StepReport(step.tool.name, step.intensity, false, "Paint over the area first")
+        val pixels = IntArray(region.width * region.height)
+        bitmap.getPixels(pixels, 0, region.width, region.left, region.top, region.width, region.height)
+        val paint = BrushMask.rasterize(step.strokes, frame.shifted(region.left, region.top), region.width, region.height)
+        val stroke = com.presetcam.domain.inpaint.PlacedMask.fromAlpha(0, 0, region.width, region.height, paint.values, 0.35f)
+        val mode = if (step.tool == EditTool.HEAL) com.presetcam.domain.inpaint.InpaintMode.HEAL else com.presetcam.domain.inpaint.InpaintMode.REMOVE
+        val job = currentCoroutineContext()
+        val result = com.presetcam.domain.inpaint.InpaintEngine().apply(
+            pixels, region.width, region.height, stroke,
+            com.presetcam.domain.inpaint.InpaintRequest(mode = mode, allowAi = false),
+            cancel = { !job.isActive },
+        )
+        return when (result) {
+            is com.presetcam.domain.inpaint.InpaintResult.Refused -> StepReport(step.tool.name, step.intensity, false, result.reason)
+            is com.presetcam.domain.inpaint.InpaintResult.Done -> {
+                bitmap.setPixels(pixels, 0, region.width, region.left, region.top, region.width, region.height)
+                diagnostics.event(TAG, "${step.tool.label}: ${result.method.label} in ${result.millis} ms, match ${(result.quality * 100).roundToInt()} %")
+                StepReport(step.tool.name, step.intensity, true, result.note ?: result.method.label, millis = result.millis)
+            }
+        }
+    }
+
+    /**
+     * Background blur like a wide-aperture lens: the Subject mask is the focus plane, the rest is
+     * pushed back with a little depth from bottom (near) to top (far), and the blur runs on a
+     * copy of at most [LENS_BLUR_WORK_PIXELS]; the full-size subject is laid back in sharp.
+     */
+    private suspend fun applyLensBlur(bitmap: Bitmap, step: EditStep, base: Bitmap): StepReport {
+        fun skipped(note: String) = StepReport(step.tool.name, step.intensity, false, note)
+        val subject = segmenter.planes(base, listOf(com.presetcam.domain.mask.SegmentKind.SUBJECT))[com.presetcam.domain.mask.SegmentKind.SUBJECT]
+            ?: run {
+                val problem = segmenter.prepare(listOf(com.presetcam.domain.mask.SegmentKind.SUBJECT))
+                if (problem != null) return skipped(problem)
+                segmenter.planes(base, listOf(com.presetcam.domain.mask.SegmentKind.SUBJECT))[com.presetcam.domain.mask.SegmentKind.SUBJECT]
+                    ?: return skipped("Couldn't find the subject")
+            }
+        val started = System.currentTimeMillis()
+        val k = min(1f, kotlin.math.sqrt(LENS_BLUR_WORK_PIXELS.toFloat() / (bitmap.width.toLong() * bitmap.height)))
+        val ww = max(1, (bitmap.width * k).roundToInt())
+        val wh = max(1, (bitmap.height * k).roundToInt())
+        val work = if (k >= 1f) bitmap else Bitmap.createScaledBitmap(bitmap, ww, wh, true)
+        val px = IntArray(ww * wh)
+        work.getPixels(px, 0, ww, 0, 0, ww, wh)
+        if (work !== bitmap) work.recycle()
+        val matte = com.presetcam.domain.image.Raster.upsample(subject, ww, wh).values
+        val disparity = FloatArray(ww * wh) { i ->
+            val y = i / ww
+            val background = LENS_FAR + (LENS_NEAR_GROUND - LENS_FAR) * (y.toFloat() / wh)
+            matte[i] * LENS_FOCUS + (1f - matte[i]) * background
+        }
+        val t = step.intensity / 100f
+        val settings = com.presetcam.domain.inpaint.LensBlurSettings(
+            fNumber = LENS_F_MAX * (LENS_F_MIN / LENS_F_MAX).pow(t),
+            focusDisparity = LENS_FOCUS,
+        )
+        val job = currentCoroutineContext()
+        val result = com.presetcam.domain.inpaint.LensBlur.render(
+            com.presetcam.domain.inpaint.InpaintImage.fromArgb(px, ww, wh), disparity, settings, matte, cancel = { !job.isActive },
+        )
+        // Blurred background scaled up, the full-size photo kept wherever the subject is.
+        val blurredSmall = Bitmap.createBitmap(result.image.toArgb(), ww, wh, Bitmap.Config.ARGB_8888)
+        val blurred = if (k >= 1f) blurredSmall else Bitmap.createScaledBitmap(blurredSmall, bitmap.width, bitmap.height, true).also { blurredSmall.recycle() }
+        val w = bitmap.width
+        val h = bitmap.height
+        val fullMatte = com.presetcam.domain.image.Raster.upsample(subject, w, h).values
+        val sharpRow = IntArray(w)
+        val blurRow = IntArray(w)
+        for (y in 0 until h) {
+            bitmap.getPixels(sharpRow, 0, w, 0, y, w, 1)
+            blurred.getPixels(blurRow, 0, w, 0, y, w, 1)
+            for (x in 0 until w) {
+                val m = fullMatte[y * w + x].coerceIn(0f, 1f)
+                if (m >= 0.999f) continue
+                val a = sharpRow[x]
+                val b = blurRow[x]
+                fun mix(shift: Int): Int = (((a shr shift) and 0xFF) * m + ((b shr shift) and 0xFF) * (1f - m)).roundToInt().coerceIn(0, 255)
+                sharpRow[x] = (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
+            }
+            bitmap.setPixels(sharpRow, 0, w, 0, y, w, 1)
+        }
+        blurred.recycle()
+        val millis = System.currentTimeMillis() - started
+        diagnostics.event(TAG, "Lens blur f/${String.format(Locale.US, "%.1f", settings.fNumber)} in $millis ms")
+        return StepReport(step.tool.name, step.intensity, true, "f/${String.format(Locale.US, "%.1f", settings.fNumber)}", millis = millis)
     }
 
     private class ModelOutcome(val bitmap: Bitmap?, val faces: List<FaceLandmarks>, val report: StepReport)
@@ -560,10 +712,17 @@ class PhotoEditor(
     suspend fun saveCopy(bitmap: Bitmap, original: Uri, summary: String, xmp: String? = null): Uri = withContext(Dispatchers.IO) {
         val temp = File(context.cacheDir, "edit-${System.nanoTime()}.jpg")
         try {
+            val hdr = attachGainmap(bitmap, original)
             temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
             copyExif(original, temp, bitmap.width, bitmap.height, summary)
-            // After the EXIF rewrite, which would not keep a segment it does not know.
-            if (xmp != null) temp.writeBytes(com.presetcam.domain.edit.JpegXmp.insert(temp.readBytes(), xmp))
+            // After the EXIF rewrite, which would not keep a segment it does not know. An Ultra HDR
+            // file keeps its own XMP (it tells viewers where the gain map is) first, ours after it.
+            if (xmp != null) {
+                val bytes = temp.readBytes()
+                val xmpJpeg = com.presetcam.domain.edit.JpegXmp
+                temp.writeBytes(if (xmpJpeg.hasXmp(bytes)) xmpJpeg.append(bytes, xmp) else xmpJpeg.insert(bytes, xmp))
+            }
+            if (hdr) checkGainmap(temp)
             val name = "PC_EDIT_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -584,6 +743,49 @@ class PhotoEditor(
         } finally {
             temp.delete()
         }
+    }
+
+    /**
+     * Keeps an Ultra HDR photo HDR after editing (One UI's and Google Photos' editors do too): the
+     * original's gain map goes onto the edited picture, so its highlights still light up on an HDR
+     * screen. Only when the picture still has the original's shape; a crop would misplace it.
+     * True when a gain map was attached.
+     */
+    private fun attachGainmap(bitmap: Bitmap, original: Uri): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        if (bitmap.hasGainmap()) return true
+        return try {
+            val source = ImageDecoder.createSource(context.contentResolver, original)
+            var ratio = 0f
+            val small = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                ratio = info.size.width.toFloat() / info.size.height
+                val k = min(1f, GAINMAP_PROBE_SIDE.toFloat() / max(info.size.width, info.size.height))
+                decoder.setTargetSize(max(1, (info.size.width * k).roundToInt()), max(1, (info.size.height * k).roundToInt()))
+            }
+            val gainmap = small.gainmap ?: return false
+            val edited = bitmap.width.toFloat() / bitmap.height
+            if (kotlin.math.abs(edited - ratio) / ratio > ASPECT_TOLERANCE) {
+                diagnostics.event(TAG, "Ultra HDR not kept: the edit changed the photo's shape")
+                return false
+            }
+            bitmap.gainmap = gainmap
+            diagnostics.event(TAG, "Ultra HDR kept: original gain map attached")
+            true
+        } catch (e: Exception) {
+            diagnostics.warn(TAG, "Gain map not read: ${e.message}")
+            false
+        }
+    }
+
+    /** Logs whether the written file still reads as Ultra HDR after the EXIF and XMP rewrites. */
+    private fun checkGainmap(file: File) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val probe = runCatching {
+            android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 16 })
+        }.getOrNull()
+        if (probe?.hasGainmap() != true) diagnostics.warn(TAG, "Saved edit lost its gain map")
+        probe?.recycle()
     }
 
     private fun copyExif(original: Uri, target: File, width: Int, height: Int, summary: String) {
@@ -623,10 +825,20 @@ class PhotoEditor(
 
     companion object {
         private const val TAG = "Editor"
+        private const val GAINMAP_PROBE_SIDE = 2048
+        private const val FILL_MIN_CONTEXT = 96
+        private const val FILL_CONTEXT = 1.5f
+        private const val LENS_BLUR_WORK_PIXELS = 2_500_000
+        private const val LENS_FOCUS = 0.85f
+        private const val LENS_FAR = 0.15f
+        private const val LENS_NEAR_GROUND = 0.45f
+        private const val LENS_F_MAX = 8f
+        private const val LENS_F_MIN = 1.4f
+        private const val ASPECT_TOLERANCE = 0.01f
         private const val CROP_MARGIN = 0.35f
         /** Head size and hair reach well past the face box. */
         private const val WIDE_MARGIN = 0.8f
-        private val WIDE_CROP = setOf("HEAD_SIZE", "HAIR")
+        private val WIDE_CROP = setOf("HEAD_SIZE", "HAIR", "RELIGHT")
         private const val INV_255 = 1f / 255f
         private const val BAND_ROWS = 256
         /** Extra pixels around a painted area so the tools' filters see real surroundings. */

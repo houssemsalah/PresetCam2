@@ -14,7 +14,9 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.core.content.ContextCompat
@@ -37,6 +39,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.activity.result.IntentSenderRequest
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.presetcam.processing.DocumentScans
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.derivedStateOf
@@ -73,6 +80,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -115,6 +124,7 @@ fun GalleryScreen(
     startUri: Uri? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val copied by viewModel.copiedEdits.collectAsStateWithLifecycle()
     // -1 = grid; otherwise the viewer's page. Kept across rotation.
     var viewerIndex by rememberSaveable { mutableStateOf(-1) }
     var source by rememberSaveable { mutableStateOf(ViewerSource.OWN) }
@@ -146,6 +156,23 @@ fun GalleryScreen(
         }
     }
     val pickMore = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    val context = LocalContext.current
+    val scanner = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.let(viewModel::scanned)
+        }
+    }
+    val scan: () -> Unit = {
+        val activity = context.scanActivity()
+        if (activity == null) {
+            viewModel.scanFailed()
+        } else {
+            GmsDocumentScanning.getClient(DocumentScans.options())
+                .getStartScanIntent(activity)
+                .addOnSuccessListener { sender -> scanner.launch(IntentSenderRequest.Builder(sender).build()) }
+                .addOnFailureListener { viewModel.scanFailed() }
+        }
+    }
 
     val list = if (source == ViewerSource.PICKED) state.picked else state.items
     val showViewer = viewerIndex >= 0 && list.isNotEmpty()
@@ -166,6 +193,24 @@ fun GalleryScreen(
             duration = SnackbarDuration.Long,
         )
         if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.finishDelete()
+    }
+
+    // Join videos: the chosen clips, in the order they were picked, open in the join screen.
+    var joinIds by rememberSaveable { mutableStateOf<List<Long>?>(null) }
+    val joinScope = rememberCoroutineScope()
+    joinIds?.let { ids ->
+        val byId = state.items.associateBy { it.id }
+        ClipJoinScreen(
+            items = ids.mapNotNull { byId[it] },
+            diagnostics = viewModel.diagnostics,
+            onClose = { joinIds = null },
+            onSaved = { _, summary ->
+                joinIds = null
+                viewModel.refresh()
+                joinScope.launch { deleteBar.showSnackbar("Joined video saved: $summary") }
+            },
+        )
+        return
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -203,10 +248,15 @@ fun GalleryScreen(
                     viewerIndex = index
                 },
                 onPickMore = pickMore,
+                onScan = scan,
                 onClose = onClose,
                 onDelete = viewModel::deleteMany,
                 onAccessChanged = viewModel::refresh,
                 onScope = viewModel::selectScope,
+                pasteLabel = copied?.label,
+                onPasteEdits = viewModel::pasteEdits,
+                onBatchMessageShown = viewModel::batchMessageShown,
+                onJoin = { ids -> joinIds = ids },
             )
         }
     }
@@ -226,13 +276,24 @@ private fun GalleryGrid(
     library: MediaLibrary,
     onOpen: (Int) -> Unit,
     onPickMore: () -> Unit,
+    onScan: () -> Unit,
     onClose: () -> Unit,
     onDelete: (List<GalleryItem>) -> Unit,
     onAccessChanged: () -> Unit,
     onScope: (GalleryScope) -> Unit,
+    pasteLabel: String?,
+    onPasteEdits: (List<GalleryItem>) -> Unit,
+    onBatchMessageShown: () -> Unit,
+    onJoin: (List<Long>) -> Unit,
 ) {
     val context = LocalContext.current
     var selectMode by rememberSaveable { mutableStateOf(false) }
+    val batchBar = remember { SnackbarHostState() }
+    LaunchedEffect(state.batchMessage) {
+        val text = state.batchMessage ?: return@LaunchedEffect
+        onBatchMessageShown()
+        batchBar.showSnackbar(text, duration = SnackbarDuration.Long)
+    }
     var selectedIds by rememberSaveable { mutableStateOf(listOf<Long>()) }
     val selected = remember(selectedIds) { selectedIds.toSet() }
     // A photo deleted or gone from the list leaves the selection too.
@@ -289,6 +350,9 @@ private fun GalleryGrid(
                 }
                 if (state.items.isNotEmpty()) {
                     TextButton(onClick = { selectMode = true }) { Text("Select", color = Color.White) }
+                }
+                IconButton(onClick = onScan) {
+                    Icon(Icons.Outlined.DocumentScanner, "Scan a document", tint = Color.White)
                 }
                 TextButton(onClick = onPickMore) {
                     Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -426,12 +490,44 @@ private fun GalleryGrid(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ViewerAction(Icons.Outlined.Share, "Share selected") { shareMany(context, chosen) }
+            // Lightroom's batch paste: the edits copied in the editor, onto every photo chosen.
+            if (pasteLabel != null && state.batch == null && chosen.any { !it.isVideo }) {
+                ViewerAction(Icons.Outlined.ContentPaste, "Paste edits ($pasteLabel)") {
+                    onPasteEdits(chosen)
+                    endSelect()
+                }
+            }
+            // Join two or more videos into one, in the order they were picked.
+            if (chosen.count { it.isVideo } >= 2) {
+                ViewerAction(Icons.Outlined.VideoLibrary, "Join videos") {
+                    val videoIds = chosen.filter { it.isVideo }.map { it.id }.toSet()
+                    onJoin(selectedIds.filter { it in videoIds })
+                    endSelect()
+                }
+            }
             ViewerAction(Icons.Outlined.Delete, "Delete selected") {
                 onDelete(chosen)
                 endSelect()
             }
         }
     }
+    state.batch?.let { progress ->
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp)
+                .clip(RoundedCornerShape(50))
+                .background(CamColors.Pill)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+            Text(progress, color = Color.White, fontSize = 14.sp)
+        }
+    }
+    SnackbarHost(batchBar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp))
     }
 }
 
@@ -620,3 +716,9 @@ private fun duration(ms: Long): String {
 
 private const val THUMB_DP = 128
 private const val MAX_PICKED = 50
+
+private tailrec fun Context.scanActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.scanActivity()
+    else -> null
+}

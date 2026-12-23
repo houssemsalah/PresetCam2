@@ -54,6 +54,24 @@ object PresetGroups {
         "builtin.selfie_warm" to PresetGroup.COLOUR_FILM,
     )
 
+    /**
+     * The 20 built-ins the browser opens on (ledger 7.11 asked for about 20 instead of every
+     * preset at once): one good choice for each kind of shot. Every other preset stays one tap
+     * away under All; none is removed.
+     */
+    val ESSENTIAL_IDS: List<String> = listOf(
+        "builtin.daily", "builtin.smart_photo", "builtin.daylight_raw", "builtin.portrait_3x",
+        "builtin.night", "builtin.night_city", "builtin.action", "builtin.kids_pets",
+        "builtin.zoom_5x", "builtin.landscape", "builtin.golden_hour", "builtin.food",
+        "builtin.selfie_natural", "builtin.selfie_portrait", PresetIds.VIDEO_4K30, "builtin.cinematic_24",
+        "builtin.slow_mo_120", "builtin.reels", "builtin.film_400", "builtin.mono_street",
+    )
+
+    private val ESSENTIAL_SET: Set<String> by lazy { ESSENTIAL_IDS.toHashSet() }
+
+    /** In the Essentials view: one of [ESSENTIAL_IDS], a favourite, or the person's own preset. */
+    fun isEssential(preset: CameraPreset): Boolean = preset.favourite || preset.id in ESSENTIAL_SET || !isBuiltIn(preset)
+
     private val BUILT_IN_IDS: Set<String> by lazy { DefaultPresets.ALL.mapTo(HashSet()) { it.id } }
 
     /** True for a built-in preset, also when the stored copy lost its [CameraPreset.builtIn] flag. */

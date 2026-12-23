@@ -74,6 +74,7 @@ enum class EditTool(
     NOSE("Nose", ToolKind.RESHAPE, "Slimmer nose wings and bridge", false, defaultIntensity = 35),
     FACE_VOLUME("Volume", ToolKind.RESHAPE, "Fuller or more sculpted cheeks", false, defaultIntensity = 0, bipolar = true),
     HEAD_SIZE("Head", ToolKind.RESHAPE, "Head a little smaller or larger", false, defaultIntensity = 0, bipolar = true),
+    RELIGHT("Relight", ToolKind.PORTRAIT, "A soft key light on the face: slide left to light from the left, right from the right", false, defaultIntensity = 40, bipolar = true),
     BODY_SLIM("Body", ToolKind.PORTRAIT, "Paint a waist, arm or leg to slim it; walls stay straight", true, defaultIntensity = 40),
 
     // Light
@@ -108,7 +109,15 @@ enum class EditTool(
     AI_DENOISE("AI denoise", ToolKind.AI, "Removes noise with an on-device model and keeps fine detail", false, ModelTask.DENOISE, 80),
     AI_UPSCALE_2X("AI 2x detail", ToolKind.AI, "Doubles width and height with an on-device model", false, ModelTask.SUPER_RESOLUTION_2X, 100),
     AI_ERASE("AI eraser", ToolKind.AI, "Paint over people, objects or marks and they're filled from what's around them", true, ModelTask.INPAINT, 100, brushOnly = true),
+
+    // Fixes that need no download: patch-based, like Lightroom's Heal and Remove.
+    HEAL("Heal", ToolKind.AI, "Paint over a spot, dust or a mark; texture from close by covers it and matches its tone", true, defaultIntensity = 100, brushOnly = true),
+    REMOVE("Remove", ToolKind.AI, "Paint over a small object; it's filled from the scene around it, no download needed", true, defaultIntensity = 100, brushOnly = true),
+    LENS_BLUR("Lens blur", ToolKind.AI, "Blurs the background like a wide-aperture lens; the subject stays sharp", false, defaultIntensity = 50),
     ;
+
+    /** Runs on the phone without a downloaded model. */
+    val builtIn: Boolean get() = this == HEAL || this == REMOVE || this == LENS_BLUR
 
     val modes: List<ToolMode>
         get() = when {

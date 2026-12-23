@@ -51,6 +51,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.fadeOut
@@ -133,6 +134,8 @@ fun ViewerScreen(
     // The photo the looks view is on, held by address: saving a copy adds a photo to the list.
     var looksUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var looksStart by remember { mutableStateOf<Pair<Look?, Float>?>(null) }
+    // The video open in the video editor (trim, speed, sound, rotate), as in Samsung Gallery.
+    var videoEditFor by remember { mutableStateOf<GalleryItem?>(null) }
 
     if (items.isEmpty()) {
         LaunchedEffect(Unit) { onBack() }
@@ -193,6 +196,23 @@ fun ViewerScreen(
         return
     }
 
+    val videoTarget = videoEditFor
+    if (videoTarget != null) {
+        val name = remember(videoTarget.uri) { displayName(context, videoTarget) }
+        VideoEditorScreen(
+            item = videoTarget,
+            name = name,
+            diagnostics = viewModel.diagnostics,
+            onClose = { videoEditFor = null },
+            onSaved = { _, summary ->
+                videoEditFor = null
+                viewModel.refresh()
+                scope.launch { snackbar.showSnackbar("New video saved: $summary", duration = SnackbarDuration.Short) }
+            },
+        )
+        return
+    }
+
     val favouriteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         viewModel.onFavouriteConsent(result.resultCode == Activity.RESULT_OK)
     }
@@ -203,6 +223,9 @@ fun ViewerScreen(
     BackHandler(onBack = onBack)
     // As in the stock gallery: a tap on the photo hides the bars (photo alone on black), another brings them back.
     var chrome by rememberSaveable { mutableStateOf(true) }
+    // The photo whose Details sheet is open, as in One UI 9's Gallery (⋮ > Details).
+    var detailsFor by remember { mutableStateOf<GalleryItem?>(null) }
+    detailsFor?.let { PhotoDetailsSheet(it, onDismiss = { detailsFor = null }) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { items[it].uri.toString() }, beyondViewportPageCount = 1) { index ->
             ViewerPage(viewModel.library, items[index], context, onTap = { chrome = !chrome })
@@ -252,6 +275,14 @@ fun ViewerScreen(
                         var menu by remember { mutableStateOf(false) }
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More options", tint = Color.White) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Details") },
+                                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                onClick = {
+                                    menu = false
+                                    detailsFor = item
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text("Open in phone's gallery") },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
@@ -312,6 +343,9 @@ fun ViewerScreen(
                             looksStart = null
                             looksUri = item.uri
                         }
+                    }
+                    if (item.isVideo) {
+                        ViewerAction(Icons.Outlined.Edit, "Edit video") { videoEditFor = item }
                     }
                     ViewerAction(Icons.Outlined.Share, "Share") { share(context, item) }
                     if (item.id >= 0) ViewerAction(Icons.Outlined.Delete, "Delete") { viewModel.delete(item) }
@@ -543,3 +577,14 @@ private fun openExternally(context: Context, item: GalleryItem): Boolean {
 
 private const val SCREEN_EDGE = 2048
 private const val VIDEO_POSTER_PX = 1024
+
+/** The file's own name ("VID_20261223.mp4"), or a name from its date when the phone doesn't say. */
+private fun displayName(context: Context, item: GalleryItem): String {
+    val fromStore = runCatching {
+        context.contentResolver.query(item.uri, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+    return fromStore?.takeIf { it.isNotBlank() }
+        ?: "Video " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date(item.timeMillis))
+}
