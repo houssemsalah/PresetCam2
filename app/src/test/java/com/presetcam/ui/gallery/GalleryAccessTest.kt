@@ -9,11 +9,14 @@ import org.junit.Test
 class GalleryAccessTest {
     @Test
     fun asksForTheRightPermissionsOnEachAndroidVersion() {
-        assertArrayEquals(arrayOf(GalleryAccess.READ_STORAGE), GalleryAccess.permissions(29))
-        assertArrayEquals(arrayOf(GalleryAccess.READ_STORAGE), GalleryAccess.permissions(32))
-        assertArrayEquals(arrayOf(GalleryAccess.READ_IMAGES, GalleryAccess.READ_VIDEO), GalleryAccess.permissions(33))
+        assertArrayEquals(arrayOf(GalleryAccess.READ_STORAGE, GalleryAccess.MEDIA_LOCATION), GalleryAccess.permissions(29))
+        assertArrayEquals(arrayOf(GalleryAccess.READ_STORAGE, GalleryAccess.MEDIA_LOCATION), GalleryAccess.permissions(32))
         assertArrayEquals(
-            arrayOf(GalleryAccess.READ_IMAGES, GalleryAccess.READ_VIDEO, GalleryAccess.READ_SELECTED),
+            arrayOf(GalleryAccess.READ_IMAGES, GalleryAccess.READ_VIDEO, GalleryAccess.MEDIA_LOCATION),
+            GalleryAccess.permissions(33),
+        )
+        assertArrayEquals(
+            arrayOf(GalleryAccess.READ_IMAGES, GalleryAccess.READ_VIDEO, GalleryAccess.READ_SELECTED, GalleryAccess.MEDIA_LOCATION),
             GalleryAccess.permissions(34),
         )
     }

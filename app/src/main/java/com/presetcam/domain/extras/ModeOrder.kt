@@ -14,6 +14,7 @@ object ModeOrder {
      */
     val IN_MORE: Set<String> = listOf(
         ShootingMode.NIGHT, ShootingMode.BEAUTY, ShootingMode.AUTO, ShootingMode.PRO, ShootingMode.PRO_VIDEO, ShootingMode.PANORAMA,
+        ShootingMode.SLOW_MOTION,
     ).map { it.name }.toSet()
 
     /** The modes behind MORE: [available] ones off the strip, in the user's order. */

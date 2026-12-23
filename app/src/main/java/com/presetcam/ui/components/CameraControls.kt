@@ -510,6 +510,8 @@ fun GalleryThumbnail(
     onLongClick: (() -> Unit)? = null,
     showEditBadge: Boolean = false,
     finishing: Int = 0,
+    /** A picture of a photo still being merged; shown over [uri]'s thumbnail until it is saved. */
+    preview: Bitmap? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -550,7 +552,7 @@ fun GalleryThumbnail(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            val image = bitmap
+            val image = preview ?: bitmap
             if (image != null) {
                 Image(image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp))
             } else {

@@ -11,12 +11,17 @@ object GalleryAccess {
     const val READ_VIDEO: String = "android.permission.READ_MEDIA_VIDEO"
     const val READ_SELECTED: String = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
     const val READ_STORAGE: String = "android.permission.READ_EXTERNAL_STORAGE"
+    /** Lets the gallery read where a photo was taken; Android hides photo locations without it. */
+    const val MEDIA_LOCATION: String = "android.permission.ACCESS_MEDIA_LOCATION"
 
-    /** What to ask for on this Android version (13 split photos and videos; 14 added "selected only"). */
+    /**
+     * What to ask for on this Android version (13 split photos and videos; 14 added "selected
+     * only"). Photo locations come with it, for the gallery's places.
+     */
     fun permissions(sdk: Int): Array<String> = when {
-        sdk >= 34 -> arrayOf(READ_IMAGES, READ_VIDEO, READ_SELECTED)
-        sdk >= 33 -> arrayOf(READ_IMAGES, READ_VIDEO)
-        else -> arrayOf(READ_STORAGE)
+        sdk >= 34 -> arrayOf(READ_IMAGES, READ_VIDEO, READ_SELECTED, MEDIA_LOCATION)
+        sdk >= 33 -> arrayOf(READ_IMAGES, READ_VIDEO, MEDIA_LOCATION)
+        else -> arrayOf(READ_STORAGE, MEDIA_LOCATION)
     }
 
     /** True when every older PresetCam photo can be listed (not only the ones picked on Android 14). */

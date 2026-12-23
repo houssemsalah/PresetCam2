@@ -17,6 +17,9 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.core.content.ContextCompat
@@ -133,9 +136,9 @@ fun GalleryScreen(
 
     LaunchedEffect(Unit) { viewModel.refresh() }
     // From the camera's thumbnail: straight into the viewer on that photo, once the list is in.
-    LaunchedEffect(startUri, state.loading, state.items) {
+    LaunchedEffect(startUri, state.loading, state.shown) {
         if (startHandled || startUri == null || state.loading) return@LaunchedEffect
-        val index = state.items.indexOfFirst { it.uri == startUri || it.uri.lastPathSegment == startUri.lastPathSegment }
+        val index = state.shown.indexOfFirst { it.uri == startUri || it.uri.lastPathSegment == startUri.lastPathSegment }
         if (index >= 0) {
             source = ViewerSource.OWN
             viewerIndex = index
@@ -174,7 +177,7 @@ fun GalleryScreen(
         }
     }
 
-    val list = if (source == ViewerSource.PICKED) state.picked else state.items
+    val list = if (source == ViewerSource.PICKED) state.picked else state.shown
     val showViewer = viewerIndex >= 0 && list.isNotEmpty()
 
     // Delete with Undo: the photo is in the phone's trash until this bar goes. It lives here, over
@@ -257,6 +260,8 @@ fun GalleryScreen(
                 onPasteEdits = viewModel::pasteEdits,
                 onBatchMessageShown = viewModel::batchMessageShown,
                 onJoin = { ids -> joinIds = ids },
+                onQuery = viewModel::setQuery,
+                onSearchOpened = viewModel::indexPresets,
             )
         }
     }
@@ -285,8 +290,17 @@ private fun GalleryGrid(
     onPasteEdits: (List<GalleryItem>) -> Unit,
     onBatchMessageShown: () -> Unit,
     onJoin: (List<Long>) -> Unit,
+    onQuery: (String) -> Unit,
+    onSearchOpened: () -> Unit,
 ) {
     val context = LocalContext.current
+    // The search box, as in the stock gallery: open from the magnifier, closed with Back.
+    var searching by rememberSaveable { mutableStateOf(state.query.isNotEmpty()) }
+    val closeSearch = {
+        searching = false
+        onQuery("")
+    }
+    val shown = state.shown
     var selectMode by rememberSaveable { mutableStateOf(false) }
     val batchBar = remember { SnackbarHostState() }
     LaunchedEffect(state.batchMessage) {
@@ -305,7 +319,7 @@ private fun GalleryGrid(
         selectMode = false
         selectedIds = emptyList()
     }
-    BackHandler { if (selectMode) endSelect() else onClose() }
+    BackHandler { if (selectMode) endSelect() else if (searching) closeSearch() else onClose() }
 
     // Older photos (before a reinstall) need read access; asked only when the user taps Allow.
     val sdk = Build.VERSION.SDK_INT
@@ -320,7 +334,7 @@ private fun GalleryGrid(
     val showAccess = !fullAccess && !accessDismissed && !selectMode
 
     val now = remember { System.currentTimeMillis() }
-    val groups = remember(state.items) { GalleryDays.group(state.items.withIndex().toList(), { it.value.timeMillis }, now) }
+    val groups = remember(shown) { GalleryDays.group(shown.withIndex().toList(), { it.value.timeMillis }, now) }
     var columns by rememberSaveable { mutableIntStateOf(GalleryColumns.DEFAULT) }
     val gridState = rememberLazyGridState()
     // The small title shows in the pinned bar once the large one has scrolled away.
@@ -337,9 +351,15 @@ private fun GalleryGrid(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
-                val all = selected.size == state.items.size && state.items.isNotEmpty()
-                TextButton(onClick = { selectedIds = if (all) emptyList() else state.items.map { it.id } }) {
+                val all = selected.size == shown.size && shown.isNotEmpty()
+                TextButton(onClick = { selectedIds = if (all) emptyList() else shown.map { it.id } }) {
                     Text(if (all) "None" else "All", color = Color.White)
+                }
+            } else if (searching) {
+                IconButton(onClick = closeSearch) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search", tint = Color.White) }
+                SearchField(query = state.query, onQuery = onQuery, modifier = Modifier.weight(1f))
+                if (state.query.isNotEmpty()) {
+                    IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, "Clear search", tint = Color.White) }
                 }
             } else {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the camera", tint = Color.White) }
@@ -349,6 +369,13 @@ private fun GalleryGrid(
                     }
                 }
                 if (state.items.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            searching = true
+                            onSearchOpened()
+                        },
+                        modifier = Modifier.semantics { this.testTag = "gallerySearch" },
+                    ) { Icon(Icons.Outlined.Search, "Search photos", tint = Color.White) }
                     TextButton(onClick = { selectMode = true }) { Text("Select", color = Color.White) }
                 }
                 IconButton(onClick = onScan) {
@@ -362,6 +389,17 @@ private fun GalleryGrid(
         }
         // Albums, as in the stock gallery: PresetCam's photos, every photo, then the phone's folders.
         // Every photo and the folders need read access, asked for on the first tap.
+        if (searching && !selectMode) {
+            SuggestionRow(
+                suggestions = state.suggestions,
+                query = state.query,
+                indexing = state.indexing,
+                onPick = { word ->
+                    val words = GallerySearch.words(state.query)
+                    onQuery(if (GallerySearch.fold(word) in words) state.query else (state.query.trim() + " " + word).trim())
+                },
+            )
+        }
         if (!selectMode) {
             AlbumRow(
                 scope = state.scope,
@@ -373,6 +411,19 @@ private fun GalleryGrid(
         }
         when {
             state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White) }
+            state.items.isNotEmpty() && shown.isEmpty() -> Column(
+                Modifier.fillMaxSize().padding(32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("No results", color = Color.White, fontSize = 18.sp)
+                Text(
+                    if (state.indexing) "Still reading presets and places from your photos" else "Try a preset, a place, an album, a month or a year",
+                    color = CamColors.Secondary,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             state.items.isEmpty() -> Column(
                 Modifier.fillMaxSize().padding(32.dp),
                 verticalArrangement = Arrangement.Center,
@@ -427,7 +478,7 @@ private fun GalleryGrid(
                     ) {
                         Text(TITLE, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Normal, modifier = Modifier.semantics { heading() })
                         Text(
-                            GalleryColumns.count(state.items.size, state.items.count { it.isVideo }),
+                            GalleryColumns.count(shown.size, shown.count { it.isVideo }),
                             color = CamColors.Secondary,
                             fontSize = 14.sp,
                             modifier = Modifier.padding(top = 6.dp),
@@ -477,7 +528,7 @@ private fun GalleryGrid(
         exit = fadeOut() + scaleOut(targetScale = 0.9f),
         modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
     ) {
-        val chosen = state.items.filter { it.id in selected }
+        val chosen = shown.filter { it.id in selected }
         Row(
             Modifier
                 .padding(horizontal = 24.dp)
@@ -552,6 +603,54 @@ private fun AccessCard(onAllow: () -> Unit, onDismiss: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onDismiss) { Text("Not now", color = CamColors.Secondary) }
             TextButton(onClick = onAllow) { Text("Allow", color = CamColors.Accent, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+/** The search box's text field, white on the black bar, with its hint while empty. */
+@Composable
+private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Box(modifier.padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+        if (query.isEmpty()) Text("Search presets, places, dates", color = CamColors.Secondary, fontSize = 17.sp)
+        androidx.compose.foundation.text.BasicTextField(
+            value = query,
+            onValueChange = onQuery,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 17.sp),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { this.testTag = "gallerySearchField" },
+        )
+    }
+}
+
+/** Quick searches under the search box: Videos, Favourites, RAW, the towns and the presets used most. */
+@Composable
+private fun SuggestionRow(suggestions: List<String>, query: String, indexing: Boolean, onPick: (String) -> Unit) {
+    val words = remember(query) { GallerySearch.words(query).toSet() }
+    androidx.compose.foundation.lazy.LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+    ) {
+        items(suggestions.size) { i ->
+            val label = suggestions[i]
+            val on = GallerySearch.fold(label) in words
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .border(1.dp, Color.White.copy(alpha = if (on) 0.9f else 0.3f), RoundedCornerShape(50))
+                    .clickable(role = Role.Button, onClickLabel = "Search $label") { onPick(label) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+            ) {
+                Text(label, color = Color.White, fontSize = 14.sp)
+            }
+        }
+        if (indexing) {
+            item { CircularProgressIndicator(color = CamColors.Secondary, strokeWidth = 2.dp, modifier = Modifier.size(16.dp)) }
         }
     }
 }

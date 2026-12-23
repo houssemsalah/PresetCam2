@@ -20,6 +20,21 @@ data class FrameRecord(
     val skipped: Boolean = false,
 )
 
+/**
+ * Where a Smart or Night merge spent its time, so a slow merge on the phone shows which step to speed
+ * up. [loadMs] is decoding and aligning frames, which runs beside [addMs], adding them to the sums;
+ * [waitMs] is the time the merge stood waiting for the next frame to load (0 when loading kept up);
+ * [toneMs] is the finishing step. [reusedFrames] counts frames decoded into a reused pixel array.
+ */
+@Serializable
+data class StageTimes(
+    val loadMs: Long,
+    val addMs: Long,
+    val waitMs: Long,
+    val toneMs: Long,
+    val reusedFrames: Int = 0,
+)
+
 /** One Smart, Night or HDR merge, kept so ghosting and alignment can be checked after the shot. */
 @Serializable
 data class MergeReport(
@@ -36,6 +51,8 @@ data class MergeReport(
     val durationMs: Long,
     val evs: List<Float> = emptyList(),
     val note: String? = null,
+    /** Time per merge step; null for HDR and older reports. */
+    val stages: StageTimes? = null,
 ) {
     /** Plain-language reading of the report, most important first. */
     fun findings(): List<String> {
@@ -65,6 +82,13 @@ data class MergeReport(
         }
         out += "Used ${pct(acceptance)}% of the pixels from $framesMerged of $framesCaptured frames"
         if (frames.any { it.skipped }) out += "Frames ${frames.filter { it.skipped }.joinToString { "#${it.index}" }} had another size and were left out"
+        stages?.let { t ->
+            out += if (t.waitMs > t.addMs) {
+                "Took ${durationMs} ms, mostly waiting for frames to decode and align (${t.waitMs} ms)"
+            } else {
+                "Took ${durationMs} ms: adding frames ${t.addMs} ms, finishing ${t.toneMs} ms"
+            }
+        }
         return out
     }
 

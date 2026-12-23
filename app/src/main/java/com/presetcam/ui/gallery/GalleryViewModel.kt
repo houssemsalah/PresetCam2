@@ -69,7 +69,23 @@ class GalleryViewModel(
         val batch: String? = null,
         /** How the last batch paste went, shown once over the grid. */
         val batchMessage: String? = null,
-    )
+        /** The search box's text; blank shows everything in [scope]. */
+        val query: String = "",
+        /** PresetCam preset of each photo read so far, by item id, for searching by preset. */
+        val presets: Map<Long, String> = emptyMap(),
+        /** Where each photo read so far was taken, by item id, for searching by place. */
+        val places: Map<Long, String> = emptyMap(),
+        /** True while presets and places are still being read from the photos. */
+        val indexing: Boolean = false,
+        /** When the list was loaded, for "today" and "yesterday" in the search. */
+        val loadedAt: Long = System.currentTimeMillis(),
+    ) {
+        /** What the grid and the viewer show: [items] narrowed by [query]. */
+        val shown: List<GalleryItem> by lazy { GallerySearch.filter(items, query, presets, loadedAt, places = places) }
+
+        /** Quick searches for the chips under the search box. */
+        val suggestions: List<String> by lazy { GallerySearch.suggestions(items, presets, places = places) }
+    }
 
     data class FavouriteConsent(val uri: Uri, val on: Boolean, val request: IntentSender)
 
@@ -91,7 +107,46 @@ class GalleryViewModel(
             if (_state.value.scope != scope) return@launch
             _state.update { it.copy(albums = albums) }
             val hidden = _state.value.pendingDelete?.entries.orEmpty().map { it.first.id }.toSet()
-            _state.update { s -> s.copy(items = items.filter { it.id !in hidden }, loading = false) }
+            _state.update { s -> s.copy(items = items.filter { it.id !in hidden }, loading = false, loadedAt = System.currentTimeMillis()) }
+            // A search already open keeps finding new photos by preset.
+            if (_state.value.query.isNotBlank()) indexPresets()
+        }
+    }
+
+    /** The search box changed; the grid narrows as you type. */
+    fun setQuery(query: String) = _state.update { it.copy(query = query) }
+
+    private var indexJob: kotlinx.coroutines.Job? = null
+
+    /** Photos whose preset and place were already read in this session. */
+    private val indexed = HashSet<Long>()
+
+    /**
+     * Reads the preset and the place of every photo in the list that hasn't been read yet, so
+     * the search can find photos by preset and by town. Started when the search opens, not
+     * before: it opens every photo.
+     */
+    fun indexPresets() {
+        if (indexJob?.isActive == true) return
+        indexJob = viewModelScope.launch {
+            val todo = _state.value.items.filter { !it.isVideo && it.id !in indexed }
+            if (todo.isEmpty()) return@launch
+            _state.update { it.copy(indexing = true) }
+            val presets = HashMap<Long, String>()
+            val places = HashMap<Long, String>()
+            todo.forEachIndexed { index, item ->
+                library.presetName(item)?.let { presets[item.id] = it }
+                library.placeName(item)?.let { places[item.id] = it }
+                indexed += item.id
+                if ((index + 1) % INDEX_BATCH == 0 || index == todo.lastIndex) {
+                    val presetBatch = HashMap(presets)
+                    val placeBatch = HashMap(places)
+                    presets.clear()
+                    places.clear()
+                    _state.update { it.copy(presets = it.presets + presetBatch, places = it.places + placeBatch) }
+                }
+            }
+            _state.update { it.copy(indexing = false) }
         }
     }
 
@@ -296,6 +351,9 @@ class GalleryViewModel(
 
     companion object {
         private const val TAG = "Gallery"
+
+        /** Presets found are shown every this many photos read, so results fill in as it goes. */
+        private const val INDEX_BATCH = 40
 
         fun factory(context: Context, diagnostics: DiagnosticsLog): ViewModelProvider.Factory = viewModelFactory {
             initializer {
