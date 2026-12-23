@@ -122,7 +122,7 @@ Status: open, fixed (commit, test), blocked (proof), verified (device or emulato
 | R-047 | 6 | P3 | Haptics missing on zoom snap and mode change | | open | | |
 | R-048 | 6 | P3 | 17 raw tweens outside the motion tokens | | open | | |
 | R-049 | 7 | P3 | Cold start waits for ExtensionsManager; preview fps cap in bind key forces rebinds | | open | | |
-| R-050 | 10 | P3 | Raw exception text shown to users | EditorViewModel.kt:485,864,1258,1299,1528 | fixed | (next) | FailureText names a plain cause (moved or deleted, out of memory, no access, read/write); full text still in the log. FailureTextTest 2/2 |
+| R-050 | 10 | P3 | Raw exception text shown to users | EditorViewModel.kt:485,864,1258,1299,1528 | fixed | a5b483f | FailureText names a plain cause (moved or deleted, out of memory, no access, read/write); full text still in the log. FailureTextTest 2/2 |
 | R-051 | 8 | P2 | A Night merge runs only in the app process: if Android kills the app in the background mid-merge, the photo is lost (no foreground service) | CaptureQueue app-wide since 9d0db92 | open | | |
 | R-052 | 4 | P2 | P3 photos are edited in sRGB: colours outside sRGB are clipped (Samsung and iPhone keep P3 end to end) | PhotoEditor.loadDecoded after fe02df1 | open | | |
 
