@@ -210,7 +210,7 @@ class NewFeaturesTest {
                 val uri = photo ?: error("no photo was taken")
                 val before = fileInfo(uri) ?: error("original not readable")
                 val known = presetCamImages().toSet()
-                click(By.text("Save copy"))
+                click(By.desc("Save copy"))
                 waitFor("copy saved", 180_000) { !gallery().state.value.saving && presetCamImages().any { it !in known } }
                 pause(1500)
                 val fresh = presetCamImages().filter { it !in known }

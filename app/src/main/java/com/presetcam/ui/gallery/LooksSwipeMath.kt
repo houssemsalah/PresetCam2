@@ -1,6 +1,7 @@
 package com.presetcam.ui.gallery
 
 import com.presetcam.domain.Look
+import com.presetcam.domain.LookGroup
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -84,5 +85,35 @@ object LooksSwipeMath {
     /** Whether a look has anything to grade: Original is the photo itself. */
     fun changesPixels(look: Look, intensity: Float): Boolean = look != Look.NONE && clampIntensity(intensity) > 0f
 
+    /** The filter chips over the strip, in order: All (null) first, then five groups. */
+    val filters: List<LookGroup?> = listOf(null, LookGroup.WARM, LookGroup.VIVID, LookGroup.SOFT, LookGroup.CINEMATIC, LookGroup.BW)
+
+    /** A chip's name: short, so six fit across a phone. */
+    fun filterLabel(group: LookGroup?): String = when (group) {
+        null -> "All"
+        LookGroup.BW -> "B&W"
+        else -> group.label
+    }
+
+    /** The looks a filter shows: Original always first, so there is always a way back to the photo itself. */
+    fun visible(group: LookGroup?): List<Look> =
+        if (group == null) looks else listOf(Look.NONE) + looks.filter { it != Look.NONE && it.group == group }
+
+    /** The look to show after picking a filter: the current one if the filter has it, else the filter's first look. */
+    fun afterFilter(current: Look, group: LookGroup?): Look {
+        val shown = visible(group)
+        return if (current in shown) current else shown.getOrElse(1) { Look.NONE }
+    }
+
+    /** Where the before/after line starts, as a share of the photo's width (the design's 36 %). */
+    const val SPLIT_START: Float = 0.36f
+
+    /** The line never goes right to an edge, so its handle stays on the photo. */
+    fun clampSplit(value: Float): Float = if (value.isNaN()) SPLIT_START else value.coerceIn(SPLIT_MIN, 1f - SPLIT_MIN)
+
+    /** A drag that starts this close to the line (in pixels, half the handle plus a margin) moves the line, not the look. */
+    fun grabsSplit(fingerX: Float, splitX: Float, reachPx: Float): Boolean = abs(fingerX - splitX) <= reachPx
+
+    private const val SPLIT_MIN = 0.04f
     private const val EDGE_RESISTANCE = 1f / 3f
 }

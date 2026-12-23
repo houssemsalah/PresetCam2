@@ -85,4 +85,34 @@ class LooksSwipeMathTest {
         assertFalse(LooksSwipeMath.changesPixels(Look.RICH, 0f))
         assertTrue(LooksSwipeMath.changesPixels(Look.RICH, 0.4f))
     }
+
+    @Test
+    fun `filters keep Original first and show only their own looks`() {
+        assertEquals(LooksSwipeMath.looks, LooksSwipeMath.visible(null))
+        val warm = LooksSwipeMath.visible(com.presetcam.domain.LookGroup.WARM)
+        assertEquals(Look.NONE, warm.first())
+        assertTrue(warm.drop(1).all { it.group == com.presetcam.domain.LookGroup.WARM })
+        assertTrue(Look.GOLDEN in warm)
+        // Every chip but All has at least one look besides Original.
+        LooksSwipeMath.filters.forEach { assertTrue(LooksSwipeMath.visible(it).size >= 2) }
+        assertEquals("B&W", LooksSwipeMath.filterLabel(com.presetcam.domain.LookGroup.BW))
+        assertEquals("All", LooksSwipeMath.filterLabel(null))
+    }
+
+    @Test
+    fun `picking a filter keeps the look when it is there and else moves to the first`() {
+        assertEquals(Look.GOLDEN, LooksSwipeMath.afterFilter(Look.GOLDEN, com.presetcam.domain.LookGroup.WARM))
+        assertEquals(Look.NONE, LooksSwipeMath.afterFilter(Look.NONE, com.presetcam.domain.LookGroup.BW))
+        val bw = LooksSwipeMath.afterFilter(Look.GOLDEN, com.presetcam.domain.LookGroup.BW)
+        assertEquals(com.presetcam.domain.LookGroup.BW, bw.group)
+    }
+
+    @Test
+    fun `the before and after line stays on the photo and is grabbed near it`() {
+        assertEquals(0.04f, LooksSwipeMath.clampSplit(-1f), 0.0001f)
+        assertEquals(0.96f, LooksSwipeMath.clampSplit(2f), 0.0001f)
+        assertEquals(LooksSwipeMath.SPLIT_START, LooksSwipeMath.clampSplit(Float.NaN), 0.0001f)
+        assertTrue(LooksSwipeMath.grabsSplit(410f, 400f, 60f))
+        assertFalse(LooksSwipeMath.grabsSplit(500f, 400f, 60f))
+    }
 }

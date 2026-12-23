@@ -199,7 +199,7 @@ fun ViewerScreen(
                         looksStart = null
                     },
                 )
-                HaloMessages(snackbar, Modifier.align(Alignment.BottomCenter), bottom = 140.dp)
+                HaloMessages(snackbar, Modifier.align(Alignment.BottomCenter), bottom = 236.dp)
             }
         }
         return
