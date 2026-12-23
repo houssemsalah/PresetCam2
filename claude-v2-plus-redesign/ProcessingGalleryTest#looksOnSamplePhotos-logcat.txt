@@ -1,0 +1,806 @@
+--------- beginning of main
+12-23 20:11:49.987  1229  1594 I GetConfigSnapshotOp: Succeeded but not registered: com.google.android.callingshared.directboot#com.google.android.dialer [CONTEXT service_id=51 ]
+12-23 20:11:49.987  1229  3330 I NearbyPresence: dzfo verified [!=] new request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: null, isNetworkConnected: false, isBluetoothEnabled false, workSource=WorkSource{}> does not equal to the old request null [CONTEXT service_id=317 ]
+12-23 20:11:49.988  1326  3178 V Backup  : [ComponentEnabler] Enabling components
+12-23 20:11:49.988  1326  2651 V Backup  : [PostD2dAppTransferInitIntentOperation] Init PostD2dAppTransfer feature on action com.google.android.chimera.IntentOperation.NEW_MODULE
+12-23 20:11:49.988  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:49.990  2322  2322 D MddPeriodicWorker: PeriodicWorker: startWork
+12-23 20:11:49.990  2322  2322 D WM-ListenableWorkerImpl: Service connected
+12-23 20:11:49.992  1229  1229 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.clearcut.bootcount.service.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.PersistentBoundBrokerService }
+12-23 20:11:49.993  2322  2530 I auev    : User became ineligible due to one of checks failed on client
+12-23 20:11:49.996  1229  3330 I NearbyPresence: dzgh verified [!=] new request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: null, isNetworkConnected: false, isBluetoothEnabled false, workSource=WorkSource{}> does not equal to the old request null [CONTEXT service_id=317 ]
+12-23 20:11:50.001  1229  1229 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.findmydevice.spot.service.locationreport.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.PersistentApiService }
+12-23 20:11:50.003  1574  2204 I SP.AiAi : Scheduling: download registered, 0 started, 0 paused, 1 scheduled, 6 pending: manifests:kg_collections_table-21051103 {W:C:I:l, bg}, manifests:text-classifier-annotator-272525175 {W:C:I:l, bg}, manifests:text-classifier-actions-1140547708 {W:C:I:l, bg}, manifests:text-classifier-langid-1941001461 {W:C:I:l, bg}, manifests:spelling_correction-22110320 {W:C:I:l, bg}, manifests:captions_i18n_v0_background-20210623 * {W:b:u:l, bg}
+12-23 20:11:50.004  2322  2322 D WM-ListenableWorkerImpl: Service connected
+12-23 20:11:50.010  1229  3330 E AbstractGmsTracer: Traced class shouldn't be obfuscated: dzhc [CONTEXT service_id=259 ]
+12-23 20:11:50.010  1229  3330 I NearbyPresence: dzhd verified [!=] new request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: null, isNetworkConnected: false, isBluetoothEnabled false, workSource=WorkSource{}> does not equal to the old request null [CONTEXT service_id=317 ]
+12-23 20:11:50.011  2084  2297 D WM-ListenableWorkerImpl: Executing work request (2edbc22b-6c99-4d3f-8428-d0aec476c9ae, com.google.apps.tiktok.contrib.work.TikTokListenableWorker)
+12-23 20:11:50.013  1326  1401 I Icing   : Indexing com.google.android.gms-contacts_contact_id from com.google.android.gms
+12-23 20:11:50.014  2322  2530 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:50.016  1229  1413 I GetConfigSnapshotOp: Succeeded but not registered: com.google.android.callcoreshared.directboot#com.google.android.dialer [CONTEXT service_id=51 ]
+12-23 20:11:50.017  2322  2322 D WM-WorkerWrapper: Starting work for com.google.apps.tiktok.contrib.work.TikTokListenableWorker
+12-23 20:11:50.017  2322  2322 D MddPeriodicWorker: PeriodicWorker: startWork
+12-23 20:11:50.019  1326  3178 I Backup  : [TargetEnabler] Setting target components to enabled = false
+12-23 20:11:50.020  3333  3368 E FirebaseInstanceId: Topic sync or token retrieval failed on hard failure exceptions: AUTHENTICATION_FAILED. Won't retry the operation.
+12-23 20:11:50.020  3333  3363 E FirebaseMessaging: Failed to sync topics. Won't retry sync. java.util.concurrent.ExecutionException: java.io.IOException: AUTHENTICATION_FAILED
+12-23 20:11:50.021  1326  2932 I goth    : Starting batch sync for corpora: [1027]
+12-23 20:11:50.026  1229  3330 I NearbyPresence: MdnsServerProviderController is not enabled or requested [CONTEXT service_id=317 ]
+12-23 20:11:50.026  1229  3330 I NearbyPresence: BleAdvertiseProviderController: request.isRequested() false [CONTEXT service_id=317 ]
+12-23 20:11:50.027  2084  2297 D WM-ListenableWorkerImpl: Executing work request (fae2cc64-27f4-4a33-882a-0ae0b9dcbfff, com.google.apps.tiktok.contrib.work.TikTokListenableWorker)
+12-23 20:11:50.027  2322  2530 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:50.028  2322  2530 I auev    : (REDACTED) Robin eligibility : Robin is ineligible failure reasons: %s
+12-23 20:11:50.029  1556  2067 I aopo    : (REDACTED) Robin eligibility #evaluate: isEnabled = %s failure reasons: %s
+12-23 20:11:50.029  1556  2067 I aody    : Robin not enabled
+12-23 20:11:50.029  1229  1413 I GetConfigSnapshotOp: Succeeded but not registered: com.google.android.callingshared.directboot#com.google.android.dialer [CONTEXT service_id=51 ]
+12-23 20:11:50.029  1556  2067 I ekns    : (REDACTED) Robin invocation path changed: %s
+12-23 20:11:50.029  1556  2067 I anvb    : Assistant backend selected for headphone invocations.
+12-23 20:11:50.030  1556  2067 I aohl    : (REDACTED) #FCF: Preferred assistant locale set %s 
+12-23 20:11:50.030  1556  2228 I aohl    : (REDACTED) #FCF: Preferred assistant locale set %s 
+12-23 20:11:50.031  1556  2228 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:50.031  1556  2228 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:50.031  1229  3330 I NearbyPresence: BroadcastEngineImplV1: Overriding the broadcastV1 request to : BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: [-9, -3, -50, -34, -2, 15, 65, -125], isNetworkConnected: false, isBluetoothEnabled false, workSource=WorkSource{}> [CONTEXT service_id=317 ]
+12-23 20:11:50.031  1556  2228 I aoon    : (REDACTED) #evaluate: isEnabled[ = %s failure reasons: %s
+12-23 20:11:50.031  2084  2084 D MddPeriodicWorker: PeriodicWorker: startWork
+12-23 20:11:50.033  1556  2228 I aoom    : (REDACTED) #evaluate: isEnabled = %s failure reasons: %s
+12-23 20:11:50.033  1556  2067 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:50.033  1556  2067 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:50.033  1229  1229 I Dtdi    : [TidepoolSettingsSubDelegate] Tidepool Toggles: CrossDeviceState(DISABLED), CallTransferState(DISABLED), CallTransferPullState(DISABLED), MultideviceSyncState(UNKNOWN) [CONTEXT service_id=312 ]
+12-23 20:11:50.033  1556  2067 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:50.034  1556  2067 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:50.034  1556  2067 I aoob    : (REDACTED) #evaluate: isEnabled = %s failure reasons: %s
+12-23 20:11:50.035  1556  2067 I aood    : (REDACTED) #evaluate: isEnabled = %s failure reasons: %s
+12-23 20:11:50.035  1556  2067 I aooh    : (REDACTED) #evaluate: isEnabled = %s failure reasons: %s
+12-23 20:11:50.037  1326  2928 W AndroidBackupEventsLogg: Flag disabled, logging without sampling [CONTEXT service_id=229 ]
+12-23 20:11:50.037  1556  2067 I anvb    : (REDACTED) Needs to download files: %s
+12-23 20:11:50.038  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+--------- beginning of system
+12-23 20:11:50.038   638  1551 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.038   638  1551 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.038   638  1551 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.039  1556  2067 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:50.039  1556  2067 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:50.040  1556  2067 I aope    : User not OptedIn. Skipping Eligibility Checks.
+12-23 20:11:50.040  1556  2067 I anwh    : No changes in config detected
+12-23 20:11:50.040  1229  3330 I NearbyPresence: BroadcastEngineImplV1: Enabling engine. [CONTEXT service_id=317 ]
+12-23 20:11:50.042  1326  1401 I Icing   : Indexing done com.google.android.gms-contacts_contact_id
+12-23 20:11:50.042  1326  1401 I Icing   : Indexing com.google.android.gms-emails_data_id from com.google.android.gms
+12-23 20:11:50.043  2322  2332 V ClearcutMetricXmitter: Transmission is done.
+12-23 20:11:50.044  1326  1326 D BoundBrokerSvc: onBind: Intent { act=com.google.android.gms.auth.cryptauth.cryptauthservice.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+12-23 20:11:50.047  2322  2516 D WM-ConstraintTracker: rcf: initial state = true
+12-23 20:11:50.047  2322  2516 D WM-BrdcstRcvrCnstrntTrc: rcf: registering receiver
+12-23 20:11:50.050  1326  1326 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.gms.auth.cryptauth.cryptauthservice.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+12-23 20:11:50.052  1326  1401 I Icing   : Indexing done com.google.android.gms-emails_data_id
+12-23 20:11:50.052  1326  1401 I Icing   : Indexing com.google.android.gms-phones_data_id from com.google.android.gms
+12-23 20:11:50.053  1326  1401 I Icing   : Indexing done com.google.android.gms-phones_data_id
+12-23 20:11:50.053  1326  1401 I Icing   : Indexing com.google.android.gms-postals_data_id from com.google.android.gms
+12-23 20:11:50.055  1326  2928 I AndroidBackupEventsLogg: Logging without sampling # hsmw@8512e71e [CONTEXT service_id=229 ]
+12-23 20:11:50.056  1326  2928 V Backup  : [PostD2dAppTransferRecordsRoom] Convert PostD2dAppTransferInfo to AllPackagesPostD2dRecords...
+12-23 20:11:50.061  2855  2855 D BoundBrokerSvc: onBind: Intent { act=com.google.android.gms.droidguard.DroidGuardFastRefreshGmsTaskBoundService.ACTION_TASK_READY dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.UnstableInternalBoundBrokerService }
+12-23 20:11:50.061  2855  2855 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.gms.droidguard.DroidGuardFastRefreshGmsTaskBoundService.ACTION_TASK_READY dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.UnstableInternalBoundBrokerService }
+12-23 20:11:50.066  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/address-phone-or-selected-in-non-messaging-apps session_name:smartselect/train/en/address-phone-or-selected-in-non-messaging-apps
+12-23 20:11:50.066  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/pasted-to-search-or-browser-apps session_name:smartselect/train/en/pasted-to-search-or-browser-apps
+12-23 20:11:50.066  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/address-phone session_name:smartselect/train/en/address-phone
+12-23 20:11:50.067  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/all/all_nonsentences session_name:smartselect/train/all/all_nonsentences
+12-23 20:11:50.067  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/address-or-pasted-to-shopping-apps session_name:smartselect/train/en/address-or-pasted-to-shopping-apps
+12-23 20:11:50.067  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/address-otp session_name:smartselect/train/en/address-otp
+12-23 20:11:50.067  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/address-otp-copied session_name:smartselect/train/en/address-otp-copied
+12-23 20:11:50.067  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/phone session_name:smartselect/train/en/phone
+12-23 20:11:50.067  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/pasted-to-shopping-apps session_name:smartselect/train/en/pasted-to-shopping-apps
+12-23 20:11:50.067  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/address-phone-otp-copied session_name:smartselect/train/en/address-phone-otp-copied
+12-23 20:11:50.067  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/pasted-to-maps-apps session_name:smartselect/train/en/pasted-to-maps-apps
+12-23 20:11:50.068  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/all-non-translate session_name:smartselect/train/en/all-non-translate
+12-23 20:11:50.068  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/address-phone-other-nonsentences session_name:smartselect/train/en/address-phone-other-nonsentences
+12-23 20:11:50.068  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/all-pasted-to-apps session_name:smartselect/train/en/all-pasted-to-apps
+12-23 20:11:50.068  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/address-phone-or-pasted-to-non-messaging-apps session_name:smartselect/train/en/address-phone-or-pasted-to-non-messaging-apps
+12-23 20:11:50.068  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/pasted-to-translate-apps session_name:smartselect/train/en/pasted-to-translate-apps
+12-23 20:11:50.068  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/address-phone-or-pasted-to-search-or-browser-apps session_name:smartselect/train/en/address-phone-or-pasted-to-search-or-browser-apps
+12-23 20:11:50.068  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/selected-in-messaging-apps session_name:smartselect/train/en/selected-in-messaging-apps
+12-23 20:11:50.068  1574  2210 I TrainerClient: Preparing to schedule training for population:aiai/playstore/smartselect/train/en/pasted-to-search-or-browser-or-named-entity-apps session_name:smartselect/train/en/pasted-to-search-or-browser-or-named-entity-apps
+12-23 20:11:50.070  1326  1401 I Icing   : Indexing done com.google.android.gms-postals_data_id
+12-23 20:11:50.071  1326  1401 I Icing   : Post-init done
+12-23 20:11:50.075   509   509 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-G' '16M''
+12-23 20:11:50.085  1326  1326 D BoundBrokerSvc: onBind: Intent { act=com.google.android.mdd.service.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.GmsApiService }
+12-23 20:11:50.091  1326  3004 I goxp    : Setting isLegacySQLite mode to false.
+12-23 20:11:50.094  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/selected-in-messaging-apps, session=smartselect/train/en/selected-in-messaging-apps]
+12-23 20:11:50.094  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.094  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.094  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.094  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.094  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.094  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.094  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.094  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.095  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/selected-in-messaging-apps, session=smartselect/train/en/selected-in-messaging-apps]
+12-23 20:11:50.095  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.095  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.095  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.095  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.095  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.095  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.095  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.095  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.095  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.095  1556  2256 W efxe    : Timed out waiting on job to complete, continuing execution.
+12-23 20:11:50.097  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-otp, session=smartselect/train/en/address-otp]
+12-23 20:11:50.097  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.097  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-otp, session=smartselect/train/en/address-otp]
+12-23 20:11:50.097  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.097  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone-other-nonsentences, session=smartselect/train/en/address-phone-other-nonsentences]
+12-23 20:11:50.097  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.097  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.098  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.100   638  1125 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.100   638  1125 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.100   638  1125 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.103  1229  1229 D BoundBrokerSvc: onBind: Intent { act=com.google.android.gms.auth.proximity.devicesyncservice.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.PersistentBoundBrokerService }
+12-23 20:11:50.103  1229  1229 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.gms.auth.proximity.devicesyncservice.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.PersistentBoundBrokerService }
+12-23 20:11:50.103  1326  3004 I goxp    : The GellerConfig is not present, returning null.
+12-23 20:11:50.103  1326  3004 I goxp    : The GellerConfig is not present, defaulting isUploadEnabled for corpus GDD_ANDROID_AUTOFILL_FIELD_PREDICTIONS to true.
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone-other-nonsentences, session=smartselect/train/en/address-phone-other-nonsentences]
+12-23 20:11:50.105  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone-or-selected-in-non-messaging-apps, session=smartselect/train/en/address-phone-or-selected-in-non-messaging-apps]
+12-23 20:11:50.105  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1326  2932 I goth    : No previous syncToken for corpus GDD_ANDROID_AUTOFILL_FIELD_PREDICTIONS found.
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone-or-selected-in-non-messaging-apps, session=smartselect/train/en/address-phone-or-selected-in-non-messaging-apps]
+12-23 20:11:50.105  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/all/all_nonsentences, session=smartselect/train/all/all_nonsentences]
+12-23 20:11:50.105  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/all/all_nonsentences, session=smartselect/train/all/all_nonsentences]
+12-23 20:11:50.105  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-or-pasted-to-shopping-apps, session=smartselect/train/en/address-or-pasted-to-shopping-apps]
+12-23 20:11:50.105  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-or-pasted-to-shopping-apps, session=smartselect/train/en/address-or-pasted-to-shopping-apps]
+12-23 20:11:50.105  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/phone, session=smartselect/train/en/phone]
+12-23 20:11:50.105  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/phone, session=smartselect/train/en/phone]
+12-23 20:11:50.105  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-otp-copied, session=smartselect/train/en/address-otp-copied]
+12-23 20:11:50.105  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-otp-copied, session=smartselect/train/en/address-otp-copied]
+12-23 20:11:50.105  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/pasted-to-search-or-browser-apps, session=smartselect/train/en/pasted-to-search-or-browser-apps]
+12-23 20:11:50.105  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.105  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/pasted-to-search-or-browser-apps, session=smartselect/train/en/pasted-to-search-or-browser-apps]
+12-23 20:11:50.105  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.105  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone, session=smartselect/train/en/address-phone]
+12-23 20:11:50.106  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone, session=smartselect/train/en/address-phone]
+12-23 20:11:50.106  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/all-non-translate, session=smartselect/train/en/all-non-translate]
+12-23 20:11:50.106  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/all-non-translate, session=smartselect/train/en/all-non-translate]
+12-23 20:11:50.106  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2302 I AiAiAutofill: Connected AiAiAugmentedAutofillService.
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/all-pasted-to-apps, session=smartselect/train/en/all-pasted-to-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/all-pasted-to-apps, session=smartselect/train/en/all-pasted-to-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone-otp-copied, session=smartselect/train/en/address-phone-otp-copied]
+12-23 20:11:50.106  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone-otp-copied, session=smartselect/train/en/address-phone-otp-copied]
+12-23 20:11:50.106  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/pasted-to-shopping-apps, session=smartselect/train/en/pasted-to-shopping-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/pasted-to-shopping-apps, session=smartselect/train/en/pasted-to-shopping-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1326  3004 W juah    : Failed to create JWT helper. This is unexpected
+12-23 20:11:50.106  1326  3004 W juah    : java.lang.NoSuchMethodException: hoeq.getScopes []
+12-23 20:11:50.106  1326  3004 W juah    : 	at java.lang.Class.getMethod(Class.java:2947)
+12-23 20:11:50.106  1326  3004 W juah    : 	at java.lang.Class.getMethod(Class.java:2447)
+12-23 20:11:50.106  1326  3004 W juah    : 	at juaf.<init>(:com.google.android.gms@263237038@26.32.37 (260800-975129007):15)
+12-23 20:11:50.106  1326  3004 W juah    : 	at juah.<clinit>(:com.google.android.gms@263237038@26.32.37 (260800-975129007):27)
+12-23 20:11:50.106  1326  3004 W juah    : 	at gort.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):46)
+12-23 20:11:50.106  1326  3004 W juah    : 	at goth.d(:com.google.android.gms@263237038@26.32.37 (260800-975129007):45)
+12-23 20:11:50.106  1326  3004 W juah    : 	at gosl.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):32)
+12-23 20:11:50.106  1326  3004 W juah    : 	at hnyw.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):20)
+12-23 20:11:50.106  1326  3004 W juah    : 	at hwvd.c(:com.google.android.gms@263237038@26.32.37 (260800-975129007):8)
+12-23 20:11:50.106  1326  3004 W juah    : 	at hwuy.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):9)
+12-23 20:11:50.106  1326  3004 W juah    : 	at hwud.d(:com.google.android.gms@263237038@26.32.37 (260800-975129007):3)
+12-23 20:11:50.106  1326  3004 W juah    : 	at hwuf.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):47)
+12-23 20:11:50.106  1326  3004 W juah    : 	at bnlm.d(:com.google.android.gms@263237038@26.32.37 (260800-975129007):50)
+12-23 20:11:50.106  1326  3004 W juah    : 	at bnlm.c(:com.google.android.gms@263237038@26.32.37 (260800-975129007):6)
+12-23 20:11:50.106  1326  3004 W juah    : 	at bnlm.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):108)
+12-23 20:11:50.106  1326  3004 W juah    : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1326  3004 W juah    : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1326  3004 W juah    : 	at bnrm.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):8)
+12-23 20:11:50.106  1326  3004 W juah    : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/pasted-to-search-or-browser-or-named-entity-apps, session=smartselect/train/en/pasted-to-search-or-browser-or-named-entity-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/pasted-to-search-or-browser-or-named-entity-apps, session=smartselect/train/en/pasted-to-search-or-browser-or-named-entity-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone-or-pasted-to-non-messaging-apps, session=smartselect/train/en/address-phone-or-pasted-to-non-messaging-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone-or-pasted-to-non-messaging-apps, session=smartselect/train/en/address-phone-or-pasted-to-non-messaging-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/pasted-to-maps-apps, session=smartselect/train/en/pasted-to-maps-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/pasted-to-maps-apps, session=smartselect/train/en/pasted-to-maps-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/pasted-to-translate-apps, session=smartselect/train/en/pasted-to-translate-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/pasted-to-translate-apps, session=smartselect/train/en/pasted-to-translate-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone-or-pasted-to-search-or-browser-apps, session=smartselect/train/en/address-phone-or-pasted-to-search-or-browser-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : java.lang.IllegalArgumentException: Unsupported response code3
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at qok.run(PG:48)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:520)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.FutureTask.run(FutureTask.java:328)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:323)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.106  1574  2461 W AiAiFed : [AiAi SimpleStorage Federated Collection] Cancelling training failed [mode=FEDERATION, population=aiai/playstore/smartselect/train/en/address-phone-or-pasted-to-search-or-browser-apps, session=smartselect/train/en/address-phone-or-pasted-to-search-or-browser-apps]
+12-23 20:11:50.106  1574  2461 W AiAiFed : aalc: UNKNOWN
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at abbn.s(PG:17)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapu.g(PG:1)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aapr.a(PG:32)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaqj.run(PG:7)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at aaxd.run(PG:18)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:50.106  1574  2461 W AiAiFed : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:50.107  1326  1326 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.mdd.service.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.GmsApiService }
+12-23 20:11:50.107  1229  2644 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.auth_proximity"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.108   638   652 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.108   638   652 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.108   638   652 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.109   426  3508 I resolv  : GetAddrInfoHandler::run: {100 786532 100 983140 10236 0}
+12-23 20:11:50.110   426  3510 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-23 20:11:50.110   426  3509 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-23 20:11:50.110   638   738 I RoleService: Granting default roles...
+12-23 20:11:50.112   426  3509 I resolv  : res_cleartext_dns_send: used send_dg 266 terrno: 0
+12-23 20:11:50.112   426  3509 I resolv  : doQuery: rcode=0, ancount=8, return value=266
+12-23 20:11:50.114   426  3510 I resolv  : res_cleartext_dns_send: used send_dg 170 terrno: 0
+12-23 20:11:50.114   426  3510 I resolv  : doQuery: rcode=0, ancount=8, return value=170
+12-23 20:11:50.119   638   996 W SignedPackage: Package doesn't have required signing certificate: com.google.android.retaildemo
+12-23 20:11:50.120   638   996 E RoleControllerServiceImpl: Default/fallback role holder package doesn't qualify for the role, package: com.google.android.gms.supervision, role: android.app.role.SYSTEM_SUPERVISION, user: 0
+12-23 20:11:50.120   638   996 I Role    : com.google.android.gms not qualified for android.app.role.SYSTEM_CALL_STREAMING due to missing RequiredComponent{mFlags='0', mIntentFilterData=IntentFilterData{mAction='android.telecom.CallStreamingService', mCategories='[]', mDataScheme='null', mDataType='null'}, mMetaData=[], mPermission='android.permission.BIND_CALL_STREAMING_SERVICE', mQueryFlags=0} Requirement{mFeatureFlag=null, mMinTargetSdkVersion=1}
+12-23 20:11:50.120   638   996 E RoleControllerServiceImpl: Default/fallback role holder package doesn't qualify for the role, package: com.google.android.gms, role: android.app.role.SYSTEM_CALL_STREAMING, user: 0
+12-23 20:11:50.121   638   996 W SignedPackage: Package doesn't have required signing certificate: com.google.android.apps.work.clouddpc
+12-23 20:11:50.130  1326  1391 I NearbySharing: onBindSlice failed since shareTargets is empty
+12-23 20:11:50.133   638   801 D TcpMetricsLogger: connect: uid=10236 netId=100 dst=[172.217.113.4]:443 latencyMs=3 err=0
+12-23 20:11:50.135   638   910 I AppWidgetServiceImpl: getInstalledProvidersForProfiles() 0
+12-23 20:11:50.135   638   910 I AppWidgetServiceImpl: No new profiles to load for user 0 profileIds: [0]
+12-23 20:11:50.135  2084  2947 I evsg    : Scheduling next refresh
+12-23 20:11:50.139  2447  2650 D WM-GreedyScheduler: Ignoring {WorkSpec: 522c7f23-d051-4f71-a7b1-b819e3cd0558}. Requires device idle.
+12-23 20:11:50.141  1073  1073 D b/387844520: getOutlineOffsetX: measured width = 173, mNormalizedIconSize = 159, last updated width = 173
+12-23 20:11:50.147   638  1388 W ApplicationInfo: Large ApplicationInfo parcel: size=20268 package=com.google.android.googlequicksearchbox sharedLibs=4 resDirs=2 overlayPaths=2
+12-23 20:11:50.147   638  1388 W ParceledListSlice: Element #27 is 21436 bytes.
+12-23 20:11:50.147   638  1388 W ApplicationInfo: Large ApplicationInfo parcel: size=20268 package=com.google.android.googlequicksearchbox sharedLibs=4 resDirs=2 overlayPaths=2
+12-23 20:11:50.147   638  1388 W ParceledListSlice: Element #28 is 21064 bytes.
+12-23 20:11:50.148   638  1388 W ApplicationInfo: Large ApplicationInfo parcel: size=20268 package=com.google.android.googlequicksearchbox sharedLibs=4 resDirs=2 overlayPaths=2
+12-23 20:11:50.148   638  1388 W ParceledListSlice: Element #29 is 21616 bytes.
+12-23 20:11:50.148   638  1388 W ApplicationInfo: Large ApplicationInfo parcel: size=20268 package=com.google.android.googlequicksearchbox sharedLibs=4 resDirs=2 overlayPaths=2
+12-23 20:11:50.148   638  1388 W ParceledListSlice: Element #30 is 21828 bytes.
+12-23 20:11:50.148   638  1388 W ParceledListSlice: Overly large reply size: 85968
+12-23 20:11:50.152   638  1388 W ApplicationInfo: Large ApplicationInfo parcel: size=20268 package=com.google.android.googlequicksearchbox sharedLibs=4 resDirs=2 overlayPaths=2
+12-23 20:11:50.152   638  1388 W ParceledListSlice: Element #31 is 21340 bytes.
+12-23 20:11:50.153  1229  1594 I GetConfigSnapshotOp: Succeeded but not registered: com.google.android.dialer.directboot#com.google.android.dialer [CONTEXT service_id=51 ]
+12-23 20:11:50.156   638  2006 W ActivityManager: Skipping manifest association check for null package. SourceUid: -1, SourcePkg: null, TargetUid: 10236, TargetPkg: com.google.android.gms
+12-23 20:11:50.160  1229  3330 I NearbyPresence: BroadcastEngineImplV1: Charging state changed: true [CONTEXT service_id=317 ]
+12-23 20:11:50.160  1229  3330 I NearbyPresence: dzgh verified [!=] new request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: [-9, -3, -50, -34, -2, 15, 65, -125], isNetworkConnected: false, isBluetoothEnabled true, workSource=WorkSource{}> does not equal to the old request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: null, isNetworkConnected: false, isBluetoothEnabled false, workSource=WorkSource{}> [CONTEXT service_id=317 ]
+12-23 20:11:50.161  1229  2697 I GmsCoreXrpcWrapper: Returning a channel provider with trafficStatsTag=67127556 trafficStatsUid=-1
+12-23 20:11:50.162  1229  1413 I GetConfigSnapshotOp: Succeeded but not registered: com.google.android.dialershared.directboot#com.google.android.dialer [CONTEXT service_id=51 ]
+12-23 20:11:50.162  1073  1073 D ConnectorStatusChecker: Connector disabled by search config flag.
+12-23 20:11:50.164  1229  1229 D BoundBrokerSvc: onBind: Intent { act=com.google.android.gms.nearby.uwb.service.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.PersistentApiServiceNoInstantApps }
+12-23 20:11:50.166  2322  2516 D WM-WorkConstraintsTrack: NetworkRequestConstraintController register shared callback
+12-23 20:11:50.167  1229  1229 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.gms.nearby.uwb.service.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.PersistentApiServiceNoInstantApps }
+12-23 20:11:50.167  1326  3178 I Backup  : [TargetEnabler] Enabling D2dMigrateHelperService on non-Pixel on P+
+12-23 20:11:50.168  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.168   638   652 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.168   638   652 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.168   638   652 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.169  1229  2644 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.auth_proximity"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.172   638  1388 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.172   638  1388 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.172   638  1388 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.177   495   495 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-23 20:11:50.183  1229  3330 I NearbyPresence: dzhd verified [==] new request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: [-9, -3, -50, -34, -2, 15, 65, -125], isNetworkConnected: false, isBluetoothEnabled true, workSource=WorkSource{}> equals to the old request [CONTEXT service_id=317 ]
+12-23 20:11:50.185  1229  3330 W NearbyPresence: TidepoolIdentityProvider: Main Tidepool status toggle not enabled! Returned empty broadcast credentials. [CONTEXT service_id=317 ]
+12-23 20:11:50.192   495   523 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-23 20:11:50.193   495   523 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-23 20:11:50.199   638  1125 D ConnectivityService: requestNetwork for uid/pid:10149/2322 activeRequest: null callbackRequest: 118 [NetworkRequest [ REQUEST id=119, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC|BLK
+12-23 20:11:50.202   638   801 D ConnectivityService: NetReassign [119 : null → 100] [c 0] [a 0] [i 0]
+12-23 20:11:50.210   509   509 I adbd    : adbd service requested 'shell,v2,raw:am instrument -w -r -e class com.presetcam.uitest.ProcessingGalleryTest#looksOnSamplePhotos com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner'
+12-23 20:11:50.211  1229  3100 W .gms.persistent: Long monitor contention with owner netscheduler-queue-handler (2071) at void fovr.g(int)(:com.google.android.gms@263237038@26.32.37 (260800-975129007):31) waiters=0 in int fovr.b(fosw) for 485ms
+12-23 20:11:50.213  3225  3514 W droid.dynsystem: Could not open the profile file: /data/misc/profiles/ref/com.android.dynsystem/primary.prof: No such file or directory
+12-23 20:11:50.217   638   795 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=119, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+12-23 20:11:50.217   638   795 V WifiNetworkFactory: Accepted network request NetworkRequest [ REQUEST id=119, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+12-23 20:11:50.217   638   795 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=119, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+12-23 20:11:50.217   638   795 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=119, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+12-23 20:11:50.217   638   795 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=119, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+12-23 20:11:50.221  2447  2750 W MendelPackageState: Shared storage file not found for com.google.android.callcoreshared.directboot#com.google.android.dialer
+12-23 20:11:50.227   638  2003 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.227   495   495 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-23 20:11:50.230   638  2003 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.230   638  2003 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.254  1229  1293 I gvvd    : Shared storage file not found for com.google.android.gms.autofill
+12-23 20:11:50.254  1229  1293 I gvvd    : Unable to retrieve flag snapshot for com.google.android.gms.autofill, using defaults.
+12-23 20:11:50.254  1229  2644 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.auth_proximity"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.255  3518  3518 W libprocessgroup: A JoinCgroup action in the SystemMemoryProcess profile is used for controller memory in the cgroup v2 hierarchy and will be ignored
+12-23 20:11:50.255  3518  3518 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/cpuctl/top-app/tasks: Permission denied
+12-23 20:11:50.255  3518  3518 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/blkio/tasks: Permission denied
+12-23 20:11:50.255  3518  3518 E libprocessgroup: set_timerslack_ns write failed: Operation not permitted
+12-23 20:11:50.272   638   652 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.272   638   652 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.273   638   652 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.280   638  2003 D SafetySourceDataValidat: No cert check requested for package com.google.android.healthconnect.controller
+12-23 20:11:50.282  1556  2035 W ConfigurationContentLdr: ContentProvider query returned null cursor, using default values
+12-23 20:11:50.290  1229  1229 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.contextmanager.service.ContextManagerService.START xflg=0x4 pkg=com.google.android.gms }
+12-23 20:11:50.293   495   523 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-23 20:11:50.293   495   523 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-23 20:11:50.294  1326  3178 I Backup  : [SourceEnabler] Setting source components to enabled = true
+12-23 20:11:50.298  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.299   638  1125 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.300   638  1125 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.300   638  1125 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.303  1229  1594 I GetConfigSnapshotOp: Succeeded but not registered: tiktok.device#com.google.android.dialer [CONTEXT service_id=51 ]
+12-23 20:11:50.307  1229  1229 I ProximityAuth: [PhoneHubService] Destroying PhoneHubChimeraService.
+12-23 20:11:50.307  1229  1229 W ProximityAuth: [PhoneHubNotificationProcessor] shutdown(): context is null.
+12-23 20:11:50.307  1229  1229 I ProximityAuth: [PhoneHubService] All devices have disconnected. Performing cleanup...
+12-23 20:11:50.308  1229  1229 W ChimeraUtils: Module com.google.android.gms.auth_proximity missing resource null(0)
+12-23 20:11:50.308  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.313   638   996 W SignedPackage: Cannot get ApplicationInfo for package: com.google.android.devicelockcontroller
+12-23 20:11:50.318   638  2003 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.322   638  2003 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.325   638  2003 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.329  1073  1115 D SessionCommitReceiver: Removing unneeded PromiseIcon for package: com.presetcam.v2plus.test, install reason: 0
+12-23 20:11:50.329  3415  3468 W libbinder.ServiceManagerCppClient: Waited one second for android.hardware.nfc.INfc/default (is service started? Number of threads started in the threadpool: 16. Are binder threads started and available?)
+12-23 20:11:50.334  1326  3178 V Backup  : [MigrateUtil] Using O+ select transport api
+12-23 20:11:50.335  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.340   638   652 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.340   638   652 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.340   638   652 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.356   638   851 D ShortcutService: received package broadcast intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package: flg=0x4000010 (has extras) }
+12-23 20:11:50.356   638   851 D ShortcutService: adding package: com.presetcam.v2plus.test userId=0
+--------- beginning of kernel
+12-23 20:11:50.576     0     0 I servicemanager: Caller(pid=3415,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-23 20:11:50.596     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 275 (/system/bin/servicemanager)
+12-23 20:11:50.356   275  3520 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-23 20:11:50.600     0     0 I servicemanager: Caller(pid=3415,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-23 20:11:50.359   638   835 I AppWidgetServiceImpl: Received broadcast: android.intent.action.PACKAGE_ADDED on user 0
+12-23 20:11:50.359   638   835 I AppWidgetServiceImpl: No new profiles to load for user 0 profileIds: [0]
+12-23 20:11:50.359   638   835 I AppWidgetPackageResolver: queryIntentReceivers for user 0 found: 0 receivers.
+12-23 20:11:50.360   638   809 E AppOps  : attributionTag VCN not declared in manifest of android
+12-23 20:11:50.362  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.362  1060  1204 I SatelliteAppTracker: onPackageAdded : com.presetcam.v2plus.test
+12-23 20:11:50.362   638  1983 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.363  2322  2516 D RemoteListenableDelegatingWorker: Cleaning up
+12-23 20:11:50.362   638  1983 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.363   638  1983 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.364  3248  3521 W ystem:dynsystem: Could not open the profile file: /data/misc/profiles/ref/com.android.dynsystem/primary.prof: No such file or directory
+12-23 20:11:50.364   638   638 D AudioSvc: received android.intent.action.PACKAGE_ADDED replacing: false archival: false for package com.presetcam.v2plus.test with uid 10238
+12-23 20:11:50.365  1060  1060 D CarrierSvcBindHelper: onPackageAdded: com.presetcam.v2plus.test
+12-23 20:11:50.366   638   860 I SdkSandboxManager: No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10238, mPackageName='com.presetcam.v2plus.test, mAppProcessToken='null'}
+12-23 20:11:50.367  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.369   638   668 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 10217, packageName = null, attributionTag = null, token = android.os.Binder@26ec408, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-23 20:11:50.369   638  2001 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.369  1196  2200 I PermissionControllerServiceImpl: Updating user sensitive for uid 10238
+12-23 20:11:50.370  3517  3517 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-23 20:11:50.373   638  2001 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.373   638  2001 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.374  3517  3517 I AndroidRuntime: Using default boot image
+12-23 20:11:50.374  3517  3517 I AndroidRuntime: Leaving lock profiling enabled
+12-23 20:11:50.375  2322  3378 D WM-WorkConstraintsTrack: NetworkRequestConstraintController onCapabilitiesChanged callback
+12-23 20:11:50.376  3517  3517 I app_process: Core platform API enforcement reporting only by runtime option
+12-23 20:11:50.376  3517  3517 I app_process: Using generational CollectorTypeCMC GC.
+12-23 20:11:50.377  2322  3378 D WM-WorkConstraintsTrack: Not dispatching constraint state yet: isBlocked=null, capabilitiesInitialized=true
+12-23 20:11:50.377  2322  3378 D WM-WorkConstraintsTrack: NetworkRequestConstraintController onBlockedStatusChanged callback false
+12-23 20:11:50.377   915   915 D ControlsListingControllerImpl: ServiceConfig reloaded, count: 0
+12-23 20:11:50.378  1229  1454 I NearbySharing: Granted slice and uri permissions to android
+12-23 20:11:50.378  1060  1060 D CarrierSvcBindHelper: No carrier app for: 0
+12-23 20:11:50.379  1229  1413 I GetConfigSnapshotOp: Succeeded but not registered: com.google.android.libraries.search.device#com.google.android.googlequicksearchbox [CONTEXT service_id=51 ]
+12-23 20:11:50.381  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.381  1229  3327 I NearbyUWB: Use AOSP Backend in UWB API. [CONTEXT service_id=49 ]
+12-23 20:11:50.381  1229  1454 I NearbySharing: Granted slice and uri permissions to com.google.android.apps.nbu.files
+12-23 20:11:50.382  1229  1454 I NearbySharing: com.google.android.gms.nearby.sharing.receive.SamsungQrCodeActivity enable=false
+12-23 20:11:50.382  1060  1133 V MessagingReadRestrictionAllowlistMonitor: onBroadcastReceived: No AppOp changes for package: com.presetcam.v2plus.test
+12-23 20:11:50.383  2322  2502 W ConfigurationContentLdr: ContentProvider query returned null cursor, using default values
+12-23 20:11:50.384  1326  3178 W Backup  : [ComponentEnablerUtil] Unable to set component 'com.google.android.gms.backup.component.RestoreSessionV0Service' to enabled=true
+12-23 20:11:50.386  1229  1594 I GetConfigSnapshotOp: Succeeded but not registered: com.google.android.libraries.search.speech_tng.foundational#com.google.android.googlequicksearchbox [CONTEXT service_id=51 ]
+12-23 20:11:50.386  1229  3330 W NearbyPresence: TidepoolIdentityProvider: Main Tidepool status toggle not enabled! Returned empty shared credentials. [CONTEXT service_id=317 ]
+12-23 20:11:50.386  1229  3330 I NearbyPresence: IdentityManager: register with identity provider name com.google.gms.tidepool broadcast size 0 discover size 0 [CONTEXT service_id=317 ]
+12-23 20:11:50.399  1326  2928 V Backup  : [PostD2dAppTransferRecordsRoom] Pre-convert all PostD2dAppTransferInfos: []
+12-23 20:11:50.400  2322  2332 V ClearcutMetricXmitter: Transmission is done.
+12-23 20:11:50.405  1229  1413 I GetConfigSnapshotOp: Succeeded but not registered: com.google.android.apps.search.transcription.device#com.google.android.googlequicksearchbox [CONTEXT service_id=51 ]
+12-23 20:11:50.423  1326  2928 V Backup  : [PostD2dAppTransferRecordsRoom] Post-convert AllPackagesPostD2dRecords: {}
+12-23 20:11:50.430  1574  2164 I AiAiEcho: EchoSearch: WidgetFetcherImpl is initialized with [35] widgets [reason=package added for userId: 0]
+12-23 20:11:50.430   431   431 D Zygote  : Forked child process 3522
+12-23 20:11:50.432   638   669 W ActivityManager: Slow operation: 57ms so far, now at startProcess: returned from zygote!
+12-23 20:11:50.432   638   660 W system_server: Weak pointer dereference blocked for 16 milliseconds.
+12-23 20:11:50.432   638  1388 W system_server: Weak pointer dereference blocked for 16 milliseconds.
+12-23 20:11:50.432   638   913 W system_server: Weak pointer dereference blocked for 16 milliseconds.
+12-23 20:11:50.433   638  2002 W system_server: Weak pointer dereference blocked for 15 milliseconds.
+12-23 20:11:50.433   638   669 W ActivityManager: Slow operation: 58ms so far, now at startProcess: done updating battery stats
+12-23 20:11:50.433   638   669 W ActivityManager: Slow operation: 58ms so far, now at startProcess: building log message
+12-23 20:11:50.433   638   669 I ActivityManager: Start proc 3522:com.google.android.ondevicepersonalization.services/u0a217 for broadcast {com.google.android.ondevicepersonalization.services/com.android.ondevicepersonalization.services.OnDevicePersonalizationBroadcastReceiver}
+12-23 20:11:50.433   638   669 W ActivityManager: Slow operation: 58ms so far, now at startProcess: starting to update pids map
+12-23 20:11:50.433   638   669 W ActivityManager: Slow operation: 58ms so far, now at startProcess: done updating pids map
+12-23 20:11:50.433   638  2004 W system_server: Weak pointer dereference blocked for 13 milliseconds.
+12-23 20:11:50.435   638  2003 W system_server: Weak pointer dereference blocked for 19 milliseconds.
+12-23 20:11:50.437   638   910 W system_server: Weak pointer dereference blocked for 19 milliseconds.
+12-23 20:11:50.438   638  1671 W system_server: Weak pointer dereference blocked for 21 milliseconds.
+12-23 20:11:50.442   638   713 W system_server: Weak pointer dereference blocked for 15 milliseconds.
+12-23 20:11:50.444  3517  3517 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-23 20:11:50.444  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.445   638   910 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.446  2447  2650 D WM-GreedyScheduler: Ignoring {WorkSpec: 6adc94fa-2e7b-4afd-8b42-6a98b9b3032d}. Requires device idle.
+12-23 20:11:50.446  2447  2650 D WM-GreedyScheduler: Ignoring {WorkSpec: 3897f6ef-5a41-431d-a7b6-31ab6c913e8e}. Requires device idle.
+12-23 20:11:50.446  2447  2650 D WM-GreedyScheduler: Ignoring {WorkSpec: 37b86908-6f58-494f-8a7c-c50f82e3ea25}. Requires device idle.
+12-23 20:11:50.446  2447  2650 D WM-GreedyScheduler: Ignoring {WorkSpec: af9b1e94-9a57-4c8c-9223-73a7533abd64}. Requires device idle.
+12-23 20:11:50.446  2447  2650 D WM-GreedyScheduler: Ignoring {WorkSpec: 3ce5b537-c623-47c6-b145-6f5a684707d5}. Requires device idle.
+12-23 20:11:50.447  3522  3522 I libprocessgroup: Created cgroup /sys/fs/cgroup/apps/uid_10217
+12-23 20:11:50.448  3522  3522 I libprocessgroup: Created cgroup /sys/fs/cgroup/apps/uid_10217/pid_3522
+12-23 20:11:50.448   638   910 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.449  2322  2516 D WM-WorkConstraintsTrack: NetworkRequestConstraintController send initial capabilities
+12-23 20:11:50.451  3522  3522 I Zygote  : Process 3522 created for com.google.android.ondevicepersonalization.services
+12-23 20:11:50.451  3522  3522 I zation.services: Using generational CollectorTypeCMC GC.
+12-23 20:11:50.452  3522  3522 W zation.services: Unexpected CPU variant for x86: x86_64.
+12-23 20:11:50.452  3522  3522 W zation.services: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-23 20:11:50.452   638   910 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.457  3517  3517 D nativeloader: Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:50.458   638  1983 W system_server: Weak pointer dereference blocked for 40 milliseconds.
+12-23 20:11:50.458  3517  3517 D app_process: u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/10/icu") succeeded. 
+12-23 20:11:50.458  3517  3517 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt78l.dat
+12-23 20:11:50.459  3517  3517 D nativeloader: Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:50.459  3522  3522 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-23 20:11:50.460  3517  3517 D nativeloader: Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:50.461   638   638 D TransparencyService: Not an update. Skipping...
+12-23 20:11:50.461  3517  3517 I app_process: Priority-to-niceness mapping: 19, 16, 13, 10, 0, -2, -4, -5, -6, -8
+12-23 20:11:50.461  3517  3517 W app_process: Unexpected CPU variant for x86: x86_64.
+12-23 20:11:50.461  3517  3517 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-23 20:11:50.462   638   638 I PackageManager: getInstalledPackages: callingUid=1000 flags=134217728 updatedFlags=135004160 userId=0
+12-23 20:11:50.469  1229  1229 I NearbySharing: ReceiveSurfaceService started
+12-23 20:11:50.470  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.473  1229  1229 D BoundBrokerSvc: onBind: Intent { act=com.google.android.gms.auth.proximity.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.PersistentBoundBrokerService }
+12-23 20:11:50.473  1229  1229 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.gms.auth.proximity.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.PersistentBoundBrokerService }
+12-23 20:11:50.475   638   910 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:50.478   638   713 D UwbServiceCore: registerAdapterStateCallbacks(): notify adapterState = 1, reason = 3
+12-23 20:11:50.479   638   801 D ConnectivityService: NetReassign [no changes] [c 1] [a 0] [i 0]
+12-23 20:11:50.482   638   910 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:50.482   638   910 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:50.482  1229  3330 I NearbyPresence: NetworkMonitorImpl started. [CONTEXT service_id=317 ]
+12-23 20:11:50.486  1229  3327 I NearbyUWB: Screen unlocked: true [CONTEXT service_id=49 ]
+12-23 20:11:50.489  3517  3517 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-23 20:11:50.489   638   638 D BackupManagerConstants: getFullBackupIntervalMilliseconds(...) returns 86400000
+12-23 20:11:50.490  3517  3517 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-23 20:11:50.492  3517  3517 I AconfigPackage: android.media.swcodec.flags is mapped to com.android.media.swcodec
+12-23 20:11:50.492   638   638 D BackupManagerConstants: getFullBackupRequiredNetworkType(...) returns 2
+12-23 20:11:50.492   638   638 D BackupManagerConstants: getFullBackupRequireCharging(...) returns true
+12-23 20:11:50.493  3517  3517 I AconfigPackage: com.android.permission.flags is mapped to com.android.permission
+12-23 20:11:50.493  3517  3517 I AconfigPackage: com.android.permissioncontroller.flags is mapped to com.android.permission
+12-23 20:11:50.493  3517  3517 I AconfigPackage: com.google.android.widevine.flags is mapped to com.google.android.widevine
+12-23 20:11:50.493  3517  3517 I AconfigPackage: com.android.icu is mapped to com.android.i18n
+12-23 20:11:50.493  3517  3517 I AconfigPackage: com.android.appsearch.flags is mapped to com.android.appsearch
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.uprobestats.flags is mapped to com.android.uprobestats
+12-23 20:11:50.494  3517  3517 I AconfigPackage: android.uprobestats.mainline.flags is mapped to com.android.uprobestats
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.crashrecovery.flags is mapped to com.android.crashrecovery
+12-23 20:11:50.494  3517  3517 I AconfigPackage: android.provider.flags is mapped to com.android.configinfrastructure
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.server.deviceconfig is mapped to com.android.configinfrastructure
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.art.flags is mapped to com.android.art
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.art.rw.flags is mapped to com.android.art
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.libcore is mapped to com.android.art
+12-23 20:11:50.494  3517  3517 I AconfigPackage: android.telecom.flags is mapped to com.android.telephonycore
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.internal.telecom.flags is mapped to com.android.telephonycore
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.telephony.flags is mapped to com.android.telephonycore
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.media.extractor.flags is mapped to com.android.media
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.media.metrics.flags is mapped to com.android.media
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.media.mainline.flags is mapped to com.android.media
+12-23 20:11:50.494  3517  3517 I AconfigPackage: com.android.wifi.flags is mapped to com.android.wifi
+12-23 20:11:50.495  3517  3517 I AconfigPackage: com.android.org.conscrypt.flags is mapped to com.android.conscrypt
+12-23 20:11:50.495  3517  3517 I AconfigPackage: com.android.org.conscrypt.net.flags is mapped to com.android.conscrypt
+12-23 20:11:50.495  3517  3517 I AconfigPackage: com.android.healthfitness.flags is mapped to com.android.healthfitness
+12-23 20:11:50.495  3517  3517 I AconfigPackage: com.android.healthfitness.beta is mapped to com.android.healthfitness
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.ipsec.flags is mapped to com.android.ipsec
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.nfc.module.flags is mapped to com.android.nfcservices
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.nfc.module.nonexported.flags is mapped to com.android.nfcservices
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.scheduling.flags is mapped to com.android.scheduling
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.adbd.flags is mapped to com.android.adbd
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.bluetooth.beta.flags is mapped to com.android.bt
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.bluetooth.flags is mapped to com.android.bt
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.devicelock.flags is mapped to com.android.devicelock
+12-23 20:11:50.496  3517  3517 I AconfigPackage: android.os.profiling is mapped to com.android.profiling
+12-23 20:11:50.496  3517  3517 I AconfigPackage: android.os.profiling.anomaly.beta.flags is mapped to com.android.profiling
+12-23 20:11:50.496  3517  3517 I AconfigPackage: android.os.profiling.anomaly.flags is mapped to com.android.profiling
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.os.statsd.flags is mapped to com.android.os.statsd
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.webapp.flags is mapped to com.android.webapp
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.rkpd.flags is mapped to com.android.rkpd
+12-23 20:11:50.496  3517  3517 I AconfigPackage: com.android.cellbroadcastreceiver.flags is mapped to com.android.cellbroadcast
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.adservices.flags is mapped to com.android.adservices
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.sdksandbox.flags is mapped to com.android.adservices
+12-23 20:11:50.497  3517  3517 I AconfigPackage: android.app.sdksandbox.flags is mapped to com.android.adservices
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.uwb.flags is mapped to com.android.uwb
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.ranging.flags is mapped to com.android.uwb
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.npumanager is mapped to com.android.npumanager
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.signature.flags is mapped to com.android.mediaprovider
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.providers.media.flags is mapped to com.android.mediaprovider
+12-23 20:11:50.497  3517  3517 I AconfigPackage: android.graphics.pdf.flags is mapped to com.android.mediaprovider
+12-23 20:11:50.497  3517  3517 I AconfigPackage: android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.tethering.mainline.beta is mapped to com.android.tethering
+12-23 20:11:50.497  3517  3517 I AconfigPackage: android.net.http is mapped to com.android.tethering
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.tethering.readonly.flags is mapped to com.android.tethering
+12-23 20:11:50.497  3517  3517 I AconfigPackage: android.net.vcn is mapped to com.android.tethering
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.net.flags is mapped to com.android.tethering
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.tethering.flags is mapped to com.android.tethering
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.tethering.beta.test is mapped to com.android.tethering
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.nearby.flags is mapped to com.android.tethering
+12-23 20:11:50.497  3517  3517 I AconfigPackage: com.android.net.thread.flags is mapped to com.android.tethering
+12-23 20:11:50.497  3517  3517 I AconfigPackage: android.net.http.flags is mapped to com.android.tethering
+12-23 20:11:50.498  3517  3517 I AconfigPackage: com.android.system.virtualmachine.flags is mapped to com.android.virt
+12-23 20:11:50.498  3517  3517 E FeatureFlagsImplExport: android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
+12-23 20:11:50.499  3517  3517 D UiAutomationConnection: Created on user UserHandle{0}
+12-23 20:11:50.500   638   638 I BackupManagerService: No delayed restore requests for the given dependency: com.presetcam.v2plus.test
+12-23 20:11:50.501   638   638 I AppsFilter: interaction: PackageSetting{36844cf com.android.microdroid.empty_payload/10222} -> PackageSetting{ed9056f com.presetcam.v2plus.test/10238} BLOCKED
+12-23 20:11:50.501   638  1573 I PackageManager: getInstalledPackages: callingUid=1000 flags=134217856 updatedFlags=135004288 userId=0
+12-23 20:11:50.504  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.507   638   913 W ActivityManager: Unable to find instrumentation info for: ComponentInfo{com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner}
+12-23 20:11:50.508  1326  3178 W Backup  : [ComponentEnablerUtil] Unable to set component 'com.google.android.gms.backup.component.CloudRestoreFlowActivity' to enabled=true
+12-23 20:11:50.509  3517  3517 I app_process: System.exit called, status: 1
+12-23 20:11:50.509  3517  3517 I AndroidRuntime: VM exiting with result code 1.
+12-23 20:11:50.515  1229  3330 I NearbyPresence: Scheduled Presence server sync periodic task with period 72000 seconds. [CONTEXT service_id=317 ]
+12-23 20:11:50.518   485   719 D NativePermissionController: updatePackagesForUid, UidPackageState{uid: 10238, packageStates: [PackageState{packageName: com.presetcam.v2plus.test, targetSdk: 36, isPlaybackCaptureAllowed: true, pccId: -1}]}
+12-23 20:11:50.777     0     0 W binder_debug: 4 callbacks suppressed
+12-23 20:11:50.777     0     0 I binder  : send failed reply for transaction 145978 to 638:3542
+12-23 20:11:50.539  2322  2516 D WM-WorkConstraintsTrack: NetworkRequestConstraintController send initial capabilities
+12-23 20:11:50.543   638  3542 W ActivityManager: pid 638 system sent binder code 1 with flags 0 and got error -32
+12-23 20:11:50.544   509   509 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-d''
+12-23 20:11:50.547  3522  3522 D CompatChangeReporter: Compat change id reported: 333566037; UID 10217; state: ENABLED
+12-23 20:11:50.550   638  3542 I ActivityManager: Failure reporting to instrumentation watcher: comp=ComponentInfo{com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner} results=Bundle[{id=ActivityManagerService, Error=Unable to find instrumentation info for: ComponentInfo{com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner}}]
+12-23 20:11:50.558  1326  3178 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:50.802     0     0 I logd    : logdr: UID=2000 GID=2000 PID=3544 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns

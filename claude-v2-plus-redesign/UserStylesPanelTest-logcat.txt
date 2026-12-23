@@ -1,0 +1,559 @@
+--------- beginning of main
+12-23 20:11:57.233  1710  2022 D WM-SystemJobScheduler: Scheduling work ID aca82700-cf95-4c90-8752-4b6f1e22e227 (com.android.providers.media.MediaServiceV2), Job ID 6
+12-23 20:11:57.239  2477  2477 I BootCompletedBroadcastReceiver: Received intent: android.intent.action.BOOT_COMPLETED
+12-23 20:11:57.243   648  1885 D ConnectivityService: requestNetwork for uid/pid:10149/2405 activeRequest: null callbackRequest: 121 [NetworkRequest [ REQUEST id=122, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOSING|LOST|UNAVAIL|NC|LP|BLK
+12-23 20:11:57.244   648   807 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=122, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+12-23 20:11:57.244   648   807 V WifiNetworkFactory: Accepted network request NetworkRequest [ REQUEST id=122, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+12-23 20:11:57.245  2405  3475 I awxp    : #onAvailable()
+12-23 20:11:57.245   648   807 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=122, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+12-23 20:11:57.246   648   807 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=122, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+12-23 20:11:57.246   923   923 I Choreographer: Skipped 133 frames!  The application may be doing too much work on its main thread.
+12-23 20:11:57.246   648   813 D ConnectivityService: NetReassign [122 : null → 101] [c 0] [a 0] [i 2]
+12-23 20:11:57.246   648   807 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=122, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10149 RequestorUid: 10149 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]
+12-23 20:11:57.249  1710  1710 D WM-SystemJobService: onStartJob for WorkGenerationalId(workSpecId=aca82700-cf95-4c90-8752-4b6f1e22e227, generation=0)
+12-23 20:11:57.249  1599  2002 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.audit"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+--------- beginning of system
+12-23 20:11:57.250   648  1988 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:57.250   648  1988 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:57.250   648  1988 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:57.250  1710  2022 D WM-GreedyScheduler: Ignoring {WorkSpec: 7d7296ac-f986-4ede-b2a6-df2ecaf97174}. Requires device idle.
+12-23 20:11:57.251  1710  2022 D WM-GreedyScheduler: Ignoring {WorkSpec: 4ef45369-c493-4862-8347-b92b0210bfc7}. Requires device idle.
+12-23 20:11:57.252  1710  2022 D WM-GreedyScheduler: Starting work for aca82700-cf95-4c90-8752-4b6f1e22e227
+12-23 20:11:57.258  1710  2022 D WM-Processor: Processor: processing WorkGenerationalId(workSpecId=aca82700-cf95-4c90-8752-4b6f1e22e227, generation=0)
+12-23 20:11:57.258  1599  2002 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.auth_api_account_transfer"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:57.259  1247  2476 W .gms.persistent: Weak pointer dereference blocked for 160 milliseconds.
+12-23 20:11:57.261   648  1885 D ConnectivityService: Returning BLOCKED NetworkInfo to uid=10150
+12-23 20:11:57.262   648   721 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:57.262  3487  3516 D CompatChangeReporter: Compat change id reported: 458413887; UID 10150; state: ENABLED
+12-23 20:11:57.264   648   721 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:57.265   648   721 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:57.268   648  1885 W ActivityManager: Skipping manifest association check for null package. SourceUid: -1, SourcePkg: null, TargetUid: 10150, TargetPkg: com.google.android.apps.pulse
+12-23 20:11:57.269  2405  2513 D WM-Processor: qyt: processing WorkGenerationalId(workSpecId=208b6f4c-7ab2-4390-8fa3-2c3b9d4909cd, generation=0)
+12-23 20:11:57.270  2416  2416 W JobInfo : Job 'com.google.android.partnersetup/.AppHidingJobService#12288' has a deadline with no functional constraints. The deadline won't improve job execution latency. Consider removing the deadline.
+12-23 20:11:57.270   648   882 W JobInfo : Job 'com.google.android.partnersetup/.AppHidingJobService#12288' has a deadline with no functional constraints. The deadline won't improve job execution latency. Consider removing the deadline.
+12-23 20:11:57.272  1710  2022 D WM-Processor: Work WorkGenerationalId(workSpecId=aca82700-cf95-4c90-8752-4b6f1e22e227, generation=0) is already enqueued for processing
+12-23 20:11:57.277  2416  2416 W JobInfo : Job 'com.google.android.partnersetup/.ClientIdJobService#8192' has a deadline with no functional constraints. The deadline won't improve job execution latency. Consider removing the deadline.
+12-23 20:11:57.279  2371  2371 I GoogleRestoreSettingEntryUpdateReceiver: ACTION_BOOT_COMPLETED received, enqueueing setting entry update work.
+12-23 20:11:57.279  1247  1993 I NearbySharing: A new client has bound to the NearbySharingService ClientBridge for calling package com.google.android.gms and PID 1599
+12-23 20:11:57.279   648  1973 W JobInfo : Job 'com.google.android.partnersetup/.ClientIdJobService#8192' has a deadline with no functional constraints. The deadline won't improve job execution latency. Consider removing the deadline.
+12-23 20:11:57.281  2405  2575 W MendelPackageState: Shared storage file not found for com.google.android.apps.search.assistant.mobile.interactor.user#com.google.android.googlequicksearchbox
+12-23 20:11:57.282   648  1212 I PackageManager: getInstalledPackages: callingUid=10218 flags=0 updatedFlags=786432 userId=0
+12-23 20:11:57.285   437  3522 I resolv  : GetAddrInfoHandler::run: {101 786533 101 983141 10218 0}
+12-23 20:11:57.286   437  3524 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-23 20:11:57.286   437  3523 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-23 20:11:57.286   437  3524 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x732262802a30
+12-23 20:11:57.286   437  3524 I resolv  : doQuery: rcode=0, ancount=8, return value=178
+12-23 20:11:57.286   437  3523 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7323228084d0
+12-23 20:11:57.286   437  3523 I resolv  : doQuery: rcode=0, ancount=8, return value=274
+12-23 20:11:57.288  2416  2416 W JobInfo : Job 'com.google.android.partnersetup/.InstalledAppJobService#4096' has a deadline with no functional constraints. The deadline won't improve job execution latency. Consider removing the deadline.
+12-23 20:11:57.289   648  1973 W JobInfo : Job 'com.google.android.partnersetup/.InstalledAppJobService#4096' has a deadline with no functional constraints. The deadline won't improve job execution latency. Consider removing the deadline.
+12-23 20:11:57.297  3487  3487 W roid.apps.pulse: Method void bfn.c(android.app.Activity) failed lock verification and will run slower.
+12-23 20:11:57.297  3487  3487 W roid.apps.pulse: Common causes for lock verification issues are non-optimized dex code
+12-23 20:11:57.297  3487  3487 W roid.apps.pulse: and incorrect proguard optimizations.
+12-23 20:11:57.305  3035  3044 I GFXSTREAM: [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+12-23 20:11:57.314   511   511 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-G' '16M''
+12-23 20:11:57.315  3035  3044 I GFXSTREAM: [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+12-23 20:11:57.316  3035  3044 W libc    : Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-23 20:11:57.330  1710  1710 D WM-WorkerWrapper: Starting work for com.android.providers.media.MediaServiceV2
+12-23 20:11:57.331  1710  3529 I MediaServiceV2: Work initiated for action [ com.android.providers.media.action.SCAN_VOLUME ]
+12-23 20:11:57.331  1710  3529 I MediaServiceV2: Starting scan volume for external_primary
+12-23 20:11:57.332  1710  3529 V MediaProvider: attachVolume() called for internal with state:null
+12-23 20:11:57.340  2007  2269 I WM-WorkerWrapper: Worker result SUCCESS for Work [ id=4a7acb64-4eda-40ea-96c0-4766b493b5c7, tags={ com.google.apps.tiktok.contrib.work.TikTokListenableWorker,TikTokWorker#com.google.android.apps.wellbeing.autodnd.SettingsInjectionWorker } ]
+12-23 20:11:57.341  2405  2513 D WM-Processor: Work WorkGenerationalId(workSpecId=de8990ee-2f36-44cc-8471-68e10e421857, generation=0) is already enqueued for processing
+12-23 20:11:57.344  1247  1735 I SystemMemoryMap: [activityrecognition] serialization complete (extras/values=0.00/0.00kb) [CONTEXT service_id=6 ]
+12-23 20:11:57.355  2405  2574 I ZipLPPopulator: #addNewFileGroups complete
+12-23 20:11:57.358  1710  3529 W ModernMediaScanner: Failed to visit /system/media: java.nio.file.NoSuchFileException: /system/media
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: OnAllowlistChangedListener failed
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: java.util.concurrent.CompletionException: com.android.server.appfunctions.allowlist.SystemAppFunctionAllowlistReader$AllowlistResponseException: Unable to resolve allowlist from remote source. (status: 3)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at java.util.concurrent.CompletableFuture.encodeThrowable(CompletableFuture.java:308)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at java.util.concurrent.CompletableFuture.completeThrowable(CompletableFuture.java:323)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at java.util.concurrent.CompletableFuture$UniAccept.tryFire(CompletableFuture.java:684)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at java.util.concurrent.CompletableFuture.postComplete(CompletableFuture.java:486)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at java.util.concurrent.CompletableFuture.completeExceptionally(CompletableFuture.java:2170)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at com.android.internal.infra.AndroidFuture.completeExceptionally(AndroidFuture.java:144)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at com.android.server.appfunctions.allowlist.SystemAppFunctionAllowlistReader$1.accept(SystemAppFunctionAllowlistReader.java:498)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at com.android.server.appfunctions.allowlist.SystemAppFunctionAllowlistReader$1.accept(SystemAppFunctionAllowlistReader.java:494)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at android.os.allowlist.AllowlistManager.lambda$queryAllowlist$1(AllowlistManager.java:420)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at android.os.allowlist.AllowlistManager$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: Caused by: com.android.server.appfunctions.allowlist.SystemAppFunctionAllowlistReader$AllowlistResponseException: Unable to resolve allowlist from remote source. (status: 3)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	at com.android.server.appfunctions.allowlist.SystemAppFunctionAllowlistReader$1.accept(SystemAppFunctionAllowlistReader.java:501)
+12-23 20:11:57.362   648  3530 W AppFunctionAllowlistReader: 	... 6 more
+12-23 20:11:57.365   648  3530 E AppFunctionAllowlistReader: Failed to fetch the remote allowlist.
+12-23 20:11:57.365   648  3530 E AppFunctionAllowlistReader: com.android.server.appfunctions.allowlist.SystemAppFunctionAllowlistReader$AllowlistResponseException: Unable to resolve allowlist from remote source. (status: 3)
+12-23 20:11:57.365   648  3530 E AppFunctionAllowlistReader: 	at com.android.server.appfunctions.allowlist.SystemAppFunctionAllowlistReader$1.accept(SystemAppFunctionAllowlistReader.java:501)
+12-23 20:11:57.365   648  3530 E AppFunctionAllowlistReader: 	at com.android.server.appfunctions.allowlist.SystemAppFunctionAllowlistReader$1.accept(SystemAppFunctionAllowlistReader.java:494)
+12-23 20:11:57.365   648  3530 E AppFunctionAllowlistReader: 	at android.os.allowlist.AllowlistManager.lambda$queryAllowlist$1(AllowlistManager.java:420)
+12-23 20:11:57.365   648  3530 E AppFunctionAllowlistReader: 	at android.os.allowlist.AllowlistManager$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+12-23 20:11:57.365   648  3530 E AppFunctionAllowlistReader: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:57.365   648  3530 E AppFunctionAllowlistReader: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:57.365   648  3530 E AppFunctionAllowlistReader: 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:57.365   648  1212 W ActivityManager: Skipping manifest association check for null package. SourceUid: -1, SourcePkg: null, TargetUid: 10150, TargetPkg: com.google.android.apps.pulse
+12-23 20:11:57.366   648  1435 D ConnectivityService: Returning UNBLOCKED NetworkInfo to uid=10150
+12-23 20:11:57.370  1710  3529 I MediaProvider: Scanned internal due to REASON_MOUNTED, found 0 items in 12ms, 0 inserts 0 updates 0 deletes
+12-23 20:11:57.387  1710  3529 W ModernMediaScanner: Failed to visit /oem/media: java.nio.file.NoSuchFileException: /oem/media
+12-23 20:11:57.387   648   678 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 10154, packageName = null, attributionTag = null, token = android.os.Binder@bf5f8ee, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-23 20:11:57.389   437  3538 I resolv  : GetAddrInfoHandler::run: {101 101 101 983141 10150 0}
+12-23 20:11:57.389   437  3539 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-23 20:11:57.389   437  3540 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-23 20:11:57.389   648   807 D WifiHealthMonitor: Run post-boot detection
+12-23 20:11:57.390   648   807 D WifiHealthMonitor: OS build version: sdk_gphone64_x86_64-userdebug 17 CE4A.260930.018 17096306 dev-keys Wifi stack version: 373040040 Wifi driver version: 1.0 Wifi firmware version: 1.0
+12-23 20:11:57.390   648   807 D WifiHealthMonitor: Fail to read systemInfoStats from memory
+12-23 20:11:57.390   648   807 D WifiHealthMonitor: Miss current software build info from memory
+12-23 20:11:57.390   648   807 D WifiHealthMonitor:  preBootScanTimeMs: -1
+12-23 20:11:57.390   648   807 D WifiHealthMonitor:  postBootScanTimeMs: 1798056691374
+12-23 20:11:57.390   648   807 D WifiHealthMonitor:  preBootScan 2G count: 0, Above2G count: 0
+12-23 20:11:57.390   648   807 D WifiHealthMonitor:  postBootScan 2G count: 1, Above2G count: 0
+12-23 20:11:57.390   648   807 D WifiHealthMonitor:  postBootAbnormalScanDetection: 0
+12-23 20:11:57.394  3487  3535 W JobInfo : Requested important-while-foreground flag for job0 is ignored and takes no effect
+12-23 20:11:57.396  2416  2416 W JobInfo : Job 'com.google.android.partnersetup/.RlzPingJobService#4097' has a deadline with no functional constraints. The deadline won't improve job execution latency. Consider removing the deadline.
+12-23 20:11:57.398  2405  2575 I fgsk    : #getInstalledPackages from MDD
+12-23 20:11:57.398  2405  2575 I fgsk    : #GetLanguagePackList
+12-23 20:11:57.398  2405  2575 I fgsk    : MDD.getFileGroupsByFilter(langpack-domain_xx-XX_ver_zipfile)
+12-23 20:11:57.401   648  1885 W JobInfo : Job 'com.google.android.partnersetup/.RlzPingJobService#4097' has a deadline with no functional constraints. The deadline won't improve job execution latency. Consider removing the deadline.
+12-23 20:11:57.405   648   721 D ConnectivityService: requestNetwork for uid/pid:1000/648 asUid: 10150 activeRequest: null callbackRequest: 123 [NetworkRequest [ REQUEST id=124, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|BLK
+12-23 20:11:57.406   442   442 D Zygote  : Forked child process 3541
+12-23 20:11:57.406  3541  3541 I libprocessgroup: Created cgroup /sys/fs/cgroup/apps/uid_10154
+12-23 20:11:57.406  3541  3541 I libprocessgroup: Created cgroup /sys/fs/cgroup/apps/uid_10154/pid_3541
+12-23 20:11:57.410  3541  3541 I Zygote  : Process 3541 created for com.google.android.configupdater
+12-23 20:11:57.410  3541  3541 I d.configupdater: Using generational CollectorTypeCMC GC.
+12-23 20:11:57.411  3541  3541 W d.configupdater: Unexpected CPU variant for x86: x86_64.
+12-23 20:11:57.411  3541  3541 W d.configupdater: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-23 20:11:57.413   648   679 I ActivityManager: Start proc 3541:com.google.android.configupdater/u0a154 for broadcast {com.google.android.configupdater/com.google.android.configupdater.carrierid.CarrierIdUpdateRequestReceiver}
+12-23 20:11:57.414   437  3540 I resolv  : res_cleartext_dns_send: used send_dg 182 terrno: 0
+12-23 20:11:57.414   437  3540 I resolv  : doQuery: rcode=0, ancount=8, return value=182
+12-23 20:11:57.418   511   511 I adbd    : adbd service requested 'shell,v2,raw:am instrument -w -r -e class com.presetcam.uitest.UserStylesPanelTest com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner'
+12-23 20:11:57.421   437  3539 I resolv  : res_cleartext_dns_send: used send_dg 278 terrno: 0
+12-23 20:11:57.421   437  3539 I resolv  : doQuery: rcode=0, ancount=8, return value=278
+12-23 20:11:57.436  1710  3529 I MediaProvider: Scanned internal due to REASON_MOUNTED, found 0 items in 49ms, 0 inserts 0 updates 0 deletes
+12-23 20:11:57.437   648   883 D ConnectivityService: requestNetwork for uid/pid:10150/3487 activeRequest: null callbackRequest: 125 [NetworkRequest [ REQUEST id=126, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 10150 RequestorPkg: com.google.android.apps.pulse UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC|BLK
+12-23 20:11:57.438   648  1973 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:57.438   648  1973 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:57.438   648  1973 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:57.444  3551  3551 W libprocessgroup: A JoinCgroup action in the SystemMemoryProcess profile is used for controller memory in the cgroup v2 hierarchy and will be ignored
+12-23 20:11:57.445  3551  3551 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/cpuctl/top-app/tasks: Permission denied
+12-23 20:11:57.445  3551  3551 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/blkio/tasks: Permission denied
+12-23 20:11:57.446  3551  3551 E libprocessgroup: set_timerslack_ns write failed: Operation not permitted
+12-23 20:11:57.447  1745  2154 I emoa    : (REDACTED) Hotword consumer guarding condition has changed: %s.
+12-23 20:11:57.448   648   807 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=124, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:57.448   648   807 V WifiNetworkFactory: Accepted network request NetworkRequest [ REQUEST id=124, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:57.450  1745  2096 I emkd    : (REDACTED) Hotword consumer configuration has changed: %s.
+12-23 20:11:57.450  1745  2096 I emlt    : (REDACTED) Configuration=%s changed; frontend=%s is not running.
+12-23 20:11:57.457  3541  3541 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-23 20:11:57.462  1710  1710 D PickerSyncController: Schedule enable cloud media query task.
+12-23 20:11:57.462   648   807 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=124, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:57.462   648   807 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=124, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:57.462   648   807 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=124, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:57.467   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-23 20:11:57.467   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:57.467   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:57.467   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:57.467   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:57.467   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:57.467   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:57.470   648   813 D ConnectivityService: NetReassign [124 : null → 101] [c 0] [a 13] [i 23]
+12-23 20:11:57.471   648   813 D TcpMetricsLogger: connect: uid=10150 netId=101 dst=[172.217.112.4]:443 latencyMs=17 err=0
+12-23 20:11:57.475  2405  2513 D WM-Processor: Work WorkGenerationalId(workSpecId=3022300c-6ce7-418e-b3eb-b11d29af7b2e, generation=0) is already enqueued for processing
+12-23 20:11:57.477  2405  2513 D WM-Processor: Work WorkGenerationalId(workSpecId=208b6f4c-7ab2-4390-8fa3-2c3b9d4909cd, generation=0) is already enqueued for processing
+12-23 20:11:57.480  1247  1371 W .gms.persistent: Verification of org.chromium.net.ExperimentalBidirectionalStream org.chromium.net.impl.CronetUrlRequestContext.a(java.lang.String, org.chromium.net.BidirectionalStream$Callback, java.util.concurrent.Executor, java.lang.String, java.util.List, int, boolean, java.util.Collection, boolean, int, boolean, int, long) took 125.639ms (4059.24 bytecodes/s) (0B arena alloc)
+12-23 20:11:57.486  1710  1710 D MediaProvider: Removing disabled package: com.google.android.gms.supervision from providers list if required.
+12-23 20:11:57.486  1710  1710 D PickerSyncLockManager: Trying to acquire lock com.android.providers.media.photopicker.sync.CloseableReentrantLock@f6f2a69[Unlocked]. Lock Name = CLOUD_PROVIDER_LOCK. Threads that may be waiting to acquire this lock = []
+12-23 20:11:57.486  1710  1710 D CloseableReentrantLock: Successfully acquired lock com.android.providers.media.photopicker.sync.CloseableReentrantLock@f6f2a69[Locked by thread main]. Lock Name = CLOUD_PROVIDER_LOCK. Threads that may be waiting to acquire this lock = []
+12-23 20:11:57.486  1710  1710 D CloseableReentrantLock: Successfully released lock com.android.providers.media.photopicker.sync.CloseableReentrantLock@f6f2a69[Unlocked]. Lock Name = CLOUD_PROVIDER_LOCK. Threads that may be waiting to acquire this lock = []
+12-23 20:11:57.499  1710  1710 D MediaProvider: Removing disabled package: com.android.devicelockcontroller from providers list if required.
+12-23 20:11:57.499  1710  1710 D PickerSyncLockManager: Trying to acquire lock com.android.providers.media.photopicker.sync.CloseableReentrantLock@f6f2a69[Unlocked]. Lock Name = CLOUD_PROVIDER_LOCK. Threads that may be waiting to acquire this lock = []
+12-23 20:11:57.499  1710  1710 D CloseableReentrantLock: Successfully acquired lock com.android.providers.media.photopicker.sync.CloseableReentrantLock@f6f2a69[Locked by thread main]. Lock Name = CLOUD_PROVIDER_LOCK. Threads that may be waiting to acquire this lock = []
+12-23 20:11:57.501  1710  1710 D CloseableReentrantLock: Successfully released lock com.android.providers.media.photopicker.sync.CloseableReentrantLock@f6f2a69[Unlocked]. Lock Name = CLOUD_PROVIDER_LOCK. Threads that may be waiting to acquire this lock = []
+12-23 20:11:57.507  2506  3442 D DownloadManager: [5] Finished with status SUCCESS
+12-23 20:11:57.512   648   807 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=126, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 10150 RequestorPkg: com.google.android.apps.pulse UnderlyingNetworks: Null] ]
+12-23 20:11:57.512   648   807 V WifiNetworkFactory: Accepted network request NetworkRequest [ REQUEST id=126, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 10150 RequestorPkg: com.google.android.apps.pulse UnderlyingNetworks: Null] ]
+12-23 20:11:57.512   648   807 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=126, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 10150 RequestorPkg: com.google.android.apps.pulse UnderlyingNetworks: Null] ]
+12-23 20:11:57.512   648   807 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=126, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 10150 RequestorPkg: com.google.android.apps.pulse UnderlyingNetworks: Null] ]
+12-23 20:11:57.512   648   807 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=126, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 10150 RequestorPkg: com.google.android.apps.pulse UnderlyingNetworks: Null] ]
+12-23 20:11:57.513  1247  3301 I NearbyPresence: dzga verified [!=] new request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: null, isNetworkConnected: false, isBluetoothEnabled false, workSource=WorkSource{}> does not equal to the old request null [CONTEXT service_id=317 ]
+12-23 20:11:57.519  1247  3301 I NearbyPresence: dzfo verified [!=] new request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: null, isNetworkConnected: false, isBluetoothEnabled false, workSource=WorkSource{}> does not equal to the old request null [CONTEXT service_id=317 ]
+12-23 20:11:57.527   648   813 D ConnectivityService: NetReassign [126 : null → 101] [c 0] [a 26] [i 6]
+12-23 20:11:57.532  2405  2575 I bjek    : Live eligibility: Not available yet.
+12-23 20:11:57.533  2405  2575 I aubb    : #maybeBackupOrRestore
+12-23 20:11:57.538  2273  2507 W ConfigurationContentLdr: ContentProvider query returned null cursor, using default values
+12-23 20:11:57.541  2405  2575 I ZipLPPopulator: #addNewFileGroups complete
+12-23 20:11:57.544  2405  2575 I auev    : Robin eligibility : Account is Pseudonymous type.
+12-23 20:11:57.544  1710  1710 D WM-RescheduleReceiver: Received intent Intent { act=android.intent.action.BOOT_COMPLETED flg=0x89000010 cmp=com.google.android.providers.media.module/androidx.work.impl.background.systemalarm.RescheduleReceiver (has extras) }
+12-23 20:11:57.545  2405  2574 I fgsk    : #getInstalledPackages from MDD
+12-23 20:11:57.545  2405  2574 I fgsk    : #GetLanguagePackList
+12-23 20:11:57.545  2405  2574 I fgsk    : MDD.getFileGroupsByFilter(langpack-domain_xx-XX_ver_zipfile)
+12-23 20:11:57.545  1599  3091 W ConfigurationContentLdr: ContentProvider query returned null cursor, using default values
+12-23 20:11:57.550  3546  3546 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-23 20:11:57.554  3546  3546 I AndroidRuntime: Using default boot image
+12-23 20:11:57.554  3546  3546 I AndroidRuntime: Leaving lock profiling enabled
+12-23 20:11:57.555  2405  2575 I auev    : User became ineligible due to one of checks failed on client
+12-23 20:11:57.557  3546  3546 I app_process: Core platform API enforcement reporting only by runtime option
+12-23 20:11:57.557  3546  3546 I app_process: Using generational CollectorTypeCMC GC.
+12-23 20:11:57.561  2405  2575 I aubb    : (REDACTED) optInSettingStatus value %s.
+12-23 20:11:57.565  1599  3091 I SmsRetrieverModuleInitI: enable sms code autofill feature components
+12-23 20:11:57.565  1710  1710 I MediaProvider: Invalidating LocalCallingIdentity cache for package com.google.android.gms. Reason: package android.intent.action.PACKAGE_CHANGED
+12-23 20:11:57.568  1599  3091 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.auth_api__phone"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:57.574   648   882 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:57.574   648   882 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:57.574   648   882 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:57.576   648   770 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+12-23 20:11:57.576   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-23 20:11:57.576   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:57.576   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:57.576   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:57.576   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:57.576   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:57.576   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:57.576   648   770 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-23 20:11:57.582   648   648 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+12-23 20:11:57.582   648   648 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-23 20:11:57.582  1599  2651 I NearbySharing: onBindSlice failed since shareTargets is empty
+12-23 20:11:57.582   648   648 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:57.582   648   648 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:57.582  1247  2495 W WearableService: onGetService: Wear is not available on this device. Calling package: com.google.android.googlequicksearchbox
+12-23 20:11:57.583   648   648 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:57.583  1247  3301 I NearbyPresence: dzgh verified [!=] new request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: null, isNetworkConnected: false, isBluetoothEnabled false, workSource=WorkSource{}> does not equal to the old request null [CONTEXT service_id=317 ]
+12-23 20:11:57.583   648   648 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:57.583   648   648 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:57.583   648   648 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:57.583   648   648 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-23 20:11:57.583   648   648 W Looper  : Slow dispatch took 230ms main app=system_server main=true group=FOREGROUND h=com.android.server.accessibility.AccessibilityManagerService$MainHandler c=com.android.server.accessibility.AccessibilityManagerService$$ExternalSyntheticLambda72@4650618 m=0
+12-23 20:11:57.583  1247  3301 E AbstractGmsTracer: Traced class shouldn't be obfuscated: dzhc [CONTEXT service_id=259 ]
+12-23 20:11:57.586   648   648 W Looper  : Slow delivery took 219ms main app=system_server main=true group=FOREGROUND h=com.android.server.power.Notifier$NotifierHandler c=com.android.server.power.Notifier$$ExternalSyntheticLambda2@56f1871 m=0
+12-23 20:11:57.586  1247  1371 D nativeloader: Configuring clns-10 for other apk . target_sdk_version=37, uses_libraries=ALL, library_path=/data/user_de/0/com.google.android.gms/app_chimera/m/00000001/CronetDynamite.apk!/lib/x86_64:/data/user_de/0/com.google.android.gms/app_chimera/m/00000001/CronetDynamite.apk!/lib/arm64-v8a, permitted_path=/data:/mnt/expand
+12-23 20:11:57.589   923  1033 D ControlsListingControllerImpl: Subscribing callback, service count: 0
+12-23 20:11:57.592   648   807 D WifiClientModeImpl[12410:wlan0]: updateLinkLayerStatsRssiSpeedFrequencyCapabilities rssi=-50 TxLinkspeed=1 freq=2437 RxLinkSpeed=2
+12-23 20:11:57.592  2405  2574 I auev    : Robin eligibility : Account is Pseudonymous type.
+12-23 20:11:57.592  2405  2574 I auev    : User became ineligible due to one of checks failed on client
+12-23 20:11:57.594  1247  3301 I NearbyPresence: dzhd verified [!=] new request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: null, isNetworkConnected: false, isBluetoothEnabled false, workSource=WorkSource{}> does not equal to the old request null [CONTEXT service_id=317 ]
+12-23 20:11:57.595  1247  2106 I GetConfigSnapshotOp: Succeeded but not registered: tiktok.directboot#com.google.android.tts [CONTEXT service_id=51 ]
+12-23 20:11:57.595   501   705 D libbinder.PermissionCache: checking android.permission.DUMP for uid=10218 => granted (534 us)
+12-23 20:11:57.599   648   807 D WifiClientModeImpl[12410:wlan0]: reported txKbps 12000 rxKbps 30000
+12-23 20:11:57.599  1247  2106 I GetConfigSnapshotOp: Succeeded but not registered: com.google.android.libraries.search.device#com.google.android.tts [CONTEXT service_id=51 ]
+12-23 20:11:57.605  2405  2405 D WM-WorkerWrapper: Starting work for com.google.apps.tiktok.contrib.work.TikTokListenableWorker
+12-23 20:11:57.605  2405  2405 D MddPeriodicWorker: PeriodicWorker: startWork
+12-23 20:11:57.610   648   807 D WifiDataStall: tx tput in kbps: -1
+12-23 20:11:57.610   648   807 D WifiDataStall: rx tput in kbps: -1
+12-23 20:11:57.611   648   807 V WifiConfigManager: Updating scan detail cache freq=2437 BSSID=02:15:b2:00:00:01 RSSI=-50 for "AndroidWifi"NONE
+12-23 20:11:57.611   648   807 E WifiDataStall: Ignore this poll. newStats: null txLinkSpeedMbps: 1 rxLinkSpeedMbps: 2 rssi: -50 connectionCapabilities: com.android.server.wifi.WifiNative$ConnectionCapabilities@7c159f0
+12-23 20:11:57.611  1599  3091 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.auth_api__phone"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:57.612  2405  2575 I evsg    : Running throttled refresh
+12-23 20:11:57.612  2405  2575 I evsg    : Running throttled refresh
+12-23 20:11:57.612  2405  2575 I evsg    : Running throttled refresh
+12-23 20:11:57.612  2405  2575 I evsg    : Running throttled refresh
+12-23 20:11:57.612  2405  2575 I evsg    : Running throttled refresh
+12-23 20:11:57.614  2779  2779 I RkpdBootReceiver: Caught boot intent, waking up.
+12-23 20:11:57.615  1247  1371 D nativeloader: Load /data/user_de/0/com.google.android.gms/app_chimera/m/00000001/CronetDynamite.apk!/lib/x86_64/libcronet.151.0.7922.83.so using isolated ns clns-10 (caller=/data/user_de/0/com.google.android.gms/app_chimera/m/00000001/CronetDynamite.apk!1): ok
+12-23 20:11:57.617   648  1435 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:57.617   648  1435 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:57.617   648  1435 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:57.619  2779  3563 D CompatChangeReporter: Compat change id reported: 458413887; UID 10231; state: ENABLED
+12-23 20:11:57.622   648   807 D WifiThroughputPredictor:  utilization (LLS) 80 isBluetoothConnected: false final utilization: 80
+12-23 20:11:57.622   648   807 D WifiThroughputPredictor:  BW: 0 RSSI: -50 Nss: 1 Mode: 1 symDur: 4000 snrDb 30 bitPerTone: 4500 rate: 54 throughput: 37
+12-23 20:11:57.622   648   807 D WifiThroughputPredictor:  utilization (LLS) 80 isBluetoothConnected: false final utilization: 80
+12-23 20:11:57.622   648   807 D WifiThroughputPredictor:  BW: 0 RSSI: -50 Nss: 1 Mode: 1 symDur: 4000 snrDb 30 bitPerTone: 4500 rate: 54 throughput: 37
+12-23 20:11:57.634  2779  2779 I RkpdSettings: Setting ID
+12-23 20:11:57.636  2779  2779 I RkpdBootReceiver: Queueing a one-time provisioning job for widevine provisioning.
+12-23 20:11:57.641  2405  2574 I evsg    : Running throttled refresh
+12-23 20:11:57.641  2405  2574 I evsg    : Running throttled refresh
+12-23 20:11:57.641  2405  2574 I evsg    : Running throttled refresh
+12-23 20:11:57.641  2405  2574 I evsg    : Running throttled refresh
+12-23 20:11:57.641   648  1602 V MediaMetricsManagerService: in system server's mediametrics plugin to get pkg name for uid=1013
+12-23 20:11:57.642   648   807 I MlConnectedScorer: 1. stats.getStatusDataStall()=0
+12-23 20:11:57.642   648   807 I MlConnectedScorer: 2. stats.getStatusDataStall()=0
+12-23 20:11:57.642   648   807 I MlConnectedScorer: handleL2DataStallInMlScorer is true, shouldBlockBssid=false mBlockCurrentBssid=false
+12-23 20:11:57.642   648   807 D WifiScoreCard: BSSID update SIGNAL_POLL ID: 432516172 SSID: "AndroidWifi", BSSID: 02:15:b2:00:00:01, MAC: 02:15:b2:00:00:00, IP: /10.0.2.16, Security type: 0, Supplicant state: COMPLETED, Wi-Fi standard: legacy, RSSI: -50, Link speed: 1Mbps, Tx Link speed: 1Mbps, Max Supported Tx Link speed: 54Mbps, Calculated Tx : 0Mbps, Rx Link speed: 2Mbps, Max Supported Rx Link speed: 54Mbps, Calculated Rx : 0Mbps, Frequency: 2437MHz, Net ID: 0, Metered hint: false, score: 100, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: 1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none>"AndroidWifi"openMLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>, Vendor Data: <none>
+12-23 20:11:57.646   648   807 D WifiScoreCard: txRate: 41 txSpeed: 1
+12-23 20:11:57.647   648   807 D WifiScoreCard: network update SIGNAL_POLL "AndroidWifi" ID: 1125680712 RSSI -50 txSpeed 1
+12-23 20:11:57.647   437   458 I netd    : setProcSysNet(4, 2, wlan0, retrans_time_ms, 750) <0.05ms>
+12-23 20:11:57.647   437   458 I netd    : setProcSysNet(4, 2, wlan0, ucast_solicit, 5) <0.01ms>
+12-23 20:11:57.647   437   458 I netd    : setProcSysNet(6, 2, wlan0, retrans_time_ms, 750) <0.02ms>
+12-23 20:11:57.647   437   458 I netd    : setProcSysNet(6, 2, wlan0, ucast_solicit, 5) <0.01ms>
+12-23 20:11:57.648  1599  3091 I SmsRetrieverModuleInitI: enable sms code browser feature components
+12-23 20:11:57.648   648   807 D WifiClientModeImpl[12410:wlan0]:  ClientModeImpl$L2ConnectedState screen=on 1 0 "AndroidWifi" 02:15:b2:00:00:01 rssi=-50 f=2437 sc=100 link=1 tx=40.9, 0.0, 0.0 rx=106.5 bcn=0 [on:0 tx:0 rx:0 period:3061] from screen [on:0 period:-1534579376] score=100
+12-23 20:11:57.650  3546  3546 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-23 20:11:57.652  1599  3091 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.auth_api__phone"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:57.653   648  1988 W ActivityManager: Slow operation: 52ms so far, now at attachApplicationLocked: after updateOomAdjLocked
+12-23 20:11:57.656  1003  1163 D IpClient/wlan0: interfaceLinkStateChanged: ifindex 15 up
+12-23 20:11:57.657   648  1988 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:57.657   648  1988 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:57.657   648  1988 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:57.659   437   458 I netd    : setProcSysNet(4, 2, wlan0, retrans_time_ms, 750) <0.05ms>
+12-23 20:11:57.661   437   458 I netd    : setProcSysNet(4, 2, wlan0, ucast_solicit, 10) <0.02ms>
+12-23 20:11:57.662   437   458 I netd    : setProcSysNet(6, 2, wlan0, retrans_time_ms, 750) <0.03ms>
+12-23 20:11:57.662   437   458 I netd    : setProcSysNet(6, 2, wlan0, ucast_solicit, 10) <0.01ms>
+12-23 20:11:57.663  3546  3546 D nativeloader: Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:57.663  3546  3546 D app_process: u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/10/icu") succeeded. 
+12-23 20:11:57.663  3546  3546 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt78l.dat
+12-23 20:11:57.663   437   458 I netd    : setProcSysNet(4, 2, wlan0, retrans_time_ms, 750) <0.02ms>
+12-23 20:11:57.665  3251  3564 W vicediagnostics: Could not open the profile file: /data/misc/profiles/ref/com.android.devicediagnostics/primary.prof: No such file or directory
+12-23 20:11:57.665  3546  3546 D nativeloader: Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:57.666  3546  3546 D nativeloader: Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:57.666  3546  3546 I app_process: Priority-to-niceness mapping: 19, 16, 13, 10, 0, -2, -4, -5, -6, -8
+12-23 20:11:57.666  3546  3546 W app_process: Unexpected CPU variant for x86: x86_64.
+12-23 20:11:57.666  3546  3546 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-23 20:11:57.667   437   458 I netd    : setProcSysNet(4, 2, wlan0, ucast_solicit, 10) <0.22ms>
+12-23 20:11:57.669   437   458 I netd    : setProcSysNet(6, 2, wlan0, retrans_time_ms, 750) <0.02ms>
+12-23 20:11:57.670  1247  3305 I NearbySharing: Granted slice and uri permissions to android
+12-23 20:11:57.670   437   458 I netd    : setProcSysNet(6, 2, wlan0, ucast_solicit, 10) <0.02ms>
+12-23 20:11:57.672  1003  1163 D IpClient/wlan0: interfaceLinkStateChanged: ifindex 15 up
+12-23 20:11:57.675  2273  2732 I evsg    : Scheduling next refresh
+12-23 20:11:57.683  2405  3475 D WM-WorkConstraintsTrack: NetworkRequestConstraintController onCapabilitiesChanged callback
+12-23 20:11:57.687  1773  3121 I AiAiEcho: Settings changed for uri: content://settings/secure/nearby_sharing_component
+12-23 20:11:57.691  1599  3091 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.auth_authzen__phone"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:57.692   648  1435 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:57.692   648  1435 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:57.692   648  1435 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:57.693   648   648 I CertificateTransparency: No log lists exist currently.
+12-23 20:11:57.695  2405  2620 I evsg    : Scheduling next refresh
+12-23 20:11:57.695  2405  2620 I evsg    : Scheduling next refresh
+12-23 20:11:57.695  2405  2620 I evsg    : Scheduling next refresh
+12-23 20:11:57.697  3546  3546 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-23 20:11:57.697   648   813 D TcpMetricsLogger: connect: uid=10218 netId=101 dst=[127.0.0.1]:7810 latencyMs=0 err=111
+12-23 20:11:57.697  3546  3546 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-23 20:11:57.698  2405  2620 I evsg    : Scheduling next refresh
+12-23 20:11:57.698  2405  2620 I evsg    : Scheduling next refresh
+12-23 20:11:57.698  2405  2620 I evsg    : Scheduling next refresh
+12-23 20:11:57.698  2405  2620 I evsg    : Scheduling next refresh
+12-23 20:11:57.698  2405  2620 I evsg    : Scheduling next refresh
+12-23 20:11:57.698  2405  2620 I evsg    : Scheduling next refresh
+12-23 20:11:57.698  2405  2620 I fgoa    : MDD.MigrationProxyPopulator.refreshFileGroups
+12-23 20:11:57.698  2405  2620 E SingleDataFileGroupPop: Failed to add file group 
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: #scheduleLanguagePackDeletion
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: gczd: MEDIUM
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at fgsu.a(PG:22)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at dynm.y(PG:24)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at dynm.A(PG:1)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at dynm.h(PG:19)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at dynm.p(PG:1)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at evtm.p(PG:16)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at dzdw.a(PG:13)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at ftyo.a(PG:17)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at gexo.a(PG:3)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at gewt.run(PG:19)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at gexq.run(PG:5)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at dnhr.run(PG:5)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at dngx.run(PG:31)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: 	at dnit.run(PG:62)
+12-23 20:11:57.698  2405  2620 I ZipLPPopulator: #addNewFileGroups
+12-23 20:11:57.698  2405  2620 I fgsk    : #getDownloadableLanguagePacks
+12-23 20:11:57.698  2405  2620 I fgtb    : (REDACTED) Loaded languagepack (LP) flag value from latest config %s: %s
+12-23 20:11:57.700   648   648 I CertificateTransparency: New logs installed at /data/misc/keychain/ct/v3/logs-103.1
+12-23 20:11:57.700  3546  3546 I AconfigPackage: android.media.swcodec.flags is mapped to com.android.media.swcodec
+12-23 20:11:57.700  3546  3546 I AconfigPackage: com.android.permission.flags is mapped to com.android.permission
+12-23 20:11:57.700  3546  3546 I AconfigPackage: com.android.permissioncontroller.flags is mapped to com.android.permission
+12-23 20:11:57.700  3546  3546 I AconfigPackage: com.google.android.widevine.flags is mapped to com.google.android.widevine
+12-23 20:11:57.700  3546  3546 I AconfigPackage: com.android.icu is mapped to com.android.i18n
+12-23 20:11:57.701  1773  2152 I AiAiEcho: Predicting[0]:  [CONTEXT sampling_count=5 ]
+12-23 20:11:57.701  1773  2152 I AiAiEcho: EchoTargets: 
+12-23 20:11:57.701  1773  2152 I AiAiEcho: Filtered by AiAi flag check: 
+12-23 20:11:57.701  1773  2152 I AiAiEcho: [CONTEXT ratelimit_period="10 SECONDS" ]
+12-23 20:11:57.701  1599  2794 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=null serviceId=36
+12-23 20:11:57.701  1773  2152 I AiAiEcho: #remoteViewsTwiddler: feature disabled.
+12-23 20:11:57.701  1773  2152 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface ambientcue with targets# 0 (types=[])
+12-23 20:11:57.702   648  1988 D ConnectivityService: requestNetwork for uid/pid:10218/1247 activeRequest: null callbackRequest: 127 [NetworkRequest [ TRACK_DEFAULT id=128, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10218 RequestorUid: 10218 RequestorPkg: com.google.android.gms UnderlyingNetworks: Null] ], NetworkRequest [ REQUEST id=129, [ Transports: SATELLITE Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10218 RequestorUid: 10218 RequestorPkg: com.google.android.gms UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC|LP
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.appsearch.flags is mapped to com.android.appsearch
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.uprobestats.flags is mapped to com.android.uprobestats
+12-23 20:11:57.702  3546  3546 I AconfigPackage: android.uprobestats.mainline.flags is mapped to com.android.uprobestats
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.crashrecovery.flags is mapped to com.android.crashrecovery
+12-23 20:11:57.702  3546  3546 I AconfigPackage: android.provider.flags is mapped to com.android.configinfrastructure
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.server.deviceconfig is mapped to com.android.configinfrastructure
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.art.flags is mapped to com.android.art
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.art.rw.flags is mapped to com.android.art
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.libcore is mapped to com.android.art
+12-23 20:11:57.702  3546  3546 I AconfigPackage: android.telecom.flags is mapped to com.android.telephonycore
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.internal.telecom.flags is mapped to com.android.telephonycore
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.telephony.flags is mapped to com.android.telephonycore
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.media.extractor.flags is mapped to com.android.media
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.media.metrics.flags is mapped to com.android.media
+12-23 20:11:57.702  3546  3546 I AconfigPackage: com.android.media.mainline.flags is mapped to com.android.media
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.wifi.flags is mapped to com.android.wifi
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.org.conscrypt.flags is mapped to com.android.conscrypt
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.org.conscrypt.net.flags is mapped to com.android.conscrypt
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.healthfitness.flags is mapped to com.android.healthfitness
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.healthfitness.beta is mapped to com.android.healthfitness
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.ipsec.flags is mapped to com.android.ipsec
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.nfc.module.flags is mapped to com.android.nfcservices
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.nfc.module.nonexported.flags is mapped to com.android.nfcservices
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.scheduling.flags is mapped to com.android.scheduling
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.adbd.flags is mapped to com.android.adbd
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.bluetooth.beta.flags is mapped to com.android.bt
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.bluetooth.flags is mapped to com.android.bt
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.devicelock.flags is mapped to com.android.devicelock
+12-23 20:11:57.703  3546  3546 I AconfigPackage: android.os.profiling is mapped to com.android.profiling
+12-23 20:11:57.703  3546  3546 I AconfigPackage: android.os.profiling.anomaly.beta.flags is mapped to com.android.profiling
+12-23 20:11:57.703  3546  3546 I AconfigPackage: android.os.profiling.anomaly.flags is mapped to com.android.profiling
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.os.statsd.flags is mapped to com.android.os.statsd
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.webapp.flags is mapped to com.android.webapp
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.rkpd.flags is mapped to com.android.rkpd
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.cellbroadcastreceiver.flags is mapped to com.android.cellbroadcast
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.adservices.flags is mapped to com.android.adservices
+12-23 20:11:57.703  3546  3546 I AconfigPackage: com.android.sdksandbox.flags is mapped to com.android.adservices
+12-23 20:11:57.703  3546  3546 I AconfigPackage: android.app.sdksandbox.flags is mapped to com.android.adservices
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.uwb.flags is mapped to com.android.uwb
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.ranging.flags is mapped to com.android.uwb
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.npumanager is mapped to com.android.npumanager
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.signature.flags is mapped to com.android.mediaprovider
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.providers.media.flags is mapped to com.android.mediaprovider
+12-23 20:11:57.704  3546  3546 I AconfigPackage: android.graphics.pdf.flags is mapped to com.android.mediaprovider
+12-23 20:11:57.704  3546  3546 I AconfigPackage: android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.tethering.mainline.beta is mapped to com.android.tethering
+12-23 20:11:57.704  3546  3546 I AconfigPackage: android.net.http is mapped to com.android.tethering
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.tethering.readonly.flags is mapped to com.android.tethering
+12-23 20:11:57.704  3546  3546 I AconfigPackage: android.net.vcn is mapped to com.android.tethering
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.net.flags is mapped to com.android.tethering
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.tethering.flags is mapped to com.android.tethering
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.tethering.beta.test is mapped to com.android.tethering
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.nearby.flags is mapped to com.android.tethering
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.net.thread.flags is mapped to com.android.tethering
+12-23 20:11:57.704  3546  3546 I AconfigPackage: android.net.http.flags is mapped to com.android.tethering
+12-23 20:11:57.704  3546  3546 I AconfigPackage: com.android.system.virtualmachine.flags is mapped to com.android.virt
+12-23 20:11:57.704  3546  3546 E FeatureFlagsImplExport: android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
+12-23 20:11:57.704   648   648 W ContextImpl: Calling a method in the system process without a qualified user: com.android.server.net.ct.CertificateTransparencyDownloader.handleContentDownloadCompleted:217
+12-23 20:11:57.706  1599  3091 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.auth_authzen__phone"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:57.706   648  1435 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:57.706   648  1435 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:57.706   648  1435 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:57.707   648   883 V MediaMetricsManagerService: in system server's mediametrics plugin to get pkg name for uid=1013
+12-23 20:11:57.707   648   813 D ConnectivityService: NetReassign [128 : null → 101] [c 0] [a 0] [i 0]
+12-23 20:11:57.710  3546  3546 D UiAutomationConnection: Created on user UserHandle{0}
+12-23 20:11:57.711  2779  2916 W JobInfo : Requested important-while-foreground flag for job0 is ignored and takes no effect
+12-23 20:11:57.711  2779  2916 D WM-SystemJobScheduler: Scheduling work ID 11e586e2-6dfa-4ac9-b306-6aa5a54c3303 (com.android.rkpdapp.provisioner.PeriodicProvisioner), Job ID 0
+12-23 20:11:57.715  1773  1773 W JobService: onNetworkChanged() not implemented in com.google.android.apps.miphone.aiai.common.superpacks.impl.AiAiPersistentDownloadJobService. Must override in a subclass.
+12-23 20:11:57.717  1003  1163 D IpClient/wlan0: interfaceLinkStateChanged: ifindex 15 up
+12-23 20:11:57.717  2405  2405 W JobService: onNetworkChanged() not implemented in androidx.work.impl.background.systemjob.SystemJobService. Must override in a subclass.
+12-23 20:11:57.717   648   648 W Looper  : Slow dispatch took 131ms main app=system_server main=true group=FOREGROUND h=android.app.ActivityThread$H c=android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0@a4f7d53 m=0
+12-23 20:11:57.718   648   943 D ConnectivityService: requestNetwork for uid/pid:1000/648 asUid: 10231 activeRequest: null callbackRequest: 131 [NetworkRequest [ REQUEST id=132, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10231 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|BLK
+12-23 20:11:57.718   648   883 W ActivityManager: Unable to find instrumentation info for: ComponentInfo{com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner}
+12-23 20:11:57.720  1599  2570 I Auth.Api.Credentials: [WebauthnCredentialDataClient#subscribe()] Operation started. [CONTEXT service_id=68 ]
+12-23 20:11:57.726  2779  2916 D WM-GreedyScheduler: Starting tracking for 11e586e2-6dfa-4ac9-b306-6aa5a54c3303
+12-23 20:11:57.728  2779  2916 W JobInfo : Requested important-while-foreground flag for job1 is ignored and takes no effect
+12-23 20:11:57.728  2779  2916 D WM-SystemJobScheduler: Scheduling work ID d7e95675-01b0-4fe5-9946-44b54047dc4e (com.android.rkpdapp.provisioner.WidevineProvisioner), Job ID 1
+12-23 20:11:57.729   648  1973 V MediaMetricsManagerService: in system server's mediametrics plugin to get pkg name for uid=1013
+12-23 20:11:57.733  3546  3546 I app_process: System.exit called, status: 1
+12-23 20:11:57.733  3546  3546 I AndroidRuntime: VM exiting with result code 1.
+12-23 20:11:57.733   648  1885 V MediaMetricsManagerService: in system server's mediametrics plugin to get pkg name for uid=1013
+12-23 20:11:57.734  2779  2916 D WM-GreedyScheduler: Starting tracking for d7e95675-01b0-4fe5-9946-44b54047dc4e,11e586e2-6dfa-4ac9-b306-6aa5a54c3303
+12-23 20:11:57.734  1599  3091 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.auth_authzen__phone"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:57.739   648  1435 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:57.739   648  1435 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:57.739   648  1435 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:57.743  2779  2916 D WM-ConstraintTracker: BatteryChargingTracker: initial state = true
+12-23 20:11:57.743  2779  2916 D WM-BrdcstRcvrCnstrntTrc: BatteryChargingTracker: registering receiver
+12-23 20:11:57.746  2405  2575 I aubb    : (REDACTED) oobeCompleted %s
+12-23 20:11:57.747   648   813 D TcpMetricsLogger: connect: uid=10218 netId=101 dst=[127.0.0.1]:6790 latencyMs=0 err=111
+12-23 20:11:57.749   648   813 D TcpMetricsLogger: connect: uid=10218 netId=101 dst=[127.0.0.1]:6791 latencyMs=0 err=111
+12-23 20:11:57.751  2405  2575 I ayuk    : OptInSetting is UNKNOWN or UNRECOGNIZED [CONTEXT ratelimit_period="10 SECONDS" ]
+12-23 20:11:57.751   648   813 D TcpMetricsLogger: connect: uid=10218 netId=101 dst=[172.217.119.4]:443 latencyMs=20 err=0
+12-23 20:11:57.751  2405  2575 I astp    : Device not matched [CONTEXT ratelimit_period="10 SECONDS" ]
+12-23 20:11:57.752  1247  3301 I NearbyPresence: MdnsServerProviderController is not enabled or requested [CONTEXT service_id=317 ]
+12-23 20:11:57.752  1247  3301 I NearbyPresence: BleAdvertiseProviderController: request.isRequested() false [CONTEXT service_id=317 ]
+12-23 20:11:57.752  1247  3301 I NearbyPresence: BroadcastEngineImplV1: Overriding the broadcastV1 request to : BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: [-83, -75, 57, 1, 64, -80, -61, 120], isNetworkConnected: false, isBluetoothEnabled false, workSource=WorkSource{}> [CONTEXT service_id=317 ]
+12-23 20:11:57.754   923   923 D ViewFlipper: updateRunning() mVisible=false, mStarted=false, mInhibited=false, mRunning=false, mInhibited=false, flipNow=false, mFlipInterval=3000, view=com.android.keyguard.KeyguardSecurityViewFlipper{539b33b V.E...... ......ID 0,181-1080,2242 #7f0a0a36 app:id/view_flipper}, parent=com.android.keyguard.KeyguardSecurityContainer{8cf7a58 V.E...... ......ID 0,0-1080,2400 #7f0a04aa app:id/keyguard_security_container}
+12-23 20:11:57.758   648   813 D ConnectivityService: NetReassign [no changes] [c 4] [a 0] [i 0]
+12-23 20:11:57.759  1247  3305 I NearbySharing: Granted slice and uri permissions to com.google.android.apps.nbu.files
+12-23 20:11:57.761   648   721 W ApplicationInfo: Large ApplicationInfo parcel: size=20268 package=com.google.android.googlequicksearchbox sharedLibs=4 resDirs=2 overlayPaths=2
+12-23 20:11:57.761   648   721 W PackageInfo: Large parcel: size=31128 pkg=com.google.android.googlequicksearchbox uid=10149 prov=10604(28) prevAllowSquashing=false
+12-23 20:11:57.761  1599  3428 W Conscrypt: Could not set socket write timeout: java.net.SocketException: Socket closed
+12-23 20:11:57.761  1599  3428 W Conscrypt: 	at com.google.android.gms.org.conscrypt.Platform.setSocketWriteTimeout(:com.google.android.gms@263237038@26.32.37 (260800-975129007):204)
+12-23 20:11:57.761  1599  3428 W Conscrypt: 	at com.google.android.gms.org.conscrypt.ConscryptFileDescriptorSocket.setSoWriteTimeout(:com.google.android.gms@263237038@26.32.37 (260800-975129007):4)
+12-23 20:11:57.762   648   678 D OomAdjuster: Not killing cached processes
+12-23 20:11:57.763  2405  2575 I aubb    : #backupOptInStatusInMainPreferences
+12-23 20:11:57.763  2405  2575 I aubb    : (REDACTED) backed up value %s to shared preferences for accountId %s
+12-23 20:11:57.765  2405  2574 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:57.766  2405  2575 W fdqf    : No available dsp hotword properties, skip geller sync.
+12-23 20:11:57.766  2405  2575 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:57.766  2405  2575 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:57.767  2405  2575 I ayuk    : #getOobeStatus: BeforeOobe [CONTEXT ratelimit_period="10 SECONDS" ]
+12-23 20:11:57.767  2405  2575 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:57.767  2405  2575 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:57.768  2405  2575 I aopk    : #isGeminiDefaultSystemFeatureEnabled: false
+12-23 20:11:57.769  2779  2916 D WM-ConstraintTracker: BatteryNotLowTracker: initial state = true
+12-23 20:11:57.769  2779  2916 D WM-BrdcstRcvrCnstrntTrc: BatteryNotLowTracker: registering receiver
+12-23 20:11:57.774   648   648 W Looper  : Drained
+12-23 20:11:57.774  3035  3044 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-23 20:11:57.779  2779  2916 D WM-WorkConstraintsTrack: NetworkRequestConstraintController register shared callback
+12-23 20:11:57.779   648   943 D ConnectivityService: requestNetwork for uid/pid:10231/2779 activeRequest: null callbackRequest: 133 [NetworkRequest [ REQUEST id=134, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10231 RequestorUid: 10231 RequestorPkg: com.google.android.rkpdapp UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|NC|BLK
+12-23 20:11:57.780  2405  2574 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:57.781  1388  1409 W libbinder.Binder: Binder transaction to android.content.IContentProvider, function: UNKNOWN_FUNCTION_NAME, code: 1, took 1203ms. Data bytes: 884 Reply bytes: 476 Flags: 18
+12-23 20:11:57.782   648   731 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:57.782   648   731 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:57.782   648   731 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:57.782   511   511 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-d''
+12-23 20:11:57.784  2779  2915 D WM-PackageManagerHelper: androidx.work.impl.background.systemalarm.RescheduleReceiver enabled
+12-23 20:11:57.789   501   501 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-23 20:11:57.791  2405  2575 I auev    : (REDACTED) Robin eligibility : Robin is ineligible failure reasons: %s
+12-23 20:11:57.792   501   546 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-23 20:11:57.792   501   546 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-23 20:11:57.792   501   546 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-23 20:11:57.798  2477  2855 I HttpGrpcBindableService: Downloading requested for URL 'https://storage.googleapis.com/captions/captions_i18n_v0_20210623_manifest.json'
+12-23 20:11:57.799  2405  2574 I auev    : (REDACTED) Robin eligibility : Robin is ineligible failure reasons: %s
+12-23 20:11:57.803   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-23 20:11:57.803   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:57.803   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:57.803   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:57.803   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:57.803   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:57.803   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:57.803   648   770 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+12-23 20:11:57.804   648   813 D ConnectivityService: NetReassign [132 : null → 101] [c 1] [a 0] [i 0]
+12-23 20:11:57.804  1745  2219 I aopo    : (REDACTED) Robin eligibility #evaluate: isEnabled = %s failure reasons: %s
+12-23 20:11:57.805  2779  3581 D WM-WorkConstraintsTrack: NetworkRequestConstraintController onCapabilitiesChanged callback
+12-23 20:11:57.805  2779  3581 D WM-WorkConstraintsTrack: Not dispatching constraint state yet: isBlocked=null, capabilitiesInitialized=true
+12-23 20:11:57.805  2779  3581 D WM-WorkConstraintsTrack: NetworkRequestConstraintController onBlockedStatusChanged callback false
+12-23 20:11:57.805   648   807 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=132, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10231 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:57.805   648   807 V WifiNetworkFactory: Accepted network request NetworkRequest [ REQUEST id=132, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10231 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:57.805   648   807 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=132, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10231 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:57.805   648   807 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=132, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10231 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:57.805   648   807 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=132, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10231 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:57.805  2779  2916 D WM-GreedyScheduler: Constraints met: Scheduling work ID WorkGenerationalId(workSpecId=11e586e2-6dfa-4ac9-b306-6aa5a54c3303, generation=0)
+12-23 20:11:57.806  2779  2916 D WM-GreedyScheduler: Constraints met: Scheduling work ID WorkGenerationalId(workSpecId=d7e95675-01b0-4fe5-9946-44b54047dc4e, generation=0)
+12-23 20:11:57.806  1745  2219 I aody    : Robin not enabled
+12-23 20:11:57.806  1745  2219 I ekns    : (REDACTED) Robin invocation path changed: %s
+12-23 20:11:57.806  1745  2219 I anvb    : Assistant backend selected for headphone invocations.
+12-23 20:11:57.808  1745  2219 I aohl    : (REDACTED) #FCF: Preferred assistant locale set %s 
+12-23 20:11:57.808  1745  2154 I aohl    : (REDACTED) #FCF: Preferred assistant locale set %s 
+12-23 20:11:57.810  2779  2916 D WM-Processor: Processor: processing WorkGenerationalId(workSpecId=11e586e2-6dfa-4ac9-b306-6aa5a54c3303, generation=0)
+12-23 20:11:57.812  2779  2916 D WM-Processor: Processor: processing WorkGenerationalId(workSpecId=d7e95675-01b0-4fe5-9946-44b54047dc4e, generation=0)
+12-23 20:11:57.814   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-23 20:11:57.814   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:57.814   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:57.814   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:57.814   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:57.814   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:57.814   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:57.814   648   770 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:57.816   648   770 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-23 20:11:57.817  2779  2779 D WM-WorkerWrapper: Starting work for com.android.rkpdapp.provisioner.PeriodicProvisioner
+12-23 20:11:57.817  2779  2915 I RkpdPeriodicProvisioner: Waking up; waiting to check provisioning state.
+12-23 20:11:57.817  2779  2915 I RkpdPeriodicProvisioner: Checking provisioning state.
+12-23 20:11:57.826   923   937 I HWUI    : Davey! duration=2803ms; Flags=0, FrameTimelineVsyncId=4286, IntendedVsync=48644493980, Vsync=50861160558, InputEventId=0, HandleInputStart=50869613985, AnimationStart=50869617011, PerformTraversalsStart=51376612486, DrawStart=51392653259, FrameDeadline=50611160568, FrameStartTime=50868396124, FrameInterval=16666666, WorkloadTarget=16666666, AnimationTime=50861160558, AnimationCounter=-1, SyncQueued=51392770883, SyncStart=51392814853, IssueDrawCommandsStart=51392909446, SwapBuffers=51398360721, FrameCompleted=51448419656, DequeueBufferDuration=6460, QueueBufferDuration=49373730, GpuCompleted=51411353602, SwapBuffersCompleted=51448419656, DisplayPresentTime=0, CommandSubmissionCompleted=51398360721, 
+12-23 20:11:57.826  2779  2779 D WM-WorkerWrapper: Starting work for com.android.rkpdapp.provisioner.WidevineProvisioner
+12-23 20:11:57.828  3035  3044 W libc    : Access denied finding property "service.adb.tls.port"
+--------- beginning of kernel
+12-23 20:11:57.984     0     0 I servicemanager: Caller(pid=2779,uid=10231,sid=u:r:rkpdapp:s0:c231,c256,c512,c768) Found android.hardware.security.keymint.IRemotelyProvisionedComponent/default in device VINTF manifest.
+12-23 20:11:57.996     0     0 I logd    : logdr: UID=2000 GID=2000 PID=3582 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-23 20:11:57.840  3541  3541 D nativeloader: InitLlndkLibrariesProduct: libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libRS.so:libandroid_net.so:libapexsupport.so:libavf.so:libbinder_ndk.so:libc.so:libcamera_metadata.so:libcgrouprc.so:libclang_rt.asan-x86_64-android.so:libcom.android.tethering.connectivity_native.so:libdl.so:libft2.so:liblog.so:libm.so:libmediandk.so:libnativewindow.so:libneuralnetworks.so:libnpumanager.so:libselinux.so:libsync.so:libvendorsupport.so:libvndksupport.so:libvulkan.so:libwrapfd.so
+12-23 20:11:57.840  3541  3541 D nativeloader: Configuring product-clns-9 for unbundled product apk /product/priv-app/ConfigUpdater/ConfigUpdater.apk. target_sdk_version=36, uses_libraries=, library_path=/product/priv-app/ConfigUpdater/lib/x86_64:/product/lib64:/system/product/lib64, permitted_path=/data:/mnt/expand:/data/user/0/com.google.android.configupdater:/product/lib64:/system/product/lib64
+12-23 20:11:57.840  3541  3541 D nativeloader: InitVndkspLibrariesProduct: VNDK is deprecated with product

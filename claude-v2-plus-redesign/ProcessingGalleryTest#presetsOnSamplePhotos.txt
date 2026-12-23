@@ -1,0 +1,1 @@
+onError: commandError=true message=INSTRUMENTATION_FAILED: com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner

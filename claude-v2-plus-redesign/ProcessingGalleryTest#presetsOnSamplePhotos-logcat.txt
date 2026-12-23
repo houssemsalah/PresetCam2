@@ -1,0 +1,766 @@
+--------- beginning of main
+12-23 20:11:53.659  1335  2697 W ContextImpl: Failed to ensure /data/user/0/com.google.android.gsf/shared_prefs (package:com.google.android.gsf, procUid:10218, procUserId:0, ctxUser:0, lockState: UNLOCKED)
+12-23 20:11:53.659  1335  2697 W ContextImpl: android.system.ErrnoException: mkdir failed: EACCES (Permission denied)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at libcore.io.Linux.mkdir(Native Method)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at libcore.io.ForwardingOs.mkdir(ForwardingOs.java:354)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at libcore.io.BlockGuardOs.mkdir(BlockGuardOs.java:259)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at libcore.io.ForwardingOs.mkdir(ForwardingOs.java:354)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at android.system.Os.mkdir(Os.java:476)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at android.app.ContextImpl.ensurePrivateDirExists(ContextImpl.java:941)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at android.app.ContextImpl.ensurePrivateDirExists(ContextImpl.java:932)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at android.app.ContextImpl.ensurePrivateDirExists(ContextImpl.java:913)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at android.app.ContextImpl.getPreferencesDir(ContextImpl.java:865)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at android.app.ContextImpl.getSharedPreferencesPath(ContextImpl.java:1211)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at android.app.ContextImpl.getSharedPreferences(ContextImpl.java:676)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at bfrn.f(:com.google.android.gms@263237038@26.32.37 (260800-975129007):10)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at bfrn.c(:com.google.android.gms@263237038@26.32.37 (260800-975129007):1)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at bfrn.b(:com.google.android.gms@263237038@26.32.37 (260800-975129007):12)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at bfxt.get(:com.google.android.gms@263237038@26.32.37 (260800-975129007):11)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at dagger.internal.DoubleCheck.c(:com.google.android.gms@263237038@26.32.37 (260800-975129007):10)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at dagger.internal.DoubleCheck.get(:com.google.android.gms@263237038@26.32.37 (260800-975129007):7)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at bfyu.<init>(:com.google.android.gms@263237038@26.32.37 (260800-975129007):88)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at bfyw.get(:com.google.android.gms@263237038@26.32.37 (260800-975129007):181)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at dagger.internal.DoubleCheck.c(:com.google.android.gms@263237038@26.32.37 (260800-975129007):10)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at dagger.internal.DoubleCheck.get(:com.google.android.gms@263237038@26.32.37 (260800-975129007):7)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at bfxc.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):3)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at bfrk.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):84)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at bfsv.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):816)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at com.google.android.gms.checkin.CheckinIntentOperation.onHandleIntent(:com.google.android.gms@263237038@26.32.37 (260800-975129007):30)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at com.google.android.chimera.IntentOperation.onHandleIntent(:com.google.android.gms@263237038@26.32.37 (260800-975129007):1)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at bggi.onHandleIntent(:com.google.android.gms@263237038@26.32.37 (260800-975129007):88)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at acgn.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):58)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at acgm.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):132)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at hnzd.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):23)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:53.659  1335  2697 W ContextImpl: 	at java.lang.Thread.run(Thread.java:1571)
+--------- beginning of system
+12-23 20:11:53.678   640  2036 V MediaMetricsManagerService: in system server's mediametrics plugin to get pkg name for uid=1013
+12-23 20:11:53.678   640  2036 V MediaMetricsManagerService: in system server's mediametrics plugin to get pkg name for uid=1013
+12-23 20:11:53.681   923   923 D DLObserver: remove listener: com.android.systemui.dock.DockManagerExtensionsKt$retrieveIsDocked$1$callback$1@dbffdac
+12-23 20:11:53.681   923   923 D DLObserver: remove listener: com.android.systemui.dock.DockManagerExtensionsKt$retrieveIsDocked$1$callback$1@5f9f5f
+12-23 20:11:53.682   923   923 D DLObserver: remove listener: com.android.systemui.dock.DockManagerExtensionsKt$retrieveIsDocked$1$callback$1@724bbfe
+12-23 20:11:53.682   923   923 D DLObserver: remove listener: com.android.systemui.dock.DockManagerExtensionsKt$retrieveIsDocked$1$callback$1@515fbb9
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:53.686   640   763 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-23 20:11:53.689   640   640 W Looper  : Slow dispatch took 225ms main app=system_server main=true group=FOREGROUND h=com.android.server.accessibility.AccessibilityManagerService$MainHandler c=com.android.internal.util.function.pooled.PooledLambdaImpl@c834a87 m=0
+12-23 20:11:53.693  1335  2229 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.dck_stub"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:53.700   640  1928 I system_server: IncrementDisableThreadFlip blocked for 27.517ms
+12-23 20:11:53.701   640  1928 W PackageInfo: Large parcel: size=189232 pkg=android uid=1000 perm=184588(1143) reqPerm=2012(40) sig=1208(1) prevAllowSquashing=false
+12-23 20:11:53.703   640   759 I system_server: IncrementDisableThreadFlip blocked for 6.015ms
+12-23 20:11:53.709  2463  2463 D WM-SystemJobService: onStartJob for WorkGenerationalId(workSpecId=14c47822-ea80-4417-b5b8-357c1b8e077a, generation=0)
+12-23 20:11:53.720   640   975 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:53.725   640   975 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:53.726   640   974 W PackageInfo: Large parcel: size=44380 pkg=com.google.android.gms uid=10218 perm=18128(95) reqPerm=20184(386) sig=1208(1) prevAllowSquashing=false
+12-23 20:11:53.728   640   975 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:53.729   640  1928 V MediaMetricsManagerService: in system server's mediametrics plugin to get pkg name for uid=1013
+12-23 20:11:53.736   640   974 W ParceledListSlice: Element #15 is 44380 bytes.
+12-23 20:11:53.736   640  1928 W PackageInfo: Large parcel: size=37100 pkg=com.android.shell uid=2000 perm=188(1) reqPerm=31736(647) sig=1208(1) prevAllowSquashing=false
+12-23 20:11:53.741  1335  2229 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.dck_stub"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:53.744   640  1928 W ParceledListSlice: Element #22 is 37100 bytes.
+12-23 20:11:53.744   640  1928 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:53.747   640  1928 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:53.748   640  1928 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:53.754   499   499 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-G' '16M''
+12-23 20:11:53.765  1601  2382 I WM-GreedyScheduler: Ignoring schedule request in a secondary process
+12-23 20:11:53.768  1335  2229 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.dck_stub"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:53.771   640   974 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:53.774   640   974 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:53.774   640   974 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:53.782  1335  2229 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.dck_stub"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:53.783   923  1045 W ImageLoader: Failed to load source Resource{name=com.android.systemui:drawable/ic_brightness_full}
+12-23 20:11:53.783   923  1045 W ImageLoader: android.graphics.ImageDecoder$DecodeException: Failed to create image decoder with message 'unimplemented'Input contained an error.
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at android.graphics.ImageDecoder.nCreate(Native Method)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at android.graphics.ImageDecoder.createFromAsset(ImageDecoder.java:861)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at android.graphics.ImageDecoder.-$$Nest$smcreateFromAsset(ImageDecoder.java:0)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at android.graphics.ImageDecoder$ResourceSource.createImageDecoder(ImageDecoder.java:833)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at android.graphics.ImageDecoder.decodeDrawableImpl(ImageDecoder.java:2515)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at android.graphics.ImageDecoder.decodeDrawable(ImageDecoder.java:2506)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at com.android.systemui.graphics.ImageLoaderImpl.loadDrawableSync(go/retraceme 60dc040a53acb631af0f833f3081d09025179d7b25b69afb3e9624e2443c6f5b:216)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at com.android.systemui.graphics.ImageLoaderImpl.loadDrawableSync(go/retraceme 60dc040a53acb631af0f833f3081d09025179d7b25b69afb3e9624e2443c6f5b:131)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at com.android.systemui.graphics.ImageLoaderImpl$loadDrawable$4.invokeSuspend(go/retraceme 60dc040a53acb631af0f833f3081d09025179d7b25b69afb3e9624e2443c6f5b:19)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(go/retraceme 60dc040a53acb631af0f833f3081d09025179d7b25b69afb3e9624e2443c6f5b:7)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at kotlinx.coroutines.DispatchedTask.run(go/retraceme 60dc040a53acb631af0f833f3081d09025179d7b25b69afb3e9624e2443c6f5b:111)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:53.783   923  1045 W ImageLoader: 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:53.788   640  1928 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:53.791   640  1928 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:53.791   640  1928 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:53.792  1601  2346 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:53.798  1601  2214 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:53.798  1601  2214 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:53.799  1601  2346 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:53.799  1601  2346 I ayuk    : #getOobeStatus: BeforeOobe [CONTEXT ratelimit_period="10 SECONDS" ]
+12-23 20:11:53.802  1601  2214 I aope    : User not OptedIn. Skipping Eligibility Checks.
+12-23 20:11:53.802  1716  1844 W JobInfo : Requested important-while-foreground flag for job9 is ignored and takes no effect
+12-23 20:11:53.803  1601  2346 I anwj    : (REDACTED) Updated TngActivationStateResult %s
+12-23 20:11:53.806  1601  2214 I aoeg    : (REDACTED) Populated bump behaviors: %s
+12-23 20:11:53.812  1209  3040 I NearbyPresence: BroadcastEngineImplV1: Charging state changed: true [CONTEXT service_id=317 ]
+12-23 20:11:53.813  1209  3040 I NearbyPresence: dzgh verified [!=] new request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: [46, 119, -74, -47, 62, 6, 50, 97], isNetworkConnected: false, isBluetoothEnabled true, workSource=WorkSource{}> does not equal to the old request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: null, isNetworkConnected: false, isBluetoothEnabled false, workSource=WorkSource{}> [CONTEXT service_id=317 ]
+12-23 20:11:53.814   640   974 V MediaMetricsManagerService: in system server's mediametrics plugin to get pkg name for uid=1013
+12-23 20:11:53.814  1601  2214 I aoeo    : (REDACTED) Client type %s set for %s
+12-23 20:11:53.814  1601  2214 I aoeo    : (REDACTED) Client type %s set for %s
+12-23 20:11:53.814  1601  2214 I aoeo    : (REDACTED) Client type %s set for %s
+12-23 20:11:53.816  1335  2229 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.dck_stub"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:53.816   640  1928 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:53.819  1601  2346 I anwj    : (REDACTED) Emit result=%s
+12-23 20:11:53.820   640  1928 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:53.821  1209  1349 I NearbyUWB: onGetService: Create client bridge with key com.google.android.gms44840617 [CONTEXT service_id=49 ]
+12-23 20:11:53.821   640  1928 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:53.822  1601  2346 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:53.830  1601  2346 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:53.831  1601  2214 I anwh    : (REDACTED) starting updateConfig, reason: %s
+12-23 20:11:53.831  1335  2229 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.dck_stub"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:53.832  1209  1349 I NearbyUWB: Analytics is enabled for package uwb.client.3p [CONTEXT service_id=49 ]
+12-23 20:11:53.832  1601  2346 I aopk    : #isGeminiDefaultSystemFeatureEnabled: false
+12-23 20:11:53.834   640  1644 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:53.836  1209  1209 W ChimeraUtils: Module com.google.android.gms.crisisalerts missing resource crisisalerts_module_name(0)
+12-23 20:11:53.838  1601  2214 I emft    : (REDACTED) New message(%s, @%s) received at connection(%s).
+12-23 20:11:53.839   640  1644 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:53.839   640  1644 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:53.839  1601  2346 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:53.839  1601  2346 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:53.846  1335  1342 W System  : A resource failed to call close. 
+12-23 20:11:53.848   640   738 D ActivityManager: freezing 2853 com.android.chrome
+12-23 20:11:53.852  1335  2697 W ContextImpl: Failed to ensure /data/user/0/com.google.android.gsf/files (package:com.google.android.gsf, procUid:10218, procUserId:0, ctxUser:0, lockState: UNLOCKED)
+12-23 20:11:53.852  1335  2697 W ContextImpl: android.system.ErrnoException: mkdir failed: EACCES (Permission denied)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at libcore.io.Linux.mkdir(Native Method)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at libcore.io.ForwardingOs.mkdir(ForwardingOs.java:354)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at libcore.io.BlockGuardOs.mkdir(BlockGuardOs.java:259)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at libcore.io.ForwardingOs.mkdir(ForwardingOs.java:354)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at android.system.Os.mkdir(Os.java:476)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at android.app.ContextImpl.ensurePrivateDirExists(ContextImpl.java:941)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at android.app.ContextImpl.ensurePrivateDirExists(ContextImpl.java:932)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at android.app.ContextImpl.ensurePrivateDirExists(ContextImpl.java:913)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at android.app.ContextImpl.getFilesDir(ContextImpl.java:1037)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at android.app.ContextImpl.openFileInput(ContextImpl.java:873)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at bfrn.d(:com.google.android.gms@263237038@26.32.37 (260800-975129007):11)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at bfrn.c(:com.google.android.gms@263237038@26.32.37 (260800-975129007):12)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at bfrn.b(:com.google.android.gms@263237038@26.32.37 (260800-975129007):12)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at bfxt.get(:com.google.android.gms@263237038@26.32.37 (260800-975129007):11)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at dagger.internal.DoubleCheck.c(:com.google.android.gms@263237038@26.32.37 (260800-975129007):10)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at dagger.internal.DoubleCheck.get(:com.google.android.gms@263237038@26.32.37 (260800-975129007):7)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at bfyu.<init>(:com.google.android.gms@263237038@26.32.37 (260800-975129007):88)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at bfyw.get(:com.google.android.gms@263237038@26.32.37 (260800-975129007):181)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at dagger.internal.DoubleCheck.c(:com.google.android.gms@263237038@26.32.37 (260800-975129007):10)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at dagger.internal.DoubleCheck.get(:com.google.android.gms@263237038@26.32.37 (260800-975129007):7)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at bfxc.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):3)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at bfrk.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):84)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at bfsv.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):816)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at com.google.android.gms.checkin.CheckinIntentOperation.onHandleIntent(:com.google.android.gms@263237038@26.32.37 (260800-975129007):30)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at com.google.android.chimera.IntentOperation.onHandleIntent(:com.google.android.gms@263237038@26.32.37 (260800-975129007):1)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at bggi.onHandleIntent(:com.google.android.gms@263237038@26.32.37 (260800-975129007):88)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at acgn.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):58)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at acgm.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):132)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at hnzd.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):23)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:53.852  1335  2697 W ContextImpl: 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:53.854  1335  2229 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.dck_stub"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:53.855   640   975 V MediaMetricsManagerService: in system server's mediametrics plugin to get pkg name for uid=1013
+12-23 20:11:53.855  1209  2711 W .gms.persistent: Long monitor contention with owner netscheduler-queue-handler (1646) at void fovr.g(int)(:com.google.android.gms@263237038@26.32.37 (260800-975129007):31) waiters=0 in int fovr.b(fosw) for 535ms
+12-23 20:11:53.857  1601  2214 I emft    : (REDACTED) Setting client id(%s) at connection(%s).
+12-23 20:11:53.858   640  2036 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:53.858  1601  2346 I aooz    : (REDACTED) %s was not found: %s
+12-23 20:11:53.860   640  2036 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:53.860   640  2036 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:53.863  1209  3040 I NearbyPresence: dzhd verified [==] new request BroadcastEngineRequest:<priority: 400, identityManager: null, broadcastOobContext: BroadcastOobContext:<peerDevice: {}, localUwbCapabilities: {}, peerUwbConnectionInfoMap: {}, tcpServerPort: null, AdvertisementMaps: {}, dedupHint: [46, 119, -74, -47, 62, 6, 50, 97], isNetworkConnected: false, isBluetoothEnabled true, workSource=WorkSource{}> equals to the old request [CONTEXT service_id=317 ]
+12-23 20:11:53.864  3021  3130 I native  : I0000 00:00:1798056713.864519    3130 android_resource_loader.cc:100] Built resource icu_transliterator_to_latin
+12-23 20:11:53.864  3021  3130 I native  : I0000 00:00:1798056713.864581    3130 android_resource_loader.cc:116] Loaded resource:icu_transliterator_to_latin
+12-23 20:11:53.864  3021  3130 I native  : I0000 00:00:1798056713.864606    3130 data_source.cc:95] Opening data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/g2p_m3_syls0_stress0_en-US.fst" (as: FILE) ...
+12-23 20:11:53.864  3021  3130 I native  : I0000 00:00:1798056713.864647    3130 data_source.cc:99] ... Opened data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/g2p_m3_syls0_stress0_en-US.fst" of size 696736
+12-23 20:11:53.864  3021  3130 I native  : I0000 00:00:1798056713.864686    3130 compact_fst.cc:20] Loading FST from "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/g2p_m3_syls0_stress0_en-US.fst" ...
+12-23 20:11:53.867  1601  2214 I emft    : (REDACTED) Message(%s, @%s) has been successfully processed at connection(%s).
+12-23 20:11:53.875   499   499 I adbd    : adbd service requested 'shell,v2,raw:am instrument -w -r -e class com.presetcam.uitest.ProcessingGalleryTest#presetsOnSamplePhotos com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner'
+12-23 20:11:53.877  1335  2229 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.dck_stub"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:53.877   640   805 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+12-23 20:11:53.878   640   805 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+12-23 20:11:53.878   640   805 D InetDiagMessage: Destroyed live tcp sockets for uids={10180} in 19ms
+12-23 20:11:53.879   640  2036 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:53.881  1601  2346 I anvg    : Scheduling setting Phenotype experience experiments id
+12-23 20:11:53.881  1601  2346 I anwh    : Client successfully connected!
+12-23 20:11:53.882   640  2036 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:53.884   640  2036 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:53.903  3549  3549 W libprocessgroup: A JoinCgroup action in the SystemMemoryProcess profile is used for controller memory in the cgroup v2 hierarchy and will be ignored
+12-23 20:11:53.904   640   975 V MediaMetricsManagerService: in system server's mediametrics plugin to get pkg name for uid=1013
+12-23 20:11:53.907  3549  3549 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/cpuctl/top-app/tasks: Permission denied
+12-23 20:11:53.907  3549  3549 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/blkio/tasks: Permission denied
+12-23 20:11:53.907  3549  3549 E libprocessgroup: set_timerslack_ns write failed: Operation not permitted
+12-23 20:11:53.912  1601  2346 I ansn    : Calling speech biasing context session
+12-23 20:11:53.912  1601  2346 I ansn    : Calling spoken notification onCreate()
+12-23 20:11:53.912  1601  2346 I apfi    : enableOobeLifecycle flag disabled
+12-23 20:11:53.913  1601  2346 I apfd    : registerObserver: Add callback of NotificationAnnouncementChecker
+12-23 20:11:53.913  1601  2346 I emab    : (REDACTED) Connection state changed: %s.
+12-23 20:11:53.914  1601  2214 I aohh    : #getEarcons
+12-23 20:11:53.915  1601  2214 I apfj    : (REDACTED) #isBluetoothOrWiredHeadsetConnected Number of connected audio devices: %s
+12-23 20:11:53.925  3468  3468 W roid.apps.pulse: Method void bfn.c(android.app.Activity) failed lock verification and will run slower.
+12-23 20:11:53.925  3468  3468 W roid.apps.pulse: Common causes for lock verification issues are non-optimized dex code
+12-23 20:11:53.925  3468  3468 W roid.apps.pulse: and incorrect proguard optimizations.
+12-23 20:11:53.928  1209  2100 W libbinder.Binder: Binder transaction to com.google.android.auth.IAuthManagerService, function: UNKNOWN_FUNCTION_NAME, code: 6, took 2210ms. Data bytes: 320 Reply bytes: 60 Flags: 18
+12-23 20:11:53.929  1335  3336 W juah    : Failed to create JWT helper. This is unexpected
+12-23 20:11:53.929  1335  3336 W juah    : java.lang.NoSuchMethodException: hoeq.getScopes []
+12-23 20:11:53.929  1335  3336 W juah    : 	at java.lang.Class.getMethod(Class.java:2947)
+12-23 20:11:53.929  1335  3336 W juah    : 	at java.lang.Class.getMethod(Class.java:2447)
+12-23 20:11:53.929  1335  3336 W juah    : 	at juaf.<init>(:com.google.android.gms@263237038@26.32.37 (260800-975129007):15)
+12-23 20:11:53.929  1335  3336 W juah    : 	at juah.<clinit>(:com.google.android.gms@263237038@26.32.37 (260800-975129007):27)
+12-23 20:11:53.929  1335  3336 W juah    : 	at gort.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):46)
+12-23 20:11:53.929  1335  3336 W juah    : 	at goth.d(:com.google.android.gms@263237038@26.32.37 (260800-975129007):45)
+12-23 20:11:53.929  1335  3336 W juah    : 	at gosl.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):32)
+12-23 20:11:53.929  1335  3336 W juah    : 	at hnyw.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):20)
+12-23 20:11:53.929  1335  3336 W juah    : 	at hwvd.c(:com.google.android.gms@263237038@26.32.37 (260800-975129007):8)
+12-23 20:11:53.929  1335  3336 W juah    : 	at hwuy.a(:com.google.android.gms@263237038@26.32.37 (260800-975129007):9)
+12-23 20:11:53.929  1335  3336 W juah    : 	at hwud.d(:com.google.android.gms@263237038@26.32.37 (260800-975129007):3)
+12-23 20:11:53.929  1335  3336 W juah    : 	at hwuf.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):47)
+12-23 20:11:53.929  1335  3336 W juah    : 	at bnlm.d(:com.google.android.gms@263237038@26.32.37 (260800-975129007):50)
+12-23 20:11:53.929  1335  3336 W juah    : 	at bnlm.c(:com.google.android.gms@263237038@26.32.37 (260800-975129007):6)
+12-23 20:11:53.929  1335  3336 W juah    : 	at bnlm.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):108)
+12-23 20:11:53.929  1335  3336 W juah    : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
+12-23 20:11:53.929  1335  3336 W juah    : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+12-23 20:11:53.929  1335  3336 W juah    : 	at bnrm.run(:com.google.android.gms@263237038@26.32.37 (260800-975129007):8)
+12-23 20:11:53.929  1335  3336 W juah    : 	at java.lang.Thread.run(Thread.java:1571)
+12-23 20:11:53.933  1601  2214 I eloy    : (REDACTED) Completed '%s' over %s (status='%s').
+12-23 20:11:53.934  1601  2346 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:53.935  1601  2214 I aoso    : #SpokenNotif Listening for Robin supported headset connection state changes
+12-23 20:11:53.935  3468  3552 D CompatChangeReporter: Compat change id reported: 458413887; UID 10150; state: ENABLED
+12-23 20:11:53.937  1601  2346 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:53.938  1601  2346 I apfw    : (REDACTED) #SpokenNotif #isSupportedDeviceConnected: %s
+12-23 20:11:53.938   640   975 D ConnectivityService: Returning BLOCKED NetworkInfo to uid=10150
+12-23 20:11:53.943  1601  2346 I aosa    : (REDACTED) #SpokenNotif #FCF: isSupportedDeviceConnected: %s
+12-23 20:11:53.946  1601  2214 I aoso    : (REDACTED) #SpokenNotif #onStateChange state: %s
+12-23 20:11:53.946  1601  2214 I aosh    : (REDACTED) #SpokenNotif #FCF updateInternal with changeReason %s [IVR]
+12-23 20:11:53.948  1601  2214 I aojp    : (REDACTED) FCF SilentRingerChecker, ringer mode %d
+12-23 20:11:53.949  1601  2214 I aoit    : FCF NotificationReadAccessEnabledChecker - isNotificationReadAccessEnabled
+12-23 20:11:53.950  1601  2346 I aoip    : FCF Dnd Checker - isDndNonEnabled
+12-23 20:11:53.951  1601  2346 W aoip    : Notification Policy access not granted.
+12-23 20:11:53.951  1601  2346 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:53.954  1601  2346 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:53.954  1601  2214 I aswo    : (REDACTED) #isRobinOnlyLocale checkedLocale:%s language:%s list:%s
+12-23 20:11:53.963  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:53.975  1601  2214 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:53.977  1601  2214 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:53.978   640   640 W Looper  : Drained
+12-23 20:11:53.980   640   640 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+12-23 20:11:53.984  3021  3130 I native  : I0000 00:00:1798056713.984315    3130 decoder.cc:51] G2P FST loaded (56 graphemes and 41 phonemes).
+12-23 20:11:53.989  1659  2914 I AiAiEcho: AppIndexer Package:[com.presetcam.v2plus] UserProfile:[0] Enabled:[true].
+12-23 20:11:53.989  1659  2914 I AiAiEcho: AppFetcherImplV2 updateApps package:[com.presetcam.v2plus], userId:[0], reason:[package is updated.].
+12-23 20:11:53.990  3021  3130 I native  : I0000 00:00:1798056713.990932    3130 android_resource_loader.cc:100] Built resource learned_fst_g2p_mapper
+12-23 20:11:53.990  3021  3130 I native  : I0000 00:00:1798056713.990965    3130 android_resource_loader.cc:116] Loaded resource:learned_fst_g2p_mapper
+12-23 20:11:53.990  3021  3130 I native  : I0000 00:00:1798056713.990995    3130 android_resource_loader.cc:100] Built resource spelling_normalizer
+12-23 20:11:53.991  3021  3130 I native  : I0000 00:00:1798056713.990999    3130 android_resource_loader.cc:116] Loaded resource:spelling_normalizer
+12-23 20:11:53.994   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-23 20:11:53.996   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:53.996   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:53.996   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:53.996   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:53.996   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:53.996   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:53.996   640   640 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-23 20:11:54.002  1601  2214 I aope    : User not OptedIn. Skipping Eligibility Checks.
+12-23 20:11:54.006  1601  2214 I aonj    : Robin is not eligible or not opted-in
+12-23 20:11:54.007   424  3555 I resolv  : GetAddrInfoHandler::run: {100 786532 100 983140 10218 0}
+12-23 20:11:54.007   424  3557 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-23 20:11:54.008   424  3556 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-23 20:11:54.009  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: PresetCam V2+ sectionName: P
+12-23 20:11:54.010  1073  1073 D AllAppsStore: setApps: apps.length=19
+12-23 20:11:54.011  1073  1073 D AllAppsStore: notifyUpdate: notifying listeners
+12-23 20:11:54.011  1073  1073 D ActivityAllAppsContainerView: onAppsUpdated; number of apps: 19
+12-23 20:11:54.011  1073  1073 D ActivityAllAppsContainerView: rebindAdapters: force: false
+12-23 20:11:54.011  1073  1073 D ActivityAllAppsContainerView: rebindAdapters: Not needed.
+12-23 20:11:54.011  1073  1073 D StatsLog: LAUNCHER_ALLAPPS_COUNT
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: Clearing FastScrollerSections.
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: Adding apps with sections. HasPrivateApps: false
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: C with appInfoTitle: Calendar
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: D with appInfoTitle: Drive
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: F with appInfoTitle: Files
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: G with appInfoTitle: Gmail
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: M with appInfoTitle: Maps
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: P with appInfoTitle: Phone
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: S with appInfoTitle: Safety
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: T with appInfoTitle: TMoble
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: Y with appInfoTitle: YouTube
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: Adding FastScrollSection duplicate to scroll to the bottom.
+12-23 20:11:54.011  1073  1073 D AlphabeticalAppsList: Clearing FastScrollerSections.
+12-23 20:11:54.011   640   975 W ActivityManager: Slow operation: 65ms so far, now at finishAttachApplicationInner: after dispatching broadcasts
+12-23 20:11:54.011  1601  2214 I aonj    : (REDACTED) Headphone Integration status: %s
+12-23 20:11:54.014  1073  1120 D AllAppsStore: setApps: apps.length=19
+12-23 20:11:54.014  1073  1120 D AllAppsStore: notifyUpdate: notifying listeners
+12-23 20:11:54.016  1209  1237 I gvvd    : Shared storage file not found for com.google.android.gms.crisisalerts#com.google.android.gms
+12-23 20:11:54.016   640  1644 W ActivityManager: Skipping manifest association check for null package. SourceUid: -1, SourcePkg: null, TargetUid: 10150, TargetPkg: com.google.android.apps.pulse
+12-23 20:11:54.016  1209  1237 I gvvd    : Unable to retrieve flag snapshot for com.google.android.gms.crisisalerts#com.google.android.gms, using defaults.
+12-23 20:11:54.017  1601  2214 I apfw    : (REDACTED) #SpokenNotif #isSupportedDeviceConnected: %s
+12-23 20:11:54.019  1073  1073 D b/387844520: getOutlineOffsetX: measured width = 173, mNormalizedIconSize = 159, last updated width = 173
+12-23 20:11:54.026   424  3557 I resolv  : res_cleartext_dns_send: used send_dg 170 terrno: 0
+12-23 20:11:54.026   424  3557 I resolv  : doQuery: rcode=0, ancount=8, return value=170
+12-23 20:11:54.026   424  3556 I resolv  : res_cleartext_dns_send: used send_dg 266 terrno: 0
+12-23 20:11:54.026   424  3556 I resolv  : doQuery: rcode=0, ancount=8, return value=266
+12-23 20:11:54.029  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.029  1601  2214 I aosa    : (REDACTED) #SpokenNotif #FCF: isSupportedDeviceConnected: %s
+12-23 20:11:54.031  1601  2214 I aoip    : FCF Dnd Checker - isDndNonEnabled
+12-23 20:11:54.034  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.041  1601  2346 I anxr    : #registerBistoDevicesAvailabilityListener
+12-23 20:11:54.042  3344  3344 E libnfc_nci: Timeout waiting for NFC AIDL service (future).
+12-23 20:11:54.042  3344  3344 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: Failed to retrieve the NFC AIDL!
+12-23 20:11:54.042  3344  3344 E libnfc_nci: Exit current process to recover.
+12-23 20:11:54.043  1601  2214 W aoip    : Notification Policy access not granted.
+12-23 20:11:54.045   486   486 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-23 20:11:54.049  3021  3130 I native  : I0000 00:00:1798056714.049284    3130 android_resource_loader.cc:100] Built resource token_resolver_algo
+12-23 20:11:54.049  3021  3130 I native  : I0000 00:00:1798056714.049322    3130 android_resource_loader.cc:116] Loaded resource:token_resolver_algo
+12-23 20:11:54.049  3021  3130 I native  : I0000 00:00:1798056714.049342    3130 android_resource_loader.cc:100] Built resource utf8_utils
+12-23 20:11:54.049  3021  3130 I native  : I0000 00:00:1798056714.049346    3130 android_resource_loader.cc:116] Loaded resource:utf8_utils
+12-23 20:11:54.049  3021  3130 I native  : I0000 00:00:1798056714.049364    3130 android_resource_loader.cc:100] Built resource lexical_classifier
+12-23 20:11:54.049  3021  3130 I native  : I0000 00:00:1798056714.049368    3130 android_resource_loader.cc:116] Loaded resource:lexical_classifier
+12-23 20:11:54.049  3021  3130 I native  : I0000 00:00:1798056714.049381    3130 data_source.cc:95] Opening data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/universal_carrier_pigeon_config.binarypb" (as: FILE) ...
+12-23 20:11:54.049  3021  3130 I native  : I0000 00:00:1798056714.049421    3130 data_source.cc:99] ... Opened data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/universal_carrier_pigeon_config.binarypb" of size 52
+12-23 20:11:54.049  3021  3130 I native  : I0000 00:00:1798056714.049707    3130 data_source.cc:95] Opening data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/universal_carrier_pigeon_model.tflite" (as: FILE) ...
+12-23 20:11:54.049  3021  3130 I native  : I0000 00:00:1798056714.049725    3130 data_source.cc:99] ... Opened data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/universal_carrier_pigeon_model.tflite" of size 638952
+12-23 20:11:54.054  3548  3548 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-23 20:11:54.063  3548  3548 I AndroidRuntime: Using default boot image
+12-23 20:11:54.063  3548  3548 I AndroidRuntime: Leaving lock profiling enabled
+12-23 20:11:54.065  3548  3548 I app_process: Core platform API enforcement reporting only by runtime option
+12-23 20:11:54.065  3548  3548 I app_process: Using generational CollectorTypeCMC GC.
+12-23 20:11:54.072  3021  3130 I native  : I0000 00:00:1798056714.072808    3130 android_resource_loader.cc:100] Built resource carrier_pigeon_algo
+12-23 20:11:54.072  3021  3130 I native  : I0000 00:00:1798056714.072848    3130 android_resource_loader.cc:116] Loaded resource:carrier_pigeon_algo
+12-23 20:11:54.072  3021  3130 I native  : I0000 00:00:1798056714.072870    3130 android_resource_loader.cc:100] Built resource icu_transliterator
+12-23 20:11:54.072  3021  3130 I native  : I0000 00:00:1798056714.072875    3130 android_resource_loader.cc:116] Loaded resource:icu_transliterator
+12-23 20:11:54.072  3021  3130 I native  : I0000 00:00:1798056714.072908    3130 data_source.cc:95] Opening data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/variant_overrides_en_us.pb" (as: FILE) ...
+12-23 20:11:54.072  3021  3130 I native  : I0000 00:00:1798056714.072928    3130 data_source.cc:99] ... Opened data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/variant_overrides_en_us.pb" of size 1525
+12-23 20:11:54.073  3021  3130 I native  : I0000 00:00:1798056714.073075    3130 android_resource_loader.cc:100] Built resource variant_overrides
+12-23 20:11:54.073  3021  3130 I native  : I0000 00:00:1798056714.073079    3130 android_resource_loader.cc:116] Loaded resource:variant_overrides
+12-23 20:11:54.073  3021  3130 I native  : I0000 00:00:1798056714.073086    3130 data_source.cc:95] Opening data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/variant_selection_model_en_us_embedded.bin" (as: MEMORY) ...
+12-23 20:11:54.073  3021  3130 I native  : I0000 00:00:1798056714.073104    3130 data_source.cc:99] ... Opened data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/variant_selection_model_en_us_embedded.bin" of size 221608
+12-23 20:11:54.073  3021  3130 I native  : I0000 00:00:1798056714.073117    3130 android_resource_loader.cc:100] Built resource variant_selection_model_data_resource
+12-23 20:11:54.073  3021  3130 I native  : I0000 00:00:1798056714.073122    3130 android_resource_loader.cc:116] Loaded resource:variant_selection_model_data_resource
+12-23 20:11:54.074  3021  3130 I native  : I0000 00:00:1798056714.074545    3130 select_variants.cc:128] Word with override has only one variant: her
+12-23 20:11:54.074  3021  3130 I native  : I0000 00:00:1798056714.074658    3130 android_resource_loader.cc:100] Built resource select_variants_algo
+12-23 20:11:54.074  3021  3130 I native  : I0000 00:00:1798056714.074663    3130 android_resource_loader.cc:116] Loaded resource:select_variants_algo
+12-23 20:11:54.074  3021  3130 I native  : I0000 00:00:1798056714.074673    3130 data_source.cc:95] Opening data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/us_verbalization_capabilities.pb" (as: FILE) ...
+12-23 20:11:54.074  3021  3130 I native  : I0000 00:00:1798056714.074686    3130 data_source.cc:99] ... Opened data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/us_verbalization_capabilities.pb" of size 5224
+12-23 20:11:54.074  3021  3130 I native  : I0000 00:00:1798056714.074850    3130 android_resource_loader.cc:100] Built resource verbalization_capabilities
+12-23 20:11:54.074  3021  3130 I native  : I0000 00:00:1798056714.074854    3130 android_resource_loader.cc:116] Loaded resource:verbalization_capabilities
+12-23 20:11:54.074  3021  3130 I native  : I0000 00:00:1798056714.074864    3130 data_source.cc:95] Opening data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/verbalize_embedded_android.far" (as: FILE) ...
+12-23 20:11:54.074  3021  3130 I native  : I0000 00:00:1798056714.074873    3130 data_source.cc:99] ... Opened data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/verbalize_embedded_android.far" of size 2342559
+12-23 20:11:54.085  3021  3130 I native  : I0000 00:00:1798056714.085240    3130 android_resource_loader.cc:100] Built resource verbalize_grm_fst
+12-23 20:11:54.085  3021  3130 I native  : I0000 00:00:1798056714.085274    3130 android_resource_loader.cc:116] Loaded resource:verbalize_grm_fst
+12-23 20:11:54.085  3021  3130 I native  : I0000 00:00:1798056714.085296    3130 android_resource_loader.cc:100] Built resource speller_algo
+12-23 20:11:54.085  3021  3130 I native  : I0000 00:00:1798056714.085301    3130 android_resource_loader.cc:116] Loaded resource:speller_algo
+12-23 20:11:54.088  1601  2214 I aojp    : (REDACTED) FCF SilentRingerChecker, ringer mode %d
+12-23 20:11:54.088  1601  2214 I aoit    : FCF NotificationReadAccessEnabledChecker - isNotificationReadAccessEnabled
+12-23 20:11:54.100  1601  2346 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:54.112  1601  2346 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:54.114  1601  2346 I aohl    : (REDACTED) #FCF: Assistant primary locale : %s
+12-23 20:11:54.116  1601  2214 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:54.116  1601  2214 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:54.117  1601  2214 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:54.118  2463  3491 W earchbox:search: Weak pointer dereference blocked for 99 milliseconds.
+12-23 20:11:54.123  1209  1209 W ChimeraUtils: Module com.google.android.gms.crisisalerts missing resource crisisalerts_module_name(0)
+12-23 20:11:54.124  1601  2346 I aohl    : (REDACTED) #FCF: Assistant Primary locale check status : %s
+12-23 20:11:54.126  1601  2346 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:54.127  1601  2214 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:54.128  1601  2214 I aope    : User not OptedIn. Skipping Eligibility Checks.
+12-23 20:11:54.129  1601  2214 I aonj    : Robin is not eligible or not opted-in
+12-23 20:11:54.132  1601  2214 I aonj    : (REDACTED) Headphone Integration status: %s
+12-23 20:11:54.133   923  1043 W Looper  : Slow delivery took 1072ms SysUiBg app=com.android.systemui main=false group=FOREGROUND h=com.android.systemui.qs.tileimpl.QSTileImpl$H c=null m=5
+12-23 20:11:54.135  1601  2214 I aomq    : (REDACTED) #evaluate: isEnabled = %s failure reasons: %s
+12-23 20:11:54.140  3021  3130 I native  : I0000 00:00:1798056714.140633    3130 android_resource_loader.cc:100] Built resource verbalize_grm_algo
+12-23 20:11:54.140  3021  3130 I native  : I0000 00:00:1798056714.140683    3130 android_resource_loader.cc:116] Loaded resource:verbalize_grm_algo
+12-23 20:11:54.142  1601  2346 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:54.144  1601  2346 I aope    : User not OptedIn. Skipping Eligibility Checks.
+12-23 20:11:54.144  3021  3130 I native  : I0000 00:00:1798056714.144719    3130 android_resource_loader.cc:100] Built resource vocoding_resource
+12-23 20:11:54.144  3021  3130 I native  : I0000 00:00:1798056714.144747    3130 android_resource_loader.cc:116] Loaded resource:vocoding_resource
+12-23 20:11:54.144  3021  3130 I native  : I0000 00:00:1798056714.144773    3130 voice_params_resource.cc:31] Voice information: MessageLite at 0x7fb4474c1ab0
+12-23 20:11:54.144  3021  3130 I native  : I0000 00:00:1798056714.144782    3130 android_resource_loader.cc:100] Built resource voice_params
+12-23 20:11:54.144  3021  3130 I native  : I0000 00:00:1798056714.144786    3130 android_resource_loader.cc:116] Loaded resource:voice_params
+12-23 20:11:54.147  1601  2346 I aonj    : Robin is not eligible or not opted-in
+12-23 20:11:54.148  1601  2346 I aonj    : (REDACTED) Headphone Integration status: %s
+12-23 20:11:54.150  1601  2346 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:54.154  1601  2214 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.156  1601  2346 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:54.156   424  3558 I resolv  : GetAddrInfoHandler::run: {100 786532 100 983140 10218 0}
+12-23 20:11:54.157  1601  2214 I emab    : (REDACTED) Invocations routing has changed
+12-23 20:11:54.157  1601  2214 I emab    : %s
+12-23 20:11:54.157  1601  2346 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:54.158  1601  2346 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:54.158  1601  2346 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:54.161  1601  2346 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:54.161  1601  2346 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:54.165  1601  2346 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:54.165   640   805 D TcpMetricsLogger: connect: uid=10218 netId=100 dst=[127.0.0.1]:7810 latencyMs=0 err=111
+12-23 20:11:54.167  3021  3130 I native  : I0000 00:00:1798056714.167909    3130 android_resource_loader.cc:100] Built resource word_resolver_algo
+12-23 20:11:54.167  3021  3130 I native  : I0000 00:00:1798056714.167950    3130 android_resource_loader.cc:116] Loaded resource:word_resolver_algo
+12-23 20:11:54.167  3021  3130 I native  : I0000 00:00:1798056714.167983    3130 data_source.cc:95] Opening data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/xsampa_to_tts_to-en_us.far" (as: FILE) ...
+12-23 20:11:54.168  3021  3130 I native  : I0000 00:00:1798056714.168005    3130 data_source.cc:99] ... Opened data source "/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83/xsampa_to_tts_to-en_us.far" of size 22132
+12-23 20:11:54.168  1601  2346 I aope    : User not OptedIn. Skipping Eligibility Checks.
+12-23 20:11:54.169   640   805 D TcpMetricsLogger: connect: uid=10218 netId=100 dst=[127.0.0.1]:6790 latencyMs=0 err=111
+12-23 20:11:54.172  3021  3130 I native  : I0000 00:00:1798056714.172280    3130 android_resource_loader.cc:100] Built resource xsampa_to_tts_phoneme_mapper
+12-23 20:11:54.172  3021  3130 I native  : I0000 00:00:1798056714.172308    3130 android_resource_loader.cc:116] Loaded resource:xsampa_to_tts_phoneme_mapper
+12-23 20:11:54.172  3021  3130 I native  : I0000 00:00:1798056714.172313    3130 local_pipeline_runner.cc:49] Done loading all resources from: {/data/user_de/0/com.google.android.tts/files/superpacks/en-us/en-us-x-multi-r83}
+12-23 20:11:54.175  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.177  1659  2377 I WM-WorkerWrapper: Worker result SUCCESS for Work [ id=4f792512-9d7b-4689-986e-ea07a78d5dca, tags={ com.google.android.apps.miphone.aiai.chronicle.data.storage.simplestorage.impl.SimpleStorageMaintenanceWorker } ]
+12-23 20:11:54.180  2262  2415 W chbox:googleapp: Verification of void org.chromium.net.impl.CronetUrlRequestContext.onThroughputObservation(int, long, int) took 481.204ms (105.98 bytecodes/s) (0B arena alloc)
+12-23 20:11:54.181   640   805 D TcpMetricsLogger: connect: uid=10218 netId=100 dst=[127.0.0.1]:6791 latencyMs=0 err=111
+12-23 20:11:54.188  3021  3130 I ComposerWrapperImpl: Done initializing en-us-x-tpf-lstm-embedded
+12-23 20:11:54.189  3021  3130 I GoogleTTSServiceImpl: Synthesis request for locale eng-USA and name en-us-x-tpf-local
+12-23 20:11:54.199  3548  3548 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-23 20:11:54.202  1209  3040 W NearbyPresence: TidepoolIdentityProvider: Main Tidepool status toggle not enabled! Returned empty broadcast credentials. [CONTEXT service_id=317 ]
+12-23 20:11:54.202  1209  3040 W NearbyPresence: TidepoolIdentityProvider: Main Tidepool status toggle not enabled! Returned empty shared credentials. [CONTEXT service_id=317 ]
+12-23 20:11:54.202  1209  3040 I NearbyPresence: IdentityManager: register with identity provider name com.google.gms.tidepool broadcast size 0 discover size 0 [CONTEXT service_id=317 ]
+12-23 20:11:54.206  1601  2382 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:54.206  1601  2382 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:54.207  1601  2382 I bxfi    : (REDACTED) getInitialSimplifiedOobeViaDeeplinkUser: %b
+12-23 20:11:54.207  1601  2382 I ayuk    : (REDACTED) isDeeplinkEnabled %s, isInitialSimplifiedOobeViaDeeplinkUser %s
+12-23 20:11:54.207  1601  2382 I aope    : User not OptedIn. Skipping Eligibility Checks.
+12-23 20:11:54.207  1601  2382 I aoeg    : (REDACTED) Populated bump behaviors: %s
+12-23 20:11:54.207  1601  2382 I aoeo    : (REDACTED) Client type %s set for %s
+12-23 20:11:54.207  1601  2382 I aoeo    : (REDACTED) Client type %s set for %s
+12-23 20:11:54.207  1601  2382 I aoeo    : (REDACTED) Client type %s set for %s
+12-23 20:11:54.217  3548  3548 D nativeloader: Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:54.217  3548  3548 D app_process: u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/10/icu") succeeded. 
+12-23 20:11:54.217  3548  3548 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt78l.dat
+12-23 20:11:54.217  3548  3548 D nativeloader: Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:54.218  1601  2346 I anxu    : #onBluetoothAudioInputDevicesChanged
+12-23 20:11:54.219  3548  3548 D nativeloader: Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:54.220  3548  3548 I app_process: Priority-to-niceness mapping: 19, 16, 13, 10, 0, -2, -4, -5, -6, -8
+12-23 20:11:54.224  3548  3548 W app_process: Unexpected CPU variant for x86: x86_64.
+12-23 20:11:54.224  3548  3548 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-23 20:11:54.232  1601  2346 I aswo    : (REDACTED) #isRobinOnlyLocale checkedLocale:%s language:%s list:%s
+12-23 20:11:54.233  1601  2214 I emqw    : #QP onConfigurationUpdate for different account, shutting down QPM.
+12-23 20:11:54.237  1209  1349 I NearbyUWB: Client 44840617 with package name com.google.android.gms, 0p Identifier null, and sdk version 263237000 has connected. [CONTEXT service_id=49 ]
+12-23 20:11:54.238  1601  2344 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:54.238  1601  2344 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:54.240  1601  2346 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:54.244  1601  2346 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:54.244  1601  2346 I aoob    : (REDACTED) #evaluate: isEnabled = %s failure reasons: %s
+12-23 20:11:54.244  1601  2346 I anvb    : (REDACTED) #initialConfig Current Locale set to: %s
+12-23 20:11:54.244  1601  2346 I anvb    : (REDACTED) #initialConfig Assistant is currently enabled: %s
+12-23 20:11:54.244  1601  2346 I anvb    : (REDACTED) #initialConfig InputModality is currently: %s
+12-23 20:11:54.244  1601  2346 I anvb    : (REDACTED) #initialConfig Speed Bump entry points: %s
+12-23 20:11:54.244  1601  2346 I anvb    : (REDACTED) #initialConfig Long Press Power Education entrypoints: %s
+12-23 20:11:54.244  1601  2346 I anvb    : (REDACTED) #initialConfig Robin entrypoints: %s
+12-23 20:11:54.244  1601  2346 I anvb    : (REDACTED) #initialConfig Preferred audio route type: %s
+12-23 20:11:54.244  1601  2346 I anvb    : (REDACTED) #initialConfig Earcons to be added: %s
+12-23 20:11:54.244  1601  2346 I anvb    : (REDACTED) #initialConfig Mic occupied behavior: %s
+12-23 20:11:54.244  1601  2346 I anvb    : (REDACTED) #initialConfig Headphone voice queries and spoken notifications status: %s
+12-23 20:11:54.245  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.246  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.246  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.246  1601  2346 I anya    : Setting Halo entrypoint to default state
+12-23 20:11:54.251  1601  2214 I emqw    : #QP creating QPM for the given account.
+12-23 20:11:54.258  3548  3548 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-23 20:11:54.259  1601  2214 I epax    : (REDACTED) #QP onConfigurationUpdate called with locale %s, active QuickPhrases%s and keepQuickphrasesRunning %s. Updating SODA QP configuration.
+12-23 20:11:54.261  1601  2344 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:54.261  3548  3548 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-23 20:11:54.263  3548  3548 I AconfigPackage: android.media.swcodec.flags is mapped to com.android.media.swcodec
+12-23 20:11:54.267  1601  2214 I emhw    : (REDACTED) Platform configuration for connection(%s) has changed(@%s):%s
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.permission.flags is mapped to com.android.permission
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.permissioncontroller.flags is mapped to com.android.permission
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.google.android.widevine.flags is mapped to com.google.android.widevine
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.icu is mapped to com.android.i18n
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.appsearch.flags is mapped to com.android.appsearch
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.uprobestats.flags is mapped to com.android.uprobestats
+12-23 20:11:54.268  3548  3548 I AconfigPackage: android.uprobestats.mainline.flags is mapped to com.android.uprobestats
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.crashrecovery.flags is mapped to com.android.crashrecovery
+12-23 20:11:54.268  3548  3548 I AconfigPackage: android.provider.flags is mapped to com.android.configinfrastructure
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.server.deviceconfig is mapped to com.android.configinfrastructure
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.art.flags is mapped to com.android.art
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.art.rw.flags is mapped to com.android.art
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.libcore is mapped to com.android.art
+12-23 20:11:54.268  3548  3548 I AconfigPackage: android.telecom.flags is mapped to com.android.telephonycore
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.internal.telecom.flags is mapped to com.android.telephonycore
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.telephony.flags is mapped to com.android.telephonycore
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.media.extractor.flags is mapped to com.android.media
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.media.metrics.flags is mapped to com.android.media
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.media.mainline.flags is mapped to com.android.media
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.wifi.flags is mapped to com.android.wifi
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.org.conscrypt.flags is mapped to com.android.conscrypt
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.org.conscrypt.net.flags is mapped to com.android.conscrypt
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.healthfitness.flags is mapped to com.android.healthfitness
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.healthfitness.beta is mapped to com.android.healthfitness
+12-23 20:11:54.268  3548  3548 I AconfigPackage: com.android.ipsec.flags is mapped to com.android.ipsec
+12-23 20:11:54.279   640   640 W Looper  : Slow dispatch took 279ms main app=system_server main=true group=FOREGROUND h=com.android.server.accessibility.AccessibilityManagerService$MainHandler c=com.android.internal.util.function.pooled.PooledLambdaImpl@c2ce779 m=0
+12-23 20:11:54.279   640   640 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+12-23 20:11:54.279   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-23 20:11:54.279   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:54.279   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:54.279   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:54.279   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:54.279   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:54.279   640   640 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:54.279   640   640 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-23 20:11:54.279   640   640 W Looper  : Slow delivery took 297ms main app=system_server main=true group=FOREGROUND h=com.android.server.accessibility.AccessibilityManagerService$MainHandler c=com.android.server.accessibility.AccessibilityManagerService$$ExternalSyntheticLambda72@e3b9cbe m=0
+12-23 20:11:54.285   640   740 I RoleService: Granting default roles...
+12-23 20:11:54.290  1601  2214 I emft    : (REDACTED) On platform configuration update(@%s) in connection(%s).
+12-23 20:11:54.291  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.292  1601  2214 I anwh    : (REDACTED) starting updateConfig, reason: %s
+12-23 20:11:54.294  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.295  1601  2346 I anyh    : #subscribeToHeadsetEventsForEarcons subscribing for headset events
+12-23 20:11:54.295  1601  2344 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:54.295  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.298  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.299  1601  2345 I apfp    : (REDACTED) #onAudioDevicesAdded count: %s
+12-23 20:11:54.300  1601  2214 I epax    : #QP List of active QuickPhrases is empty. Bringing the SodaQuickPhrasesFrontend down.
+12-23 20:11:54.301  1601  2214 I anwh    : (REDACTED) On platform configuration update(%s).
+12-23 20:11:54.301  1601  2346 I aobq    : startRecordingInvocationStateUpdates
+12-23 20:11:54.301  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.301  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.301  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.301  1601  2346 I azue    : #registerShellAppInstallationReceiver
+12-23 20:11:54.304  1601  2346 I emto    : (REDACTED) Initializing managed lifecycle(%s)
+12-23 20:11:54.304  1601  2346 I anyx    : Try backup or restore Gemini.
+12-23 20:11:54.305  1601  2346 I erbb    : (REDACTED) #hotwordInvocationsEnabled: %b
+12-23 20:11:54.305   640   673 D LauncherAppsService: onPackageAdded: user=UserHandle{0}, packageName=com.presetcam.v2plus.test
+12-23 20:11:54.305   640   673 D LauncherAppsService: onPackageAdded: Skipping - package filtered for user=UserHandle{0}, packageName=com.presetcam.v2plus.test
+12-23 20:11:54.305   640   673 D LauncherAppsService: onPackageAdded: triggering onPackageAdded for user=UserHandle{0}, packageName=com.presetcam.v2plus.test
+12-23 20:11:54.305   640   673 D LauncherAppsService: onPackageAdded: triggering onPackageAdded for user=UserHandle{0}, packageName=com.presetcam.v2plus.test
+12-23 20:11:54.305   640   673 D LauncherAppsService: onPackageAdded: triggering onPackageAdded for user=UserHandle{0}, packageName=com.presetcam.v2plus.test
+12-23 20:11:54.305   640   673 W PackageManager: Failed registering loading progress callback. Package is fully loaded.
+12-23 20:11:54.306  1073  3169 D LauncherApps: onPackageAdded 0,com.presetcam.v2plus.test
+12-23 20:11:54.306  1073  1123 D LauncherAppsCallbackImpl: onPackageAdded triggered for packageName=com.presetcam.v2plus.test, user=UserHandle{0}
+12-23 20:11:54.306  1659  1676 D LauncherApps: onPackageAdded 0,com.presetcam.v2plus.test
+12-23 20:11:54.307   923  1127 D LauncherApps: onPackageAdded 0,com.presetcam.v2plus.test
+12-23 20:11:54.308   640  1999 I AppWidgetServiceImpl: getInstalledProvidersForProfiles() 0
+12-23 20:11:54.308   640  1999 I AppWidgetServiceImpl: No new profiles to load for user 0 profileIds: [0]
+12-23 20:11:54.310  1073  1123 D Launcher.IconCache: Default icon returned for com.presetcam.v2plus.test
+12-23 20:11:54.310  1601  2344 I aoob    : (REDACTED) #evaluate: isEnabled = %s failure reasons: %s
+12-23 20:11:54.311  1601  2344 I aood    : (REDACTED) #evaluate: isEnabled = %s failure reasons: %s
+12-23 20:11:54.311  1601  2344 I aoic    : (REDACTED) FCF System FeatureName to check: %s
+12-23 20:11:54.311  1601  2344 I aoic    : (REDACTED) FCF: Device model check status : %s
+12-23 20:11:54.311  1601  2344 I aoon    : (REDACTED) #evaluate: isEnabled[ = %s failure reasons: %s
+12-23 20:11:54.311  1601  2344 I amrg    : Not connecting: not eligible for ondevice ASR and fulfillment
+12-23 20:11:54.325  1601  2214 I anvp    : Received ConfigurationUpdate from Triggering API
+12-23 20:11:54.326  1601  2214 I erbb    : (REDACTED) #gestureInvocationsEnabled: %b
+12-23 20:11:54.329  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Settings sectionName: S
+12-23 20:11:54.330  1601  2214 I erbb    : (REDACTED) #readNotificationsEnabled: %b
+12-23 20:11:54.330  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Photos sectionName: P
+12-23 20:11:54.331  1601  2346 I emof    : (REDACTED) On hotword consumer changed: %s.
+12-23 20:11:54.332  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Battery sectionName: B
+12-23 20:11:54.332  1601  2346 I anwh    : (REDACTED) starting updateConfig, reason: %s
+12-23 20:11:54.333  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Chrome sectionName: C
+12-23 20:11:54.333  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Gmail sectionName: G
+12-23 20:11:54.333  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Drive sectionName: D
+12-23 20:11:54.334  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Clock sectionName: C
+12-23 20:11:54.334  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Contacts sectionName: C
+12-23 20:11:54.335  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Calendar sectionName: C
+12-23 20:11:54.338  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Maps sectionName: M
+12-23 20:11:54.338  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: YouTube Music sectionName: Y
+12-23 20:11:54.338  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: YouTube sectionName: Y
+12-23 20:11:54.338  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Google sectionName: G
+12-23 20:11:54.339  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Digital Wellbeing sectionName: D
+12-23 20:11:54.339  1073  1123 D AlphabeticIndexCompat: computeSectionName: cs: Conversations sectionName: C
+12-23 20:11:54.339  1601  2214 I azue    : (REDACTED) isGeminiOemDisabled:%s
+12-23 20:11:54.344   640  2001 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:54.344   640  2001 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:54.344   640  2001 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:54.352   640   640 W Looper  : Drained
+12-23 20:11:54.353  1659  1659 I AiAiEcho: AppFetcherImplV2 updateApps package:[com.presetcam.v2plus.test], userId:[0], reason:[package is added.].
+12-23 20:11:54.354   640  2001 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:54.354   640  2001 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:54.354   640  2001 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:54.356  1335  2229 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.drive"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:54.356   640   973 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:54.356   640   973 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:54.356   640   973 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:54.357   640  2001 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:54.357   640  2001 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:54.357   640  2001 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:54.361  1601  2346 I emhw    : (REDACTED) Platform configuration for connection(%s) has changed(@%s):%s
+12-23 20:11:54.361  1601  2346 I emft    : (REDACTED) On platform configuration update(@%s) in connection(%s).
+12-23 20:11:54.364   640  1928 W ActivityManager: Skipping manifest association check for null package. SourceUid: -1, SourcePkg: null, TargetUid: 10150, TargetPkg: com.google.android.apps.pulse
+12-23 20:11:54.365  1601  2346 I anwh    : (REDACTED) On platform configuration update(%s).
+12-23 20:11:54.365  1601  2346 I anvp    : Received ConfigurationUpdate from Triggering API
+12-23 20:11:54.371   640   973 D ConnectivityService: Returning UNBLOCKED NetworkInfo to uid=10150
+12-23 20:11:54.371   640  1928 D OomAdjuster: Not killing cached processes
+12-23 20:11:54.375   640   973 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:54.375   640   973 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:54.375   640   973 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:54.378   640  1928 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:54.378   640  1928 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:54.378   640  1928 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:54.384   640  1928 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:54.384   640  1928 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:54.384   640  1928 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:54.386  1056  1056 D CarrierSvcBindHelper: onPackageModified: com.google.android.gms
+12-23 20:11:54.387  1335  3420 I NearbySharing: onBindSlice failed since shareTargets is empty
+12-23 20:11:54.387   424  3578 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10150 0}
+12-23 20:11:54.388   424  3580 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-23 20:11:54.388   424  3579 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-23 20:11:54.393  1601  2344 I ewyv    : (REDACTED) AppFlow %s is about to be transmitted
+12-23 20:11:54.396   640   853 D ShortcutService: received package broadcast intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x45000010 (has extras) }
+12-23 20:11:54.397   640   853 D ShortcutService: changing package: com.google.android.gms userId=0
+12-23 20:11:54.399   640   837 I AppWidgetServiceImpl: Received broadcast: android.intent.action.PACKAGE_CHANGED on user 0
+12-23 20:11:54.399   640   837 I AppWidgetServiceImpl: No new profiles to load for user 0 profileIds: [0]
+12-23 20:11:54.399   640   837 I AppWidgetPackageResolver: queryIntentReceivers for user 0 found: 0 receivers.
+12-23 20:11:54.403   923  1096 I SceneFramework: Event: IdleSceneEnteredComposition(scene=SceneKey(debugName=gone))
+12-23 20:11:54.404   424   445 I netd    : tetherGetStats() -> {[]} <0.32ms>
+12-23 20:11:54.404   424  3579 I resolv  : res_cleartext_dns_send: used send_dg 278 terrno: 0
+12-23 20:11:54.404   424  3579 I resolv  : doQuery: rcode=0, ancount=8, return value=278
+12-23 20:11:54.405   640   973 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:54.405   640   973 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:54.405   640   973 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:54.406   424  3580 I resolv  : res_cleartext_dns_send: used send_dg 182 terrno: 0
+12-23 20:11:54.406   424  3580 I resolv  : doQuery: rcode=0, ancount=8, return value=182
+12-23 20:11:54.407  1056  1056 D CarrierSvcBindHelper: No carrier app for: 0
+12-23 20:11:54.409  1209  3115 I NearbySharing: Granted slice and uri permissions to android
+12-23 20:11:54.411   640   805 D TcpMetricsLogger: connect: uid=10150 netId=100 dst=[172.217.112.4]:443 latencyMs=3 err=0
+12-23 20:11:54.413   923  1045 I SceneFramework: VISIBILITY CHANGED: visible → invisible, reason: scene is Gone
+12-23 20:11:54.416  1335  1379 I gvvd    : Shared storage file not found for com.google.android.gms.droidguard
+12-23 20:11:54.418  1335  1379 I gvvd    : Unable to retrieve flag snapshot for com.google.android.gms.droidguard, using defaults.
+12-23 20:11:54.419   640   837 I AppWidgetServiceImpl: Received broadcast: android.intent.action.PACKAGE_CHANGED on user 0
+12-23 20:11:54.419   640   837 I AppWidgetServiceImpl: No new profiles to load for user 0 profileIds: [0]
+12-23 20:11:54.420   640   837 I AppWidgetPackageResolver: queryIntentReceivers for user 0 found: 0 receivers.
+12-23 20:11:54.430  1209  3115 I NearbySharing: Granted slice and uri permissions to com.google.android.apps.nbu.files
+12-23 20:11:54.431  3548  3548 I AconfigPackage: com.android.nfc.module.flags is mapped to com.android.nfcservices
+12-23 20:11:54.431  3548  3548 I AconfigPackage: com.android.nfc.module.nonexported.flags is mapped to com.android.nfcservices
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.scheduling.flags is mapped to com.android.scheduling
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.adbd.flags is mapped to com.android.adbd
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.bluetooth.beta.flags is mapped to com.android.bt
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.bluetooth.flags is mapped to com.android.bt
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.devicelock.flags is mapped to com.android.devicelock
+12-23 20:11:54.432  3548  3548 I AconfigPackage: android.os.profiling is mapped to com.android.profiling
+12-23 20:11:54.432  3548  3548 I AconfigPackage: android.os.profiling.anomaly.beta.flags is mapped to com.android.profiling
+12-23 20:11:54.432  3548  3548 I AconfigPackage: android.os.profiling.anomaly.flags is mapped to com.android.profiling
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.os.statsd.flags is mapped to com.android.os.statsd
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.webapp.flags is mapped to com.android.webapp
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.rkpd.flags is mapped to com.android.rkpd
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.cellbroadcastreceiver.flags is mapped to com.android.cellbroadcast
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.adservices.flags is mapped to com.android.adservices
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.sdksandbox.flags is mapped to com.android.adservices
+12-23 20:11:54.432  3548  3548 I AconfigPackage: android.app.sdksandbox.flags is mapped to com.android.adservices
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.uwb.flags is mapped to com.android.uwb
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.ranging.flags is mapped to com.android.uwb
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.npumanager is mapped to com.android.npumanager
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.signature.flags is mapped to com.android.mediaprovider
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.providers.media.flags is mapped to com.android.mediaprovider
+12-23 20:11:54.432  3548  3548 I AconfigPackage: android.graphics.pdf.flags is mapped to com.android.mediaprovider
+12-23 20:11:54.432  3548  3548 I AconfigPackage: android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.tethering.mainline.beta is mapped to com.android.tethering
+12-23 20:11:54.432  3548  3548 I AconfigPackage: android.net.http is mapped to com.android.tethering
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.tethering.readonly.flags is mapped to com.android.tethering
+12-23 20:11:54.432  3548  3548 I AconfigPackage: android.net.vcn is mapped to com.android.tethering
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.net.flags is mapped to com.android.tethering
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.tethering.flags is mapped to com.android.tethering
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.tethering.beta.test is mapped to com.android.tethering
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.nearby.flags is mapped to com.android.tethering
+12-23 20:11:54.432  3548  3548 I AconfigPackage: com.android.net.thread.flags is mapped to com.android.tethering
+12-23 20:11:54.432  3548  3548 I AconfigPackage: android.net.http.flags is mapped to com.android.tethering
+12-23 20:11:54.433  3548  3548 I AconfigPackage: com.android.system.virtualmachine.flags is mapped to com.android.virt
+12-23 20:11:54.433  3548  3548 E FeatureFlagsImplExport: android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
+12-23 20:11:54.436   640   993 W SignedPackage: Package doesn't have required signing certificate: com.google.android.retaildemo
+12-23 20:11:54.436   640   993 E RoleControllerServiceImpl: Default/fallback role holder package doesn't qualify for the role, package: com.google.android.gms.supervision, role: android.app.role.SYSTEM_SUPERVISION, user: 0
+12-23 20:11:54.437   640   993 I Role    : com.google.android.gms not qualified for android.app.role.SYSTEM_CALL_STREAMING due to missing RequiredComponent{mFlags='0', mIntentFilterData=IntentFilterData{mAction='android.telecom.CallStreamingService', mCategories='[]', mDataScheme='null', mDataType='null'}, mMetaData=[], mPermission='android.permission.BIND_CALL_STREAMING_SERVICE', mQueryFlags=0} Requirement{mFeatureFlag=null, mMinTargetSdkVersion=1}
+12-23 20:11:54.437   640   993 E RoleControllerServiceImpl: Default/fallback role holder package doesn't qualify for the role, package: com.google.android.gms, role: android.app.role.SYSTEM_CALL_STREAMING, user: 0
+12-23 20:11:54.440  3548  3548 D UiAutomationConnection: Created on user UserHandle{0}
+12-23 20:11:54.442  1239  2302 I PermissionControllerServiceImpl: Updating user sensitive for uid 10218
+12-23 20:11:54.450  3021  3130 I GoogleTTSServiceImpl: TTS dispatch: en-us-x-tpf-lstm-embedded
+12-23 20:11:54.451  3021  3130 I LocalSynthesizer: Attempting to load synthesizer for voice: en-us-x-tpf-lstm-embedded
+12-23 20:11:54.452  3021  3130 I LocalSynthesizer: Voice en-us-x-tpf-lstm-embedded is already supported by loaded synthesizer en-us-x-multi.
+12-23 20:11:54.452  3021  3130 I ComposerWrapperImpl: Skipping initialization, can already run voice en-us-x-tpf-lstm-embedded.
+12-23 20:11:54.464   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-23 20:11:54.465   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-23 20:11:54.465   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-23 20:11:54.465   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-23 20:11:54.465   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-23 20:11:54.465   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-23 20:11:54.465   640   763 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-23 20:11:54.466  3021  3130 I tflite  : Created TensorFlow Lite XNNPACK delegate for CPU.
+12-23 20:11:54.467  3021  3130 W tflite  : Attempting to use a delegate that only supports static-sized tensors with a graph that has dynamic-sized tensors (tensor#26 is a dynamic-sized tensor).
+--------- beginning of kernel
+12-23 20:11:54.618     0     0 I binder_alloc: 3344: binder_alloc_buf, no vma
+12-23 20:11:54.638     0     0 I binder  : cannot allocate buffer: vma cleared, target dead or dying
+12-23 20:11:54.639     0     0 I binder  : 640:675 transaction async to 3344:0 failed 137710/29189/-3, code 15 size 7280-8 line 3612
+12-23 20:11:54.473   640  2036 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:54.474  2463  2463 D WM-SystemJobService: onStartJob for WorkGenerationalId(workSpecId=e1cec4df-61d5-441f-b3be-5381aba8a8fb, generation=0)
+12-23 20:11:54.475   640  2036 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:54.475   640  2036 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:54.479  1056  1186 V MessagingReadRestrictionAllowlistMonitor: onBroadcastReceived: No AppOp changes for package: com.google.android.gms
+12-23 20:11:54.480   640  1681 W system_server: Long monitor contention with owner RoleControllerService (993) at int android.content.res.AssetManager.getResourceIdentifier(java.lang.String, java.lang.String, java.lang.String)(AssetManager.java:961) waiters=0 in void android.content.res.AssetManager.setOverlayConstraints(int, int) for 105ms
+12-23 20:11:54.480  1056  1186 V MessagingReadRestrictionAllowlistMonitor: onBroadcastReceived: No AppOp changes for package: com.google.android.tts
+12-23 20:11:54.480  1056  1186 V MessagingReadRestrictionAllowlistMonitor: onBroadcastReceived: No AppOp changes for package: com.presetcam.v2plus
+12-23 20:11:54.480  1056  1186 V MessagingReadRestrictionAllowlistMonitor: onBroadcastReceived: No AppOp changes for package: com.presetcam.v2plus.test
+12-23 20:11:54.486   640   673 I AppBindingService: [Supervision app] feature disabled
+12-23 20:11:54.487  3468  3575 W JobInfo : Requested important-while-foreground flag for job0 is ignored and takes no effect
+12-23 20:11:54.491  1056  1203 D SatelliteController: packageStateChanged: package:com.google.android.gms defaultSmsPackageName: com.google.android.apps.messaging satelliteGatewayServicePackageName: 
+12-23 20:11:54.491  1056  1203 I SatelliteAppTracker: onPackageModified : com.google.android.gms
+12-23 20:11:54.495   640  1995 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:54.495   640  1995 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:54.495   640  1995 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:54.497   640  1651 D ConnectivityService: requestNetwork for uid/pid:1000/640 asUid: 10150 activeRequest: null callbackRequest: 120 [NetworkRequest [ REQUEST id=121, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647 isUidTracked: false declaredMethods: AVAIL|LOST|BLK
+12-23 20:11:54.500   640   993 W SignedPackage: Package doesn't have required signing certificate: com.google.android.apps.work.clouddpc
+12-23 20:11:54.501  1209  3115 I NearbySharing: com.google.android.gms.nearby.sharing.receive.SamsungQrCodeActivity enable=false
+12-23 20:11:54.506  1335  2360 W DurableDeepLinkUtils: FDL Migration::ModuleState::UPDATED::TO_FDL_MODULE [CONTEXT service_id=77 ]
+12-23 20:11:54.508  1335  2360 W FdlModuleInitIntentOper: FDL Migration::ModuleInitIntentOperation Invoked [CONTEXT service_id=77 ]
+12-23 20:11:54.510  1335  2360 I EnterpriseLoader: [ConditionsChecker] ZT config not present. [CONTEXT service_id=225 ]
+12-23 20:11:54.519  1659  1669 I AiAiCaptions: TtsSynthesizerImpl::handleRequestSuccess(): requestId: requestId: 1
+12-23 20:11:54.519  1056  1203 D SatelliteController: packageStateChanged: package:com.google.android.tts defaultSmsPackageName: com.google.android.apps.messaging satelliteGatewayServicePackageName: 
+12-23 20:11:54.520  1335  2360 I EsimModuleInit: onHandleIntent action: com.google.android.chimera.IntentOperation.NEW_MODULE
+12-23 20:11:54.521  1056  1203 I SatelliteAppTracker: onPackageModified : com.google.android.tts
+12-23 20:11:54.528   640   805 D ConnectivityService: NetReassign [121 : null → 100] [c 0] [a 1] [i 18]
+12-23 20:11:54.528   640   675 E libbinder.IPCThreadState: Binder transaction failure. id: 137710, cmd: BR_DEAD_REPLY (29189), error: -3 (No such process)
+12-23 20:11:54.528   640   675 W ActivityManager: pid 640 system sent binder code 15 with flags 1 and got error -32
+12-23 20:11:54.529   640   675 W BroadcastQueue: Failed to schedule BroadcastRecord{82e70e3 android.intent.action.PACKAGE_CHANGED/u0/0x2081} to BroadcastFilter{fed6513 1027/u-1 ReceiverList{5a3f802 3344 com.google.android.nfc/1027/u-1 remote:44554d}} via ProcessRecord{aac65de 3344:com.google.android.nfc/1027}: android.os.DeadObjectException
+12-23 20:11:54.529   640   675 I ActivityManager: Killing 3344:com.google.android.nfc/1027 (adj -800): Can't deliver broadcast
+12-23 20:11:54.529   640   799 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=121, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:54.529   640   799 V WifiNetworkFactory: Accepted network request NetworkRequest [ REQUEST id=121, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:54.529   640   799 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=121, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:54.529   640   799 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=121, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:54.529   640   799 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=121, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10150 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+12-23 20:11:54.535   640   675 W ActivityManager: pid 640 system sent binder code 15 with flags 1 and got error -32
+12-23 20:11:54.535   640   675 W BroadcastQueue: Failed to schedule BroadcastRecord{6b5e90e android.intent.action.PACKAGE_CHANGED/u0/0x2081} to BroadcastFilter{fed6513 1027/u-1 ReceiverList{5a3f802 3344 com.google.android.nfc/1027/u-1 remote:44554d}} via ProcessRecord{aac65de 3344:com.google.android.nfc/1027}: android.os.DeadObjectException
+12-23 20:11:54.535   640   675 I ActivityManager: Killing 3344:com.google.android.nfc/1027 (adj -800): Can't deliver broadcast
+12-23 20:11:54.536   640   675 W ActivityManager: pid 640 system sent binder code 15 with flags 1 and got error -32
+12-23 20:11:54.536   640   675 W BroadcastQueue: Failed to schedule BroadcastRecord{b258748 android.intent.action.PACKAGE_CHANGED/u0/0x2081} to BroadcastFilter{fed6513 1027/u-1 ReceiverList{5a3f802 3344 com.google.android.nfc/1027/u-1 remote:44554d}} via ProcessRecord{aac65de 3344:com.google.android.nfc/1027}: android.os.DeadObjectException
+12-23 20:11:54.536   640   675 I ActivityManager: Killing 3344:com.google.android.nfc/1027 (adj -800): Can't deliver broadcast
+12-23 20:11:54.536   640   675 W ActivityManager: pid 640 system sent binder code 15 with flags 1 and got error -32
+12-23 20:11:54.537  1056  1203 D SatelliteController: packageStateChanged: package:com.presetcam.v2plus defaultSmsPackageName: com.google.android.apps.messaging satelliteGatewayServicePackageName: 
+12-23 20:11:54.537  1335  1379 I gvvd    : Shared storage file not found for com.google.android.gms.appinvite
+12-23 20:11:54.537   640   675 W BroadcastQueue: Failed to schedule BroadcastRecord{7e2b9e1 android.intent.action.PACKAGE_ADDED/u0/0x1081} to BroadcastFilter{fed6513 1027/u-1 ReceiverList{5a3f802 3344 com.google.android.nfc/1027/u-1 remote:44554d}} via ProcessRecord{aac65de 3344:com.google.android.nfc/1027}: android.os.DeadObjectException
+12-23 20:11:54.537  1335  1379 I gvvd    : Unable to retrieve flag snapshot for com.google.android.gms.appinvite, using defaults.
+12-23 20:11:54.539   640   675 I ActivityManager: Killing 3344:com.google.android.nfc/1027 (adj -800): Can't deliver broadcast
+12-23 20:11:54.539  1056  1203 I SatelliteAppTracker: onPackageModified : com.presetcam.v2plus
+12-23 20:11:54.540   640   640 W Looper  : Slow dispatch took 102ms main app=system_server main=true group=FOREGROUND h=android.app.ActivityThread$H c=android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0@ce11e24 m=0
+12-23 20:11:54.542  1056  1203 I SatelliteAppTracker: onPackageAdded : com.presetcam.v2plus.test
+12-23 20:11:54.542   640  2001 W ActivityManager: Unable to find instrumentation info for: ComponentInfo{com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner}
+12-23 20:11:54.543  3548  3548 I app_process: System.exit called, status: 1
+12-23 20:11:54.543  3548  3548 I AndroidRuntime: VM exiting with result code 1.
+12-23 20:11:54.546   640   677 I libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1027/pid_3344
+12-23 20:11:54.546   640   677 E libprocessgroup: Failed to write 1 to system/uid_1027/pid_3344 (deleted)/cgroup.kill: No such file or directory
+12-23 20:11:54.546   640   677 E libprocessgroup: Failed to write 1 to system/uid_1027/pid_3344 (deleted)/cgroup.kill: No such file or directory
+12-23 20:11:54.546   640   677 E libprocessgroup: Failed to write 1 to system/uid_1027/pid_3344 (deleted)/cgroup.kill: No such file or directory
+12-23 20:11:54.548   640  2001 W PackageInfo: Large parcel: size=70788 pkg=com.google.android.gms uid=10218 perm=18128(95) reqPerm=20184(386) attr=27616(332) prevAllowSquashing=false
+12-23 20:11:54.549   640  1644 W PackageInfo: Large parcel: size=159744 pkg=com.google.android.gms uid=10218 serv=155332(427) prevAllowSquashing=false
+12-23 20:11:54.552   640  1995 I ActivityManager: Process com.google.android.nfc (pid 3344) has died: pers PER 
+12-23 20:11:54.555   429   429 I Zygote  : Process 3344 exited cleanly (0)
+12-23 20:11:54.557   640  1995 W ActivityManager: Re-adding persistent process ProcessRecord{aac65de 3344:com.google.android.nfc/1027}
+12-23 20:11:54.558   640  1995 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 1027, packageName = null, attributionTag = null, token = android.os.Binder@ed793a7, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-23 20:11:54.559   640   853 D ShortcutService: received package broadcast intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x45000010 (has extras) }
+12-23 20:11:54.559   640   853 D ShortcutService: changing package: com.google.android.gms userId=0
+12-23 20:11:54.560   499   499 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-d''
+12-23 20:11:54.560  1056  1264 D ImsResolver: maybeAddedImsService, packageName: com.google.android.gms
+12-23 20:11:54.560  1056  1264 V ImsResolver: searchForImsServices: package=com.google.android.gms, users=[UserHandle{0}]
+12-23 20:11:54.561  1056  1264 V ImsResolver: searchForImsServices: package=com.google.android.gms, users=[UserHandle{0}]
+12-23 20:11:54.562  1056  1203 D SatelliteAppTracker: packageName: com.google.android.gms, value: com.google.android.gms
+12-23 20:11:54.565  1056  1056 D CarrierSvcBindHelper: onPackageModified: com.google.android.tts
+12-23 20:11:54.567  1056  1203 D SatelliteAppTracker: packageName: com.google.android.tts, value: null
+12-23 20:11:54.569  1056  1203 D SatelliteAppTracker: packageName: com.presetcam.v2plus, value: null
+12-23 20:11:54.571   640   805 D TcpMetricsLogger: connect: uid=10218 netId=100 dst=[172.217.112.4]:443 latencyMs=3 err=0
+12-23 20:11:54.582   640   668 W system_server: Long monitor contention with owner shortcut (853) at android.util.Pair android.app.ResourcesManager.updateResourceImplAssetsWithRegisteredLibs(android.content.res.AssetManager, boolean)(ResourcesManager.java:203) waiters=0 in android.content.res.Resources android.app.ResourcesManager.createResources(android.content.res.ResourcesKey, java.lang.ClassLoader, android.app.ResourcesManager$ApkAssetsSupplier) for 150ms
+12-23 20:11:54.584   640   763 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+12-23 20:11:54.586   640   673 I AppBindingService: [Supervision app] feature disabled
+12-23 20:11:54.587  1056  1056 D CarrierSvcBindHelper: No carrier app for: 0
+12-23 20:11:54.752     0     0 I binder  : 3587:640 cannot find target node
+12-23 20:11:54.757     0     0 I logd    : logdr: UID=2000 GID=2000 PID=3589 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-23 20:11:54.592   640  1928 D TextToSpeechManagerPerUserService: Unbinding TTS engine: com.google.android.tts. Reason: client disconnection request

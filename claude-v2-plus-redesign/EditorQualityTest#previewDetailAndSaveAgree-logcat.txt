@@ -1,0 +1,382 @@
+--------- beginning of main
+12-23 20:11:48.402  2247  3640 D DownloadManager: [3] Starting
+12-23 20:11:48.406  1330  3170 I Backup  : [TargetEnabler] Setting target components to enabled = false
+12-23 20:11:48.407  2221  2362 I WM-GreedyScheduler: Ignoring schedule request in a secondary process
+12-23 20:11:48.408  1234  3178 I NearbySharing: Broadcasting NearbySharing state change.
+12-23 20:11:48.409  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.411  3203  3296 I DialerSingletonScopedExternalsLogging: com.google.android.dialershared.externals.logging.SingletonScopedExternalsLogging.recordCallMethodInvocation:75 event: TIKTOK_WORK_MANAGER_ENQUEUE, function parameters: [com.android.dialer.timekeeper.impl.worker.TimeKeeperDbRefreshingWorker], return value: ca6358e0-bcab-45eb-812b-3cf29d093a4e
+12-23 20:11:48.420  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.424  2221  2362 D WM-SystemJobScheduler: Scheduling work ID 34edf4bd-3009-42f0-bf02-f972337c529e (androidx.work.multiprocess.RemoteListenableDelegatingWorker), Job ID 18
+12-23 20:11:48.426  2221  2362 I WM-GreedyScheduler: Ignoring schedule request in a secondary process
+12-23 20:11:48.428  3203  3296 I DialerTimeKeeperDbRefreshingListener: com.android.dialer.timekeeper.impl.worker.TimeKeeperDbRefreshingListener$1.onSuccess:42 Successfully enqueued timekeeper db refreshing worker.
+12-23 20:11:48.430  2221  2343 D WM-SystemJobScheduler: Scheduling work ID 455b2781-2951-4f54-b7f6-1283480c6c12 (androidx.work.multiprocess.RemoteListenableDelegatingWorker), Job ID 19
+12-23 20:11:48.433  2221  2343 I WM-GreedyScheduler: Ignoring schedule request in a secondary process
+12-23 20:11:48.440  2221  2362 D WM-SystemJobScheduler: Scheduling work ID 2a22cab4-db7d-4af9-85ec-fc2a8c019b74 (androidx.work.multiprocess.RemoteListenableDelegatingWorker), Job ID 20
+12-23 20:11:48.441  2221  2362 I WM-GreedyScheduler: Ignoring schedule request in a secondary process
+12-23 20:11:48.443  2221  2343 D WM-SystemJobScheduler: Cancelling work ID 2a22cab4-db7d-4af9-85ec-fc2a8c019b74, Job ID 20
+12-23 20:11:48.444  1330  2605 I ComponentChangedIO: Feature is not enabled, skipping component changed intent operation [CONTEXT service_id=469 ]
+12-23 20:11:48.444  2221  2343 I WM-GreedyScheduler: Ignoring schedule request in non-main process
+--------- beginning of system
+12-23 20:11:48.445   916  1017 W Looper  : Slow delivery took 1114ms SysUiBg app=com.android.systemui main=false group=FOREGROUND h=com.android.systemui.qs.tileimpl.QSTileImpl$H c=null m=12
+12-23 20:11:48.447   637  1964 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.448  1234  1357 I HeterodyneSyncScheduler: Scheduling Phenotype for a PhenotypeSyncImmediately(6, null) one off with window [1, 2] in seconds [CONTEXT service_id=51 ]
+12-23 20:11:48.452  2221  2343 D WM-SystemJobScheduler: Scheduling work ID 2a22cab4-db7d-4af9-85ec-fc2a8c019b74 (androidx.work.multiprocess.RemoteListenableDelegatingWorker), Job ID 21
+12-23 20:11:48.452   637  1964 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.452   637  1964 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.454  2221  2343 I WM-GreedyScheduler: Ignoring schedule request in a secondary process
+12-23 20:11:48.456  2221  2493 I ftqr    : Successfully scheduled next periodic workers
+12-23 20:11:48.459  1072  1103 D SessionCommitReceiver: Removing unneeded PromiseIcon for package: com.presetcam.v2plus, install reason: 0
+12-23 20:11:48.459  1330  3170 I Backup  : [TargetEnabler] Enabling D2dMigrateHelperService on non-Pixel on P+
+12-23 20:11:48.463  1072  1103 D SessionCommitReceiver: Removing unneeded PromiseIcon for package: com.presetcam.v2plus.test, install reason: 0
+12-23 20:11:48.465  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.467   425  3643 I resolv  : GetAddrInfoHandler::run: {101 983141 101 983141 10116 0}
+12-23 20:11:48.467   425  3645 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-23 20:11:48.467   425  3644 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-23 20:11:48.467   425  3645 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x72226340a1d0
+12-23 20:11:48.467   425  3645 I resolv  : doQuery: rcode=0, ancount=8, return value=281
+12-23 20:11:48.468   425  3644 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x72225340f320
+12-23 20:11:48.468   425  3644 I resolv  : doQuery: rcode=0, ancount=8, return value=377
+12-23 20:11:48.470   637  1780 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.470   637  1780 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.470   637  1780 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.476   637   833 I AppWidgetServiceImpl: Received broadcast: android.intent.action.PACKAGE_ADDED on user 0
+12-23 20:11:48.476   637   833 I AppWidgetServiceImpl: No new profiles to load for user 0 profileIds: [0]
+12-23 20:11:48.476   637   833 I AppWidgetPackageResolver: queryIntentReceivers for user 0 found: 0 receivers.
+12-23 20:11:48.477   637   849 D ShortcutService: received package broadcast intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package: flg=0x4000010 (has extras) }
+12-23 20:11:48.478   637   849 D ShortcutService: adding package: com.presetcam.v2plus userId=0
+12-23 20:11:48.478   637   833 I AppWidgetServiceImpl: Received broadcast: android.intent.action.PACKAGE_ADDED on user 0
+12-23 20:11:48.478   637   833 I AppWidgetServiceImpl: No new profiles to load for user 0 profileIds: [0]
+12-23 20:11:48.478   637   833 I AppWidgetPackageResolver: queryIntentReceivers for user 0 found: 0 receivers.
+12-23 20:11:48.479   637   800 D TcpMetricsLogger: connect: uid=10116 netId=101 dst=[142.251.153.120]:443 latencyMs=6 err=0
+12-23 20:11:48.479  1055  1055 D CarrierSvcBindHelper: onPackageAdded: com.presetcam.v2plus
+12-23 20:11:48.482  1055  1055 D CarrierSvcBindHelper: No carrier app for: 0
+12-23 20:11:48.484   637   806 E AppOps  : attributionTag VCN not declared in manifest of android
+12-23 20:11:48.484   637   806 E AppOps  : attributionTag VCN not declared in manifest of android
+12-23 20:11:48.485   497   497 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-G' '16M''
+12-23 20:11:48.486  1055  1209 I SatelliteAppTracker: onPackageAdded : com.presetcam.v2plus
+12-23 20:11:48.486  1055  1209 I SatelliteAppTracker: onPackageAdded : com.presetcam.v2plus.test
+12-23 20:11:48.486  1055  1209 D SatelliteAppTracker: packageName: com.presetcam.v2plus, value: null
+12-23 20:11:48.489   637   667 D ActivityManager: sync unfroze 2259 com.google.android.apps.restore for 3
+12-23 20:11:48.491   637   637 D AudioSvc: received android.intent.action.PACKAGE_ADDED replacing: false archival: false for package com.presetcam.v2plus with uid 10237
+12-23 20:11:48.501  1234  1234 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.time.trustedtime.service.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.PersistentDirectBootAwareApiService }
+12-23 20:11:48.501  1195  2777 I PermissionControllerServiceImpl: Updating user sensitive for uid 10237
+12-23 20:11:48.507   916  1017 I AmbientCueRepository: Receiving SmartSpace targets # 0
+12-23 20:11:48.507   916  1017 D ControlsListingControllerImpl: Subscribing callback, service count: 0
+12-23 20:11:48.507   637   858 I SdkSandboxManager: No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10237, mPackageName='com.presetcam.v2plus, mAppProcessToken='null'}
+12-23 20:11:48.517   637   737 I RoleService: Granting default roles...
+12-23 20:11:48.519   637   637 D TransparencyService: Not an update. Skipping...
+12-23 20:11:48.521  2369  2635 D WM-Processor: qyt: processing WorkGenerationalId(workSpecId=d1f2cb2e-d683-4422-8d63-9635a1133ddd, generation=0)
+12-23 20:11:48.523   637   637 I PackageManager: getInstalledPackages: callingUid=1000 flags=134217728 updatedFlags=135004160 userId=0
+12-23 20:11:48.533   483   710 D NativePermissionController: updatePackagesForUid, UidPackageState{uid: 10237, packageStates: [PackageState{packageName: com.presetcam.v2plus, targetSdk: 36, isPlaybackCaptureAllowed: true, pccId: -1}]}
+12-23 20:11:48.536  3533  3573 E FirebaseInstanceId: Topic sync or token retrieval failed on hard failure exceptions: AUTHENTICATION_FAILED. Won't retry the operation.
+12-23 20:11:48.536  3533  3574 E FirebaseMessaging: Failed to sync topics. Won't retry sync. java.util.concurrent.ExecutionException: java.io.IOException: AUTHENTICATION_FAILED
+12-23 20:11:48.537   637   996 W SignedPackage: Package doesn't have required signing certificate: com.google.android.retaildemo
+12-23 20:11:48.538   637   996 E RoleControllerServiceImpl: Default/fallback role holder package doesn't qualify for the role, package: com.google.android.gms.supervision, role: android.app.role.SYSTEM_SUPERVISION, user: 0
+12-23 20:11:48.541   637   996 I Role    : com.google.android.gms not qualified for android.app.role.SYSTEM_CALL_STREAMING due to missing RequiredComponent{mFlags='0', mIntentFilterData=IntentFilterData{mAction='android.telecom.CallStreamingService', mCategories='[]', mDataScheme='null', mDataType='null'}, mMetaData=[], mPermission='android.permission.BIND_CALL_STREAMING_SERVICE', mQueryFlags=0} Requirement{mFeatureFlag=null, mMinTargetSdkVersion=1}
+12-23 20:11:48.543   637   996 E RoleControllerServiceImpl: Default/fallback role holder package doesn't qualify for the role, package: com.google.android.gms, role: android.app.role.SYSTEM_CALL_STREAMING, user: 0
+12-23 20:11:48.543   637   996 W SignedPackage: Package doesn't have required signing certificate: com.google.android.apps.work.clouddpc
+12-23 20:11:48.547  1330  3170 I Backup  : [SourceEnabler] Setting source components to enabled = true
+12-23 20:11:48.549  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.550   637  1965 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.551   637   637 D BackupManagerConstants: getFullBackupIntervalMilliseconds(...) returns 86400000
+12-23 20:11:48.551   637  1965 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.551   637   637 D BackupManagerConstants: getFullBackupRequiredNetworkType(...) returns 2
+12-23 20:11:48.551   637   637 D BackupManagerConstants: getFullBackupRequireCharging(...) returns true
+12-23 20:11:48.551   637   849 D ShortcutService: received package broadcast intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package: flg=0x4000010 (has extras) }
+12-23 20:11:48.551   637   849 D ShortcutService: adding package: com.presetcam.v2plus.test userId=0
+12-23 20:11:48.552   637  1965 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.552  1055  1169 V MessagingReadRestrictionAllowlistMonitor: onBroadcastReceived: No AppOp changes for package: com.presetcam.v2plus
+12-23 20:11:48.552  1055  1169 V MessagingReadRestrictionAllowlistMonitor: onBroadcastReceived: No AppOp changes for package: com.presetcam.v2plus.test
+12-23 20:11:48.554  1234  1234 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.time.trustedtime.singleuserapi.service.START dat=chimera-action:/... xflg=0x4 cmp=com.google.android.gms/.chimera.PersistentSingleUserInternalApiService }
+12-23 20:11:48.555   637  1657 I PackageManager: getInstalledPackages: callingUid=1000 flags=134217856 updatedFlags=135004288 userId=0
+12-23 20:11:48.560   637   637 I BackupManagerService: No delayed restore requests for the given dependency: com.presetcam.v2plus
+12-23 20:11:48.562  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.563   637  1965 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.564   637  1965 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.564   637  1965 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.567   637   637 I AppsFilter: interaction: PackageSetting{5f085e7 com.android.microdroid.empty_payload/10223} -> PackageSetting{62b7918 com.presetcam.v2plus/10237} BLOCKED
+12-23 20:11:48.571  1330  3170 V Backup  : [MigrateUtil] Using O+ select transport api
+12-23 20:11:48.574   637   637 D AudioSvc: received android.intent.action.PACKAGE_ADDED replacing: false archival: false for package com.presetcam.v2plus.test with uid 10238
+12-23 20:11:48.574  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.579   637   858 I SdkSandboxManager: No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10238, mPackageName='com.presetcam.v2plus.test, mAppProcessToken='null'}
+12-23 20:11:48.580   637   651 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.580   637   651 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.580   637   651 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.583  1195  2777 I PermissionControllerServiceImpl: Updating user sensitive for uid 10238
+12-23 20:11:48.592   637   637 D TransparencyService: Not an update. Skipping...
+12-23 20:11:48.593   637   637 I PackageManager: getInstalledPackages: callingUid=1000 flags=134217728 updatedFlags=135004160 userId=0
+12-23 20:11:48.594  1055  1235 D ImsResolver: maybeAddedImsService, packageName: com.presetcam.v2plus
+12-23 20:11:48.594  1055  1235 V ImsResolver: searchForImsServices: package=com.presetcam.v2plus, users=[UserHandle{0}]
+12-23 20:11:48.595  1055  1235 V ImsResolver: searchForImsServices: package=com.presetcam.v2plus, users=[UserHandle{0}]
+12-23 20:11:48.601  3469  3469 E libnfc_nci: Timeout waiting for NFC AIDL service (future).
+12-23 20:11:48.601  3469  3469 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: Failed to retrieve the NFC AIDL!
+12-23 20:11:48.601  3469  3469 E libnfc_nci: Exit current process to recover.
+12-23 20:11:48.604   483   710 D NativePermissionController: updatePackagesForUid, UidPackageState{uid: 10238, packageStates: [PackageState{packageName: com.presetcam.v2plus.test, targetSdk: 36, isPlaybackCaptureAllowed: true, pccId: -1}]}
+12-23 20:11:48.604  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.604   637  1964 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.604   637  1964 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.604   637  1964 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.607   497   497 I adbd    : adbd service requested 'shell,v2,raw:am instrument -w -r -e class com.presetcam.uitest.EditorQualityTest#previewDetailAndSaveAgree com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner'
+12-23 20:11:48.608  1055  1055 W VvmPkgInstalledRcvr: carrierVvmPkgAdded: carrier vvm packages doesn't contain com.presetcam.v2plus
+12-23 20:11:48.613  1234  1357 I GetConfigSnapshotOp: Succeeded but not registered: com.google.ar.sceneviewer.android.device#com.google.android.googlequicksearchbox [CONTEXT service_id=51 ]
+12-23 20:11:48.616  1055  1055 D CarrierSvcBindHelper: onPackageAdded: com.presetcam.v2plus.test
+12-23 20:11:48.616  1055  1055 D CarrierSvcBindHelper: No carrier app for: 0
+12-23 20:11:48.621   637   637 D BackupManagerConstants: getFullBackupIntervalMilliseconds(...) returns 86400000
+12-23 20:11:48.621   637   637 D BackupManagerConstants: getFullBackupRequiredNetworkType(...) returns 2
+12-23 20:11:48.621   637   637 D BackupManagerConstants: getFullBackupRequireCharging(...) returns true
+12-23 20:11:48.621   637   637 I BackupManagerService: No delayed restore requests for the given dependency: com.presetcam.v2plus.test
+12-23 20:11:48.633  3655  3655 W libprocessgroup: A JoinCgroup action in the SystemMemoryProcess profile is used for controller memory in the cgroup v2 hierarchy and will be ignored
+12-23 20:11:48.633  2369  2369 D WM-WorkerWrapper: Starting work for com.google.apps.tiktok.contrib.work.TikTokListenableWorker
+12-23 20:11:48.633  3655  3655 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/cpuctl/top-app/tasks: Permission denied
+12-23 20:11:48.633  3655  3655 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/blkio/tasks: Permission denied
+12-23 20:11:48.633  3655  3655 E libprocessgroup: set_timerslack_ns write failed: Operation not permitted
+12-23 20:11:48.634  2369  2369 D WM-ListenableWorkerImpl: Binding to com.google.android.googlequicksearchbox, com.google.android.libraries.search.integrations.tiktok.RemoteWorkerService_googleapp
+12-23 20:11:48.636  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.637   637   651 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.637   637   651 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.637   637   651 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.641  2259  2259 I GoogleRestoreSettingEntryUpdateReceiver: ACTION_BOOT_COMPLETED received, enqueueing setting entry update work.
+12-23 20:11:48.645  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.649  1330  1352 I Icing   : doRemovePackageData com.google.android.gms.supervision
+12-23 20:11:48.649  2247  3640 D DownloadManager: [3] Finished with status SUCCESS
+12-23 20:11:48.660   425  3656 I resolv  : GetAddrInfoHandler::run: {101 786533 101 983141 10218 0}
+12-23 20:11:48.662  1330  3022 W AndroidBackupEventsLogg: Flag disabled, logging without sampling [CONTEXT service_id=229 ]
+12-23 20:11:48.663   637   666 D LauncherAppsService: onPackageAdded: user=UserHandle{0}, packageName=com.presetcam.v2plus.test
+12-23 20:11:48.666  2369  2369 D WM-WorkerWrapper: Starting work for com.google.apps.tiktok.contrib.work.TikTokListenableWorker
+12-23 20:11:48.667   916  1017 E QuickAccessWalletKeyguardQuickAffordanceConfig: Wallet card retrieval error, message: "null"
+12-23 20:11:48.668   916  1017 E QuickAccessWalletKeyguardQuickAffordanceConfig: Wallet card retrieval error, message: "null"
+12-23 20:11:48.668   916  1017 D ControlsListingControllerImpl: Subscribing callback, service count: 0
+12-23 20:11:48.668   637   800 D TcpMetricsLogger: connect: uid=10218 netId=101 dst=[127.0.0.1]:7810 latencyMs=0 err=111
+12-23 20:11:48.671  1330  1344 I gle.android.gms: Waiting for a blocking GC ProfileSaver
+12-23 20:11:48.673  2369  2369 D MddPeriodicWorker: PeriodicWorker: startWork
+12-23 20:11:48.682   637   800 D TcpMetricsLogger: connect: uid=10218 netId=101 dst=[127.0.0.1]:6790 latencyMs=0 err=111
+12-23 20:11:48.682  1330  3170 W Backup  : [ComponentEnablerUtil] Unable to set component 'com.google.android.gms.backup.component.RestoreSessionV0Service' to enabled=true
+12-23 20:11:48.682  2221  2221 I WM-RemoteWorkerService: Binding to RemoteWorkerService
+12-23 20:11:48.685  2369  2369 D WM-ListenableWorkerImpl: Service connected
+12-23 20:11:48.688  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.690   637  1122 I ActivityManager: Background started FGS: Allowed [callingPackage: com.google.android.apps.wellbeing; callingUid: 10164; uidState: BTOP; uidBFSL: [BFSL]; BFGS denied: false; intent: Intent { xflg=0x4 cmp=com.google.android.apps.wellbeing/com.google.apps.tiktok.concurrent.InternalForegroundService (has extras) }; code:BACKGROUND_ACTIVITY_PERMISSION; tempAllowListReason:<fd603b1 android.intent.action.BOOT_COMPLETED/u0/0x20c1,reasonCode:BOOT_COMPLETED,duration:20000,callingUid:1000>; allowWiu:58; targetSdkVersion:37; callerTargetSdkVersion:37; startForegroundCount:0; bindFromPackage:null; isBindService:false]
+12-23 20:11:48.690   637   800 D TcpMetricsLogger: connect: uid=10218 netId=101 dst=[127.0.0.1]:6791 latencyMs=0 err=111
+12-23 20:11:48.691   637   653 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.692   637   653 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.692   637   653 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.693   916  1017 I AmbientCueRepository: Receiving SmartSpace targets # 0
+12-23 20:11:48.693   916  1017 I AmbientCueRepository: Receiving SmartSpace targets # 0
+12-23 20:11:48.694  3410  3657 W ystem:dynsystem: Could not open the profile file: /data/misc/profiles/ref/com.android.dynsystem/primary.prof: No such file or directory
+12-23 20:11:48.698   637  2008 W ApplicationInfo: Large ApplicationInfo parcel: size=20268 package=com.google.android.googlequicksearchbox sharedLibs=4 resDirs=2 overlayPaths=2
+12-23 20:11:48.700  2369  2635 D WM-Processor: qyt: processing WorkGenerationalId(workSpecId=e5a51564-3d04-4d47-bf24-fb42e394c2e0, generation=0)
+12-23 20:11:48.705  1234  3000 I Fitness : FitCleanupIntentOperation received Intent android.intent.action.PACKAGE_CHANGED [CONTEXT service_id=17 ]
+12-23 20:11:48.708  1330  3022 I AndroidBackupEventsLogg: Logging without sampling # hsmw@8512e71e [CONTEXT service_id=229 ]
+12-23 20:11:48.710  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.711   637   868 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.714  3654  3654 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-23 20:11:48.715   637   868 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.715  3203  3247 W ConfigurationContentLdr: ContentProvider query returned null cursor, using default values
+12-23 20:11:48.715  2221  2395 D WM-ListenableWorkerImpl: Executing work request (bf0e2723-a5bf-4838-ab0b-83aa29aab61e, com.google.apps.tiktok.contrib.work.TikTokListenableWorker)
+12-23 20:11:48.716   637   868 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.717  3654  3654 I AndroidRuntime: Using default boot image
+12-23 20:11:48.717  3654  3654 I AndroidRuntime: Leaving lock profiling enabled
+12-23 20:11:48.719  3654  3654 I app_process: Core platform API enforcement reporting only by runtime option
+12-23 20:11:48.719  3654  3654 I app_process: Using generational CollectorTypeCMC GC.
+12-23 20:11:48.720  1330  1352 I Icing   : Indexing com.google.android.gms-apps from com.google.android.gms
+12-23 20:11:48.734  2645  2660 W SystemServiceRegistry: No service published for: persistent_data_block
+12-23 20:11:48.739  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.745  1330  3170 W Backup  : [ComponentEnablerUtil] Unable to set component 'com.google.android.gms.backup.component.CloudRestoreFlowActivity' to enabled=true
+12-23 20:11:48.752   637   800 D TcpMetricsLogger: connect: uid=10218 netId=101 dst=[127.0.0.1]:7810 latencyMs=0 err=111
+12-23 20:11:48.753  1330  1352 I Icing   : Indexing done com.google.android.gms-apps
+12-23 20:11:48.754  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.755   637  1122 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.755   637  1122 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.755   637  1122 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.758   637   800 D TcpMetricsLogger: connect: uid=10218 netId=101 dst=[127.0.0.1]:6790 latencyMs=0 err=111
+12-23 20:11:48.758   637   721 W ApplicationInfo: Large ApplicationInfo parcel: size=20268 package=com.google.android.googlequicksearchbox sharedLibs=4 resDirs=2 overlayPaths=2
+12-23 20:11:48.771   637  1780 W ForegroundServiceTypeLoggerModule: Foreground service start for UID: 10164 does not have any types
+12-23 20:11:48.773  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.773   637   800 D TcpMetricsLogger: connect: uid=10218 netId=101 dst=[127.0.0.1]:6791 latencyMs=0 err=111
+12-23 20:11:48.779   637   868 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.779  1055  1235 D ImsResolver: maybeAddedImsService, packageName: com.presetcam.v2plus.test
+12-23 20:11:48.779  1055  1235 V ImsResolver: searchForImsServices: package=com.presetcam.v2plus.test, users=[UserHandle{0}]
+12-23 20:11:48.780  2645  2660 W libbinder.Binder: Binder transaction to com.google.android.gms.droidguard.internal.IDroidGuardHandle, function: UNKNOWN_FUNCTION_NAME, code: 5, took 14174ms. Data bytes: 348 Reply bytes: 16 Flags: 18
+12-23 20:11:48.780  3654  3654 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-23 20:11:48.783   637   868 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.785   637   868 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.789  3654  3654 D nativeloader: Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:48.789  3654  3654 D app_process: u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/10/icu") succeeded. 
+12-23 20:11:48.789  3654  3654 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt78l.dat
+12-23 20:11:48.790  3654  3654 D nativeloader: Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:48.791  3654  3654 D nativeloader: Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-23 20:11:48.792  3654  3654 I app_process: Priority-to-niceness mapping: 19, 16, 13, 10, 0, -2, -4, -5, -6, -8
+12-23 20:11:48.792  3654  3654 W app_process: Unexpected CPU variant for x86: x86_64.
+12-23 20:11:48.792  3654  3654 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-23 20:11:48.795  1055  1055 W VvmPkgInstalledRcvr: carrierVvmPkgAdded: carrier vvm packages doesn't contain com.presetcam.v2plus.test
+12-23 20:11:48.798  2221  2343 I WM-GreedyScheduler: Ignoring schedule request in a secondary process
+12-23 20:11:48.799  2221  2464 D DGInternalHandle: maybeAddInteractionEvents(): The EventCollector is not initialized. This means that the client hasn't intended to collect any interaction events so far.
+12-23 20:11:48.805  1234  1357 I GetConfigSnapshotOp: Succeeded but not registered: com.google.android.apps.search.soundsearch.device#com.google.android.googlequicksearchbox [CONTEXT service_id=51 ]
+12-23 20:11:48.808  1055  1235 V ImsResolver: searchForImsServices: package=com.presetcam.v2plus.test, users=[UserHandle{0}]
+12-23 20:11:48.811   637   666 D LauncherAppsService: onPackageAdded: triggering onPackageAdded for user=UserHandle{0}, packageName=com.presetcam.v2plus.test
+12-23 20:11:48.811  1072  2064 D LauncherApps: onPackageAdded 0,com.presetcam.v2plus.test
+12-23 20:11:48.811   637   666 D LauncherAppsService: onPackageAdded: Skipping - package filtered for user=UserHandle{0}, packageName=com.presetcam.v2plus.test
+12-23 20:11:48.811   637   666 D LauncherAppsService: onPackageAdded: triggering onPackageAdded for user=UserHandle{0}, packageName=com.presetcam.v2plus.test
+12-23 20:11:48.811  1072  1103 D LauncherAppsCallbackImpl: onPackageAdded triggered for packageName=com.presetcam.v2plus.test, user=UserHandle{0}
+12-23 20:11:48.811   637   666 D LauncherAppsService: onPackageAdded: triggering onPackageAdded for user=UserHandle{0}, packageName=com.presetcam.v2plus.test
+12-23 20:11:48.812   916  1622 D LauncherApps: onPackageAdded 0,com.presetcam.v2plus.test
+12-23 20:11:48.812   637   666 W PackageManager: Failed registering loading progress callback. Package is fully loaded.
+12-23 20:11:48.812  1694  3362 D LauncherApps: onPackageAdded 0,com.presetcam.v2plus.test
+12-23 20:11:48.817  1330  3022 V Backup  : [PostD2dAppTransferRecordsRoom] Convert PostD2dAppTransferInfo to AllPackagesPostD2dRecords...
+12-23 20:11:48.825  2369  2635 D WM-Processor: qyt: processing WorkGenerationalId(workSpecId=c0d2e8e2-3e4d-4f3d-ba08-b773a6077cb5, generation=0)
+12-23 20:11:48.827   637   651 I AppWidgetServiceImpl: getInstalledProvidersForProfiles() 0
+12-23 20:11:48.827   637   651 I AppWidgetServiceImpl: No new profiles to load for user 0 profileIds: [0]
+12-23 20:11:48.831  3203  3342 W JobInfo : Requested important-while-foreground flag for job2 is ignored and takes no effect
+12-23 20:11:48.832  1072  1103 D Launcher.IconCache: Default icon returned for com.presetcam.v2plus.test
+12-23 20:11:48.833  1330  1399 I grfd    : GddFileGroupPopulator: Account was not provided, skipping private sync for corpus: GDD_ANDROID_AUTOFILL_FIELD_PREDICTIONS, configuration: GddAndroidAutofillFieldPredictions
+12-23 20:11:48.836  3654  3654 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-23 20:11:48.839  3654  3654 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-23 20:11:48.843  3654  3654 I AconfigPackage: android.media.swcodec.flags is mapped to com.android.media.swcodec
+12-23 20:11:48.845  3654  3654 I AconfigPackage: com.android.permission.flags is mapped to com.android.permission
+12-23 20:11:48.845  3654  3654 I AconfigPackage: com.android.permissioncontroller.flags is mapped to com.android.permission
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.google.android.widevine.flags is mapped to com.google.android.widevine
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.icu is mapped to com.android.i18n
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.appsearch.flags is mapped to com.android.appsearch
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.uprobestats.flags is mapped to com.android.uprobestats
+12-23 20:11:48.846  3654  3654 I AconfigPackage: android.uprobestats.mainline.flags is mapped to com.android.uprobestats
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.crashrecovery.flags is mapped to com.android.crashrecovery
+12-23 20:11:48.846  3654  3654 I AconfigPackage: android.provider.flags is mapped to com.android.configinfrastructure
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.server.deviceconfig is mapped to com.android.configinfrastructure
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.art.flags is mapped to com.android.art
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.art.rw.flags is mapped to com.android.art
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.libcore is mapped to com.android.art
+12-23 20:11:48.846  3654  3654 I AconfigPackage: android.telecom.flags is mapped to com.android.telephonycore
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.internal.telecom.flags is mapped to com.android.telephonycore
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.telephony.flags is mapped to com.android.telephonycore
+12-23 20:11:48.846  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Settings sectionName: S
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.media.extractor.flags is mapped to com.android.media
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.media.metrics.flags is mapped to com.android.media
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.media.mainline.flags is mapped to com.android.media
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.wifi.flags is mapped to com.android.wifi
+12-23 20:11:48.846  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Photos sectionName: P
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.org.conscrypt.flags is mapped to com.android.conscrypt
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.org.conscrypt.net.flags is mapped to com.android.conscrypt
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.healthfitness.flags is mapped to com.android.healthfitness
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.healthfitness.beta is mapped to com.android.healthfitness
+12-23 20:11:48.846  3654  3654 I AconfigPackage: com.android.ipsec.flags is mapped to com.android.ipsec
+12-23 20:11:48.846  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Battery sectionName: B
+12-23 20:11:48.847  3654  3654 I AconfigPackage: com.android.nfc.module.flags is mapped to com.android.nfcservices
+12-23 20:11:48.847  3654  3654 I AconfigPackage: com.android.nfc.module.nonexported.flags is mapped to com.android.nfcservices
+12-23 20:11:48.847  3654  3654 I AconfigPackage: com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
+12-23 20:11:48.847  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Chrome sectionName: C
+12-23 20:11:48.847  3654  3654 I AconfigPackage: com.android.scheduling.flags is mapped to com.android.scheduling
+12-23 20:11:48.847  3654  3654 I AconfigPackage: com.android.adbd.flags is mapped to com.android.adbd
+12-23 20:11:48.847  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Gmail sectionName: G
+12-23 20:11:48.847  3654  3654 I AconfigPackage: com.android.bluetooth.beta.flags is mapped to com.android.bt
+12-23 20:11:48.847  3654  3654 I AconfigPackage: com.android.bluetooth.flags is mapped to com.android.bt
+12-23 20:11:48.847  3654  3654 I AconfigPackage: com.android.devicelock.flags is mapped to com.android.devicelock
+12-23 20:11:48.847  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Drive sectionName: D
+12-23 20:11:48.847  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Clock sectionName: C
+12-23 20:11:48.847  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Contacts sectionName: C
+12-23 20:11:48.848  3654  3654 I AconfigPackage: android.os.profiling is mapped to com.android.profiling
+12-23 20:11:48.848  3654  3654 I AconfigPackage: android.os.profiling.anomaly.beta.flags is mapped to com.android.profiling
+12-23 20:11:48.848  3654  3654 I AconfigPackage: android.os.profiling.anomaly.flags is mapped to com.android.profiling
+12-23 20:11:48.848  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Calendar sectionName: C
+12-23 20:11:48.848  3654  3654 I AconfigPackage: com.android.os.statsd.flags is mapped to com.android.os.statsd
+12-23 20:11:48.848  3654  3654 I AconfigPackage: com.android.webapp.flags is mapped to com.android.webapp
+12-23 20:11:48.848  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Maps sectionName: M
+12-23 20:11:48.848  3654  3654 I AconfigPackage: com.android.rkpd.flags is mapped to com.android.rkpd
+12-23 20:11:48.848  3654  3654 I AconfigPackage: com.android.cellbroadcastreceiver.flags is mapped to com.android.cellbroadcast
+12-23 20:11:48.848  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: YouTube Music sectionName: Y
+12-23 20:11:48.848  3654  3654 I AconfigPackage: com.android.adservices.flags is mapped to com.android.adservices
+12-23 20:11:48.848  3654  3654 I AconfigPackage: com.android.sdksandbox.flags is mapped to com.android.adservices
+12-23 20:11:48.848  3654  3654 I AconfigPackage: android.app.sdksandbox.flags is mapped to com.android.adservices
+12-23 20:11:48.848  3654  3654 I AconfigPackage: com.android.uwb.flags is mapped to com.android.uwb
+12-23 20:11:48.848  3654  3654 I AconfigPackage: com.android.ranging.flags is mapped to com.android.uwb
+12-23 20:11:48.848  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: YouTube sectionName: Y
+12-23 20:11:48.848  3654  3654 I AconfigPackage: com.android.npumanager is mapped to com.android.npumanager
+12-23 20:11:48.848  3654  3654 I AconfigPackage: com.android.signature.flags is mapped to com.android.mediaprovider
+12-23 20:11:48.848  3654  3654 I AconfigPackage: com.android.providers.media.flags is mapped to com.android.mediaprovider
+12-23 20:11:48.848  3654  3654 I AconfigPackage: android.graphics.pdf.flags is mapped to com.android.mediaprovider
+12-23 20:11:48.848  3654  3654 I AconfigPackage: android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
+12-23 20:11:48.848  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Google sectionName: G
+12-23 20:11:48.848  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Digital Wellbeing sectionName: D
+12-23 20:11:48.848  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: Conversations sectionName: C
+12-23 20:11:48.849  3654  3654 I AconfigPackage: com.android.tethering.mainline.beta is mapped to com.android.tethering
+12-23 20:11:48.849  3654  3654 I AconfigPackage: android.net.http is mapped to com.android.tethering
+12-23 20:11:48.849  3654  3654 I AconfigPackage: com.android.tethering.readonly.flags is mapped to com.android.tethering
+12-23 20:11:48.849  3654  3654 I AconfigPackage: android.net.vcn is mapped to com.android.tethering
+12-23 20:11:48.849  3654  3654 I AconfigPackage: com.android.net.flags is mapped to com.android.tethering
+12-23 20:11:48.849  3654  3654 I AconfigPackage: com.android.tethering.flags is mapped to com.android.tethering
+12-23 20:11:48.849  3654  3654 I AconfigPackage: com.android.tethering.beta.test is mapped to com.android.tethering
+12-23 20:11:48.849  3654  3654 I AconfigPackage: com.android.nearby.flags is mapped to com.android.tethering
+12-23 20:11:48.849  3654  3654 I AconfigPackage: com.android.net.thread.flags is mapped to com.android.tethering
+12-23 20:11:48.849  3654  3654 I AconfigPackage: android.net.http.flags is mapped to com.android.tethering
+12-23 20:11:48.850  3654  3654 I AconfigPackage: com.android.system.virtualmachine.flags is mapped to com.android.virt
+12-23 20:11:48.850  3654  3654 E FeatureFlagsImplExport: android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
+12-23 20:11:48.853  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.853  3654  3654 D UiAutomationConnection: Created on user UserHandle{0}
+12-23 20:11:48.854   637  1964 W ActivityManager: Unable to find instrumentation info for: ComponentInfo{com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner}
+12-23 20:11:48.855  3654  3654 I app_process: System.exit called, status: 1
+12-23 20:11:48.856  3654  3654 I AndroidRuntime: VM exiting with result code 1.
+12-23 20:11:48.857   526   526 E FwdLockEngine: FwdLockEngine::onInitialize -- FwdLockGlue_InitializeKeyEncryption failed:errno = 0
+12-23 20:11:48.858  3203  3342 D WM-SystemJobScheduler: Scheduling work ID 88030f38-893f-4b61-bf39-f0b5ae03ff32 (com.google.apps.tiktok.contrib.work.TikTokListenableWorker), Job ID 2
+12-23 20:11:48.863  1234  3000 I Fitness : OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 xflg=0x4 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
+12-23 20:11:48.863  1072  1103 D AlphabeticIndexCompat: computeSectionName: cs: PresetCam V2+ sectionName: P
+12-23 20:11:48.867  1072  1072 D AllAppsStore: setApps: apps.length=19
+12-23 20:11:48.867  1072  1072 D AllAppsStore: notifyUpdate: notifying listeners
+12-23 20:11:48.867  1072  1072 D ActivityAllAppsContainerView: onAppsUpdated; number of apps: 19
+12-23 20:11:48.867  1072  1072 D ActivityAllAppsContainerView: rebindAdapters: force: false
+12-23 20:11:48.867  1072  1072 D ActivityAllAppsContainerView: rebindAdapters: Not needed.
+12-23 20:11:48.867  1072  1072 D StatsLog: LAUNCHER_ALLAPPS_COUNT
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: Clearing FastScrollerSections.
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: Adding apps with sections. HasPrivateApps: false
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: C with appInfoTitle: Calendar
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: D with appInfoTitle: Drive
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: F with appInfoTitle: Files
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: G with appInfoTitle: Gmail
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: M with appInfoTitle: Maps
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: P with appInfoTitle: Phone
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: S with appInfoTitle: Safety
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: T with appInfoTitle: TMoble
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: addAppsWithSections: adding sectionName: Y with appInfoTitle: YouTube
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: Adding FastScrollSection duplicate to scroll to the bottom.
+12-23 20:11:48.867  1072  1072 D AlphabeticalAppsList: Clearing FastScrollerSections.
+12-23 20:11:48.867  1072  1100 D AllAppsStore: setApps: apps.length=19
+12-23 20:11:48.867  1072  1100 D AllAppsStore: notifyUpdate: notifying listeners
+12-23 20:11:48.868   637  1780 W PackageManager: updateFlags: Removing GET_APP_LOCK_INFO due to likely sign extension of the deprecated GET_ATTRIBUTIONS flag. Please use GET_ATTRIBUTIONS_LONG
+12-23 20:11:48.868   637  1780 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-23 20:11:48.868   637  1780 D PackageManager: Clear ephemeral installer activity
+12-23 20:11:48.869   916  1017 W Looper  : Drained
+12-23 20:11:48.884   637  2693 V MediaMetricsManagerService: in system server's mediametrics plugin to get pkg name for uid=1013
+12-23 20:11:48.884  2259  2426 W JobInfo : Requested important-while-foreground flag for job2 is ignored and takes no effect
+12-23 20:11:48.885   637   800 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+12-23 20:11:48.888  1234  1357 I HeterodyneSyncScheduler: Scheduling Phenotype for a PhenotypeSyncImmediately(6, null) one off with window [1, 2] in seconds [CONTEXT service_id=51 ]
+12-23 20:11:48.891  1234  1357 I GetConfigSnapshotOp: Succeeded but not registered: com.google.android.apps.search.transcription.device#com.google.android.tts [CONTEXT service_id=51 ]
+12-23 20:11:48.894  3203  3342 D WM-GreedyScheduler: Ignoring {WorkSpec: 88030f38-893f-4b61-bf39-f0b5ae03ff32}. Requires device idle.
+12-23 20:11:48.894  1234  1357 I GetConfigSnapshotOp: Succeeded but not registered: tiktok.directboot#com.google.android.tts [CONTEXT service_id=51 ]
+12-23 20:11:48.894  3203  3350 I DialerSingletonScopedExternalsLogging: com.google.android.dialershared.externals.logging.SingletonScopedExternalsLogging.recordCallMethodInvocation:75 event: TIKTOK_WORK_MANAGER_ENQUEUE, function parameters: [com.android.dialer.calllog.datasources.systemcalllog.iccidcleanup.IccIdCleanupWorker], return value: 88030f38-893f-4b61-bf39-f0b5ae03ff32
+12-23 20:11:48.895  3203  3296 I DialerIccIdCleanupStartupAfterPackageReplacedListener: com.android.dialer.calllog.datasources.systemcalllog.iccidcleanup.IccIdCleanupStartupAfterPackageReplacedListener.onStartupAfterPackageReplaced$<anonymous>:46 Successfully enqueued icc id cleanup worker.
+12-23 20:11:48.896  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.896   637  1964 W ActivityManager: Skipping manifest association check for null package. SourceUid: -1, SourcePkg: null, TargetUid: 10218, TargetPkg: com.google.android.gms
+12-23 20:11:48.899  3203  3342 D WM-SystemJobScheduler: Scheduling work ID df421cd7-3ac4-4358-ad31-f735075171d6 (com.google.apps.tiktok.contrib.work.TikTokListenableWorker), Job ID 3
+12-23 20:11:48.902   637   637 I AppsFilter: interaction: PackageSetting{5f085e7 com.android.microdroid.empty_payload/10223} -> PackageSetting{65b3334 com.presetcam.v2plus.test/10238} BLOCKED
+12-23 20:11:48.903   637   833 I AppWidgetServiceImpl: Received broadcast: android.intent.action.PACKAGE_CHANGED on user 0
+12-23 20:11:48.903   637   833 I AppWidgetServiceImpl: No new profiles to load for user 0 profileIds: [0]
+12-23 20:11:48.903   637   833 I AppWidgetPackageResolver: queryIntentReceivers for user 0 found: 0 receivers.
+12-23 20:11:48.907   637  3667 W ActivityManager: pid 637 system sent binder code 1 with flags 0 and got error -32
+--------- beginning of kernel
+12-23 20:11:49.097     0     0 I binder  : send failed reply for transaction 136698 to 637:3667
+12-23 20:11:48.908   637   849 D ShortcutService: received package broadcast intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) }
+12-23 20:11:48.908   637   849 D ShortcutService: changing package: com.presetcam.v2plus userId=0
+12-23 20:11:48.910   637   800 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+12-23 20:11:48.910  1330  3170 W Backup  : [ComponentEnablerUtil] Unable to set component 'com.google.android.gms.backup.component.D2dMigrateFlowActivity' to enabled=false
+12-23 20:11:48.910  2645  2809 W SystemServiceRegistry: No service published for: persistent_data_block
+12-23 20:11:48.911   637  3667 I ActivityManager: Failure reporting to instrumentation watcher: comp=ComponentInfo{com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner} results=Bundle[{id=ActivityManagerService, Error=Unable to find instrumentation info for: ComponentInfo{com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner}}]
+12-23 20:11:48.913  2645  2809 W libbinder.Binder: Binder transaction to com.google.android.gms.droidguard.internal.IDroidGuardHandle, function: UNKNOWN_FUNCTION_NAME, code: 5, took 8675ms. Data bytes: 348 Reply bytes: 16 Flags: 18
+12-23 20:11:48.913   497   497 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-d''
+12-23 20:11:48.915  1234  3422 I Fitness : OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 xflg=0x4 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
+12-23 20:11:48.917  2368  2368 I BootCompletedBroadcastReceiver: Received intent: android.intent.action.BOOT_COMPLETED
+12-23 20:11:48.920   637  1116 W PackageInfo: Large parcel: size=16852 pkg=com.google.android.googlequicksearchbox uid=10149 perm=4044(15) reqPerm=8108(163) sig=1208(1) prevAllowSquashing=false
+12-23 20:11:48.923   526   526 E FwdLockEngine: FwdLockEngine::onInitialize -- FwdLockGlue_InitializeKeyEncryption failed:errno = 0
+12-23 20:11:48.927  1195  2122 I PermissionControllerServiceImpl: Updating user sensitive for uid 10237
+12-23 20:11:48.928  1055  1209 D SatelliteController: packageStateChanged: package:com.presetcam.v2plus defaultSmsPackageName: com.google.android.apps.messaging satelliteGatewayServicePackageName: 
+12-23 20:11:48.929  2369  3162 W ConfigurationContentLdr: ContentProvider query returned null cursor, using default values
+12-23 20:11:48.932  1055  1209 I SatelliteAppTracker: onPackageModified : com.presetcam.v2plus
+12-23 20:11:48.932  1330  3170 I SyntheticOperationsLogg: SyntheticOperationsLogger unable to log "com.google.android.gms.backup_transport"'s use of "change_component_enabled_state" because installOperationsCollector never executed [CONTEXT service_id=238 ]
+12-23 20:11:48.934   637   800 D InetDiagMessage: Destroyed live tcp sockets for uids={10163} in 50ms
+12-23 20:11:49.123     0     0 I logd    : logdr: UID=2000 GID=2000 PID=3672 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
