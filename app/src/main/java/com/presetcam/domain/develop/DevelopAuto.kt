@@ -376,6 +376,7 @@ object DevelopAuto {
 
     /** Share of Enhance's white balance correction a night scene keeps: its warm lights are the mood. */
     private const val NIGHT_WB = 0.35f
+    private const val ENHANCE_WB = 0.6f
 
     /** Share of the usual Shadows lift a night scene gets. */
     private const val NIGHT_SHADOWS = 0.4f
@@ -513,12 +514,17 @@ object DevelopAuto {
             // skinWeight left the colour's OKLab in lab.
             val chroma = sqrt(lab[1] * lab[1] + lab[2] * lab[2])
             if (chroma > RANGE) continue
+            // Leaves and grass: a sunlit bush fills the photo with yellow-green that the cluster
+            // took for grey, so Enhance cooled the photo and pushed it magenta (red flowers turned
+            // pink). A real green cast on grey is far weaker than foliage, so foliage never forms
+            // the cluster; it still counts in grey world.
+            val foliage = chroma > FOLIAGE_CHROMA && lab[1] < 0f && lab[2] > -0.3f * lab[1]
             val w = lab[0]
             pa[i] = lab[1]
             pb[i] = lab[2]
             weight[i] = w
             total += w
-            hist[bin(lab[1]) * BINS + bin(lab[2])] += w
+            if (!foliage) hist[bin(lab[1]) * BINS + bin(lab[2])] += w
         }
         if (total <= 0f) return null
         // Grey world: averaged over a whole scene, colours tend to grey, so the average leans
@@ -578,6 +584,7 @@ object DevelopAuto {
     }
 
     private const val RANGE = 0.15f
+    private const val FOLIAGE_CHROMA = 0.05f
     private const val BINS = 25
     private const val NEAR = 0.07f
     private const val WORLD = 0.04f
@@ -604,8 +611,11 @@ object DevelopAuto {
         // A night street or a candle-lit room is warm on purpose: Enhance keeps most of it, as the
         // phone makers' night modes do, instead of neutralising it to a cold blue.
         val nightShare = if (isNight(work.measure(base.with(TONE_PARAMS.associateWith { it.default })))) NIGHT_WB else 1f
-        val temp = fullTemp * nightShare
-        val tint = fullTint * nightShare
+        // Enhance polishes a photo the camera has already balanced: it moves part of the way to the
+        // estimate, so a wrong guess (sunlit leaves or soil taken for grey) can't flip the colours,
+        // while a real cast still clearly improves. Auto White Balance in Light gives the full move.
+        val temp = fullTemp * nightShare * ENHANCE_WB
+        val tint = fullTint * nightShare * ENHANCE_WB
         val balanced = base.with(mapOf(DevelopParam.TEMPERATURE to temp, DevelopParam.TINT to tint))
         val tone = auto(work, balanced, faces)
         var s = balanced.with(tone)

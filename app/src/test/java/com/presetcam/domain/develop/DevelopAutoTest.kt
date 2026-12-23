@@ -280,6 +280,16 @@ class DevelopAutoTest {
     }
 
     @Test
+    fun enhanceMovesWhiteBalanceOnlyPartOfTheWay() {
+        // Enhance polishes a photo the camera already balanced, so a wrong guess can't flip its
+        // colours: it takes part of the full white balance move, in the same direction.
+        val work = DevelopAuto.work(scene(cast = floatArrayOf(1.2f, 1f, 0.75f)), 240, 180)
+        val (full, _) = DevelopAuto.whiteBalance(work)
+        val enhanced = DevelopAuto.enhance(work).getValue(DevelopParam.TEMPERATURE)
+        assertTrue("enhance $enhanced vs full $full", enhanced < 0f && enhanced > full && abs(enhanced) < 0.75f * abs(full))
+    }
+
+    @Test
     fun enhanceDehazesOnlyAHazyPhoto() {
         val clear = DevelopAuto.enhance(DevelopAuto.work(scene(), 240, 180))
         assertTrue("clear photo dehaze ${clear[DevelopParam.DEHAZE]}", clear.getValue(DevelopParam.DEHAZE) < 10f)
