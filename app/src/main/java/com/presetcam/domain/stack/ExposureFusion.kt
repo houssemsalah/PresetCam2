@@ -37,6 +37,9 @@ object ExposureFusion {
     /** Disagreement (in stops, after exposure correction) beyond which a frame is treated as moved. */
     private const val GHOST_STOPS = 0.6f
     private const val MIN_WEIGHT = 1e-4f
+    /** Reference levels beyond which it is clipped or lost in black, so only one side can be compared. */
+    private const val CLIP_HIGH = 0.92f
+    private const val CLIP_LOW = 0.03f
     /** Guided-filter regulariser: edges with less brightness change than about 0.03 are smoothed over. */
     private const val GUIDE_EPS = 1e-3f
 
@@ -164,10 +167,18 @@ object ExposureFusion {
     fun moved(l: Float, ref: Float, gain: Float): Boolean {
         val refLinear = ref.coerceAtLeast(1e-4f).pow(GAMMA)
         val predicted = (refLinear * gain).pow(1f / GAMMA)
-        // Only comparable where neither value is clipped or lost in black.
-        if (ref !in 0.03f..0.92f || predicted !in 0.03f..0.92f || l !in 0.03f..0.97f) return false
-        val stops = abs(ln(l.pow(GAMMA) / (refLinear * gain)) / ln(2f))
-        return stops > GHOST_STOPS
+        if (l !in 0.03f..0.97f) return false
+        fun stopsFrom(level: Float) = ln(l.pow(GAMMA) / (level.pow(GAMMA) * gain)) / ln(2f)
+        return when {
+            // Clipped in the reference: the scene was at least that bright, so the frame can't be
+            // much darker than that floor predicts. A person walking past a bright window is caught
+            // here, where the dark frame supplies the picture (R-009).
+            ref > CLIP_HIGH -> stopsFrom(CLIP_HIGH) < -GHOST_STOPS
+            // Lost in black in the reference: the scene was at most that dark, so the frame can't be much brighter.
+            ref < CLIP_LOW -> stopsFrom(CLIP_LOW) > GHOST_STOPS
+            predicted !in CLIP_LOW..CLIP_HIGH -> false
+            else -> abs(stopsFrom(ref.coerceAtLeast(1e-4f))) > GHOST_STOPS
+        }
     }
 
     private fun normalise(maps: List<Plane>) {

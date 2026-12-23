@@ -2,6 +2,7 @@ package com.presetcam.domain.stack
 
 import kotlin.math.pow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,5 +61,17 @@ class ExposureFusionHaloTest {
             assertEquals("x at gain $gain", 0f, field.dx[0], 0.01f)
             assertEquals("y at gain $gain", 0f, field.dy[0], 0.01f)
         }
+    }
+
+    @Test
+    fun movementInFrontOfAClippedWindowIsCaught() {
+        // Clipped in the reference (scene at least that bright); 3 stops darker it should read at
+        // least 0.39. A person walking past reads 0.1: moved. The window itself (0.73) is not.
+        val gain = 0.125f
+        assertTrue(ExposureFusion.moved(0.1f, 1f, gain))
+        assertFalse(ExposureFusion.moved(0.73f, 1f, gain))
+        // Black in the reference; 2 stops brighter can't reach 0.6.
+        assertTrue(ExposureFusion.moved(0.6f, 0.01f, 4f))
+        assertFalse(ExposureFusion.moved(0.04f, 0.01f, 4f))
     }
 }
