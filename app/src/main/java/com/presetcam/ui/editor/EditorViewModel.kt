@@ -304,7 +304,7 @@ class EditorViewModel(
         val c = choice.clamped()
         _look.value = c
         _saved.value = null
-        val doc = _state.value.document.withLook(c.look.takeIf { c.active }, c.strength)
+        val doc = _state.value.document.withLook(c.look.takeIf { c.active }, c.strength, now())
         _state.update { it.copy(document = doc) }
         val uri = _state.value.source ?: return
         viewModelScope.launch { runCatching { edits.save(uri, doc) } }
@@ -878,6 +878,12 @@ class EditorViewModel(
     /** Makes [document] current, keeps it, and draws what changed. */
     private fun commitDocument(document: PhotoDocument, keepAuto: Boolean = false) {
         val before = _state.value.document.current
+        val beforeDoc = _state.value.document
+        if (document.look != beforeDoc.look || document.lookStrength != beforeDoc.lookStrength) {
+            // Undo, redo, the history list or a version brought another look back (R-031).
+            _look.value = LookChoice(document.look ?: Look.NONE, document.lookStrength).clamped()
+            _saved.value = null
+        }
         _state.update {
             it.copy(document = document, settings = document.current.settings, dragging = null, auto = if (keepAuto) it.auto else null)
         }

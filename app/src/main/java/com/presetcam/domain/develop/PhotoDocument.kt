@@ -3,7 +3,9 @@ package com.presetcam.domain.develop
 import com.presetcam.domain.Look
 import com.presetcam.domain.edit.EditStep
 import com.presetcam.domain.geometry.GeometrySettings
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.math.roundToInt
 
 /**
  * Everything that has been done to one photo: the global [settings], the retouch and AI
@@ -16,6 +18,13 @@ data class EditState(
     val steps: List<EditStep> = emptyList(),
     /** Crop, turns, flips and straighten, applied last. Older files have none and read back uncropped. */
     val geometry: GeometrySettings = GeometrySettings.NONE,
+    /**
+     * The look over the develop settings and its strength 0..1. Part of the state, so undo, redo,
+     * the history list and versions bring it back with everything else (R-031). Older entries
+     * have none.
+     */
+    val look: Look? = null,
+    val lookStrength: Float = 1f,
 ) {
     val isOriginal: Boolean get() = settings.isDefault && steps.isEmpty() && geometry == GeometrySettings.NONE
 }
@@ -39,12 +48,12 @@ data class PhotoDocument(
     val position: Int = 0,
     val versions: List<Version> = emptyList(),
     /**
-     * The look last picked by swiping on this photo in the viewer (UX analysis §B8), with its
-     * strength 0..1 (the intensity slider only lowers a look). Null when none was picked. Older
-     * files have neither field and read back as null and full strength.
+     * Where files written before looks joined the history (R-031) kept the look: outside the
+     * history, so it applied at every step. It still applies until a look is next picked, which
+     * moves it into the history and clears these.
      */
-    val look: Look? = null,
-    val lookStrength: Float = 1f,
+    @SerialName("look") val legacyLook: Look? = null,
+    @SerialName("lookStrength") val legacyLookStrength: Float = 1f,
 ) {
     init {
         require(entries.isNotEmpty()) { "History needs the original" }
@@ -52,6 +61,13 @@ data class PhotoDocument(
     }
 
     val current: EditState get() = entries[position].state
+
+    /**
+     * The look shown now (UX analysis §B8): the current step's, or an older file's look, with its
+     * strength 0..1 (the intensity slider only lowers a look). Null when none is picked.
+     */
+    val look: Look? get() = current.look ?: legacyLook
+    val lookStrength: Float get() = if (current.look != null) current.lookStrength else legacyLookStrength
     val canUndo: Boolean get() = position > 0
     val canRedo: Boolean get() = position < entries.lastIndex
 
@@ -86,9 +102,17 @@ data class PhotoDocument(
     /** Applies [version] as a new history step, so going back to it can be undone too. */
     fun restore(version: Version, at: Long = 0L): PhotoDocument = commit("Restored ${version.name}", version.state, at)
 
-    /** Remembers the swiped [look] and its [strength] (clamped to 0..1); null forgets it. */
-    fun withLook(look: Look?, strength: Float): PhotoDocument =
-        copy(look = look, lookStrength = if (strength.isNaN()) 1f else strength.coerceIn(0f, 1f))
+    /**
+     * Picks [look] at [strength] (clamped to 0..1) as a history step, so it can be undone; null
+     * removes the look. Nothing is added when it is already the look shown.
+     */
+    fun withLook(look: Look?, strength: Float, at: Long = 0L): PhotoDocument {
+        val amount = if (strength.isNaN()) 1f else strength.coerceIn(0f, 1f)
+        val state = current.copy(look = look, lookStrength = if (look == null) 1f else amount)
+        val label = if (look == null) "No look" else "${look.label} ${(amount * 100).roundToInt()}%"
+        if (look == this.look && (look == null || amount == lookStrength)) return this
+        return copy(legacyLook = null, legacyLookStrength = 1f).commit(label, state, at)
+    }
 
     companion object {
         const val ORIGINAL: String = "Original"
