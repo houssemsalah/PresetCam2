@@ -96,48 +96,53 @@ internal fun ModeDock(
             .clip(CircleShape)
             .background(CamColors.Glass)
             .border(1.dp, CamColors.GlassLine, CircleShape)
-            .horizontalScroll(rememberScrollState())
-            .padding(4.dp)
-            .testTag("modes"),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        modes.forEach { mode ->
-            val active = mode == current
-            val inView = remember(mode) { BringIntoViewRequester() }
-            LaunchedEffect(active) { if (active) inView.bringIntoView() }
-            Box(
-                Modifier
-                    .bringIntoViewRequester(inView)
-                    .height(40.dp)
-                    .clip(CircleShape)
-                    .background(if (active) CamColors.GlassHigh else Color.Transparent)
-                    .combinedClickable(
-                        enabled = enabled,
-                        role = Role.Tab,
-                        onClickLabel = if (active) null else "Switch to ${mode.label}",
-                        onLongClickLabel = "Arrange modes",
-                        onLongClick = onArrange,
-                        onClick = { if (!active) onSelect(mode) },
+        // The modes scroll when there are many; the button for the rest stays in sight.
+        Row(
+            Modifier.weight(1f, fill = false).clip(CircleShape).horizontalScroll(rememberScrollState()).testTag("modes"),
+            horizontalArrangement = Arrangement.spacedBy(1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            modes.forEach { mode ->
+                val active = mode == current
+                val inView = remember(mode) { BringIntoViewRequester() }
+                LaunchedEffect(active) { if (active) inView.bringIntoView() }
+                Box(
+                    Modifier
+                        .bringIntoViewRequester(inView)
+                        .height(40.dp)
+                        .clip(CircleShape)
+                        .background(if (active) CamColors.GlassHigh else Color.Transparent)
+                        .combinedClickable(
+                            enabled = enabled,
+                            role = Role.Tab,
+                            onClickLabel = if (active) null else "Switch to ${mode.label}",
+                            onLongClickLabel = "Arrange modes",
+                            onLongClick = onArrange,
+                            onClick = { if (!active) onSelect(mode) },
+                        )
+                        .testTag("mode_${mode.name.lowercase(Locale.ROOT)}")
+                        .semantics { selected = active }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        mode.label,
+                        color = (if (active) accent else Color.White).copy(alpha = if (enabled) 1f else DISABLED),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
                     )
-                    .testTag("mode_${mode.name.lowercase(Locale.ROOT)}")
-                    .semantics { selected = active }
-                    .padding(horizontal = 9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    mode.label,
-                    color = (if (active) accent else Color.White).copy(alpha = if (enabled) 1f else DISABLED),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                )
+                }
             }
         }
         Box(
             Modifier
-                .size(36.dp, 40.dp)
+                .size(32.dp, 40.dp)
                 .clip(CircleShape)
                 .background(if (moreOpen) CamColors.GlassHigh else Color.Transparent)
                 .combinedClickable(

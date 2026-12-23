@@ -9,13 +9,33 @@ object ModeOrder {
     val FIXED: Set<String> = setOf(ShootingMode.PHOTO.name, ShootingMode.VIDEO.name)
 
     /**
-     * Out of the box the strip reads PORTRAIT · PHOTO · VIDEO · RAW HDR · MORE: the stock camera's
-     * strip plus PresetCam's own RAW mode. The other modes wait in MORE until the user adds them.
+     * Out of the box the strip reads Video, Photo, Portrait, Pro, all in sight at once and always in
+     * the same place; the other modes wait behind the dots until the user adds them.
      */
-    val IN_MORE: Set<String> = listOf(
+    private val BUILT_IN: List<ShootingMode> = listOf(ShootingMode.VIDEO, ShootingMode.PHOTO, ShootingMode.PORTRAIT, ShootingMode.PRO)
+
+    val IN_MORE: Set<String> = (ShootingMode.entries - BUILT_IN.toSet()).map { it.name }.toSet()
+
+    /** The modes off the strip before 1.21: stored for anyone who had saved any camera extra. */
+    private val IN_MORE_BEFORE: Set<String> = listOf(
         ShootingMode.NIGHT, ShootingMode.BEAUTY, ShootingMode.AUTO, ShootingMode.PRO, ShootingMode.PRO_VIDEO, ShootingMode.PANORAMA,
         ShootingMode.SLOW_MOTION,
     ).map { it.name }.toSet()
+
+    /**
+     * Moves settings that still hold the old default to the new one. Anything the user arranged is
+     * left alone: [toggle] and [move] write an order, which marks the strip as theirs.
+     */
+    fun migrated(extras: CameraExtras): CameraExtras =
+        if (extras.modeOrder.isEmpty() && extras.hiddenModes == IN_MORE_BEFORE) extras.copy(hiddenModes = IN_MORE) else extras
+
+    /** Sorts by the user's order, then the built-in one, then the rest as declared. */
+    private fun order(extras: CameraExtras): Comparator<ShootingMode> {
+        val rank = extras.modeOrder.withIndex().associate { (index, name) -> name to index }
+        return compareBy { mode ->
+            rank[mode.name] ?: (rank.size + (BUILT_IN.indexOf(mode).takeIf { it >= 0 } ?: (BUILT_IN.size + mode.ordinal)))
+        }
+    }
 
     /** The modes behind MORE: [available] ones off the strip, in the user's order. */
     fun more(available: List<ShootingMode>, extras: CameraExtras): List<ShootingMode> =
@@ -27,16 +47,14 @@ object ModeOrder {
      * strip always shows where the camera is.
      */
     fun apply(available: List<ShootingMode>, extras: CameraExtras, current: ShootingMode? = null): List<ShootingMode> {
-        val rank = extras.modeOrder.withIndex().associate { (index, name) -> name to index }
         return available
             .filter { it.name !in extras.hiddenModes || it.name in FIXED || it == current }
-            .sortedWith(compareBy<ShootingMode> { rank[it.name] ?: (rank.size + it.ordinal) })
+            .sortedWith(order(extras))
     }
 
     /** Every mode in the user's order, hidden ones included: the list the settings screen edits. */
     fun full(extras: CameraExtras): List<ShootingMode> {
-        val rank = extras.modeOrder.withIndex().associate { (index, name) -> name to index }
-        return ShootingMode.entries.sortedWith(compareBy<ShootingMode> { rank[it.name] ?: (rank.size + it.ordinal) })
+        return ShootingMode.entries.sortedWith(order(extras))
     }
 
     /** Moves [mode] one place up (delta -1) or down (+1) in the full order. */
@@ -53,9 +71,13 @@ object ModeOrder {
     /** Shows or hides [mode]; Photo and Video can't be hidden. */
     fun toggle(extras: CameraExtras, mode: ShootingMode): CameraExtras = when {
         mode.name in FIXED -> extras
-        mode.name in extras.hiddenModes -> extras.copy(hiddenModes = extras.hiddenModes - mode.name)
-        else -> extras.copy(hiddenModes = extras.hiddenModes + mode.name)
+        mode.name in extras.hiddenModes -> own(extras).copy(hiddenModes = extras.hiddenModes - mode.name)
+        else -> own(extras).copy(hiddenModes = extras.hiddenModes + mode.name)
     }
+
+    /** The strip is the user's own from now on: its order is written down. */
+    private fun own(extras: CameraExtras): CameraExtras =
+        if (extras.modeOrder.isEmpty()) extras.copy(modeOrder = full(extras).map { it.name }) else extras
 
     fun reset(extras: CameraExtras): CameraExtras = extras.copy(modeOrder = emptyList(), hiddenModes = IN_MORE)
 }

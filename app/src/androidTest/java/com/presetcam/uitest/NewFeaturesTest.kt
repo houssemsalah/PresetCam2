@@ -303,7 +303,7 @@ class NewFeaturesTest {
                 device.wait(Until.gone(By.res("preset_search")), 5_000)
                 waitFor("camera ready", 45_000) { camera().uiState.value.cameraReady }
                 if (device.hasObject(By.res("preset_search"))) error("the browser stayed open after choosing")
-                if (device.findObject(By.res("preset_${p.id}")) == null) error("chosen preset not on the strip (the preset in use should be there)")
+                if (device.wait(Until.findObject(By.text(p.name)), 5_000) == null) error("the chosen preset's name is not shown above the shutter")
                 shot("chosen-${p.id}")
                 note("- Chose ${p.name} (${PresetGroups.groupOf(p).label}, not a favourite) from ${preset(current).name} (${currentGroup.label})")
             }
@@ -341,10 +341,8 @@ class NewFeaturesTest {
                     onMain { camera().selectPreset(DefaultPresets.DAILY.id) }
                     waitFor("Daily ready", 45_000) { camera().uiState.value.cameraReady }
                 }
-                val toggle = device.wait(Until.findObject(By.desc("Show looks (filters)")), 5_000)
-                    ?: error("no 'Show looks (filters)' button (desc now: ${device.findObject(By.descStartsWith("Looks"))?.contentDescription})")
-                toggle.click()
-                device.wait(Until.findObject(By.desc("Hide looks")), 5_000) ?: error("looks did not open")
+                CameraUi.control(device, "Show looks (filters)").click()
+                device.wait(Until.findObject(By.res("looks_strip")), 5_000) ?: error("looks did not open")
                 pause(1200)
                 // Headings are not clickable; the chips are. "Natural" is both a heading and a look,
                 // so only the other groups are counted.
@@ -392,7 +390,8 @@ class NewFeaturesTest {
                 device.wait(Until.findObject(By.text(name)), 5_000) ?: error("the chosen look's name '$name' is not shown above it")
                 shot("look-picked")
                 note("- Tapping the '$name' thumbnail chose it; its name shows above it")
-                device.findObject(By.desc("Hide looks"))?.click()
+                CameraUi.control(device, "Hide looks").click()
+                CameraUi.closeControls(device)
             }
         } finally {
             finish()
@@ -644,25 +643,8 @@ class NewFeaturesTest {
 
     // ---------------------------------------------------------------- helpers: presets
 
-    /** The presets strip is closed by default: open it from the preset mark at the top, else the quick-settings pill. */
-    private fun showPresetStrip() {
-        if (device.hasObject(By.res("presets_all")) || device.hasObject(By.res("preset_search"))) return
-        val mark = device.findObject(By.desc(Pattern.compile("Preset .*Show presets")))
-        if (mark != null) {
-            mark.click()
-        } else {
-            if (!device.hasObject(By.res("presets_toggle"))) device.findObject(By.res("quick_unfold"))?.click()
-            (device.wait(Until.findObject(By.res("presets_toggle")), 5_000) ?: error("no presets button in the quick settings")).click()
-        }
-        device.wait(Until.findObject(By.res("presets_all")), 5_000) ?: error("presets strip did not open")
-        pause(400)
-    }
-
     private fun openBrowser() {
-        if (device.findObject(By.res("preset_search")) != null) return
-        showPresetStrip()
-        (device.wait(Until.findObject(By.res("presets_all")), 5_000) ?: error("no 'All' chip on the strip")).click()
-        device.wait(Until.findObject(By.res("preset_search")), 5_000) ?: error("preset browser did not open")
+        CameraUi.openPresets(device)
         pause(600)
     }
 

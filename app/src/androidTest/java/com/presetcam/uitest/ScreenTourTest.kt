@@ -112,7 +112,7 @@ class ScreenTourTest {
         }
         step("Looks panel") {
             selectMode(ShootingMode.PHOTO)
-            click(By.desc(Pattern.compile("Show looks.*")))
+            CameraUi.control(device, Pattern.compile("Show looks.*")).click()
             pause(1500)
             shot("looks-open")
             listOf(Look.WARM_FILM, Look.TEAL_ORANGE, Look.MONO_RED, Look.VIVID_POP).forEach { look ->
@@ -133,7 +133,8 @@ class ScreenTourTest {
                 shot("look-${look.name.lowercase()}")
             }
             capture("capture-look-mono-red-teal")
-            click(By.desc("Hide looks"))
+            CameraUi.control(device, "Hide looks").click()
+            CameraUi.closeControls(device)
             camera().let { vm -> onMain { vm.setLook(Look.NONE) } }
             pause(1000)
         }
@@ -150,23 +151,17 @@ class ScreenTourTest {
             pause(4000)
         }
         step("Live sensor info") {
-            val show = device.wait(Until.findObject(By.desc("Show live sensor info")), 5_000) ?: error("No Show live sensor info button")
-            val at = show.visibleCenter
-            show.click()
+            CameraUi.control(device, "Show live sensor info").click()
+            CameraUi.closeControls(device)
             pause(2000)
             shot("sensor-info")
-            // The overlay updates every frame, and the accessibility tree can lag behind the icon's
-            // new description: use it when it is there, else tap the same button where it was.
-            val hide = device.wait(Until.findObject(By.desc("Hide live sensor info")), 5_000)
-            if (hide != null) hide.click() else {
-                Gallery.note(section, "- Live sensor info: 'Hide live sensor info' not in the accessibility tree; tapped the same button")
-                device.click(at.x, at.y)
-            }
+            CameraUi.control(device, "Hide live sensor info").click()
+            CameraUi.closeControls(device)
             // Off means the overlay (its 3A line: "AE …  AF …  AWB …") is gone from the viewfinder.
             if (!device.wait(Until.gone(By.textContains("AWB ")), 5_000)) error("Live sensor info did not turn off")
         }
         step("Preset editor sheet") {
-            click(By.desc("Edit preset"))
+            CameraUi.control(device, "Edit preset").click()
             pause(1500)
             shot("preset-editor-1")
             repeat(3) { i ->
@@ -180,7 +175,7 @@ class ScreenTourTest {
 
     private fun selectMode(mode: ShootingMode) {
         if (camera().uiState.value.mode == mode) return
-        val label = device.findObject(By.text(mode.label.uppercase()))
+        val label = CameraUi.mode(device, mode)
         if (label != null) label.click() else camera().let { vm -> onMain { vm.setShootingMode(mode) } }.also { Gallery.note(section, "- ${mode.label}: label not on screen, set directly") }
         waitFor("mode ${mode.label}", 5_000) { camera().uiState.value.mode == mode }
         waitFor("camera ready in ${mode.label}", 20_000) { camera().uiState.value.cameraReady }
@@ -873,7 +868,7 @@ class ScreenTourTest {
 
     private fun openSettings() {
         backToCamera()
-        click(By.desc("Settings"))
+        CameraUi.control(device, "Settings").click()
         pause(1500)
     }
 

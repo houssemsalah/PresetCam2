@@ -251,7 +251,7 @@ private fun ControlTile(item: ControlItem) {
     }
 }
 
-private val SHEET = Color(0xE6121015)
+private val SHEET = Color(0xF7121015)
 private val TILE = RoundedCornerShape(28.dp)
 private val MAX_BODY = 520.dp
 private const val COLUMNS = 4

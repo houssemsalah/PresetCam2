@@ -4,9 +4,9 @@ import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.PresetIds
 
 /**
- * The preset shelf: about twenty presets on the strip, the rest a tap away under "All". The
+ * The preset shelf: about twenty-three presets on the strip, the rest a tap away under "All". The
  * built-in set covers each camera and mode once (daily, portrait, night, action, zoom, landscape,
- * food, macro, RAW; selfies; 4K, cinematic, smooth, slow motion, HDR; vlog). The user's own
+ * food, macro, RAW, golden hour, pets, black and white; selfies; 4K, cinematic, smooth, slow motion, HDR; vlog). The user's own
  * presets and favourites are always on the shelf unless taken off by hand.
  */
 object PresetShelf {
@@ -23,6 +23,10 @@ object PresetShelf {
         "builtin.food",
         "builtin.macro",
         "builtin.daylight_raw",
+        // Colour, a fast one and black and white: the ring shows them as live pictures.
+        "builtin.golden_hour",
+        "builtin.kids_pets",
+        "builtin.mono_street",
         // Front camera photo.
         "builtin.selfie_natural",
         "builtin.selfie_portrait",
@@ -72,7 +76,7 @@ object PresetShelf {
 
     /**
      * The user starred or unstarred [preset]. A star always puts it on the shelf; taking the star off a
-     * built-in takes it off the shelf too, even one of the suggested twenty, so the strip shows what was
+     * built-in takes it off the shelf too, even one of the suggested ones, so the strip shows what was
      * asked for. The user's own presets stay on the shelf either way.
      */
     fun favouriteChanged(extras: CameraExtras, preset: CameraPreset, nowFavourite: Boolean): CameraExtras {

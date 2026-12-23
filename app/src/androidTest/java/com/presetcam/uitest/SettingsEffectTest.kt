@@ -770,8 +770,7 @@ class SettingsEffectTest {
 
     private fun openSettings() {
         backToCamera()
-        val button = device.wait(Until.findObject(By.desc("Settings")), 8_000) ?: error("No Settings button")
-        button.click()
+        CameraUi.control(device, "Settings").click()
         device.wait(Until.hasObject(By.textStartsWith("Camera settings")), 8_000)
         pause(1000)
     }

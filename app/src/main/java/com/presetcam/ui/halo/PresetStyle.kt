@@ -15,6 +15,8 @@ internal data class PresetStyle(val accent: Color, val icon: Duo, val line: Stri
 internal object PresetStyles {
     private val OWN: Map<String, PresetStyle> = mapOf(
         "builtin.daily" to PresetStyle(Accents.Mono, Duo.Sun, "Balanced for every day"),
+        "builtin.daylight_raw" to PresetStyle(Accents.Sand, Duo.Aperture, "Full RAW to edit later"),
+        "builtin.action" to PresetStyle(Accents.Mint, Duo.Timer, "Freezes fast movement"),
         "builtin.smart_photo" to PresetStyle(Accents.Gold, Duo.StarFour, "Picks the best of several frames"),
         "builtin.golden_hour" to PresetStyle(Accents.Gold, Duo.SunHorizon, "Warm light, soft highlights"),
         "builtin.landscape" to PresetStyle(Accents.Sand, Duo.Mountains, "Sharp to the horizon"),

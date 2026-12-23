@@ -120,3 +120,35 @@ private suspend fun AwaitPointerEventScope.nextOrHeld(waiting: Boolean, since: L
 private const val HOLD_MS = 340L
 private val SLOP = 10.dp
 private val SWIPE = 48.dp
+
+/** [ViewfinderActions] with handlers the camera screen fills in, so one object lives across recompositions. */
+internal class PhotoActions : ViewfinderActions {
+    override var lightReady: Boolean = false
+    var onTap: (Offset) -> Unit = {}
+    var onHold: (Boolean) -> Unit = {}
+    var onPinch: (Float) -> Unit = {}
+    var onPinching: (Boolean) -> Unit = {}
+    var onTurnStart: () -> Unit = {}
+    var onTurn: (Float) -> Unit = {}
+    var onTurnEnd: (Float) -> Unit = {}
+    var onLightStart: () -> Unit = {}
+    var onLight: (Float) -> Unit = {}
+    var onSwipeUp: () -> Unit = {}
+
+    /** Sideways travel of the current drag, for a swipe that changes the mode. */
+    var modeTravel: Float = 0f
+
+    /** The light when the current slide began, in thirds of a stop. */
+    var lightFrom: Int = 0
+
+    override fun tap(at: Offset) = onTap(at)
+    override fun hold(on: Boolean) = onHold(on)
+    override fun pinch(factor: Float) = onPinch(factor)
+    override fun pinching(on: Boolean) = onPinching(on)
+    override fun turnStart() = onTurnStart()
+    override fun turn(dx: Float) = onTurn(dx)
+    override fun turnEnd(velocity: Float) = onTurnEnd(velocity)
+    override fun lightStart() = onLightStart()
+    override fun light(upPx: Float) = onLight(upPx)
+    override fun swipeUp() = onSwipeUp()
+}

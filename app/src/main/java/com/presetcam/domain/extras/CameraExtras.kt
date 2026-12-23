@@ -46,7 +46,7 @@ data class CameraExtras(
         timeLapseSpeed = if (timeLapseSpeed == 0) 0 else timeLapseSpeed.coerceIn(TimeLapsePlan.MIN_SPEED, TimeLapsePlan.MAX_SPEED),
         multiExposureShots = multiExposureShots.coerceIn(MIN_EXPOSURES, MAX_EXPOSURES),
         hiddenModes = hiddenModes - ModeOrder.FIXED,
-    )
+    ).let(ModeOrder::migrated)
 
     companion object {
         const val MIN_EXPOSURES: Int = 2

@@ -18,11 +18,29 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.ui.theme.CamColors
 
 /** The multi-frame choices a mode offers, with the label each gets there. */
-data class MultiFrameChoice(val options: List<Pair<MultiFrame, String>>, val selected: MultiFrame)
+data class MultiFrameChoice(val options: List<Pair<MultiFrame, String>>, val selected: MultiFrame) {
+    companion object {
+        /** The capture types [mode] offers with [selected] in use, or null where there is no choice. */
+        fun of(mode: ShootingMode, selected: MultiFrame): MultiFrameChoice? = when (mode) {
+            // Pro adds the brackets and stacks a photographer sets up on purpose.
+            ShootingMode.PRO -> MultiFrameChoice(
+                (listOf(MultiFrame.OFF, MultiFrame.SMART, MultiFrame.HDR) + MultiFrame.entries.filter { it.proOnly }).map { it to it.label },
+                selected,
+            )
+            ShootingMode.PHOTO, ShootingMode.BEAUTY -> MultiFrameChoice(
+                listOf(MultiFrame.OFF to "Single", MultiFrame.SMART to "Smart", MultiFrame.HDR to "HDR merge"),
+                selected,
+            )
+            ShootingMode.NIGHT -> MultiFrameChoice(listOf(MultiFrame.OFF to "Phone Night", MultiFrame.NIGHT to "Night stack"), selected)
+            else -> null
+        }
+    }
+}
 
 /** Single / Smart / HDR in photo modes; phone Night vs PresetCam night stack in Night. */
 @Composable

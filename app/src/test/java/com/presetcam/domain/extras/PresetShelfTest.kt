@@ -16,10 +16,10 @@ class PresetShelfTest {
     }
 
     @Test
-    fun `the default shelf shows about twenty presets`() {
+    fun `the default shelf holds a set for each camera and mode`() {
         val shelf = PresetShelf.shelf(all, CameraExtras(), keepId = null)
-        assertEquals(20, shelf.size)
-        assertEquals(all.size - 20, PresetShelf.hiddenCount(all, CameraExtras()))
+        assertEquals(PresetShelf.DEFAULT_IDS, shelf.map { it.id }.toSet())
+        assertEquals(all.size - PresetShelf.DEFAULT_IDS.size, PresetShelf.hiddenCount(all, CameraExtras()))
     }
 
     @Test

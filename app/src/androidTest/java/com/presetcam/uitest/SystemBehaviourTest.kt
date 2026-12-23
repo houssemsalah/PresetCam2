@@ -450,7 +450,7 @@ class SystemBehaviourTest {
             launch()
             check("Location tags switch asks for permission and turns on") {
                 waitFor("camera ready", 30_000) { camera().uiState.value.cameraReady }
-                click(By.desc("Settings"))
+                CameraUi.control(device, "Settings").click()
                 pause(1500)
                 val row = scrollToText("Location tags")
                 shot("setting-off")

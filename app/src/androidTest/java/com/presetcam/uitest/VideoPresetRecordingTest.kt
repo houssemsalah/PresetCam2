@@ -42,7 +42,7 @@ import org.junit.runner.RunWith
  * Records a short clip with every built-in video preset and reads the saved file back
  * (register cases P24, P26–P31, P40–P43, V02 and V08).
  *
- * The app records the way a person would make it: the preset is picked in the strip, the
+ * The app records the way a person would make it: the preset is picked on the ring, the
  * shutter is tapped once to start ("Start recording") and tapped again to stop ("Stop
  * recording"); see CameraViewModel.shutter, which toggles on each tap for CaptureMode.VIDEO.
  *
@@ -389,45 +389,29 @@ class VideoPresetRecordingTest {
 
     // ---------------------------------------------------------------- choosing a preset
 
-    /** Picks [preset] in the strip like a person; sets it directly (and says so) if the chip can't be reached. */
+    /** Picks [preset] on the ring like a person; sets it directly (and says so) if it is not in sight there. */
     private fun choose(preset: CameraPreset): String {
         selectVideoMode()
         if (camera().uiState.value.selectedPresetId == preset.id) return "already selected"
-        val chip = findInStrip(preset.name)
+        val chip = CameraUi.orb(device, preset.id)
         if (chip != null) {
             runCatching { chip.click() }
-            if (waitUntil(8_000) { camera().uiState.value.selectedPresetId == preset.id }) return "picked in the strip"
+            if (waitUntil(8_000) { camera().uiState.value.selectedPresetId == preset.id }) return "picked on the ring"
         }
         camera().let { vm -> onMain { vm.selectPreset(preset.id) } }
         if (!waitUntil(8_000) { camera().uiState.value.selectedPresetId == preset.id }) error("Could not select ${preset.name}")
-        return "chip not reachable in the strip; selected directly"
+        return "not in sight on the ring; selected directly"
     }
 
     private fun selectVideoMode() {
         if (camera().uiState.value.mode.isVideo) return
-        val label = device.findObject(By.text(ShootingMode.VIDEO.label.uppercase()))
+        val label = CameraUi.mode(device, ShootingMode.VIDEO)
         if (label != null) label.click() else camera().let { vm -> onMain { vm.setShootingMode(ShootingMode.VIDEO) } }
         waitFor("video mode", 8_000) { camera().uiState.value.mode.isVideo }
         waitFor("camera ready in video", 30_000) { camera().uiState.value.cameraReady }
         pause(2000)
     }
 
-    /** Swipes the preset strip each way until [name] shows. */
-    private fun findInStrip(name: String): UiObject2? {
-        device.findObject(By.text(name))?.let { return it }
-        val names = camera().uiState.value.visiblePresets.map { it.name }
-        val y = names.firstNotNullOfOrNull { n -> runCatching { device.findObject(By.text(n))?.visibleCenter?.y }.getOrNull() } ?: return null
-        val w = device.displayWidth
-        for (forward in listOf(true, false)) {
-            repeat(10) {
-                device.findObject(By.text(name))?.let { return it }
-                if (forward) device.swipe((w * 0.8).toInt(), y, (w * 0.3).toInt(), y, 20)
-                else device.swipe((w * 0.3).toInt(), y, (w * 0.8).toInt(), y, 20)
-                pause(500)
-            }
-        }
-        return device.findObject(By.text(name))
-    }
 
     // ---------------------------------------------------------------- recording helpers
 

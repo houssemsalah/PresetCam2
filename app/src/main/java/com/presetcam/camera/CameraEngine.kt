@@ -3477,21 +3477,27 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, MIME_JPEG)
             put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+            // Hidden until the last byte and tag are in, so a kill mid-write leaves no broken photo in view.
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-        val written = resolver.openOutputStream(uri)?.use { it.write(bytes) } != null
-        if (!written) {
-            resolver.delete(uri, null, null)
-            return null
-        }
-        if (!keepOrientation) {
-            resolver.openFileDescriptor(uri, "rw")?.use { fd ->
-                val exif = ExifInterface(fd.fileDescriptor)
-                exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-                exif.setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, width.toString())
-                exif.setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, height.toString())
-                exif.saveAttributes()
+        var complete = false
+        try {
+            val written = resolver.openOutputStream(uri)?.use { it.write(bytes) } != null
+            if (!written) return null
+            if (!keepOrientation) {
+                resolver.openFileDescriptor(uri, "rw")?.use { fd ->
+                    val exif = ExifInterface(fd.fileDescriptor)
+                    exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+                    exif.setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, width.toString())
+                    exif.setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, height.toString())
+                    exif.saveAttributes()
+                }
             }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            complete = true
+        } finally {
+            if (!complete) resolver.delete(uri, null, null)
         }
         return uri
     }

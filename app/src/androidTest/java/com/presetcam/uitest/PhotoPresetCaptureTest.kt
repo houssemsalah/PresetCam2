@@ -82,12 +82,12 @@ class PhotoPresetCaptureTest {
     fun favouriteLongPress() = run("C17 favourite long-press") {
         // Unfavourite -> favourite on a preset that is not starred by default, then back.
         val plain = DefaultPresets.ALL.first { it.mode == CaptureMode.PHOTO && it.facing == CameraFacing.BACK && !it.favourite }
-        toggleByLongPress("C17", plain, expectFavourite = true)
-        toggleByLongPress("C17", plain, expectFavourite = false)
+        toggleFavourite("C17", plain, expectFavourite = true)
+        toggleFavourite("C17", plain, expectFavourite = false)
         // Favourite -> unfavourite on a starred one, then restore its star.
         val starred = DefaultPresets.ALL.first { it.mode == CaptureMode.PHOTO && it.facing == CameraFacing.BACK && it.favourite }
-        toggleByLongPress("C17", starred, expectFavourite = false)
-        toggleByLongPress("C17", starred, expectFavourite = true)
+        toggleFavourite("C17", starred, expectFavourite = false)
+        toggleFavourite("C17", starred, expectFavourite = true)
     }
 
     // ---------------------------------------------------------------- cases
@@ -247,41 +247,22 @@ class PhotoPresetCaptureTest {
         row(case, preset, strip, saved, dims, "-", problems, notes)
     }
 
-    /**
-     * Stars or unstars [preset]: a long press on its strip chip when it is on the strip, otherwise
-     * the star button on its card in the "All" browser. Then checks the strip itself: a favourite
-     * is always on it, an unstarred preset only while it is the one in use.
-     */
-    private fun toggleByLongPress(case: String, preset: CameraPreset, expectFavourite: Boolean) {
+    /** Stars or unstars [preset] with the heart on its card in the presets list, then checks that it stayed so. */
+    private fun toggleFavourite(case: String, preset: CameraPreset, expectFavourite: Boolean) {
         val what = "${preset.name} → ${if (expectFavourite) "favourite" else "not favourite"}"
         try {
             if (camera().uiState.value.mode.isVideo) selectMode(ShootingMode.PHOTO)
-            showPresetStrip()
-            val onStrip = device.findObject(By.res(stripTag(preset)))
-            val how: String
-            if (onStrip != null) {
-                onStrip.longClick()
-                how = "long-press"
-            } else {
-                openBrowserOn(preset)
-                val star = if (expectFavourite) "Add ${preset.name} to favourites" else "Remove ${preset.name} from favourites"
-                (device.wait(Until.findObject(By.desc(star)), 5_000) ?: error("star button '$star' not in the browser")).click()
-                how = "browser star"
-            }
+            openBrowserOn(preset)
+            val add = "Add ${preset.name} to favourites"
+            val remove = "Remove ${preset.name} from favourites"
+            (device.wait(Until.findObject(By.desc(if (expectFavourite) add else remove)), 5_000) ?: error("no heart on ${preset.name}'s card")).click()
             waitFor("favourite to become $expectFavourite", 8_000) {
                 camera().presets.value.firstOrNull { it.id == preset.id }?.favourite == expectFavourite
             }
+            device.wait(Until.findObject(By.desc(if (expectFavourite) remove else add)), 5_000) ?: error("the heart did not change")
             closeBrowser()
-            val inUse = camera().uiState.value.selectedPresetId == preset.id
-            val shouldShow = expectFavourite || inUse
-            // A chip leaving the strip animates out and stays in the tree until it has gone: wait for that.
-            val shown = if (shouldShow) device.wait(Until.findObject(By.res(stripTag(preset))), 5_000) != null
-            else device.wait(Until.gone(By.res(stripTag(preset))), 5_000) != true
-            if (shown != (expectFavourite || inUse)) {
-                error(if (shown) "still on the strip after unstarring" else "not on the strip after starring")
-            }
             shot("$case-${slug(preset.name)}-${if (expectFavourite) "starred" else "unstarred"}")
-            Gallery.note(section, "| $case | ${preset.name} | back | $how | - | - | - | PASS | $what |")
+            Gallery.note(section, "| $case | ${preset.name} | back | heart | - | - | - | PASS | $what |")
         } catch (e: Throwable) {
             failures += "$case $what: ${e.message}"
             Gallery.note(section, "| $case | ${preset.name} | back | - | - | - | - | FAIL | $what: ${e.message} |")
@@ -340,49 +321,26 @@ class PhotoPresetCaptureTest {
         return how
     }
 
-    /**
-     * The control that chooses [preset]: its strip chip (favourites and the preset in use), or else
-     * its card in the "All" browser, found with the browser's search.
-     */
+    /** The control that chooses [preset]: its picture on the ring, or else its card in the presets list. */
     private fun findChip(preset: CameraPreset): UiObject2? {
-        showPresetStrip()
-        device.findObject(By.res(stripTag(preset)))?.let { return it }
+        CameraUi.orb(device, preset.id)?.let { return it }
         openBrowserOn(preset)
         return device.wait(Until.findObject(By.res("preset_card_${preset.id}")), 5_000)
     }
 
-    private fun stripTag(preset: CameraPreset) = "preset_${preset.id}"
-
-    /** The presets strip is closed by default: open it from the preset mark at the top, else the quick-settings pill. */
-    private fun showPresetStrip() {
-        if (device.hasObject(By.res("presets_all")) || device.hasObject(By.res("preset_search"))) return
-        val mark = device.findObject(By.desc(Pattern.compile("Preset .*Show presets")))
-        if (mark != null) {
-            mark.click()
-        } else {
-            if (!device.hasObject(By.res("presets_toggle"))) device.findObject(By.res("quick_unfold"))?.click()
-            (device.wait(Until.findObject(By.res("presets_toggle")), 5_000) ?: error("no presets button in the quick settings")).click()
-        }
-        device.wait(Until.findObject(By.res("presets_all")), 5_000) ?: error("presets strip did not open")
-        pause(400)
-    }
-
-    /** Opens "All N" and searches for [preset] by name, so its card is on screen. */
+    /** Opens the presets list and searches for [preset] by name, so its card is on screen. */
     private fun openBrowserOn(preset: CameraPreset) {
-        showPresetStrip()
-        if (device.findObject(By.res("preset_search")) == null) {
-            (device.wait(Until.findObject(By.res("presets_all")), 5_000) ?: error("no 'All' chip on the strip")).click()
-        }
-        val search = device.wait(Until.findObject(By.res("preset_search")), 5_000) ?: error("preset browser did not open")
+        CameraUi.openPresets(device)
+        val search = device.wait(Until.findObject(By.res("preset_search")), 5_000) ?: error("the presets list did not open")
         search.click()
         search.text = preset.name
         pause(800)
-        device.pressBack() // hide the keyboard; the sheet stays open
+        device.pressBack() // hide the keyboard; the list stays open
         pause(500)
         if (device.findObject(By.res("preset_search")) == null) {
-            // Back closed the sheet instead (no keyboard was up): open it again and search.
-            device.findObject(By.res("presets_all"))?.click()
-            (device.wait(Until.findObject(By.res("preset_search")), 5_000) ?: error("preset browser did not reopen")).text = preset.name
+            // Back closed the list instead (no keyboard was up): open it again and search.
+            CameraUi.openPresets(device)
+            (device.wait(Until.findObject(By.res("preset_search")), 5_000) ?: error("the presets list did not reopen")).text = preset.name
             pause(800)
         }
     }
@@ -398,7 +356,7 @@ class PhotoPresetCaptureTest {
 
     private fun selectMode(mode: ShootingMode) {
         if (camera().uiState.value.mode == mode) return
-        val label = device.findObject(By.text(mode.label.uppercase()))
+        val label = CameraUi.mode(device, mode)
         if (label != null) label.click() else onMain { camera().setShootingMode(mode) }
         waitFor("mode ${mode.label}", 8_000) { camera().uiState.value.mode == mode }
         waitFor("camera ready in ${mode.label}", 30_000) { camera().uiState.value.cameraReady }

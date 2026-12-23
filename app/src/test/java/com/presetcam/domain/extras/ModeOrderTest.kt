@@ -21,16 +21,19 @@ class ModeOrderTest {
 
     @Test
     fun `no settings keep the built-in order`() {
-        assertEquals(all, ModeOrder.apply(all, open))
+        val strip = ModeOrder.apply(all, open)
+        assertEquals(listOf(VIDEO, PHOTO, PORTRAIT, PRO), strip.take(4))
+        assertEquals("the rest follow as declared", all - strip.take(4).toSet(), strip.drop(4))
     }
 
     @Test
     fun `moving a mode changes the strip and keeps every mode`() {
-        val moved = ModeOrder.move(open, VIDEO, -1)
+        val start = ModeOrder.apply(all, open)
+        val moved = ModeOrder.move(open, PHOTO, -1)
         val strip = ModeOrder.apply(all, moved)
         assertEquals(all.size, strip.size)
-        assertEquals(strip.indexOf(VIDEO) + 1, strip.indexOf(PHOTO))
-        assertTrue(strip.indexOf(VIDEO) < strip.indexOf(PHOTO))
+        assertTrue(start.indexOf(VIDEO) < start.indexOf(PHOTO))
+        assertEquals(strip.indexOf(PHOTO) + 1, strip.indexOf(VIDEO))
     }
 
     @Test
@@ -59,7 +62,7 @@ class ModeOrderTest {
         val available = listOf(BEAUTY, AUTO, PHOTO, VIDEO, PRO, PRO_VIDEO)
         val extras = open.copy(modeOrder = listOf(NIGHT.name, VIDEO.name, PORTRAIT.name, PHOTO.name))
         val strip = ModeOrder.apply(available, extras)
-        assertEquals(listOf(VIDEO, PHOTO, BEAUTY, AUTO, PRO, PRO_VIDEO), strip)
+        assertEquals(listOf(VIDEO, PHOTO, PRO, BEAUTY, AUTO, PRO_VIDEO), strip)
     }
 
     @Test
@@ -69,10 +72,9 @@ class ModeOrderTest {
     }
 
     @Test
-    fun `out of the box the strip is portrait photo video raw hdr and the rest wait in more`() {
-        assertEquals(listOf(PORTRAIT, PHOTO, VIDEO, ShootingMode.RAW_HDR), ModeOrder.apply(all, CameraExtras()))
-        assertEquals(listOf(NIGHT, BEAUTY, AUTO, PRO, PRO_VIDEO, ShootingMode.SLOW_MOTION, ShootingMode.PANORAMA), ModeOrder.more(all, CameraExtras()))
-        assertTrue(PRO in ModeOrder.more(all, CameraExtras()))
+    fun `out of the box the strip is video photo portrait pro and the rest wait in more`() {
+        assertEquals(listOf(VIDEO, PHOTO, PORTRAIT, PRO), ModeOrder.apply(all, CameraExtras()))
+        assertEquals(listOf(NIGHT, BEAUTY, AUTO, PRO_VIDEO, ShootingMode.SLOW_MOTION, ShootingMode.PANORAMA, ShootingMode.RAW_HDR), ModeOrder.more(all, CameraExtras()))
         assertTrue(PHOTO !in ModeOrder.more(all, CameraExtras()))
     }
 
@@ -86,6 +88,30 @@ class ModeOrderTest {
 
     @Test
     fun `more lists only modes this camera has`() {
-        assertEquals(listOf(AUTO, PRO), ModeOrder.more(listOf(AUTO, PHOTO, VIDEO, PRO), CameraExtras()))
+        assertEquals(listOf(AUTO), ModeOrder.more(listOf(AUTO, PHOTO, VIDEO, PRO), CameraExtras()))
+    }
+
+    private val hiddenBefore = setOf("NIGHT", "BEAUTY", "AUTO", "PRO", "PRO_VIDEO", "PANORAMA", "SLOW_MOTION")
+
+    @Test
+    fun `settings saved with the old default move to the new one`() {
+        val stored = CameraExtras(hiddenModes = hiddenBefore).normalized()
+        assertEquals(listOf(VIDEO, PHOTO, PORTRAIT, PRO), ModeOrder.apply(all, stored))
+    }
+
+    @Test
+    fun `a strip the user arranged is left as it is`() {
+        val reordered = CameraExtras(modeOrder = listOf(PHOTO.name, VIDEO.name), hiddenModes = hiddenBefore)
+        assertEquals(reordered, reordered.normalized())
+        val chosen = CameraExtras(hiddenModes = hiddenBefore - "NIGHT")
+        assertEquals(chosen, chosen.normalized())
+    }
+
+    @Test
+    fun `hiding modes one by one down to the old default is not undone`() {
+        val target = hiddenBefore
+        var extras = open
+        target.forEach { extras = ModeOrder.toggle(extras, ShootingMode.valueOf(it)) }
+        assertEquals(target, extras.normalized().hiddenModes)
     }
 }

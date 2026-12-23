@@ -1,0 +1,51 @@
+package com.presetcam.uitest
+
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import com.presetcam.domain.ShootingMode
+import java.util.Locale
+import java.util.regex.Pattern
+
+/** Finds things on the camera screen the way a person does: the modes in the dock, the rest in the Controls sheet. */
+internal object CameraUi {
+    private const val WAIT_MS = 5_000L
+    private const val SCROLLS = 4
+
+    /** [mode]'s name in the dock, when it is on the strip. */
+    fun mode(device: UiDevice, mode: ShootingMode): UiObject2? = device.findObject(By.res("mode_" + mode.name.lowercase(Locale.ROOT)))
+
+    /** Opens the Controls sheet and returns the control described by [description], scrolling to it if needed. */
+    fun control(device: UiDevice, description: Pattern): UiObject2 {
+        if (!device.hasObject(By.res("controls_sheet"))) {
+            (device.wait(Until.findObject(By.res("quick_unfold")), WAIT_MS) ?: error("no controls button on the camera")).click()
+            device.wait(Until.findObject(By.res("controls_sheet")), WAIT_MS) ?: error("the Controls sheet did not open")
+            device.waitForIdle()
+        }
+        repeat(SCROLLS) {
+            device.findObject(By.desc(description))?.let { return it }
+            val x = device.displayWidth / 2
+            device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 2, 25)
+            device.waitForIdle()
+        }
+        return device.findObject(By.desc(description)) ?: error("no control '$description' in the Controls sheet")
+    }
+
+    fun control(device: UiDevice, description: String): UiObject2 = control(device, Pattern.compile(Pattern.quote(description)))
+
+    fun closeControls(device: UiDevice) {
+        device.findObject(By.res("controls_close"))?.click()
+        device.wait(Until.gone(By.res("controls_sheet")), WAIT_MS)
+    }
+
+    /** Opens the presets list. */
+    fun openPresets(device: UiDevice) {
+        if (device.hasObject(By.res("preset_search"))) return
+        control(device, "Show presets").click()
+        device.wait(Until.findObject(By.res("preset_search")), WAIT_MS) ?: error("the presets list did not open")
+    }
+
+    /** [presetId]'s picture on the ring around the shutter, when it is one of those in sight. */
+    fun orb(device: UiDevice, presetId: String): UiObject2? = device.findObject(By.res("orb_$presetId"))
+}

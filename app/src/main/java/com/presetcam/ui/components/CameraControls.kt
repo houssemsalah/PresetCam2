@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +69,7 @@ import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.LensMap
 import com.presetcam.domain.ZoomStop
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.LocalAccent
 import com.presetcam.ui.theme.fingerSpring
 import com.presetcam.ui.theme.motionSpring
 import com.presetcam.domain.gesture.QuickTakeLock
@@ -115,6 +117,12 @@ class ShutterHoldState {
 }
 
 /** One UI-style shutter: white ring, solid white disc for photo, red disc / square for video. */
+/** How a press on the shutter went on. A drag that turns the preset ring takes the press away. */
+private enum class Press { LIFTED, HELD, TAKEN }
+
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awaitPress(): Press =
+    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { if (waitForUpOrCancellation() != null) Press.LIFTED else Press.TAKEN } ?: Press.HELD
+
 /**
  * The shutter. Tap takes a photo (or starts/stops video); holding it fires [onHoldStart] and
  * [onHoldEnd] on release (burst). [progress] (0..100) draws the vendor processing ring.
@@ -146,6 +154,12 @@ fun ShutterButton(
     holdState: ShutterHoldState? = null,
     /** The zoom shown above the shutter while sliding to zoom ("2.4x"); null hides it. */
     zoomReadout: String? = null,
+    /** The ring's colour: the preset in use. */
+    ring: Color = Color.White,
+    /** The photo disc's width on an 80 dp button; smaller than the ring leaves a gap between them. */
+    core: androidx.compose.ui.unit.Dp = 74.dp,
+    /** Drawn on the photo disc (the preset's icon); hidden for video, while recording and while busy. */
+    glyph: (@Composable () -> Unit)? = null,
 ) {
     val inner by animateColorAsState(
         when {
@@ -166,7 +180,7 @@ fun ShutterButton(
             isRecording -> 28.dp
             busy -> 52.dp
             isVideo -> 62.dp
-            else -> 74.dp
+            else -> core
         } * scale,
         label = "shutterSize",
     )
@@ -187,7 +201,7 @@ fun ShutterButton(
     Box(
         modifier = modifier
             .size(size)
-            .border(3.5.dp * scale, Color.White, CircleShape)
+            .border(3.5.dp * scale, ring, CircleShape)
             // Not keyed on enabled: the shot itself makes the button busy, and restarting the input
             // there would drop the gesture, so the burst would never hear the finger lift.
             .pointerInput(Unit) {
@@ -202,8 +216,7 @@ fun ShutterButton(
                             return@awaitEachGesture
                         }
                         // The first photo is already taken; a long hold carries on as a burst.
-                        val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
-                        if (up == null) {
+                        if (awaitPress() == Press.HELD) {
                             hold()
                             waitForUpOrCancellation()
                             currentHoldEnd()
@@ -214,10 +227,10 @@ fun ShutterButton(
                         if (waitForUpOrCancellation() != null) currentClick()
                         return@awaitEachGesture
                     }
-                    val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
-                    if (up != null) {
+                    val press = awaitPress()
+                    if (press == Press.LIFTED) {
                         currentClick()
-                    } else {
+                    } else if (press == Press.HELD) {
                         hold()
                         val lock = currentHoldLock
                         val drag = currentHoldDrag
@@ -280,7 +293,10 @@ fun ShutterButton(
                 .size(innerSize)
                 .clip(RoundedCornerShape(corner))
                 .background(if (enabled) inner else inner.copy(alpha = 0.4f)),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            if (glyph != null && !isVideo && !isRecording && !busy) glyph()
+        }
         if (onHoldLock != null || onHoldDrag != null) {
             QuickTakeZoomReadout(zoomReadout, size)
         }
@@ -302,15 +318,13 @@ fun ShutterButton(
 }
 
 /**
- * One UI zoom pills: small dark circles with the stop number; the active one grows, turns accent
- * and shows the exact current ratio. Labels come from [LensMap.label] (2.74 reads "3").
- */
-/**
  * Zoom disc and text opacities, chosen so every number keeps 4.5:1 over a white sky
  * (ZoomPillContrastTest).
  */
-internal const val ZOOM_DISC_ALPHA = 0.62f
-internal const val ZOOM_DISC_ACTIVE_ALPHA = 0.72f
+internal const val ZOOM_PILL_ALPHA = 0.88f
+
+/** The stop in use wears the preset's colour, lightened this far to white so it reads over a white sky. */
+internal const val ZOOM_ACTIVE_TINT = 0.5f
 internal const val ZOOM_CROP_TEXT_ALPHA = 0.85f
 
 /** Room each side of a zoom number before its disc starts to widen. */
@@ -326,12 +340,16 @@ fun ZoomPills(
     /** Long press on any stop: the fine zoom ruler. */
     onLongPress: (() -> Unit)? = null,
 ) {
-    // Plain numbers over the viewfinder, the one in use in a dark disc with its exact ratio.
+    // One glass pill; the stop in use sits on a lighter patch with its exact ratio in the accent.
     val activeStop = stops.lastOrNull { current >= it.zoom * 0.98f } ?: stops.firstOrNull()
     val turn = LocalIconRotation.current
     Row(
-        modifier = modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .clip(CircleShape)
+            .background(CamColors.Glass.copy(alpha = ZOOM_PILL_ALPHA))
+            .border(1.dp, CamColors.GlassLine, CircleShape)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         stops.forEach { stop ->
@@ -339,17 +357,16 @@ fun ZoomPills(
             val exact = abs(stop.zoom - current) <= stop.zoom * 0.02f
             val crop = stop.kind == ZoomStop.Kind.CROP
             val text = if (active && !exact) formatZoom(current) else LensMap.label(stop.zoom) + if (active) "x" else ""
-            val size by animateDpAsState(if (active) 40.dp else 34.dp, label = "pill")
             val spoken = "Zoom ${LensMap.label(stop.zoom)}x" +
                 if (crop) ", crop of the ${LensMap.label(stop.lensZoomBase)}x lens" else ", lens"
             Box(
                 modifier = Modifier
-                    // A disc, which widens into a pill when large phone text needs the room (R-046).
-                    .height(size)
-                    .widthIn(min = size)
+                    // Widens when large phone text needs the room (R-046).
+                    .height(34.dp)
+                    .widthIn(min = 42.dp)
                     .clip(CircleShape)
-                    // Each number sits on its own disc so it reads over a white sky (R-040).
-                    .background(Color.Black.copy(alpha = if (active) ZOOM_DISC_ACTIVE_ALPHA else ZOOM_DISC_ALPHA))
+                    // Together with the pill's own tint every number reads over a white sky (R-040).
+                    .background(if (active) CamColors.GlassHigh else Color.Transparent)
                     .combinedClickable(
                         role = Role.Button,
                         onClickLabel = spoken,
@@ -366,11 +383,11 @@ fun ZoomPills(
                 Text(
                     text = text,
                     color = when {
-                        active -> CamColors.Accent
+                        active -> lerp(LocalAccent.current, Color.White, ZOOM_ACTIVE_TINT)
                         crop -> Color.White.copy(alpha = ZOOM_CROP_TEXT_ALPHA)
                         else -> Color.White
                     },
-                    fontSize = if (active) 13.sp else 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
                     modifier = Modifier.rotateWithPhone(turn),
@@ -785,7 +802,7 @@ fun LensPills(stops: List<ZoomStop>, current: Float, onSelect: (Float) -> Unit, 
                 Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(if (on) CamColors.Accent else Color.Transparent)
+                    .background(if (on) LocalAccent.current else Color.Transparent)
                     .clickable(role = Role.Button, onClickLabel = "Zoom ${LensMap.label(stop.zoom)}x") { onSelect(stop.zoom) }
                     .semantics {
                         contentDescription = "${names[i]} lens, zoom ${LensMap.label(stop.zoom)}x"
