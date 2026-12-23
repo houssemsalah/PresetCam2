@@ -20,6 +20,10 @@ on:
         description: "Android version of the emulator (API level; 37.2 = Android 17, the phone under test)"
         required: false
         default: "37.2"
+      publish:
+        description: 'Also publish an "only" run to the gallery branch (folder of this branch)'
+        required: false
+        default: "false"
   push:
     branches:
       - claude/presetcam-ui-tests
@@ -215,8 +219,8 @@ jobs:
 
   publish:
     needs: emulator
-    # A quick "only" run does not replace the published gallery.
-    if: always() && !inputs.only
+    # A quick "only" run does not replace the published gallery, unless asked with "publish".
+    if: always() && (!inputs.only || inputs.publish == 'true')
     runs-on: ubuntu-latest
     # Write access only to push the gallery branch.
     permissions:
