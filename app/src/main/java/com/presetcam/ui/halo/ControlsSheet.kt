@@ -111,8 +111,10 @@ internal fun ControlsSheet(
         ) {
             // The design: the first choice (flash) across the sheet with its note, the next two
             // (timer, frame) side by side, then the round controls four to a row.
-            segments.firstOrNull()?.let { SegmentTile(it, wide = true) }
-            segments.drop(1).chunked(2).forEach { pair ->
+            // Without a flash (a front camera, an emulator) timer and frame still sit side by side.
+            val flash = segments.firstOrNull()?.takeIf { it.title == "Flash" }
+            flash?.let { SegmentTile(it, wide = true) }
+            segments.filter { it !== flash }.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     pair.forEach { Box(Modifier.weight(1f).fillMaxHeight()) { SegmentTile(it, wide = false) } }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))

@@ -127,19 +127,8 @@ internal object CameraControls {
 
     fun items(state: ControlsState, act: ControlsActions): List<ControlItem> = buildList {
         val assistant = state.assistant
-        add(
-            ControlItem(
-                Duo.Palette, "Looks", if (state.lookActive) state.preset.look.label else "Off",
-                description = if (!state.looksUsable) "Looks are off in this mode (tap for why)" else if (state.looksOpen) "Hide looks" else "Show looks (filters)",
-                on = state.lookActive, dimmed = !state.looksUsable, onClick = act::looks,
-            ),
-        )
-        add(ControlItem(Duo.StarFour, "Presets", "Browse all", "Show presets", tag = "presets_toggle", onClick = act::presets))
-        add(ControlItem(Duo.PencilSimple, "Edit", "This preset", "Edit preset", tag = "edit_preset", onClick = act::editPreset))
-        state.multiFrame?.let { add(captureType(it, act)) }
-        state.videoKind?.let { add(videoType(it, act)) }
-        if (state.slowRates.size > 1) add(slowRate(state, act))
-        if (!state.video && state.photoChoices.isNotEmpty()) add(photoSize(state, act))
+        // The design's order: HDR, RAW, Motion, Grid, Level, Histogram, Mute, Size first, four to a
+        // row; then what this app adds (looks, presets, edit, capture and video types, info).
         if (state.ultraHdrAvailable) {
             add(toggle(Duo.SunDim, "HDR", assistant.autoHdr, "Ultra HDR") { act.assistant { it.copy(autoHdr = !it.autoHdr) } })
         }
@@ -153,6 +142,20 @@ internal object CameraControls {
         add(grid(assistant.grid, act))
         add(toggle(Duo.Ruler, "Level", assistant.showLevel, "Level") { act.assistant { it.copy(showLevel = !it.showLevel) } })
         add(toggle(Duo.ChartBar, "Histogram", assistant.showHistogram, "Histogram") { act.assistant { it.copy(showHistogram = !it.showHistogram) } })
+        add(sounds(state, act))
+        if (!state.video && state.photoChoices.isNotEmpty()) add(photoSize(state, act))
+        add(
+            ControlItem(
+                Duo.Palette, "Looks", if (state.lookActive) state.preset.look.label else "Off",
+                description = if (!state.looksUsable) "Looks are off in this mode (tap for why)" else if (state.looksOpen) "Hide looks" else "Show looks (filters)",
+                on = state.lookActive, dimmed = !state.looksUsable, onClick = act::looks,
+            ),
+        )
+        add(ControlItem(Duo.StarFour, "Presets", "Browse all", "Show presets", tag = "presets_toggle", onClick = act::presets))
+        add(ControlItem(Duo.PencilSimple, "Edit", "This preset", "Edit preset", tag = "edit_preset", onClick = act::editPreset))
+        state.multiFrame?.let { add(captureType(it, act)) }
+        state.videoKind?.let { add(videoType(it, act)) }
+        if (state.slowRates.size > 1) add(slowRate(state, act))
         add(
             ControlItem(
                 Duo.MagnifyingGlass, "Info", if (state.sensorInfo) "On" else "Off",
@@ -160,7 +163,6 @@ internal object CameraControls {
                 on = state.sensorInfo, onClick = act::sensorInfo,
             ),
         )
-        add(sounds(state, act))
     }
 
     private fun flashName(setting: FlashSetting): String = when (setting) {

@@ -120,6 +120,22 @@ internal object PresetSamples {
         return image
     }
 
+    private val plain = object : LruCache<Pair<Int, Int>, ImageBitmap>(PLAIN_CACHE_KB) {
+        override fun sizeOf(key: Pair<Int, Int>, value: ImageBitmap): Int = value.width * value.height * BYTES_PER_PIXEL / BYTES_PER_KB
+    }
+
+    /**
+     * [preset]'s photo as it is, shown while its look is being drawn, so a card never sits empty:
+     * decoding is quick, the look takes longer on a slow phone.
+     */
+    suspend fun plainPicture(context: Context, preset: CameraPreset, width: Int): ImageBitmap {
+        val key = of(preset) to width
+        plain.get(key)?.let { return it }
+        val image = photo(context, key.first, width).asImageBitmap()
+        plain.put(key, image)
+        return image
+    }
+
     /** One of the sample photos as it is, [width] pixels wide. */
     suspend fun photo(context: Context, @DrawableRes id: Int, width: Int): Bitmap = withContext(Dispatchers.IO) {
         val full = BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inScaled = false })
@@ -133,6 +149,7 @@ internal object PresetSamples {
     const val CARD_WIDTH = 384
 
     private const val CACHE_KB = 32 * 1024
+    private const val PLAIN_CACHE_KB = 12 * 1024
     private const val BYTES_PER_PIXEL = 4
     private const val BYTES_PER_KB = 1024
 }
@@ -142,6 +159,7 @@ internal object PresetSamples {
 internal fun rememberPresetPicture(preset: CameraPreset, width: Int = PresetSamples.CARD_WIDTH): ImageBitmap? {
     val context = LocalContext.current
     val picture by produceState(PresetSamples.ready(preset, width), preset.id, preset.look, preset.filter, width) {
+        if (value == null) value = PresetSamples.plainPicture(context, preset, width)
         value = PresetSamples.picture(context, preset, width)
     }
     return picture

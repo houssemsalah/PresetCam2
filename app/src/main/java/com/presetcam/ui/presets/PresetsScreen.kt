@@ -344,13 +344,15 @@ fun PresetCard(
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
                 .testTag("preset_card_${preset.id}")
                 .semantics(mergeDescendants = true) {
-                    val words = listOfNotNull(if (selected) "In use" else null, compatStateDescription(level))
+                    // Style A keeps the card to its photo, name and one line; what this phone changes
+                    // is read out here, and shows in full when the preset is used or edited.
+                    val words = listOfNotNull(if (selected) "In use" else null, compatStateDescription(level), limitLine?.let { "On this phone: $it" })
                     if (words.isNotEmpty()) stateDescription = words.joinToString(", ")
                 }
                 .padding(if (selected) 3.dp else 0.dp),
         ) {
             PresetPhoto(preset)
-            PhotoShade(if (limitLine == null) 96.dp else 124.dp)
+            PhotoShade(96.dp)
             Row(Modifier.align(Alignment.TopStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Style A: no coloured badge; the white border marks the preset in use.
                 PresetCompatMark(level)
@@ -358,15 +360,6 @@ fun PresetCard(
             Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
                 Text(preset.name, style = HaloType.Label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(style.line, style = HaloType.Small, color = CamColors.TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                limitLine?.let {
-                    Text(
-                        "On this phone: $it",
-                        style = HaloType.Micro,
-                        color = if (level == CompatLevel.BLOCKED) MaterialTheme.colorScheme.error else AdjustedAmber,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
         val label = if (preset.favourite) "Remove ${preset.name} from favourites" else "Add ${preset.name} to favourites"
