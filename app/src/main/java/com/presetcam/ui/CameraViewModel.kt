@@ -58,6 +58,7 @@ import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.ExposurePlanner
+import com.presetcam.domain.HeatStop
 import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.FilterSettings
 import com.presetcam.domain.FilterSupport
@@ -539,6 +540,7 @@ class CameraViewModel(
         deviceStatus.start()
         refreshStorage()
         val careJob = startPowerCare()
+        val heatJob = viewModelScope.launch { stopRecordingWhenTooHot() }
         try {
             combine(uiState, engine.gpuFailures, recoveryTick, engine.configFailures, engine.recorderSpec) { state, gpuFailures, recovery, refused, recorder ->
                 val plan = state.plan
@@ -566,6 +568,7 @@ class CameraViewModel(
                 }
         } finally {
             careJob?.cancel()
+            heatJob.cancel()
             power?.stop()
             deviceStatus.stop()
             engine.release()
@@ -588,6 +591,23 @@ class CameraViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Ends a recording, saved whole, when the phone gets too hot to go on (R-024), instead of
+     * leaving it to Android to close the camera mid-take.
+     */
+    private suspend fun stopRecordingWhenTooHot() {
+        combine(deviceStatus.status, recording.map { it is RecordingState.Recording }.distinctUntilChanged()) { status, rec -> status to rec }
+            .distinctUntilChanged()
+            .collectLatest { (status, rec) ->
+                if (!rec) return@collectLatest
+                val wait = HeatStop.waitMs(status) ?: return@collectLatest
+                if (wait > 0) delay(wait)
+                if (recording.value is RecordingState.Recording && engine.stopRecording(uiState.value.assistant.recordingSounds, ShutterSource.HEAT)) {
+                    showMessage(HeatStop.MESSAGE)
+                }
+            }
     }
 
     private fun refreshStorage() {

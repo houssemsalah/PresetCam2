@@ -40,7 +40,14 @@ class DeviceStatus(context: Context, private val executor: Executor) {
     private val power: PowerManager = context.getSystemService(PowerManager::class.java)
     private val _thermal = MutableStateFlow(toLevel(power.currentThermalStatus))
     val thermal: StateFlow<ThermalLevel> = _thermal.asStateFlow()
-    private val listener = PowerManager.OnThermalStatusChangedListener { status -> _thermal.value = toLevel(status) }
+    private val _status = MutableStateFlow(power.currentThermalStatus)
+
+    /** Android's own thermal status (PowerManager.THERMAL_STATUS_*), for decisions finer than [thermal]. */
+    val status: StateFlow<Int> = _status.asStateFlow()
+    private val listener = PowerManager.OnThermalStatusChangedListener { status ->
+        _status.value = status
+        _thermal.value = toLevel(status)
+    }
     private var listening = false
 
     fun start() {

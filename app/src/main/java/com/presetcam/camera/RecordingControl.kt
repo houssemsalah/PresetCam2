@@ -23,6 +23,9 @@ enum class ShutterSource(val label: String) {
 
     /** The camera screen went away or the camera was released. */
     LIFECYCLE("camera closed"),
+
+    /** The phone got too hot to keep recording (R-024). */
+    HEAT("phone too hot"),
 }
 
 /** Rules for which source may stop which recording, pure so they can be tested. */
