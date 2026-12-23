@@ -10,7 +10,7 @@ import com.presetcam.domain.MultiFrameBlock
 import com.presetcam.domain.PlanWarning
 import com.presetcam.domain.VideoQuality
 import com.presetcam.domain.settings.VideoStabilization
-import com.presetcam.ui.components.short
+import com.presetcam.ui.halo.short
 import java.util.Locale
 
 /** Every planner warning in plain words: what happens, and what it means for the picture. */

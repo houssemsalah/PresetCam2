@@ -20,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.presetcam.domain.ShootingMode
 import com.presetcam.domain.stack.MultiFrame
+import com.presetcam.ui.halo.GlassTag
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.LocalAccent
 
 /** The multi-frame choices a mode offers, with the label each gets there. */
 data class MultiFrameChoice(val options: List<Pair<MultiFrame, String>>, val selected: MultiFrame) {
@@ -71,14 +73,5 @@ fun MultiFrameChips(choice: MultiFrameChoice, onSelect: (MultiFrame) -> Unit) {
 @Composable
 fun StackBadge(text: String?, modifier: Modifier = Modifier) {
     if (text == null) return
-    Text(
-        text,
-        color = Color.White,
-        fontSize = 15.sp,
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(CamColors.Scrim)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .semantics { contentDescription = "Multi-frame photo: $text" },
-    )
+    GlassTag(text, modifier.semantics { contentDescription = "Multi-frame photo: $text" }, dot = LocalAccent.current)
 }

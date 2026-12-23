@@ -122,7 +122,7 @@ internal fun ModeDock(
                             onClickLabel = if (active) null else "Switch to ${mode.label}",
                             onLongClickLabel = "Arrange modes",
                             onLongClick = onArrange,
-                            onClick = { if (!active) onSelect(mode) },
+                            onClick = { onSelect(mode) },
                         )
                         .testTag("mode_${mode.name.lowercase(Locale.ROOT)}")
                         .semantics { selected = active }
@@ -132,7 +132,7 @@ internal fun ModeDock(
                     Text(
                         mode.label,
                         color = (if (active) accent else Color.White).copy(alpha = if (enabled) 1f else DISABLED),
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false,

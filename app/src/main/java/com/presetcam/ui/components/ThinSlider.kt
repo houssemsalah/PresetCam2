@@ -16,11 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.LocalAccent
 
 /**
- * Camera-style slider: a 2 dp track and a small round thumb, no stop dots or tick marks, so it
- * sits lightly over the viewfinder. Same semantics and touch target as the Material slider.
+ * Camera-style slider: a rounded track in the accent and a white thumb, no stop dots or tick
+ * marks. Same semantics and touch target as the Material slider.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,7 +34,7 @@ fun ThinSlider(
 ) {
     val colors: SliderColors = SliderDefaults.colors(
         thumbColor = Color.White,
-        activeTrackColor = CamColors.Accent,
+        activeTrackColor = LocalAccent.current,
         inactiveTrackColor = Color.White.copy(alpha = INACTIVE_ALPHA),
         activeTickColor = Color.Transparent,
         inactiveTickColor = Color.Transparent,
@@ -74,8 +74,8 @@ fun ThinSlider(
     )
 }
 
-private const val THUMB_DP = 16
-private const val TRACK_DP = 2
+private const val THUMB_DP = 24
+private const val TRACK_DP = 6
 private const val INACTIVE_ALPHA = 0.25f
 private const val DISABLED_ALPHA = 0.1f
 private const val DISABLED_THUMB_ALPHA = 0.4f

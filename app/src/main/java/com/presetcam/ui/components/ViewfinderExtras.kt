@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.presetcam.domain.Histogram
+import androidx.compose.ui.graphics.StrokeCap
+import com.presetcam.ui.theme.Accents
 import com.presetcam.ui.theme.CamColors
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -94,9 +96,9 @@ fun rememberRollDegrees(enabled: Boolean): Float? {
 private const val SMOOTHING: Float = 0.25f
 private const val LEVEL_TOLERANCE_DEGREES: Float = 1f
 
-/** Horizon level: a line that turns accent when the phone is within 1° of level. */
+/** Horizon level: a line that takes [levelColor] when the phone is within 1° of level. */
 @Composable
-fun LevelIndicator(rollDegrees: Float?, modifier: Modifier = Modifier) {
+fun LevelIndicator(rollDegrees: Float?, modifier: Modifier = Modifier, levelColor: Color = Accents.Mint) {
     val roll = rollDegrees ?: return
     val level = abs(roll) <= LEVEL_TOLERANCE_DEGREES
     Box(
@@ -107,15 +109,19 @@ fun LevelIndicator(rollDegrees: Float?, modifier: Modifier = Modifier) {
         },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.width(160.dp).height(24.dp)) {
-            val color = if (level) CamColors.Accent else Color.White.copy(alpha = 0.8f)
+        Canvas(Modifier.width(148.dp).height(24.dp)) {
             val stroke = 2.dp.toPx()
             val y = size.height / 2
-            // Fixed reference ticks, and the live horizon rotated against the tilt.
-            drawLine(Color.White.copy(alpha = 0.5f), Offset(0f, y), Offset(size.width * 0.15f, y), stroke)
-            drawLine(Color.White.copy(alpha = 0.5f), Offset(size.width * 0.85f, y), Offset(size.width, y), stroke)
-            rotate(-roll) {
-                drawLine(color, Offset(size.width * 0.2f, y), Offset(size.width * 0.8f, y), stroke)
+            val half = 50.dp.toPx()
+            val middle = size.width / 2
+            // Off level, two short marks show where the line should come to rest.
+            if (!level) {
+                val mark = 14.dp.toPx()
+                drawLine(Color.White.copy(alpha = 0.6f), Offset(0f, y), Offset(mark, y), stroke, StrokeCap.Round)
+                drawLine(Color.White.copy(alpha = 0.6f), Offset(size.width - mark, y), Offset(size.width, y), stroke, StrokeCap.Round)
+            }
+            rotate(if (level) 0f else -roll) {
+                drawLine(if (level) levelColor else Color.White, Offset(middle - half, y), Offset(middle + half, y), stroke, StrokeCap.Round)
             }
         }
     }
@@ -132,31 +138,48 @@ fun HistogramView(histogram: Histogram?, modifier: Modifier = Modifier) {
     }
     Box(
         modifier
-            .width(120.dp)
-            .height(56.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(CamColors.Scrim)
+            .width(122.dp)
+            .height(64.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(CamColors.Glass)
+            .border(1.dp, CamColors.GlassLine, RoundedCornerShape(20.dp))
             .semantics { contentDescription = "Histogram" + (warn?.let { ". $it" } ?: "") },
     ) {
-        Canvas(Modifier.fillMaxSize().padding(4.dp)) {
-            val bins = data.bins
-            if (bins.isEmpty()) return@Canvas
-            val barWidth = size.width / bins.size
-            bins.forEachIndexed { i, value ->
-                val h = size.height * value
-                val color = when {
-                    i == bins.lastIndex && data.clippedHighlights > Histogram.WARN_SHARE -> CamColors.Record
-                    i == 0 && data.clippedShadows > Histogram.WARN_SHARE -> CamColors.Record
-                    else -> Color.White.copy(alpha = 0.85f)
-                }
-                drawRect(color, topLeft = Offset(i * barWidth, size.height - h), size = androidx.compose.ui.geometry.Size(barWidth, h))
+        Canvas(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 10.dp)) {
+            val bars = HistogramBars.of(data.bins, HISTOGRAM_BARS)
+            val step = size.width / HISTOGRAM_BARS
+            val width = step * 0.8f
+            val round = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx())
+            bars.forEachIndexed { i, value ->
+                // The bars at the end where detail is being lost turn coral, as well as being said.
+                val lost = (i >= HISTOGRAM_BARS - LOST_BARS && data.clippedHighlights > Histogram.WARN_SHARE) ||
+                    (i < LOST_BARS && data.clippedShadows > Histogram.WARN_SHARE)
+                val h = maxOf(size.height * value, 2.dp.toPx())
+                val color = if (lost) Accents.Coral else Color.White.copy(alpha = 0.6f + 0.4f * i / HISTOGRAM_BARS)
+                drawRoundRect(color, Offset(i * step, size.height - h), androidx.compose.ui.geometry.Size(width, h), round)
             }
-        }
-        if (warn != null) {
-            Text(warn, color = CamColors.Record, fontSize = 11.sp, maxLines = 2, modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp))
         }
     }
 }
+
+/** A histogram's many bins gathered into a few bars, the tallest reaching the top. */
+internal object HistogramBars {
+    fun of(bins: List<Float>, count: Int): List<Float> {
+        if (bins.isEmpty()) return List(count) { 0f }
+        val bars = List(count) { i ->
+            val from = i * bins.size / count
+            val to = maxOf(from + 1, (i + 1) * bins.size / count)
+            var peak = 0f
+            for (b in from until minOf(to, bins.size)) peak = maxOf(peak, bins[b])
+            peak
+        }
+        val top = bars.max()
+        return if (top <= 0f) bars else bars.map { it / top }
+    }
+}
+
+private const val HISTOGRAM_BARS = 21
+private const val LOST_BARS = 2
 
 /**
  * Safe zones for 9:16 social video: the top and bottom bands and the right column where Reels,

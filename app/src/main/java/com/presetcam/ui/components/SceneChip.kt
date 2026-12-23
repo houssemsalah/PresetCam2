@@ -45,54 +45,24 @@ import com.presetcam.camera.TrackingUi
 import com.presetcam.domain.scene.GroupStatus
 import com.presetcam.domain.scene.SmartScene
 import com.presetcam.domain.scene.TrackState
+import com.presetcam.domain.CameraPreset
+import com.presetcam.ui.halo.GlassTag
+import com.presetcam.ui.halo.PresetStyles
+import com.presetcam.ui.halo.SuggestionPill
+import com.presetcam.ui.theme.Accents
 import com.presetcam.ui.theme.CamColors
 import com.presetcam.ui.theme.motionTween
 import com.presetcam.ui.theme.Motion
 import kotlinx.coroutines.delay
 
 /**
- * Offers the preset that suits the recognised scene: "Food · Use Food" with a close button.
+ * Offers the preset that suits the recognised scene: "Food found · Try Food" with a close button.
  * Nothing changes until it is tapped; closing it keeps that scene quiet for a few minutes.
  */
 @Composable
-fun SceneChip(scene: SmartScene, presetName: String, onUse: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(CamColors.Scrim)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier
-                .clickable(onClickLabel = "Use the $presetName preset", onClick = onUse)
-                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = CamColors.Accent, modifier = Modifier.size(14.dp))
-            Text(scene.title, color = Color.White, fontSize = 12.sp)
-            Text(
-                "Use $presetName",
-                color = CamColors.OnAccent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(CamColors.Accent)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            )
-        }
-        Icon(
-            Icons.Outlined.Close,
-            contentDescription = "Dismiss suggestion",
-            tint = CamColors.Secondary,
-            modifier = Modifier
-                .clickable(onClick = onDismiss)
-                .padding(start = 2.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
-                .size(16.dp),
-        )
-    }
+internal fun SceneChip(scene: SmartScene, preset: CameraPreset, onUse: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val style = remember(preset) { PresetStyles.of(preset) }
+    SuggestionPill(style.icon, "${scene.title} found", "Try ${preset.name}", style.accent, onUse, modifier, onDismiss)
 }
 
 /**
@@ -115,7 +85,7 @@ fun GroupChip(group: GroupUi, modifier: Modifier = Modifier) {
         GroupStatus.FOCUS_BETWEEN -> "${group.faces} faces · focus set between them"
         GroupStatus.TOO_DEEP -> "Faces at different distances · step back or line up"
     }
-    InfoTag(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, highlight = group.status == GroupStatus.TOO_DEEP)
+    GlassTag(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, dot = if (group.status == GroupStatus.TOO_DEEP) CamColors.Accent else Accents.Mint)
 }
 
 /**

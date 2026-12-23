@@ -68,7 +68,11 @@ import com.presetcam.ui.settings.ActionRow
 import com.presetcam.ui.settings.ChoiceRow
 import com.presetcam.ui.settings.SettingsDivider
 import com.presetcam.ui.settings.SwitchRow
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.presetcam.ui.halo.Duo
+import com.presetcam.ui.halo.GlassButton
 import com.presetcam.ui.theme.CamColors
+import com.presetcam.ui.theme.HaloType
 
 /**
  * Settings rows for the "Shooting" group: what holding the shutter does, the preset shelf and the
@@ -336,11 +340,9 @@ fun VideoKindChips(selected: VideoKind, enabled: Boolean, dualAvailable: Boolean
 /** Shutter for a photo while recording. */
 @Composable
 fun SnapshotButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(
-        onClick = onClick,
-        modifier = modifier.size(52.dp).clip(CircleShape).background(CamColors.Card),
-    ) {
-        Icon(Icons.Outlined.CameraAlt, contentDescription = "Take a photo while recording", tint = Color.White)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        GlassButton(Duo.Camera, "Take a photo while recording", size = 56.dp, onClick = onClick)
+        Text("Snapshot", style = HaloType.Micro, color = Color.White, modifier = Modifier.clearAndSetSemantics { })
     }
 }
 

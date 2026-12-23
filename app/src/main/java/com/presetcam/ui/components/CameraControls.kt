@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.asImageBitmap
@@ -68,6 +69,8 @@ import com.presetcam.camera.Live3AState
 import com.presetcam.domain.ExposureFormat
 import com.presetcam.domain.LensMap
 import com.presetcam.domain.ZoomStop
+import com.presetcam.ui.halo.Duo
+import com.presetcam.ui.halo.DuoIcon
 import com.presetcam.ui.theme.CamColors
 import com.presetcam.ui.theme.LocalAccent
 import com.presetcam.ui.theme.fingerSpring
@@ -160,6 +163,8 @@ fun ShutterButton(
     core: androidx.compose.ui.unit.Dp = 74.dp,
     /** Drawn on the photo disc (the preset's icon); hidden for video, while recording and while busy. */
     glyph: (@Composable () -> Unit)? = null,
+    /** Light being gathered (0..1): a wide ring fills around the button while it stays a photo button. */
+    gathering: Float? = null,
 ) {
     val inner by animateColorAsState(
         when {
@@ -177,14 +182,15 @@ fun ShutterButton(
     val innerSize by animateDpAsState(
         when {
             quickHold -> 58.dp
-            isRecording -> 28.dp
+            isRecording -> 30.dp
+            gathering != null -> 84.dp / scale
             busy -> 52.dp
             isVideo -> 62.dp
             else -> core
         } * scale,
         label = "shutterSize",
     )
-    val corner by animateDpAsState((if (isRecording && !quickHold) 7.dp else 32.dp) * scale, motionSpring(), label = "shutterCorner")
+    val corner by animateDpAsState((if (isRecording && !quickHold) 9.dp else 42.dp) * scale, motionSpring(), label = "shutterCorner")
     val label = when {
         isRecording -> "Stop recording"
         isVideo -> "Start recording"
@@ -201,7 +207,8 @@ fun ShutterButton(
     Box(
         modifier = modifier
             .size(size)
-            .border(3.5.dp * scale, ring, CircleShape)
+            .drawBehind { shutterGlow(ring, gathering, GLOW.toPx(), GATHER_RING.toPx(), GATHER_WIDTH.toPx()) }
+            .border(if (gathering != null) 0.dp else 4.dp, if (gathering != null) Color.Transparent else ring, CircleShape)
             // Not keyed on enabled: the shot itself makes the button busy, and restarting the input
             // there would drop the gesture, so the burst would never hear the finger lift.
             .pointerInput(Unit) {
@@ -295,7 +302,7 @@ fun ShutterButton(
                 .background(if (enabled) inner else inner.copy(alpha = 0.4f)),
             contentAlignment = Alignment.Center,
         ) {
-            if (glyph != null && !isVideo && !isRecording && !busy) glyph()
+            if (glyph != null && !isVideo && !isRecording && (!busy || gathering != null)) glyph()
         }
         if (onHoldLock != null || onHoldDrag != null) {
             QuickTakeZoomReadout(zoomReadout, size)
@@ -304,7 +311,7 @@ fun ShutterButton(
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val stroke = 4.dp.toPx()
                 drawArc(
-                    color = CamColors.Accent,
+                    color = ring,
                     startAngle = -90f,
                     sweepAngle = 360f * progress.coerceIn(0, 100) / 100f,
                     useCenter = false,
@@ -316,6 +323,33 @@ fun ShutterButton(
         }
     }
 }
+
+/** The soft light around the shutter in its ring's colour and, while light is gathered, the ring that fills. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.shutterGlow(color: Color, gathering: Float?, reach: Float, ringSize: Float, ringWidth: Float) {
+    val radius = if (gathering != null) ringSize / 2 else size.minDimension / 2
+    val outer = radius + reach
+    drawCircle(
+        androidx.compose.ui.graphics.Brush.radialGradient(
+            0f to color.copy(alpha = 0f),
+            radius / outer * 0.98f to color.copy(alpha = 0f),
+            radius / outer to color.copy(alpha = 0.22f),
+            1f to color.copy(alpha = 0f),
+            center = center,
+            radius = outer,
+        ),
+        outer,
+    )
+    if (gathering == null) return
+    val corner = androidx.compose.ui.geometry.Offset(center.x - (ringSize - ringWidth) / 2, center.y - (ringSize - ringWidth) / 2)
+    val box = androidx.compose.ui.geometry.Size(ringSize - ringWidth, ringSize - ringWidth)
+    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(ringWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    drawArc(Color.White.copy(alpha = 0.18f), 0f, 360f, false, corner, box, style = stroke)
+    if (gathering > 0f) drawArc(color, -90f, 360f * gathering.coerceAtMost(1f), false, corner, box, style = stroke)
+}
+
+private val GLOW = 34.dp
+private val GATHER_RING = 120.dp
+private val GATHER_WIDTH = 7.dp
 
 /**
  * Zoom disc and text opacities, chosen so every number keeps 4.5:1 over a white sky
@@ -568,11 +602,12 @@ fun GalleryThumbnail(
     Box(modifier.size(56.dp)) {
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(48.dp)
                 .align(Alignment.Center)
                 .rotateWithPhone(turn)
                 .clip(CircleShape)
-                .background(CamColors.RoundButton)
+                .background(CamColors.Glass)
+                .border(if (preview != null || bitmap != null) 2.dp else 1.dp, if (preview != null || bitmap != null) Color.White else CamColors.GlassLine, CircleShape)
                 .combinedClickable(
                     role = Role.Button,
                     onClick = onClick,
@@ -590,9 +625,9 @@ fun GalleryThumbnail(
         ) {
             val image = preview ?: bitmap
             if (image != null) {
-                Image(image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp))
+                Image(image.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).padding(2.dp).clip(CircleShape))
             } else {
-                Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                DuoIcon(Duo.ImageSquare, accent = LocalAccent.current, size = 22.dp)
             }
         }
         if (finishing > 0) {
@@ -602,7 +637,7 @@ fun GalleryThumbnail(
                     .size(56.dp)
                     .align(Alignment.Center)
                     .clearAndSetSemantics { },
-                color = CamColors.Accent,
+                color = LocalAccent.current,
                 strokeWidth = 2.dp,
             )
         }
@@ -616,7 +651,7 @@ fun GalleryThumbnail(
                     .border(1.5.dp, Color.Black, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.Edit, contentDescription = null, tint = CamColors.OnAccent, modifier = Modifier.size(12.dp))
+                DuoIcon(Duo.PencilSimple, tint = CamColors.OnAccent, accent = CamColors.OnAccent, size = 12.dp)
             }
         }
     }

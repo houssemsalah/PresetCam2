@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.presetcam.domain.FocusPeaking
 import com.presetcam.domain.settings.GridStyle
+import com.presetcam.ui.halo.GlassTag
 import com.presetcam.ui.theme.CamColors
 import com.presetcam.ui.theme.rememberReduceMotion
 import com.presetcam.ui.theme.motionTween
@@ -157,16 +158,7 @@ fun CountdownBadge(seconds: Int?, modifier: Modifier = Modifier) {
 /** A small rounded tag, e.g. "Lens 6 locked" or "4K 30" — what the session really runs. */
 @Composable
 fun InfoTag(text: String, modifier: Modifier = Modifier, highlight: Boolean = false) {
-    Text(
-        text,
-        color = if (highlight) CamColors.OnAccent else Color.White,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (highlight) CamColors.Accent else CamColors.Scrim)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+    GlassTag(text, modifier, dot = if (highlight) CamColors.Accent else null)
 }
 
 /** Brief black blink on capture, like the stock shutter animation. [key] changes per photo. */

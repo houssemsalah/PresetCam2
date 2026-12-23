@@ -22,6 +22,19 @@ internal object HaloRing {
 
     fun shows(screenMode: ShootingMode): Boolean = screenMode !in WITHOUT_RING
 
+    /** Portrait and Beauty, chosen by name, put skin and blur beside the shutter instead of the ring. */
+    fun showsKnobs(screenMode: ShootingMode, chosen: ShootingMode?): Boolean =
+        screenMode == chosen && (screenMode == ShootingMode.PORTRAIT || screenMode == ShootingMode.BEAUTY)
+
+    /** The picture inside the shutter where it is the mode's own, or null where the preset's shows. */
+    fun glyph(screenMode: ShootingMode, gathering: Boolean, knobs: Boolean): Duo? = when {
+        gathering -> Duo.MoonStars
+        screenMode.isPro -> Duo.Aperture
+        knobs -> Duo.UserFocus
+        screenMode == ShootingMode.AUTO -> Duo.MagicWand
+        else -> null
+    }
+
     /** The presets of [shelf] a turn of the ring may land on: those that keep the ring on screen, and the one in use. */
     fun presets(shelf: List<CameraPreset>, selectedId: String?): List<CameraPreset> =
         shelf.filter { it.id == selectedId || shows(screenMode(ShootingMode.of(it), proChosen = false)) }

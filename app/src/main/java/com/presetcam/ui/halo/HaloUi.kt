@@ -41,6 +41,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -211,3 +214,17 @@ internal fun Modifier.pullToClose(onClose: () -> Unit): Modifier = composed {
 
 private val PULL_CLOSE = 110.dp
 private const val PULL_SHARE = 0.35f
+
+/** Hides controls that make no sense right now without moving anything: faded out, and deaf to touches. */
+internal fun Modifier.putAway(away: Boolean, alpha: Float): Modifier =
+    graphicsLayer { this.alpha = alpha }.then(
+        if (!away) {
+            Modifier
+        } else {
+            Modifier.clearAndSetSemantics { }.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            }
+        },
+    )

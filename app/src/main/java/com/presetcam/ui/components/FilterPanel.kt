@@ -1,5 +1,12 @@
 package com.presetcam.ui.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -154,3 +161,19 @@ private const val PERCENT = 100f
 private const val SNAP = 0.04f
 private const val CHANGED_EPSILON = 0.005f
 private const val VALUE_WIDTH = 52
+
+@Composable
+fun SmallChip(text: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    Text(
+        text,
+        color = if (selected) CamColors.OnAccent else Color.White,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) CamColors.Accent else Color.White.copy(alpha = 0.1f))
+            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}

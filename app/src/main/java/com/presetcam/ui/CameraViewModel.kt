@@ -133,7 +133,8 @@ private data class LiveContext(
 private data class ZoomHold(val lensId: String?)
 
 /** A one-tap suggestion from what the camera sees right now. */
-data class SceneSuggestion(val presetId: String, val text: String)
+/** A preset for what the camera sees now: [found] is what that is ("Low light"). */
+data class SceneSuggestion(val presetId: String, val found: String)
 
 private data class DeviceState(
     val capabilities: CameraCapabilities?,
@@ -463,12 +464,12 @@ class CameraViewModel(
         if (iso >= DARK_ISO && exposure >= DARK_EXPOSURE_NANOS && preset.extension != ExtensionKind.NIGHT && !preset.onTripod) {
             val night = state.presets.firstOrNull { it.facing == wantFacing && it.mode == CaptureMode.PHOTO && it.extension == ExtensionKind.NIGHT }
             if (night != null && ExtensionKind.NIGHT in state.capabilities?.extensions.orEmpty()) {
-                return SceneSuggestion(night.id, "Low light (ISO $iso): try ${night.name}")
+                return SceneSuggestion(night.id, "Low light")
             }
         }
         if (state.closeUp && !state.closeUpForced && preset.id != DefaultPresets.MACRO.id) {
             val closeUp = state.presets.firstOrNull { it.id == DefaultPresets.MACRO.id }
-            if (closeUp != null && wantFacing == CameraFacing.BACK) return SceneSuggestion(closeUp.id, "Very close subject: try ${closeUp.name}")
+            if (closeUp != null && wantFacing == CameraFacing.BACK) return SceneSuggestion(closeUp.id, "Very close")
         }
         return null
     }
