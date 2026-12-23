@@ -80,6 +80,12 @@ class PhotoPresetCaptureTest {
 
     @Test
     fun favouriteLongPress() = run("C17 favourite long-press") {
+        // The app reopens on the camera of the last preset (R-074): the strip cases are on the back camera.
+        if (camera().uiState.value.facing == LensFacing.FRONT) {
+            onMain { camera().selectPreset(DefaultPresets.DAILY.id) }
+            waitFor("back camera ready", 45_000) { camera().uiState.value.facing == LensFacing.BACK && camera().uiState.value.cameraReady }
+            pause(1500)
+        }
         // Unfavourite -> favourite on a preset that is not starred by default, then back.
         val plain = DefaultPresets.ALL.first { it.mode == CaptureMode.PHOTO && it.facing == CameraFacing.BACK && !it.favourite }
         toggleByLongPress("C17", plain, expectFavourite = true)

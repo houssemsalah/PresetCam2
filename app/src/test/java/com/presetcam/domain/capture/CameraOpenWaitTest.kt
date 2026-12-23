@@ -55,4 +55,14 @@ class CameraOpenWaitTest {
         // Open wins even past the timeout: the request goes out normally.
         assertEquals(Step.OPEN, wait.step(bound = true, open = true, waitedMs = 9000L))
     }
+
+    @Test
+    fun aCameraStoppedOnARefusedConfigurationGetsNoRequest() {
+        // R-073: the front camera refused its stream twice; a photo sent then was never answered
+        // and held the session lock, so the camera was never rebound and the shutter spun for good.
+        assertFalse(wait.sendAfterGiveUp(open = false, reportsError = true))
+        // A camera only slow to open still gets the request (R9), and an open one always does.
+        assertTrue(wait.sendAfterGiveUp(open = false, reportsError = false))
+        assertTrue(wait.sendAfterGiveUp(open = true, reportsError = true))
+    }
 }

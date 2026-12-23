@@ -379,15 +379,22 @@ class NewFeaturesTest {
                 if (seen.isEmpty()) error("no group heading (Vivid, Warm, …) in the looks row")
                 if (chipBounds != null && seen.size < 3) error("only ${seen.size} heading(s) seen after scrolling the row: $seen")
                 // A thumbnail picks its look, and its name shows above it.
-                val thumb = device.findObjects(By.res(Pattern.compile("look_.*"))).firstOrNull { runCatching { !it.isSelected }.getOrDefault(false) }
-                    ?: error("no look thumbnail to tap")
+                // The strip redraws as each look's picture arrives, which makes nodes stale: read fresh ones a few times.
+                var thumb: UiObject2? = null
+                repeat(6) {
+                    if (thumb == null) {
+                        thumb = device.findObjects(By.res(Pattern.compile("look_.*"))).firstOrNull { runCatching { !it.isSelected }.getOrDefault(false) }
+                        if (thumb == null) pause(500)
+                    }
+                }
+                val thumbFound = thumb ?: error("no look thumbnail to tap")
                 // Read the look from the thumbnail's tag (look_<name>): its description can read null
                 // while the strip redraws as pictures arrive.
-                val tag = runCatching { thumb.resourceName }.getOrNull().orEmpty().substringAfterLast('/')
+                val tag = runCatching { thumbFound.resourceName }.getOrNull().orEmpty().substringAfterLast('/')
                 val name = Look.entries.firstOrNull { "look_" + it.name.lowercase(java.util.Locale.ROOT) == tag }?.label
-                    ?: runCatching { thumb.contentDescription }.getOrNull()
+                    ?: runCatching { thumbFound.contentDescription }.getOrNull()
                     ?: error("the thumbnail names no look (tag '$tag')")
-                thumb.click()
+                thumbFound.click()
                 waitFor("look '$name' chosen", 8_000) { camera().uiState.value.working.look.label == name }
                 device.wait(Until.findObject(By.text(name)), 5_000) ?: error("the chosen look's name '$name' is not shown above it")
                 shot("look-picked")
@@ -701,9 +708,10 @@ class NewFeaturesTest {
     /** The browser's tab for [label] (clickable; the group headers are not), swiping the tab row if needed. */
     private fun findGroupChip(label: String): UiObject2? {
         // A FilterChip's text sits in a child node and the clickable parent carries none, so the
-        // tab is told from the group headers by its row: the same height as the "All" tab.
-        // The row's height and position are read once: "All" scrolls away with the first swipe.
-        val all = device.findObject(By.text("All")) ?: return null
+        // tab is told from the group headers by its row: the same height as the "Essentials" tab
+        // (the first tab; "All" now reads "All 51" and the strip behind the sheet has one too).
+        // The row's height and position are read once: the tab scrolls away with the first swipe.
+        val all = device.findObject(By.text("Essentials")) ?: return null
         val y = all.visibleBounds.centerY()
         val tolerance = all.visibleBounds.height()
         fun find(): UiObject2? = device.findObjects(By.text(label)).firstOrNull { o ->

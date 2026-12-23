@@ -474,10 +474,17 @@ class CameraViewModel(
         viewModelScope.launch {
             assistant.collect { engine.followSilentMode = it.followSilentMode }
         }
+        // The camera opens on the side the restored preset was made for (R-074), so the restore
+        // finishes before the camera's capabilities are read.
+        val restored = kotlinx.coroutines.CompletableDeferred<Unit>()
         viewModelScope.launch {
-            val saved = sessionRepository.load()
-            if (saved != null) {
-                edit.update { it.copy(selectedPresetId = saved.selectedPresetId, working = saved.working, mode = saved.mode) }
+            try {
+                val saved = sessionRepository.load()
+                if (saved != null) {
+                    edit.update { it.copy(selectedPresetId = saved.selectedPresetId, working = saved.working, mode = saved.mode) }
+                }
+            } finally {
+                restored.complete(Unit)
             }
             persistSession()
         }
@@ -485,6 +492,14 @@ class CameraViewModel(
             try {
                 engine.initialize()
                 val front = engine.hasCamera(LensFacing.FRONT)
+                restored.await()
+                when (com.presetcam.domain.capture.RestoredCamera.choose(edit.value.working, front)) {
+                    com.presetcam.domain.capture.RestoredCamera.Choice.BACK -> edit.update { it.copy(facing = LensFacing.BACK) }
+                    com.presetcam.domain.capture.RestoredCamera.Choice.FRONT -> edit.update { it.copy(facing = LensFacing.FRONT) }
+                    com.presetcam.domain.capture.RestoredCamera.Choice.DEFAULT_PRESET -> edit.update {
+                        it.copy(selectedPresetId = DefaultPresets.DAILY.id, working = DefaultPresets.DAILY, mode = ShootingMode.of(DefaultPresets.DAILY), facing = LensFacing.BACK)
+                    }
+                }
                 device.value = DeviceState(engine.capabilities(edit.value.facing), ready = true, hasFront = front)
             } catch (e: CancellationException) {
                 throw e

@@ -59,7 +59,7 @@ jobs:
             entries="$entries, AiToolCostTest:2400"
             entries="$entries, SavePreparedAiTest:1500 SaveOutlivesEditorTest:600 SaveCostTest:900 DevelopTilesMatchTest:300"
             entries="$entries, MainThreadStrictModeTest:600 HardwareCheckTest:600 LargeTextCameraTest:600 OverlayContrastScreenTest:600 TouchTargetTest:600 ViewfinderRtlTest:600 ViewfinderFrameCostTest:600"
-            entries="$entries, NewFeaturesTest:900 PhotoPresetCaptureTest:900 QuickTakeTest:600 SettingsEffectTest:600"
+            entries="$entries, NewFeaturesTest:900 PhotoPresetCaptureTest:900 QuickTakeTest:600 SettingsEffectTest:1500"
             entries="$entries, SystemBehaviourTest:600 UserStylesPanelTest:600 VideoPresetRecordingTest:900"
           fi
           json="["
