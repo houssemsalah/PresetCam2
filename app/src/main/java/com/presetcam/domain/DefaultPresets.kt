@@ -128,6 +128,7 @@ object DefaultPresets {
         whiteBalance = WhiteBalance.Preset(WbIlluminant.DAYLIGHT),
         subject = SubjectHint.STATIC,
         look = Look.GOLDEN,
+        filter = FilterSettings(intensity = 0.6f),
         builtIn = true,
     )
 
