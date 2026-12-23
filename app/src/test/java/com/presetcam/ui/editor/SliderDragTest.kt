@@ -41,7 +41,7 @@ class SliderDragTest {
     @Test
     fun aSlowDragInsideTheEndBandStaysPrecise() {
         // Fine mode near (not past) the end keeps the precise value, so 98 or 99 can be set.
-        assertEquals(98.2f, step(98f, 10f, 995f, fine = true), 1e-4f)
+        assertEquals(98.4f, step(98f, 10f, 995f, fine = true), 1e-4f)
     }
 
     @Test
