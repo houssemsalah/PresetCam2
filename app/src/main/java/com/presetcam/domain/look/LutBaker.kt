@@ -183,6 +183,21 @@ object LutBaker {
             }
         }
 
+        // Colour the look added rolls off before the edge of the gamut instead of piling up on it,
+        // so a red saucer or a ripe tomato keeps its shading rather than turning one flat red.
+        // Colour the photo already had is never touched, so Natural stays exact.
+        if (mono == null && c > srcC && c > ROLL_MIN_CHROMA) {
+            val cMax = maxChroma(lL, a / c, bb / c, tmp)
+            val knee = maxOf(ROLL_KNEE * cMax, minOf(srcC, cMax))
+            if (c > knee && cMax > knee + 1e-6) {
+                val room = cMax - knee
+                val rolled = knee + room * kotlin.math.tanh((c - knee) / room)
+                a *= rolled / c
+                bb *= rolled / c
+                c = rolled
+            }
+        }
+
         // Back to RGB; out-of-gamut colours lose chroma (never hue or lightness).
         LookColor.oklabToLinear(lL, a, bb, tmp)
         if (!inGamut(tmp)) {
@@ -208,6 +223,22 @@ object LutBaker {
         out[2] = outB.coerceIn(0.0, 1.0)
     }
 
+    /** The largest in-gamut OKLab chroma at lightness [l] along the hue direction ([ca], [cb]). */
+    private fun maxChroma(l: Double, ca: Double, cb: Double, tmp: DoubleArray): Double {
+        var lo = 0.0
+        var hi = ROLL_CHROMA_CAP
+        repeat(GAMUT_STEPS) {
+            val mid = (lo + hi) / 2.0
+            LookColor.oklabToLinear(l, ca * mid, cb * mid, tmp)
+            if (inGamut(tmp)) lo = mid else hi = mid
+        }
+        return lo
+    }
+
+    /** Share of the gamut's chroma reach below which added colour is kept exactly. */
+    private const val ROLL_KNEE = 0.8
+    private const val ROLL_MIN_CHROMA = 0.02
+    private const val ROLL_CHROMA_CAP = 0.45
     private const val GAMUT_STEPS = 12
     private const val GAMUT_EPS = 1e-4
 
