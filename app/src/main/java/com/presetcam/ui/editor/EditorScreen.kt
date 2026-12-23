@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -347,6 +349,8 @@ fun EditorScreen(
                         onShare = share,
                         onUndo = viewModel::undo,
                         onRedo = viewModel::redo,
+                        onCopyEdits = viewModel::copyEdits,
+                        onPasteEdits = viewModel::pasteEdits,
                     )
                     Box(Modifier.fillMaxWidth().weight(1f).background(EditorColors.PhotoBackground)) {
                         when {
@@ -562,6 +566,8 @@ private fun TopBar(
     onShare: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onCopyEdits: () -> Unit,
+    onPasteEdits: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -594,6 +600,20 @@ private fun TopBar(
                     leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
                     enabled = shareEnabled,
                     onClick = { menu = false; onShare() },
+                )
+                // Copy the sliders and automatic tools from one photo and paste them on others.
+                DropdownMenuItem(
+                    text = { Text("Copy edits") },
+                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                    enabled = state.canCopyEdits && !state.saving,
+                    onClick = { menu = false; onCopyEdits() },
+                )
+                val copied = state.copied
+                DropdownMenuItem(
+                    text = { Text(if (copied == null) "Paste edits" else "Paste edits (${copied.summary.lowercase()})") },
+                    leadingIcon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
+                    enabled = copied != null && state.source != null && state.session == null && !state.saving,
+                    onClick = { menu = false; onPasteEdits() },
                 )
                 DropdownMenuItem(
                     text = { Text("Open another photo") },
