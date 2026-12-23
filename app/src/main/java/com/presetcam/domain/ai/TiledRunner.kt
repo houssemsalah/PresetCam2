@@ -144,8 +144,11 @@ data class FidelityReport(
         const val HARD_WORST: Float = 0.2f
         const val OUTLIER_SHARE: Int = 500
 
+        /** Smallest image, in blocks, that may have any block past [MAX_WORST] (about 2 MP). */
+        const val MIN_BLOCKS_FOR_OUTLIERS: Int = 30_000
+
         /** Blocks allowed past [MAX_WORST]: none in a small image, one per [OUTLIER_SHARE] in a large one. */
-        fun allowedOutliers(blocks: Int): Int = blocks / OUTLIER_SHARE
+        fun allowedOutliers(blocks: Int): Int = if (blocks < MIN_BLOCKS_FOR_OUTLIERS) 0 else blocks / OUTLIER_SHARE
         const val MAX_SHIFT: Float = 0.008f
     }
 }
