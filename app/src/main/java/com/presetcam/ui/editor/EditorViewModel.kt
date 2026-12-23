@@ -1503,7 +1503,10 @@ class EditorViewModel(
                 val summary = "PresetCam edits: " + parts.joinToString(", ")
                 // Spec B-28: the copy says in XMP when it holds generated, reconstructed or reshaped content.
                 val provenance = EditProvenance.of(applied.mapNotNull { runCatching { EditTool.valueOf(it.tool) }.getOrNull() })
-                val saved = editor.saveCopy(finalBitmap, uri, summary, provenance.xmp())
+                val geometry = current.geometry
+                val reframe: (suspend (android.graphics.Bitmap) -> android.graphics.Bitmap)? =
+                    if (GeometryBitmap.isIdentity(geometry)) null else { map -> GeometryBitmap.apply(map, geometry) }
+                val saved = editor.saveCopy(finalBitmap, uri, summary, provenance.xmp(), reframe)
                 writeReport(uri, saved, full, finalBitmap, history, result.reports, settings)
                 if (finalBitmap !== full) finalBitmap.recycle()
                 _saved.value = saved

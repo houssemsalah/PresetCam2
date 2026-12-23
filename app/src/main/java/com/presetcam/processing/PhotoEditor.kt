@@ -730,12 +730,20 @@ class PhotoEditor(
     /**
      * Saves [bitmap] as a new photo next to the original, with the original's date, camera and
      * location kept and its orientation reset (the pixels are already upright). The original is
-     * not touched. Returns the new photo's uri.
+     * not touched. Returns the new photo's uri. [reframe], when the edit cropped, rotated or
+     * flipped the photo, applies that same change to the original's Ultra HDR gain map, so the
+     * brightened highlights stay on the right parts of the picture.
      */
-    suspend fun saveCopy(bitmap: Bitmap, original: Uri, summary: String, xmp: String? = null): Uri = withContext(Dispatchers.IO) {
+    suspend fun saveCopy(
+        bitmap: Bitmap,
+        original: Uri,
+        summary: String,
+        xmp: String? = null,
+        reframe: (suspend (Bitmap) -> Bitmap)? = null,
+    ): Uri = withContext(Dispatchers.IO) {
         val temp = File(context.cacheDir, "edit-${System.nanoTime()}.jpg")
         try {
-            val hdr = attachGainmap(bitmap, original)
+            val hdr = attachGainmap(bitmap, original, reframe)
             temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
             copyExif(original, temp, bitmap.width, bitmap.height, summary)
             // After the EXIF rewrite, which would not keep a segment it does not know. An Ultra HDR
@@ -755,7 +763,7 @@ class PhotoEditor(
      * screen. Only when the picture still has the original's shape; a crop would misplace it.
      * True when a gain map was attached.
      */
-    private fun attachGainmap(bitmap: Bitmap, original: Uri): Boolean {
+    private suspend fun attachGainmap(bitmap: Bitmap, original: Uri, reframe: (suspend (Bitmap) -> Bitmap)?): Boolean {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
         if (bitmap.hasGainmap()) return true
         return try {
@@ -767,18 +775,50 @@ class PhotoEditor(
                 val k = min(1f, GAINMAP_PROBE_SIDE.toFloat() / max(info.size.width, info.size.height))
                 decoder.setTargetSize(max(1, (info.size.width * k).roundToInt()), max(1, (info.size.height * k).roundToInt()))
             }
-            val gainmap = small.gainmap ?: return false
+            val probeMap = small.gainmap ?: return false
+            val gainmap = if (reframe != null) reframed(probeMap, reframe) else probeMap
+            val mapRatio = if (reframe != null) gainmap.gainmapContents.width.toFloat() / gainmap.gainmapContents.height else ratio
             val edited = bitmap.width.toFloat() / bitmap.height
-            if (kotlin.math.abs(edited - ratio) / ratio > ASPECT_TOLERANCE) {
+            if (kotlin.math.abs(edited - mapRatio) / mapRatio > ASPECT_TOLERANCE) {
                 diagnostics.event(TAG, "Ultra HDR not kept: the edit changed the photo's shape")
                 return false
             }
             bitmap.gainmap = gainmap
-            diagnostics.event(TAG, "Ultra HDR kept: original gain map attached")
+            diagnostics.event(TAG, if (reframe != null) "Ultra HDR kept: gain map cropped and turned with the photo" else "Ultra HDR kept: original gain map attached")
             true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             diagnostics.warn(TAG, "Gain map not read: ${e.message}")
             false
+        }
+    }
+
+    /**
+     * [map] with the edit's crop and rotation applied to its picture, its HDR settings kept. A
+     * single-channel map goes through the warp in its alpha channel and comes back as one channel.
+     */
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private suspend fun reframed(map: android.graphics.Gainmap, reframe: suspend (Bitmap) -> Bitmap): android.graphics.Gainmap {
+        val contents = map.gainmapContents
+        val single = contents.config == Bitmap.Config.ALPHA_8
+        val argb = if (single) contents.copy(Bitmap.Config.ARGB_8888, false) else contents
+        val framed = reframe(argb)
+        val result = if (single) framed.extractAlpha().also { if (framed !== argb) framed.recycle() } else framed
+        if (argb !== contents && argb !== framed) argb.recycle()
+        return android.graphics.Gainmap(result).apply {
+            val min = map.ratioMin
+            val max = map.ratioMax
+            val gamma = map.gamma
+            val epsSdr = map.epsilonSdr
+            val epsHdr = map.epsilonHdr
+            setRatioMin(min[0], min[1], min[2])
+            setRatioMax(max[0], max[1], max[2])
+            setGamma(gamma[0], gamma[1], gamma[2])
+            setEpsilonSdr(epsSdr[0], epsSdr[1], epsSdr[2])
+            setEpsilonHdr(epsHdr[0], epsHdr[1], epsHdr[2])
+            displayRatioForFullHdr = map.displayRatioForFullHdr
+            minDisplayRatioForHdrTransition = map.minDisplayRatioForHdrTransition
         }
     }
 

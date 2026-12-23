@@ -74,6 +74,39 @@ class EditorQualityTest {
         engine.close()
     }
 
+    /** A flipped Ultra HDR photo keeps its gain map, flipped too, so the bright side stays bright. */
+    @Test
+    fun flippedUltraHdrKeepsItsGainMapInPlace() = runBlocking {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        val base = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(120, 120, 120)) }
+        val map = Bitmap.createBitmap(200, 100, Bitmap.Config.ALPHA_8)
+        android.graphics.Canvas(map).drawRect(0f, 0f, 100f, 100f, android.graphics.Paint().apply { color = Color.BLACK })
+        base.gainmap = android.graphics.Gainmap(map).apply { setRatioMax(4f, 4f, 4f); displayRatioForFullHdr = 4f }
+        val file = java.io.File(context.cacheDir, "uhdr-sample.jpg")
+        file.outputStream().use { base.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        val flip = com.presetcam.domain.geometry.GeometrySettings(flipHorizontal = true)
+        val edited = com.presetcam.ui.editor.crop.GeometryBitmap.apply(base.copy(Bitmap.Config.ARGB_8888, true), flip)
+        val saved = editor().saveCopy(edited, android.net.Uri.fromFile(file), "PresetCam edits: Crop & rotate", reframe = {
+            com.presetcam.ui.editor.crop.GeometryBitmap.apply(it, flip)
+        })
+        val back = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver, saved)) { d, _, _ ->
+            d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+        val gain = back.gainmap?.gainmapContents
+        context.contentResolver.delete(saved, null, null)
+        file.delete()
+        assertTrue("saved edit has no gain map", gain != null)
+        gain!!
+        fun level(x: Int): Int {
+            val c = gain.getPixel(x, gain.height / 2)
+            return if (gain.config == Bitmap.Config.ALPHA_8) Color.alpha(c) else Color.red(c)
+        }
+        val left = level(gain.width / 8)
+        val right = level(gain.width * 7 / 8)
+        Gallery.note("colour-space", "- Flipped Ultra HDR: gain map left $left, right $right (bright side was left before the flip)")
+        assertTrue("the bright half follows the flip (left $left, right $right)", right > left + 100)
+    }
+
     /** A Display P3 photo is read into the sRGB the develop engine and the saved JPEG use, colours kept. */
     @Test
     fun displayP3PhotoKeepsItsColours() = runBlocking {
