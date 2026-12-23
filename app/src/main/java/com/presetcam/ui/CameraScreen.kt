@@ -540,7 +540,8 @@ fun CameraScreen(
 
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     // Test tags double as resource ids, so UiAutomator finds "shutter", "thumbnail", "modes"... by id.
-    CompositionLocalProvider(LocalIconRotation provides iconTurn) {
+    // R-046: the controls over the viewfinder follow the phone's text size up to 1.3x, so they don't clip.
+    CompositionLocalProvider(LocalIconRotation provides iconTurn, LocalDensity provides com.presetcam.ui.components.cappedTextDensity()) {
     Box(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
         // Layer 1: viewfinder. 3:4 sits under the quick bar like the stock camera; 9:16 is centred full-bleed.
         Box(
