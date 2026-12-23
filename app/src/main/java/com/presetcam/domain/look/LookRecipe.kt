@@ -145,7 +145,7 @@ object LookRecipes {
             curve = p(0f, 0.13f, 0.25f, 0.32f, 0.5f, 0.5f, 0.75f, 0.67f, 1f, 0.86f), saturation = 0.72f, chromaFollow = 0.3f, skin = 0f,
         ),
         Look.FRESH_FOOD to LookRecipe(
-            temp = 0.16f, tint = -0.02f, curve = p(0f, 0f, 0.2f, 0.19f, 0.5f, 0.56f, 0.8f, 0.86f, 1f, 1f), saturation = 1.12f, vibrance = 0.3f, chromaFollow = 0.8f,
+            temp = 0.18f, tint = -0.02f, curve = p(0f, 0f, 0.2f, 0.19f, 0.5f, 0.56f, 0.8f, 0.86f, 1f, 1f), saturation = 1.12f, vibrance = 0.3f, chromaFollow = 0.8f,
             hue = b(4f, 2f, -6f, -12f, 0f, 0f, 0f, 0f),
             bandSaturation = b(0.25f, 0.28f, 0.22f, 0.2f, 0f, -0.1f, 0f, 0.12f),
             bandLuminance = b(0.01f, 0.04f, 0.05f, 0.01f, 0f, 0f, 0f, 0f),
