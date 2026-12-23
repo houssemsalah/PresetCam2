@@ -40,8 +40,10 @@ object GradeCpu {
                 px[1] = ((c shr 8) and 0xFF) / 255f
                 px[2] = (c and 0xFF) / 255f
                 ctx.shade(px, x, y)
+                // Dither below half a step, as the shader does, so smooth skies don't band (R-013).
+                val d = ditherAt(x, y)
                 argb[base + x] = (c and 0xFF000000.toInt()) or
-                    (toByte(px[0]) shl 16) or (toByte(px[1]) shl 8) or toByte(px[2])
+                    (toByte(px[0] + d) shl 16) or (toByte(px[1] + d) shl 8) or toByte(px[2] + d)
             }
         }
     }
@@ -52,6 +54,11 @@ object GradeCpu {
     }
 
     private fun toByte(v: Float): Int = (v.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+
+    /** Below half an 8-bit step; the shader's `hash(gl_FragCoord.xy * 1.37 + 11.0)` at the pixel's centre. */
+    const val DITHER: Float = 0.4f / 255f
+
+    fun ditherAt(x: Int, y: Int): Float = (hash((x + 0.5f) * 1.37f + 11f, (y + 0.5f) * 1.37f + 11f) * 2f - 1f) * DITHER
 
     /** Per-image constants of the shader's uniforms, computed once. */
     private class Context(val g: GradeParams, val width: Int, val height: Int, val seed: Float) {

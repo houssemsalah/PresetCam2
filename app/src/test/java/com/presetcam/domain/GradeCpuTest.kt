@@ -131,4 +131,31 @@ class GradeCpuTest {
         assertEquals(0f, GradeCpu.skinMask(0.1f, 0.2f, 0.9f), 1e-6f)
         assertTrue(LutBaker.SIZE == LookLuts.SIZE)
     }
+
+    @Test
+    fun ditherKeepsTheAverageOfASmoothAreaInBetweenTwoLevels() {
+        // R-013: an even area graded to a level between two 8-bit steps averages to that level,
+        // where plain rounding would band it to the nearer step.
+        val w = 64
+        val h = 64
+        var checked = 0
+        for (look in Look.entries) {
+            val grade = GradeParams.combine(look, FilterSettings(intensity = 1f), protectSkin = false)
+            if (grade.isIdentity || grade.grain > 0f) continue
+            for (level in listOf(90, 140, 200)) {
+                val c = (0xFF shl 24) or (level shl 16) or (level shl 8) or level
+                val rgb = floatArrayOf(level / 255f, level / 255f, level / 255f)
+                GradeCpu.shade(grade, w, h, 7.31f, rgb, 0, 0)
+                val want = rgb[1] * 255f
+                val frac = want - kotlin.math.floor(want)
+                if (frac !in 0.25f..0.75f || want !in 2f..253f) continue
+                val px = IntArray(w * h) { c }
+                GradeCpu.apply(px, w, h, 0, h, grade, 7.31f)
+                val mean = px.map { (it shr 8) and 0xFF }.average()
+                assertEquals("$look at level $level", want.toDouble(), mean, 0.2)
+                checked++
+            }
+        }
+        assertTrue("No look landed between two levels to check", checked > 0)
+    }
 }

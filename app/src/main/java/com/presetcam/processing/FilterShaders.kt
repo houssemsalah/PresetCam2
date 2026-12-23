@@ -217,6 +217,8 @@ void main() {
         float edge = smoothstep(0.18, 0.32, sqrt(gx * gx + gy * gy));
         rgb = mix(rgb, vec3(1.0, 0.15, 0.55), edge * uPeaking);
     }
+    // Dither below half an 8-bit step, so a graded sky does not band (R-013); GradeCpu does the same.
+    rgb += (hash(gl_FragCoord.xy * 1.37 + 11.0) * 2.0 - 1.0) * (0.4 / 255.0);
     gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
 }
 """
