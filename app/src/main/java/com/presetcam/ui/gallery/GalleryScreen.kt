@@ -1,9 +1,7 @@
 package com.presetcam.ui.gallery
 
 import android.graphics.Bitmap
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.animation.core.animateDpAsState
@@ -85,6 +83,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import com.presetcam.ui.share.ShareSheet
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -294,6 +293,7 @@ private fun GalleryGrid(
     onSearchOpened: () -> Unit,
 ) {
     val context = LocalContext.current
+    val shareScope = rememberCoroutineScope()
     // The search box, as in the stock gallery: open from the magnifier, closed with Back.
     var searching by rememberSaveable { mutableStateOf(state.query.isNotEmpty()) }
     val closeSearch = {
@@ -540,7 +540,7 @@ private fun GalleryGrid(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ViewerAction(Icons.Outlined.Share, "Share selected") { shareMany(context, chosen) }
+            ViewerAction(Icons.Outlined.Share, "Share selected") { shareMany(context, shareScope, chosen) }
             // Lightroom's batch paste: the edits copied in the editor, onto every photo chosen.
             if (pasteLabel != null && state.batch == null && chosen.any { !it.isVideo }) {
                 ViewerAction(Icons.Outlined.ContentPaste, "Paste edits ($pasteLabel)") {
@@ -759,26 +759,9 @@ private fun GridCell(
     }
 }
 
-/** Shares one or several photos and videos in one go. */
-internal fun shareMany(context: Context, items: List<GalleryItem>) {
-    if (items.isEmpty()) return
-    val uris = ArrayList(items.map { it.uri })
-    val type = when {
-        items.none { it.isVideo } -> "image/*"
-        items.all { it.isVideo } -> "video/*"
-        else -> "*/*"
-    }
-    val send = if (uris.size == 1) {
-        Intent(Intent.ACTION_SEND).setType(items[0].mimeType ?: type).putExtra(Intent.EXTRA_STREAM, uris[0])
-    } else {
-        Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-    }
-    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    try {
-        context.startActivity(Intent.createChooser(send, null))
-    } catch (e: ActivityNotFoundException) {
-        // Nothing to share with; the chooser itself is always there on a phone.
-    }
+/** Shares one or several photos and videos in one go; photos go without their location unless the setting keeps it. */
+internal fun shareMany(context: Context, scope: kotlinx.coroutines.CoroutineScope, items: List<GalleryItem>) {
+    ShareSheet.open(context, scope, items.map { ShareSheet.Item(it.uri, it.mimeType, it.isVideo) })
 }
 
 /** The grid's column count: 4 by default, pinched between 3 and 6, and the count under the title. */

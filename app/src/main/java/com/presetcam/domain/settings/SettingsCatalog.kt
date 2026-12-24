@@ -77,6 +77,7 @@ object SettingsCatalog {
         "mirrorSelfies" to Spec(BOOL, "Front camera: ImageCapture.Metadata.isReversedHorizontal and VideoCapture mirror mode"),
         "keepRetouchOriginal" to Spec(BOOL, "Retouch Studio also saves the untouched JPEG as <name>_original.jpg in Pictures/PresetCam"),
         "locationTags" to Spec(BOOL, "ImageCapture.Metadata.location / MediaStoreOutputOptions location (needs location permission)"),
+        "shareLocation" to Spec(BOOL, "Share sheet: off sends photos as a copy with the EXIF GPS tags removed (the saved photo keeps them)"),
         "focusEnhancer" to Spec(BOOL, "Releases the lens lock while the subject is closer than the locked lens can focus"),
         "showLevel" to Spec(BOOL, "Horizon level from the gravity sensor (presets can also turn it on)"),
         "showHistogram" to Spec(BOOL, "Live luminance histogram of the viewfinder with clipping warnings"),

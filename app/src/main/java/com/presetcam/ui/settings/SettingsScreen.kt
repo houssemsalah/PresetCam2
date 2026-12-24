@@ -368,7 +368,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     }
                 }
             }
-            settingsGroup("Shooting", key = "shooting", rows = 12) { index ->
+            settingsGroup("Shooting", key = "shooting", rows = 13) { index ->
                 val flashOverrides = presets.count { it.options.flash != null }
                 when (index) {
                     0 -> {
@@ -493,6 +493,13 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                                 update { it.copy(locationTags = v) }
                             }
                         }
+                    }
+                    12 -> {
+                        SwitchRow(
+                            "Keep location when sharing",
+                            "Off: photos you share go without where they were taken. The saved photo keeps it",
+                            settings.shareLocation,
+                        ) { v -> update { it.copy(shareLocation = v) } }
                     }
                 }
             }

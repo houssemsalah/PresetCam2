@@ -118,6 +118,8 @@ data class AssistantSettings(
     val keepRetouchOriginal: Boolean = true,
     /** Write GPS location into photos and videos (needs location permission). */
     val locationTags: Boolean = false,
+    /** Shared photos keep where they were taken; off: the share sheet gets a copy without it (R-077). */
+    val shareLocation: Boolean = false,
     /**
      * Focus enhancer: when a locked lens sits at its closest focus without reaching focus
      * (LENS_INFO_MINIMUM_FOCUS_DISTANCE, CONTROL_AF_STATE), release the lock so the camera can
