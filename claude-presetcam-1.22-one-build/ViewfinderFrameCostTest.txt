@@ -1,0 +1,68 @@
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ViewfinderFrameCostTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.ViewfinderFrameCostTest:
+INSTRUMENTATION_STATUS: test=oneViewfinderCopyFitsInAFrame
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ViewfinderFrameCostTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: ViewfinderCopier gave no frame
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ViewfinderFrameCostTest$oneViewfinderCopyFitsInAFrame$1.invokeSuspend(ViewfinderFrameCostTest.kt:113)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62164:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62165:1)
+	at com.presetcam.uitest.ViewfinderFrameCostTest.oneViewfinderCopyFitsInAFrame(ViewfinderFrameCostTest.kt:68)
+
+INSTRUMENTATION_STATUS: stream=
+Error in oneViewfinderCopyFitsInAFrame(com.presetcam.uitest.ViewfinderFrameCostTest):
+java.lang.AssertionError: ViewfinderCopier gave no frame
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ViewfinderFrameCostTest$oneViewfinderCopyFitsInAFrame$1.invokeSuspend(ViewfinderFrameCostTest.kt:113)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62164:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62165:1)
+	at com.presetcam.uitest.ViewfinderFrameCostTest.oneViewfinderCopyFitsInAFrame(ViewfinderFrameCostTest.kt:68)
+
+INSTRUMENTATION_STATUS: test=oneViewfinderCopyFitsInAFrame
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 12.035
+There was 1 failure:
+1) oneViewfinderCopyFitsInAFrame(com.presetcam.uitest.ViewfinderFrameCostTest)
+java.lang.AssertionError: ViewfinderCopier gave no frame
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ViewfinderFrameCostTest$oneViewfinderCopyFitsInAFrame$1.invokeSuspend(ViewfinderFrameCostTest.kt:113)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62164:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62165:1)
+	at com.presetcam.uitest.ViewfinderFrameCostTest.oneViewfinderCopyFitsInAFrame(ViewfinderFrameCostTest.kt:68)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

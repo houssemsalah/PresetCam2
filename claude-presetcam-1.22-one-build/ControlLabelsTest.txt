@@ -1,0 +1,43 @@
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ControlLabelsTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.ControlLabelsTest:
+INSTRUMENTATION_STATUS: test=everyControlHasAName
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: control-labels=1 of 87 controls have no name (0 Settings pages read); Camera, quick settings shown: View  [0,0][1080,739] (after 'Battery charging, 100 percent.') {clickable,focusable,enabled} children: none
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ControlLabelsTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 1 of 87 controls have no name (0 Settings pages read): Camera, quick settings shown: View  [0,0][1080,739] (after 'Battery charging, 100 percent.') {clickable,focusable,enabled} children: none
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ControlLabelsTest.everyControlHasAName(ControlLabelsTest.kt:118)
+
+INSTRUMENTATION_STATUS: stream=
+Error in everyControlHasAName(com.presetcam.uitest.ControlLabelsTest):
+java.lang.AssertionError: 1 of 87 controls have no name (0 Settings pages read): Camera, quick settings shown: View  [0,0][1080,739] (after 'Battery charging, 100 percent.') {clickable,focusable,enabled} children: none
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ControlLabelsTest.everyControlHasAName(ControlLabelsTest.kt:118)
+
+INSTRUMENTATION_STATUS: test=everyControlHasAName
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 42.765
+There was 1 failure:
+1) everyControlHasAName(com.presetcam.uitest.ControlLabelsTest)
+java.lang.AssertionError: 1 of 87 controls have no name (0 Settings pages read): Camera, quick settings shown: View  [0,0][1080,739] (after 'Battery charging, 100 percent.') {clickable,focusable,enabled} children: none
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ControlLabelsTest.everyControlHasAName(ControlLabelsTest.kt:118)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

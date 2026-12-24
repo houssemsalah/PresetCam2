@@ -1,0 +1,43 @@
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.LiveAccessibilityTreeTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.LiveAccessibilityTreeTest:
+INSTRUMENTATION_STATUS: test=looksAndQuickBarReachable
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: live-a11y=looks 6, nodes 6, unreachable 0: ; covered: 
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.LiveAccessibilityTreeTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: no quick-bar control found on screen
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.LiveAccessibilityTreeTest.looksAndQuickBarReachable(LiveAccessibilityTreeTest.kt:122)
+
+INSTRUMENTATION_STATUS: stream=
+Error in looksAndQuickBarReachable(com.presetcam.uitest.LiveAccessibilityTreeTest):
+java.lang.AssertionError: no quick-bar control found on screen
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.LiveAccessibilityTreeTest.looksAndQuickBarReachable(LiveAccessibilityTreeTest.kt:122)
+
+INSTRUMENTATION_STATUS: test=looksAndQuickBarReachable
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 21.136
+There was 1 failure:
+1) looksAndQuickBarReachable(com.presetcam.uitest.LiveAccessibilityTreeTest)
+java.lang.AssertionError: no quick-bar control found on screen
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.LiveAccessibilityTreeTest.looksAndQuickBarReachable(LiveAccessibilityTreeTest.kt:122)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

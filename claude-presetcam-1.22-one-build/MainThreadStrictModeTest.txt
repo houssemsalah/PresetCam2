@@ -1,0 +1,43 @@
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.MainThreadStrictModeTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.MainThreadStrictModeTest:
+INSTRUMENTATION_STATUS: test=theCameraScreenDoesNoDiskOrNetworkWorkOnTheMainThread
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: strict-mode=7 violations, 7 through app code: DiskReadViolation at ModelStore.<init>:43 x2, DiskReadViolation at ModelStore.<init>:46 x2, DiskWriteViolation at ModelStore.<init>:46 x2, DiskWriteViolation at ModelStore.<init>:43 x1
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.MainThreadStrictModeTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Disk or network work on the main thread in app code: 7 violations, 7 through app code: DiskReadViolation at ModelStore.<init>:43 x2, DiskReadViolation at ModelStore.<init>:46 x2, DiskWriteViolation at ModelStore.<init>:46 x2, DiskWriteViolation at ModelStore.<init>:43 x1
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.MainThreadStrictModeTest.theCameraScreenDoesNoDiskOrNetworkWorkOnTheMainThread(MainThreadStrictModeTest.kt:83)
+
+INSTRUMENTATION_STATUS: stream=
+Error in theCameraScreenDoesNoDiskOrNetworkWorkOnTheMainThread(com.presetcam.uitest.MainThreadStrictModeTest):
+java.lang.AssertionError: Disk or network work on the main thread in app code: 7 violations, 7 through app code: DiskReadViolation at ModelStore.<init>:43 x2, DiskReadViolation at ModelStore.<init>:46 x2, DiskWriteViolation at ModelStore.<init>:46 x2, DiskWriteViolation at ModelStore.<init>:43 x1
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.MainThreadStrictModeTest.theCameraScreenDoesNoDiskOrNetworkWorkOnTheMainThread(MainThreadStrictModeTest.kt:83)
+
+INSTRUMENTATION_STATUS: test=theCameraScreenDoesNoDiskOrNetworkWorkOnTheMainThread
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 17.87
+There was 1 failure:
+1) theCameraScreenDoesNoDiskOrNetworkWorkOnTheMainThread(com.presetcam.uitest.MainThreadStrictModeTest)
+java.lang.AssertionError: Disk or network work on the main thread in app code: 7 violations, 7 through app code: DiskReadViolation at ModelStore.<init>:43 x2, DiskReadViolation at ModelStore.<init>:46 x2, DiskWriteViolation at ModelStore.<init>:46 x2, DiskWriteViolation at ModelStore.<init>:43 x1
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.MainThreadStrictModeTest.theCameraScreenDoesNoDiskOrNetworkWorkOnTheMainThread(MainThreadStrictModeTest.kt:83)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
