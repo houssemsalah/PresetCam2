@@ -242,14 +242,22 @@ class V2PlusScreensTest {
             pause(1500)
             shot("14-editor")
             // The other editor screens with the longest labels: Adjust > Detail, Portrait and AI.
-            device.findObject(By.text("Adjust"))?.click()
+            tapText("Adjust")
             pause(1000)
-            device.findObject(By.text("Detail"))?.click()
+            tapText("Detail")
             pause(1200)
             shot("14b-editor-detail")
+            tapText("Portrait")
+            pause(1500)
+            shot("14c-editor-portrait")
+            tapText("AI")
+            pause(1500)
+            shot("14d-editor-ai")
             // Colour's screens of their own (Colour mix, Grading) need the taller panel: open them
             // from the end of the Colour tools row.
-            device.findObject(By.text("Colour"))?.click()
+            tapText("Adjust")
+            pause(1000)
+            tapText("Colour")
             pause(1200)
             for (name in listOf("Colour mix", "Grading")) {
                 var chip = device.findObject(By.desc(name))
@@ -261,21 +269,15 @@ class V2PlusScreensTest {
                     pause(600)
                     chip = device.findObject(By.desc(name))
                 }
-                (chip ?: error("no $name on the Colour row")).click()
+                runCatching { (chip ?: error("no $name on the Colour row")).click() }.onFailure { if (it is IllegalStateException) throw it; device.findObject(By.desc(name))?.click() }
                 pause(1800)
                 shot(if (name == "Grading") "14f-editor-grading" else "14e-editor-colour-mix")
                 // Back to Colour's tools row through the panel's back chip.
                 // Two "Colour" labels show: the Adjust tab and, under it, the back chip.
-                device.findObjects(By.text("Colour")).maxByOrNull { it.visibleBounds.top }?.click()
+                runCatching { device.findObjects(By.text("Colour")).maxByOrNull { it.visibleBounds.top }?.click() }
                 pause(1200)
             }
-            device.findObject(By.text("Portrait"))?.click()
-            pause(1500)
-            shot("14c-editor-portrait")
-            device.findObject(By.text("AI"))?.click()
-            pause(1500)
-            shot("14d-editor-ai")
-            device.findObject(By.text("Looks"))?.click()
+            tapText("Looks")
             pause(1000)
         }
         step("15-compare") {
@@ -292,6 +294,15 @@ class V2PlusScreensTest {
             CameraUi.control(device, "Settings").click()
             pause(2000)
             shot("17-settings")
+        }
+    }
+
+    /** Taps the text [label]; the editor redraws as the photo renders, so a found label can go stale: find it again. */
+    private fun tapText(label: String) {
+        repeat(5) {
+            val found = device.findObject(By.text(label)) ?: return@repeat pause(400)
+            if (runCatching { found.click() }.isSuccess) return
+            pause(400)
         }
     }
 
