@@ -1599,6 +1599,8 @@ private const val FLIGHT_WIDTH = 360
 private val ZOOM_ROW_HEIGHT = 52.dp
 private const val DIMMED_ALPHA: Float = 0.4f
 /** The looks filmstrip's source frame: small (each look is rendered from it), refreshed this often. */
+/** How far the quick bar fades at an edge with more icons past it. */
+private val QUICK_EDGE_FADE = 28.dp
 private const val LOOK_FRAME_WIDTH = 120
 private const val LOOK_FRAME_EVERY_MS = 2_500L
 /** One accessibility "Zoom in" / "Zoom out" step: about a third of a stop, like one pinch notch. */

@@ -3,7 +3,8 @@ package com.presetcam.domain.capture
 /**
  * What a capture does while the camera reopens (R9): a request sent to a camera that is not open yet
  * fails with "Camera is closed" and loses a whole burst, so the capture waits for OPEN, polling, up to
- * [timeoutMs], then sends the request anyway (the camera may still take it).
+ * [timeoutMs], then sends the request anyway (the camera may still take it), unless the camera reports
+ * an error (R-073).
  */
 class CameraOpenWait(private val timeoutMs: Long = TIMEOUT_MS) {
     /** One poll's outcome. */
@@ -31,6 +32,13 @@ class CameraOpenWait(private val timeoutMs: Long = TIMEOUT_MS) {
         waitedMs > timeoutMs -> Step.GIVE_UP
         else -> Step.WAIT
     }
+
+    /**
+     * Whether to send the request after the wait: always once [open], and after a give-up too, unless
+     * the camera [reportsError]: a request sent to a camera stopped on a refused configuration is never
+     * answered and blocks the rebind that would fix it (R-073).
+     */
+    fun sendAfterGiveUp(open: Boolean, reportsError: Boolean): Boolean = open || !reportsError
 
     /** Whether a finished wait of [waitedMs] is worth an event in the log: only when it actually waited. */
     fun worthLogging(waitedMs: Long): Boolean = waitedMs > 0

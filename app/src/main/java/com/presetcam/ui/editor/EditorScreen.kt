@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import com.presetcam.ui.share.ShareSheet
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
@@ -299,10 +300,13 @@ fun EditorScreen(
         savedCopy = savedCopy,
         canSave = hooks != null && ready && !state.saving,
     )
+    // Photos leave through the one share path, which leaves the location out unless the setting keeps it (R-077).
+    val shareScope = rememberCoroutineScope()
+    val sendShared: (android.net.Uri) -> Unit = { uri -> ShareSheet.open(context, shareScope, listOf(ShareSheet.Item(uri, null, isVideo = false))) }
     val share: () -> Unit = {
         when (val a = shareAction) {
-            is ShareAction.Send -> EditorShare.share(context, a.uri)
-            ShareAction.SaveThenSend -> editorHooks.saveForShare { uri -> EditorShare.share(context, uri) }
+            is ShareAction.Send -> sendShared(a.uri)
+            ShareAction.SaveThenSend -> editorHooks.saveForShare { uri -> sendShared(uri) }
             null -> Unit
         }
     }

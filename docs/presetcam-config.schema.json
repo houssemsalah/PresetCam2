@@ -147,6 +147,9 @@
                 "locationTags": {
                     "type": "boolean"
                 },
+                "shareLocation": {
+                    "type": "boolean"
+                },
                 "focusEnhancer": {
                     "type": "boolean"
                 },

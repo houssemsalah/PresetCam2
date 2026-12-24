@@ -1,5 +1,6 @@
 package com.presetcam.uitest
 
+import androidx.compose.ui.semantics.getOrNull
 import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
@@ -372,15 +373,73 @@ class NewFeaturesTest {
                 if (seen.isEmpty()) error("no group heading (Vivid, Warm, …) in the looks row")
                 if (chipBounds != null && seen.size < 3) error("only ${seen.size} heading(s) seen after scrolling the row: $seen")
                 // A thumbnail picks its look, and its name shows above it.
-                val thumb = device.findObjects(By.res(Pattern.compile("look_.*"))).firstOrNull { runCatching { !it.isSelected }.getOrDefault(false) }
-                    ?: error("no look thumbnail to tap")
-                // Read the look from the thumbnail's tag (look_<name>): its description can read null
-                // while the strip redraws as pictures arrive.
-                val tag = runCatching { thumb.resourceName }.getOrNull().orEmpty().substringAfterLast('/')
-                val name = Look.entries.firstOrNull { "look_" + it.name.lowercase(java.util.Locale.ROOT) == tag }?.label
-                    ?: runCatching { thumb.contentDescription }.getOrNull()
-                    ?: error("the thumbnail names no look (tag '$tag')")
-                thumb.click()
+                if (!device.hasObject(By.desc("Hide looks"))) {
+                    note("- The looks row had closed after scrolling; opened it again")
+                    device.findObject(By.desc("Show looks (filters)"))?.click()
+                    device.wait(Until.findObject(By.desc("Hide looks")), 5_000) ?: error("looks did not open again")
+                }
+                // Each thumbnail's node is replaced faster than UiAutomator can read it (R-078: 7 of 7
+                // stale over 3.6 s while the strip's own node stayed put), so the tap is made where a
+                // person would: along the thumbnails' row in the strip, until a look other than the
+                // one in use is chosen. How many thumbnail reads went stale is noted for R-078.
+                val before = camera().uiState.value.working.look
+                val nodes = device.findObjects(By.res(Pattern.compile("look_.*")))
+                val stale = nodes.count { o -> runCatching { o.visibleBounds }.isFailure }
+                note("- Thumbnail nodes read: ${nodes.size}, stale on reading: $stale (R-078)")
+                // R-078 measure: 12 reads 500 ms apart (two picture refreshes and more), each finding
+                // the thumbnails afresh and reading every one, as a screen reader does when it moves on.
+                var found = 0
+                var unreadable = 0
+                repeat(12) {
+                    val now = device.findObjects(By.res(Pattern.compile("look_.*")))
+                    found += now.size
+                    unreadable += now.count { o -> runCatching { o.visibleBounds; o.contentDescription }.isFailure }
+                    pause(500)
+                }
+                note("- Over 12 reads: $found thumbnail nodes found, $unreadable could not be read (R-078)")
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                    putString("looks-read", "found $found, unreadable $unreadable over 12 reads")
+                })
+                val strip = device.findObject(By.res("looks_strip"))?.let { runCatching { it.visibleBounds }.getOrNull() }
+                    ?: error("the looks strip has no place on screen")
+                if (stale > 0) {
+                    // For R-078: five dumps 300 ms apart, each listing in tree order (depth, id or text,
+                    // bounds) every node that overlaps the strip, to see which thumbnails the tree
+                    // leaves out and what lies over them.
+                    repeat(5) { round ->
+                        val xml = java.io.ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString("UTF-8")
+                        val parser = android.util.Xml.newPullParser().apply { setInput(java.io.StringReader(xml)) }
+                        val lines = mutableListOf<String>()
+                        var looks = 0
+                        while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                            if (parser.eventType != org.xmlpull.v1.XmlPullParser.START_TAG || parser.name != "node") continue
+                            val bounds = parser.getAttributeValue(null, "bounds").orEmpty()
+                            val n = Regex("""\d+""").findAll(bounds).map { it.value.toInt() }.toList()
+                            if (n.size != 4 || n[3] <= strip.top || n[1] >= strip.bottom) continue
+                            val id = parser.getAttributeValue(null, "resource-id").orEmpty()
+                            if (id.startsWith("look_")) looks++
+                            val label = id.ifEmpty { parser.getAttributeValue(null, "content-desc").orEmpty() }
+                                .ifEmpty { parser.getAttributeValue(null, "text").orEmpty() }
+                                .ifEmpty { parser.getAttributeValue(null, "class").orEmpty().substringAfterLast('.') }
+                            lines += "${parser.depth}:$label$bounds"
+                        }
+                        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                            putString("looks-tree", "round $round, stale $stale of ${nodes.size}, look nodes in dump $looks; " + lines.joinToString(" "))
+                        })
+                        pause(300)
+                    }
+                }
+                val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+                // The strip is padded 6 dp and its thumbnails (58 dp) sit on its bottom edge.
+                val y = strip.bottom - ((6 + 29) * density).toInt()
+                var chosen: Look? = null
+                for (fraction in listOf(0.5f, 0.3f, 0.7f, 0.15f, 0.85f, 0.4f, 0.6f)) {
+                    if (chosen != null) break
+                    device.click((strip.left + strip.width() * fraction).toInt(), y)
+                    pause(700)
+                    camera().uiState.value.working.look.takeIf { it != before }?.let { chosen = it }
+                }
+                val name = (chosen ?: error("tapping along the thumbnails' row (y $y in strip ${strip.toShortString()}) chose no other look")).label
                 waitFor("look '$name' chosen", 8_000) { camera().uiState.value.working.look.label == name }
                 device.wait(Until.findObject(By.text(name)), 5_000) ?: error("the chosen look's name '$name' is not shown above it")
                 shot("look-picked")
@@ -530,7 +589,11 @@ class NewFeaturesTest {
                     return@check
                 }
                 val anyOn = a.shutterSound || a.recordingSounds
-                button.click()
+                val tapSpeaker = {
+                    val at = tagOnScreen("sounds")?.takeIf { p -> tagOnScreen("quick_bar")?.contains(p.x, p.y) == true }
+                    if (at != null) device.click(at.x, at.y) else click(By.res("sounds"))
+                }
+                if (inApp != null) tapSpeaker() else runCatching { sound!!.click() }.getOrElse { tapSpeaker() }
                 waitFor("both sounds ${!anyOn}", 5_000) {
                     val s = camera().uiState.value.assistant
                     s.shutterSound == !anyOn && s.recordingSounds == !anyOn
@@ -872,6 +935,37 @@ class NewFeaturesTest {
     private fun pause(ms: Long) = SystemClock.sleep(ms)
 
     private fun onMain(block: () -> Unit) = instrumentation.runOnMainSync(block)
+
+    /**
+     * Where the node tagged [tag] sits on screen, read from the app's own semantics tree (the place a
+     * finger would tap), or null when it is not on screen: its centre for a point, its bounds for [contains].
+     */
+    private fun tagOnScreen(tag: String): android.graphics.Rect? {
+        var found: android.graphics.Rect? = null
+        requireNotNull(scenario) { "App not launched" }.onActivity { activity ->
+            fun search(v: android.view.View): androidx.compose.ui.platform.ViewRootForTest? {
+                if (v is androidx.compose.ui.platform.ViewRootForTest) return v
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) search(v.getChildAt(i))?.let { return it }
+                return null
+            }
+            val root = search(activity.window.decorView) ?: return@onActivity
+            val origin = IntArray(2).also { (root as android.view.View).getLocationOnScreen(it) }
+            fun walk(n: androidx.compose.ui.semantics.SemanticsNode) {
+                if (found != null) return
+                if (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == tag && !n.boundsInRoot.isEmpty) {
+                    val b = n.boundsInRoot
+                    found = android.graphics.Rect(b.left.toInt() + origin[0], b.top.toInt() + origin[1], b.right.toInt() + origin[0], b.bottom.toInt() + origin[1])
+                    return
+                }
+                n.children.forEach(::walk)
+            }
+            walk(root.semanticsOwner.unmergedRootSemanticsNode)
+        }
+        return found
+    }
+
+    private val android.graphics.Rect.x get() = centerX()
+    private val android.graphics.Rect.y get() = centerY()
 
     private fun camera(): CameraViewModel {
         var vm: CameraViewModel? = null

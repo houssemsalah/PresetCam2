@@ -493,6 +493,13 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                             }
                         }
                     }
+                    12 -> {
+                        SwitchRow(
+                            "Keep location when sharing",
+                            "Off: photos you share go without where they were taken. The saved photo keeps it",
+                            settings.shareLocation,
+                        ) { v -> update { it.copy(shareLocation = v) } }
+                    }
                 }
             }
             settingsGroup("Video", key = "video", rows = VIDEO_ROWS) { index ->
@@ -955,7 +962,7 @@ private const val SHARE_MAX_CHARS = 90_000
 
 /** Rows of the groups above Shooting, Video and Viewfinder, so the tiles can scroll to them. */
 private const val ASSISTANT_ROWS = 11
-private const val SHOOTING_ROWS = 12
+private const val SHOOTING_ROWS = 13
 private const val VIDEO_ROWS = 2
 
 /** List positions of the group headers: the title and the tiles come first, then each group is a header and its rows. */

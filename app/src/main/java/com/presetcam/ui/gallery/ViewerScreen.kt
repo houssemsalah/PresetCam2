@@ -94,6 +94,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import com.presetcam.ui.share.ShareSheet
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -371,7 +372,7 @@ fun ViewerScreen(
                     if (item.isVideo) {
                         PillAction(Duo.Scissors, "Edit", "Edit video") { videoEditFor = item }
                     }
-                    PillAction(Duo.Export, "Share", "Share") { share(context, item) }
+                    PillAction(Duo.Export, "Share", "Share") { share(context, scope, item) }
                     if (item.id >= 0) PillAction(Duo.Trash, "Delete", "Delete") { viewModel.delete(item) }
                 }
             }
@@ -680,17 +681,8 @@ internal object ViewerZoom {
 private const val DOUBLE_TAP_ZOOM = 2.5f
 private const val MAX_ZOOM = 6f
 
-private fun share(context: Context, item: GalleryItem) {
-    val type = item.mimeType ?: context.contentResolver.getType(item.uri) ?: if (item.isVideo) "video/*" else "image/*"
-    val send = Intent(Intent.ACTION_SEND)
-        .setType(type)
-        .putExtra(Intent.EXTRA_STREAM, item.uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    try {
-        context.startActivity(Intent.createChooser(send, null))
-    } catch (e: ActivityNotFoundException) {
-        // Nothing to share with; the chooser itself is always there on a phone.
-    }
+private fun share(context: Context, scope: kotlinx.coroutines.CoroutineScope, item: GalleryItem) {
+    ShareSheet.open(context, scope, listOf(ShareSheet.Item(item.uri, item.mimeType, item.isVideo)))
 }
 
 /** Opens [item] in the phone's own gallery or player. False when no app can. */

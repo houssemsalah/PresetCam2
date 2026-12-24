@@ -509,24 +509,28 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * app comes back (screen on, unlock) the camera is still reopening, and a capture sent then fails
      * with "Camera is closed" and loses a whole burst (R9).
      */
-    private suspend fun awaitCameraOpen() {
+    private suspend fun awaitCameraOpen(log: Boolean = true): Boolean {
         val started = SystemClock.elapsedRealtime()
         while (true) {
             val bound = camera
             val open = bound?.cameraInfo?.cameraState?.value?.type == CameraState.Type.OPEN
             when (openWait.step(bound != null, open, SystemClock.elapsedRealtime() - started)) {
-                com.presetcam.domain.capture.CameraOpenWait.Step.NO_CAMERA -> return
+                com.presetcam.domain.capture.CameraOpenWait.Step.NO_CAMERA -> return true
                 com.presetcam.domain.capture.CameraOpenWait.Step.OPEN -> break
                 com.presetcam.domain.capture.CameraOpenWait.Step.GIVE_UP -> {
-                    diagnostics.warn(TAG, "Camera still not open after ${com.presetcam.domain.capture.CameraOpenWait.TIMEOUT_MS} ms; sending the request anyway")
-                    return
+                    if (log) diagnostics.warn(TAG, "Camera still not open after ${com.presetcam.domain.capture.CameraOpenWait.TIMEOUT_MS} ms")
+                    return false
                 }
                 com.presetcam.domain.capture.CameraOpenWait.Step.WAIT -> kotlinx.coroutines.delay(com.presetcam.domain.capture.CameraOpenWait.POLL_MS)
             }
         }
         val waited = SystemClock.elapsedRealtime() - started
-        if (openWait.worthLogging(waited)) diagnostics.event(TAG, "Capture waited $waited ms for the camera to open")
+        if (log && openWait.worthLogging(waited)) diagnostics.event(TAG, "Capture waited $waited ms for the camera to open")
+        return true
     }
+
+    /** Whether the bound camera reports an error, such as a configuration it refused to stream. */
+    private fun cameraReportsError(): Boolean = camera?.cameraInfo?.cameraState?.value?.error != null
 
     /** The R9 wait for the camera to open before a capture (pure, unit-tested). */
     private val openWait = com.presetcam.domain.capture.CameraOpenWait()
@@ -2579,11 +2583,20 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         var hold: Pair<Int?, Boolean>? = null
         var rawFrames: List<java.io.File> = emptyList()
         val stamp = timestamp()
+        // Wait for the camera before taking the session lock too, so a configuration the camera
+        // refused can be replaced by one it accepts while the shutter waits (R-073).
+        awaitCameraOpen(log = false)
         val captured = sessionLock.withLock {
             val capture = imageCapture ?: return@withLock CaptureOutcome.Failed("Camera is not ready")
             // Right after the app comes back (screen on, unlock) the camera is still reopening; a
             // capture sent then fails with "Camera is closed" and loses a whole night burst.
-            awaitCameraOpen()
+            val open = awaitCameraOpen()
+            // A request sent to a camera that refused its configuration is never answered, and it
+            // would hold the session lock, so the rebind that fixes the camera could never run (R-073).
+            if (!openWait.sendAfterGiveUp(open, cameraReportsError())) {
+                diagnostics.warn(TAG, "Capture not sent: the camera reports an error and is not open")
+                return@withLock CaptureOutcome.Failed(CAMERA_RESTARTING)
+            }
             if (tags.focusFirst) camera?.let { focusBeforeShot(it) }
             oneXEquivalentMm = lensCache[boundKey?.facing ?: LensFacing.BACK]?.minByOrNull { kotlin.math.abs(it.zoomBase - 1f) }?.equivalentFocalMm
             downscale = PhotoResolutions.downscale(boundKey?.photoSize, _active.value?.photoSize)
@@ -4060,7 +4073,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             return true
         }
         if (videoCapture == null || activeRecording != null) return false
-        awaitCameraOpen()
+        if (!openWait.sendAfterGiveUp(awaitCameraOpen(), cameraReportsError())) {
+            diagnostics.warn(TAG, "Recording not started: the camera reports an error and is not open")
+            return false
+        }
         // The beep finishes before the recorder opens the microphone, so it isn't in the video.
         if (playSound(CameraSound.RECORD_START, sound)) delay(SoundPolicy.START_BEEP_MS)
         // Checked again after the waits: the session may have changed, or a second press started one.
@@ -4632,6 +4648,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private const val FOCUS_HOLD_SECONDS = 5L
 
         /** Merge frames are kept lossless enough that eight of them averaged show no JPEG blocks. */
+        /** Said when a capture finds the camera stopped on a refused configuration (R-073). */
+        const val CAMERA_RESTARTING = "The camera is restarting. Take the photo again in a moment"
         private const val MERGE_JPEG_QUALITY = 100
         /** A manual exposure counts as reached within this share of the wanted value. */
         private const val SETTLE_TOLERANCE = 0.03f
