@@ -114,8 +114,8 @@ class V2PlusScreensTest {
             shot("02c-camera-strength-low")
             if (strength >= 0.95f) error("the strength stayed at ${(strength * 100).toInt()}% after the drag")
             (device.findObject(By.res("strength_done")) ?: error("no Done on the strength slider")).click()
-            pause(1000)
-            if (!device.hasObject(By.res("preset_name"))) error("the preset name did not come back after Done")
+            // The name fades back in and is announced politely, so the tree can lag a moment.
+            if (!device.wait(Until.hasObject(By.res("preset_name")), 4_000)) error("the preset name did not come back after Done")
         }
         step("06-controls") {
             (device.wait(Until.findObject(By.res("quick_unfold")), 5_000) ?: error("no controls button")).click()
