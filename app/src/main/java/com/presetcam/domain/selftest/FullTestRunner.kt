@@ -35,6 +35,14 @@ fun interface CaseExecutor {
  * it starts again at the first case that has no result. A case that was running when it was paused
  * is run again from its start.
  */
+/** Watches the app while one case runs: memory, frames and what the app logged. */
+interface CaseWatch {
+    fun begin(case: TestCase)
+    fun end(case: TestCase): WatchReport
+}
+
+data class WatchReport(val metrics: Map<String, Double>, val remarks: List<String>)
+
 class FullTestRunner(
     private val plan: List<TestCase>,
     private val store: RunStore,
@@ -43,6 +51,7 @@ class FullTestRunner(
     private val newInfo: () -> RunInfo,
     private val clock: () -> Long = System::currentTimeMillis,
     private val timeoutFor: (TestCase) -> Long = ::defaultTimeout,
+    private val watch: CaseWatch? = null,
 ) {
     private val _snapshot = MutableStateFlow<RunSnapshot?>(null)
     val snapshot: StateFlow<RunSnapshot?> = _snapshot.asStateFlow()
@@ -189,6 +198,7 @@ class FullTestRunner(
             s
         }
         _screen.value = screenFor(case)
+        runCatching { watch?.begin(case) }
         val started = clock()
         val context = RunContext(s0.info.runId, FullTestReport.latest(s0))
         val run = executor(case.exec)
@@ -207,7 +217,10 @@ class FullTestRunner(
             }
         }
         val paths = outcome.savedImages + outcome.images.mapNotNull { runCatching { store.saveImage(s0.info.runId, it) }.getOrNull() }
-        val result = outcome.toResult(case, started, clock() - started, paths)
+        val seen = runCatching { watch?.end(case) }.getOrNull()
+        val result = outcome.toResult(case, started, clock() - started, paths).let { r ->
+            if (seen == null) r else r.copy(metrics = r.metrics + seen.metrics.filterValues { it.isFinite() }, remarks = r.remarks + seen.remarks)
+        }
         lock.withLock {
             runCatching { store.append(s0.info.runId, result) }
             val s = requireNotNull(_snapshot.value)

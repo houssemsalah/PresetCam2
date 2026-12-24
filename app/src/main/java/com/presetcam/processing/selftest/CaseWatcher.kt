@@ -1,0 +1,93 @@
+package com.presetcam.processing.selftest
+
+import android.os.Debug
+import android.os.Handler
+import android.os.Looper
+import android.view.Choreographer
+import com.presetcam.diagnostics.DiagLevel
+import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.domain.selftest.CaseWatch
+import com.presetcam.domain.selftest.TestCase
+import com.presetcam.domain.selftest.WatchReport
+import java.util.Collections
+
+/**
+ * Watches the app while each self-test case runs: Java and native memory before and after, the
+ * screen's frames (how many, how many were dropped, the longest), and every warning, error or
+ * crash the app logged during the case. The numbers go into the case's measured values and the
+ * log lines into its remarks.
+ */
+class CaseWatcher(private val diagnostics: DiagnosticsLog) : CaseWatch {
+    private val main = Handler(Looper.getMainLooper())
+    private val lines: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    @Volatile private var counting = false
+    @Volatile private var frames = 0
+    @Volatile private var dropped = 0
+    @Volatile private var worstNs = 0L
+    @Volatile private var lastNs = 0L
+    private var heapStart = 0L
+    private var nativeStart = 0L
+    private var crashesStart = 0
+
+    private val callback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!counting) return
+            if (lastNs != 0L) {
+                val gap = frameTimeNanos - lastNs
+                if (gap > worstNs) worstNs = gap
+                // A frame is 16.7 ms at 60 Hz; anything past 1.5 frames counts the frames it skipped.
+                val missed = ((gap - FRAME_NS / 2) / FRAME_NS).toInt()
+                if (missed > 0) dropped += missed
+            }
+            lastNs = frameTimeNanos
+            frames++
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    override fun begin(case: TestCase) {
+        lines.clear()
+        val rt = Runtime.getRuntime()
+        heapStart = rt.totalMemory() - rt.freeMemory()
+        nativeStart = Debug.getNativeHeapAllocatedSize()
+        crashesStart = diagnostics.counts.value.crashes
+        diagnostics.listener = { level, line -> if (lines.size < MAX_LINES) lines += "${level.name.lowercase()}: $line" }
+        frames = 0
+        dropped = 0
+        worstNs = 0L
+        lastNs = 0L
+        counting = true
+        main.post { Choreographer.getInstance().postFrameCallback(callback) }
+    }
+
+    override fun end(case: TestCase): WatchReport {
+        counting = false
+        main.post { Choreographer.getInstance().removeFrameCallback(callback) }
+        diagnostics.listener = null
+        val rt = Runtime.getRuntime()
+        val heap = rt.totalMemory() - rt.freeMemory()
+        val native = Debug.getNativeHeapAllocatedSize()
+        val metrics = linkedMapOf(
+            "memory_java_mb" to heap / MB,
+            "memory_java_change_mb" to (heap - heapStart) / MB,
+            "memory_native_mb" to native / MB,
+            "memory_native_change_mb" to (native - nativeStart) / MB,
+            "screen_frames" to frames.toDouble(),
+            "screen_dropped_frames" to dropped.toDouble(),
+            "screen_longest_frame_ms" to worstNs / 1_000_000.0,
+        )
+        val crashes = diagnostics.counts.value.crashes - crashesStart
+        val remarks = buildList {
+            if (crashes > 0) add("The app recorded $crashes crash${if (crashes == 1) "" else "es"} during this case")
+            synchronized(lines) { lines.forEach { add("App log, $it") } }
+        }
+        return WatchReport(metrics, remarks)
+    }
+
+    private companion object {
+        const val FRAME_NS = 16_666_667L
+        const val MAX_LINES = 8
+        const val MB = 1_000_000.0
+    }
+}
