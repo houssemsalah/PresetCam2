@@ -1,5 +1,6 @@
 package com.presetcam.uitest
 
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.sp
 import android.Manifest
 import android.os.SystemClock
@@ -321,7 +322,26 @@ class V2PlusScreensTest {
                     androidx.compose.ui.text.TextStyle(fontFamily = com.presetcam.ui.theme.PresetCamFont, fontSize = 15.sp, fontWeight = weight),
                 ).size.width
             val normal = androidx.compose.ui.text.font.FontWeight.Normal
+            // Ink drawn, not just width: tells whether bold comes from font choice or from drawing.
+            fun ink(ctx: android.content.Context, weight: androidx.compose.ui.text.font.FontWeight): Int {
+                val layout = androidx.compose.ui.text.TextMeasurer(
+                    androidx.compose.ui.text.font.createFontFamilyResolver(ctx),
+                    androidx.compose.ui.unit.Density(ctx),
+                    androidx.compose.ui.unit.LayoutDirection.Ltr,
+                ).measure(
+                    "Camera settings, presets and backup",
+                    androidx.compose.ui.text.TextStyle(fontFamily = com.presetcam.ui.theme.PresetCamFont, fontSize = 15.sp, fontWeight = weight, color = androidx.compose.ui.graphics.Color.Black),
+                )
+                val bmp = android.graphics.Bitmap.createBitmap(layout.size.width + 4, layout.size.height + 4, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = androidx.compose.ui.graphics.Canvas(bmp.asImageBitmap())
+                androidx.compose.ui.text.TextPainter.paint(canvas, layout)
+                val px = IntArray(bmp.width * bmp.height); bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                return px.sumOf { (it ushr 24) and 0xFF } / 255
+            }
+            val textView = android.widget.TextView(activity).apply { textSize = 15f; text = "Camera settings, presets and backup" }
+            textView.measure(0, 0)
             lines = listOf(
+                "- ink: plain ${ink(plain, normal)}, plain bold ${ink(plain, androidx.compose.ui.text.font.FontWeight.Bold)}, app ${ink(activity.applicationContext, normal)}; TextView typeface weight ${textView.typeface?.weight}, width ${textView.measuredWidth}",
                 "- adjustment: activity ${activity.resources.configuration.fontWeightAdjustment}, app ${activity.applicationContext.resources.configuration.fontWeightAdjustment}, system ${android.content.res.Resources.getSystem().configuration.fontWeightAdjustment}",
                 "- regular text width: activity ${width(activity, normal)}, app ${width(activity.applicationContext, normal)}, plain ${width(plain, normal)}, plain bold ${width(plain, androidx.compose.ui.text.font.FontWeight.Bold)}",
             ).joinToString("\n")
