@@ -396,7 +396,7 @@ internal fun PillAction(icon: Duo, name: String, label: String, lit: Boolean = f
         // Style A: a thin white icon over its name; a lit heart is filled.
         DuoIcon(if (lit && icon == Duo.Heart) Duo.HeartFill else icon, size = 28.dp)
         Spacer(Modifier.height(4.dp))
-        Text(name, style = HaloType.SmallStrong, color = Color.White, maxLines = 1, softWrap = false)
+        Text(name, style = HaloType.Small.copy(fontSize = 12.sp, lineHeight = 16.sp), color = Color.White, maxLines = 1, softWrap = false)
     }
 }
 
