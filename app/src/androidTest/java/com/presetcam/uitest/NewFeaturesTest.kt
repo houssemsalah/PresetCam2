@@ -1,5 +1,6 @@
 package com.presetcam.uitest
 
+import androidx.compose.ui.semantics.getOrNull
 import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
@@ -601,19 +602,28 @@ class NewFeaturesTest {
                     }
                     if (sound != null) note("- The speaker was past the end of the quick bar; scrolled the bar to reach it")
                 }
-                val button = sound ?: error(
+                // UiAutomator can keep handing back stale copies of the quick bar's icons while the app
+                // answers for them every time (LiveAccessibilityTreeTest, R-078). Then the speaker's
+                // place is read from the app itself and tapped there, as a finger would.
+                val inApp = if (sound == null) tagOnScreen("sounds")?.takeIf { p -> tagOnScreen("quick_bar")?.contains(p.x, p.y) == true } else null
+                if (inApp != null) note("- UiAutomator's copy of the bar was stale; tapped the speaker at its place read from the app")
+                if (sound == null && inApp == null) error(
                     "no 'sounds' button on the top bar (quick bar ${if (device.hasObject(By.res("quick_bar"))) "shown" else "not shown"}, " +
                         "facing ${camera().uiState.value.facing}, mode ${camera().uiState.value.mode}, preset ${camera().uiState.value.selectedPresetId}; " +
                         "bar shows: ${runCatching { device.findObject(By.res("quick_bar"))?.findObjects(By.descStartsWith(""))?.mapNotNull { it.contentDescription } }.exceptionOrNull() ?: "read"})",
                 )
-                val desc = button.contentDescription.orEmpty()
+                val desc = runCatching { sound?.contentDescription }.getOrNull() ?: "read from the app"
                 note("- Before: shutter ${a.shutterSound}, recording ${a.recordingSounds}, button '$desc'")
                 if (camera().systemPlaysShutterSound()) {
                     note("- NOT TESTED: this device plays the shutter sound by law; the button only explains why")
                     return@check
                 }
                 val anyOn = a.shutterSound || a.recordingSounds
-                button.click()
+                val tapSpeaker = {
+                    val at = tagOnScreen("sounds")?.takeIf { p -> tagOnScreen("quick_bar")?.contains(p.x, p.y) == true }
+                    if (at != null) device.click(at.x, at.y) else click(By.res("sounds"))
+                }
+                if (inApp != null) tapSpeaker() else runCatching { sound!!.click() }.getOrElse { tapSpeaker() }
                 waitFor("both sounds ${!anyOn}", 5_000) {
                     val s = camera().uiState.value.assistant
                     s.shutterSound == !anyOn && s.recordingSounds == !anyOn
@@ -626,7 +636,7 @@ class NewFeaturesTest {
                     val other = device.findObject(By.descStartsWith("Camera sounds"))?.contentDescription
                     error("button label after the tap is '${other ?: "not found"}', expected '$want…'")
                 }
-                click(By.res("sounds"))
+                tapSpeaker()
                 waitFor("both sounds $anyOn", 5_000) {
                     val s = camera().uiState.value.assistant
                     s.shutterSound == anyOn && s.recordingSounds == anyOn
@@ -977,6 +987,37 @@ class NewFeaturesTest {
     private fun pause(ms: Long) = SystemClock.sleep(ms)
 
     private fun onMain(block: () -> Unit) = instrumentation.runOnMainSync(block)
+
+    /**
+     * Where the node tagged [tag] sits on screen, read from the app's own semantics tree (the place a
+     * finger would tap), or null when it is not on screen: its centre for a point, its bounds for [contains].
+     */
+    private fun tagOnScreen(tag: String): android.graphics.Rect? {
+        var found: android.graphics.Rect? = null
+        requireNotNull(scenario) { "App not launched" }.onActivity { activity ->
+            fun search(v: android.view.View): androidx.compose.ui.platform.ViewRootForTest? {
+                if (v is androidx.compose.ui.platform.ViewRootForTest) return v
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) search(v.getChildAt(i))?.let { return it }
+                return null
+            }
+            val root = search(activity.window.decorView) ?: return@onActivity
+            val origin = IntArray(2).also { (root as android.view.View).getLocationOnScreen(it) }
+            fun walk(n: androidx.compose.ui.semantics.SemanticsNode) {
+                if (found != null) return
+                if (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == tag && !n.boundsInRoot.isEmpty) {
+                    val b = n.boundsInRoot
+                    found = android.graphics.Rect(b.left.toInt() + origin[0], b.top.toInt() + origin[1], b.right.toInt() + origin[0], b.bottom.toInt() + origin[1])
+                    return
+                }
+                n.children.forEach(::walk)
+            }
+            walk(root.semanticsOwner.unmergedRootSemanticsNode)
+        }
+        return found
+    }
+
+    private val android.graphics.Rect.x get() = centerX()
+    private val android.graphics.Rect.y get() = centerY()
 
     private fun camera(): CameraViewModel {
         var vm: CameraViewModel? = null
