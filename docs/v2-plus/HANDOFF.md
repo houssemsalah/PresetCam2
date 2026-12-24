@@ -2,6 +2,8 @@
 
 Written 2026-12-23. Continue from here in a new session.
 
+> **New style, chosen by the user:** buttons and icons now follow [`STYLE-A.md`](STYLE-A.md). Where this file or an older picture shows two-colour icons, accent buttons or glass discs, STYLE-A wins.
+
 ## Paste this to start
 
 > Continue the PresetCam V2 Plus redesign. Work on branch `claude/v2-plus-redesign` and read `docs/v2-plus/HANDOFF.md` first. Finish every remaining screen, compare each with the reference images, then run the tests and build a new APK.
