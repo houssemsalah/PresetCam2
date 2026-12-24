@@ -90,6 +90,9 @@ object ShareSheet {
         input.use { i -> file.outputStream().use { o -> i.copyTo(o) } }
         val exif = ExifInterface(file)
         LocationOnShare.LOCATION_TAGS.forEach { exif.setAttribute(it, null) }
+        exif.getAttribute(ExifInterface.TAG_XMP)?.let { xmp ->
+            LocationOnShare.withoutXmpLocation(xmp)?.let { exif.setAttribute(ExifInterface.TAG_XMP, it) }
+        }
         exif.saveAttributes()
         check(ExifInterface(file).latLong == null) { "location still present" }
         FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, file)

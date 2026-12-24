@@ -38,6 +38,21 @@ object LocationOnShare {
         else -> Plan.ORIGINAL_LOCATION_KEPT
     }
 
+    /**
+     * The XMP packet without its GPS properties (exif:GPSLatitude and the rest, written as
+     * attributes or as elements), or null when it has none. Photos from other apps can carry their
+     * location in XMP as well as in EXIF; PresetCam's own photos keep it in EXIF only.
+     */
+    fun withoutXmpLocation(xmp: String): String? {
+        val out = xmp
+            .replace(XMP_GPS_ELEMENT, "")
+            .replace(XMP_GPS_ATTRIBUTE, "")
+        return out.takeIf { it != xmp }
+    }
+
+    private val XMP_GPS_ATTRIBUTE = Regex("""\s+exif:GPS[A-Za-z]*\s*=\s*("[^"]*"|'[^']*')""")
+    private val XMP_GPS_ELEMENT = Regex("""<exif:(GPS[A-Za-z]*)\b[^>]*?(/>|>.*?</exif:\1\s*>)""", RegexOption.DOT_MATCHES_ALL)
+
     /** A file name for the copy: the photo's own name, made safe, with an extension that matches its type. */
     fun copyName(displayName: String?, mime: String?, index: Int): String {
         val ext = when (mime?.lowercase()) {
