@@ -1,0 +1,110 @@
+package com.presetcam.domain.selftest
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FullTestRunnerTest {
+    private class MemoryStore : RunStore {
+        var info: RunInfo? = null
+        var state: RunSnapshot? = null
+        val results = mutableListOf<CaseResult>()
+        override fun loadCurrent(): RunSnapshot? = state?.copy(results = results.associateBy { it.id }.values.toList())
+        override fun begin(info: RunInfo) { this.info = info; results.clear() }
+        override fun saveState(snap: RunSnapshot) { state = snap.copy(results = emptyList()) }
+        override fun append(runId: String, result: CaseResult) { results += result }
+        override fun saveImage(runId: String, picture: Picture): String = "images/${picture.name}.png"
+    }
+
+    private val plan = FullTestPlan.cases.take(12)
+    private fun info() = RunInfo("r1", "now", "1.0", "phone", "17", "1440x3120", FullTestPlan.VERSION, plan.size)
+
+    private fun runner(store: RunStore, scope: CoroutineScope, gate: CompletableDeferred<Unit>? = null, ran: MutableList<String> = mutableListOf()) =
+        FullTestRunner(plan, store, scope, { CaseExecutor { c, _ ->
+            ran += c.id
+            if (gate != null && c.id == plan[5].id) gate.await()
+            CaseOutcome(Judgement(CaseStatus.PASS, null, "ok", emptyList(), emptyList(), mapOf("x" to 1.0)), images = listOf(Picture("p_${c.id}", IntArray(4), 2, 2)))
+        } }, ::info)
+
+    @Test
+    fun runsEveryCaseAndSavesEachResult() = runBlocking {
+        val store = MemoryStore()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val r = runner(store, scope)
+        r.startNew()
+        val end = withTimeout(5000) { r.snapshot.first { it?.phase == RunPhase.DONE } }!!
+        assertEquals(plan.size, end.results.size)
+        assertEquals(plan.size, store.results.size)
+        assertEquals("images/p_${plan[0].id}.png", end.results.first().images.single())
+    }
+
+    @Test
+    fun pauseKeepsResultsAndResumeRunsOnlyWhatIsLeft() = runBlocking {
+        val store = MemoryStore()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val gate = CompletableDeferred<Unit>()
+        val ran = mutableListOf<String>()
+        val r = runner(store, scope, gate, ran)
+        r.startNew()
+        withTimeout(5000) { r.snapshot.first { it?.current == plan[5].id } }
+        r.pause()
+        val paused = r.snapshot.value!!
+        assertEquals(RunPhase.PAUSED, paused.phase)
+        assertEquals(5, paused.results.size)
+        assertTrue(r.canResume())
+        // The app restarts: a new runner reads the store.
+        val again = mutableListOf<String>()
+        val r2 = runner(store, scope, null, again)
+        r2.restore()
+        assertEquals(5, r2.snapshot.value!!.results.size)
+        r2.resume()
+        val end = withTimeout(5000) { r2.snapshot.first { it?.phase == RunPhase.DONE } }!!
+        assertEquals(plan.size, end.results.size)
+        assertEquals(plan.drop(5).map { it.id }, again)
+    }
+
+    @Test
+    fun aRunLeftRunningComesBackPaused() {
+        val store = MemoryStore()
+        store.state = RunSnapshot(info(), RunPhase.RUNNING, emptyList(), current = plan[2].id)
+        store.results += CaseResult(plan[0].id, CaseStatus.PASS, "ok")
+        val r = runner(store, CoroutineScope(Dispatchers.Default))
+        r.restore()
+        assertEquals(RunPhase.PAUSED, r.snapshot.value!!.phase)
+        assertTrue(r.canResume())
+    }
+
+    @Test
+    fun anOldPlanCannotBeResumed() {
+        val store = MemoryStore()
+        store.state = RunSnapshot(info().copy(planVersion = 0), RunPhase.PAUSED, emptyList())
+        val r = runner(store, CoroutineScope(Dispatchers.Default))
+        r.restore()
+        assertFalse(r.canResume())
+    }
+
+    @Test
+    fun aCrashingCaseIsAnErrorAndTheRunGoesOn() = runBlocking {
+        val store = MemoryStore()
+        val r = FullTestRunner(plan, store, CoroutineScope(SupervisorJob() + Dispatchers.Default), { CaseExecutor { c, _ ->
+            if (c.id == plan[1].id) error("boom")
+            if (c.id == plan[2].id) delay(10_000)
+            CaseOutcome(Judgement(CaseStatus.PASS, null, "ok", emptyList(), emptyList(), emptyMap()))
+        } }, ::info, timeoutFor = { 200L })
+        r.startNew()
+        val end = withTimeout(5000) { r.snapshot.first { it?.phase == RunPhase.DONE } }!!
+        val byId = end.results.associateBy { it.id }
+        assertEquals(CaseStatus.ERROR, byId.getValue(plan[1].id).status)
+        assertEquals(CaseStatus.ERROR, byId.getValue(plan[2].id).status)
+        assertEquals(plan.size, end.results.size)
+    }
+}

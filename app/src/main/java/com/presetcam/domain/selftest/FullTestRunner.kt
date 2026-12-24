@@ -1,0 +1,216 @@
+package com.presetcam.domain.selftest
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Where a run's state and results are kept between cases (a folder on the phone, memory in tests). */
+interface RunStore {
+    fun loadCurrent(): RunSnapshot?
+    fun begin(info: RunInfo)
+    fun saveState(snap: RunSnapshot)
+    fun append(runId: String, result: CaseResult)
+    /** Saves [picture] for the report; its path relative to the run folder, or null. */
+    fun saveImage(runId: String, picture: Picture): String?
+}
+
+/** What a case can see of the run: the results so far (usability rules read them) and the run id. */
+class RunContext(val runId: String, val results: Map<String, CaseResult>)
+
+/** Runs one kind of case. */
+fun interface CaseExecutor {
+    suspend fun run(case: TestCase, context: RunContext): CaseOutcome
+}
+
+/**
+ * The full self-test's runner. It works through [plan] in order, saves each result the moment the
+ * case ends, and can be paused, stopped and resumed at any time, also after the app was closed:
+ * it starts again at the first case that has no result. A case that was running when it was paused
+ * is run again from its start.
+ */
+class FullTestRunner(
+    private val plan: List<TestCase>,
+    private val store: RunStore,
+    private val scope: CoroutineScope,
+    private val executor: (CaseExec) -> CaseExecutor?,
+    private val newInfo: () -> RunInfo,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val timeoutFor: (TestCase) -> Long = ::defaultTimeout,
+) {
+    private val _snapshot = MutableStateFlow<RunSnapshot?>(null)
+    val snapshot: StateFlow<RunSnapshot?> = _snapshot.asStateFlow()
+
+    /** The screen the running case needs; the app shows it. */
+    private val _screen = MutableStateFlow(FullTestPlan.Screen.SELFTEST)
+    val screen: StateFlow<FullTestPlan.Screen> = _screen.asStateFlow()
+
+    private var job: Job? = null
+    private val lock = Mutex()
+    private var activeSince = 0L
+
+    val running: Boolean get() = job?.isActive == true
+
+    /** Reads the last run. One left running (the app was closed) is shown as paused. */
+    fun restore() {
+        val saved = runCatching { store.loadCurrent() }.getOrNull() ?: return
+        if (saved.info.planVersion != FullTestPlan.VERSION) {
+            _snapshot.value = saved.copy(phase = if (saved.phase == RunPhase.RUNNING) RunPhase.STOPPED else saved.phase, note = OLD_PLAN, current = null)
+            return
+        }
+        val ids = plan.mapTo(HashSet()) { it.id }
+        val kept = saved.copy(results = saved.results.filter { it.id in ids })
+        _snapshot.value = if (kept.phase == RunPhase.RUNNING) {
+            kept.copy(phase = RunPhase.PAUSED, current = null, note = "The app closed during the run. Resume carries on where it stopped.").also { safeSave(it) }
+        } else {
+            kept
+        }
+    }
+
+    /** True when the saved run can be carried on. */
+    fun canResume(): Boolean {
+        val s = _snapshot.value ?: return false
+        return !running && s.note != OLD_PLAN && s.info.planVersion == FullTestPlan.VERSION &&
+            (s.phase == RunPhase.PAUSED || s.phase == RunPhase.STOPPED) && left(s).isNotEmpty()
+    }
+
+    /** Starts a new run from the first case; [only] limits it to some areas. */
+    fun startNew(only: Set<TestArea>? = null) {
+        if (running) return
+        val info = newInfo()
+        val skipped = if (only == null) emptyList() else plan.filter { it.area !in only }.map {
+            CaseResult(it.id, CaseStatus.SKIP, "Not part of this run", remarks = listOf("Left out when the run was started"), startedAt = clock())
+        }
+        store.begin(info)
+        skipped.forEach { store.append(info.runId, it) }
+        launch(RunSnapshot(info, RunPhase.RUNNING, skipped))
+    }
+
+    fun resume() {
+        if (!canResume()) return
+        val s = requireNotNull(_snapshot.value)
+        launch(s.copy(phase = RunPhase.RUNNING, note = null))
+    }
+
+    /** Pauses now. The case that was running is run again on Resume. */
+    fun pause() = halt(RunPhase.PAUSED)
+
+    /** Stops now. Resume can still carry on later; Start new begins again. */
+    fun stop() = halt(RunPhase.STOPPED)
+
+    /** Runs a single case again, keeping the rest of the run. */
+    fun rerun(id: String) {
+        if (running) return
+        val s = _snapshot.value ?: return
+        if (plan.none { it.id == id }) return
+        val without = s.copy(results = s.results.filter { it.id != id })
+        launch(without.copy(phase = RunPhase.RUNNING, note = null), onlyId = id, previous = s.phase)
+    }
+
+    private fun halt(phase: RunPhase) {
+        val j = job ?: return
+        if (!j.isActive) return
+        val s = _snapshot.value ?: return
+        j.cancel()
+        val now = clock()
+        val stopped = s.copy(phase = phase, current = null, activeMs = s.activeMs + (now - activeSince).coerceAtLeast(0))
+        _snapshot.value = stopped
+        _screen.value = FullTestPlan.Screen.SELFTEST
+        safeSave(stopped)
+    }
+
+    private fun left(s: RunSnapshot): List<TestCase> {
+        val done = s.results.mapTo(HashSet()) { it.id }
+        return plan.filter { it.id !in done }
+    }
+
+    private fun launch(start: RunSnapshot, onlyId: String? = null, previous: RunPhase? = null) {
+        _snapshot.value = start
+        safeSave(start)
+        activeSince = clock()
+        job = scope.launch {
+            try {
+                val queue = if (onlyId != null) plan.filter { it.id == onlyId } else left(start)
+                for (case in queue) runOne(case)
+                lock.withLock {
+                    val s = requireNotNull(_snapshot.value)
+                    val endPhase = when {
+                        onlyId != null -> previous ?: RunPhase.DONE
+                        left(s).isEmpty() -> RunPhase.DONE
+                        else -> RunPhase.PAUSED
+                    }
+                    val end = s.copy(phase = endPhase, current = null, activeMs = s.activeMs + (clock() - activeSince).coerceAtLeast(0))
+                    _snapshot.value = end
+                    safeSave(end)
+                }
+                _screen.value = FullTestPlan.Screen.SELFTEST
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    private suspend fun runOne(case: TestCase) {
+        val s0 = lock.withLock {
+            val s = requireNotNull(_snapshot.value).copy(current = case.id)
+            _snapshot.value = s
+            safeSave(s)
+            s
+        }
+        _screen.value = screenFor(case)
+        val started = clock()
+        val context = RunContext(s0.info.runId, FullTestReport.latest(s0))
+        val run = executor(case.exec)
+        val outcome = if (run == null) {
+            CaseOutcome.skip("Not run on this build", "This kind of case has no runner yet")
+        } else {
+            try {
+                withTimeoutOrNull(timeoutFor(case)) { run.run(case, context) }
+                    ?: CaseOutcome(Judgement(CaseStatus.ERROR, case.severity, "Did not finish within ${timeoutFor(case) / 1000} s", listOf("Timed out"), emptyList(), emptyMap()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: OutOfMemoryError) {
+                CaseOutcome.error(case.title, e)
+            } catch (e: Exception) {
+                CaseOutcome.error(case.title, e)
+            }
+        }
+        val paths = outcome.savedImages + outcome.images.mapNotNull { runCatching { store.saveImage(s0.info.runId, it) }.getOrNull() }
+        val result = outcome.toResult(case, started, clock() - started, paths)
+        lock.withLock {
+            runCatching { store.append(s0.info.runId, result) }
+            val s = requireNotNull(_snapshot.value)
+            val next = s.copy(results = s.results.filter { it.id != case.id } + result, current = null)
+            _snapshot.value = next
+            safeSave(next)
+        }
+    }
+
+    private fun safeSave(s: RunSnapshot) {
+        runCatching { store.saveState(s) }
+    }
+
+    companion object {
+        const val OLD_PLAN: String = "This run was made by an older version of the test, so it can't be resumed. Start a new run."
+
+        fun screenFor(case: TestCase): FullTestPlan.Screen = when (case.area) {
+            TestArea.CAMERA, TestArea.PRESET_CAPTURE -> FullTestPlan.Screen.CAMERA
+            TestArea.UX -> case.params["screen"]?.let { name -> FullTestPlan.Screen.entries.firstOrNull { it.name == name } } ?: FullTestPlan.Screen.SELFTEST
+            else -> FullTestPlan.Screen.SELFTEST
+        }
+
+        fun defaultTimeout(case: TestCase): Long = when (case.exec) {
+            CaseExec.CAMERA_VIDEO -> 30_000L
+            CaseExec.CAMERA_PHOTO, CaseExec.CAMERA_FRONT, CaseExec.PRESET_SHOT -> 45_000L
+            CaseExec.CAMERA_SWITCH -> 90_000L
+            CaseExec.ENGINE_LARGE, CaseExec.ENGINE_MEMORY -> 60_000L
+            else -> 30_000L
+        }
+    }
+}
