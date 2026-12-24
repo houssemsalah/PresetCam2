@@ -417,7 +417,7 @@ fun ZoomPills(
                         crop -> Color.White.copy(alpha = ZOOM_CROP_TEXT_ALPHA)
                         else -> Color.White
                     },
-                    style = androidx.compose.ui.text.TextStyle(shadow = if (active) null else com.presetcam.ui.halo.PhotoShadow),
+                    style = androidx.compose.material3.LocalTextStyle.current.copy(shadow = if (active) null else com.presetcam.ui.halo.PhotoShadow),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

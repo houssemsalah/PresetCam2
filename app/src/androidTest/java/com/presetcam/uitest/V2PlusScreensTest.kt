@@ -94,6 +94,29 @@ class V2PlusScreensTest {
             pause(2500)
             shot("02-camera")
         }
+        step("02b-camera-strength") {
+            // The chosen preset's strength: a tap on its value beside the name opens a slider.
+            if (!device.hasObject(By.res("preset_strength"))) {
+                val graded = camera().uiState.value.visiblePresets.firstOrNull { it.look != com.presetcam.domain.Look.NONE }
+                    ?: error("no preset with a look to show the strength")
+                instrumentation.runOnMainSync { camera().selectPreset(graded.id) }
+                pause(2500)
+            }
+            (device.wait(Until.findObject(By.res("preset_strength")), 5_000) ?: error("no strength beside the preset name")).click()
+            val bar = device.wait(Until.findObject(By.res("strength_bar")), 5_000) ?: error("the strength slider did not open")
+            pause(800)
+            shot("02b-camera-strength")
+            // Drag toward the low end: the preset's strength in the viewfinder follows.
+            val b = bar.visibleBounds
+            device.swipe(b.left + b.width() * 6 / 10, b.centerY(), b.left + b.width() * 3 / 10, b.centerY(), 30)
+            pause(1200)
+            val strength = camera().uiState.value.working.filter.intensity
+            shot("02c-camera-strength-low")
+            if (strength >= 0.95f) error("the strength stayed at ${(strength * 100).toInt()}% after the drag")
+            (device.findObject(By.res("strength_done")) ?: error("no Done on the strength slider")).click()
+            pause(1000)
+            if (!device.hasObject(By.res("preset_name"))) error("the preset name did not come back after Done")
+        }
         step("06-controls") {
             (device.wait(Until.findObject(By.res("quick_unfold")), 5_000) ?: error("no controls button")).click()
             device.wait(Until.findObject(By.res("controls_sheet")), 5_000)
@@ -219,14 +242,22 @@ class V2PlusScreensTest {
             pause(1500)
             shot("14-editor")
             // The other editor screens with the longest labels: Adjust > Detail, Portrait and AI.
-            device.findObject(By.text("Adjust"))?.click()
+            tapText("Adjust")
             pause(1000)
-            device.findObject(By.text("Detail"))?.click()
+            tapText("Detail")
             pause(1200)
             shot("14b-editor-detail")
+            tapText("Portrait")
+            pause(1500)
+            shot("14c-editor-portrait")
+            tapText("AI")
+            pause(1500)
+            shot("14d-editor-ai")
             // Colour's screens of their own (Colour mix, Grading) need the taller panel: open them
             // from the end of the Colour tools row.
-            device.findObject(By.text("Colour"))?.click()
+            tapText("Adjust")
+            pause(1000)
+            tapText("Colour")
             pause(1200)
             for (name in listOf("Colour mix", "Grading")) {
                 var chip = device.findObject(By.desc(name))
@@ -238,21 +269,15 @@ class V2PlusScreensTest {
                     pause(600)
                     chip = device.findObject(By.desc(name))
                 }
-                (chip ?: error("no $name on the Colour row")).click()
+                runCatching { (chip ?: error("no $name on the Colour row")).click() }.onFailure { if (it is IllegalStateException) throw it; device.findObject(By.desc(name))?.click() }
                 pause(1800)
                 shot(if (name == "Grading") "14f-editor-grading" else "14e-editor-colour-mix")
                 // Back to Colour's tools row through the panel's back chip.
                 // Two "Colour" labels show: the Adjust tab and, under it, the back chip.
-                device.findObjects(By.text("Colour")).maxByOrNull { it.visibleBounds.top }?.click()
+                runCatching { device.findObjects(By.text("Colour")).maxByOrNull { it.visibleBounds.top }?.click() }
                 pause(1200)
             }
-            device.findObject(By.text("Portrait"))?.click()
-            pause(1500)
-            shot("14c-editor-portrait")
-            device.findObject(By.text("AI"))?.click()
-            pause(1500)
-            shot("14d-editor-ai")
-            device.findObject(By.text("Looks"))?.click()
+            tapText("Looks")
             pause(1000)
         }
         step("15-compare") {
@@ -269,6 +294,15 @@ class V2PlusScreensTest {
             CameraUi.control(device, "Settings").click()
             pause(2000)
             shot("17-settings")
+        }
+    }
+
+    /** Taps the text [label]; the editor redraws as the photo renders, so a found label can go stale: find it again. */
+    private fun tapText(label: String) {
+        repeat(5) {
+            val found = device.findObject(By.text(label)) ?: return@repeat pause(400)
+            if (runCatching { found.click() }.isSuccess) return
+            pause(400)
         }
     }
 

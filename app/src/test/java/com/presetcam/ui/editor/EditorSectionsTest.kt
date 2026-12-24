@@ -73,6 +73,14 @@ class EditorSectionsTest {
     }
 
     @Test
+    fun `the AI grid gets a little more room than a first screen`() {
+        assertEquals(369.6f, EditorSections.panelHeight(880.dp, grid = true).value, 0.01f)
+        assert(EditorSections.panelHeight(880.dp, grid = true) > EditorSections.panelHeight(880.dp))
+        assert(EditorSections.panelHeight(880.dp, grid = true) < EditorSections.panelHeight(880.dp, deep = true))
+        assertEquals(EditorSections.GRID_MAX, EditorSections.panelHeight(2000.dp, grid = true))
+    }
+
+    @Test
     fun `look strength only goes down from full`() {
         assertEquals(1f, EditorLookMath.clamp(1.4f), 0f)
         assertEquals(0f, EditorLookMath.clamp(-0.2f), 0f)

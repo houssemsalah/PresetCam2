@@ -1,5 +1,6 @@
 package com.presetcam.ui.editor.crop
 
+import com.presetcam.ui.components.StylePillBox
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -258,13 +259,12 @@ private fun ShapeRow(selected: AspectPreset?, selectedLabel: String, onPick: (As
         ) {
             for (preset in CropModel.ASPECTS) {
                 val on = preset == selected
-                Box(
-                    Modifier
+                StylePillBox(
+                    selected = on,
+                    modifier = Modifier
                         .testTag("crop.aspect.${preset.name}")
-                        .heightIn(min = 48.dp)
                         .selectable(selected = on, role = Role.Tab) { onPick(preset) }
                         .semantics { stateDescription = if (on) "Selected" else "Not selected" },
-                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         if (on) selectedLabel else preset.label,
@@ -272,10 +272,7 @@ private fun ShapeRow(selected: AspectPreset?, selectedLabel: String, onPick: (As
                         fontSize = 15.sp,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (on) Color.White else Color.Transparent)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        softWrap = false,
                     )
                 }
             }

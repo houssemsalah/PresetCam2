@@ -1,5 +1,6 @@
 package com.presetcam.ui.halo
 
+import com.presetcam.ui.components.StylePillBox
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -176,26 +177,25 @@ private fun SegmentTile(segments: ControlSegments, wide: Boolean) {
                 if (frame) {
                     FrameChoice(option, segments.enabled, label, Modifier.weight(1f))
                 } else {
-                    Box(
-                        Modifier
+                    // Style A: the choice in use is a white pill; the others are plain white words.
+                    StylePillBox(
+                        selected = option.selected,
+                        sidePad = 10.dp,
+                        modifier = Modifier
                             .weight(1f)
-                            .height(40.dp)
-                            .clip(CircleShape)
-                            // Style A: the choice in use is a white pill; the others are plain white words.
-                            .background(if (option.selected) Color.White else Color.Transparent)
                             .clickable(enabled = segments.enabled, role = Role.RadioButton, onClickLabel = label, onClick = option.onPick)
                             .then(if (option.tag != null) Modifier.testTag(option.tag) else Modifier)
                             .semantics {
                                 contentDescription = label
                                 selected = option.selected
                             },
-                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             option.label.removeSuffix("s").takeIf { segments.title == "Timer" } ?: option.label,
                             color = if (option.selected) CamColors.OnAccent else Color.White.copy(alpha = if (segments.enabled) 1f else DISABLED),
                             style = HaloType.SmallStrong,
                             maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }

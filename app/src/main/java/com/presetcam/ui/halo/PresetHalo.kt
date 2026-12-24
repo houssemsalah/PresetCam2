@@ -311,51 +311,72 @@ internal fun ShutterGlyph(presets: List<CameraPreset>, state: HaloState) {
  * finger and fades half way between two presets. A tap opens the presets page.
  */
 @Composable
-internal fun HaloName(presets: List<CameraPreset>, state: HaloState, compact: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HaloName(
+    presets: List<CameraPreset>,
+    state: HaloState,
+    compact: Boolean,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    strength: Float? = null,
+    onStrength: () -> Unit = {},
+) {
     val index by remember(state, presets) { derivedStateOf { state.centred } }
     val preset = presets.getOrNull(index) ?: return
     val style = remember(preset) { PresetStyles.of(preset) }
     val shadow = PhotoShadow
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = "Show presets", onClick = onOpen)
-            .testTag("preset_name")
-            .semantics(mergeDescendants = true) {
-                contentDescription = "Preset ${preset.name}. Show presets"
-                liveRegion = LiveRegionMode.Polite
-            }
-            .graphicsLayer {
-                val off = HaloMath.offCentre(state.value)
-                alpha = 1f - state.turning
-                translationX = -off * NAME_TRAVEL.toPx()
-            }
-            .padding(horizontal = 56.dp, vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            preset.name,
-            // Style A: the preset's name is white; colour comes only from the photos.
-            color = Color.White,
-            fontSize = 20.sp,
-            lineHeight = 26.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.2).sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = LocalTextStyle.current.copy(shadow = shadow),
-        )
-        if (!compact) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = "Show presets", onClick = onOpen)
+                .testTag("preset_name")
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Preset ${preset.name}. Show presets"
+                    liveRegion = LiveRegionMode.Polite
+                }
+                .graphicsLayer {
+                    val off = HaloMath.offCentre(state.value)
+                    alpha = 1f - state.turning
+                    translationX = -off * NAME_TRAVEL.toPx()
+                }
+                .padding(horizontal = if (strength != null) NAME_SIDE_ROOM else 56.dp, vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Text(
-                style.line,
+                preset.name,
+                // Style A: the preset's name is white; colour comes only from the photos.
                 color = Color.White,
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.2).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
                 style = LocalTextStyle.current.copy(shadow = shadow),
+            )
+            if (!compact) {
+                Text(
+                    style.line,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    style = LocalTextStyle.current.copy(shadow = shadow),
+                )
+            }
+        }
+        // The strength of the chosen preset, at the name's right; it fades while the ring turns.
+        if (strength != null) {
+            StrengthChip(
+                strength,
+                onClick = onStrength,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 8.dp)
+                    .graphicsLayer { alpha = 1f - state.turning },
             )
         }
     }
@@ -372,4 +393,7 @@ private const val NAME_SIZE = 58f
 /** The shutter and the lowest preset in sight (48 dp lower, 26 dp across). */
 private val HALO_HEIGHT = 106.dp
 private val NAME_TRAVEL = 92.dp
+
+/** Room each side of the name when the strength sits at its right, so the name stays centred. */
+private val NAME_SIDE_ROOM = 92.dp
 private const val BEHIND_SHUTTER = 0.45f

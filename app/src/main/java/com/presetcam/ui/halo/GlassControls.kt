@@ -1,5 +1,8 @@
 package com.presetcam.ui.halo
 
+import androidx.compose.material3.LocalTextStyle
+import com.presetcam.ui.components.StylePill
+import com.presetcam.ui.components.StylePillBox
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -106,17 +109,25 @@ internal fun ModeDock(
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
         val labels = remember(modes) { modes.map { it.label } }
-        val natural = remember(labels, measurer, density) {
-            labels.sumOf { measurer.measure(it, DOCK_LABEL, maxLines = 1, softWrap = false).size.width }
+        // Measured in the app's own font, the one the labels are drawn in.
+        val labelStyle = LocalTextStyle.current.merge(DOCK_LABEL)
+        val widths = remember(labels, measurer, density, labelStyle) {
+            labels.map { measurer.measure(it, labelStyle, maxLines = 1, softWrap = false).size.width.toFloat() }
         }
         BoxWithConstraints(Modifier.weight(1f, fill = false)) {
-            val gaps = with(density) { (MODE_GAP * (modes.size - 1).coerceAtLeast(0)).toPx() }
-            val roomy = natural + with(density) { (MODE_PAD * 2 * modes.size).toPx() } + gaps <= constraints.maxWidth
-            val pad = if (roomy) MODE_PAD else MODE_PAD_TIGHT
-            val room = constraints.maxWidth - gaps - with(density) { (pad * 2 * modes.size).toPx() }
-            val fontSize = if (roomy || natural <= 0) DOCK_LABEL.fontSize else {
-                (DOCK_LABEL.fontSize.value * (room / natural).coerceIn(0f, 1f)).coerceAtLeast(MIN_LABEL_SP).sp
+            val fit = with(density) {
+                ModeFit.fit(
+                    widths = widths,
+                    maxWidth = constraints.maxWidth.toFloat(),
+                    gap = MODE_GAP.toPx(),
+                    pad = MODE_PAD.toPx(),
+                    tightPad = MODE_PAD_TIGHT.toPx(),
+                    minWidth = StylePill.MinWidth.toPx(),
+                    minScale = MIN_LABEL_SP / DOCK_LABEL.fontSize.value,
+                )
             }
+            val pad = if (fit.tight) MODE_PAD_TIGHT else MODE_PAD
+            val fontSize = (DOCK_LABEL.fontSize.value * fit.scale).sp
         Row(
             Modifier
                 .clip(CircleShape)
@@ -130,12 +141,11 @@ internal fun ModeDock(
                 val active = mode == current
                 val inView = remember(mode) { BringIntoViewRequester() }
                 LaunchedEffect(active) { if (active) inView.bringIntoView() }
-                Box(
-                    Modifier
+                StylePillBox(
+                    selected = active,
+                    sidePad = pad,
+                    modifier = Modifier
                         .bringIntoViewRequester(inView)
-                        .height(40.dp)
-                        .clip(CircleShape)
-                        .background(if (active) Color.White else Color.Transparent)
                         .combinedClickable(
                             enabled = enabled,
                             role = Role.Tab,
@@ -145,14 +155,13 @@ internal fun ModeDock(
                             onClick = { onSelect(mode) },
                         )
                         .testTag("mode_${mode.name.lowercase(Locale.ROOT)}")
-                        .semantics { selected = active }
-                        .padding(horizontal = pad),
-                    contentAlignment = Alignment.Center,
+                        .semantics { selected = active },
                 ) {
                     Text(
                         mode.label,
                         color = (if (active) CamColors.OnAccent else Color.White).copy(alpha = if (enabled) 1f else DISABLED),
-                        style = androidx.compose.ui.text.TextStyle(shadow = if (active) null else PhotoShadow),
+                        // Keeps the app's font (Figtree); a bare TextStyle fell back to the phone's own.
+                        style = LocalTextStyle.current.copy(shadow = if (active) null else PhotoShadow),
                         fontSize = fontSize,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -186,8 +195,8 @@ internal fun ModeDock(
 
 private const val DISABLED = 0.4f
 private val DOCK_LABEL = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-private val MODE_PAD = 12.dp
-private val MODE_PAD_TIGHT = 7.dp
+private val MODE_PAD = 14.dp
+private val MODE_PAD_TIGHT = 12.dp
 private val MODE_GAP = 1.dp
 private const val MIN_LABEL_SP = 12f
 private val ICON = 28.dp
@@ -218,3 +227,24 @@ private fun Modifier.scrollFade(scroll: androidx.compose.foundation.ScrollState)
                 )
             }
         }
+
+/**
+ * How the camera modes fit their row: each pill is its label plus padding, and never narrower than
+ * [StylePill.MinWidth]. The normal padding when all fit; otherwise the tighter padding, then the
+ * labels shrink (down to [minScale]) so Video, Photo, Portrait and Pro stay in sight together.
+ */
+internal object ModeFit {
+    data class Fit(val tight: Boolean, val scale: Float)
+
+    fun total(widths: List<Float>, scale: Float, pad: Float, minWidth: Float, gap: Float): Float =
+        widths.sumOf { maxOf(it * scale + 2 * pad, minWidth).toDouble() }.toFloat() + gap * (widths.size - 1).coerceAtLeast(0)
+
+    fun fit(widths: List<Float>, maxWidth: Float, gap: Float, pad: Float, tightPad: Float, minWidth: Float, minScale: Float): Fit {
+        if (widths.isEmpty() || total(widths, 1f, pad, minWidth, gap) <= maxWidth) return Fit(tight = false, scale = 1f)
+        var scale = 1f
+        while (scale > minScale && total(widths, scale, tightPad, minWidth, gap) > maxWidth) scale -= SCALE_STEP
+        return Fit(tight = true, scale = scale.coerceAtLeast(minScale))
+    }
+
+    private const val SCALE_STEP = 0.02f
+}

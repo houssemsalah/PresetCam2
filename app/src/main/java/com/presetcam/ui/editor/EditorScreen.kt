@@ -1,5 +1,6 @@
 package com.presetcam.ui.editor
 
+import com.presetcam.ui.components.StylePillBox
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import com.presetcam.ui.components.FitText
@@ -329,8 +330,9 @@ fun EditorScreen(
                         DevelopGroup.LIGHT -> state.lightSection
                         else -> DevelopSection.BASIC
                     } != DevelopSection.BASIC
+                val grid = state.session == null && section == EditorSection.AI && !compareOpen
                 val panelHeight by animateDpAsState(
-                    EditorSections.panelHeight(maxHeight, deep),
+                    EditorSections.panelHeight(maxHeight, deep, grid),
                     motionTween(Motion.MEDIUM_MS),
                     label = "editor panel height",
                 )
@@ -559,7 +561,7 @@ private fun AiGrid(state: EditorState, viewModel: EditorViewModel, modifier: Mod
             )
         }
         item(key = "models") {
-            AiCell(Duo.DownloadSimple, "Models", "Downloads on the phone", dimmed = false, applied = false) { viewModel.showModels(true) }
+            AiCell(Duo.DownloadSimple, "Models", "On this phone", dimmed = false, applied = false) { viewModel.showModels(true) }
         }
     }
 }
@@ -590,7 +592,8 @@ private fun AiCell(icon: Duo, name: String, line: String, dimmed: Boolean, appli
         Column(Modifier.weight(1f)) {
             FitText(name, style = HaloType.Label, color = EditorColors.Ink, align = TextAlign.Start)
             if (line.isNotEmpty()) {
-                Text(line, fontSize = 12.sp, lineHeight = 15.sp, color = EditorColors.Muted, maxLines = 2)
+                // One line for every cell, so the rows line up and none is cut at the panel's edge.
+                Text(line, fontSize = 12.sp, lineHeight = 15.sp, color = EditorColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -1608,14 +1611,10 @@ private fun SectionTabs(selected: EditorSection, cropEnabled: Boolean, onSelect:
         EditorSection.entries.forEach { section ->
             val on = section == selected
             val enabled = section != EditorSection.CROP || cropEnabled
-            Box(
-                Modifier
-                    .height(44.dp)
-                    .clip(CircleShape)
-                    .background(if (on) Color.White else Color.Transparent)
-                    .selectable(selected = on, enabled = enabled, role = Role.Tab) { onSelect(section) }
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
+            StylePillBox(
+                selected = on,
+                sidePad = 12.dp,
+                modifier = Modifier.selectable(selected = on, enabled = enabled, role = Role.Tab) { onSelect(section) },
             ) {
                 // One size for all five, as in the design; only a very large font shrinks the last.
                 FitText(
@@ -1665,23 +1664,20 @@ private fun SegmentRow(labels: List<String>, selected: Int, marked: List<Boolean
         labels.forEachIndexed { i, label ->
             val on = i == selected
             val changed = marked.getOrElse(i) { false }
-            Box(
-                Modifier
-                    .heightIn(min = 48.dp)
+            StylePillBox(
+                selected = on,
+                sidePad = 12.dp,
+                modifier = Modifier
                     .selectable(selected = on, role = Role.Tab) { onSelect(i) }
                     .semantics { if (changed) stateDescription = if (on) "Selected, changed" else "Changed" },
-                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
                     fontSize = 14.sp,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
+                    softWrap = false,
                     color = if (on) EditorColors.OnAccent else EditorColors.Ink,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (on) Color.White else Color.Transparent)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
         }
