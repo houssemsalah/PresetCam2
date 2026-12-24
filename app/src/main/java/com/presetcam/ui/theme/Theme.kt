@@ -191,9 +191,10 @@ private fun designWeightFonts(): FontFamily.Resolver {
     val configuration = LocalConfiguration.current
     val current = LocalFontFamilyResolver.current
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return current
-    val adjustment = configuration.fontWeightAdjustment
-    if (adjustment == 0 || adjustment == Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED) return current
-    return remember(context, configuration, adjustment) {
+    // Always build our own: MainActivity already zeroes the activity's adjustment, but Compose's
+    // default resolver loads fonts through the application context, which still carries the
+    // phone's bold setting (measured on the S25 profile: activity 0, application 300).
+    return remember(context, configuration) {
         val plain = Configuration(configuration)
         plain.fontWeightAdjustment = 0
         createFontFamilyResolver(context.createConfigurationContext(plain))
