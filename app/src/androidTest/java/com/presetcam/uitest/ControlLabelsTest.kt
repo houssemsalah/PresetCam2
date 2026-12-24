@@ -125,7 +125,7 @@ class ControlLabelsTest {
         val xml = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString("UTF-8")
         val parser = Xml.newPullParser().apply { setInput(StringReader(xml)) }
         // Each open node: whether it acts, whether it or a child is named, and how to describe it.
-        data class Open(val acts: Boolean, var named: Boolean, val describe: String, val cut: Boolean)
+        data class Open(val acts: Boolean, var named: Boolean, val describe: String, val cut: Boolean, val short: String, val kids: MutableList<String> = mutableListOf())
         val minWhole = (48 * Gallery.target.resources.displayMetrics.density).toInt()
         var cutSkipped = 0
         // The last words read before each node, so a control with no name can be found on screen.
@@ -148,17 +148,21 @@ class ControlLabelsTest {
                         (if (lastText.isNotEmpty()) " (after '${lastText.take(40)}')" else "") +
                         (if (edge != null) " list ${edge.toShortString()}" else "")
                     attr("text").ifBlank { attr("content-desc") }.takeIf { it.isNotBlank() }?.let { lastText = it }
-                    stack.addLast(Open(acts, named, describe, cut))
+                    val flags = listOf("clickable", "long-clickable", "checkable", "focusable", "enabled", "selected")
+                        .filter { attr(it) == "true" }.joinToString(",")
+                    val short = "${attr("class").substringAfterLast('.')}[$flags]${attr("bounds")}"
+                    stack.addLast(Open(acts, named, "$describe {$flags}", cut, short))
                 }
                 XmlPullParser.END_TAG -> if (parser.name == "node") {
                     val node = stack.removeLast()
                     if (node.named) stack.lastOrNull()?.let { it.named = true }
+                    stack.lastOrNull()?.kids?.add(node.short)
                     if (node.acts) {
                         if (!node.named && node.cut) {
                             cutSkipped++
                         } else {
                             here++
-                            if (!node.named) missing += node.describe
+                            if (!node.named) missing += node.describe + " children: " + node.kids.take(6).ifEmpty { listOf("none") }.joinToString(" ")
                         }
                     }
                 }
