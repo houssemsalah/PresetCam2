@@ -64,10 +64,7 @@ class LiveAccessibilityTreeTest {
         waitFor(45_000) { camera().uiState.value.cameraReady }
         pause(2500)
         if (!device.hasObject(By.res("quick_bar"))) device.findObject(By.res("quick_unfold"))?.click()
-        pause(1000)
-        device.wait(Until.findObject(By.desc("Show looks (filters)")), 5_000)?.click()
-        device.wait(Until.findObject(By.desc("Hide looks")), 5_000)
-        pause(3000)
+        pause(2000)
 
         val problems = mutableListOf<String>()
         val missing = linkedMapOf<String, Int>()
@@ -77,7 +74,13 @@ class LiveAccessibilityTreeTest {
         val samples = 20
         val root = composeRoot()
         if (root == null) problems += "no Compose view found"
-        repeat(samples) {
+        // First the quick bar as the camera opens, then again with the looks row open.
+        repeat(samples) { sample ->
+            if (sample == samples / 2) {
+                device.wait(Until.findObject(By.desc("Show looks (filters)")), 5_000)?.click()
+                device.wait(Until.findObject(By.desc("Hide looks")), 5_000)
+                pause(3000)
+            }
             onMain {
                 root ?: return@onMain
                 val provider = (root as View).accessibilityNodeProvider
@@ -100,6 +103,7 @@ class LiveAccessibilityTreeTest {
             pause(250)
         }
 
+        Gallery.note(section, "Samples 1 to ${samples / 2}: camera as opened; the rest: looks row open.\n")
         Gallery.note(section, "| Node | Seen in samples | Provider answered | Ids seen | Covered by |")
         Gallery.note(section, "|---|---|---|---|---|")
         for ((name, count) in seen) {
@@ -115,6 +119,7 @@ class LiveAccessibilityTreeTest {
         })
         assertTrue("no Compose semantics read: $problems", problems.isEmpty())
         assertTrue("no look thumbnail found on screen", looks > 0)
+        assertTrue("no quick-bar control found on screen", seen.keys.any { !it.startsWith("look_") })
         assertTrue("screen readers cannot reach: ${unreachable.joinToString()}; covered: ${coverers.entries.joinToString { "${it.key} by ${it.value}" }}", unreachable.isEmpty())
     }
 

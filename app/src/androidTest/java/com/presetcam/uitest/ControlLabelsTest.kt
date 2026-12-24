@@ -92,7 +92,10 @@ class ControlLabelsTest {
             var page = 1
             var before = ""
             while (page <= SETTINGS_PAGES) {
-                val list = device.findObject(By.scrollable(true))
+                // The Settings list itself: the largest scrollable on screen, not a row of chips inside it.
+                val list = runCatching {
+                    device.findObjects(By.scrollable(true)).maxByOrNull { o -> o.visibleBounds.let { it.width() * it.height() } }
+                }.getOrNull()
                 val edge = list?.visibleBounds
                 scan(if (page == 1) "Settings" else "Settings, page $page", edge)
                 val now = runCatching { device.findObjects(By.textStartsWith("")).joinToString("|") { it.text.orEmpty() } }.getOrDefault("")
@@ -118,6 +121,8 @@ class ControlLabelsTest {
         data class Open(val acts: Boolean, var named: Boolean, val describe: String, val cut: Boolean)
         val minWhole = (48 * Gallery.target.resources.displayMetrics.density).toInt()
         var cutSkipped = 0
+        // The last words read before each node, so a control with no name can be found on screen.
+        var lastText = ""
         val stack = ArrayDeque<Open>()
         var here = 0
         val missing = mutableListOf<String>()
@@ -132,7 +137,11 @@ class ControlLabelsTest {
                     val r = bounds(attr("bounds"))
                     // Shown only in part at the list's top or bottom edge: read again on the next page.
                     val cut = edge != null && r != null && r.height() < minWhole && (r.bottom >= edge.bottom - 1 || r.top <= edge.top + 1)
-                    stack.addLast(Open(acts, named, "${attr("class").substringAfterLast('.')} ${attr("resource-id")} ${attr("bounds")}".trim(), cut))
+                    val describe = "${attr("class").substringAfterLast('.')} ${attr("resource-id")} ${attr("bounds")}".trim() +
+                        (if (lastText.isNotEmpty()) " (after '${lastText.take(40)}')" else "") +
+                        (if (edge != null) " list ${edge.toShortString()}" else "")
+                    attr("text").ifBlank { attr("content-desc") }.takeIf { it.isNotBlank() }?.let { lastText = it }
+                    stack.addLast(Open(acts, named, describe, cut))
                 }
                 XmlPullParser.END_TAG -> if (parser.name == "node") {
                     val node = stack.removeLast()
