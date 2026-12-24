@@ -1278,6 +1278,7 @@ fun CameraScreen(
     if (showModeOrder) {
         ModeOrderDialog(extras = extras, onChange = extrasCtl::update, onDismiss = { showModeOrder = false })
     }
+    SelfTestOverlay(viewModel)
 }
 
 private val QUICK_BAR_HEIGHT = 56.dp

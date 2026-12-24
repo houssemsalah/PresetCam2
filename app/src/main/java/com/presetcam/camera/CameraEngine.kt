@@ -3402,6 +3402,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 diagnostics.warn(TAG, "RAW HDR ran out of memory")
                 saveCameraJpeg(burst, stamp, RAW_FUSION_FAILED_NOTE)
             } finally {
+                copyForSelfTest(burst)
                 keepBurstIfAsked(burst.dngs)
                 discardRawFrames(burst.dngs + listOfNotNull(burst.cameraJpeg))
                 if (!sessionLock.isLocked) _stackProgress.value = null
@@ -3833,6 +3834,48 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private val rawWriteBroken: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 
     private fun boundCameraId(): String? = camera?.cameraInfo?.let { Camera2CameraInfo.from(it).cameraId }
+
+    /** The photo format of the bound photo session; null while unbound or in video. */
+    fun boundPhotoFormat(): PhotoFormat? = boundKey?.session?.takeIf { it.mode == CaptureMode.PHOTO }?.photoFormat
+
+    /**
+     * Photo self-test: when set, RAW HDR copies its DNGs and the camera's own JPEG of the first
+     * frame into [SelfTestSink.dir] before the cache is cleared. Null outside the test.
+     */
+    @Volatile var selfTestSink: SelfTestSink? = null
+
+    /** Where the self-test wants a RAW HDR burst copied, and whether every frame or only the first. */
+    data class SelfTestSink(val dir: java.io.File, val prefix: String, val allFrames: Boolean)
+
+    /** Files the last RAW HDR shot copied for the self-test (names inside the sink's folder). */
+    @Volatile var selfTestCopied: List<String> = emptyList()
+        private set
+
+    fun clearSelfTestCopied() {
+        selfTestCopied = emptyList()
+    }
+
+    private fun copyForSelfTest(burst: RawFusionBurst) {
+        val sink = selfTestSink ?: return
+        val names = mutableListOf<String>()
+        try {
+            sink.dir.mkdirs()
+            val frames = if (sink.allFrames) burst.dngs else burst.dngs.take(1)
+            frames.filter { it.exists() }.forEachIndexed { n, file ->
+                val name = "${sink.prefix}_frame$n.dng"
+                file.copyTo(java.io.File(sink.dir, name), overwrite = true)
+                names += name
+            }
+            burst.cameraJpeg?.takeIf { it.exists() }?.let { file ->
+                val name = "${sink.prefix}_camera.jpg"
+                file.copyTo(java.io.File(sink.dir, name), overwrite = true)
+                names += name
+            }
+        } catch (e: java.io.IOException) {
+            diagnostics.warn(TAG, "Self-test copy failed: ${e.message.orEmpty()}")
+        }
+        selfTestCopied = names
+    }
 
     /** The bound camera listed RAW but could not write a DNG this session ([rawWriteBroken]). */
     fun rawWriteFailedOnBoundCamera(): Boolean = boundCameraId()?.let { it in rawWriteBroken } == true
