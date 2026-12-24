@@ -79,7 +79,7 @@ import java.util.Locale
  * and grouped rounded cards. Every option maps to a real control (see [AssistantSettings]).
  */
 @Composable
-fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: () -> Unit, onOpenEditor: () -> Unit, onOpenImport: () -> Unit = {}) {
+fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: () -> Unit, onOpenEditor: () -> Unit, onOpenImport: () -> Unit = {}, onOpenFullTest: () -> Unit = {}) {
     // Backup, sharing and battery opens over the settings (its own task's screen).
     var showBackup by rememberSaveable { mutableStateOf(false) }
     var showPresets by rememberSaveable { mutableStateOf(false) }
@@ -670,10 +670,18 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     }
                 }
             }
-            settingsGroup("Diagnostics", key = "diagnostics", rows = 9) { index ->
+            settingsGroup("Diagnostics", key = "diagnostics", rows = 10) { index ->
                 val lab = remember(context) { com.presetcam.data.LabFlags(context) }
-                // Row 0 is the photo self-test; the rows after it keep their old numbers.
-                when (index - 1) {
+                // Row 0 is the full self-test and row 1 the photo self-test; the rows after them keep their old numbers.
+                when (index - 2) {
+                    -2 -> {
+                        ActionRow(
+                            "Full self-test",
+                            "Tests every mode, zoom, preset, look, editor tool, saving and every screen on its own after one tap. " +
+                                "Pause, resume or export the report at any time",
+                            onClick = onOpenFullTest,
+                        )
+                    }
                     -1 -> {
                         ActionRow(
                             "Photo self-test",

@@ -1425,6 +1425,165 @@ class CameraViewModel(
         }
     }
 
+    /** What the person had before the full self-test took over the camera, put back by [FullTestCamera.restore]. */
+    private var fullTestBefore: EditState? = null
+
+    /**
+     * The camera as the full self-test drives it (Settings > Diagnostics > Full self-test). [copy]
+     * turns a saved photo into the report's picture and copy.
+     */
+    fun fullTestHost(copy: suspend (Uri, String) -> com.presetcam.domain.selftest.PhotoCopy?): com.presetcam.domain.selftest.CameraHost =
+        FullTestCamera(copy)
+
+    private inner class FullTestCamera(
+        private val copy: suspend (Uri, String) -> com.presetcam.domain.selftest.PhotoCopy?,
+    ) : com.presetcam.domain.selftest.CameraHost {
+        override val minZoom: Float get() = uiState.value.capabilities?.minZoom ?: 1f
+        override val maxZoom: Float get() = uiState.value.capabilities?.maxZoom ?: 1f
+        override val modes: List<ShootingMode> get() = uiState.value.availableModes
+        override val hasFront: Boolean get() = device.value.hasFront
+
+        override suspend fun awaitReady(timeoutMs: Long): Boolean = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            uiState.first { it.cameraReady && it.plan != null && it.capabilities != null && !it.busy && recording.value == RecordingState.Idle }
+            if (fullTestBefore == null) fullTestBefore = edit.value
+            true
+        } ?: false
+
+        private suspend fun bound(mode: ShootingMode): ExposurePlan? = kotlinx.coroutines.withTimeoutOrNull(SELF_TEST_BIND_MS) {
+            var found: ExposurePlan? = null
+            while (found == null) {
+                val state = uiState.value
+                val current = state.plan
+                val ok = current != null && state.mode == mode && state.cameraReady && !state.busy &&
+                    (current.preset.mode != CaptureMode.PHOTO || engine.boundPhotoFormat() == current.preset.photoFormat)
+                if (ok) found = current else delay(SELF_TEST_POLL_MS)
+            }
+            found
+        }
+
+        private suspend fun facing(front: Boolean) {
+            val want = if (front) LensFacing.FRONT else LensFacing.BACK
+            if (edit.value.facing != want) {
+                switchFacing()
+                delay(SELF_TEST_POLL_MS)
+                kotlinx.coroutines.withTimeoutOrNull(SELF_TEST_BIND_MS) { uiState.first { it.cameraReady && !it.busy } }
+            }
+        }
+
+        override suspend fun switchTo(mode: ShootingMode): Long? {
+            val t = android.os.SystemClock.elapsedRealtime()
+            if (edit.value.mode != mode) setShootingMode(mode)
+            bound(mode) ?: return null
+            return android.os.SystemClock.elapsedRealtime() - t
+        }
+
+        override suspend fun photo(request: com.presetcam.domain.selftest.PhotoRequest): com.presetcam.domain.selftest.PhotoShot {
+            val timings = linkedMapOf<String, Long>()
+            facing(request.front)
+            request.presetId?.let { id ->
+                if (edit.value.selectedPresetId != id) {
+                    selectPreset(id)
+                    delay(SELF_TEST_POLL_MS)
+                }
+            }
+            request.mode?.let { if (edit.value.mode != it) setShootingMode(it) }
+            val mode = request.mode ?: edit.value.mode
+            val bindStart = android.os.SystemClock.elapsedRealtime()
+            bound(mode) ?: return com.presetcam.domain.selftest.PhotoShot(saved = false, error = "The camera did not switch to ${mode.label}")
+            timings["bind"] = android.os.SystemClock.elapsedRealtime() - bindStart
+            request.zoom?.let { z ->
+                val zs = android.os.SystemClock.elapsedRealtime()
+                setZoom(z)
+                val want = uiState.value.working.zoomRatio
+                kotlinx.coroutines.withTimeoutOrNull(SELF_TEST_BIND_MS) {
+                    while (kotlin.math.abs((engine.boundZoomRatio() ?: want) - want) > 0.05f) delay(20)
+                }
+                timings["zoom_apply"] = android.os.SystemClock.elapsedRealtime() - zs
+            }
+            delay(FULL_TEST_SETTLE_MS)
+            val plan = uiState.value.plan ?: return com.presetcam.domain.selftest.PhotoShot(saved = false, error = "No camera plan")
+            if (plan.preset.mode != CaptureMode.PHOTO) return com.presetcam.domain.selftest.PhotoShot(saved = false, error = "The preset is not a photo preset")
+            val tags = photoTags(plan, uiState.value.assistant, burstFrame = false)
+            edit.update { it.copy(busy = true) }
+            val pressed = android.os.SystemClock.elapsedRealtime()
+            val outcome = try {
+                kotlinx.coroutines.withTimeoutOrNull(FULL_TEST_SHOT_MS) {
+                    engine.takePhoto(plan.preset.photoFormat, tags) {
+                        timings["shutter_to_frames"] = android.os.SystemClock.elapsedRealtime() - pressed
+                        edit.update { it.copy(captureFlash = System.nanoTime()) }
+                    }
+                }
+            } finally {
+                edit.update { it.copy(busy = false) }
+            }
+            timings["shutter_to_saved"] = android.os.SystemClock.elapsedRealtime() - pressed
+            val perf = engine.perf.value
+            perf.mergeMs?.let { timings["merge"] = it }
+            perf.saveMs?.let { timings["save"] = it }
+            val lens = engine.live3A.value.activeLensId
+            val zoom = uiState.value.working.zoomRatio
+            return when (outcome) {
+                null -> com.presetcam.domain.selftest.PhotoShot(saved = false, silent = true, timings = timings, lensId = lens, zoom = zoom)
+                is CaptureOutcome.Failed -> com.presetcam.domain.selftest.PhotoShot(saved = false, error = outcome.message, timings = timings, lensId = lens, zoom = zoom)
+                is CaptureOutcome.Saved -> {
+                    val uri = outcome.uris.firstOrNull()
+                    uri?.let { u -> edit.update { it.copy(lastCapture = outcome.uris.lastOrNull() ?: u) } }
+                    refreshStorage()
+                    val copied = uri?.let { copy(it, "${mode.name.lowercase(java.util.Locale.US)}_${zoomName(zoom)}") }
+                    com.presetcam.domain.selftest.PhotoShot(
+                        saved = uri != null,
+                        error = if (uri == null) "Saved with no file" else null,
+                        widthPx = copied?.widthPx ?: 0,
+                        heightPx = copied?.heightPx ?: 0,
+                        picture = copied?.picture,
+                        savedImage = copied?.savedImage,
+                        timings = timings,
+                        lensId = lens,
+                        format = plan.preset.photoFormat.name,
+                        zoom = zoom,
+                        note = listOfNotNull(outcome.note, perf.lastCaptureKind?.toString()).joinToString("; ").ifBlank { null },
+                    )
+                }
+            }
+        }
+
+        override suspend fun video(request: com.presetcam.domain.selftest.VideoRequest): com.presetcam.domain.selftest.VideoShot {
+            val timings = linkedMapOf<String, Long>()
+            facing(false)
+            request.presetId?.let { if (edit.value.selectedPresetId != it) selectPreset(it) }
+            if (request.presetId == null && edit.value.mode != request.mode) setShootingMode(request.mode)
+            val mode = if (request.presetId == null) request.mode else edit.value.mode
+            bound(mode) ?: return com.presetcam.domain.selftest.VideoShot(saved = false, error = "The camera did not switch to ${mode.label}")
+            delay(FULL_TEST_SETTLE_MS)
+            val start = android.os.SystemClock.elapsedRealtime()
+            shutter(withAudio = false)
+            val started = kotlinx.coroutines.withTimeoutOrNull(FULL_TEST_RECORD_MS) { recording.first { it is RecordingState.Recording } }
+            timings["start_recording"] = android.os.SystemClock.elapsedRealtime() - start
+            if (started == null) return com.presetcam.domain.selftest.VideoShot(saved = false, silent = true, timings = timings, note = "Recording did not start")
+            delay(request.seconds * ONE_SECOND_MS)
+            val stop = android.os.SystemClock.elapsedRealtime()
+            if (recording.value is RecordingState.Recording) shutter(withAudio = false)
+            val ended = kotlinx.coroutines.withTimeoutOrNull(FULL_TEST_RECORD_MS) { recording.first { it == RecordingState.Idle } }
+            timings["stop_to_saved"] = android.os.SystemClock.elapsedRealtime() - stop
+            if (ended == null) {
+                engine.stopRecording(false)
+                return com.presetcam.domain.selftest.VideoShot(saved = false, silent = true, timings = timings, note = "Recording did not end")
+            }
+            refreshStorage()
+            return com.presetcam.domain.selftest.VideoShot(saved = true, timings = timings, note = "Recorded ${request.seconds} s; the recorder reported the file finished")
+        }
+
+        override suspend fun restore() {
+            val before = fullTestBefore ?: return
+            fullTestBefore = null
+            if (recording.value is RecordingState.Recording) engine.stopRecording(false)
+            edit.update { it.copy(selectedPresetId = before.selectedPresetId, working = before.working, mode = before.mode, facing = before.facing, busy = false) }
+            device.update { it.copy(capabilities = engine.capabilities(before.facing)) }
+        }
+
+        private fun zoomName(z: Float): String = String.format(java.util.Locale.US, "%.1fx", z)
+    }
+
     private var burstJob: Job? = null
 
     /**
@@ -1604,6 +1763,9 @@ class CameraViewModel(
         private const val SELF_TEST_BIND_MS = 10_000L
         private const val SELF_TEST_POLL_MS = 100L
         private const val SELF_TEST_SETTLE_MS = 1_500L
+        private const val FULL_TEST_SETTLE_MS = 900L
+        private const val FULL_TEST_SHOT_MS = 30_000L
+        private const val FULL_TEST_RECORD_MS = 8_000L
         private const val SELF_TEST_DIAGNOSTICS_CHARS = 200_000
         private const val LABEL_SIDE = 320
         private const val ZOOM_STEP_MARGIN = 1.02f

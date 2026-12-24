@@ -54,16 +54,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import com.presetcam.ui.editor.crop.CropScreen
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.ui.theme.PresetCamTheme
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.presetcam.domain.selftest.FullTestPlan
+import com.presetcam.ui.selftest.FullTestPill
+import com.presetcam.ui.selftest.FullTestScreen
+import com.presetcam.ui.selftest.ScreenReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { CAMERA, SETTINGS, LAB, EDITOR, GALLERY, IMPORT }
+private enum class Screen { CAMERA, SETTINGS, LAB, EDITOR, GALLERY, IMPORT, SELFTEST }
 
 class MainActivity : ComponentActivity() {
     /**
@@ -109,6 +116,9 @@ class MainActivity : ComponentActivity() {
 
     private val firstRunStore by lazy { FirstRunStore(applicationContext) }
 
+    /** The full self-test: lives in the app, so a run carries on (and resumes) across screens. */
+    private val fullTest by lazy { (application as PresetCamApp).container.fullTest }
+
     /** The tour version already seen; null until read, so the tour never flashes up on a returning user. */
     private var firstRunSeen by mutableStateOf<Int?>(null)
 
@@ -130,6 +140,7 @@ class MainActivity : ComponentActivity() {
             galleryStart = saved.getString(KEY_GALLERY_START)?.let(Uri::parse)
         }
         if (savedInstanceState == null) handleIncomingIntent(intent)
+        wireFullTest()
         // A call to the system's shortcut service: off the main thread, so it doesn't hold up the first frame.
         lifecycleScope.launch(Dispatchers.Default) { publishShortcuts() }
         lifecycleScope.launch {
@@ -146,6 +157,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             PresetCamTheme {
+              Box(Modifier.fillMaxSize()) {
                 // A photo shared or sent to "Edit with" opens the editor without the camera, so it
                 // needs no camera permission. The gallery shows only PresetCam's own photos and the
                 // system picker, and importing reads only the files picked, so neither needs any.
@@ -183,6 +195,8 @@ class MainActivity : ComponentActivity() {
                             screen = Screen.CAMERA
                         },
                     )
+                } else if (screen == Screen.SELFTEST) {
+                    FullTestScreen(hub = fullTest, onBack = { screen = Screen.SETTINGS })
                 } else if (screen == Screen.IMPORT) {
                     BackHandler { screen = importReturn }
                     ImportScreen(
@@ -222,15 +236,21 @@ class MainActivity : ComponentActivity() {
                                 onOpenLab = { screen = Screen.LAB },
                                 onOpenEditor = { openEditor(null, from = Screen.SETTINGS) },
                                 onOpenImport = { openImport(from = Screen.SETTINGS) },
+                                onOpenFullTest = { screen = Screen.SELFTEST },
                             )
                             Screen.LAB -> {
                                 BackHandler { screen = Screen.SETTINGS }
                                 CameraLabScreen(viewModel = labViewModel, onBack = { screen = Screen.SETTINGS })
                             }
-                            Screen.EDITOR, Screen.GALLERY, Screen.IMPORT -> Unit
+                            Screen.EDITOR, Screen.GALLERY, Screen.IMPORT, Screen.SELFTEST -> Unit
                         }
                     }
                 }
+                // While a run goes on over the other screens, its progress and Pause stay in reach.
+                if (screen != Screen.SELFTEST) {
+                    FullTestPill(fullTest, onOpen = { screen = Screen.SELFTEST }, modifier = Modifier.align(Alignment.TopCenter))
+                }
+              }
             }
         }
     }
@@ -256,6 +276,51 @@ class MainActivity : ComponentActivity() {
             if (want && !p.favourite) viewModel.toggleFavourite(p.id)
             if (!want && p.favourite && p.id in offered) viewModel.toggleFavourite(p.id)
         }
+    }
+
+    /**
+     * Connects the full self-test to this screen: the camera cases drive the real camera through
+     * the view model, the screen cases open each screen and read what is on it, and while a run
+     * goes on the app follows the screen its next case needs.
+     */
+    private fun wireFullTest() {
+        val hub = fullTest
+        hub.camera = viewModel.fullTestHost { uri, name -> hub.copyPhoto(uri, name) }
+        hub.screens = ScreenReader(this) { s -> showForTest(s) }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                hub.runner.screen.collect { s -> if (hub.runner.running) showForTest(s) }
+            }
+        }
+    }
+
+    /** Opens the screen a self-test case needs. The editor opens on a sample photo, never one of the user's. */
+    private suspend fun showForTest(s: FullTestPlan.Screen) {
+        when (s) {
+            FullTestPlan.Screen.CAMERA -> screen = Screen.CAMERA
+            FullTestPlan.Screen.SETTINGS -> screen = Screen.SETTINGS
+            FullTestPlan.Screen.SELFTEST -> screen = Screen.SELFTEST
+            FullTestPlan.Screen.GALLERY -> openGallery(null)
+            FullTestPlan.Screen.EDITOR -> {
+                val uri = withContext(Dispatchers.IO) { testSampleUri() }
+                if (uri != null) openEditor(uri, from = Screen.SELFTEST) else openEditor(null, from = Screen.SELFTEST)
+            }
+        }
+    }
+
+    /** The editor's test photo: a sample from the app's own files, shared from the cache. */
+    private fun testSampleUri(): Uri? = runCatching {
+        val dir = java.io.File(cacheDir, "share").also { it.mkdirs() }
+        val file = java.io.File(dir, "selftest-editor.png")
+        if (!file.exists()) assets.open("selftest/astronaut.png").use { input -> file.outputStream().use { input.copyTo(it) } }
+        androidx.core.content.FileProvider.getUriForFile(this, "$packageName.probe", file)
+    }.getOrNull()
+
+    override fun onDestroy() {
+        val hub = fullTest
+        if (hub.screens is ScreenReader && (hub.screens as ScreenReader).activity === this) hub.screens = null
+        if (isFinishing) hub.camera = null
+        super.onDestroy()
     }
 
     /** Opens the in-app gallery, in the viewer on [uri] or on the grid when null. */

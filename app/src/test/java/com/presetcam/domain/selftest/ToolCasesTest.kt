@@ -1,0 +1,92 @@
+package com.presetcam.domain.selftest
+
+import com.presetcam.domain.ai.ModelTask
+import com.presetcam.domain.develop.DevelopParam
+import com.presetcam.domain.develop.DevelopSettings
+import com.presetcam.domain.edit.EditStep
+import com.presetcam.domain.edit.EditTool
+import com.presetcam.domain.edit.ToolMode
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ToolCasesTest {
+    private val chart = Picture("chart", TestChart.render(192, 144), 192, 144)
+    private val plan = FullTestPlan.build()
+
+    /** Brightens by the exposure-like amount, only inside painted strokes when painted. */
+    private class FakeEditor(val leak: Boolean = false) : ToolRenderer {
+        override suspend fun render(source: Picture, steps: List<EditStep>): ToolRender {
+            val s = steps.single()
+            val add = (s.amount * 60).toInt()
+            val out = IntArray(source.px.size) { i ->
+                val x = i % source.w
+                val y = i / source.w
+                val inside = s.mode != ToolMode.MANUAL || leak || s.strokes.any { st -> st.points.any { p -> (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) <= st.radius * st.radius } }
+                val c = source.px[i]
+                if (!inside) c else {
+                    val r = (((c shr 16) and 255) + add).coerceIn(0, 255)
+                    val g = (((c shr 8) and 255) + add).coerceIn(0, 255)
+                    val b = ((c and 255) + add).coerceIn(0, 255)
+                    (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                }
+            }
+            return ToolRender(out, applied = true, backend = "fake", millis = 3, faces = 1)
+        }
+
+        override fun modelReady(task: ModelTask): Boolean = false
+    }
+
+    private fun case(tool: EditTool, mode: ToolMode) = plan.first { it.exec == CaseExec.TOOL_RENDER && it.params["tool"] == tool.name && it.params["mode"] == mode.name }
+
+    @Test
+    fun exposureGoesBrighter() = runBlocking {
+        val out = ToolCases.run(case(EditTool.EXPOSURE, ToolMode.AUTO), FakeEditor(), chart, chart, chart)
+        assertEquals(out.judgement.toString(), CaseStatus.PASS, out.judgement.status)
+        assertEquals(1, out.images.size)
+    }
+
+    @Test
+    fun paintedToolMustStayInside() = runBlocking {
+        val c = plan.first { it.exec == CaseExec.TOOL_RENDER && it.params["mode"] == ToolMode.MANUAL.name && it.area == TestArea.TOOL }
+        val good = ToolCases.run(c, FakeEditor(), chart, chart, chart)
+        assertEquals(good.judgement.toString(), CaseStatus.PASS, good.judgement.status)
+        val bad = ToolCases.run(c, FakeEditor(leak = true), chart, chart, chart)
+        assertEquals(CaseStatus.WARN, bad.judgement.status)
+        assertTrue(bad.judgement.problems.any { "outside" in it })
+    }
+
+    @Test
+    fun aiToolWithoutModelIsSkipped() = runBlocking {
+        val c = plan.first { it.area == TestArea.AI && it.config["kind"] == "AI" }
+        assertEquals(CaseStatus.SKIP, ToolCases.run(c, FakeEditor(), chart, chart, chart).judgement.status)
+    }
+
+    @Test
+    fun everyToolCaseRuns() = runBlocking {
+        plan.filter { it.exec == CaseExec.TOOL_RENDER }.forEach { c ->
+            val out = ToolCases.run(c, FakeEditor(), chart, chart, chart)
+            assertTrue("${c.id} ${out.judgement}", out.judgement.status != CaseStatus.ERROR)
+        }
+    }
+
+    private object CpuProbe : EngineProbe {
+        override suspend fun mode() = "CPU (test)"
+        override suspend fun developTimed(w: Int, h: Int, settings: DevelopSettings): Long = 5
+        override suspend fun develop(source: Picture, settings: DevelopSettings) = ReferenceDeveloper.develop(source, settings)
+        override fun usedMemory() = 1L
+        override suspend fun encode(source: Picture, format: String, quality: Int) = Encoded(1000, 10, 5, source.px.copyOf())
+    }
+
+    @Test
+    fun engineAndExportCasesRun() = runBlocking {
+        plan.filter { it.area == TestArea.ENGINE || it.area == TestArea.EXPORT }.forEach { c ->
+            val out = EngineCases.run(c, CpuProbe, chart, chart)
+            assertTrue("${c.id} ${out.judgement}", out.judgement.status != CaseStatus.ERROR)
+        }
+        val gpu = EngineCases.run(plan.first { it.id == "ENG-01" }, CpuProbe, chart, null)
+        assertEquals(CaseStatus.WARN, gpu.judgement.status)
+        assertEquals(DevelopParam.EXPOSURE, DevelopParam.valueOf("EXPOSURE"))
+    }
+}

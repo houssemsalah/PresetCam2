@@ -1,0 +1,365 @@
+package com.presetcam.processing.selftest
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import com.presetcam.BuildConfig
+import com.presetcam.ai.DeviceProfiler
+import com.presetcam.ai.ModelStore
+import com.presetcam.camera.CameraEngine
+import com.presetcam.camera.LensFacing
+import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.domain.ai.ModelTask
+import com.presetcam.domain.develop.DevelopSettings
+import com.presetcam.domain.edit.EditStep
+import com.presetcam.domain.edit.Frame
+import com.presetcam.domain.selftest.CameraCases
+import com.presetcam.domain.selftest.CameraHost
+import com.presetcam.domain.selftest.CaseExec
+import com.presetcam.domain.selftest.CaseExecutor
+import com.presetcam.domain.selftest.CaseOutcome
+import com.presetcam.domain.selftest.EngineCases
+import com.presetcam.domain.selftest.EngineProbe
+import com.presetcam.domain.selftest.Encoded
+import com.presetcam.domain.selftest.FullTestPlan
+import com.presetcam.domain.selftest.FullTestRunner
+import com.presetcam.domain.selftest.ImageCases
+import com.presetcam.domain.selftest.PhotoCopy
+import com.presetcam.domain.selftest.Picture
+import com.presetcam.domain.selftest.PictureDeveloper
+import com.presetcam.domain.selftest.RunInfo
+import com.presetcam.domain.selftest.ScreenProbe
+import com.presetcam.domain.selftest.TestCase
+import com.presetcam.domain.selftest.TestChart
+import com.presetcam.domain.selftest.ToolCases
+import com.presetcam.domain.selftest.ToolRender
+import com.presetcam.domain.selftest.ToolRenderer
+import com.presetcam.domain.selftest.UxCases
+import com.presetcam.domain.selftest.Verdicts
+import com.presetcam.processing.DevelopEngine
+import com.presetcam.processing.PhotoEditor
+import com.presetcam.ui.describe
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * The full self-test for the whole app (Settings > Diagnostics > Full self-test): the plan, the
+ * runner that works through it, the store on disk and the phone's side of every case. It lives
+ * as long as the app, so a run carries on while the screens change; the camera screen and the
+ * app's window plug in their parts ([camera], [screens]) while they are open.
+ */
+class FullTestHub(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val diagnostics: DiagnosticsLog,
+    private val cameraEngine: CameraEngine,
+) {
+    val plan: List<TestCase> = FullTestPlan.build()
+    val store: FullTestStore = FullTestStore(context)
+
+    /** The camera, while the camera screen is open. */
+    @Volatile var camera: CameraHost? = null
+
+    /** Reads the app's screens, while the window is open. */
+    @Volatile var screens: ScreenProbe? = null
+
+    private val develop = DevelopEngine(diagnostics)
+    private val models = ModelStore(context, diagnostics)
+    private val editor by lazy { PhotoEditor(context, models, DeviceProfiler(context), diagnostics) }
+    private val pictures = Mutex()
+    private var chart: Picture? = null
+    private var samples: List<Picture>? = null
+    private var installed: Set<ModelTask>? = null
+
+    val runner: FullTestRunner = FullTestRunner(plan, store, scope, ::executorFor, ::newInfo)
+
+    /** Reads the last run; one that was running when the app closed shows as paused. */
+    fun start() {
+        scope.launch(Dispatchers.IO) { runner.restore() }
+        // The camera is put back as the person had it as soon as the run leaves the camera cases.
+        scope.launch {
+            runner.screen.distinctUntilChanged().collect { s ->
+                if (s != FullTestPlan.Screen.CAMERA) runCatching { camera?.restore() }
+            }
+        }
+        scope.launch {
+            runner.snapshot.collect { snap -> if (snap != null && !runner.running) runCatching { camera?.restore() } }
+        }
+    }
+
+    /** Writes the reports and packs the run, as it is now, into one zip to share. */
+    suspend fun export(): File? = withContext(Dispatchers.IO) {
+        val snap = runner.snapshot.value ?: return@withContext null
+        store.export(plan, snap, diagnostics.report(DIAGNOSTICS_CHARS))
+    }
+
+    suspend fun reportFile(): File? = withContext(Dispatchers.IO) {
+        val snap = runner.snapshot.value ?: return@withContext null
+        store.reportFile(plan, snap)
+    }
+
+    private fun newInfo(): RunInfo {
+        val m = context.resources.displayMetrics
+        return RunInfo(
+            runId = store.newRunId(),
+            startedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()),
+            appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            device = "${Build.MANUFACTURER} ${Build.MODEL}",
+            android = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+            screen = "${m.widthPixels} x ${m.heightPixels} px, ${m.densityDpi} dpi",
+            planVersion = FullTestPlan.VERSION,
+            caseCount = plan.size,
+        )
+    }
+
+    private fun executorFor(exec: CaseExec): CaseExecutor? = when (exec) {
+        CaseExec.CAMERA_PHOTO, CaseExec.CAMERA_VIDEO, CaseExec.CAMERA_FRONT, CaseExec.CAMERA_SWITCH,
+        CaseExec.CAMERA_PANORAMA, CaseExec.PRESET_SHOT,
+        -> CaseExecutor { case, _ -> CameraCases.run(case, camera) }
+        CaseExec.PRESET_CHECK -> CaseExecutor { case, _ ->
+            ImageCases.presetCheck(case, cameraEngine.capabilities(LensFacing.BACK)) { it.describe() }
+        }
+        CaseExec.PRESET_RENDER -> CaseExecutor { case, _ -> withContext(Dispatchers.Default) { ImageCases.presetRender(case, chart(), samples(), protectSkin = true) } }
+        CaseExec.LOOK_RENDER -> CaseExecutor { case, _ -> withContext(Dispatchers.Default) { ImageCases.look(case, chart(), samples()) } }
+        CaseExec.DEVELOP_PARAM -> CaseExecutor { case, _ -> ImageCases.developParam(case, gpu, chart()) }
+        CaseExec.DEVELOP_COMBO -> CaseExecutor { case, _ -> ImageCases.developCombo(case, gpu, chart(), samples()) }
+        CaseExec.TOOL_RENDER -> CaseExecutor { case, _ -> ToolCases.run(case, tools, chart(), sample("astronaut"), sample("coffee")) }
+        CaseExec.EXPORT_FORMAT, CaseExec.ENGINE_GPU, CaseExec.ENGINE_LARGE, CaseExec.ENGINE_REPEAT, CaseExec.ENGINE_MEMORY ->
+            CaseExecutor { case, _ -> EngineCases.run(case, probe, chart(), sample("rocket")) }
+        CaseExec.UX_SCREEN -> CaseExecutor { case, _ ->
+            val screen = FullTestPlan.Screen.valueOf(case.params.getValue("screen"))
+            val probe = screens ?: return@CaseExecutor CaseOutcome.skip("The app's window is not open", "Keep PresetCam open while the test runs")
+            UxCases.run(case, probe.read(screen))
+        }
+        CaseExec.USABILITY_RULE -> CaseExecutor { case, context ->
+            CaseOutcome(Verdicts.usability(FullTestPlan.Rule.valueOf(case.params.getValue("rule")), context.results))
+        }
+    }
+
+    // --- Pictures ---------------------------------------------------------------------------------------------
+
+    private suspend fun chart(): Picture = pictures.withLock {
+        chart ?: Picture("chart", TestChart.render(CHART_W, CHART_H), CHART_W, CHART_H).also { chart = it }
+    }
+
+    private suspend fun samples(): List<Picture> = pictures.withLock {
+        samples ?: withContext(Dispatchers.IO) {
+            SAMPLES.mapNotNull { name -> decodeAsset(name)?.let { toPicture(name.substringBefore('.'), it, SAMPLE_SIDE) } }
+        }.also { samples = it }
+    }
+
+    private suspend fun sample(name: String): Picture? = samples().firstOrNull { it.name == name }
+
+    private fun decodeAsset(name: String): Bitmap? = runCatching {
+        context.assets.open("selftest/$name").use { BitmapFactory.decodeStream(it) }
+    }.getOrNull()
+
+    /** A copy of a saved camera photo: a small picture to measure and a JPEG for the report. */
+    suspend fun copyPhoto(uri: Uri, name: String): PhotoCopy? = withContext(Dispatchers.IO) {
+        val runId = runner.snapshot.value?.info?.runId ?: return@withContext null
+        runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            val w = bounds.outWidth
+            val h = bounds.outHeight
+            if (w <= 0 || h <= 0) return@runCatching null
+            var sample = 1
+            while (maxOf(w, h) / (sample * 2) >= PHOTO_SIDE) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return@runCatching null
+            val small = scaleDown(bmp, PHOTO_SIDE)
+            val saved = store.saveJpeg(runId, "${runner.snapshot.value?.current ?: "shot"}_$name", small)
+            val picture = toPicture(name, small, PHOTO_SIDE)
+            if (small !== bmp) bmp.recycle()
+            small.recycle()
+            PhotoCopy(picture, saved, w, h)
+        }.getOrNull()
+    }
+
+    // --- The phone's engine ------------------------------------------------------------------------------------
+
+    /** The editor's develop engine (GPU when it starts), as the picture cases use it. */
+    private val gpu = object : PictureDeveloper {
+        override val name: String get() = develop.mode
+        override val isReference: Boolean = false
+
+        override suspend fun develop(source: Picture, settings: DevelopSettings): IntArray {
+            develop.start()
+            val bmp = toBitmap(source)
+            val analysis = develop.analyse(bmp)
+            val out = develop.develop(bmp, settings, analysis, source.w, source.h)
+            val px = pixelsOf(out)
+            bmp.recycle()
+            out.recycle()
+            return px
+        }
+    }
+
+    private val probe = object : EngineProbe {
+        override suspend fun mode(): String {
+            develop.start()
+            return develop.mode
+        }
+
+        override suspend fun developTimed(w: Int, h: Int, settings: DevelopSettings): Long {
+            develop.start()
+            val bmp = withContext(Dispatchers.Default) {
+                val small = TestChart.render(CHART_W, CHART_H)
+                val src = Bitmap.createBitmap(small, CHART_W, CHART_H, Bitmap.Config.ARGB_8888)
+                Bitmap.createScaledBitmap(src, w, h, true).also { if (it !== src) src.recycle() }
+            }
+            val analysis = develop.analyse(bmp)
+            val t = System.nanoTime()
+            val out = develop.develop(bmp, settings, analysis, w, h, tile = LARGE_TILE)
+            val ms = (System.nanoTime() - t) / 1_000_000
+            out.recycle()
+            bmp.recycle()
+            develop.trim()
+            return ms
+        }
+
+        override suspend fun develop(source: Picture, settings: DevelopSettings): IntArray = gpu.develop(source, settings)
+
+        override fun usedMemory(): Long {
+            val rt = Runtime.getRuntime()
+            System.gc()
+            return rt.totalMemory() - rt.freeMemory() + android.os.Debug.getNativeHeapAllocatedSize()
+        }
+
+        override suspend fun encode(source: Picture, format: String, quality: Int): Encoded? = withContext(Dispatchers.Default) {
+            // The photo is enlarged to 12 MP so the times are those of a real save.
+            val small = toBitmap(source)
+            val big = Bitmap.createScaledBitmap(small, EXPORT_W, EXPORT_H, true)
+            small.recycle()
+            val fmt = when (format) {
+                "PNG" -> Bitmap.CompressFormat.PNG
+                "WEBP_LOSSLESS" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSLESS else return@withContext null
+                "WEBP_LOSSY" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else return@withContext null
+                else -> Bitmap.CompressFormat.JPEG
+            }
+            val bytes = ByteArrayOutputStream()
+            val t0 = System.nanoTime()
+            val ok = big.compress(fmt, quality, bytes)
+            val encodeMs = (System.nanoTime() - t0) / 1_000_000
+            if (!ok) {
+                big.recycle()
+                return@withContext null
+            }
+            val data = bytes.toByteArray()
+            val t1 = System.nanoTime()
+            val back = BitmapFactory.decodeByteArray(data, 0, data.size)
+            val decodeMs = (System.nanoTime() - t1) / 1_000_000
+            // Compared at the source's size: the encoder's error, not the enlargement's.
+            val original = Bitmap.createScaledBitmap(big, source.w, source.h, true)
+            val decoded = back?.let { Bitmap.createScaledBitmap(it, source.w, source.h, true) }
+            val px = decoded?.let { pixelsOf(it) }
+            val ref = pixelsOf(original)
+            big.recycle()
+            back?.recycle()
+            original.recycle()
+            decoded?.recycle()
+            // The decoded copy is judged against the original after the same resize.
+            Encoded(data.size.toLong(), encodeMs, decodeMs, px?.let { remap(it, ref, source.px) })
+        }
+    }
+
+    /** Expresses [decoded] relative to [source] by the resize's own difference, so only the codec's error is left. */
+    private fun remap(decoded: IntArray, resized: IntArray, source: IntArray): IntArray = IntArray(decoded.size) { i ->
+        fun ch(c: Int, s: Int) = (c shr s) and 255
+        val a = decoded[i]
+        val b = resized[i]
+        val c = source[i]
+        val r = (ch(c, 16) + ch(a, 16) - ch(b, 16)).coerceIn(0, 255)
+        val g = (ch(c, 8) + ch(a, 8) - ch(b, 8)).coerceIn(0, 255)
+        val bl = (ch(c, 0) + ch(a, 0) - ch(b, 0)).coerceIn(0, 255)
+        (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
+    }
+
+    private val tools = object : ToolRenderer {
+        override suspend fun render(source: Picture, steps: List<EditStep>): ToolRender {
+            val bmp = toBitmap(source)
+            val faces = editor.findFaces(bmp)
+            val accepted = installedModels()
+            val t = System.nanoTime()
+            val result = editor.render(bmp, Frame(0f, 0f, 1f), faces, steps, accepted, checkIdentity = true)
+            val ms = (System.nanoTime() - t) / 1_000_000
+            val out = if (result.bitmap.width == source.w && result.bitmap.height == source.h) result.bitmap else Bitmap.createScaledBitmap(result.bitmap, source.w, source.h, true)
+            val px = pixelsOf(out)
+            val report = result.reports.lastOrNull()
+            if (out !== result.bitmap) out.recycle()
+            result.bitmap.recycle()
+            bmp.recycle()
+            return ToolRender(
+                pixels = px,
+                applied = report?.applied ?: true,
+                note = listOfNotNull(report?.note, report?.fidelity, report?.identity).joinToString("; ").ifBlank { null },
+                backend = report?.backend,
+                millis = report?.millis?.takeIf { it > 0 } ?: ms,
+                faces = result.faces.size,
+            )
+        }
+
+        override fun modelReady(task: ModelTask): Boolean = installed?.contains(task) == true
+    }
+
+    private val installedLock = Mutex()
+    private var installedMap: Map<ModelTask, com.presetcam.domain.ai.AcceptedModel>? = null
+
+    /** The AI models already on the phone; the test reads the saved list and never downloads. */
+    private suspend fun installedModels(): Map<ModelTask, com.presetcam.domain.ai.AcceptedModel> = installedLock.withLock {
+        installedMap ?: run {
+            val ready = runCatching { models.manifest(refresh = false) }.getOrNull() as? ModelStore.ManifestResult.Ready
+            val map = ready?.check?.accepted?.filter { models.isInstalled(it) }?.associateBy { it.spec.task }.orEmpty()
+            installed = map.keys
+            installedMap = map
+            map
+        }
+    }
+
+    init {
+        scope.launch(Dispatchers.IO) { runCatching { installedModels() } }
+    }
+
+    private companion object {
+        const val CHART_W = 384
+        const val CHART_H = 288
+        const val SAMPLE_SIDE = 512
+        const val PHOTO_SIDE = 1024
+        const val EXPORT_W = 4000
+        const val EXPORT_H = 3000
+        const val LARGE_TILE = 1024
+        const val DIAGNOSTICS_CHARS = 200_000
+        val SAMPLES = listOf("astronaut.png", "coffee.png", "chelsea.png", "rocket.jpg")
+
+        fun toBitmap(p: Picture): Bitmap = Bitmap.createBitmap(p.px, 0, p.w, p.w, p.h, Bitmap.Config.ARGB_8888).copy(Bitmap.Config.ARGB_8888, true)
+
+        fun pixelsOf(b: Bitmap): IntArray = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+
+        fun scaleDown(b: Bitmap, side: Int): Bitmap {
+            val long = maxOf(b.width, b.height)
+            if (long <= side) return b
+            val k = side.toFloat() / long
+            return Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
+        }
+
+        fun toPicture(name: String, b: Bitmap, side: Int): Picture {
+            val s = scaleDown(b, side)
+            val px = pixelsOf(s)
+            val p = Picture(name, px, s.width, s.height)
+            if (s !== b) s.recycle()
+            return p
+        }
+    }
+}

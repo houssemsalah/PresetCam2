@@ -2486,6 +2486,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         guarded("Highlight priority") { boundCamera.cameraControl.setExposureCompensationIndex(evIndex(state, presetEvThirds + thirds)).await() }
     }
 
+    /** The zoom the bound camera reports now, for the self-test's zoom timing. */
+    fun boundZoomRatio(): Float? = camera?.cameraInfo?.zoomState?.value?.zoomRatio
+
     /** Zoom alone on the hold-to-record session (the logical camera), clamped to its range. */
     private suspend fun applyQuickTakeZoom(plan: ExposurePlan, caps: CameraCapabilities) {
         val bound = camera ?: return

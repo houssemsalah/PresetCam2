@@ -77,6 +77,12 @@ class AppContainer(context: Context) {
     val cameraExtras: CameraExtrasController =
         CameraExtrasController(context.applicationContext, proVideoRepository, cameraEngine, locationTagger, diagnostics)
 
+    /** The full self-test (Settings > Diagnostics); app-wide so a run carries on as the screens change. */
+    val fullTest: com.presetcam.processing.selftest.FullTestHub by lazy {
+        com.presetcam.processing.selftest.FullTestHub(appContext, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), diagnostics, cameraEngine)
+            .also { it.start() }
+    }
+
     /** Battery care follows its switch; the kept backup is refreshed once per app start if something changed. */
     fun startBackgroundCare() {
         // R-051: hold a short foreground service while photos finish, so leaving the app mid-merge keeps them.

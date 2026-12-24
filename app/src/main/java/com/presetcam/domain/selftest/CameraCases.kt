@@ -27,6 +27,9 @@ data class PhotoShot(
     val note: String? = null,
 )
 
+/** The report's copy of a saved photo: a small picture for the measurements and the saved file. */
+data class PhotoCopy(val picture: Picture?, val savedImage: String?, val widthPx: Int, val heightPx: Int)
+
 /** One clip the self-test asks the camera for. */
 data class VideoRequest(val mode: ShootingMode, val seconds: Int, val presetId: String? = null)
 

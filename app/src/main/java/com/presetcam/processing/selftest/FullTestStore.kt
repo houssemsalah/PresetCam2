@@ -25,7 +25,7 @@ import java.util.zip.ZipOutputStream
  * finished case, appended as each ends) and `images/`. Every case is on disk the moment it ends, so
  * a run killed half way resumes at the first case with no result.
  */
-class FullTestStore(private val context: Context) {
+class FullTestStore(private val context: Context) : com.presetcam.domain.selftest.RunStore {
     private val root: File get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "probe/fulltest")
     private val pointer: File get() = File(context.filesDir, "fulltest-current.txt")
 
@@ -39,7 +39,7 @@ class FullTestStore(private val context: Context) {
     fun imagesDir(runId: String): File = File(dir(runId), IMAGES).also { it.mkdirs() }
 
     /** The last run, as it was saved; null when there is none or it can't be read. */
-    fun loadCurrent(): RunSnapshot? {
+    override fun loadCurrent(): RunSnapshot? {
         val id = runCatching { pointer.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
         val dir = File(root, id)
         val state = runCatching { JSON.decodeFromString(State.serializer(), File(dir, STATE).readText()) }.getOrNull() ?: return null
@@ -55,14 +55,14 @@ class FullTestStore(private val context: Context) {
         return all.associateBy { it.id }.values.toList()
     }
 
-    fun begin(info: RunInfo) {
+    override fun begin(info: RunInfo) {
         val dir = dir(info.runId)
         File(dir, RESULTS).delete()
         pointer.writeText(info.runId)
         saveState(RunSnapshot(info, RunPhase.RUNNING, emptyList()))
     }
 
-    fun saveState(snap: RunSnapshot) {
+    override fun saveState(snap: RunSnapshot) {
         val dir = dir(snap.info.runId)
         val tmp = File(dir, "$STATE.tmp")
         tmp.writeText(JSON.encodeToString(State.serializer(), State(snap.info, snap.phase, snap.current, snap.activeMs, snap.note)))
@@ -72,12 +72,12 @@ class FullTestStore(private val context: Context) {
         }
     }
 
-    fun append(runId: String, result: CaseResult) {
+    override fun append(runId: String, result: CaseResult) {
         File(dir(runId), RESULTS).appendText(JSON.encodeToString(CaseResult.serializer(), result) + "\n")
     }
 
     /** Saves [picture] as a PNG under the run's images; returns its path relative to the run folder. */
-    fun saveImage(runId: String, picture: Picture): String? = try {
+    override fun saveImage(runId: String, picture: Picture): String? = try {
         val bitmap = Bitmap.createBitmap(picture.px, 0, picture.w, picture.w, picture.h, Bitmap.Config.ARGB_8888)
         val name = picture.name.replace(Regex("[^A-Za-z0-9_.-]"), "_") + ".png"
         File(imagesDir(runId), name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
