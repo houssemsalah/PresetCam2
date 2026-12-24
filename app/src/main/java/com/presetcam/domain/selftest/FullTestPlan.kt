@@ -18,6 +18,13 @@ import java.util.Locale
  * carry on after an update and lets two reports be compared case by case.
  */
 object FullTestPlan {
+    /**
+     * The quick run: the first [perGroup] cases of each kind in each area (and two preset shots),
+     * so every area and kind of check runs once or twice in a few minutes.
+     */
+    fun quick(plan: List<TestCase>, perGroup: Int = 2): Set<String> =
+        plan.groupBy { it.area to it.kind }.values.flatMap { it.take(if (it.first().area == TestArea.PRESET_CAPTURE) 2 else perGroup) }.mapTo(LinkedHashSet()) { it.id }
+
     /** Bump when a case's meaning changes, so an old paused run is not resumed with new cases under old ids. */
     const val VERSION: Int = 1
 

@@ -98,4 +98,13 @@ class FullTestPlanTest {
         assertEquals(plan.size + 1, csv.trim().lines().size)
         assertEquals(RunCounts(plan.size, 0, 0, 1, 0, 0), FullTestReport.counts(plan, snap))
     }
+
+    @Test
+    fun quickRunCoversEveryAreaAndKindInAFewCases() {
+        val quick = FullTestPlan.quick(plan)
+        assertTrue("quick is a small part of the plan (${quick.size})", quick.size in 30..plan.size / 3)
+        val groups = plan.map { it.area to it.kind }.toSet()
+        val covered = plan.filter { it.id in quick }.map { it.area to it.kind }.toSet()
+        assertEquals(groups, covered)
+    }
 }

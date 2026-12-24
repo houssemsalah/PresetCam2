@@ -80,12 +80,17 @@ class FullTestRunner(
             (s.phase == RunPhase.PAUSED || s.phase == RunPhase.STOPPED) && left(s).isNotEmpty()
     }
 
-    /** Starts a new run from the first case; [only] limits it to some areas. */
-    fun startNew(only: Set<TestArea>? = null) {
+    /**
+     * Starts a new run from the first case; [only] limits it to some areas, and [quick] to a few
+     * cases of each kind in each area (see [FullTestPlan.quick]).
+     */
+    fun startNew(only: Set<TestArea>? = null, quick: Boolean = false) {
         if (running) return
         val info = newInfo()
-        val skipped = if (only == null) emptyList() else plan.filter { it.area !in only }.map {
-            CaseResult(it.id, CaseStatus.SKIP, "Not part of this run", remarks = listOf("Left out when the run was started"), startedAt = clock())
+        val keep = if (quick) FullTestPlan.quick(plan) else null
+        val skipped = plan.filter { (only != null && it.area !in only) || (keep != null && it.id !in keep) }.map {
+            val why = if (only != null && it.area !in only) "Left out when the run was started" else "Left out of the quick run; a full run tests it"
+            CaseResult(it.id, CaseStatus.SKIP, "Not part of this run", remarks = listOf(why), startedAt = clock())
         }
         store.begin(info)
         skipped.forEach { store.append(info.runId, it) }

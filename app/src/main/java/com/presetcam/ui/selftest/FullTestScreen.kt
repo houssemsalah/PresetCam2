@@ -178,6 +178,10 @@ fun FullTestScreen(hub: FullTestHub, onBack: () -> Unit) {
                         val chosen = TestArea.entries.filter { it.name in areas }.toSet()
                         hub.runner.startNew(if (chosen.size == TestArea.entries.size) null else chosen)
                     },
+                    onQuick = {
+                        val chosen = TestArea.entries.filter { it.name in areas }.toSet()
+                        hub.runner.startNew(if (chosen.size == TestArea.entries.size) null else chosen, quick = true)
+                    },
                     onPause = { hub.runner.pause() },
                     onResume = { hub.runner.resume() },
                     onStop = { hub.runner.stop() },
@@ -289,6 +293,7 @@ private fun Actions(
     running: Boolean,
     canResume: Boolean,
     onStart: () -> Unit,
+    onQuick: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
@@ -306,6 +311,7 @@ private fun Actions(
             }
             if (running) TextAction("Stop", onStop)
             if (canResume) TextAction("Start new", onStart)
+            if (!running) TextAction("Quick run", onQuick)
         }
         if (snap != null) {
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
