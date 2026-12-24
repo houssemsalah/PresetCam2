@@ -165,9 +165,16 @@ class FullTestHub(
         context.assets.open("selftest/$name").use { BitmapFactory.decodeStream(it) }
     }.getOrNull()
 
-    /** A copy of a saved camera photo: a small picture to measure and a JPEG for the report. */
-    suspend fun copyPhoto(uri: Uri, name: String): PhotoCopy? = withContext(Dispatchers.IO) {
+    /**
+     * A copy of a saved camera photo: a small picture to measure, a JPEG for the report and two
+     * 100% crops of the full-size photo (centre and top-left corner). Every file the shot saved
+     * (JPEG, and DNG with RAW) is listed in the run, so Full-size photos can pack the originals.
+     */
+    suspend fun copyPhoto(uris: List<Uri>, name: String): PhotoCopy? = withContext(Dispatchers.IO) {
         val runId = runner.snapshot.value?.info?.runId ?: return@withContext null
+        val caseId = runner.snapshot.value?.current ?: "shot"
+        uris.forEachIndexed { i, u -> runCatching { store.addOriginal(runId, caseId, if (i == 0) name else "${name}_$i", u.toString()) } }
+        val uri = uris.firstOrNull() ?: return@withContext null
         runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -183,8 +190,36 @@ class FullTestHub(
             val picture = toPicture(name, small, PHOTO_SIDE)
             if (small !== bmp) bmp.recycle()
             small.recycle()
-            PhotoCopy(picture, saved, w, h)
+            val crops = listOf("centre" to android.graphics.Rect((w - CROP) / 2, (h - CROP) / 2, (w + CROP) / 2, (h + CROP) / 2), "corner" to android.graphics.Rect(0, 0, CROP, CROP))
+                .mapNotNull { (where, r) -> crop(uri, r, w, h)?.let { c -> store.saveJpeg(runId, "${caseId}_${name}_100pct_$where", c, CROP_QUALITY).also { c.recycle() } } }
+            PhotoCopy(picture, saved, w, h, crops)
         }.getOrNull()
+    }
+
+    /** A full-resolution piece of the photo, for the 100% crops. */
+    private fun crop(uri: Uri, r: android.graphics.Rect, w: Int, h: Int): Bitmap? = runCatching {
+        val box = android.graphics.Rect(r.left.coerceAtLeast(0), r.top.coerceAtLeast(0), r.right.coerceAtMost(w), r.bottom.coerceAtMost(h))
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val decoder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                android.graphics.BitmapRegionDecoder.newInstance(input)
+            } else {
+                @Suppress("DEPRECATION")
+                android.graphics.BitmapRegionDecoder.newInstance(input, false)
+            } ?: return@use null
+            try { decoder.decodeRegion(box, null) } finally { decoder.recycle() }
+        }
+    }.getOrNull()
+
+    /**
+     * Packs every original photo of the run (full size, as saved) into Downloads/PresetCam self-test:
+     * one zip with the whole report too (for Drive), or with [split] numbered zips under 28 MB each,
+     * so each part can be sent on its own in a chat. Each part says which case, mode, zoom, preset and settings made each file.
+     */
+    suspend fun exportFullSize(split: Boolean): FullTestStore.FullSizeExport? = withContext(Dispatchers.IO) {
+        val snap = runner.snapshot.value ?: return@withContext null
+        // The reports in the run folder are brought up to date first, so the one-file export holds them.
+        store.export(plan, snap, diagnostics.report(DIAGNOSTICS_CHARS))
+        store.exportFullSize(plan, snap, split)
     }
 
     // --- The phone's engine ------------------------------------------------------------------------------------
@@ -336,6 +371,8 @@ class FullTestHub(
         const val CHART_H = 288
         const val SAMPLE_SIDE = 512
         const val PHOTO_SIDE = 1024
+        const val CROP = 1024
+        const val CROP_QUALITY = 95
         const val EXPORT_W = 4000
         const val EXPORT_H = 3000
         const val LARGE_TILE = 1024

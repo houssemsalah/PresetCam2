@@ -1448,11 +1448,11 @@ class CameraViewModel(
      * The camera as the full self-test drives it (Settings > Diagnostics > Full self-test). [copy]
      * turns a saved photo into the report's picture and copy.
      */
-    fun fullTestHost(copy: suspend (Uri, String) -> com.presetcam.domain.selftest.PhotoCopy?): com.presetcam.domain.selftest.CameraHost =
+    fun fullTestHost(copy: suspend (List<Uri>, String) -> com.presetcam.domain.selftest.PhotoCopy?): com.presetcam.domain.selftest.CameraHost =
         FullTestCamera(copy)
 
     private inner class FullTestCamera(
-        private val copy: suspend (Uri, String) -> com.presetcam.domain.selftest.PhotoCopy?,
+        private val copy: suspend (List<Uri>, String) -> com.presetcam.domain.selftest.PhotoCopy?,
     ) : com.presetcam.domain.selftest.CameraHost {
         override val minZoom: Float get() = uiState.value.capabilities?.minZoom ?: 1f
         override val maxZoom: Float get() = uiState.value.capabilities?.maxZoom ?: 1f
@@ -1545,7 +1545,7 @@ class CameraViewModel(
                     val uri = outcome.uris.firstOrNull()
                     uri?.let { u -> edit.update { it.copy(lastCapture = outcome.uris.lastOrNull() ?: u) } }
                     refreshStorage()
-                    val copied = uri?.let { copy(it, "${mode.name.lowercase(java.util.Locale.US)}_${zoomName(zoom)}") }
+                    val copied = uri?.let { copy(outcome.uris, "${mode.name.lowercase(java.util.Locale.US)}_${zoomName(zoom)}") }
                     com.presetcam.domain.selftest.PhotoShot(
                         saved = uri != null,
                         error = if (uri == null) "Saved with no file" else null,
@@ -1553,6 +1553,7 @@ class CameraViewModel(
                         heightPx = copied?.heightPx ?: 0,
                         picture = copied?.picture,
                         savedImage = copied?.savedImage,
+                        crops = copied?.crops.orEmpty(),
                         timings = timings,
                         lensId = lens,
                         format = plan.preset.photoFormat.name,

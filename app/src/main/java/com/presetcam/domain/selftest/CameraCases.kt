@@ -20,6 +20,8 @@ data class PhotoShot(
     val picture: Picture? = null,
     /** The report's copy of the photo, already saved in the run folder. */
     val savedImage: String? = null,
+    /** 100% crops of the full-size photo (centre and a corner), saved in the run folder. */
+    val crops: List<String> = emptyList(),
     val timings: Map<String, Long> = emptyMap(),
     val lensId: String? = null,
     val format: String? = null,
@@ -28,7 +30,7 @@ data class PhotoShot(
 )
 
 /** The report's copy of a saved photo: a small picture for the measurements and the saved file. */
-data class PhotoCopy(val picture: Picture?, val savedImage: String?, val widthPx: Int, val heightPx: Int)
+data class PhotoCopy(val picture: Picture?, val savedImage: String?, val widthPx: Int, val heightPx: Int, val crops: List<String> = emptyList())
 
 /** One clip the self-test asks the camera for. */
 data class VideoRequest(val mode: ShootingMode, val seconds: Int, val presetId: String? = null)
@@ -171,7 +173,7 @@ object CameraCases {
             if (pic != null) add("Noise %.1f".format(Locale.US, PixelStats.noise(pic.px, pic.w, pic.h, PixelRect.whole(pic.w, pic.h))))
         }
         val metrics = j.metrics + ("silent" to if (shot.silent) 1.0 else 0.0)
-        return CaseOutcome(j.copy(remarks = j.remarks + extra, metrics = metrics), shot.timings, savedImages = listOfNotNull(shot.savedImage))
+        return CaseOutcome(j.copy(remarks = j.remarks + extra, metrics = metrics), shot.timings, savedImages = listOfNotNull(shot.savedImage) + shot.crops)
     }
 
     private suspend fun switching(host: CameraHost): CaseOutcome {

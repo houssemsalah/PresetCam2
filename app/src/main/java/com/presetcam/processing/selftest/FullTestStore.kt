@@ -89,10 +89,10 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
         null
     }
 
-    /** Saves a JPEG copy of [bitmap] (a camera photo, at most 1600 px) under the run's images. */
-    fun saveJpeg(runId: String, name: String, bitmap: Bitmap): String? = try {
+    /** Saves a JPEG copy of [bitmap] (a camera photo, or a 100% crop of one) under the run's images. */
+    fun saveJpeg(runId: String, name: String, bitmap: Bitmap, quality: Int = 88): String? = try {
         val safe = name.replace(Regex("[^A-Za-z0-9_.-]"), "_") + ".jpg"
-        File(imagesDir(runId), safe).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        File(imagesDir(runId), safe).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
         "$IMAGES/$safe"
     } catch (e: IOException) {
         null
@@ -123,6 +123,133 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
         return zip
     }
 
+    /** Notes a file a camera case saved (by its content address), for the full-size export. */
+    fun addOriginal(runId: String, caseId: String, name: String, uri: String) {
+        File(dir(runId), ORIGINALS).appendText(listOf(caseId, name, uri).joinToString("\t") + "\n")
+    }
+
+    /** What the full-size export wrote: the parts, where, and anything it could not read. */
+    data class FullSizeExport(val parts: List<String>, val files: Int, val bytes: Long, val missing: Int, val folder: String)
+
+    /**
+     * Packs the run's original camera files, full size and untouched, into numbered zips of at most
+     * [PART_LIMIT] bytes in Downloads/[FOLDER]. Each part holds its own manifest.txt (case, title,
+     * mode, zoom, preset and every setting of the case, size in pixels and bytes), so a part makes
+     * sense when sent alone. A file bigger than a part goes in a part of its own.
+     */
+    fun exportFullSize(plan: List<TestCase>, snap: RunSnapshot, split: Boolean): FullSizeExport {
+        val runId = snap.info.runId
+        val cases = plan.associateBy { it.id }
+        val latest = FullTestReport.latest(snap)
+        val lines = File(dir(runId), ORIGINALS).takeIf { it.exists() }?.readLines().orEmpty().mapNotNull { line ->
+            line.split('\t').takeIf { it.size >= 3 }?.let { Triple(it[0], it[1], android.net.Uri.parse(it[2])) }
+        }.distinctBy { it.third }
+        val resolver = context.contentResolver
+        data class Item(val caseId: String, val name: String, val uri: android.net.Uri, val size: Long, val ext: String)
+        var missing = 0
+        val items = lines.mapNotNull { (caseId, name, uri) ->
+            val size = runCatching {
+                resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c -> if (c.moveToFirst()) c.getLong(0) else -1L } ?: -1L
+            }.getOrDefault(-1L)
+            if (size <= 0L) {
+                missing++
+                null
+            } else {
+                val ext = when (resolver.getType(uri)) {
+                    "image/x-adobe-dng", "image/dng" -> "dng"
+                    "image/heic", "image/heif" -> "heic"
+                    "image/png" -> "png"
+                    "video/mp4" -> "mp4"
+                    else -> "jpg"
+                }
+                Item(caseId, name, uri, size, ext)
+            }
+        }
+        // Greedy parts in case order, each under the limit (with room for the manifest).
+        val groups = mutableListOf<MutableList<Item>>()
+        var used = 0L
+        items.forEach { item ->
+            if (groups.isEmpty() || (split && used + item.size > PART_LIMIT - MANIFEST_ROOM)) {
+                groups += mutableListOf<Item>()
+                used = 0L
+            }
+            groups.last() += item
+            used += item.size
+        }
+        if (groups.isEmpty()) groups += mutableListOf<Item>()
+        val written = mutableListOf<String>()
+        val runDir = dir(runId)
+        groups.forEachIndexed { i, group ->
+            val partName = if (split) "PresetCam-fullsize_${runId}_part${i + 1}of${groups.size}.zip" else "PresetCam-fullsize_${runId}_all.zip"
+            val manifest = buildString {
+                appendLine("PresetCam self-test, full-size photos: part ${i + 1} of ${groups.size}")
+                appendLine("Run ${snap.info.runId}, ${snap.info.appVersion}, ${snap.info.device}, started ${snap.info.startedAt}")
+                appendLine("Files are the originals as the camera saved them (JPEG, and DNG for RAW), not re-encoded.")
+                if (!split) appendLine("The run's report, results and every test picture (100% crops, before and after strips) are in report/.")
+                appendLine()
+                group.forEach { item ->
+                    val tc = cases[item.caseId]
+                    val r = latest[item.caseId]
+                    appendLine("${item.caseId}_${item.name}.${item.ext}  (${item.size / 1024} KB)")
+                    tc?.let { appendLine("  ${it.title}") }
+                    tc?.config?.forEach { (k, v) -> appendLine("  $k: $v") }
+                    tc?.params?.forEach { (k, v) -> appendLine("  $k: $v") }
+                    r?.let { res ->
+                        appendLine("  result: ${res.status.label}. ${res.actual}")
+                        res.metrics["width_px"]?.let { appendLine("  width ${it.toInt()} px") }
+                        if (res.timingsMs.isNotEmpty()) appendLine("  timings: " + res.timingsMs.entries.joinToString(", ") { "${it.key} ${it.value} ms" })
+                    }
+                    appendLine()
+                }
+            }
+            val ok = writeDownload(partName) { out ->
+                ZipOutputStream(out.buffered()).use { zip ->
+                    zip.putNextEntry(ZipEntry("manifest.txt"))
+                    zip.write(manifest.toByteArray())
+                    zip.closeEntry()
+                    // The one-file export also carries the whole report, so nothing else is needed with it.
+                    if (!split) runDir.walkTopDown().filter { it.isFile && !it.name.endsWith(".tmp") }.forEach { f ->
+                        zip.putNextEntry(ZipEntry("report/" + f.relativeTo(runDir).path))
+                        f.inputStream().use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                    group.forEach { item ->
+                        // Photos are already compressed: stored as they are, so the part size is known.
+                        val entry = ZipEntry("${item.caseId}_${item.name}.${item.ext}".replace(Regex("[^A-Za-z0-9_.-]"), "_"))
+                        zip.putNextEntry(entry)
+                        resolver.openInputStream(item.uri)?.use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                }
+            }
+            if (ok) written += partName
+        }
+        return FullSizeExport(written, items.size, items.sumOf { it.size }, missing, "Download/$FOLDER")
+    }
+
+    /** Writes a file into the phone's Downloads folder (no permission needed from Android 10). */
+    private fun writeDownload(name: String, write: (java.io.OutputStream) -> Unit): Boolean {
+        val resolver = context.contentResolver
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/$FOLDER")
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = runCatching { resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) }.getOrNull() ?: return false
+        return try {
+            resolver.openOutputStream(uri)?.use(write) ?: return false
+            resolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            true
+        } catch (e: IOException) {
+            runCatching { resolver.delete(uri, null, null) }
+            false
+        } catch (e: SecurityException) {
+            runCatching { resolver.delete(uri, null, null) }
+            false
+        }
+    }
+
     /** The run's HTML report on its own, for sharing without the zip. */
     fun reportFile(plan: List<TestCase>, snap: RunSnapshot): File {
         val share = File(context.cacheDir, "share").also { it.mkdirs() }
@@ -136,6 +263,11 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
         const val RESULTS = "results.jsonl"
         const val IMAGES = "images"
         const val ZIP_PREFIX = "PresetCam-selftest_"
+        const val ORIGINALS = "originals.tsv"
+        const val FOLDER = "PresetCam self-test"
+        /** Under the 30 MB a file can be when sent in a chat app. */
+        const val PART_LIMIT = 28_000_000L
+        const val MANIFEST_ROOM = 200_000L
         val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         val PRETTY = Json { prettyPrint = true; encodeDefaults = true }
     }

@@ -285,7 +285,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun wireFullTest() {
         val hub = fullTest
-        hub.camera = viewModel.fullTestHost { uri, name -> hub.copyPhoto(uri, name) }
+        hub.camera = viewModel.fullTestHost { uris, name -> hub.copyPhoto(uris, name) }
         hub.screens = ScreenReader(this) { s -> showForTest(s) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
