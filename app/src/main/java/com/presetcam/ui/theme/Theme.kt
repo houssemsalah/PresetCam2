@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -187,12 +188,13 @@ fun PresetCamTheme(content: @Composable () -> Unit) {
 @Composable
 private fun designWeightFonts(): FontFamily.Resolver {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val current = LocalFontFamilyResolver.current
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return current
-    val adjustment = context.resources.configuration.fontWeightAdjustment
+    val adjustment = configuration.fontWeightAdjustment
     if (adjustment == 0 || adjustment == Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED) return current
-    return remember(context, adjustment) {
-        val plain = Configuration(context.resources.configuration)
+    return remember(context, configuration, adjustment) {
+        val plain = Configuration(configuration)
         plain.fontWeightAdjustment = 0
         createFontFamilyResolver(context.createConfigurationContext(plain))
     }
