@@ -29,7 +29,30 @@ object FullTestReport {
         val src: (String) -> String = { it },
         val only: Set<String>? = null,
         val partNote: String? = null,
+        /** The run before this one (its id and its results), to show what got better or worse. */
+        val previousRun: String? = null,
+        val previous: Map<String, CaseResult> = emptyMap(),
     )
+
+    /** One case that changed since the last run. */
+    data class Change(val id: String, val what: String, val better: Boolean)
+
+    /** What got better or worse since the last run: status, and time when it moved a lot. */
+    fun changes(snap: RunSnapshot, previous: Map<String, CaseResult>): List<Change> {
+        if (previous.isEmpty()) return emptyList()
+        return latest(snap).values.mapNotNull { now ->
+            val was = previous[now.id] ?: return@mapNotNull null
+            if (now.status == CaseStatus.SKIP || was.status == CaseStatus.SKIP) return@mapNotNull null
+            val r = rank(now.status) - rank(was.status)
+            when {
+                r < 0 -> Change(now.id, "${was.status.label} then, ${now.status.label} now", better = true)
+                r > 0 -> Change(now.id, "${was.status.label} then, ${now.status.label} now", better = false)
+                now.durationMs > 500 + was.durationMs * 3 / 2 -> Change(now.id, "slower: ${was.durationMs} ms then, ${now.durationMs} ms now", better = false)
+                was.durationMs > 500 + now.durationMs * 3 / 2 -> Change(now.id, "faster: ${was.durationMs} ms then, ${now.durationMs} ms now", better = true)
+                else -> null
+            }
+        }
+    }
 
     private val clock = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
 
@@ -76,6 +99,15 @@ object FullTestReport {
             slow.forEach { appendLine("| ${it.id} | ${titles[it.id]?.title ?: ""} | ${it.status.label} | ${it.durationMs} ms |") }
             appendLine()
         }
+        val ch = changes(snap, x.previous)
+        if (x.previousRun != null) {
+            appendLine("## Since the last run (${x.previousRun})")
+            appendLine()
+            if (ch.isEmpty()) appendLine("No case changed its result, and no time moved by more than half.")
+            ch.filter { !it.better }.forEach { appendLine("- Worse: **${it.id}** ${it.what}") }
+            ch.filter { it.better }.forEach { appendLine("- Better: **${it.id}** ${it.what}") }
+            appendLine()
+        }
         appendLine("## Summary by area")
         appendLine()
         appendLine("| Area | Cases | Done | Pass | Warn | Fail | Error | Skip | Time |")
@@ -112,6 +144,7 @@ object FullTestReport {
                 appendLine("- **Status:** ${statusOf(tc, r, snap)}${r?.let { ", ${it.durationMs} ms" } ?: ""}")
                 appendLine("- **Area:** ${tc.area.label}")
                 r?.startedAt?.takeIf { it > 0L }?.let { appendLine("- **Started:** ${time(it)}") }
+                x.previous[tc.id]?.let { appendLine("- **Last run:** ${it.status.label}, ${it.durationMs} ms") }
                 appendLine("- **Kind:** ${tc.kind.label}; severity if it fails: ${tc.severity.label}")
                 if (tc.config.isNotEmpty()) appendLine("- **Config:** ${tc.config.entries.joinToString("; ") { "${it.key} ${it.value}" }}")
                 appendLine("- **Steps:** ${tc.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString(" ")}")
@@ -198,6 +231,16 @@ object FullTestReport {
             slow.forEach { append("<tr><td>${esc(it.id)}</td><td>${esc(titles[it.id]?.title ?: "")}</td><td class=${it.status.name}>${esc(it.status.label)}</td><td>${it.durationMs} ms</td></tr>") }
             append("</table>")
         }
+        val ch = changes(snap, x.previous)
+        if (x.previousRun != null) {
+            append("<h2>Since the last run (${esc(x.previousRun)})</h2>")
+            if (ch.isEmpty()) append("<p>No case changed its result, and no time moved by more than half.</p>")
+            else {
+                append("<table>")
+                ch.sortedBy { it.better }.forEach { append("<tr><td class=${if (it.better) "PASS" else "FAIL"}>${if (it.better) "Better" else "Worse"}</td><td>${esc(it.id)}</td><td>${esc(it.what)}</td></tr>") }
+                append("</table>")
+            }
+        }
         append("<h2>By area</h2><table><tr><th>Area</th><th>Cases</th><th>Done</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Error</th><th>Skip</th><th>Time</th></tr>")
         TestArea.entries.forEach { area ->
             val cases = plan.filter { it.area == area }
@@ -225,6 +268,7 @@ object FullTestReport {
                 row("Expected", tc.expected)
                 if (r != null) {
                     if (r.startedAt > 0L) row("Started", "${time(r.startedAt)}, took ${r.durationMs} ms")
+                    x.previous[tc.id]?.let { row("Last run", "${it.status.label}, ${it.durationMs} ms") }
                     row("Actual", r.actual)
                     r.severity?.let { row("Severity", it.label) }
                     if (r.timingsMs.isNotEmpty()) row("Timings", r.timingsMs.entries.joinToString("\n") { "${label(it.key)}: ${it.value} ms" })

@@ -107,4 +107,25 @@ class FullTestPlanTest {
         val covered = plan.filter { it.id in quick }.map { it.area to it.kind }.toSet()
         assertEquals(groups, covered)
     }
+
+    @Test
+    fun changesSinceTheLastRunAreMarkedBetterOrWorse() {
+        val info = RunInfo("r2", "now", "1", "p", "17", "s", FullTestPlan.VERSION, 3)
+        val snap = RunSnapshot(info, RunPhase.DONE, listOf(
+            CaseResult("A", CaseStatus.PASS, "ok", durationMs = 100),
+            CaseResult("B", CaseStatus.FAIL, "bad", durationMs = 100),
+            CaseResult("C", CaseStatus.PASS, "ok", durationMs = 5_000),
+        ))
+        val before = listOf(
+            CaseResult("A", CaseStatus.FAIL, "bad", durationMs = 100),
+            CaseResult("B", CaseStatus.PASS, "ok", durationMs = 100),
+            CaseResult("C", CaseStatus.PASS, "ok", durationMs = 1_000),
+        ).associateBy { it.id }
+        val ch = FullTestReport.changes(snap, before).associateBy { it.id }
+        assertTrue(ch.getValue("A").better)
+        assertFalse(ch.getValue("B").better)
+        assertFalse(ch.getValue("C").better)
+        val md = FullTestReport.markdown(listOf(), snap, FullTestReport.Extras(previousRun = "r1", previous = before))
+        assertTrue(md.contains("Since the last run (r1)"))
+    }
 }

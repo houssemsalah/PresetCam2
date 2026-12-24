@@ -181,12 +181,21 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
         "$IMAGES/${f.name}" to "$px${kb(f.length())}"
     }
 
+    /** The newest run before [runId] that has results, as its id and results. */
+    private fun previousRun(runId: String): Pair<String, Map<String, CaseResult>>? =
+        root.listFiles().orEmpty().filter { it.isDirectory && it.name < runId }.sortedByDescending { it.name }.firstNotNullOfOrNull { d ->
+            readResults(d).takeIf { rs -> rs.any { it.status != com.presetcam.domain.selftest.CaseStatus.SKIP } }?.let { d.name to it.associateBy { r -> r.id } }
+        }
+
     private fun kb(bytes: Long): String = if (bytes >= 1_000_000) "%.1f MB".format(Locale.US, bytes / 1_000_000.0) else "${bytes / 1000} KB"
 
     /** What the report shows beside the results: the phone now, picture sizes, the full-size files. */
     fun extras(snap: RunSnapshot, phoneNow: String?, src: (String) -> String = { it }, originalSrc: (String) -> String = { it }): FullTestReport.Extras {
         val (items, _) = originals(snap.info.runId)
+        val prev = previousRun(snap.info.runId)
         return FullTestReport.Extras(
+            previousRun = prev?.first,
+            previous = prev?.second.orEmpty(),
             phoneNow = phoneNow,
             files = pictureInfo(dir(snap.info.runId)),
             originals = items.groupBy { it.caseId }.mapValues { (_, l) -> l.map { FullTestReport.Original(it.file, it.detail, originalSrc(it.file), it.isPicture) } },
