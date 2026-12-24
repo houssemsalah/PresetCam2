@@ -176,7 +176,7 @@ internal fun GlassTag(label: String, modifier: Modifier = Modifier, color: Color
         verticalAlignment = Alignment.CenterVertically,
     ) {
         dot?.let { Box(Modifier.size(7.dp).background(if (it == CamColors.Record) it else Color.White, CircleShape)) }
-        Text(label, style = HaloType.SmallStrong.copy(shadow = PhotoShadow), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = HaloType.Small.copy(shadow = PhotoShadow), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

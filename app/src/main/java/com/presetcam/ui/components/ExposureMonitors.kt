@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -191,9 +193,6 @@ fun BoxScope.ExposureMonitorLayer(
     if (active && settings.frameLines != FrameLines.OFF) {
         FrameLineOverlay(settings.frameLines, sideways, settings.frameLineShade)
     }
-    if (active && settings.falseColour) {
-        FalseColourLegend(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
-    }
     if (!active) return
 
     val rotation = when (turn) {
@@ -201,15 +200,20 @@ fun BoxScope.ExposureMonitorLayer(
         270 -> 90f
         else -> 0f
     }
-    Column(
-        Modifier.align(Alignment.CenterStart).padding(start = 8.dp).rotate(rotation),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (settings.waveform != WaveformMode.OFF) WaveformScope(data?.waveform, settings.waveform)
-        if (settings.rgbHistogram) RgbHistogramView(data?.histogram)
+    // One stack at the top right, under the RAW chip: the scopes and the false colour key never sit
+    // on each other, on the middle of the picture or on the controls at the bottom.
+    if (settings.waveform != WaveformMode.OFF || settings.rgbHistogram || settings.falseColour) {
+        Column(
+            Modifier.align(Alignment.TopEnd).padding(top = MONITOR_TOP, end = 10.dp).width(SCOPE_WIDTH).rotate(rotation),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (settings.waveform != WaveformMode.OFF) WaveformScope(data?.waveform, settings.waveform)
+            if (settings.rgbHistogram) RgbHistogramView(data?.histogram)
+            if (settings.falseColour) FalseColourLegend()
+        }
     }
     if (video && settings.audioMeters && levels != null) {
-        AudioMeterView(levels, audioInput, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).rotate(rotation))
+        AudioMeterView(levels, audioInput, Modifier.align(Alignment.CenterStart).padding(start = 8.dp).rotate(rotation))
     }
     status?.let { InfoTag(it, Modifier.align(Alignment.BottomStart).padding(10.dp)) }
 }
@@ -336,17 +340,25 @@ private fun FrameLineOverlay(lines: FrameLines, sideways: Boolean, shade: Boolea
 
 @Composable
 private fun FalseColourLegend(modifier: Modifier = Modifier) {
-    Row(
+    // Two columns of colour and name that fit the scope width, so the key never runs off screen.
+    Column(
         modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color.Black.copy(alpha = 0.55f))
-            .padding(horizontal = 6.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.Black.copy(alpha = 0.6f))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        ExposureScopes.Band.entries.forEach { band ->
-            Box(Modifier.size(8.dp).background(Color(band.argb)))
-            Text(band.label, color = Color.White, fontSize = 9.sp)
+        ExposureScopes.Band.entries.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth()) {
+                pair.forEach { band ->
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).background(Color(band.argb)))
+                        FitText(band.label, color = Color.White, size = 10.sp, minSize = 7.sp, align = TextAlign.Start, modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -356,7 +368,8 @@ private fun FalseColourLegend(modifier: Modifier = Modifier) {
 private fun WaveformScope(image: ImageBitmap?, mode: WaveformMode) {
     Box(
         Modifier
-            .size(width = SCOPE_WIDTH, height = SCOPE_HEIGHT)
+            .fillMaxWidth()
+            .height(SCOPE_HEIGHT)
             .clip(RoundedCornerShape(6.dp))
             .background(Color.Black.copy(alpha = 0.6f))
             .semantics { contentDescription = if (mode == WaveformMode.PARADE) "RGB parade" else "Waveform" },
@@ -386,7 +399,8 @@ private fun WaveformScope(image: ImageBitmap?, mode: WaveformMode) {
 private fun RgbHistogramView(histogram: RgbHistogram?) {
     Box(
         Modifier
-            .size(width = SCOPE_WIDTH, height = HISTOGRAM_HEIGHT)
+            .fillMaxWidth()
+            .height(HISTOGRAM_HEIGHT)
             .clip(RoundedCornerShape(6.dp))
             .background(Color.Black.copy(alpha = 0.6f))
             .semantics { contentDescription = "RGB histogram" },
@@ -492,7 +506,10 @@ private const val OPAQUE = 0xFF000000.toInt()
 private const val LUMA_TRACE = 0xC8FFD2
 private const val SHADE_ALPHA = 0.55f
 private const val CLIP_WARN = 0.005f
-private val SCOPE_WIDTH = 150.dp
-private val SCOPE_HEIGHT = 84.dp
+private val SCOPE_WIDTH = 136.dp
+
+/** Under the RAW chip at the top right of the viewfinder. */
+private val MONITOR_TOP = 68.dp
+private val SCOPE_HEIGHT = 76.dp
 private val HISTOGRAM_HEIGHT = 56.dp
 private val METER_HEIGHT = 120.dp

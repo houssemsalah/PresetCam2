@@ -1,5 +1,7 @@
 package com.presetcam.ui.theme
 
+import android.content.res.Configuration
+import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -7,17 +9,25 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.presetcam.R
+import com.presetcam.domain.CameraTextScale
 
 /**
  * One UI-inspired palette: true black camera surfaces, rounded grey cards for settings, one warm
@@ -159,7 +169,39 @@ private val PresetCamShapes = Shapes(
 @Composable
 fun PresetCamTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = PresetCamColors, typography = PresetCamTypography, shapes = PresetCamShapes) {
-        // Texts that set only a size and weight still get the app's typeface.
-        ProvideTextStyle(TextStyle(fontFamily = PresetCamFont), content)
+        // The design's own weights and sizes: the phone's bold-font setting would turn every
+        // label one or two weights heavier (SemiBold became ExtraBold on a Galaxy with bold font
+        // on), and the largest text sizes pushed fixed rows off the screen. Text still follows
+        // the phone's size up to CameraTextScale.SCREEN_MAX; the camera's overlay caps lower.
+        CompositionLocalProvider(
+            LocalFontFamilyResolver provides designWeightFonts(),
+            LocalDensity provides screenTextDensity(),
+        ) {
+            // Texts that set only a size and weight still get the app's typeface.
+            ProvideTextStyle(TextStyle(fontFamily = PresetCamFont), content)
+        }
     }
+}
+
+/** A font resolver that ignores the phone's bold-font weight adjustment, so text keeps the design's weights. */
+@Composable
+private fun designWeightFonts(): FontFamily.Resolver {
+    val context = LocalContext.current
+    val current = LocalFontFamilyResolver.current
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return current
+    val adjustment = context.resources.configuration.fontWeightAdjustment
+    if (adjustment == 0 || adjustment == Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED) return current
+    return remember(context, adjustment) {
+        val plain = Configuration(context.resources.configuration)
+        plain.fontWeightAdjustment = 0
+        createFontFamilyResolver(context.createConfigurationContext(plain))
+    }
+}
+
+/** The current density with its text size capped at [CameraTextScale.SCREEN_MAX]. */
+@Composable
+private fun screenTextDensity(): Density {
+    val density = LocalDensity.current
+    val capped = CameraTextScale.capScreen(density.fontScale)
+    return if (capped == density.fontScale) density else Density(density.density, capped)
 }

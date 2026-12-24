@@ -106,9 +106,10 @@ object PowerPolicy {
     private fun warning(level: PowerLevel, cause: PowerCause, reading: PowerReading, recording: Boolean, enabled: Boolean): String? = when (level) {
         PowerLevel.NORMAL -> null
         PowerLevel.SAVING -> when (cause) {
-            PowerCause.LOW_BATTERY -> "Battery ${reading.batteryPercent ?: 0}%: " + if (enabled) "saving power" else "plug in soon"
-            // Easing quietly: battery saver was the user's own choice, and a warm phone already
-            // shows the system's "warming up" note; the viewfinder only speaks up near the limit.
+            // Easing quietly: the phone's own status bar already shows a low battery, battery saver
+            // was the user's own choice, and a warm phone already shows the system's "warming up"
+            // note. The viewfinder only speaks up when nothing is easing, or near the heat limit.
+            PowerCause.LOW_BATTERY -> if (enabled) null else "Battery ${reading.batteryPercent ?: 0}%: plug in soon"
             PowerCause.BATTERY_SAVER -> null
             else -> null
         }

@@ -42,6 +42,9 @@ class PowerPolicyTest {
         assertEquals(0, critical.sceneLabelEvery)
         assertEquals(4, critical.frameSampleScale)
         assertNull(PowerPolicy.plan(PowerLevel.SAVING, PowerCause.BATTERY_SAVER, r, false, true).warning)
+        // A low battery eases quietly: no note on every screen while saving power works.
+        assertNull(PowerPolicy.plan(PowerLevel.SAVING, PowerCause.LOW_BATTERY, r, false, true).warning)
+        assertNotNull(PowerPolicy.plan(PowerLevel.SAVING, PowerCause.LOW_BATTERY, r, false, false).warning)
         // "Near its heat limit" only from COOLING.
         assertNull(PowerPolicy.plan(PowerLevel.SAVING, PowerCause.HEAT, r, true, true).warning)
     }

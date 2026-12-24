@@ -222,11 +222,15 @@ internal fun ValueRing(value: Float, width: Dp, color: Color, modifier: Modifier
 internal fun RetouchFine(settings: RetouchSettings, onChange: (RetouchSettings) -> Unit, modifier: Modifier = Modifier) {
     var control by rememberSaveable { mutableStateOf(RetouchControl.SMOOTHING) }
     GlassCard(modifier) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // The chips scroll edge to edge inside the card, so a chip at either end is never cut by its padding.
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             RetouchControl.entries.forEach { item -> HaloChip(item.label, item == control) { control = item } }
         }
         val value = if (settings.enabled) control.read(settings) else 0
-        SliderLine(control.description, value, "$value") { v ->
+        SliderLine(control.description, value, "$value", Modifier.padding(horizontal = 14.dp)) { v ->
             // Off, every part starts from nothing, so moving one slider does not bring the others along.
             val from = if (settings.enabled) settings else NOTHING
             onChange(control.write(from, v).copy(style = RetouchStyle.CUSTOM, enabled = true).normalized())
@@ -237,12 +241,12 @@ internal fun RetouchFine(settings: RetouchSettings, onChange: (RetouchSettings) 
 /** One strength on glass over the photo. */
 @Composable
 internal fun StrengthFine(label: String, value: Int?, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
-    GlassCard(modifier) { SliderLine("$label strength", value ?: 100, value?.toString() ?: "Auto", onChange) }
+    GlassCard(modifier) { SliderLine("$label strength", value ?: 100, value?.toString() ?: "Auto", Modifier.padding(horizontal = 14.dp), onChange) }
 }
 
 @Composable
-private fun SliderLine(description: String, value: Int, text: String, onChange: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun SliderLine(description: String, value: Int, text: String, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ThinSlider(
             value = value.toFloat(),
             onValueChange = { onChange(it.roundToInt()) },
@@ -261,7 +265,7 @@ private fun GlassCard(modifier: Modifier, content: @Composable () -> Unit) {
             .padding(horizontal = 16.dp)
             .clip(CARD)
             .background(CamColors.Glass)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(vertical = 6.dp),
     ) { content() }
 }
 

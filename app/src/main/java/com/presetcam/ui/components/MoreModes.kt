@@ -43,7 +43,16 @@ fun MoreModesPanel(
     modifier: Modifier = Modifier,
 ) {
     val turn = LocalIconRotation.current
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("more_modes")) {
+    // A solid dark panel under the grid, so the names read clearly over any viewfinder.
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .clip(CamShapes.Card)
+            .background(CamColors.Ink.copy(alpha = 0.86f))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("more_modes"),
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("More modes", style = HaloType.Head, color = Color.White, modifier = Modifier.weight(1f).semantics { heading() })
             PlainIconButton(Duo.PencilSimple, "Arrange modes", accent = LocalAccent.current, onClick = onEdit)
@@ -77,7 +86,7 @@ fun MoreModesPanel(
                             .padding(vertical = 6.dp),
                     ) {
                         Box(
-                            Modifier.size(60.dp).background(if (active) LocalAccent.current else CamColors.GlassLow, CircleShape),
+                            Modifier.size(56.dp).background(if (active) LocalAccent.current else CamColors.GlassLow, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             DuoIcon(
@@ -88,7 +97,7 @@ fun MoreModesPanel(
                                 size = 26.dp,
                             )
                         }
-                        Text(mode.label, style = HaloType.Micro, color = if (active) LocalAccent.current else Color.White, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
+                        FitText(mode.label, style = HaloType.Small, color = if (active) LocalAccent.current else Color.White, modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp))
                     }
                 }
                 // Keeps the last row's items the same width as the full rows above.

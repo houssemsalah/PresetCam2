@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -51,7 +52,6 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -110,7 +110,8 @@ internal fun ToolStrip(tools: List<StripTool>, modifier: Modifier = Modifier) {
 private fun StripCell(tool: StripTool) {
     Column(
         Modifier
-            .width(STRIP_ITEM_WIDTH)
+            // A long name ("Dark circles") widens its own cell instead of being cut short.
+            .widthIn(min = STRIP_ITEM_WIDTH)
             .clip(RoundedCornerShape(14.dp))
             .clickable(role = Role.Tab, onClick = tool.onClick)
             .semantics {
@@ -140,8 +141,9 @@ private fun StripCell(tool: StripTool) {
             fontWeight = FontWeight.Medium,
             color = EditorColors.Ink,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
             textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 6.dp),
         )
         Text(
             tool.value ?: " ",

@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -40,6 +39,13 @@ import com.presetcam.domain.video.RecorderPlan
 import com.presetcam.domain.video.VideoBitrate
 import com.presetcam.domain.video.VideoCodec
 import com.presetcam.domain.video.WaveformMode
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import com.presetcam.ui.halo.Duo
+import com.presetcam.ui.halo.PhotoShadow
+import com.presetcam.ui.halo.PlainIconButton
+import com.presetcam.ui.theme.HaloType
+import com.presetcam.ui.theme.styleASwitchColors
 import com.presetcam.ui.theme.CamColors
 import kotlin.math.roundToInt
 
@@ -56,9 +62,11 @@ fun ProMonitorToggles(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The chips scroll; the button for every setting stays at the end, so it is never cut off.
+    Row(modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HudChip("Zebra ${settings.zebraIre}", settings.zebras) { onChange { it.copy(zebras = !it.zebras) } }
@@ -87,9 +95,9 @@ fun ProMonitorToggles(
         if (video) {
             HudChip("Meters", settings.audioMeters) { onChange { it.copy(audioMeters = !it.audioMeters) } }
             HudChip(recordingSummary(settings, plan), settings.proAudio || settings.bitrate != BitrateLevel.AUTO, onClick = onOpenSettings)
-        } else {
-            HudChip("More", false, onClick = onOpenSettings)
         }
+    }
+    PlainIconButton(Duo.DotsThreeVertical, "More monitoring settings", iconSize = 24.dp, onClick = onOpenSettings)
     }
 }
 
@@ -101,18 +109,27 @@ private fun recordingSummary(settings: ProVideoSettings, plan: RecorderPlan): St
 
 @Composable
 private fun HudChip(label: String, on: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (on) CamColors.OnAccent else Color.White,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (on) CamColors.Accent else Color.White.copy(alpha = 0.14f))
+    // Style A: plain white text; a tool that is on is a white pill with near-black text.
+    Box(
+        Modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
             .clickable(role = Role.Switch, onClick = onClick)
-            .semantics { stateDescription = if (on) "On" else "Off" }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    )
+            .semantics(mergeDescendants = true) { stateDescription = if (on) "On" else "Off" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = HaloType.Small.copy(shadow = if (on) null else PhotoShadow),
+            color = if (on) CamColors.OnAccent else Color.White,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (on) Color.White else Color.Transparent)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        )
+    }
 }
 
 /**
@@ -234,7 +251,7 @@ private fun Toggle(title: String, detail: String?, on: Boolean, onToggle: (Boole
         Switch(
             checked = on,
             onCheckedChange = null,
-            colors = SwitchDefaults.colors(checkedTrackColor = CamColors.Accent, checkedThumbColor = CamColors.OnAccent),
+            colors = styleASwitchColors(),
         )
     }
 }

@@ -321,7 +321,7 @@ void main() {
     const val FRAGMENT_2D: String = "precision highp float;\nuniform sampler2D sTexture;\n" + BODY
 
     /** Step of the retouch-preview blur, as a fraction of the output's short side. */
-    const val SMOOTH_STEP_SHORT_SIDE: Float = 0.004f
+    const val SMOOTH_STEP_SHORT_SIDE: Float = 0.0055f
 
     /** Grain cell counts for an output of [width] x [height] pixels. */
     fun grainCells(width: Int, height: Int): Pair<Float, Float> {

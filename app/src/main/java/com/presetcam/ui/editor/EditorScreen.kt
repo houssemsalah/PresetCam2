@@ -2,6 +2,7 @@ package com.presetcam.ui.editor
 
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
+import com.presetcam.ui.components.FitText
 import com.presetcam.ui.halo.AccentButton
 import com.presetcam.ui.halo.Duo
 import com.presetcam.ui.halo.DuoIcon
@@ -69,6 +70,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -567,9 +569,9 @@ private fun AiCell(icon: Duo, name: String, line: String, dimmed: Boolean, appli
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, style = HaloType.Label, color = EditorColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitText(name, style = HaloType.Label, color = EditorColors.Ink, align = TextAlign.Start)
             if (line.isNotEmpty()) {
-                Text(line, fontSize = 12.sp, color = EditorColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(line, fontSize = 12.sp, lineHeight = 15.sp, color = EditorColors.Muted, maxLines = 2)
             }
         }
     }
@@ -1589,18 +1591,19 @@ private fun SectionTabs(selected: EditorSection, cropEnabled: Boolean, onSelect:
             val enabled = section != EditorSection.CROP || cropEnabled
             Box(
                 Modifier
+                    // Each tab gets a fair share of the row, so all five fit on a zoomed screen.
+                    .weight(1f, fill = false)
                     .height(44.dp)
                     .clip(CircleShape)
                     .background(if (on) Color.White else Color.Transparent)
                     .selectable(selected = on, enabled = enabled, role = Role.Tab) { onSelect(section) }
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
+                FitText(
                     section.label,
-                    fontSize = 16.sp,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
+                    size = 15.sp,
+                    weight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     color = when {
                         on -> EditorColors.OnAccent
                         enabled -> EditorColors.Ink
@@ -1772,7 +1775,8 @@ private const val AREA_COLUMNS = 4
 private fun ToolItem(icon: Duo, label: String, dimmed: Boolean, applied: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
-            .width(70.dp)
+            // Long names ("Noise reduction", "Colour noise") widen their own item instead of being cut.
+            .widthIn(min = 70.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             // The accent ring and dot say "in use" by colour only; say it in words too.
@@ -1802,11 +1806,13 @@ private fun ToolItem(icon: Duo, label: String, dimmed: Boolean, applied: Boolean
         Spacer(Modifier.height(6.dp))
         Text(
             label,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
             color = if (applied) EditorColors.Accent else EditorColors.Ink,
             textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 6.dp),
         )
     }
 }

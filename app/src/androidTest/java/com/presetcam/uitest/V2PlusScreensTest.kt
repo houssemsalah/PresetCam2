@@ -44,10 +44,20 @@ class V2PlusScreensTest {
         }
     }
 
+    private fun shellOut(command: String): String =
+        instrumentation.uiAutomation.executeShellCommand(command).use { fd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { String(it.readBytes()).trim() }
+        }
+
+    /** True when the runner set the Galaxy S25 Ultra profile ("S25:1"): its screen size stays as set. */
+    private val s25 by lazy { shellOut("wm density").contains("640") }
+
     @Before
     fun frame() {
-        shell("wm size 1442x3122")
-        shell("wm density 560")
+        if (!s25) {
+            shell("wm size 1442x3122")
+            shell("wm density 560")
+        }
         shell("settings put global presetcam_skip_first_run 0")
         pause(1500)
     }
@@ -56,13 +66,15 @@ class V2PlusScreensTest {
     fun reset() {
         runCatching { scenario.close() }
         shell("settings put global presetcam_skip_first_run 1")
-        shell("wm size reset")
-        shell("wm density reset")
+        if (!s25) {
+            shell("wm size reset")
+            shell("wm density reset")
+        }
     }
 
     @Test
     fun screens() {
-        Gallery.note(section, "# V2 Plus screens at 412 x 892 dp\n")
+        Gallery.note(section, if (s25) "# V2 Plus screens as a Galaxy S25 Ultra: 1440 x 3120, 360 dp wide, text 1.1x, bold font\n" else "# V2 Plus screens at 412 x 892 dp\n")
         scenario = ActivityScenario.launch(MainActivity::class.java)
         step("01-welcome") {
             device.wait(Until.hasObject(By.text(Pattern.compile("What do you love.*", Pattern.DOTALL))), 15_000)
@@ -110,9 +122,44 @@ class V2PlusScreensTest {
             mode(ShootingMode.PORTRAIT)
             shot("12-portrait")
         }
+        step("12b-portrait-tools") {
+            // The skin dial opens every retouch slider; the chip row scrolls to its last tools.
+            (device.findObject(By.desc("Skin")) ?: error("no Skin dial")).click()
+            pause(1200)
+            device.findObject(By.text("Big eyes"))?.click()
+            pause(1500)
+            shot("12b-portrait-tools")
+            device.findObject(By.desc("Skin"))?.click()
+            pause(800)
+        }
         step("11-pro") {
             mode(ShootingMode.PRO)
             shot("11-pro")
+        }
+        step("11b-pro-monitors") {
+            for (label in listOf("False colour", "Waveform", "RGB")) {
+                (device.findObject(By.text(label)) ?: error("no $label chip")).click()
+                pause(700)
+            }
+            pause(2000)
+            shot("11b-pro-monitors")
+            for (label in listOf("False colour", "Parade", "RGB")) device.findObject(By.text(label))?.click()
+            device.findObject(By.text("Waveform"))?.click()
+            pause(800)
+        }
+        step("18-more-modes") {
+            mode(ShootingMode.PHOTO)
+            (device.findObject(By.desc("More modes")) ?: error("no More modes button")).click()
+            device.wait(Until.findObject(By.res("more_modes")), 5_000)
+            pause(1200)
+            shot("18-more-modes")
+            (device.findObject(By.desc("Arrange modes")) ?: error("no Arrange modes button")).click()
+            pause(1500)
+            shot("19-arrange-modes")
+            device.findObject(By.text("Done"))?.click() ?: device.pressBack()
+            pause(800)
+            device.findObject(By.desc("Close more modes"))?.click()
+            pause(1200)
         }
         step("09-night") {
             mode(ShootingMode.NIGHT)
@@ -166,6 +213,20 @@ class V2PlusScreensTest {
             device.wait(Until.findObject(By.desc(Pattern.compile("Before and after.*"))), 20_000)
             pause(1500)
             shot("14-editor")
+            // The other editor screens with the longest labels: Adjust > Detail, Portrait and AI.
+            device.findObject(By.text("Adjust"))?.click()
+            pause(1000)
+            device.findObject(By.text("Detail"))?.click()
+            pause(1200)
+            shot("14b-editor-detail")
+            device.findObject(By.text("Portrait"))?.click()
+            pause(1500)
+            shot("14c-editor-portrait")
+            device.findObject(By.text("AI"))?.click()
+            pause(1500)
+            shot("14d-editor-ai")
+            device.findObject(By.text("Looks"))?.click()
+            pause(1000)
         }
         step("15-compare") {
             // The compare icon shows once the photo has opened.

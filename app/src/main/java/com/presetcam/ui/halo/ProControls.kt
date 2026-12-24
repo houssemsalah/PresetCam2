@@ -30,8 +30,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.presetcam.ui.components.FitText
 import com.presetcam.domain.CameraCapabilities
 import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.ExposurePlanner
@@ -72,13 +73,14 @@ internal fun ProValues(values: List<ProValue>, chosen: ProParam, onChoose: (ProP
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(value.param.label, style = HaloType.Micro, color = if (active) CamColors.OnAccent else CamColors.TextSoft, maxLines = 1, softWrap = false)
-                Text(
+                // Design 07: a small label over a medium-weight value; a long value shrinks to fit its cell.
+                FitText(value.param.label, style = HaloType.Small, color = if (active) CamColors.OnAccent else CamColors.TextSoft, minSize = 10.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                FitText(
                     value.text,
-                    style = if (value.text.length > LONG_VALUE) HaloType.SmallStrong else HaloType.Label,
+                    style = HaloType.Body,
                     color = if (active) CamColors.OnAccent else Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    minSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
         }
@@ -241,4 +243,3 @@ private val CAPSULE = RoundedCornerShape(percent = 50)
 private val CARD = RoundedCornerShape(24.dp)
 private val VALUE = RoundedCornerShape(20.dp)
 private val DIAL_HEIGHT = 176.dp
-private const val LONG_VALUE = 6

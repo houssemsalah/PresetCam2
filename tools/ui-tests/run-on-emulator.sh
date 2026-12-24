@@ -27,6 +27,23 @@ adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 adb shell settings put global presetcam_skip_first_run 1  # debug builds then skip the first-run tour
 
 status=0
+PROFILE=""
+
+# "S25:1" makes the classes after it run like a Galaxy S25 Ultra set as its owner uses it:
+# 1440 x 3120, the larger display size (density 640, 360 dp wide), text at 1.1x and the bold font.
+# Their pictures go in ui-gallery/s25/.
+use_s25() {
+  echo "::group::Galaxy S25 Ultra profile"
+  adb shell wm size 1440x3120
+  adb shell wm density 640
+  adb shell settings put system font_scale 1.1
+  adb shell settings put secure font_weight_adjustment 300 || true
+  adb shell wm size; adb shell wm density
+  sleep 3
+  PROFILE=s25
+  echo "::endgroup::"
+}
+
 run_class() {
   local class=$1
   echo "::group::$class"
@@ -47,7 +64,15 @@ run_class() {
   # Pull after every class, so a later hang or timeout still leaves these images.
   adb shell sync
   sleep 2
-  adb pull "/sdcard/Android/data/$APP/files/ui-gallery" "$OUT/" >/dev/null || echo "::warning::Nothing to pull after $class"
+  if [ -n "$PROFILE" ]; then
+    # A phone profile's pictures go in their own folder, so they never replace the default ones.
+    rm -rf "$OUT/.pull" && mkdir -p "$OUT/.pull" "$OUT/ui-gallery/$PROFILE"
+    adb pull "/sdcard/Android/data/$APP/files/ui-gallery" "$OUT/.pull/" >/dev/null || echo "::warning::Nothing to pull after $class"
+    cp -r "$OUT/.pull/ui-gallery/." "$OUT/ui-gallery/$PROFILE/" 2>/dev/null || true
+    rm -rf "$OUT/.pull"
+  else
+    adb pull "/sdcard/Android/data/$APP/files/ui-gallery" "$OUT/" >/dev/null || echo "::warning::Nothing to pull after $class"
+  fi
   # The GPU start-up check's report, in the job log too (artifacts may not be reachable).
   find "$OUT" -path '*develop-gpu*' -name summary.md -exec head -c 8000 {} \; 2>/dev/null || true
   echo "::endgroup::"
@@ -151,6 +176,7 @@ for entry in ${UI_CLASSES:-ScreenTourTest:2700 ProcessingGalleryTest:1800 LookRe
   case "${entry%%:*}" in
     Monkey) run_monkey "${entry##*:}" ;;
     Startup) run_startup "${entry##*:}" ;;
+    S25) use_s25 ;;
     *) run_class "${entry%%:*}" "${entry##*:}" ;;
   esac
 done

@@ -24,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +40,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.presetcam.ui.theme.styleASwitchColors
 import com.presetcam.ui.theme.CamColors
 import com.presetcam.ui.theme.HaloType
 import com.presetcam.ui.theme.LocalAccent
@@ -173,7 +173,7 @@ fun SwitchRow(title: String, summary: String?, checked: Boolean, enabled: Boolea
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            colors = SwitchDefaults.colors(checkedTrackColor = CamColors.Switch, checkedThumbColor = CamColors.OnAccent, checkedIconColor = CamColors.Switch),
+            colors = styleASwitchColors(),
         )
     }
 }

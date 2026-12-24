@@ -682,7 +682,7 @@ fun CameraScreen(
         onSwipeUp = { if (!isRecording && !panoramaBusyNow) { tick(); showPresetBrowser = true } }
     }
     // Test tags double as resource ids, so UiAutomator finds "shutter", "thumbnail", "modes"... by id.
-    // R-046: the controls over the viewfinder follow the phone's text size up to 1.3x, so they don't clip.
+    // R-046: the controls over the viewfinder keep the design's text size, so they never clip or crowd.
     CompositionLocalProvider(LocalIconRotation provides iconTurn, LocalDensity provides com.presetcam.ui.components.cappedTextDensity(), LocalAccent provides accent) {
     val nameGapPx = with(LocalDensity.current) { NAME_GAP.toPx() }
     val nameLinePx = with(LocalDensity.current) { NAME_SECOND_LINE.toPx() }
@@ -842,7 +842,9 @@ fun CameraScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (showOverlay) LiveSensorInfo(live3AState)
-                if (wantHistogram) HistogramView(histogram)
+                // In Pro the scope stack at the top right shows the RGB histogram and waveform; one histogram is enough.
+                val scopesShown = screenMode.isPro && (proSettings.rgbHistogram || proSettings.waveform != com.presetcam.domain.video.WaveformMode.OFF)
+                if (wantHistogram && !scopesShown) HistogramView(histogram)
                 // Battery and heat care speaks first (it forecasts throttling); else the system's own heat note.
                 (powerPlan.warning ?: thermal.warning)?.let { InfoTag(it, highlight = powerPlan.urgent || thermal >= ThermalLevel.SEVERE) }
                 storage?.let { free ->

@@ -27,7 +27,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,6 +70,7 @@ import com.presetcam.ui.settings.SwitchRow
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.presetcam.ui.halo.Duo
 import com.presetcam.ui.halo.GlassButton
+import com.presetcam.ui.theme.styleASwitchColors
 import com.presetcam.ui.theme.CamColors
 import com.presetcam.ui.theme.HaloType
 
@@ -256,7 +256,7 @@ fun PresetShelfDialog(presets: List<CameraPreset>, extras: CameraExtras, onChang
                             Switch(
                                 checked = shown,
                                 onCheckedChange = null,
-                                colors = SwitchDefaults.colors(checkedTrackColor = CamColors.Switch, checkedThumbColor = CamColors.OnAccent),
+                                colors = styleASwitchColors(),
                             )
                         }
                     }
@@ -282,7 +282,7 @@ fun ModeOrderDialog(extras: CameraExtras, onChange: ((CameraExtras) -> CameraExt
     val modes = ModeOrder.full(extras)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Arrange modes") },
+        title = { Text("Arrange modes", style = HaloType.Head) },
         text = {
             LazyColumn(Modifier.heightIn(max = 460.dp)) {
                 itemsIndexed(modes, key = { _, mode -> mode.name }) { index, mode ->
@@ -291,7 +291,8 @@ fun ModeOrderDialog(extras: CameraExtras, onChange: ((CameraExtras) -> CameraExt
                     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             mode.label,
-                            color = if (visible) Color.White else Color.White.copy(alpha = 0.45f),
+                            style = HaloType.Body,
+                            color = if (visible) Color.White else Color.White.copy(alpha = 0.55f),
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = { onChange { ModeOrder.move(it, mode, -1) } }, enabled = index > 0) {
@@ -304,7 +305,7 @@ fun ModeOrderDialog(extras: CameraExtras, onChange: ((CameraExtras) -> CameraExt
                             checked = visible,
                             enabled = !fixed,
                             onCheckedChange = { onChange { e -> ModeOrder.toggle(e, mode) } },
-                            colors = SwitchDefaults.colors(checkedTrackColor = CamColors.Switch, checkedThumbColor = CamColors.OnAccent),
+                            colors = styleASwitchColors(),
                             modifier = Modifier.semantics { contentDescription = if (fixed) "${mode.label} always shown" else "Show ${mode.label}" },
                         )
                     }
