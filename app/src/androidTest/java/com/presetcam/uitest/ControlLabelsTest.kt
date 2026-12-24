@@ -47,6 +47,7 @@ class ControlLabelsTest {
     private val section = "control-labels"
     private val unnamed = mutableListOf<String>()
     private var controls = 0
+    private var settingsPages = 0
 
     @After
     fun close() {
@@ -92,10 +93,13 @@ class ControlLabelsTest {
             var page = 1
             var before = ""
             while (page <= SETTINGS_PAGES) {
-                // The Settings list itself: the largest scrollable on screen, not a row of chips inside it.
+                // The Settings list itself: the tallest scrollable that is taller than wide (it scrolls
+                // down), not a row of chips inside it or a page holder around it.
                 val list = runCatching {
-                    device.findObjects(By.scrollable(true)).maxByOrNull { o -> o.visibleBounds.let { it.width() * it.height() } }
-                }.getOrNull()
+                    device.findObjects(By.scrollable(true))
+                        .filter { o -> o.visibleBounds.let { it.height() > it.width() } }
+                        .maxByOrNull { o -> o.visibleBounds.height() }
+                }.getOrNull() ?: device.findObject(By.scrollable(true))
                 val edge = list?.visibleBounds
                 scan(if (page == 1) "Settings" else "Settings, page $page", edge)
                 val now = runCatching { device.findObjects(By.textStartsWith("")).joinToString("|") { it.text.orEmpty() } }.getOrDefault("")
@@ -105,12 +109,15 @@ class ControlLabelsTest {
                 pause(700)
                 page++
             }
+            settingsPages = page
         }
-        val verdict = "${unnamed.size} of $controls controls have no name"
+        val verdict = "${unnamed.size} of $controls controls have no name ($settingsPages Settings pages read)"
         Gallery.note(section, "\n$verdict")
         unnamed.forEach { Gallery.note(section, "- $it") }
         instrumentation.sendStatus(0, Bundle().apply { putString("control-labels", "$verdict; " + unnamed.joinToString(" | ")) })
         assertTrue("$verdict: ${unnamed.joinToString("; ")}", unnamed.isEmpty() && controls > 0)
+        // Settings runs to about ten screens; reading only the first would miss most of it.
+        assertTrue("only $settingsPages page(s) of Settings read", settingsPages >= 4)
     }
 
     /** Reads the tree once and records every actionable node with no name on itself or below it. */
