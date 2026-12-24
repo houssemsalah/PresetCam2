@@ -1,11 +1,6 @@
 package com.presetcam.uitest
 
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.Manifest
 import android.os.SystemClock
@@ -85,7 +80,6 @@ class V2PlusScreensTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         if (s25 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             step("00-bold-font") { boldFontNote() }
-            step("00b-bold-compose") { boldFontInCompose() }
         }
         step("01-welcome") {
             device.wait(Until.hasObject(By.text(Pattern.compile("What do you love.*", Pattern.DOTALL))), 15_000)
@@ -355,40 +349,6 @@ class V2PlusScreensTest {
             ).joinToString("\n")
         }
         Gallery.note(section, lines)
-    }
-
-    /** The same line drawn by a live screen inside the app's theme, regular then bold, with what its resolver measures. */
-    private fun boldFontInCompose() {
-        var report = ""
-        scenario.onActivity { activity ->
-            activity.setContent {
-                com.presetcam.ui.theme.PresetCamTheme {
-                    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-                    val line = "Camera settings, presets and backup"
-                    val style = androidx.compose.ui.text.TextStyle(fontFamily = com.presetcam.ui.theme.PresetCamFont, fontSize = 15.sp)
-                    val regular = measurer.measure(line, style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)).size.width
-                    val bold = measurer.measure(line, style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)).size.width
-                    val config = androidx.compose.ui.platform.LocalConfiguration.current.fontWeightAdjustment
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    report = "- in a screen: regular $regular, bold $bold, LocalConfiguration adjustment $config, LocalContext adjustment ${ctx.resources.configuration.fontWeightAdjustment} (${ctx.javaClass.simpleName})"
-                    androidx.compose.foundation.layout.Column(
-                        androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).padding(24.dp),
-                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
-                    ) {
-                        listOf(androidx.compose.ui.text.font.FontWeight.Normal, androidx.compose.ui.text.font.FontWeight.SemiBold, androidx.compose.ui.text.font.FontWeight.Bold).forEach { w ->
-                            androidx.compose.material3.Text("$line (${w.weight})", style = style.copy(fontWeight = w), color = androidx.compose.ui.graphics.Color.White)
-                        }
-                        androidx.compose.ui.viewinterop.AndroidView({ c -> android.widget.TextView(c).apply { text = "$line (TextView)"; textSize = 15f; setTextColor(android.graphics.Color.WHITE) } })
-                    }
-                }
-            }
-        }
-        pause(2500)
-        shot("00b-bold-compose")
-        Gallery.note(section, report)
-        scenario.close()
-        scenario = ActivityScenario.launch(MainActivity::class.java)
-        pause(2000)
     }
 
     private fun camera(): CameraViewModel {

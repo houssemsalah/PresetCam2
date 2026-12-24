@@ -17,11 +17,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
@@ -94,12 +92,17 @@ fun Color.soft(): Color = copy(alpha = 0.2f)
 /** The accent of the screen being shown; screens tied to a preset provide that preset's colour. */
 val LocalAccent = compositionLocalOf { Color.White }
 
-/** Figtree (SIL Open Font License, see res/raw/third_party_notices.txt), one variable file for every weight. */
-@OptIn(ExperimentalTextApi::class)
+/**
+ * Figtree (SIL Open Font License, see res/raw/third_party_notices.txt), one fixed file per weight,
+ * made from the variable font. Fixed files because a phone with Bold font on (Galaxy) still drew
+ * the variable font about three weights heavier, even with the weight adjustment turned off.
+ */
 val PresetCamFont = FontFamily(
-    listOf(FontWeight.Light, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
-        Font(R.font.figtree, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
-    },
+    Font(R.font.figtree_light, FontWeight.Light),
+    Font(R.font.figtree_regular, FontWeight.Normal),
+    Font(R.font.figtree_medium, FontWeight.Medium),
+    Font(R.font.figtree_semibold, FontWeight.SemiBold),
+    Font(R.font.figtree_bold, FontWeight.Bold),
 )
 
 private val PresetCamColors = darkColorScheme(
