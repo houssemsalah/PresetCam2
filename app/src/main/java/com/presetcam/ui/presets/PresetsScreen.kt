@@ -406,4 +406,5 @@ fun compatStateDescription(level: CompatLevel): String? = when (level) {
     CompatLevel.CLEAN -> null
 }
 
-private val CARD_MIN = 160.dp
+// Two columns from 320 dp up, as in the design; one column only on very narrow screens.
+private val CARD_MIN = 144.dp

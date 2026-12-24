@@ -66,6 +66,18 @@ import kotlinx.coroutines.withContext
 private enum class Screen { CAMERA, SETTINGS, LAB, EDITOR, GALLERY, IMPORT }
 
 class MainActivity : ComponentActivity() {
+    /**
+     * Android's "Bold font" setting makes every weight one step heavier, which turned the design's
+     * regular and semibold text bold and wide on Samsung phones (cut labels, crowded rows). The
+     * app keeps the weights of its design; text size still follows the phone's font size.
+     */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(newBase)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            applyOverrideConfiguration(android.content.res.Configuration().apply { fontWeightAdjustment = 0 })
+        }
+    }
+
 
     private val viewModel: CameraViewModel by viewModels {
         CameraViewModel.factory((application as PresetCamApp).container)

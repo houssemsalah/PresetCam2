@@ -1591,18 +1591,17 @@ private fun SectionTabs(selected: EditorSection, cropEnabled: Boolean, onSelect:
             val enabled = section != EditorSection.CROP || cropEnabled
             Box(
                 Modifier
-                    // Each tab gets a fair share of the row, so all five fit on a zoomed screen.
-                    .weight(1f, fill = false)
                     .height(44.dp)
                     .clip(CircleShape)
                     .background(if (on) Color.White else Color.Transparent)
                     .selectable(selected = on, enabled = enabled, role = Role.Tab) { onSelect(section) }
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                // One size for all five, as in the design; only a very large font shrinks the last.
                 FitText(
                     section.label,
-                    size = 15.sp,
+                    size = 14.sp,
                     weight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     color = when {
                         on -> EditorColors.OnAccent
@@ -1656,14 +1655,14 @@ private fun SegmentRow(labels: List<String>, selected: Int, marked: List<Boolean
             ) {
                 Text(
                     label,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     color = if (on) EditorColors.OnAccent else EditorColors.Ink,
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(if (on) Color.White else Color.Transparent)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
         }
