@@ -6,6 +6,7 @@ import android.graphics.RectF
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.PixelCopy
+import android.view.Surface
 import android.view.SurfaceView
 import androidx.camera.view.PreviewView
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,7 @@ import kotlin.math.roundToInt
  * median, 196 ms p90 per copy on the CI emulator (R-043), and the screen takes several copies a
  * second. In PERFORMANCE mode the preview is a SurfaceView, so this asks PixelCopy for a copy no
  * wider than the caller needs and is told on a worker when it is ready; the main thread only reads
- * the view's size and position. The copy is cropped to the part the person sees and given its
+ * the view's size and position; the copy's pixels are allocated on a worker. The copy is cropped to the part the person sees and given its
  * on-screen shape, as getBitmap does, so tap and tracking positions keep their meaning. A TextureView preview (the
  * COMPATIBLE fallback) still goes through getBitmap.
  */
@@ -36,8 +37,13 @@ class ViewfinderCopier(private val previewView: PreviewView) {
         val surface = previewView.surfaceView()
             ?: return previewView.bitmap?.let { full -> withContext(Dispatchers.Default) { fit(full, maxWidth) } }
         val plan = plan(surface, maxWidth) ?: return null
-        val copied = request(surface, plan) ?: return null
-        return withContext(Dispatchers.Default) { finish(copied, plan) }
+        val source = surface.holder.surface
+        // The copy's pixels are allocated, and the copy is asked for, on a worker: on the CI emulator
+        // the allocation alone held the main thread for two frames in one copy in ten (R-080).
+        return withContext(Dispatchers.Default) {
+            val copied = request(source, plan) ?: return@withContext null
+            finish(copied, plan)
+        }
     }
 
     /** The sizes for a copy, read from the views on the main thread. */
@@ -55,7 +61,7 @@ class ViewfinderCopier(private val previewView: PreviewView) {
     }
 
     /** Starts the copy (returns at once) and resumes on the copy thread when it is done. */
-    private suspend fun request(surface: SurfaceView, plan: Plan): Bitmap? = suspendCancellableCoroutine { cont ->
+    private suspend fun request(surface: Surface, plan: Plan): Bitmap? = suspendCancellableCoroutine { cont ->
         val target = Bitmap.createBitmap(plan.copyWidth, plan.copyHeight, Bitmap.Config.ARGB_8888)
         try {
             PixelCopy.request(surface, target, { result ->
