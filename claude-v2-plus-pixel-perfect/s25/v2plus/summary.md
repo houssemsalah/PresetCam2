@@ -1,0 +1,23 @@
+# V2 Plus screens as a Galaxy S25 Ultra: 1440 x 3120, 360 dp wide, text 1.1x, bold font
+
+- ink: plain 13318, plain bold 20483, app 20483; TextView typeface weight 400, width 1084
+- adjustment: activity 0, app 300, system 300
+- regular text width: activity 1095, app 1128, plain 1095, plain bold 1128
+- ok: 00-bold-font
+- ok: 01-welcome
+- ok: 02-camera
+- ok: 02b-camera-strength
+- ok: 06-controls
+- ok: 07-presets
+- ok: 12-portrait
+- FAIL: 12b-portrait-tools: IllegalStateException: no Skin dial
+- ok: 11-pro
+- FAIL: 11b-pro-monitors: IllegalStateException: no False colour chip
+- ok: 18-more-modes
+- ok: 09-night
+- ok: 10-video
+- ok: 13-viewer
+- ok: 08-looks
+- FAIL: 14-editor: StaleObjectException: null
+- ok: 15-compare
+- ok: 17-settings
