@@ -66,6 +66,7 @@ jobs:
             entries="$entries, NewFeaturesTest:900 PhotoPresetCaptureTest:900 QuickTakeTest:600 SettingsEffectTest:1500"
             entries="$entries, SystemBehaviourTest:600 UserStylesPanelTest:600 VideoPresetRecordingTest:900"
             entries="$entries, V2PlusScreensTest:1500"
+            entries="$entries, FullSelfTestTest:3300"
             # The same screens as a Galaxy S25 Ultra at its larger display size, text and bold font.
             entries="$entries, S25:1 V2PlusScreensTest:1500"
           fi

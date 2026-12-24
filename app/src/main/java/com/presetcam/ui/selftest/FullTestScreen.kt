@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -52,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -92,6 +94,7 @@ private enum class ListFilter(val label: String) {
  * of the plan with its state. A case opens to show its steps, what was expected, what happened,
  * its timings, measurements, problems, remarks and pictures.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun FullTestScreen(hub: FullTestHub, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
@@ -138,7 +141,7 @@ fun FullTestScreen(hub: FullTestHub, onBack: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(CamColors.Ink).testTag("full_selftest")) {
+    Box(Modifier.fillMaxSize().background(CamColors.Ink).semantics { testTagsAsResourceId = true }.testTag("full_selftest")) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 120.dp)) {
             item {
                 PageTop {
@@ -427,6 +430,7 @@ private fun Thumb(file: File) {
 }
 
 /** The run's progress over the other screens while it runs: shows where it is, and opens the self-test. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun FullTestPill(hub: FullTestHub, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val snap by hub.runner.snapshot.collectAsState()
@@ -437,6 +441,7 @@ fun FullTestPill(hub: FullTestHub, onOpen: () -> Unit, modifier: Modifier = Modi
         modifier.statusBarsPadding().padding(top = 56.dp).clip(CircleShape).background(CamColors.Scrim)
             .clickable(onClickLabel = "Open the self-test", onClick = onOpen)
             .padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp)
+            .semantics { testTagsAsResourceId = true }
             .testTag("selftest_pill"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
