@@ -1,5 +1,8 @@
 package com.presetcam.ui.halo
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -96,16 +99,31 @@ internal fun ModeDock(
         horizontalArrangement = Arrangement.spacedBy(1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The modes scroll when there are many; the button for the rest stays in sight.
+        // The modes scroll when there are many; the button for the rest stays in sight. On a
+        // narrow screen or with large text the names shrink a little first (down to 12 sp), so
+        // Video, Photo, Portrait and Pro stay in sight together as in the design.
         val scroll = rememberScrollState()
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val labels = remember(modes) { modes.map { it.label } }
+        val natural = remember(labels, measurer, density) {
+            labels.sumOf { measurer.measure(it, DOCK_LABEL, maxLines = 1, softWrap = false).size.width }
+        }
+        BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+            val gaps = with(density) { (MODE_GAP * (modes.size - 1).coerceAtLeast(0)).toPx() }
+            val roomy = natural + with(density) { (MODE_PAD * 2 * modes.size).toPx() } + gaps <= constraints.maxWidth
+            val pad = if (roomy) MODE_PAD else MODE_PAD_TIGHT
+            val room = constraints.maxWidth - gaps - with(density) { (pad * 2 * modes.size).toPx() }
+            val fontSize = if (roomy || natural <= 0) DOCK_LABEL.fontSize else {
+                (DOCK_LABEL.fontSize.value * (room / natural).coerceIn(0f, 1f)).coerceAtLeast(MIN_LABEL_SP).sp
+            }
         Row(
             Modifier
-                .weight(1f, fill = false)
                 .clip(CircleShape)
                 .scrollFade(scroll)
                 .horizontalScroll(scroll)
                 .testTag("modes"),
-            horizontalArrangement = Arrangement.spacedBy(1.dp),
+            horizontalArrangement = Arrangement.spacedBy(MODE_GAP),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             modes.forEach { mode ->
@@ -128,20 +146,21 @@ internal fun ModeDock(
                         )
                         .testTag("mode_${mode.name.lowercase(Locale.ROOT)}")
                         .semantics { selected = active }
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = pad),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         mode.label,
                         color = (if (active) CamColors.OnAccent else Color.White).copy(alpha = if (enabled) 1f else DISABLED),
                         style = androidx.compose.ui.text.TextStyle(shadow = if (active) null else PhotoShadow),
-                        fontSize = 15.sp,
+                        fontSize = fontSize,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false,
                     )
                 }
             }
+        }
         }
         Box(
             Modifier
@@ -166,6 +185,11 @@ internal fun ModeDock(
 }
 
 private const val DISABLED = 0.4f
+private val DOCK_LABEL = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+private val MODE_PAD = 12.dp
+private val MODE_PAD_TIGHT = 7.dp
+private val MODE_GAP = 1.dp
+private const val MIN_LABEL_SP = 12f
 private val ICON = 28.dp
 private val FADE = 20.dp
 

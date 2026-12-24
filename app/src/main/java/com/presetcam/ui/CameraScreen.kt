@@ -1382,8 +1382,8 @@ fun CameraScreen(
                 // Shown only once the dock has faded, so the two never draw over each other.
                 if (dockAlpha < 0.5f) hold?.let { Text("Frame ${it.frame} of ${it.frames}", style = HaloType.Small, color = Color.White) }
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp).putAway(dockAway, dockAlpha),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 10.dp).putAway(dockAway, dockAlpha),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val last = state.lastCapture
