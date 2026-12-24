@@ -17,7 +17,9 @@ import java.util.Collections
  * crash the app logged during the case. The numbers go into the case's measured values and the
  * log lines into its remarks.
  */
-class CaseWatcher(private val diagnostics: DiagnosticsLog) : CaseWatch {
+class CaseWatcher(private val context: android.content.Context, private val diagnostics: DiagnosticsLog) : CaseWatch {
+    private val battery = context.getSystemService(android.os.BatteryManager::class.java)
+    private var chargeStart = Long.MIN_VALUE
     private val main = Handler(Looper.getMainLooper())
     private val lines: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
@@ -52,6 +54,7 @@ class CaseWatcher(private val diagnostics: DiagnosticsLog) : CaseWatch {
         heapStart = rt.totalMemory() - rt.freeMemory()
         nativeStart = Debug.getNativeHeapAllocatedSize()
         crashesStart = diagnostics.counts.value.crashes
+        chargeStart = charge()
         diagnostics.listener = { level, line -> if (lines.size < MAX_LINES) lines += "${level.name.lowercase()}: $line" }
         frames = 0
         dropped = 0
@@ -77,6 +80,11 @@ class CaseWatcher(private val diagnostics: DiagnosticsLog) : CaseWatch {
             "screen_dropped_frames" to dropped.toDouble(),
             "screen_longest_frame_ms" to worstNs / 1_000_000.0,
         )
+        // The battery's charge counter, in µAh; used only when the phone is not charging.
+        val now = charge()
+        if (chargeStart != Long.MIN_VALUE && now != Long.MIN_VALUE && chargeStart >= now && battery?.isCharging == false) {
+            metrics["battery_used_mah"] = (chargeStart - now) / 1000.0
+        }
         val crashes = diagnostics.counts.value.crashes - crashesStart
         val remarks = buildList {
             if (crashes > 0) add("The app recorded $crashes crash${if (crashes == 1) "" else "es"} during this case")
@@ -84,6 +92,10 @@ class CaseWatcher(private val diagnostics: DiagnosticsLog) : CaseWatch {
         }
         return WatchReport(metrics, remarks)
     }
+
+    private fun charge(): Long = runCatching {
+        battery?.getLongProperty(android.os.BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)?.takeIf { it > 0L && it != Long.MIN_VALUE }
+    }.getOrNull() ?: Long.MIN_VALUE
 
     private companion object {
         const val FRAME_NS = 16_666_667L

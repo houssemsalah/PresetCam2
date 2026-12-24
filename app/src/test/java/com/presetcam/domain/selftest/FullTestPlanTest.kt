@@ -128,4 +128,13 @@ class FullTestPlanTest {
         val md = FullTestReport.markdown(listOf(), snap, FullTestReport.Extras(previousRun = "r1", previous = before))
         assertTrue(md.contains("Since the last run (r1)"))
     }
+
+    @Test
+    fun scoreCardGivesTenForAllPassAndLessForFailures() {
+        val info = RunInfo("r", "now", "1", "p", "17", "s", FullTestPlan.VERSION, plan.size)
+        val all = RunSnapshot(info, RunPhase.DONE, plan.map { CaseResult(it.id, CaseStatus.PASS, "ok") })
+        assertTrue(FullTestReport.scoreCard(plan, all).all { it.second == 10.0 })
+        val oneBad = RunSnapshot(info, RunPhase.DONE, plan.mapIndexed { i, tc -> CaseResult(tc.id, if (i == 0) CaseStatus.FAIL else CaseStatus.PASS, "x") })
+        assertTrue(FullTestReport.scoreCard(plan, oneBad).any { it.second < 10.0 })
+    }
 }

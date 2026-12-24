@@ -34,6 +34,58 @@ object FullTestReport {
         val previous: Map<String, CaseResult> = emptyMap(),
     )
 
+    /** Shutter lag and save time of every camera case: (case, mode, zoom, tap to capture, tap to saved, save). */
+    data class Speed(val id: String, val mode: String, val zoom: String, val lagMs: Long?, val savedMs: Long?, val saveMs: Long?)
+
+    fun cameraSpeed(plan: List<TestCase>, snap: RunSnapshot): List<Speed> {
+        val results = latest(snap)
+        return plan.filter { it.area.needsCamera }.mapNotNull { tc ->
+            val r = results[tc.id] ?: return@mapNotNull null
+            val t = r.timingsMs
+            val lag = t["shutter_to_frames"] ?: t["start_recording"]
+            val saved = t["shutter_to_saved"] ?: t["stop_to_saved"]
+            if (lag == null && saved == null) return@mapNotNull null
+            Speed(tc.id, tc.config["mode"] ?: tc.config["preset"] ?: "", tc.config["zoom"] ?: "", lag, saved, t["save"])
+        }
+    }
+
+    /**
+     * A 0 to 10 score per part of the app, to compare runs: 10 x (passes + half the warnings) over
+     * the cases that ran, with a fail of a P0 or P1 case costing double. Skipped cases don't count.
+     */
+    fun scoreCard(plan: List<TestCase>, snap: RunSnapshot): List<Pair<String, Double>> {
+        val results = latest(snap)
+        val groups = linkedMapOf<String, (TestCase) -> Boolean>(
+            "Photo" to { it.area == TestArea.CAMERA && it.exec != CaseExec.CAMERA_VIDEO || it.area == TestArea.PRESET_CAPTURE },
+            "Video" to { it.exec == CaseExec.CAMERA_VIDEO },
+            "Editor" to { it.area in setOf(TestArea.DEVELOP, TestArea.TOOL, TestArea.PORTRAIT, TestArea.AI, TestArea.EXPORT) },
+            "Presets and looks" to { it.area == TestArea.PRESET || it.area == TestArea.LOOK },
+            "Speed" to { it.kind == TestKind.PERFORMANCE || it.area == TestArea.ENGINE },
+            "UX and usability" to { it.area == TestArea.UX || it.area == TestArea.USABILITY },
+        )
+        return groups.mapNotNull { (name, test) ->
+            var got = 0.0
+            var of = 0.0
+            plan.filter(test).forEach { tc ->
+                val r = results[tc.id] ?: return@forEach
+                val weight = if ((r.severity ?: tc.severity) <= Severity.P1) 2.0 else 1.0
+                when (r.status) {
+                    CaseStatus.PASS -> { got += 1.0; of += 1.0 }
+                    CaseStatus.WARN -> { got += 0.5; of += 1.0 }
+                    CaseStatus.FAIL, CaseStatus.ERROR -> of += weight
+                    CaseStatus.SKIP -> Unit
+                }
+            }
+            if (of == 0.0) null else name to (10.0 * got / of)
+        }
+    }
+
+    /** Battery used per area, in mAh, from each case's measured battery use. */
+    fun batteryByArea(plan: List<TestCase>, snap: RunSnapshot): Map<TestArea, Double> {
+        val results = latest(snap)
+        return plan.groupBy { it.area }.mapValues { (_, cs) -> cs.sumOf { results[it.id]?.metrics?.get("battery_used_mah") ?: 0.0 } }.filterValues { it > 0.0 }
+    }
+
     /** One case that changed since the last run. */
     data class Change(val id: String, val what: String, val better: Boolean)
 
@@ -89,6 +141,13 @@ object FullTestReport {
         snap.note?.let { appendLine("- **Note:** $it") }
         x.partNote?.let { appendLine("- **This file:** $it") }
         appendLine()
+        val score = scoreCard(plan, snap)
+        if (score.isNotEmpty()) {
+            appendLine("## Score card")
+            appendLine()
+            appendLine(score.joinToString(" · ") { "**${it.first}** ${"%.1f".format(Locale.US, it.second)}/10" })
+            appendLine()
+        }
         val slow = slowest(snap)
         if (slow.isNotEmpty()) {
             val titles = plan.associateBy { it.id }
@@ -97,6 +156,23 @@ object FullTestReport {
             appendLine("| Case | Title | Status | Time |")
             appendLine("|---|---|---|---|")
             slow.forEach { appendLine("| ${it.id} | ${titles[it.id]?.title ?: ""} | ${it.status.label} | ${it.durationMs} ms |") }
+            appendLine()
+        }
+        val speed = cameraSpeed(plan, snap)
+        if (speed.isNotEmpty()) {
+            appendLine("## Camera speed by mode")
+            appendLine()
+            appendLine("| Case | Mode | Zoom | Tap to capture | Tap to saved | Save |")
+            appendLine("|---|---|---|---|---|---|")
+            speed.forEach { appendLine("| ${it.id} | ${it.mode} | ${it.zoom} | ${it.lagMs?.let { v -> "$v ms" } ?: ""} | ${it.savedMs?.let { v -> "$v ms" } ?: ""} | ${it.saveMs?.let { v -> "$v ms" } ?: ""} |") }
+            appendLine()
+        }
+        val battery = batteryByArea(plan, snap)
+        if (battery.isNotEmpty()) {
+            appendLine("## Battery used by area")
+            appendLine()
+            battery.forEach { (a, mah) -> appendLine("- ${a.label}: ${num(mah)} mAh") }
+            appendLine("- Total: ${num(battery.values.sum())} mAh")
             appendLine()
         }
         val ch = changes(snap, x.previous)
@@ -224,12 +300,32 @@ object FullTestReport {
         append("</p>")
         snap.note?.let { append("<p>${esc(it)}</p>") }
         x.partNote?.let { append("<p><b>${esc(it)}</b></p>") }
+        val score = scoreCard(plan, snap)
+        if (score.isNotEmpty()) {
+            append("<h2>Score card</h2><table><tr>")
+            score.forEach { append("<th>${esc(it.first)}</th>") }
+            append("</tr><tr>")
+            score.forEach { val v = it.second; append("<td class=${if (v >= 9) "PASS" else if (v >= 7) "WARN" else "FAIL"} style=\"font-size:22px\">${"%.1f".format(Locale.US, v)}</td>") }
+            append("</tr></table>")
+        }
         val slow = slowest(snap)
         if (slow.isNotEmpty()) {
             val titles = plan.associateBy { it.id }
             append("<h2>Slowest ${slow.size} cases</h2><table><tr><th>Case</th><th>Title</th><th>Status</th><th>Time</th></tr>")
             slow.forEach { append("<tr><td>${esc(it.id)}</td><td>${esc(titles[it.id]?.title ?: "")}</td><td class=${it.status.name}>${esc(it.status.label)}</td><td>${it.durationMs} ms</td></tr>") }
             append("</table>")
+        }
+        val speed = cameraSpeed(plan, snap)
+        if (speed.isNotEmpty()) {
+            append("<h2>Camera speed by mode</h2><table><tr><th>Case</th><th>Mode</th><th>Zoom</th><th>Tap to capture</th><th>Tap to saved</th><th>Save</th></tr>")
+            speed.forEach { append("<tr><td>${esc(it.id)}</td><td>${esc(it.mode)}</td><td>${esc(it.zoom)}</td><td>${it.lagMs?.let { v -> "$v ms" } ?: ""}</td><td>${it.savedMs?.let { v -> "$v ms" } ?: ""}</td><td>${it.saveMs?.let { v -> "$v ms" } ?: ""}</td></tr>") }
+            append("</table>")
+        }
+        val battery = batteryByArea(plan, snap)
+        if (battery.isNotEmpty()) {
+            append("<h2>Battery used by area</h2><table>")
+            battery.forEach { (a, mah) -> append("<tr><td>${esc(a.label)}</td><td>${num(mah)} mAh</td></tr>") }
+            append("<tr><th>Total</th><th>${num(battery.values.sum())} mAh</th></tr></table>")
         }
         val ch = changes(snap, x.previous)
         if (x.previousRun != null) {

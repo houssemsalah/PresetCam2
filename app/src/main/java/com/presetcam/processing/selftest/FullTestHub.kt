@@ -82,7 +82,7 @@ class FullTestHub(
     private var samples: List<Picture>? = null
     private var installed: Set<ModelTask>? = null
 
-    val runner: FullTestRunner = FullTestRunner(plan, store, scope, ::executorFor, ::newInfo, watch = CaseWatcher(diagnostics))
+    val runner: FullTestRunner = FullTestRunner(plan, store, scope, ::executorFor, ::newInfo, watch = CaseWatcher(context, diagnostics))
 
     /** Reads the last run; one that was running when the app closed shows as paused. */
     fun start() {
