@@ -589,11 +589,7 @@ class NewFeaturesTest {
                     return@check
                 }
                 val anyOn = a.shutterSound || a.recordingSounds
-                val tapSpeaker = {
-                    val at = tagOnScreen("sounds")?.takeIf { p -> tagOnScreen("quick_bar")?.contains(p.x, p.y) == true }
-                    if (at != null) device.click(at.x, at.y) else click(By.res("sounds"))
-                }
-                if (inApp != null) tapSpeaker() else runCatching { sound!!.click() }.getOrElse { tapSpeaker() }
+                soundsButton().click()
                 waitFor("both sounds ${!anyOn}", 5_000) {
                     val s = camera().uiState.value.assistant
                     s.shutterSound == !anyOn && s.recordingSounds == !anyOn
