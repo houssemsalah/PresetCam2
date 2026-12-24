@@ -217,6 +217,8 @@ import com.presetcam.ui.halo.FormatPill
 import com.presetcam.ui.halo.GlassButton
 import com.presetcam.ui.halo.GlassTag
 import com.presetcam.ui.halo.HaloName
+import com.presetcam.ui.halo.LiveStrength
+import com.presetcam.ui.halo.LiveStrengthBar
 import com.presetcam.ui.halo.HaloRing
 import com.presetcam.ui.halo.HoldProgress
 import com.presetcam.ui.halo.HoldStill
@@ -282,6 +284,9 @@ fun CameraScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showPresetBrowser by rememberSaveable { mutableStateOf(false) }
+    var strengthOpen by rememberSaveable { mutableStateOf(false) }
+    // A new preset starts with its name showing again.
+    LaunchedEffect(state.selectedPresetId) { strengthOpen = false }
     // Live 3A (about 30 times a second) and the recording time (every second) are kept as State
     // and read only inside the small composables that show them, so their updates don't recompose
     // the whole screen; TalkBack lost its place on every recomposition.
@@ -1239,11 +1244,25 @@ fun CameraScreen(
                     // While a video records, the sound going into it takes the preset name's place.
                     if (audioGranted && preset.video.audio) SoundPill(proVideo.levels.collectAsStateWithLifecycle(), Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
                 } else if (haloShown) {
-                    HaloName(
-                        haloPresets, haloState, compact = nameCompact,
-                        onOpen = { if (haloActive) { tick(); showPresetBrowser = true } },
-                        modifier = Modifier.graphicsLayer { alpha = sideAlpha },
-                    )
+                    // The chosen preset's strength: a tap on its value swaps the name for a slider.
+                    val strengthUsable = looksUsable && (state.working.look != Look.NONE || !state.working.filter.isIdentity)
+                    val strength = LiveStrength.clamp(state.working.filter.intensity)
+                    if (strengthOpen && strengthUsable) {
+                        LiveStrengthBar(
+                            value = strength,
+                            onChange = viewModel::setLiveStrength,
+                            onDone = { strengthOpen = false },
+                            modifier = Modifier.graphicsLayer { alpha = sideAlpha },
+                        )
+                    } else {
+                        HaloName(
+                            haloPresets, haloState, compact = nameCompact,
+                            onOpen = { if (haloActive) { tick(); showPresetBrowser = true } },
+                            modifier = Modifier.graphicsLayer { alpha = sideAlpha },
+                            strength = strength.takeIf { strengthUsable && haloActive },
+                            onStrength = { tick(); strengthOpen = true },
+                        )
+                    }
                 }
                 val shutterButton: @Composable BoxScope.() -> Unit = {
                     val holdRecords = !isVideo && state.mode != ShootingMode.PANORAMA && extras.holdShutter == HoldShutter.RECORD_VIDEO && preset.options.timerSeconds == 0

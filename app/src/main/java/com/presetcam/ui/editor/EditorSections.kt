@@ -97,7 +97,16 @@ internal object EditorSections {
      * tall screens. A screen of its own ([deep]) takes about half the height, and the photo shrinks
      * while it is open, so its wheel or swatches and the first sliders show without scrolling.
      */
-    fun panelHeight(available: Dp, deep: Boolean = false): Dp =
-        if (deep) (available * DEEP_SHARE).coerceIn(PANEL_MIN, DEEP_MAX)
-        else (available * PANEL_SHARE).coerceIn(PANEL_MIN, PANEL_MAX)
+    fun panelHeight(available: Dp, deep: Boolean = false, grid: Boolean = false): Dp = when {
+        deep -> (available * DEEP_SHARE).coerceIn(PANEL_MIN, DEEP_MAX)
+        grid -> (available * GRID_SHARE).coerceIn(PANEL_MIN, GRID_MAX)
+        else -> (available * PANEL_SHARE).coerceIn(PANEL_MIN, PANEL_MAX)
+    }
+
+    /**
+     * Share for the AI screen's grid of tools: a little more than a first screen, so all four rows,
+     * Models included, show without scrolling at the S25 Ultra's larger text.
+     */
+    const val GRID_SHARE: Float = 0.42f
+    val GRID_MAX: Dp = 420.dp
 }

@@ -94,6 +94,29 @@ class V2PlusScreensTest {
             pause(2500)
             shot("02-camera")
         }
+        step("02b-camera-strength") {
+            // The chosen preset's strength: a tap on its value beside the name opens a slider.
+            if (!device.hasObject(By.res("preset_strength"))) {
+                val graded = camera().uiState.value.visiblePresets.firstOrNull { it.look != com.presetcam.domain.Look.NONE }
+                    ?: error("no preset with a look to show the strength")
+                instrumentation.runOnMainSync { camera().selectPreset(graded.id) }
+                pause(2500)
+            }
+            (device.wait(Until.findObject(By.res("preset_strength")), 5_000) ?: error("no strength beside the preset name")).click()
+            val bar = device.wait(Until.findObject(By.res("strength_bar")), 5_000) ?: error("the strength slider did not open")
+            pause(800)
+            shot("02b-camera-strength")
+            // Drag toward the low end: the preset's strength in the viewfinder follows.
+            val b = bar.visibleBounds
+            device.swipe(b.left + b.width() * 6 / 10, b.centerY(), b.left + b.width() * 3 / 10, b.centerY(), 30)
+            pause(1200)
+            val strength = camera().uiState.value.working.filter.intensity
+            shot("02c-camera-strength-low")
+            if (strength >= 0.95f) error("the strength stayed at ${(strength * 100).toInt()}% after the drag")
+            (device.findObject(By.res("strength_done")) ?: error("no Done on the strength slider")).click()
+            pause(1000)
+            if (!device.hasObject(By.res("preset_name"))) error("the preset name did not come back after Done")
+        }
         step("06-controls") {
             (device.wait(Until.findObject(By.res("quick_unfold")), 5_000) ?: error("no controls button")).click()
             device.wait(Until.findObject(By.res("controls_sheet")), 5_000)

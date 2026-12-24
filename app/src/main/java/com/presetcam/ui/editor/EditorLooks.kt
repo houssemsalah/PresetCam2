@@ -1,5 +1,6 @@
 package com.presetcam.ui.editor
 
+import com.presetcam.ui.components.StylePillBox
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -534,22 +535,14 @@ private fun LookGroupTabs(groups: List<LookGroup>, selected: LookGroup?, onSelec
     ) {
         all.forEach { g ->
             val on = g == selected
-            Box(
-                Modifier
-                    .heightIn(min = 48.dp)
-                    .selectable(selected = on, role = Role.Tab) { onSelect(g) },
-                contentAlignment = Alignment.Center,
-            ) {
+            StylePillBox(selected = on, modifier = Modifier.selectable(selected = on, role = Role.Tab) { onSelect(g) }) {
                 Text(
                     g?.let(::shortLabel) ?: "All",
                     fontSize = 15.sp,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
+                    softWrap = false,
                     color = if (on) EditorColors.OnAccent else EditorColors.Ink,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (on) Color.White else Color.Transparent)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
         }

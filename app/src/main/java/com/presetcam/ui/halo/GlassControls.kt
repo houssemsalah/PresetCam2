@@ -1,5 +1,7 @@
 package com.presetcam.ui.halo
 
+import androidx.compose.material3.LocalTextStyle
+import com.presetcam.ui.components.StylePillBox
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -106,8 +108,10 @@ internal fun ModeDock(
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
         val labels = remember(modes) { modes.map { it.label } }
-        val natural = remember(labels, measurer, density) {
-            labels.sumOf { measurer.measure(it, DOCK_LABEL, maxLines = 1, softWrap = false).size.width }
+        // Measured in the app's own font, the one the labels are drawn in.
+        val labelStyle = LocalTextStyle.current.merge(DOCK_LABEL)
+        val natural = remember(labels, measurer, density, labelStyle) {
+            labels.sumOf { measurer.measure(it, labelStyle, maxLines = 1, softWrap = false).size.width }
         }
         BoxWithConstraints(Modifier.weight(1f, fill = false)) {
             val gaps = with(density) { (MODE_GAP * (modes.size - 1).coerceAtLeast(0)).toPx() }
@@ -130,12 +134,11 @@ internal fun ModeDock(
                 val active = mode == current
                 val inView = remember(mode) { BringIntoViewRequester() }
                 LaunchedEffect(active) { if (active) inView.bringIntoView() }
-                Box(
-                    Modifier
+                StylePillBox(
+                    selected = active,
+                    sidePad = pad,
+                    modifier = Modifier
                         .bringIntoViewRequester(inView)
-                        .height(40.dp)
-                        .clip(CircleShape)
-                        .background(if (active) Color.White else Color.Transparent)
                         .combinedClickable(
                             enabled = enabled,
                             role = Role.Tab,
@@ -145,14 +148,13 @@ internal fun ModeDock(
                             onClick = { onSelect(mode) },
                         )
                         .testTag("mode_${mode.name.lowercase(Locale.ROOT)}")
-                        .semantics { selected = active }
-                        .padding(horizontal = pad),
-                    contentAlignment = Alignment.Center,
+                        .semantics { selected = active },
                 ) {
                     Text(
                         mode.label,
                         color = (if (active) CamColors.OnAccent else Color.White).copy(alpha = if (enabled) 1f else DISABLED),
-                        style = androidx.compose.ui.text.TextStyle(shadow = if (active) null else PhotoShadow),
+                        // Keeps the app's font (Figtree); a bare TextStyle fell back to the phone's own.
+                        style = LocalTextStyle.current.copy(shadow = if (active) null else PhotoShadow),
                         fontSize = fontSize,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -186,8 +188,8 @@ internal fun ModeDock(
 
 private const val DISABLED = 0.4f
 private val DOCK_LABEL = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-private val MODE_PAD = 12.dp
-private val MODE_PAD_TIGHT = 7.dp
+private val MODE_PAD = 14.dp
+private val MODE_PAD_TIGHT = 12.dp
 private val MODE_GAP = 1.dp
 private const val MIN_LABEL_SP = 12f
 private val ICON = 28.dp

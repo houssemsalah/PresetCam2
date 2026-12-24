@@ -474,6 +474,9 @@ class CameraViewModel(
         return null
     }
 
+    /** Strengths set on the camera screen, by preset id, for this run of the app. */
+    private val liveStrengths = mutableMapOf<String, Float>()
+
     init {
         // "Follow silent mode" is read by the engine each time it is about to play a sound.
         viewModelScope.launch {
@@ -658,7 +661,9 @@ class CameraViewModel(
         cancelTimer()
         forcedCloseUp.value = false
         engine.resetFocusEnhancer()
-        val working = mode.applyToIfNeeded(preset)
+        val working = mode.applyToIfNeeded(preset).let { w ->
+            liveStrengths[id]?.let { w.copy(filter = w.filter.copy(intensity = it).normalized()) } ?: w
+        }
         val note = compatibilityNote(working)
         edit.update { it.copy(selectedPresetId = id, working = working, mode = mode, facing = facing, message = note ?: it.message) }
         refreshStorage()
@@ -766,6 +771,17 @@ class CameraViewModel(
 
     /** Beauty / Portrait blur / Night strength (0..100); sent live to the extension session. */
     fun setExtensionStrength(value: Int) = updateWorking { it.copy(options = it.options.copy(extensionStrength = value).normalized()) }
+
+    /**
+     * The chosen preset's strength from the camera screen (10–150 %), in the viewfinder at once
+     * and in the photo. It is kept per preset while the app runs, so going back to a preset
+     * finds the strength it had; the saved preset itself is not changed.
+     */
+    fun setLiveStrength(value: Float) {
+        val strength = com.presetcam.ui.halo.LiveStrength.clamp(value)
+        liveStrengths[edit.value.selectedPresetId] = strength
+        setFilter { it.copy(intensity = strength) }
+    }
 
     /** GPU filter (saturation, black & white, grain); values apply live without a rebind. */
     fun setFilter(transform: (FilterSettings) -> FilterSettings) = updateWorking { it.copy(filter = transform(it.filter).normalized()) }
