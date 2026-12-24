@@ -142,6 +142,8 @@ data class RunInfo(
     val screen: String,
     val planVersion: Int,
     val caseCount: Int,
+    /** Battery level, charging and temperature when the run started. */
+    val phoneAtStart: String = "",
 )
 
 /** The run as it is saved after every case. [results] holds every case that ended. */

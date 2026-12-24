@@ -101,7 +101,7 @@ class FullTestHub(
     /** Writes the reports and packs the run, as it is now, into one zip to share. */
     suspend fun export(): File? = withContext(Dispatchers.IO) {
         val snap = runner.snapshot.value ?: return@withContext null
-        store.export(plan, snap, diagnostics.report(DIAGNOSTICS_CHARS))
+        store.export(plan, snap, diagnostics.report(DIAGNOSTICS_CHARS), phoneState())
     }
 
     suspend fun reportFile(): File? = withContext(Dispatchers.IO) {
@@ -120,6 +120,7 @@ class FullTestHub(
             screen = "${m.widthPixels} x ${m.heightPixels} px, ${m.densityDpi} dpi",
             planVersion = FullTestPlan.VERSION,
             caseCount = plan.size,
+            phoneAtStart = phoneState(),
         )
     }
 
@@ -211,16 +212,36 @@ class FullTestHub(
     }.getOrNull()
 
     /**
-     * Packs every original photo of the run (full size, as saved) into Downloads/PresetCam self-test:
-     * one zip with the whole report too (for Drive), or with [split] numbered zips under 28 MB each,
-     * so each part can be sent on its own in a chat. Each part says which case, mode, zoom, preset and settings made each file.
+     * The results with every picture at full size, in Downloads/PresetCam self-test: one HTML file
+     * when it fits under 28 MB, otherwise numbered zips under 28 MB, each with its own index.
      */
-    suspend fun exportFullSize(split: Boolean): FullTestStore.FullSizeExport? = withContext(Dispatchers.IO) {
+    suspend fun exportResults(): FullTestStore.ResultsExport? = withContext(Dispatchers.IO) {
         val snap = runner.snapshot.value ?: return@withContext null
-        // The reports in the run folder are brought up to date first, so the one-file export holds them.
-        store.export(plan, snap, diagnostics.report(DIAGNOSTICS_CHARS))
-        store.exportFullSize(plan, snap, split)
+        store.exportResults(plan, snap, phoneState(), diagnostics.report(DIAGNOSTICS_CHARS))
     }
+
+    /** Battery level, charging, battery temperature, heat status and free memory, in one line. */
+    fun phoneState(): String = runCatching {
+        val b = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        val level = b?.let { it.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) * 100 / it.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1) } ?: -1
+        val plugged = (b?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val temp = (b?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
+        val pm = context.getSystemService(android.os.PowerManager::class.java)
+        val heat = when (pm?.currentThermalStatus) {
+            android.os.PowerManager.THERMAL_STATUS_NONE -> "none"
+            android.os.PowerManager.THERMAL_STATUS_LIGHT -> "light"
+            android.os.PowerManager.THERMAL_STATUS_MODERATE -> "moderate"
+            android.os.PowerManager.THERMAL_STATUS_SEVERE -> "severe"
+            android.os.PowerManager.THERMAL_STATUS_CRITICAL -> "critical"
+            android.os.PowerManager.THERMAL_STATUS_EMERGENCY, android.os.PowerManager.THERMAL_STATUS_SHUTDOWN -> "emergency"
+            else -> "unknown"
+        }
+        val mem = android.app.ActivityManager.MemoryInfo().also { context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }
+        val rt = Runtime.getRuntime()
+        "battery $level%${if (plugged) " charging" else ""}, battery ${"%.1f".format(Locale.US, temp)} C, heat $heat, " +
+            "phone memory free ${mem.availMem / 1_000_000} MB of ${mem.totalMem / 1_000_000} MB, app heap ${(rt.totalMemory() - rt.freeMemory()) / 1_000_000} MB, " +
+            "at ${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())}"
+    }.getOrDefault("")
 
     // --- The phone's engine ------------------------------------------------------------------------------------
 

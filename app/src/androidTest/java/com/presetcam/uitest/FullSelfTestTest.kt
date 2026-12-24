@@ -113,6 +113,12 @@ class FullSelfTestTest {
         val zip = runBlocking { hub.export() }
         assertTrue("Export makes a file", zip != null && zip.length() > 0)
         Gallery.note(section, "- Export: ${zip?.name}, ${(zip?.length() ?: 0) / 1024} KB")
+        // The detailed report (picture sizes, phone state) as the app wrote it into the run folder.
+        File(hub.store.dir(runId), "report.html").takeIf { it.exists() }?.copyTo(File(out, "report-detailed.html"), overwrite = true)
+        File(hub.store.dir(runId), "report.md").takeIf { it.exists() }?.copyTo(File(out, "report-detailed.md"), overwrite = true)
+        val results = runBlocking { hub.exportResults() }
+        assertTrue("Results export writes a file to Downloads", results != null && results.parts.isNotEmpty())
+        Gallery.note(section, "- Results export: ${if (results!!.zipped) "${results.parts.size} zip parts" else "one HTML file"}, ${results.bytes / 1024} KB of pictures, ${results.photos} full-size photos: ${results.parts.joinToString(", ")}")
 
         // The self-test screen itself shows the run.
         val shown = device.wait(androidx.test.uiautomator.Until.hasObject(By.res("full_selftest")), 3_000) == true ||

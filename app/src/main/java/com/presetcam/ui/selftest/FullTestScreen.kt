@@ -135,19 +135,20 @@ fun FullTestScreen(hub: FullTestHub, onBack: () -> Unit) {
     }
 
     var packing by remember { mutableStateOf(false) }
-    fun fullSize(split: Boolean) {
+    fun exportResults() {
         if (packing) return
         packing = true
-        message = "Packing the full-size photos…"
+        message = "Writing the results with full-size photos…"
         scope.launch {
-            val r = runCatching { hub.exportFullSize(split) }.getOrNull()
+            val r = runCatching { hub.exportResults() }.getOrNull()
             packing = false
             message = when {
-                r == null -> "Could not write the full-size photos"
+                r == null -> "Could not write the results"
                 r.parts.isEmpty() -> "Could not write to Downloads"
-                r.files == 0 -> "No camera photos in this run yet"
-                else -> "${r.files} photos, ${r.bytes / 1_000_000} MB, in ${r.parts.size} file${if (r.parts.size == 1) "" else "s"} in ${r.folder}" +
-                    if (r.missing > 0) ". ${r.missing} could not be read" else ""
+                !r.zipped -> "Results saved as one file (${r.bytes / 1_000_000} MB of pictures) in ${r.folder}" +
+                    if (r.missing > 0) ". ${r.missing} photos could not be read" else ""
+                else -> "Results saved as ${r.parts.size} zip parts under 28 MB each in ${r.folder}" +
+                    if (r.missing > 0) ". ${r.missing} photos could not be read" else ""
             }
         }
     }
@@ -187,8 +188,7 @@ fun FullTestScreen(hub: FullTestHub, onBack: () -> Unit) {
                             if (zip == null) message = "Nothing to share yet" else share(zip, "application/zip")
                         }
                     },
-                    onFullOne = { fullSize(false) },
-                    onFullParts = { fullSize(true) },
+                    onResults = { exportResults() },
                     onShareReport = {
                         scope.launch {
                             val f = hub.reportFile()
@@ -295,8 +295,7 @@ private fun Actions(
     onExport: () -> Unit,
     onShare: () -> Unit,
     onShareReport: () -> Unit,
-    onFullOne: () -> Unit,
-    onFullParts: () -> Unit,
+    onResults: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -313,8 +312,7 @@ private fun Actions(
                 IconAction(Duo.DownloadSimple, "Export", onExport)
                 IconAction(Duo.Export, "Share all", onShare)
                 IconAction(Duo.ClipboardText, "Share report", onShareReport)
-                IconAction(Duo.Images, "Full size, one file", onFullOne)
-                IconAction(Duo.Stack, "Full size, parts under 28 MB", onFullParts)
+                IconAction(Duo.Images, "Results, full size", onResults)
             }
         }
     }

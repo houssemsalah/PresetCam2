@@ -14,7 +14,42 @@ object FullTestReport {
     /** The newest result of each case (a resumed case can have an older, interrupted result). */
     fun latest(snap: RunSnapshot): Map<String, CaseResult> = snap.results.associateBy { it.id }
 
-    fun markdown(plan: List<TestCase>, snap: RunSnapshot): String = buildString {
+    /** A full-size file the camera saved for a case, as the report lists it. */
+    data class Original(val name: String, val detail: String, val src: String, val isPicture: Boolean)
+
+    /**
+     * What the app adds to a report: the phone's state now, the size of each picture, the original
+     * camera files, how the HTML points at a picture (a path, or embedded data), and, for one part of
+     * a split export, the cases that part holds.
+     */
+    data class Extras(
+        val phoneNow: String? = null,
+        val files: Map<String, String> = emptyMap(),
+        val originals: Map<String, List<Original>> = emptyMap(),
+        val src: (String) -> String = { it },
+        val only: Set<String>? = null,
+        val partNote: String? = null,
+    )
+
+    private val clock = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+
+    fun time(ms: Long): String = if (ms <= 0L) "" else synchronized(clock) { clock.format(java.util.Date(ms)) }
+
+    /** The ten cases that took longest. */
+    fun slowest(snap: RunSnapshot, n: Int = 10): List<CaseResult> = latest(snap).values.sortedByDescending { it.durationMs }.take(n)
+
+    /** First case start to last case end, as a clock time span. */
+    fun span(snap: RunSnapshot): String {
+        val rs = latest(snap).values.filter { it.startedAt > 0L }
+        if (rs.isEmpty()) return ""
+        val first = rs.minOf { it.startedAt }
+        val last = rs.maxOf { it.startedAt + it.durationMs }
+        return "${time(first)} to ${time(last)} (${duration(last - first)} on the clock)"
+    }
+
+    private fun pictureLine(path: String, x: Extras): String = x.files[path]?.let { "$path ($it)" } ?: path
+
+    fun markdown(plan: List<TestCase>, snap: RunSnapshot, x: Extras = Extras()): String = buildString {
         val results = latest(snap)
         val c = RunCounts.of(plan.size, results.values)
         val info = snap.info
@@ -24,9 +59,23 @@ object FullTestReport {
         appendLine("- **State:** ${snap.phase.label}, ${c.done} of ${c.total} cases done, ${c.left} left, ${duration(snap.activeMs)} of testing")
         appendLine("- **App:** ${info.appVersion}")
         appendLine("- **Phone:** ${info.device}, Android ${info.android}, screen ${info.screen}")
+        if (info.phoneAtStart.isNotEmpty()) appendLine("- **Phone at start:** ${info.phoneAtStart}")
+        x.phoneNow?.let { appendLine("- **Phone now:** $it") }
+        span(snap).takeIf { it.isNotEmpty() }?.let { appendLine("- **Time:** ${duration(snap.activeMs)} of testing, $it") }
         appendLine("- **Results:** ${c.pass} pass, ${c.warn} warning, ${c.fail} fail, ${c.error} error, ${c.skip} skipped")
         snap.note?.let { appendLine("- **Note:** $it") }
+        x.partNote?.let { appendLine("- **This file:** $it") }
         appendLine()
+        val slow = slowest(snap)
+        if (slow.isNotEmpty()) {
+            val titles = plan.associateBy { it.id }
+            appendLine("## Slowest ${slow.size} cases")
+            appendLine()
+            appendLine("| Case | Title | Status | Time |")
+            appendLine("|---|---|---|---|")
+            slow.forEach { appendLine("| ${it.id} | ${titles[it.id]?.title ?: ""} | ${it.status.label} | ${it.durationMs} ms |") }
+            appendLine()
+        }
         appendLine("## Summary by area")
         appendLine()
         appendLine("| Area | Cases | Done | Pass | Warn | Fail | Error | Skip | Time |")
@@ -49,18 +98,20 @@ object FullTestReport {
             appendLine("- **${tc.id}** ${r.status.label}, ${sev.label}: ${tc.title}. ${r.problems.firstOrNull() ?: r.actual}")
         }
         appendLine()
-        appendLine("## All cases")
+        appendLine(if (x.only == null) "## All cases" else "## Cases in this file")
         TestArea.entries.forEach { area ->
             val cases = plan.filter { it.area == area }
-            if (cases.isEmpty()) return@forEach
+            if (cases.none { x.only == null || it.id in x.only }) return@forEach
             appendLine()
             appendLine("### ${area.label}")
-            cases.forEach { tc ->
+            cases.filter { x.only == null || it.id in x.only }.forEach { tc ->
                 val r = results[tc.id]
                 appendLine()
                 appendLine("#### ${tc.id}: ${tc.title}")
                 appendLine()
                 appendLine("- **Status:** ${statusOf(tc, r, snap)}${r?.let { ", ${it.durationMs} ms" } ?: ""}")
+                appendLine("- **Area:** ${tc.area.label}")
+                r?.startedAt?.takeIf { it > 0L }?.let { appendLine("- **Started:** ${time(it)}") }
                 appendLine("- **Kind:** ${tc.kind.label}; severity if it fails: ${tc.severity.label}")
                 if (tc.config.isNotEmpty()) appendLine("- **Config:** ${tc.config.entries.joinToString("; ") { "${it.key} ${it.value}" }}")
                 appendLine("- **Steps:** ${tc.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString(" ")}")
@@ -71,8 +122,9 @@ object FullTestReport {
                     if (r.metrics.isNotEmpty()) appendLine("- **Measured:** ${r.metrics.entries.joinToString("; ") { "${label(it.key)} ${num(it.value)}" }}")
                     r.problems.forEach { appendLine("- **Problem:** $it") }
                     r.remarks.forEach { appendLine("- **Remark:** $it") }
-                    if (r.images.isNotEmpty()) appendLine("- **Pictures:** ${r.images.joinToString(", ")}")
+                    if (r.images.isNotEmpty()) appendLine("- **Pictures:** ${r.images.joinToString(", ") { pictureLine(it, x) }}")
                 }
+                x.originals[tc.id]?.takeIf { it.isNotEmpty() }?.let { o -> appendLine("- **Full-size files:** ${o.joinToString(", ") { "${it.name} (${it.detail})" }}") }
             }
         }
     }
@@ -81,7 +133,7 @@ object FullTestReport {
         val results = latest(snap)
         appendLine(
             listOf(
-                "id", "area", "kind", "title", "status", "severity", "duration_ms", "config", "steps", "expected", "actual",
+                "id", "area", "kind", "title", "status", "severity", "started_at", "duration_ms", "config", "steps", "expected", "actual",
                 "timings_ms", "metrics", "problems", "remarks", "images",
             ).joinToString(",") { cell(it) },
         )
@@ -95,6 +147,7 @@ object FullTestReport {
                     tc.title,
                     statusOf(tc, r, snap),
                     (r?.severity ?: if (r?.status?.isProblem == true) tc.severity else null)?.label ?: "",
+                    r?.startedAt?.let { time(it) } ?: "",
                     r?.durationMs?.toString() ?: "",
                     tc.config.entries.joinToString("; ") { "${it.key}=${it.value}" },
                     tc.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString(" "),
@@ -110,7 +163,7 @@ object FullTestReport {
         }
     }
 
-    fun html(plan: List<TestCase>, snap: RunSnapshot): String = buildString {
+    fun html(plan: List<TestCase>, snap: RunSnapshot, x: Extras = Extras()): String = buildString {
         val results = latest(snap)
         val c = RunCounts.of(plan.size, results.values)
         val info = snap.info
@@ -122,7 +175,7 @@ object FullTestReport {
                 "td,th{border-bottom:1px solid #333;padding:6px 8px;text-align:left;vertical-align:top}" +
                 ".PASS{color:#7bd88f}.WARN{color:#f4c35a}.FAIL,.ERROR{color:#ff6b6b}.SKIP,.LEFT{color:#999}" +
                 "details{border-bottom:1px solid #2a2a2a;padding:6px 0}summary{cursor:pointer}" +
-                ".meta{color:#aaa}.kv{color:#ccc}img{max-width:240px;max-height:240px;margin:4px;border-radius:6px}" +
+                ".meta{color:#aaa}.kv{color:#ccc}img{max-width:240px;max-height:240px;margin:4px;border-radius:6px}img.full{max-width:100%;max-height:none}a{color:#9cf}" +
                 "input{background:#222;color:#eee;border:1px solid #444;border-radius:8px;padding:8px;width:100%;box-sizing:border-box}",
         )
         append("</style></head><body>")
@@ -132,7 +185,19 @@ object FullTestReport {
         append("App ${esc(info.appVersion)} on ${esc(info.device)}, Android ${esc(info.android)}, ${esc(info.screen)}<br>")
         append("<span class=\"PASS\">${c.pass} pass</span>, <span class=\"WARN\">${c.warn} warning</span>, ")
         append("<span class=\"FAIL\">${c.fail} fail</span>, <span class=\"ERROR\">${c.error} error</span>, <span class=\"SKIP\">${c.skip} skipped</span></p>")
+        if (info.phoneAtStart.isNotEmpty()) append("<p class=meta>Phone at start: ${esc(info.phoneAtStart)}")
+        x.phoneNow?.let { append("<br>Phone now: ${esc(it)}") }
+        span(snap).takeIf { it.isNotEmpty() }?.let { append("<br>Time: ${esc(it)}") }
+        append("</p>")
         snap.note?.let { append("<p>${esc(it)}</p>") }
+        x.partNote?.let { append("<p><b>${esc(it)}</b></p>") }
+        val slow = slowest(snap)
+        if (slow.isNotEmpty()) {
+            val titles = plan.associateBy { it.id }
+            append("<h2>Slowest ${slow.size} cases</h2><table><tr><th>Case</th><th>Title</th><th>Status</th><th>Time</th></tr>")
+            slow.forEach { append("<tr><td>${esc(it.id)}</td><td>${esc(titles[it.id]?.title ?: "")}</td><td class=${it.status.name}>${esc(it.status.label)}</td><td>${it.durationMs} ms</td></tr>") }
+            append("</table>")
+        }
         append("<h2>By area</h2><table><tr><th>Area</th><th>Cases</th><th>Done</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Error</th><th>Skip</th><th>Time</th></tr>")
         TestArea.entries.forEach { area ->
             val cases = plan.filter { it.area == area }
@@ -142,9 +207,9 @@ object FullTestReport {
             append("<tr><td>${esc(area.label)}</td><td>${ac.total}</td><td>${ac.done}</td><td class=PASS>${ac.pass}</td><td class=WARN>${ac.warn}</td>")
             append("<td class=FAIL>${ac.fail}</td><td class=ERROR>${ac.error}</td><td class=SKIP>${ac.skip}</td><td>${duration(rs.sumOf { it.durationMs })}</td></tr>")
         }
-        append("</table><h2>Cases</h2><input id=q placeholder=\"Filter by id, title, status or text\" oninput=\"f()\">")
+        append("</table><h2>${if (x.only == null) "Cases" else "Cases in this file"}</h2><input id=q placeholder=\"Filter by id, title, status or text\" oninput=\"f()\">")
         TestArea.entries.forEach { area ->
-            val cases = plan.filter { it.area == area }
+            val cases = plan.filter { it.area == area && (x.only == null || it.id in x.only) }
             if (cases.isEmpty()) return@forEach
             append("<h2>${esc(area.label)}</h2>")
             cases.forEach { tc ->
@@ -153,20 +218,29 @@ object FullTestReport {
                 append("<details class=case><summary><span class=$st>${esc(statusOf(tc, r, snap))}</span> <b>${esc(tc.id)}</b> ${esc(tc.title)}")
                 r?.let { append(" <span class=meta>${it.durationMs} ms</span>") }
                 append("</summary><table>")
+                row("Area", tc.area.label)
                 row("Kind", "${tc.kind.label}; severity if it fails: ${tc.severity.label}")
                 if (tc.config.isNotEmpty()) row("Config", tc.config.entries.joinToString("; ") { "${it.key}: ${it.value}" })
                 row("Steps", tc.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n"))
                 row("Expected", tc.expected)
                 if (r != null) {
+                    if (r.startedAt > 0L) row("Started", "${time(r.startedAt)}, took ${r.durationMs} ms")
                     row("Actual", r.actual)
                     r.severity?.let { row("Severity", it.label) }
                     if (r.timingsMs.isNotEmpty()) row("Timings", r.timingsMs.entries.joinToString("\n") { "${label(it.key)}: ${it.value} ms" })
                     if (r.metrics.isNotEmpty()) row("Measured", r.metrics.entries.joinToString("\n") { "${label(it.key)}: ${num(it.value)}" })
                     if (r.problems.isNotEmpty()) row("Problems", r.problems.joinToString("\n"))
                     if (r.remarks.isNotEmpty()) row("Remarks", r.remarks.joinToString("\n"))
+                    if (r.images.isNotEmpty()) row("Pictures", r.images.joinToString("\n") { pictureLine(it, x) })
                 }
+                val originals = x.originals[tc.id].orEmpty()
+                if (originals.isNotEmpty()) row("Full-size files", originals.joinToString("\n") { "${it.name} (${it.detail})" })
                 append("</table>")
-                r?.images?.forEach { append("<a href=\"${esc(it)}\"><img loading=lazy src=\"${esc(it)}\" alt=\"${esc(it)}\"></a>") }
+                r?.images?.forEach { val src = esc(x.src(it)); append("<img loading=lazy src=\"$src\" alt=\"${esc(it)}\">") }
+                originals.forEach { o ->
+                    if (o.isPicture) append("<div><img class=full loading=lazy src=\"${esc(o.src)}\" alt=\"${esc(o.name)}\"><br><span class=meta>${esc(o.name)}, ${esc(o.detail)}</span></div>")
+                    else append("<div><a download=\"${esc(o.name)}\" href=\"${esc(o.src)}\">Download ${esc(o.name)}</a> <span class=meta>${esc(o.detail)}</span></div>")
+                }
                 append("</details>")
             }
         }
