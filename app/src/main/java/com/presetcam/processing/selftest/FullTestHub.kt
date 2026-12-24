@@ -124,6 +124,9 @@ class FullTestHub(
         )
     }
 
+    /** Shows a guided case's instruction over the camera; null until the app's window sets it. */
+    @Volatile var guide: com.presetcam.domain.selftest.Guide? = null
+
     private fun executorFor(exec: CaseExec): CaseExecutor? = when (exec) {
         CaseExec.CAMERA_PHOTO, CaseExec.CAMERA_VIDEO, CaseExec.CAMERA_FRONT, CaseExec.CAMERA_SWITCH,
         CaseExec.CAMERA_PANORAMA, CaseExec.PRESET_SHOT,
@@ -146,6 +149,8 @@ class FullTestHub(
         CaseExec.USABILITY_RULE -> CaseExecutor { case, context ->
             CaseOutcome(Verdicts.usability(FullTestPlan.Rule.valueOf(case.params.getValue("rule")), context.results))
         }
+        CaseExec.GUIDED_CHART, CaseExec.GUIDED_SCENE, CaseExec.GUIDED_COMPARE, CaseExec.STRESS_SHOTS, CaseExec.STRESS_SWITCH ->
+            CaseExecutor { case, _ -> com.presetcam.domain.selftest.GuidedCases.run(case, camera, guide) }
     }
 
     // --- Pictures ---------------------------------------------------------------------------------------------
