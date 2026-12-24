@@ -1,1 +1,0 @@
-- ok: Android Emulator OpenGL ES Translator (Google SwiftShader) / OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1): Result(farShare=0.0, worst=1)
