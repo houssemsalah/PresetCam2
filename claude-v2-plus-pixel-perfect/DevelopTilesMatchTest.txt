@@ -1,0 +1,25 @@
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.DevelopTilesMatchTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.DevelopTilesMatchTest:
+INSTRUMENTATION_STATUS: test=tiledDevelopEqualsOnePass
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: develop-tiles=max difference, 512 px tiles vs one pass: 0; 384 px tiles after it: 0 (of 255) on GPU (Android Emulator OpenGL ES Translator (Google SwiftShader) / OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1))
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.DevelopTilesMatchTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=tiledDevelopEqualsOnePass
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 10.448
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1
