@@ -5,7 +5,10 @@
 - ok: 06-controls
 - ok: 07-presets
 - ok: 12-portrait
+- FAIL: 12b-portrait-tools: IllegalStateException: no Skin dial
 - ok: 11-pro
+- FAIL: 11b-pro-monitors: IllegalStateException: no False colour chip
+- ok: 18-more-modes
 - ok: 09-night
 - ok: 10-video
 - ok: 13-viewer
