@@ -107,4 +107,26 @@ class FullTestRunnerTest {
         assertEquals(CaseStatus.ERROR, byId.getValue(plan[2].id).status)
         assertEquals(plan.size, end.results.size)
     }
+
+    @Test
+    fun retestRunsOnlyTheCasesWithProblems() = runBlocking {
+        val store = MemoryStore()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val ran = mutableListOf<String>()
+        var failFirst = true
+        val r = FullTestRunner(plan, store, scope, { CaseExecutor { c, _ ->
+            ran += c.id
+            val bad = c.id == plan[3].id && failFirst
+            CaseOutcome(Judgement(if (bad) CaseStatus.FAIL else CaseStatus.PASS, null, "x", emptyList(), emptyList(), emptyMap()))
+        } }, ::info)
+        r.startNew()
+        withTimeout(5000) { r.snapshot.first { it?.phase == RunPhase.DONE } }
+        assertEquals(setOf(plan[3].id), r.retestIds())
+        failFirst = false
+        ran.clear()
+        r.retestProblems()
+        withTimeout(5000) { r.snapshot.first { it?.phase == RunPhase.DONE && it.results.size == plan.size && !r.running } }
+        assertEquals(listOf(plan[3].id), ran)
+        assertTrue(r.retestIds().isEmpty())
+    }
 }

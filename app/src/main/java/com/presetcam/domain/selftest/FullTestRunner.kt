@@ -115,7 +115,27 @@ class FullTestRunner(
         val s = _snapshot.value ?: return
         if (plan.none { it.id == id }) return
         val without = s.copy(results = s.results.filter { it.id != id })
-        launch(without.copy(phase = RunPhase.RUNNING, note = null), onlyId = id, previous = s.phase)
+        launch(without.copy(phase = RunPhase.RUNNING, note = null), onlyIds = setOf(id), previous = s.phase)
+    }
+
+    /** The cases that failed, warned or errored, and the [slow] slowest, from the run as it is. */
+    fun retestIds(slow: Int = 10): Set<String> {
+        val s = _snapshot.value ?: return emptySet()
+        val latest = FullTestReport.latest(s).values
+        // Slow means over a second and over twice the usual time of a case.
+        val ran = latest.filter { it.status != CaseStatus.SKIP }.map { it.durationMs }.sorted()
+        val usual = ran.getOrNull(ran.size / 2) ?: 0L
+        val slowOnes = FullTestReport.slowest(s, slow).filter { it.status != CaseStatus.SKIP && it.durationMs >= 1_000L && it.durationMs > usual * 2 }
+        return (latest.filter { it.status.isProblem }.map { it.id } + slowOnes.map { it.id }).toSet()
+    }
+
+    /** Runs again only the cases that had a problem or were among the slowest, keeping the rest. */
+    fun retestProblems(slow: Int = 10) {
+        if (running) return
+        val s = _snapshot.value ?: return
+        val ids = retestIds(slow)
+        if (ids.isEmpty()) return
+        launch(s.copy(results = s.results.filter { it.id !in ids }, phase = RunPhase.RUNNING, note = null), onlyIds = ids, previous = s.phase)
     }
 
     private fun halt(phase: RunPhase) {
@@ -135,18 +155,18 @@ class FullTestRunner(
         return plan.filter { it.id !in done }
     }
 
-    private fun launch(start: RunSnapshot, onlyId: String? = null, previous: RunPhase? = null) {
+    private fun launch(start: RunSnapshot, onlyIds: Set<String>? = null, previous: RunPhase? = null) {
         _snapshot.value = start
         safeSave(start)
         activeSince = clock()
         job = scope.launch {
             try {
-                val queue = if (onlyId != null) plan.filter { it.id == onlyId } else left(start)
+                val queue = if (onlyIds != null) plan.filter { it.id in onlyIds } else left(start)
                 for (case in queue) runOne(case)
                 lock.withLock {
                     val s = requireNotNull(_snapshot.value)
                     val endPhase = when {
-                        onlyId != null -> previous ?: RunPhase.DONE
+                        onlyIds != null -> if (left(s).isEmpty()) RunPhase.DONE else previous ?: RunPhase.DONE
                         left(s).isEmpty() -> RunPhase.DONE
                         else -> RunPhase.PAUSED
                     }
