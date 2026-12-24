@@ -264,10 +264,12 @@ private fun OrbName(preset: CameraPreset, index: Int, state: HaloState) {
     Text(
         preset.name,
         color = Color.White,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
+        fontSize = 10.sp,
+        lineHeight = 12.sp,
         fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
+        // Two short lines, no wider than the gap to the next picture: on a 360 dp screen
+        // (Galaxy S25 Ultra) one long line ran into its neighbours' names.
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
         style = LocalTextStyle.current.copy(shadow = shadow),
@@ -281,7 +283,9 @@ private fun OrbName(preset: CameraPreset, index: Int, state: HaloState) {
                 scaleX = scale
                 scaleY = scale
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
-                alpha = place.alpha
+                // Only the two nearest pictures each side are named; further ones sit too close.
+                val far = kotlin.math.abs(state.distanceOf(index))
+                alpha = place.alpha * ((NAME_REACH - far) / 0.5f).coerceIn(0f, 1f)
             }
             .clearAndSetSemantics { },
     )
@@ -360,8 +364,9 @@ internal fun HaloName(presets: List<CameraPreset>, state: HaloState, compact: Bo
 internal val SHUTTER = 88.dp
 private val ORB = 76.dp
 
-/** Names under the ring's pictures: as wide as two pictures, full size beside the shutter. */
-private val NAME_WIDTH = 88.dp
+/** Names under the ring's pictures: as wide as the gap between two pictures, full size beside the shutter. */
+private val NAME_WIDTH = 56.dp
+private const val NAME_REACH = 2.5f
 private const val NAME_SIZE = 58f
 
 /** The shutter and the lowest preset in sight (48 dp lower, 26 dp across). */
