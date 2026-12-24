@@ -96,6 +96,9 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
      * finishing pass (detail, natural skin, highlight roll-off), after the retouch and before the
      * look; its highlight step alone never makes a photo be decoded. [downscale] (0..1) scales the
      * photo down to the size the user picked when the session could only bind a larger one (R8).
+     * [upright], when given, is the EXIF orientation the stored pixels really need (checked against
+     * how the phone was held); the photo is then always written again, turned upright, tagged
+     * ORIENTATION_NORMAL. Any photo that is written again is turned upright too.
      */
     suspend fun apply(
         uri: Uri,
@@ -106,12 +109,13 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
         presetName: String? = null,
         finish: FinishSettings = FinishSettings.NONE,
         downscale: Float? = null,
+        upright: Int? = null,
     ): Result {
         val grade = filter?.takeIf { !it.isIdentity }
         val face = retouch?.takeIf { !it.isNoOp }
         val gainmapWanted = addGainmap && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val shrink = downscale?.takeIf { it > 0f && it < 1f }
-        if (grade == null && face == null && !gainmapWanted && !finish.worthAPass && shrink == null) return Result.Processed(null)
+        if (grade == null && face == null && !gainmapWanted && !finish.worthAPass && shrink == null && upright == null) return Result.Processed(null)
         val finishing = finish.takeIf { !it.isNoOp }
         return try {
             val original = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
@@ -123,7 +127,14 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
                 })
             } ?: return Result.Skipped("Photo could not be decoded")
             var note: String? = null
-            var changed = false
+            val fileOrientation = try {
+                ExifInterface(ByteArrayInputStream(original)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            } catch (e: IOException) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+            val orientation = upright ?: fileOrientation
+            // A wrong orientation tag alone is reason enough to write the photo again.
+            var changed = upright != null && (upright != ExifInterface.ORIENTATION_NORMAL || fileOrientation != ExifInterface.ORIENTATION_NORMAL)
             // Built from the photo as captured, before the look and retouch, as UltraHdr does.
             if (gainmapWanted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !decoded.hasGainmap()) {
                 withContext(Dispatchers.Default) {
@@ -133,17 +144,15 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
                 }
                 changed = true
             }
-            val exif = if (face != null || finishing != null) ExifInterface(ByteArrayInputStream(original)) else null
             if (face != null) {
                 saveOriginal?.invoke(original)
-                val orientation = exif!!.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
                 val outcome = withContext(Dispatchers.Default) { retoucher.retouch(decoded, orientation, face) }
                 diagnostics.event(TAG, "Retouch: ${outcome.faces} face(s) found, ${outcome.retouched} retouched")
                 note = outcome.note
                 changed = changed || outcome.retouched > 0
             }
             if (finishing != null) {
-                val rotation = exif!!.rotationDegrees
+                val rotation = degreesOf(orientation)
                 if (withContext(Dispatchers.Default) { finisher.finish(decoded, rotation, finishing) }) changed = true
             }
             var output = if (grade != null) {
@@ -178,22 +187,35 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
             if (output !== decoded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 decoded.gainmap?.let { output.gainmap = withContext(Dispatchers.Default) { gainmapFor(it, grade) } }
             }
+            // Written upright, so every app (and every phone) shows it the right way up.
+            var savedOrientation = ExifInterface.ORIENTATION_NORMAL
+            val beforeTurn = output
+            output = try {
+                withContext(Dispatchers.Default) { Upright.turned(beforeTurn, orientation) }
+            } catch (e: OutOfMemoryError) {
+                diagnostics.warn(TAG, "Not enough memory to turn the photo upright; the EXIF tag turns it")
+                savedOrientation = orientation
+                beforeTurn
+            }
+            val turned = output !== beforeTurn
             val encoded = withContext(Dispatchers.Default) {
                 ByteArrayOutputStream(original.size).use { out ->
                     output.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
                     out.toByteArray()
                 }
             }
-            val savedSize = if (shrink != null) output.width to output.height else null
+            val savedSize = if (shrink != null || turned) output.width to output.height else null
             if (output !== decoded) output.recycle()
             decoded.recycle()
             val withExif = JpegExif.extract(original)?.let { JpegExif.insert(encoded, it) } ?: encoded
-            val final = if (presetName != null || savedSize != null) {
-                withContext(Dispatchers.IO) { tagged(withExif, presetName, savedSize) }
+            val orientationChanged = savedOrientation != fileOrientation
+            val final = if (presetName != null || savedSize != null || orientationChanged) {
+                withContext(Dispatchers.IO) { tagged(withExif, presetName, savedSize, savedOrientation.takeIf { orientationChanged }) }
             } else {
                 withExif
             }
             if (!withContext(Dispatchers.IO) { SafeRewrite.write(context, uri, final) }) return Result.Skipped("Photo could not be written")
+            if (orientationChanged) withContext(Dispatchers.IO) { syncGallery(uri, savedOrientation, savedSize) }
             Result.Processed(note, rewritten = presetName != null)
         } catch (e: IOException) {
             diagnostics.event(TAG, "Photo processing I/O failed", e)
@@ -268,7 +290,39 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
      * storage) rather than rewriting the gallery file a second time. Falls back to [jpeg] untagged if
      * that fails.
      */
-    private fun tagged(jpeg: ByteArray, presetName: String?, size: Pair<Int, Int>? = null): ByteArray {
+    /** Clockwise turn of an EXIF orientation, flips included (as ExifInterface.rotationDegrees). */
+    private fun degreesOf(orientation: Int): Int = when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_TRANSPOSE -> 90
+        ExifInterface.ORIENTATION_ROTATE_180, ExifInterface.ORIENTATION_FLIP_VERTICAL -> 180
+        ExifInterface.ORIENTATION_ROTATE_270, ExifInterface.ORIENTATION_TRANSVERSE -> 270
+        else -> 0
+    }
+
+    /**
+     * Tells the gallery the photo's new orientation and size after it was turned upright: the
+     * media database read the old tag when the photo was first saved, and some galleries turn the
+     * photo by that value instead of the file's own tag.
+     */
+    private fun syncGallery(uri: Uri, orientation: Int, size: Pair<Int, Int>?) {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.ORIENTATION, degreesOf(orientation))
+            size?.let { (w, h) ->
+                put(android.provider.MediaStore.MediaColumns.WIDTH, w)
+                put(android.provider.MediaStore.MediaColumns.HEIGHT, h)
+            }
+        }
+        try {
+            context.contentResolver.update(uri, values, null, null)
+        } catch (e: IllegalArgumentException) {
+            diagnostics.warn(TAG, "Gallery orientation not updated: ${e.message.orEmpty()}")
+        } catch (e: SecurityException) {
+            diagnostics.warn(TAG, "Gallery orientation not updated: ${e.message.orEmpty()}")
+        } catch (e: UnsupportedOperationException) {
+            diagnostics.warn(TAG, "Gallery orientation not updated: ${e.message.orEmpty()}")
+        }
+    }
+
+    private fun tagged(jpeg: ByteArray, presetName: String?, size: Pair<Int, Int>? = null, orientation: Int? = null): ByteArray {
         val file = File.createTempFile("tag", ".jpg", context.cacheDir)
         return try {
             file.writeBytes(jpeg)
@@ -278,6 +332,7 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
                     setAttribute(ExifInterface.TAG_USER_COMMENT, "PresetCam preset: $presetName")
                     setAttribute(ExifInterface.TAG_SOFTWARE, "PresetCam")
                 }
+                orientation?.let { setAttribute(ExifInterface.TAG_ORIENTATION, it.toString()) }
                 size?.let { (w, h) ->
                     setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, w.toString())
                     setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, h.toString())

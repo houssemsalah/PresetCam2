@@ -2572,6 +2572,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         var burst: List<StackProcessor.Shot>? = null
         var fusion: RawFusionBurst? = null
         var keptRaw: android.net.Uri? = null
+        var hold: Pair<Int?, Boolean>? = null
         var rawFrames: List<java.io.File> = emptyList()
         val stamp = timestamp()
         val captured = sessionLock.withLock {
@@ -2594,6 +2595,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 tags.location?.let { location = it }
             }
             diagnostics.event(TAG, "Capture $format uhdr=$ultraHdr gpu=${filter != null} mirror=${metadata.isReversedHorizontal}")
+            hold = uprightContext()
             shoot(capture, format, tags, metadata, stamp, { burst = it }, { fusion = it }) { uri, frames ->
                 keptRaw = uri
                 rawFrames = frames
@@ -2621,7 +2623,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val finished = if (fusion != null) {
                 finish(developed, null, null, emptyList(), filter, finishing.copy(detail = 0f), tags, stamp, null)
             } else {
-                finish(captured, burst, keptRaw, rawFrames, filter, finishing, tags, stamp, downscale.takeIf { burst == null })
+                finish(captured, burst, keptRaw, rawFrames, filter, finishing, tags, stamp, downscale.takeIf { burst == null }, hold)
             }
             val processing = SystemClock.elapsedRealtime() - capturedAt
             val stats = _perf.updateAndGet { it.copy(processingMs = processing) }
@@ -2852,6 +2854,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         tags: PhotoTags,
         stamp: String,
         downscale: Float? = null,
+        hold: Pair<Int?, Boolean>? = null,
     ): CaptureOutcome {
         // A RAW night stack merges its DNGs into the kept one first, so the gallery's DNG is the clean one.
         val rawNote = if (keptRaw != null) {
@@ -2882,7 +2885,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // photo, outside the session lock so the viewfinder keeps responding.
         val lookStarted = SystemClock.elapsedRealtime()
         val notes = jpegs.mapNotNull { uri ->
-            if (applied == null && retouch == null && !addGainmap && !finish.worthAPass && downscale == null) {
+            // Merged photos are written upright already; single ones are checked against the hold.
+            val upright = if (burst == null && hold != null) uprightFix(uri, hold) else null
+            if (applied == null && retouch == null && !addGainmap && !finish.worthAPass && downscale == null && upright == null) {
                 tagPreset(uri, tags.presetName)
                 return@mapNotNull null
             }
@@ -2892,7 +2897,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 null
             }
             val filterStarted = SystemClock.elapsedRealtime()
-            when (val result = photoFilter.apply(uri, applied, retouch, save, addGainmap = addGainmap, presetName = tags.presetName, finish = finish, downscale = downscale)) {
+            when (val result = photoFilter.apply(uri, applied, retouch, save, addGainmap = addGainmap, presetName = tags.presetName, finish = finish, downscale = downscale, upright = upright)) {
                 is PhotoFilter.Result.Processed -> {
                     diagnostics.event(
                         TAG,
@@ -2918,6 +2923,35 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /** Writes the preset name into the JPEG's EXIF (image description and user comment). */
+    /**
+     * The EXIF orientation a single photo's pixels really need when its own tag is wrong for how the
+     * phone was held ([hold], from [uprightContext]); null when the tag is right. Mirrored front
+     * photos keep their flip tags.
+     */
+    private suspend fun uprightFix(uri: android.net.Uri, hold: Pair<Int?, Boolean>): Int? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val resolver = appContext.contentResolver
+            val orientation = resolver.openInputStream(uri)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            } ?: return@withContext null
+            val degrees = when (orientation) {
+                ExifInterface.ORIENTATION_NORMAL, ExifInterface.ORIENTATION_UNDEFINED -> 0
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                else -> return@withContext null
+            }
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            val trusted = trustedRotation(degrees, bounds.outWidth, bounds.outHeight, hold.first, hold.second)
+            if (trusted == degrees) null else com.presetcam.processing.Upright.orientationOf(trusted)
+        } catch (e: java.io.IOException) {
+            null
+        } catch (e: SecurityException) {
+            null
+        }
+    }
+
     private suspend fun tagPreset(uri: android.net.Uri, presetName: String) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             try {
@@ -3609,6 +3643,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         measureLag: Boolean = true,
         spillTo: java.io.File? = null,
     ): StackProcessor.Shot? = suspendCancellableCoroutine { cont ->
+        val (expectedRotation, heldUpright) = uprightContext()
         capture.takePicture(
             burstExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
@@ -3632,13 +3667,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     val shot = try {
                         if (image.planes.size == 1) {
                             val buffer = image.planes[0].buffer
+                            val rotation = trustedRotation(image.imageInfo.rotationDegrees, image.width, image.height, expectedRotation, heldUpright)
                             if (spillTo == null) {
                                 val bytes = ByteArray(buffer.remaining())
                                 buffer.get(bytes)
-                                StackProcessor.Shot(bytes, image.imageInfo.rotationDegrees, ev)
+                                StackProcessor.Shot(bytes, rotation, ev)
                             } else {
                                 // Straight from the camera's buffer to the file, with no heap copy.
-                                spill(buffer, spillTo, image.imageInfo.rotationDegrees, ev)
+                                spill(buffer, spillTo, rotation, ev)
                             }
                         } else {
                             diagnostics.warn(TAG, "Burst frame in format ${image.format} is not JPEG; skipped")
@@ -3664,6 +3700,29 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /** Writes a stack frame to [file]; null (frame dropped) when the cache is full. */
+    /**
+     * The rotation CameraX would compute for the phone's current hold, and whether the phone is
+     * held upright: the truth a photo's reported rotation is checked against ([UprightCheck]).
+     */
+    private fun uprightContext(): Pair<Int?, Boolean> {
+        val rotation = deviceRotation
+        val expected = try {
+            camera?.cameraInfo?.getSensorRotationDegrees(rotation)
+        } catch (e: IllegalStateException) {
+            null
+        }
+        return expected to (rotation == android.view.Surface.ROTATION_0 || rotation == android.view.Surface.ROTATION_180)
+    }
+
+    /** [reported] unless it would leave a [width] x [height] photo lying the wrong way (seen on the S25 Ultra). */
+    private fun trustedRotation(reported: Int, width: Int, height: Int, expected: Int?, heldUpright: Boolean): Int {
+        val trusted = com.presetcam.domain.capture.UprightCheck.rotation(reported, width, height, expected, heldUpright)
+        if (trusted != com.presetcam.domain.capture.UprightCheck.normal(reported)) {
+            diagnostics.warn(TAG, "Camera reported rotation $reported for ${width}x$height; using $trusted so the photo stands upright")
+        }
+        return trusted
+    }
+
     private fun spill(buffer: java.nio.ByteBuffer, file: java.io.File, rotation: Int, ev: Float): StackProcessor.Shot? =
         try {
             java.io.FileOutputStream(file).channel.use { channel -> while (buffer.hasRemaining()) channel.write(buffer) }

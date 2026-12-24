@@ -422,13 +422,25 @@ class StackProcessor(
                 UltraHdr.attach(bitmap, ArgbFrame(frame.width, frame.height, pixels), gainStops)
             }
         }
+        // The pixels are turned upright before writing, so the photo stands the right way in every
+        // app, even one that ignores the EXIF orientation (only a lack of memory keeps the tag).
+        val upright = try {
+            Upright.turned(bitmap, Upright.orientationOf(reference.rotationDegrees))
+        } catch (e: OutOfMemoryError) {
+            diagnostics.warn(TAG, "Not enough memory to turn the merged photo upright; the EXIF tag turns it")
+            null
+        }
+        val saved = upright ?: bitmap
+        val savedRotation = if (upright != null) 0 else reference.rotationDegrees
         val encoded = ByteArrayOutputStream(reference.jpeg.size).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+            saved.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
             out.toByteArray()
         }
-        bitmap.recycle()
+        val savedWidth = saved.width
+        val savedHeight = saved.height
+        saved.recycle()
         val bytes = JpegExif.extract(reference.jpeg)?.let { JpegExif.insert(encoded, it) } ?: encoded
-        write(bytes, reference.rotationDegrees, target, frame.width, frame.height)
+        write(bytes, savedRotation, target, savedWidth, savedHeight)
     }
 
     /** The sharpest of the first frames (small decodes, so this works even when memory ran out), else the first. */
