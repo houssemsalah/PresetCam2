@@ -1,5 +1,6 @@
 package com.presetcam.uitest
 
+import androidx.compose.ui.unit.sp
 import android.Manifest
 import android.os.SystemClock
 import androidx.lifecycle.ViewModelProvider
@@ -76,6 +77,7 @@ class V2PlusScreensTest {
     fun screens() {
         Gallery.note(section, if (s25) "# V2 Plus screens as a Galaxy S25 Ultra: 1440 x 3120, 360 dp wide, text 1.1x, bold font\n" else "# V2 Plus screens at 412 x 892 dp\n")
         scenario = ActivityScenario.launch(MainActivity::class.java)
+        if (s25 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) step("00-bold-font") { boldFontNote() }
         step("01-welcome") {
             device.wait(Until.hasObject(By.text(Pattern.compile("What do you love.*", Pattern.DOTALL))), 15_000)
             pause(1500)
@@ -297,6 +299,34 @@ class V2PlusScreensTest {
         val vm = camera()
         instrumentation.runOnMainSync { vm.shutter(withAudio = true) }
         waitFor("recording to stop", 20_000) { stopped() }
+    }
+
+    /**
+     * Where the phone's Bold font setting reaches the app: the setting as each context sees it, and
+     * how wide a line of the app's font measures through each, against plain regular and bold.
+     */
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.S)
+    private fun boldFontNote() {
+        var lines = ""
+        scenario.onActivity { activity ->
+            val plainConfig = android.content.res.Configuration(activity.resources.configuration).apply { fontWeightAdjustment = 0 }
+            val plain = activity.createConfigurationContext(plainConfig)
+            fun width(ctx: android.content.Context, weight: androidx.compose.ui.text.font.FontWeight): Int =
+                androidx.compose.ui.text.TextMeasurer(
+                    androidx.compose.ui.text.font.createFontFamilyResolver(ctx),
+                    androidx.compose.ui.unit.Density(ctx),
+                    androidx.compose.ui.unit.LayoutDirection.Ltr,
+                ).measure(
+                    "Camera settings, presets and backup",
+                    androidx.compose.ui.text.TextStyle(fontFamily = com.presetcam.ui.theme.PresetCamFont, fontSize = 15.sp, fontWeight = weight),
+                ).size.width
+            val normal = androidx.compose.ui.text.font.FontWeight.Normal
+            lines = listOf(
+                "- adjustment: activity ${activity.resources.configuration.fontWeightAdjustment}, app ${activity.applicationContext.resources.configuration.fontWeightAdjustment}, system ${android.content.res.Resources.getSystem().configuration.fontWeightAdjustment}",
+                "- regular text width: activity ${width(activity, normal)}, app ${width(activity.applicationContext, normal)}, plain ${width(plain, normal)}, plain bold ${width(plain, androidx.compose.ui.text.font.FontWeight.Bold)}",
+            ).joinToString("\n")
+        }
+        Gallery.note(section, lines)
     }
 
     private fun camera(): CameraViewModel {
