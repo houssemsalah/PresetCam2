@@ -1,5 +1,8 @@
 # V2 Plus screens as a Galaxy S25 Ultra: 1440 x 3120, 360 dp wide, text 1.1x, bold font
 
+- adjustment: activity 0, app 300, system 300
+- regular text width: activity 1128, app 1155, plain 1128, plain bold 1155
+- ok: 00-bold-font
 - ok: 01-welcome
 - ok: 02-camera
 - ok: 06-controls
