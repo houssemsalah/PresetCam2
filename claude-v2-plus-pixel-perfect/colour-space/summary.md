@@ -1,0 +1,3 @@
+- Edited P3 photo (GPU (Android Emulator OpenGL ES Translator (Google SwiftShader) / OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1))) saved as Display P3: P3 (0.224, 0.878, 0.282); edited values (57, 224, 71)
+- Display P3 (0.20, 0.80, 0.25) opened with values (51, 204, 64), wide true; as sRGB it would be (0.000, 0.816, 0.086)
+- Flipped Ultra HDR: gain map left 0, right 255 (bright side was left before the flip)
