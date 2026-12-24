@@ -43,7 +43,6 @@ import com.presetcam.processing.PhotoEditor
 import com.presetcam.ui.describe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -90,7 +89,7 @@ class FullTestHub(
         scope.launch(Dispatchers.IO) { runner.restore() }
         // The camera is put back as the person had it as soon as the run leaves the camera cases.
         scope.launch {
-            runner.screen.distinctUntilChanged().collect { s ->
+            runner.screen.collect { s ->
                 if (s != FullTestPlan.Screen.CAMERA) runCatching { camera?.restore() }
             }
         }
