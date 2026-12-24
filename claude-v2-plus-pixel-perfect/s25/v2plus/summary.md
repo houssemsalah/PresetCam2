@@ -1,11 +1,9 @@
 # V2 Plus screens as a Galaxy S25 Ultra: 1440 x 3120, 360 dp wide, text 1.1x, bold font
 
-- ink: plain 20480, plain bold 25626, app 25626; TextView typeface weight 400, width 1084
+- ink: plain 13318, plain bold 20483, app 20483; TextView typeface weight 400, width 1084
 - adjustment: activity 0, app 300, system 300
-- regular text width: activity 1128, app 1155, plain 1128, plain bold 1155
+- regular text width: activity 1095, app 1128, plain 1095, plain bold 1128
 - ok: 00-bold-font
-- in a screen: regular 1128, bold 1155, LocalConfiguration adjustment 0, LocalContext adjustment 0 (MainActivity)
-- ok: 00b-bold-compose
 - ok: 01-welcome
 - ok: 02-camera
 - ok: 06-controls
