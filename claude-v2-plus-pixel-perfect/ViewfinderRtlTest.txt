@@ -10,24 +10,9 @@ INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ViewfinderRtlTest
 INSTRUMENTATION_STATUS: current=1
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=2
-INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: expected:<120.0> but was:<393.5>
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.failNotEquals(Assert.java:835)
-	at org.junit.Assert.assertEquals(Assert.java:577)
-	at org.junit.Assert.assertEquals(Assert.java:701)
-	at com.presetcam.uitest.ViewfinderRtlTest.focusBoxStaysUnderTheFingerRightToLeft(ViewfinderRtlTest.kt:66)
-
-INSTRUMENTATION_STATUS: stream=
-Error in focusBoxStaysUnderTheFingerRightToLeft(com.presetcam.uitest.ViewfinderRtlTest):
-java.lang.AssertionError: expected:<120.0> but was:<393.5>
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.failNotEquals(Assert.java:835)
-	at org.junit.Assert.assertEquals(Assert.java:577)
-	at org.junit.Assert.assertEquals(Assert.java:701)
-	at com.presetcam.uitest.ViewfinderRtlTest.focusBoxStaysUnderTheFingerRightToLeft(ViewfinderRtlTest.kt:66)
-
+INSTRUMENTATION_STATUS: stream=.
 INSTRUMENTATION_STATUS: test=focusBoxStaysUnderTheFingerRightToLeft
-INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ViewfinderRtlTest
 INSTRUMENTATION_STATUS: current=2
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
@@ -39,45 +24,14 @@ INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ViewfinderRtlTest
 INSTRUMENTATION_STATUS: current=2
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=2
-INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: expected:<120.0> but was:<393.5>
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.failNotEquals(Assert.java:835)
-	at org.junit.Assert.assertEquals(Assert.java:577)
-	at org.junit.Assert.assertEquals(Assert.java:701)
-	at com.presetcam.uitest.ViewfinderRtlTest.focusBoxStaysUnderTheFingerLeftToRight(ViewfinderRtlTest.kt:61)
-
-INSTRUMENTATION_STATUS: stream=
-Error in focusBoxStaysUnderTheFingerLeftToRight(com.presetcam.uitest.ViewfinderRtlTest):
-java.lang.AssertionError: expected:<120.0> but was:<393.5>
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.failNotEquals(Assert.java:835)
-	at org.junit.Assert.assertEquals(Assert.java:577)
-	at org.junit.Assert.assertEquals(Assert.java:701)
-	at com.presetcam.uitest.ViewfinderRtlTest.focusBoxStaysUnderTheFingerLeftToRight(ViewfinderRtlTest.kt:61)
-
+INSTRUMENTATION_STATUS: stream=.
 INSTRUMENTATION_STATUS: test=focusBoxStaysUnderTheFingerLeftToRight
-INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 4.862
-There were 2 failures:
-1) focusBoxStaysUnderTheFingerRightToLeft(com.presetcam.uitest.ViewfinderRtlTest)
-java.lang.AssertionError: expected:<120.0> but was:<393.5>
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.failNotEquals(Assert.java:835)
-	at org.junit.Assert.assertEquals(Assert.java:577)
-	at org.junit.Assert.assertEquals(Assert.java:701)
-	at com.presetcam.uitest.ViewfinderRtlTest.focusBoxStaysUnderTheFingerRightToLeft(ViewfinderRtlTest.kt:66)
-2) focusBoxStaysUnderTheFingerLeftToRight(com.presetcam.uitest.ViewfinderRtlTest)
-java.lang.AssertionError: expected:<120.0> but was:<393.5>
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.failNotEquals(Assert.java:835)
-	at org.junit.Assert.assertEquals(Assert.java:577)
-	at org.junit.Assert.assertEquals(Assert.java:701)
-	at com.presetcam.uitest.ViewfinderRtlTest.focusBoxStaysUnderTheFingerLeftToRight(ViewfinderRtlTest.kt:61)
+Time: 2.911
 
-FAILURES!!!
-Tests run: 2,  Failures: 2
+OK (2 tests)
 
 
 INSTRUMENTATION_CODE: -1

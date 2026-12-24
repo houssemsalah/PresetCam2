@@ -1,9 +1,0 @@
-INSTRUMENTATION_STATUS: class=com.presetcam.uitest.SettingsEffectTest
-INSTRUMENTATION_STATUS: current=1
-INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
-INSTRUMENTATION_STATUS: numtests=1
-INSTRUMENTATION_STATUS: stream=
-com.presetcam.uitest.SettingsEffectTest:
-INSTRUMENTATION_STATUS: test=settingsPersistAndTakeEffect
-INSTRUMENTATION_STATUS_CODE: 1
-TIMED OUT after 600 s
