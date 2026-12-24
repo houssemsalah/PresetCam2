@@ -1,6 +1,7 @@
 package com.presetcam.uitest
 
 import android.Manifest
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -11,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.presetcam.MainActivity
@@ -85,7 +87,21 @@ class ControlLabelsTest {
         device.wait(Until.findObject(By.desc("Settings")), 5_000)?.let {
             it.click()
             pause(1800)
-            scan("Settings")
+            // Every page of Settings, not only the first. A row cut by the list's edge is read on the
+            // next page, where it is whole: the part showing at the edge may hold none of its text.
+            var page = 1
+            var before = ""
+            while (page <= SETTINGS_PAGES) {
+                val list = device.findObject(By.scrollable(true))
+                val edge = list?.visibleBounds
+                scan(if (page == 1) "Settings" else "Settings, page $page", edge)
+                val now = runCatching { device.findObjects(By.textStartsWith("")).joinToString("|") { it.text.orEmpty() } }.getOrDefault("")
+                if (list == null || now == before) break
+                before = now
+                runCatching { list.scroll(Direction.DOWN, 0.8f) }
+                pause(700)
+                page++
+            }
         }
         val verdict = "${unnamed.size} of $controls controls have no name"
         Gallery.note(section, "\n$verdict")
@@ -95,11 +111,13 @@ class ControlLabelsTest {
     }
 
     /** Reads the tree once and records every actionable node with no name on itself or below it. */
-    private fun scan(screen: String) {
+    private fun scan(screen: String, edge: Rect? = null) {
         val xml = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString("UTF-8")
         val parser = Xml.newPullParser().apply { setInput(StringReader(xml)) }
         // Each open node: whether it acts, whether it or a child is named, and how to describe it.
-        data class Open(val acts: Boolean, var named: Boolean, val describe: String)
+        data class Open(val acts: Boolean, var named: Boolean, val describe: String, val cut: Boolean)
+        val minWhole = (48 * Gallery.target.resources.displayMetrics.density).toInt()
+        var cutSkipped = 0
         val stack = ArrayDeque<Open>()
         var here = 0
         val missing = mutableListOf<String>()
@@ -111,22 +129,35 @@ class ControlLabelsTest {
                     val acts = ours && attr("enabled") == "true" &&
                         (attr("clickable") == "true" || attr("long-clickable") == "true" || attr("checkable") == "true")
                     val named = attr("text").isNotBlank() || attr("content-desc").isNotBlank()
-                    stack.addLast(Open(acts, named, "${attr("class").substringAfterLast('.')} ${attr("resource-id")} ${attr("bounds")}".trim()))
+                    val r = bounds(attr("bounds"))
+                    // Shown only in part at the list's top or bottom edge: read again on the next page.
+                    val cut = edge != null && r != null && r.height() < minWhole && (r.bottom >= edge.bottom - 1 || r.top <= edge.top + 1)
+                    stack.addLast(Open(acts, named, "${attr("class").substringAfterLast('.')} ${attr("resource-id")} ${attr("bounds")}".trim(), cut))
                 }
                 XmlPullParser.END_TAG -> if (parser.name == "node") {
                     val node = stack.removeLast()
                     if (node.named) stack.lastOrNull()?.let { it.named = true }
                     if (node.acts) {
-                        here++
-                        if (!node.named) missing += node.describe
+                        if (!node.named && node.cut) {
+                            cutSkipped++
+                        } else {
+                            here++
+                            if (!node.named) missing += node.describe
+                        }
                     }
                 }
             }
         }
         controls += here
         unnamed += missing.map { "$screen: $it" }
-        Gallery.note(section, "| $screen | $here | ${missing.size}${if (missing.isEmpty()) "" else ": " + missing.joinToString("; ")} |")
+        val cutNote = if (cutSkipped > 0) " ($cutSkipped cut at the list's edge, read on the next page)" else ""
+        Gallery.note(section, "| $screen | $here | ${missing.size}${if (missing.isEmpty()) "" else ": " + missing.joinToString("; ")}$cutNote |")
         instrumentation.uiAutomation.takeScreenshot()?.let { Gallery.save(section, screen.lowercase().replace(Regex("[^a-z]+"), "-").trim('-'), it) }
+    }
+
+    /** "[l,t][r,b]" from the tree dump. */
+    private fun bounds(text: String): Rect? = Regex("""\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]""").find(text)?.destructured?.let { (l, t, r, b) ->
+        Rect(l.toInt(), t.toInt(), r.toInt(), b.toInt())
     }
 
     private fun tapDesc(pattern: Pattern): Any? {
@@ -154,4 +185,9 @@ class ControlLabelsTest {
     }
 
     private fun pause(ms: Long) = SystemClock.sleep(ms)
+
+    private companion object {
+        /** Settings is read a page at a time, up to this many pages (it has about ten). */
+        const val SETTINGS_PAGES = 25
+    }
 }
