@@ -1,0 +1,43 @@
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ControlLabelsTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.ControlLabelsTest:
+INSTRUMENTATION_STATUS: test=everyControlHasAName
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: control-labels=1 of 221 controls have no name (14 Settings pages read); Settings, page 3: View  [42,2126][1038,2210] (after 'This phone's camera can't save Ultra HDR') list [0,275][1080,2337] {clickable,checkable,focusable,enabled} children: View[enabled][42,2126][1038,2147]
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ControlLabelsTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 1 of 221 controls have no name (14 Settings pages read): Settings, page 3: View  [42,2126][1038,2210] (after 'This phone's camera can't save Ultra HDR') list [0,275][1080,2337] {clickable,checkable,focusable,enabled} children: View[enabled][42,2126][1038,2147]
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ControlLabelsTest.everyControlHasAName(ControlLabelsTest.kt:118)
+
+INSTRUMENTATION_STATUS: stream=
+Error in everyControlHasAName(com.presetcam.uitest.ControlLabelsTest):
+java.lang.AssertionError: 1 of 221 controls have no name (14 Settings pages read): Settings, page 3: View  [42,2126][1038,2210] (after 'This phone's camera can't save Ultra HDR') list [0,275][1080,2337] {clickable,checkable,focusable,enabled} children: View[enabled][42,2126][1038,2147]
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ControlLabelsTest.everyControlHasAName(ControlLabelsTest.kt:118)
+
+INSTRUMENTATION_STATUS: test=everyControlHasAName
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 69.372
+There was 1 failure:
+1) everyControlHasAName(com.presetcam.uitest.ControlLabelsTest)
+java.lang.AssertionError: 1 of 221 controls have no name (14 Settings pages read): Settings, page 3: View  [42,2126][1038,2210] (after 'This phone's camera can't save Ultra HDR') list [0,275][1080,2337] {clickable,checkable,focusable,enabled} children: View[enabled][42,2126][1038,2147]
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.ControlLabelsTest.everyControlHasAName(ControlLabelsTest.kt:118)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
