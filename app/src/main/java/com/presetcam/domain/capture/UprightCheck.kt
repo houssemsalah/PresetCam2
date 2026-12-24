@@ -19,7 +19,9 @@ object UprightCheck {
         if (portraitAfter(width, height, r) == heldUpright) return r
         val e = expected?.let { normal(it) } ?: return r
         if (portraitAfter(width, height, e) == heldUpright) return e
-        return r
+        // Neither fits: the camera already turned the pixels and still reported the turn, so take
+        // one quarter back off the report.
+        return normal(r + 270)
     }
 
     /** True when [width] x [height] pixels turned by [degrees] stand taller than wide. */
