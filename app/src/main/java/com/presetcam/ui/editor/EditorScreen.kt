@@ -105,6 +105,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateDpAsState
+import com.presetcam.domain.develop.DevelopGroup
+import com.presetcam.domain.develop.DevelopSection
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -314,7 +317,19 @@ fun EditorScreen(
     MaterialTheme(colorScheme = EditorScheme) {
         Surface(color = EditorColors.Panel, contentColor = EditorColors.Ink, modifier = Modifier.fillMaxSize()) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-                val panelHeight = EditorSections.panelHeight(maxHeight)
+                // A screen of its own under Light or Colour (Tone curve, Profile, Colour mix, Grading) gets the taller panel.
+                val deepGroup = state.tab.developGroup
+                val deep = state.session == null && section == EditorSection.ADJUST && !compareOpen && deepGroup != null &&
+                    when (deepGroup) {
+                        DevelopGroup.COLOR -> state.colourSection
+                        DevelopGroup.LIGHT -> state.lightSection
+                        else -> DevelopSection.BASIC
+                    } != DevelopSection.BASIC
+                val panelHeight by animateDpAsState(
+                    EditorSections.panelHeight(maxHeight, deep),
+                    motionTween(Motion.MEDIUM_MS),
+                    label = "editor panel height",
+                )
                 Column(Modifier.fillMaxSize()) {
                     TopBar(
                         state = state,

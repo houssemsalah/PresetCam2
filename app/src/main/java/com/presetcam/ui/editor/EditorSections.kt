@@ -87,9 +87,17 @@ internal object EditorSections {
     val PANEL_MIN: Dp = 240.dp
     val PANEL_MAX: Dp = 340.dp
 
+    /** Share of the height for a screen of its own (Tone curve, Profile, Colour mix, Grading): wheels, swatches and rows of sliders need it. */
+    const val DEEP_SHARE: Float = 0.52f
+    val DEEP_MAX: Dp = 540.dp
+
     /**
-     * The panel's one height for every tab, so switching tabs never resizes the photo: a share of
-     * the screen, kept within limits on very short and very tall screens.
+     * The panel's height under the photo. Every tab's first screen shares one height, so switching
+     * tabs never resizes the photo: a share of the screen, kept within limits on very short and very
+     * tall screens. A screen of its own ([deep]) takes about half the height, and the photo shrinks
+     * while it is open, so its wheel or swatches and the first sliders show without scrolling.
      */
-    fun panelHeight(available: Dp): Dp = (available * PANEL_SHARE).coerceIn(PANEL_MIN, PANEL_MAX)
+    fun panelHeight(available: Dp, deep: Boolean = false): Dp =
+        if (deep) (available * DEEP_SHARE).coerceIn(PANEL_MIN, DEEP_MAX)
+        else (available * PANEL_SHARE).coerceIn(PANEL_MIN, PANEL_MAX)
 }

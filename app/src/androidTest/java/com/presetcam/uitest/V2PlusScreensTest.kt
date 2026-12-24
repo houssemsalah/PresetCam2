@@ -224,6 +224,28 @@ class V2PlusScreensTest {
             device.findObject(By.text("Detail"))?.click()
             pause(1200)
             shot("14b-editor-detail")
+            // Colour's screens of their own (Colour mix, Grading) need the taller panel: open them
+            // from the end of the Colour tools row.
+            device.findObject(By.text("Colour"))?.click()
+            pause(1200)
+            for (name in listOf("Colour mix", "Grading")) {
+                var chip = device.findObject(By.desc(name))
+                repeat(6) {
+                    if (chip != null) return@repeat
+                    val anchor = device.findObject(By.text("Saturation")) ?: device.findObject(By.text("Vibrance"))
+                    val y = anchor?.visibleCenter?.y ?: (device.displayHeight * 0.8).toInt()
+                    device.swipe((device.displayWidth * 0.85).toInt(), y, (device.displayWidth * 0.15).toInt(), y, 20)
+                    pause(600)
+                    chip = device.findObject(By.desc(name))
+                }
+                (chip ?: error("no $name on the Colour row")).click()
+                pause(1800)
+                shot(if (name == "Grading") "14f-editor-grading" else "14e-editor-colour-mix")
+                // Back to Colour's tools row through the panel's back chip.
+                // Two "Colour" labels show: the Adjust tab and, under it, the back chip.
+                device.findObjects(By.text("Colour")).maxByOrNull { it.visibleBounds.top }?.click()
+                pause(1200)
+            }
             device.findObject(By.text("Portrait"))?.click()
             pause(1500)
             shot("14c-editor-portrait")

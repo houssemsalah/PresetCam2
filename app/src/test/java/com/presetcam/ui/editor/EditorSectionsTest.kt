@@ -64,6 +64,15 @@ class EditorSectionsTest {
     }
 
     @Test
+    fun `a screen of its own gets about half the height`() {
+        // Galaxy S25 Ultra at its default size: about 880 dp under the system bars.
+        assertEquals(457.6f, EditorSections.panelHeight(880.dp, deep = true).value, 0.01f)
+        assertEquals(EditorSections.PANEL_MIN, EditorSections.panelHeight(300.dp, deep = true))
+        assertEquals(EditorSections.DEEP_MAX, EditorSections.panelHeight(2000.dp, deep = true))
+        assert(EditorSections.panelHeight(880.dp, deep = true) > EditorSections.panelHeight(880.dp))
+    }
+
+    @Test
     fun `look strength only goes down from full`() {
         assertEquals(1f, EditorLookMath.clamp(1.4f), 0f)
         assertEquals(0f, EditorLookMath.clamp(-0.2f), 0f)

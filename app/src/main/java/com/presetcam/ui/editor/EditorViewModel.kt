@@ -1141,14 +1141,15 @@ class EditorViewModel(
                     toOriginal -> "Original" to base.bitmap
                     version != null -> {
                         val steps = version.state.steps
-                        val pixels = if (steps.isEmpty()) base else editor.render(base.bitmap, base.frame, base.faces, steps, s.installed, checkIdentity = false)
+                        val pixels = if (steps.isEmpty()) base else editor.render(base.bitmap, base.frame, base.faces, steps, s.installed, checkIdentity = false, upscaleLongSide = PREVIEW_LONG_SIDE)
                         val k = EditHistory(steps).scale
                         version.name to engine.develop(pixels.bitmap, version.state.settings, engine.analyse(pixels.bitmap), fullWidth * k, fullHeight * k, geometry = version.state.geometry)
                     }
                     // A tool is open: the photo with everything else, just without this tool.
                     session != null -> {
                         val steps = s.document.current.steps
-                        val pixels = committedRender(base, steps)
+                        // Quietly: the compare image must never leave a progress note on screen that only the main render clears.
+                        val pixels = committedRender(base, steps) { _, _ -> }
                         val k = EditHistory(steps).scale
                         val a = compareAnalysisOf(pixels.bitmap)
                         "Before ${session.step.tool.label}" to engine.develop(pixels.bitmap, s.document.current.settings, a, fullWidth * k, fullHeight * k, geometry = s.document.current.geometry)
@@ -1406,7 +1407,7 @@ class EditorViewModel(
                     val pixels = if (pending == null) {
                         done
                     } else {
-                        val r = editor.render(done.bitmap, done.frame, done.faces, listOf(pending), s.installed, checkIdentity = false, progress = ::onProgress)
+                        val r = editor.render(done.bitmap, done.frame, done.faces, listOf(pending), s.installed, checkIdentity = false, progress = ::onProgress, upscaleLongSide = PREVIEW_LONG_SIDE)
                         val report = r.reports.firstOrNull()
                         failed = report != null && !report.applied
                         note = report?.takeIf { !it.applied }?.note ?: report?.let { fullPhotoNote(pending, it, committedSteps) }
@@ -1516,19 +1517,23 @@ class EditorViewModel(
         _state.update { it.copy(busy = progressClock.label(label, f, SystemClock.elapsedRealtime()), progress = f) }
 
     /** The committed steps on the preview, cached; AI results are cached by recipe prefix too. */
-    private suspend fun committedRender(base: RenderResult, steps: List<EditStep>): RenderResult {
+    private suspend fun committedRender(
+        base: RenderResult,
+        steps: List<EditStep>,
+        progress: (String, Float) -> Unit = ::onProgress,
+    ): RenderResult {
         if (steps.isEmpty()) return base
         committed?.takeIf { it.first == steps }?.let { return it.second }
         val installed = _state.value.installed
         val lastAi = steps.indexOfLast { it.tool.kind == ToolKind.AI }
         val result = if (lastAi < 0) {
-            editor.render(base.bitmap, base.frame, base.faces, steps, installed, checkIdentity = false, progress = ::onProgress)
+            editor.render(base.bitmap, base.frame, base.faces, steps, installed, checkIdentity = false, progress = progress, upscaleLongSide = PREVIEW_LONG_SIDE)
         } else {
             val prefix = steps.take(lastAi + 1)
             val ai = aiPrefix?.takeIf { it.first == prefix }?.second
-                ?: editor.render(base.bitmap, base.frame, base.faces, prefix, installed, checkIdentity = true, progress = ::onProgress)
+                ?: editor.render(base.bitmap, base.frame, base.faces, prefix, installed, checkIdentity = true, progress = progress, upscaleLongSide = PREVIEW_LONG_SIDE)
                     .also { aiPrefix = prefix to it }
-            editor.render(ai.bitmap, ai.frame, ai.faces, steps.drop(lastAi + 1), installed, checkIdentity = false, progress = ::onProgress)
+            editor.render(ai.bitmap, ai.frame, ai.faces, steps.drop(lastAi + 1), installed, checkIdentity = false, progress = progress, upscaleLongSide = PREVIEW_LONG_SIDE)
         }
         committed = steps to result
         return result

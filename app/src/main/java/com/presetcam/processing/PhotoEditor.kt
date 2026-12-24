@@ -251,6 +251,7 @@ class PhotoEditor(
         models: Map<ModelTask, AcceptedModel>,
         checkIdentity: Boolean,
         progress: (String, Float) -> Unit = { _, _ -> },
+        upscaleLongSide: Int = Int.MAX_VALUE,
     ): RenderResult {
         var current = base.copy(Bitmap.Config.ARGB_8888, true)
         var currentFaces = faces
@@ -287,13 +288,24 @@ class PhotoEditor(
                     reports += applyErase(current, currentFrame, step, model)
                     return@forEachIndexed
                 }
-                val outcome = applyModel(current, currentFaces, step, model, checkIdentity) { f -> progress(label, f) }
+                // The preview asks for an upscaler's output no larger than the screen needs: the model
+                // then runs on a smaller copy, in seconds rather than minutes, and the preview stays
+                // light to develop. The save still upscales the full photo.
+                val shrink = if (model.scale > 1) {
+                    min(1f, upscaleLongSide.toFloat() / (max(current.width, current.height) * model.scale))
+                } else {
+                    1f
+                }
+                val input = if (shrink < 1f) downscale(current, (max(current.width, current.height) * shrink).roundToInt()) else current
+                val inputFaces = if (shrink < 1f) currentFaces.map { FaceFinder.scaled(it, shrink) } else currentFaces
+                val outcome = applyModel(input, inputFaces, step, model, checkIdentity) { f -> progress(label, f) }
+                if (input !== current) input.recycle()
                 reports += outcome.report
                 if (outcome.bitmap != null) {
                     current.recycle()
                     current = outcome.bitmap
                     currentFaces = outcome.faces
-                    currentFrame = currentFrame.scaledBy(model.scale.toFloat())
+                    currentFrame = currentFrame.scaledBy(shrink * model.scale)
                 }
                 return@forEachIndexed
             }
