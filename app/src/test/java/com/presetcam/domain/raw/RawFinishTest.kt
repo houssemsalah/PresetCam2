@@ -56,6 +56,20 @@ class RawFinishTest {
     }
 
     @Test
+    fun `look keeps the order of blues, so a blue and a violet never become one shade`() {
+        // Cyan through blue to violet: every step's hue is above the last before and after the look.
+        val path = (0..40).map { t -> if (t <= 20) argb(40, 200 - t * 7, 225) else argb(40 + (t - 20) * 6, 60, 225) }
+        val inHues = path.map(::hue)
+        val px = path.toIntArray()
+        RawLook.apply(px, 1f)
+        val outHues = px.map(::hue)
+        for (k in 1 until path.size) {
+            if (inHues[k] <= inHues[k - 1]) continue
+            assertTrue("step $k: ${inHues[k - 1]} -> ${outHues[k - 1]}, ${inHues[k]} -> ${outHues[k]}", outHues[k] >= outHues[k - 1] - 0.5)
+        }
+    }
+
+    @Test
     fun `look makes grass greener without changing its hue much`() {
         val grass = argb(95, 140, 60)
         val px = intArrayOf(grass)

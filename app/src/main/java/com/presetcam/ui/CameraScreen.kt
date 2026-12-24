@@ -1557,6 +1557,7 @@ fun CameraScreen(
     if (showModeOrder) {
         ModeOrderDialog(extras = extras, onChange = extrasCtl::update, onDismiss = { showModeOrder = false })
     }
+    SelfTestOverlay(viewModel)
 }
 
 /** The status marks' row above the photo. */

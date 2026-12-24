@@ -83,6 +83,22 @@ class DetailTuner(
     }
 
     companion object {
+        /**
+         * How much noisier [lens]'s pixels are than the main lens's at the same ISO: the ratio of
+         * sensor areas, (main diagonal / lens diagonal)². The ISO bands were set on the main lens;
+         * the S25 Ultra's 0.6x and 5x sensors are about a third of its area, so at the same ISO they
+         * need the next band's noise reduction. 1 when a size is unknown or the lens is not smaller.
+         */
+        fun isoScale(lens: PhysicalLens?, lenses: List<PhysicalLens>): Float {
+            val own = lens?.sensorDiagonalMm ?: return 1f
+            val main = lenses.minByOrNull { kotlin.math.abs(it.zoomBase - 1f) }?.sensorDiagonalMm ?: return 1f
+            if (own <= 0f || main <= 0f) return 1f
+            return ((main / own) * (main / own)).coerceIn(1f, MAX_ISO_SCALE)
+        }
+
+        /** The largest [isoScale]: a sensor beyond six times smaller is not one this tuning knows. */
+        const val MAX_ISO_SCALE: Float = 6f
+
         const val LOW_MAX_ISO: Int = 200
         const val MID_MAX_ISO: Int = 800
         const val HYSTERESIS: Float = 0.2f

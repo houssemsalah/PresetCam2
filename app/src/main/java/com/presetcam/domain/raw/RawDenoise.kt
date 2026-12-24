@@ -365,8 +365,17 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
          * The noise of [mosaic] (raw levels 0..1, before white balance): variance against level
          * from the green pair of each quad, binned by level, with a robust (median) spread per bin
          * so edges and texture count little, fitted to S·x + O.
+         *
+         * Hair, skin and leaves fill whole photos with texture, which the green pair can't tell from
+         * noise: a selfie read twice its real noise and its detail was smoothed away. So the camera's
+         * own [profile], lowered by the [effectiveFrames] averaged into the photo, is the ceiling
+         * (plus [PROFILE_ROOM]); 0 frames turns the ceiling off.
          */
-        fun of(mosaic: FloatArray, w: Int, h: Int, cfa: IntArray, profile: DoubleArray?): RawDenoise {
+        fun of(mosaic: FloatArray, w: Int, h: Int, cfa: IntArray, profile: DoubleArray?, effectiveFrames: Double = 1.0): RawDenoise {
+            val ceiling = profileModel(profile)?.takeIf { effectiveFrames > 0.0 }?.let { (s, o) ->
+                val share = PROFILE_ROOM / max(1.0, effectiveFrames)
+                s * share to o * share
+            }
             val greens = (0 until 4).filter { cfa[it] == 1 }
             if (greens.size == 2 && w >= 8 && h >= 8) {
                 val bins = Array(LEVEL_BINS) { FloatArray(MAX_PER_BIN) }
@@ -398,15 +407,26 @@ internal class RawDenoise(private val s: Double, private val o: Double) {
                     val slope = if (det > 1e-18) (n * sxy - sx * sy) / det else 0.0
                     val fitS = max(0.0, slope)
                     val fitO = max(MIN_O, (sy - fitS * sx) / n)
-                    if (fitS > 0.0 || fitO > MIN_O) return RawDenoise(fitS, fitO)
+                    if (fitS > 0.0 || fitO > MIN_O) {
+                        if (ceiling == null) return RawDenoise(fitS, fitO)
+                        return RawDenoise(min(fitS, ceiling.first), min(fitO, max(MIN_O, ceiling.second)))
+                    }
                 }
             }
-            val planes = (profile?.size ?: 0) / 2
-            if (profile != null && planes > 0) {
-                return RawDenoise((0 until planes).sumOf { profile[it * 2] } / planes, (0 until planes).sumOf { profile[it * 2 + 1] } / planes)
-            }
-            return RawDenoise(DEFAULT_S, DEFAULT_O)
+            return profileModel(profile)?.let { (s, o) -> RawDenoise(s, o) } ?: RawDenoise(DEFAULT_S, DEFAULT_O)
         }
+
+        /** The camera's NoiseProfile (pairs S, O per plane) averaged over its planes; null without a usable one. */
+        private fun profileModel(profile: DoubleArray?): Pair<Double, Double>? {
+            val planes = (profile?.size ?: 0) / 2
+            if (profile == null || planes == 0) return null
+            val s = (0 until planes).sumOf { profile[it * 2] } / planes
+            val o = (0 until planes).sumOf { profile[it * 2 + 1] } / planes
+            return (s to o).takeIf { s > 0.0 && o >= 0.0 }
+        }
+
+        /** How far above the camera's own noise model the measured noise may go. */
+        private const val PROFILE_ROOM = 1.2
 
         private const val LEVEL_BINS = 16
         private const val MAX_PER_BIN = 4096

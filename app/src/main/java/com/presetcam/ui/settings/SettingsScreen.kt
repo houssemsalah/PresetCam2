@@ -663,9 +663,20 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     }
                 }
             }
-            settingsGroup("Diagnostics", key = "diagnostics", rows = 8) { index ->
+            settingsGroup("Diagnostics", key = "diagnostics", rows = 9) { index ->
                 val lab = remember(context) { com.presetcam.data.LabFlags(context) }
-                when (index) {
+                // Row 0 is the photo self-test; the rows after it keep their old numbers.
+                when (index - 1) {
+                    -1 -> {
+                        ActionRow(
+                            "Photo self-test",
+                            "Point the phone at a scene and hold still for about a minute: shoots Photo and RAW HDR at 1x, 3x and 5x, " +
+                                "then Share sends the photos and their timings in one message",
+                        ) {
+                            viewModel.startSelfTest()
+                            onBack()
+                        }
+                    }
                     0 -> {
                         // "Send device profile" used to be a second row here; it only opened Camera Lab too,
                         // so its one useful hint (how to share the profile) now lives in this summary.

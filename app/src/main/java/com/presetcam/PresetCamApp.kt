@@ -49,6 +49,7 @@ class AppContainer(context: Context) {
     val sessionStateRepository: SessionStateRepository = SessionStateRepository(context.sessionStore)
     val settingsRepository: SettingsRepository = SettingsRepository(context.settingsStore)
     val cameraEngine: CameraEngine = CameraEngine(context, diagnostics)
+    val selfTestFiles: com.presetcam.processing.SelfTestFiles = com.presetcam.processing.SelfTestFiles(context.applicationContext)
     val locationTagger: LocationTagger = LocationTagger(context)
     val sceneSensors: SceneSensors = SceneSensors(context)
     val deviceStatus: DeviceStatus = DeviceStatus(context, androidx.core.content.ContextCompat.getMainExecutor(context))

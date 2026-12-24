@@ -131,6 +131,20 @@ private data class LiveContext(
 
 /** A zoom gesture under way, holding the lens that was locked when it began (or none). */
 private data class ZoomHold(val lensId: String?)
+/** The photo self-test, as the camera screen shows it. */
+sealed interface SelfTestState {
+    data object Idle : SelfTestState
+    /** [step] of [total]; 0 while it counts down. */
+    data class Running(val step: Int, val total: Int, val text: String) : SelfTestState
+    data class Done(
+        val report: com.presetcam.domain.selftest.SelfTestReport,
+        val dir: java.io.File,
+        val photos: List<java.io.File>,
+        val raws: List<java.io.File>,
+        val reportFile: java.io.File,
+    ) : SelfTestState
+    data class Failed(val message: String) : SelfTestState
+}
 
 /** A one-tap suggestion from what the camera sees right now. */
 /** A preset for what the camera sees now: [found] is what that is ("Low light"). */
@@ -216,6 +230,8 @@ class CameraViewModel(
     private val power: CameraPowerManager? = null,
     /** Photos still finishing; app-wide so leaving the screen doesn't cancel them (null: this screen's own). */
     sharedCaptureQueue: CaptureQueue? = null,
+    /** The photo self-test's folder and copies; null in tests. */
+    private val selfTestFiles: com.presetcam.processing.SelfTestFiles? = null,
 ) : ViewModel() {
 
     private val edit = MutableStateFlow(EditState(DefaultPresets.DAILY.id, DefaultPresets.DAILY, ShootingMode.PHOTO))
@@ -1158,25 +1174,7 @@ class CameraViewModel(
      */
     private suspend fun capture(plan: ExposurePlan, settings: AssistantSettings, motion: Boolean = true, burstFrame: Boolean = false): Boolean {
         val motionMark = if (motion && settings.motionPhoto) extras.motion.markShutter() else null
-        // Hi-Res turns a plain or Smart JPEG into a Smart burst merged onto a finer grid; not a hold-burst frame.
-        val hiRes = settings.hiRes && !burstFrame && plan.preset.photoFormat == PhotoFormat.JPEG &&
-            plan.preset.extension == ExtensionKind.NONE && (plan.multiFrame == MultiFrame.OFF || plan.multiFrame == MultiFrame.SMART)
-        val tags = CameraEngine.PhotoTags(
-            presetName = plan.preset.name,
-            location = if (settings.locationTags) locationTagger.current() else null,
-            mirror = settings.mirrorSelfies,
-            shutterSound = settings.shutterSound,
-            retouch = plan.preset.retouch.takeIf { !it.isNoOp && plan.preset.photoFormat.includesProcessed },
-            keepOriginal = settings.keepRetouchOriginal,
-            multiFrame = if (hiRes) MultiFrame.SMART else plan.multiFrame,
-            hiRes = hiRes,
-            onTripod = plan.preset.onTripod,
-            ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
-            focusFirst = com.presetcam.domain.capture.BurstPolicy.focusFirst(settings.focusFirst, burstFrame),
-            autoIsoMax = settings.autoIsoMax,
-            autoSlowestNanos = if (settings.autoSlowestShutter > 0) 1_000_000_000L / settings.autoSlowestShutter else 0L,
-            planned = com.presetcam.domain.PlannedCapture.of(plan),
-        )
+        val tags = photoTags(plan, settings, burstFrame)
         val format = plan.preset.photoFormat
         return captureQueue.submit({ captured ->
             engine.takePhoto(format, tags) {
@@ -1200,6 +1198,215 @@ class CameraViewModel(
                 }
             }
             refreshStorage()
+        }
+    }
+
+
+    /** The capture tags of one photo of [plan]; shared by the shutter and the photo self-test. */
+    private fun photoTags(plan: ExposurePlan, settings: AssistantSettings, burstFrame: Boolean): CameraEngine.PhotoTags {
+        // Hi-Res turns a plain or Smart JPEG into a Smart burst merged onto a finer grid; not a hold-burst frame.
+        val hiRes = settings.hiRes && !burstFrame && plan.preset.photoFormat == PhotoFormat.JPEG &&
+            plan.preset.extension == ExtensionKind.NONE && (plan.multiFrame == MultiFrame.OFF || plan.multiFrame == MultiFrame.SMART)
+        return CameraEngine.PhotoTags(
+            presetName = plan.preset.name,
+            location = if (settings.locationTags) locationTagger.current() else null,
+            mirror = settings.mirrorSelfies,
+            shutterSound = settings.shutterSound,
+            retouch = plan.preset.retouch.takeIf { !it.isNoOp && plan.preset.photoFormat.includesProcessed },
+            keepOriginal = settings.keepRetouchOriginal,
+            multiFrame = if (hiRes) MultiFrame.SMART else plan.multiFrame,
+            hiRes = hiRes,
+            onTripod = plan.preset.onTripod,
+            ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
+            focusFirst = com.presetcam.domain.capture.BurstPolicy.focusFirst(settings.focusFirst, burstFrame),
+            autoIsoMax = settings.autoIsoMax,
+            autoSlowestNanos = if (settings.autoSlowestShutter > 0) 1_000_000_000L / settings.autoSlowestShutter else 0L,
+            planned = com.presetcam.domain.PlannedCapture.of(plan),
+        )
+    }
+
+    private val _selfTest = MutableStateFlow<SelfTestState>(SelfTestState.Idle)
+
+    /** The one-tap photo self-test (Settings > Diagnostics), shown over the viewfinder while it runs. */
+    val selfTest: StateFlow<SelfTestState> = _selfTest.asStateFlow()
+
+    private var selfTestJob: Job? = null
+
+    /**
+     * Shoots the scene in front of the phone in Photo (Daily) and RAW HDR at 1x, 3x and 5x, keeps
+     * the photos, RAW HDR's DNGs and the timings in one folder, and puts the working preset, mode
+     * and zoom back afterwards. Waits for the camera screen to open the camera first.
+     */
+    fun startSelfTest() {
+        val files = selfTestFiles ?: return
+        if (selfTestJob?.isActive == true) return
+        selfTestJob = viewModelScope.launch { runSelfTest(files) }
+    }
+
+    fun cancelSelfTest() {
+        selfTestJob?.cancel()
+        selfTestJob = null
+        _selfTest.value = SelfTestState.Idle
+    }
+
+    fun dismissSelfTest() {
+        if (selfTestJob?.isActive == true) return
+        _selfTest.value = SelfTestState.Idle
+    }
+
+    /** Reads the finished test's folder again, after the phone camera's photo was added to it. */
+    fun refreshSelfTestFiles() {
+        val done = _selfTest.value as? SelfTestState.Done ?: return
+        viewModelScope.launch {
+            val all = withContext(Dispatchers.IO) { done.dir.listFiles()?.sortedBy { it.name }.orEmpty() }
+            _selfTest.value = done.copy(photos = all.filter { it.extension == "jpg" }, raws = all.filter { it.extension == "dng" })
+        }
+    }
+
+    private suspend fun runSelfTest(files: com.presetcam.processing.SelfTestFiles) {
+        _selfTest.value = SelfTestState.Running(0, 0, "Opening the camera")
+        val ready = kotlinx.coroutines.withTimeoutOrNull(SELF_TEST_OPEN_MS) {
+            uiState.first { it.cameraReady && it.plan != null && it.capabilities != null && !it.busy && recording.value == RecordingState.Idle }
+        }
+        val caps = ready?.capabilities
+        if (ready == null || caps == null) {
+            _selfTest.value = SelfTestState.Failed("The camera did not open. Open the camera screen and try again.")
+            return
+        }
+        val before = edit.value
+        val steps = com.presetcam.domain.selftest.PhotoSelfTest.plan(caps.maxZoom, ready.availableModes)
+        val dir = withContext(Dispatchers.IO) { files.newRunDir() }
+        val startedAt = files.stamp()
+        val shots = mutableListOf<com.presetcam.domain.selftest.SelfTestShot>()
+        var stopped: String? = null
+        try {
+            selectPreset(com.presetcam.domain.selftest.PhotoSelfTest.DAILY_PRESET_ID)
+            for (left in com.presetcam.domain.selftest.PhotoSelfTest.COUNTDOWN_SECONDS downTo 1) {
+                _selfTest.value = SelfTestState.Running(0, steps.size, "Point at a scene and hold still: $left")
+                delay(ONE_SECOND_MS)
+            }
+            for ((index, step) in steps.withIndex()) {
+                val what = "${step.mode.label} at ${com.presetcam.domain.selftest.PhotoSelfTest.zoomTag(step.zoom)}"
+                _selfTest.value = SelfTestState.Running(index + 1, steps.size, "$what: hold still")
+                shots += shootSelfTestStep(step, dir, files)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            stopped = "cancelled"
+            throw e
+        } catch (e: IllegalStateException) {
+            stopped = e.message.orEmpty()
+        } finally {
+            engine.selfTestSink = null
+            edit.update { it.copy(selectedPresetId = before.selectedPresetId, working = before.working, mode = before.mode, facing = before.facing, busy = false) }
+            if (before.facing != LensFacing.BACK) device.update { it.copy(capabilities = engine.capabilities(before.facing)) }
+            if (stopped == "cancelled") {
+                withContext(kotlinx.coroutines.NonCancellable) { finishSelfTest(files, dir, startedAt, caps, shots, stopped) }
+            }
+        }
+        _selfTest.value = finishSelfTest(files, dir, startedAt, caps, shots, stopped)
+    }
+
+    private suspend fun finishSelfTest(
+        files: com.presetcam.processing.SelfTestFiles,
+        dir: java.io.File,
+        startedAt: String,
+        caps: CameraCapabilities,
+        shots: List<com.presetcam.domain.selftest.SelfTestShot>,
+        stopped: String?,
+    ): SelfTestState {
+        val report = com.presetcam.domain.selftest.SelfTestReport(
+            appVersion = files.appVersion,
+            device = files.device,
+            android = files.android,
+            startedAt = startedAt,
+            shots = shots,
+            lenses = caps.lenses.map { lens ->
+                "${lens.id}: ${lens.zoomBase}x, ${"%.0f".format(java.util.Locale.US, lens.equivalentFocalMm)} mm, sensor ${"%.1f".format(java.util.Locale.US, lens.sensorDiagonalMm)} mm"
+            },
+            stoppedBecause = stopped,
+        )
+        return withContext(Dispatchers.IO) {
+            try {
+                files.writeReport(dir, report, diagnostics.report(SELF_TEST_DIAGNOSTICS_CHARS))
+                val all = dir.listFiles()?.sortedBy { it.name }.orEmpty()
+                SelfTestState.Done(
+                    report = report,
+                    dir = dir,
+                    photos = all.filter { it.extension == "jpg" },
+                    raws = all.filter { it.extension == "dng" },
+                    reportFile = java.io.File(dir, "report.txt"),
+                )
+            } catch (e: java.io.IOException) {
+                SelfTestState.Failed("The test ran but its report could not be saved: ${e.message.orEmpty()}")
+            }
+        }
+    }
+
+    /** One shot of the self-test: switches mode and zoom, waits for the camera to settle, shoots and copies the files. */
+    private suspend fun shootSelfTestStep(
+        step: com.presetcam.domain.selftest.PhotoSelfTest.Step,
+        dir: java.io.File,
+        files: com.presetcam.processing.SelfTestFiles,
+    ): com.presetcam.domain.selftest.SelfTestShot {
+        val base = com.presetcam.domain.selftest.SelfTestShot(label = step.label, mode = step.mode.label, zoom = step.zoom)
+        if (edit.value.mode != step.mode) setShootingMode(step.mode)
+        setZoom(step.zoom)
+        // A mode change rebinds the camera (RAW HDR binds RAW+JPEG): wait until the bound session matches the plan.
+        val plan = kotlinx.coroutines.withTimeoutOrNull(SELF_TEST_BIND_MS) {
+            var found: ExposurePlan? = null
+            while (found == null) {
+                val state = uiState.value
+                val current = state.plan
+                val bound = current != null && state.mode == step.mode && state.cameraReady && !state.busy &&
+                    engine.boundPhotoFormat() == current.preset.photoFormat
+                if (bound) found = current else delay(SELF_TEST_POLL_MS)
+            }
+            found
+        } ?: return base.copy(error = "the camera did not switch to ${step.mode.label}")
+        // Zoom, exposure and focus settle on the new lens before the shot.
+        delay(SELF_TEST_SETTLE_MS)
+        val shotPlan = uiState.value.plan ?: plan
+        val settings = uiState.value.assistant
+        val tags = photoTags(shotPlan, settings, burstFrame = false)
+        engine.clearSelfTestCopied()
+        engine.selfTestSink = if (step.mode == ShootingMode.RAW_HDR) {
+            CameraEngine.SelfTestSink(dir, step.label, com.presetcam.domain.selftest.PhotoSelfTest.keepsFullBurst(step.zoom))
+        } else {
+            null
+        }
+        edit.update { it.copy(busy = true) }
+        val pressed = android.os.SystemClock.elapsedRealtime()
+        var inHand: Long? = null
+        val outcome = try {
+            engine.takePhoto(shotPlan.preset.photoFormat, tags) {
+                inHand = android.os.SystemClock.elapsedRealtime() - pressed
+                edit.update { it.copy(captureFlash = System.nanoTime()) }
+            }
+        } finally {
+            edit.update { it.copy(busy = false) }
+            engine.selfTestSink = null
+        }
+        val savedMs = android.os.SystemClock.elapsedRealtime() - pressed
+        val perf = engine.perf.value
+        val shot = base.copy(
+            lensId = engine.live3A.value.activeLensId,
+            photoFormat = shotPlan.preset.photoFormat.name,
+            framesInHandMs = inHand,
+            savedMs = savedMs,
+            mergeMs = perf.mergeMs,
+            saveMs = perf.saveMs,
+            captureKind = perf.lastCaptureKind,
+        )
+        return when (outcome) {
+            is CaptureOutcome.Saved -> {
+                edit.update { it.copy(lastCapture = outcome.uris.lastOrNull() ?: it.lastCapture) }
+                val copied = withContext(Dispatchers.IO) {
+                    outcome.uris.mapIndexedNotNull { n, uri -> files.copy(uri, dir, if (n == 0) step.label else "${step.label}_$n") }
+                }
+                refreshStorage()
+                shot.copy(files = copied + engine.selfTestCopied, note = outcome.note)
+            }
+            is CaptureOutcome.Failed -> shot.copy(error = outcome.message)
         }
     }
 
@@ -1378,6 +1585,11 @@ class CameraViewModel(
         private const val BURST_MAX = 50
         /** The palm shutter starts a short timer so the hand can come down before the photo. */
         private const val PALM_TIMER_SECONDS = 2
+        private const val SELF_TEST_OPEN_MS = 15_000L
+        private const val SELF_TEST_BIND_MS = 10_000L
+        private const val SELF_TEST_POLL_MS = 100L
+        private const val SELF_TEST_SETTLE_MS = 1_500L
+        private const val SELF_TEST_DIAGNOSTICS_CHARS = 200_000
         private const val LABEL_SIDE = 320
         private const val ZOOM_STEP_MARGIN = 1.02f
         private const val DARK_ISO = 1600
@@ -1399,6 +1611,7 @@ class CameraViewModel(
                     container.captureExtras,
                     container.powerManager,
                     container.captureQueue,
+                    container.selfTestFiles,
                 )
             }
         }
