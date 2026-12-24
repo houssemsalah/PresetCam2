@@ -250,8 +250,8 @@ class PhotoEditor(
         steps: List<EditStep>,
         models: Map<ModelTask, AcceptedModel>,
         checkIdentity: Boolean,
-        progress: (String, Float) -> Unit = { _, _ -> },
         upscaleLongSide: Int = Int.MAX_VALUE,
+        progress: (String, Float) -> Unit = { _, _ -> },
     ): RenderResult {
         var current = base.copy(Bitmap.Config.ARGB_8888, true)
         var currentFaces = faces
