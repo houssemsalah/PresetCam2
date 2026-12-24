@@ -5,17 +5,17 @@
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Panorama, RAW HDR
 - Beauty: label not on screen, set directly
-- capture-beauty: saved 1280×960 in 83736 ms. Message: none
+- capture-beauty: saved 1280×960 in 49718 ms. Message: none
 - ok: Mode Beauty
 - Auto: label not on screen, set directly
-- capture-auto: saved 1280×960 in 57764 ms. Message: none
+- capture-auto: saved 1280×960 in 37279 ms. Message: none
 - ok: Mode Auto
-- capture-photo: saved 1280×960 in 17292 ms. Message: none
+- capture-photo: saved 1280×960 in 18255 ms. Message: none
 - ok: Mode Photo
 - Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
 - ok: Mode Video
 - Pro: label not on screen, set directly
-- capture-pro: saved 1280×960 in 16021 ms. Message: none
+- capture-pro: saved 1280×960 in 13949 ms. Message: none
 - ok: Mode Pro
 - Pro video: label not on screen, set directly
 - ok: Mode Pro video
@@ -23,14 +23,14 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Mode Panorama
 - RAW HDR: label not on screen, set directly
 - ok: Mode RAW HDR
-- capture-look-mono-red-teal: saved 1280×960 in 15419 ms. Message: none
-- FAIL: Looks panel: StaleObjectException: null
+- capture-look-mono-red-teal: saved 1280×960 in 11044 ms. Message: none
+- ok: Looks panel
 - ok: Front camera
 - ok: Live sensor info
 - ok: Preset editor sheet
 - ok: Settings pages
 - ok: Camera Lab
-- capture-for-editor: saved 1280×960 in 11585 ms. Message: none
+- capture-for-editor: saved 1280×960 in 3261 ms. Message: none
 - Editor from the camera thumbnail: opened with 960x1280
 - ok: Gallery opens from the camera thumbnail, Edit opens the editor
 - ok: Editor opens from Settings
@@ -88,7 +88,7 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Colour slider Saturation
 - ok: Colour sub-sliders appear under a used slider
 - ok: Effects tab
-- Effects / Texture: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
+- Effects / Texture: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0 (1 double tap(s) missed the first time)
 - ok: Effects slider Texture
 - Effects / Clarity: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0 (1 double tap(s) missed the first time)
 - ok: Effects slider Clarity
@@ -114,15 +114,15 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Effects Reset: Effects is default again: true
 - ok: Group Reset button
 - AI denoise without a model says: AI denoise needs a 63 MB download. It runs on the phone after that.; models sheet open: true
-- Denoise model downloaded from the app in 13 s
-- AI denoise preview took 158 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 4 min on this phone. It starts when you tap Apply and goes on while you edit
+- Denoise model downloaded from the app in 11 s
+- AI denoise preview took 161 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 4 min on this phone. It starts when you tap Apply and goes on while you edit
 - ok: AI tab: download the denoise model and run it
 - Compare mode now SIDE_BY_SIDE, against: Original
 - ok: Compare: before and after, side by side, off
-- Histogram shown: true; shadows clipped 0.087120645, highlights clipped 0.022756053
-- Clipping view on: true, label shown: false
+- Histogram shown: true; shadows clipped 0.08712333, highlights clipped 0.022756053
+- Clipping view on: true, label shown: true
 - ok: Histogram and clipping
-- Long press on the photo shows: no Before label
+- Long press on the photo shows: Original
 - ok: Hold to compare (button and long press on the photo)
 - History: 115 entries (Colour noise 0, Sharpening 75, Exposure +1.25, Vignette -40, Grain 30, Reset Effects), at 114
 - Saved a version, jumped to step 57, restored the version: settings back to 5 changed sliders; versions [Test version]
@@ -142,7 +142,7 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Gallery Edit with PresetCam: editor opened 512x512
 - ok: Gallery Edit with PresetCam
 
-1 step(s) failed.
+0 step(s) failed.
 
 
 ### 001-camera-photo.jpg
@@ -229,105 +229,105 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 
 ![021-capture-look-mono-red-teal-after.jpg](021-capture-look-mono-red-teal-after.jpg)
 
-### 022-FAIL-looks-panel.jpg
+### 022-front-camera.jpg
 
-![022-FAIL-looks-panel.jpg](022-FAIL-looks-panel.jpg)
+![022-front-camera.jpg](022-front-camera.jpg)
 
-### 023-front-camera.jpg
+### 023-sensor-info.jpg
 
-![023-front-camera.jpg](023-front-camera.jpg)
+![023-sensor-info.jpg](023-sensor-info.jpg)
 
-### 024-sensor-info.jpg
+### 024-preset-editor-1.jpg
 
-![024-sensor-info.jpg](024-sensor-info.jpg)
+![024-preset-editor-1.jpg](024-preset-editor-1.jpg)
 
-### 025-preset-editor-1.jpg
+### 025-preset-editor-2.jpg
 
-![025-preset-editor-1.jpg](025-preset-editor-1.jpg)
+![025-preset-editor-2.jpg](025-preset-editor-2.jpg)
 
-### 026-preset-editor-2.jpg
+### 026-preset-editor-3.jpg
 
-![026-preset-editor-2.jpg](026-preset-editor-2.jpg)
+![026-preset-editor-3.jpg](026-preset-editor-3.jpg)
 
-### 027-preset-editor-3.jpg
+### 027-preset-editor-4.jpg
 
-![027-preset-editor-3.jpg](027-preset-editor-3.jpg)
+![027-preset-editor-4.jpg](027-preset-editor-4.jpg)
 
-### 028-preset-editor-4.jpg
+### 028-settings-01.jpg
 
-![028-preset-editor-4.jpg](028-preset-editor-4.jpg)
+![028-settings-01.jpg](028-settings-01.jpg)
 
-### 029-settings-01.jpg
+### 029-settings-02.jpg
 
-![029-settings-01.jpg](029-settings-01.jpg)
+![029-settings-02.jpg](029-settings-02.jpg)
 
-### 030-settings-02.jpg
+### 030-settings-03.jpg
 
-![030-settings-02.jpg](030-settings-02.jpg)
+![030-settings-03.jpg](030-settings-03.jpg)
 
-### 031-settings-03.jpg
+### 031-settings-04.jpg
 
-![031-settings-03.jpg](031-settings-03.jpg)
+![031-settings-04.jpg](031-settings-04.jpg)
 
-### 032-settings-04.jpg
+### 032-settings-05.jpg
 
-![032-settings-04.jpg](032-settings-04.jpg)
+![032-settings-05.jpg](032-settings-05.jpg)
 
-### 033-settings-05.jpg
+### 033-settings-06.jpg
 
-![033-settings-05.jpg](033-settings-05.jpg)
+![033-settings-06.jpg](033-settings-06.jpg)
 
-### 034-settings-06.jpg
+### 034-settings-07.jpg
 
-![034-settings-06.jpg](034-settings-06.jpg)
+![034-settings-07.jpg](034-settings-07.jpg)
 
-### 035-settings-07.jpg
+### 035-settings-08.jpg
 
-![035-settings-07.jpg](035-settings-07.jpg)
+![035-settings-08.jpg](035-settings-08.jpg)
 
-### 036-settings-08.jpg
+### 036-settings-09.jpg
 
-![036-settings-08.jpg](036-settings-08.jpg)
+![036-settings-09.jpg](036-settings-09.jpg)
 
-### 037-settings-09.jpg
+### 037-settings-10.jpg
 
-![037-settings-09.jpg](037-settings-09.jpg)
+![037-settings-10.jpg](037-settings-10.jpg)
 
-### 038-settings-10.jpg
+### 038-settings-11.jpg
 
-![038-settings-10.jpg](038-settings-10.jpg)
+![038-settings-11.jpg](038-settings-11.jpg)
 
-### 039-settings-11.jpg
+### 039-settings-12.jpg
 
-![039-settings-11.jpg](039-settings-11.jpg)
+![039-settings-12.jpg](039-settings-12.jpg)
 
-### 040-settings-12.jpg
+### 040-settings-13.jpg
 
-![040-settings-12.jpg](040-settings-12.jpg)
+![040-settings-13.jpg](040-settings-13.jpg)
 
-### 041-settings-13.jpg
+### 041-settings-14.jpg
 
-![041-settings-13.jpg](041-settings-13.jpg)
+![041-settings-14.jpg](041-settings-14.jpg)
 
-### 042-settings-14.jpg
+### 042-settings-15.jpg
 
-![042-settings-14.jpg](042-settings-14.jpg)
+![042-settings-15.jpg](042-settings-15.jpg)
 
-### 043-settings-15.jpg
+### 043-settings-16.jpg
 
-![043-settings-15.jpg](043-settings-15.jpg)
+![043-settings-16.jpg](043-settings-16.jpg)
 
-### 044-settings-16.jpg
+### 044-settings-17.jpg
 
-![044-settings-16.jpg](044-settings-16.jpg)
+![044-settings-17.jpg](044-settings-17.jpg)
 
-### 045-settings-17.jpg
+### 045-settings-18.jpg
 
-![045-settings-17.jpg](045-settings-17.jpg)
+![045-settings-18.jpg](045-settings-18.jpg)
 
-### 046-settings-18.jpg
+### 046-settings-19.jpg
 
-![046-settings-18.jpg](046-settings-18.jpg)
+![046-settings-19.jpg](046-settings-19.jpg)
 
 ### 047-lab-start.jpg
 
@@ -545,127 +545,131 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 
 ![100-editor-slider-texture-end.jpg](100-editor-slider-texture-end.jpg)
 
-### 101-editor-slider-clarity-end.jpg
+### 101-editor-slider-texture-reset-second-try.jpg
 
-![101-editor-slider-clarity-end.jpg](101-editor-slider-clarity-end.jpg)
+![101-editor-slider-texture-reset-second-try.jpg](101-editor-slider-texture-reset-second-try.jpg)
 
-### 102-editor-slider-clarity-reset-second-try.jpg
+### 102-editor-slider-clarity-end.jpg
 
-![102-editor-slider-clarity-reset-second-try.jpg](102-editor-slider-clarity-reset-second-try.jpg)
+![102-editor-slider-clarity-end.jpg](102-editor-slider-clarity-end.jpg)
 
-### 103-editor-slider-dehaze-end.jpg
+### 103-editor-slider-clarity-reset-second-try.jpg
 
-![103-editor-slider-dehaze-end.jpg](103-editor-slider-dehaze-end.jpg)
+![103-editor-slider-clarity-reset-second-try.jpg](103-editor-slider-clarity-reset-second-try.jpg)
 
-### 104-editor-slider-vignette-end.jpg
+### 104-editor-slider-dehaze-end.jpg
 
-![104-editor-slider-vignette-end.jpg](104-editor-slider-vignette-end.jpg)
+![104-editor-slider-dehaze-end.jpg](104-editor-slider-dehaze-end.jpg)
 
-### 105-editor-slider-grain-end.jpg
+### 105-editor-slider-vignette-end.jpg
 
-![105-editor-slider-grain-end.jpg](105-editor-slider-grain-end.jpg)
+![105-editor-slider-vignette-end.jpg](105-editor-slider-vignette-end.jpg)
 
-### 106-editor-effects-children.jpg
+### 106-editor-slider-grain-end.jpg
 
-![106-editor-effects-children.jpg](106-editor-effects-children.jpg)
+![106-editor-slider-grain-end.jpg](106-editor-slider-grain-end.jpg)
 
-### 107-editor-detail-tab.jpg
+### 107-editor-effects-children.jpg
 
-![107-editor-detail-tab.jpg](107-editor-detail-tab.jpg)
+![107-editor-effects-children.jpg](107-editor-effects-children.jpg)
 
-### 108-editor-slider-sharpening-end.jpg
+### 108-editor-detail-tab.jpg
 
-![108-editor-slider-sharpening-end.jpg](108-editor-slider-sharpening-end.jpg)
+![108-editor-detail-tab.jpg](108-editor-detail-tab.jpg)
 
-### 109-editor-slider-noise_reduction-end.jpg
+### 109-editor-slider-sharpening-end.jpg
 
-![109-editor-slider-noise_reduction-end.jpg](109-editor-slider-noise_reduction-end.jpg)
+![109-editor-slider-sharpening-end.jpg](109-editor-slider-sharpening-end.jpg)
 
-### 110-editor-slider-color_noise-end.jpg
+### 110-editor-slider-noise_reduction-end.jpg
 
-![110-editor-slider-color_noise-end.jpg](110-editor-slider-color_noise-end.jpg)
+![110-editor-slider-noise_reduction-end.jpg](110-editor-slider-noise_reduction-end.jpg)
 
-### 111-editor-detail-children.jpg
+### 111-editor-slider-color_noise-end.jpg
 
-![111-editor-detail-children.jpg](111-editor-detail-children.jpg)
+![111-editor-slider-color_noise-end.jpg](111-editor-slider-color_noise-end.jpg)
 
-### 112-editor-type-value.jpg
+### 112-editor-detail-children.jpg
 
-![112-editor-type-value.jpg](112-editor-type-value.jpg)
+![112-editor-detail-children.jpg](112-editor-detail-children.jpg)
 
-### 113-editor-ai-tab.jpg
+### 113-editor-type-value.jpg
 
-![113-editor-ai-tab.jpg](113-editor-ai-tab.jpg)
+![113-editor-type-value.jpg](113-editor-type-value.jpg)
 
-### 114-editor-models-sheet.jpg
+### 114-editor-ai-tab.jpg
 
-![114-editor-models-sheet.jpg](114-editor-models-sheet.jpg)
+![114-editor-ai-tab.jpg](114-editor-ai-tab.jpg)
 
-### 115-editor-model-downloading.jpg
+### 115-editor-models-sheet.jpg
 
-![115-editor-model-downloading.jpg](115-editor-model-downloading.jpg)
+![115-editor-models-sheet.jpg](115-editor-models-sheet.jpg)
 
-### 116-editor-model-installed.jpg
+### 116-editor-model-downloading.jpg
 
-![116-editor-model-installed.jpg](116-editor-model-installed.jpg)
+![116-editor-model-downloading.jpg](116-editor-model-downloading.jpg)
 
-### 117-editor-ai-denoise.jpg
+### 117-editor-model-installed.jpg
 
-![117-editor-ai-denoise.jpg](117-editor-ai-denoise.jpg)
+![117-editor-model-installed.jpg](117-editor-model-installed.jpg)
 
-### 118-editor-compare-split.jpg
+### 118-editor-ai-denoise.jpg
 
-![118-editor-compare-split.jpg](118-editor-compare-split.jpg)
+![118-editor-ai-denoise.jpg](118-editor-ai-denoise.jpg)
 
-### 119-editor-compare-split-dragged.jpg
+### 119-editor-compare-split.jpg
 
-![119-editor-compare-split-dragged.jpg](119-editor-compare-split-dragged.jpg)
+![119-editor-compare-split.jpg](119-editor-compare-split.jpg)
 
-### 120-editor-compare-side-by-side.jpg
+### 120-editor-compare-split-dragged.jpg
 
-![120-editor-compare-side-by-side.jpg](120-editor-compare-side-by-side.jpg)
+![120-editor-compare-split-dragged.jpg](120-editor-compare-split-dragged.jpg)
 
-### 121-editor-clipping-shown.jpg
+### 121-editor-compare-side-by-side.jpg
 
-![121-editor-clipping-shown.jpg](121-editor-clipping-shown.jpg)
+![121-editor-compare-side-by-side.jpg](121-editor-compare-side-by-side.jpg)
 
-### 122-editor-histogram-shown.jpg
+### 122-editor-clipping-shown.jpg
 
-![122-editor-histogram-shown.jpg](122-editor-histogram-shown.jpg)
+![122-editor-clipping-shown.jpg](122-editor-clipping-shown.jpg)
 
-### 123-editor-hold-before.jpg
+### 123-editor-histogram-shown.jpg
 
-![123-editor-hold-before.jpg](123-editor-hold-before.jpg)
+![123-editor-histogram-shown.jpg](123-editor-histogram-shown.jpg)
 
-### 124-editor-longpress-before.jpg
+### 124-editor-hold-before.jpg
 
-![124-editor-longpress-before.jpg](124-editor-longpress-before.jpg)
+![124-editor-hold-before.jpg](124-editor-hold-before.jpg)
 
-### 125-editor-history.jpg
+### 125-editor-longpress-before.jpg
 
-![125-editor-history.jpg](125-editor-history.jpg)
+![125-editor-longpress-before.jpg](125-editor-longpress-before.jpg)
 
-### 126-editor-history-jumped.jpg
+### 126-editor-history.jpg
 
-![126-editor-history-jumped.jpg](126-editor-history-jumped.jpg)
+![126-editor-history.jpg](126-editor-history.jpg)
 
-### 127-editor-zoomed-detail.jpg
+### 127-editor-history-jumped.jpg
 
-![127-editor-zoomed-detail.jpg](127-editor-zoomed-detail.jpg)
+![127-editor-history-jumped.jpg](127-editor-history-jumped.jpg)
 
-### 128-editor-undo.jpg
+### 128-editor-zoomed-detail.jpg
 
-![128-editor-undo.jpg](128-editor-undo.jpg)
+![128-editor-zoomed-detail.jpg](128-editor-zoomed-detail.jpg)
 
-### 129-editor-saved.jpg
+### 129-editor-undo.jpg
 
-![129-editor-saved.jpg](129-editor-saved.jpg)
+![129-editor-undo.jpg](129-editor-undo.jpg)
 
-### 130-editor-from-send.jpg
+### 130-editor-saved.jpg
 
-![130-editor-from-send.jpg](130-editor-from-send.jpg)
+![130-editor-saved.jpg](130-editor-saved.jpg)
 
-### 131-editor-from-edit.jpg
+### 131-editor-from-send.jpg
 
-![131-editor-from-edit.jpg](131-editor-from-edit.jpg)
+![131-editor-from-send.jpg](131-editor-from-send.jpg)
+
+### 132-editor-from-edit.jpg
+
+![132-editor-from-edit.jpg](132-editor-from-edit.jpg)
 
