@@ -158,7 +158,12 @@ fun CountdownBadge(seconds: Int?, modifier: Modifier = Modifier) {
 /** A small rounded tag, e.g. "Lens 6 locked" or "4K 30" — what the session really runs. */
 @Composable
 fun InfoTag(text: String, modifier: Modifier = Modifier, highlight: Boolean = false) {
-    GlassTag(text, modifier, dot = if (highlight) CamColors.Accent else null)
+    // A soft dark pill behind it: white text with only a shadow could not be read over a bright sky.
+    GlassTag(
+        text,
+        modifier.clip(RoundedCornerShape(8.dp)).background(CamColors.Scrim).padding(horizontal = 4.dp),
+        dot = if (highlight) CamColors.Accent else null,
+    )
 }
 
 /** Brief black blink on capture, like the stock shutter animation. [key] changes per photo. */

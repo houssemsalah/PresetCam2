@@ -1,10 +1,12 @@
 package com.presetcam.uitest
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -37,7 +39,8 @@ class ViewfinderRtlTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                Box(Modifier.size(300.dp).testTag("frame")) {
+                // Black behind the box: the focus colour is white now, like the screen behind an empty frame.
+                Box(Modifier.size(300.dp).background(Color.Black).testTag("frame")) {
                     FocusReticle(position = Offset(tapX, tapX), key = 1L)
                 }
             }
