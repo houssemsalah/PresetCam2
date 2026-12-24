@@ -4,6 +4,8 @@
 - adjustment: activity 0, app 300, system 300
 - regular text width: activity 1128, app 1155, plain 1128, plain bold 1155
 - ok: 00-bold-font
+- in a screen: regular 1128, bold 1155, LocalConfiguration adjustment 0, LocalContext adjustment 0 (MainActivity)
+- ok: 00b-bold-compose
 - ok: 01-welcome
 - ok: 02-camera
 - ok: 06-controls
