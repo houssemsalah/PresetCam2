@@ -108,6 +108,7 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
         val x = extras(snap, phoneNow).let { e -> e.copy(originals = e.originals.mapValues { (_, l) -> l.map { it.copy(isPicture = false, src = "") } }) }
         File(dir, "report.html").writeText(FullTestReport.html(plan, snap, x))
         File(dir, "report.md").writeText(FullTestReport.markdown(plan, snap, x))
+        File(dir, "photos.html").writeText(FullTestReport.viewer(plan, snap, x))
         File(dir, "results.csv").writeText(FullTestReport.csv(plan, snap))
         File(dir, "run.json").writeText(PRETTY.encodeToString(RunSnapshot.serializer(), snap))
         File(dir, "diagnostics.txt").writeText(diagnostics)
@@ -260,7 +261,7 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
             items.map { Entry(it.caseId, "fullsize/${it.file}", it.size, item = it) }
         val order = plan.mapIndexed { i, tc -> tc.id to i }.toMap()
         val byCase = entries.groupBy { it.case }.toList().sortedBy { order[it.first] ?: Int.MAX_VALUE }
-        val reportFiles = listOf("report.html", "report.md", "results.csv", "run.json", "diagnostics.txt").map { File(runDir, it) }.filter { it.exists() }
+        val reportFiles = listOf("report.html", "report.md", "results.csv", "run.json", "diagnostics.txt", "photos.html").map { File(runDir, it) }.filter { it.exists() }
         val firstRoom = reportFiles.sumOf { it.length() }
         val groups = mutableListOf<MutableList<Pair<String, List<Entry>>>>(mutableListOf())
         var used = firstRoom + textRoom
@@ -291,6 +292,7 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
                     }
                     text("index.html", FullTestReport.html(plan, snap, x))
                     text("cases.md", FullTestReport.markdown(plan, snap, x))
+                    text("photos-in-this-part.html", FullTestReport.viewer(plan, snap, x))
                     if (i == 0) reportFiles.forEach { f ->
                         zip.putNextEntry(ZipEntry(f.name))
                         f.inputStream().use { it.copyTo(zip) }

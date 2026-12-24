@@ -293,6 +293,55 @@ object FullTestReport {
         append("</body></html>")
     }
 
+    /**
+     * A photo viewer: every picture of the run as a large grid, each with its case, settings and
+     * result; tap one to see it full screen, arrows to move. Editor and preset cases show their
+     * before and after strips side by side.
+     */
+    fun viewer(plan: List<TestCase>, snap: RunSnapshot, x: Extras = Extras()): String = buildString {
+        val results = latest(snap)
+        append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+        append("<title>PresetCam self-test photos ${esc(snap.info.runId)}</title><style>")
+        append(
+            "body{font:14px/1.4 system-ui,sans-serif;background:#000;color:#eee;margin:0;padding:12px}" +
+                ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}" +
+                ".card{background:#111;border-radius:10px;padding:8px}.card img{width:100%;border-radius:6px;cursor:zoom-in;display:block;margin-bottom:6px}" +
+                ".meta{color:#aaa;font-size:12px}.PASS{color:#7bd88f}.WARN{color:#f4c35a}.FAIL,.ERROR{color:#ff6b6b}.SKIP{color:#999}" +
+                "#lb{position:fixed;inset:0;background:#000e;display:none;align-items:center;justify-content:center;flex-direction:column}" +
+                "#lb img{max-width:100vw;max-height:88vh}#lb p{margin:8px;color:#ccc}h2{font-size:16px;margin:20px 0 8px}",
+        )
+        append("</style></head><body><h1>PresetCam self-test photos</h1><p class=meta>Run ${esc(snap.info.runId)}, ${esc(snap.info.device)}, ${esc(snap.info.appVersion)}. Tap a picture to see it full screen; left and right arrows move.</p>")
+        TestArea.entries.forEach { area ->
+            val cases = plan.filter { it.area == area && (x.only == null || it.id in x.only) }.filter { tc ->
+                results[tc.id]?.images?.isNotEmpty() == true || x.originals[tc.id].orEmpty().any { it.isPicture }
+            }
+            if (cases.isEmpty()) return@forEach
+            append("<h2>${esc(area.label)}</h2><div class=grid>")
+            cases.forEach { tc ->
+                val r = results[tc.id]
+                val caption = "${tc.id} ${tc.title}"
+                append("<div class=card>")
+                x.originals[tc.id].orEmpty().filter { it.isPicture }.forEach { o ->
+                    append("<img loading=lazy src=\"${esc(o.src)}\" data-c=\"${esc("$caption, full size: ${o.detail}")}\">")
+                }
+                r?.images?.forEach { path ->
+                    append("<img loading=lazy src=\"${esc(x.src(path))}\" data-c=\"${esc("$caption, ${pictureLine(path, x)}")}\">")
+                }
+                append("<b>${esc(tc.id)}</b> ${esc(tc.title)}<br>")
+                r?.let { append("<span class=${it.status.name}>${esc(it.status.label)}</span> <span class=meta>${it.durationMs} ms</span><br>") }
+                if (tc.config.isNotEmpty()) append("<span class=meta>${esc(tc.config.entries.joinToString("; ") { "${it.key}: ${it.value}" })}</span><br>")
+                r?.metrics?.takeIf { it.isNotEmpty() }?.let { m -> append("<span class=meta>${esc(m.entries.take(8).joinToString("; ") { "${label(it.key)} ${num(it.value)}" })}</span>") }
+                append("</div>")
+            }
+            append("</div>")
+        }
+        append("<div id=lb onclick=\"this.style.display='none'\"><img id=lbi><p id=lbc></p></div><script>")
+        append("var a=[].slice.call(document.querySelectorAll('.card img')),k=0;function show(i){k=(i+a.length)%a.length;document.getElementById('lbi').src=a[k].src;")
+        append("document.getElementById('lbc').textContent=a[k].dataset.c;document.getElementById('lb').style.display='flex'}")
+        append("a.forEach(function(e,i){e.onclick=function(){show(i)}});document.onkeydown=function(e){if(document.getElementById('lb').style.display!='flex')return;")
+        append("if(e.key=='ArrowRight')show(k+1);if(e.key=='ArrowLeft')show(k-1);if(e.key=='Escape')document.getElementById('lb').style.display='none'}</script></body></html>")
+    }
+
     private fun StringBuilder.row(k: String, v: String) {
         append("<tr><th>${esc(k)}</th><td class=kv>${esc(v).replace("\n", "<br>")}</td></tr>")
     }
