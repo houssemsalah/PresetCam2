@@ -50,6 +50,17 @@ uniform float uTone[33];
 uniform sampler2D sLut;
 uniform float uLutStrength;
 uniform float uLutSize;
+uniform mat4 uTexMatrix;
+uniform float uFaceOn;
+uniform float uAspect;
+uniform vec2 uEyeL;
+uniform vec2 uEyeR;
+uniform vec2 uMouth;
+uniform float uUnderEye;
+uniform float uEyeClarity;
+uniform float uTeeth;
+uniform float uSlim;
+uniform float uBigEyes;
 varying vec2 vTexCoord;
 varying vec2 vPos;
 
@@ -112,8 +123,56 @@ float valueNoise(vec2 p) {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
+// Face tools (viewfinder only). Positions are in output space with x scaled by the aspect
+// ratio, so circles stay round: q = (vPos.x * uAspect, vPos.y).
+vec2 toTexture(vec2 q) {
+    return (uTexMatrix * vec4(q.x / uAspect, q.y, 0.0, 1.0)).xy;
+}
+
+// 1 inside an ellipse around c with half axes ra (along [across]) and rd (along [down]), fading out at the rim.
+float ellipse(vec2 q, vec2 c, vec2 across, vec2 down, float ra, float rd) {
+    vec2 d = q - c;
+    float e = length(vec2(dot(d, across) / ra, dot(d, down) / rd));
+    return 1.0 - smoothstep(0.45, 1.0, e);
+}
+
+// Big eyes: a smooth bulge that magnifies the middle and leaves the rim in place (never folds).
+vec2 bulge(vec2 q, vec2 eye, float radius, float strength) {
+    vec2 d = q - eye;
+    float r = length(d) / radius;
+    if (r >= 1.0) return q;
+    return eye + d * (1.0 - strength * (1.0 - r * r));
+}
+
 void main() {
-    vec3 src = texture2D(sTexture, vTexCoord).rgb;
+    vec2 uv = vTexCoord;
+    // Face geometry, shared by the warp and the masks below.
+    vec2 q = vec2(vPos.x * uAspect, vPos.y);
+    vec2 eyeMid = 0.5 * (uEyeL + uEyeR);
+    float faceD = max(distance(uEyeL, uEyeR), 0.0001);
+    vec2 down = uMouth - eyeMid;
+    down = length(down) > 0.0001 ? normalize(down) : vec2(0.0, -1.0);
+    vec2 across = vec2(-down.y, down.x);
+    float faceOn = uFaceOn * step(0.0001, faceD);
+    if (faceOn > 0.0 && (uSlim > 0.0 || uBigEyes > 0.0)) {
+        vec2 p = q;
+        if (uSlim > 0.0) {
+            // Lower face (cheeks to jaw) drawn in towards its middle line; the forehead, the eyes
+            // and the background beyond the jaw stay put, and the warp never folds the picture.
+            float along = dot(q - eyeMid, down) / faceD;
+            float side = dot(q - eyeMid, across) / faceD;
+            float band = smoothstep(0.15, 0.9, along) * (1.0 - smoothstep(1.9, 2.5, along));
+            float sideW = smoothstep(0.3, 0.95, abs(side)) * (1.0 - smoothstep(1.35, 2.0, abs(side)));
+            p += across * sign(side) * faceD * 0.09 * uSlim * band * sideW * faceOn;
+        }
+        if (uBigEyes > 0.0) {
+            float s = 0.2 * uBigEyes * faceOn;
+            p = bulge(p, uEyeL, 0.48 * faceD, s);
+            p = bulge(p, uEyeR, 0.48 * faceD, s);
+        }
+        uv = toTexture(p);
+    }
+    vec3 src = texture2D(sTexture, uv).rgb;
 
     // Retouch preview (viewfinder only): edge-aware smoothing inside the skin mask. Neighbours
     // on 12 directions at 2 distances, weighted by luminance similarity, so edges stay sharp.
@@ -128,7 +187,7 @@ void main() {
                 float a = float(i) * 0.5235988;
                 vec2 dir = vec2(cos(a), sin(a)) * uSmoothTexel;
                 for (int j = 1; j <= 2; j++) {
-                    vec3 c = texture2D(sTexture, vTexCoord + dir * float(j)).rgb;
+                    vec3 c = texture2D(sTexture, uv + dir * float(j)).rgb;
                     float d = dot(c - src, LUMA);
                     float wgt = exp(-d * d * 900.0) * skinMask(c);
                     acc += c * wgt;
@@ -140,6 +199,38 @@ void main() {
             // the skin mask (hair, shirt, background) never bleed in, so edges get no halo.
             vec3 base = acc / wsum;
             src = mix(src, base + 0.6 * (src - base), sm * uSmooth);
+        }
+    }
+    if (faceOn > 0.0) {
+        float y = dot(src, LUMA);
+        // Under-eye: lift the dark, low-contrast skin just below each eye toward the cheeks.
+        if (uUnderEye > 0.0) {
+            float m = max(
+                ellipse(q, uEyeL + down * 0.34 * faceD, across, down, 0.36 * faceD, 0.16 * faceD),
+                ellipse(q, uEyeR + down * 0.34 * faceD, across, down, 0.36 * faceD, 0.16 * faceD));
+            float lift = 0.16 * uUnderEye * m * skinMask(src) * (1.0 - smoothstep(0.35, 0.85, y)) * faceOn;
+            src += lift * (vec3(1.0, 0.97, 0.95) - src);
+        }
+        // Eyes: more clarity (local contrast) and a touch of brightness inside the eye opening.
+        if (uEyeClarity > 0.0) {
+            float m = max(
+                ellipse(q, uEyeL, across, down, 0.3 * faceD, 0.14 * faceD),
+                ellipse(q, uEyeR, across, down, 0.3 * faceD, 0.14 * faceD)) * faceOn;
+            if (m > 0.0) {
+                vec3 blur = 0.25 * (
+                    texture2D(sTexture, uv + vec2(uSmoothTexel.x, 0.0)).rgb + texture2D(sTexture, uv - vec2(uSmoothTexel.x, 0.0)).rgb +
+                    texture2D(sTexture, uv + vec2(0.0, uSmoothTexel.y)).rgb + texture2D(sTexture, uv - vec2(0.0, uSmoothTexel.y)).rgb);
+                src += uEyeClarity * m * (1.2 * (src - blur) + 0.05 * smoothstep(0.25, 0.7, y));
+            }
+        }
+        // Teeth: bright, low-colour pixels inside the mouth lose their yellow and lift a little;
+        // lips (strong red) and the dark inside of the mouth are left alone.
+        if (uTeeth > 0.0) {
+            float m = ellipse(q, uMouth, across, down, 0.42 * faceD, 0.17 * faceD) * faceOn;
+            float chroma = max(max(src.r, src.g), src.b) - min(min(src.r, src.g), src.b);
+            float teeth = m * smoothstep(0.38, 0.55, y) * (1.0 - smoothstep(0.18, 0.32, chroma));
+            vec3 white = vec3(y) + 0.35 * (src - vec3(y));
+            src = mix(src, min(white * 1.07, vec3(1.0)), 0.75 * uTeeth * teeth);
         }
     }
     // The look: tone, white balance, HSL, split toning and skin handling, all baked in the LUT.
@@ -208,10 +299,10 @@ void main() {
 
     // Focus peaking (viewfinder only): Sobel edge strength of the source luminance.
     if (uPeaking > 0.0) {
-        float tl = dot(texture2D(sTexture, vTexCoord + vec2(-uTexel.x, -uTexel.y)).rgb, LUMA);
-        float tr = dot(texture2D(sTexture, vTexCoord + vec2(uTexel.x, -uTexel.y)).rgb, LUMA);
-        float bl = dot(texture2D(sTexture, vTexCoord + vec2(-uTexel.x, uTexel.y)).rgb, LUMA);
-        float br = dot(texture2D(sTexture, vTexCoord + vec2(uTexel.x, uTexel.y)).rgb, LUMA);
+        float tl = dot(texture2D(sTexture, uv + vec2(-uTexel.x, -uTexel.y)).rgb, LUMA);
+        float tr = dot(texture2D(sTexture, uv + vec2(uTexel.x, -uTexel.y)).rgb, LUMA);
+        float bl = dot(texture2D(sTexture, uv + vec2(-uTexel.x, uTexel.y)).rgb, LUMA);
+        float br = dot(texture2D(sTexture, uv + vec2(uTexel.x, uTexel.y)).rgb, LUMA);
         float gx = (tr + br) - (tl + bl);
         float gy = (bl + br) - (tl + tr);
         float edge = smoothstep(0.18, 0.32, sqrt(gx * gx + gy * gy));

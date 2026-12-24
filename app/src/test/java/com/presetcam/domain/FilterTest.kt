@@ -69,4 +69,31 @@ class FilterTest {
         assertNull(FilterSupport.ultraHdrOffReason(DefaultPresets.DAILY, ultraHdrWanted = true))
         assertNull(FilterSupport.ultraHdrOffReason(DefaultPresets.CINEMATIC_FILM, ultraHdrWanted = true))
     }
+
+    @Test
+    fun portraitKeepsTheRetouchPreviewReadyAndShowsOnlyColoursThePhotoGets() {
+        val portrait = DefaultPresets.DAILY.copy(extension = ExtensionKind.BOKEH, look = Look.GOLDEN)
+        // Ready even with retouching off, so the first move of a face tool needs no camera restart.
+        assertTrue(FilterSupport.previewsRetouch(portrait))
+        assertTrue(FilterSupport.active(portrait, hlgVideo = false))
+        // The phone's Portrait photo keeps its own colours, so the viewfinder shows no look.
+        val shown = FilterSupport.viewGrade(portrait, protectSkin = true, gradeVendorPhotos = false)
+        assertFalse(shown.lutOn)
+        // Graded after capture when asked: the viewfinder then shows the look too.
+        assertTrue(FilterSupport.viewGrade(portrait, protectSkin = true, gradeVendorPhotos = true).lutOn)
+    }
+
+    @Test
+    fun faceToolsFollowTheRetouchSliders() {
+        val retouch = com.presetcam.domain.retouch.RetouchSettings(enabled = true, underEye = 40, eyes = 20, teeth = 10, slimFace = 50, enlargeEyes = 30)
+        val face = FilterSupport.grade(DefaultPresets.DAILY.copy(retouch = retouch), protectSkin = true).face
+        assertEquals(0.4f, face.underEye, 0.001f)
+        assertEquals(0.5f, face.slim, 0.001f)
+        assertEquals(0.3f, face.bigEyes, 0.001f)
+        // Retouching off: no face tool, and the plain preset needs no GPU stage.
+        assertTrue(FilterSupport.grade(DefaultPresets.DAILY.copy(retouch = retouch.copy(enabled = false)), protectSkin = true).face.isOff)
+        assertFalse(FilterSupport.previewsRetouch(DefaultPresets.DAILY))
+        // A face tool alone makes the shader run.
+        assertFalse(GradeParams.combine(Look.NONE, FilterSettings(), protectSkin = false, face = FaceTools(teeth = 0.2f)).isIdentity)
+    }
 }

@@ -88,11 +88,32 @@ object FilterSupport {
             null
         }
 
-    /** The shader parameters for [preset]: its look's colour grade plus its own filter. */
+    /** The shader parameters for [preset]: its look's colour grade plus its own filter and the retouch preview. */
     fun grade(preset: CameraPreset, protectSkin: Boolean): GradeParams =
-        GradeParams.combine(preset.look, preset.filter, protectSkin, preset.retouch.previewSmoothing)
+        GradeParams.combine(preset.look, preset.filter, protectSkin, preset.retouch.previewSmoothing, preset.retouch.previewFace)
 
-    /** True when the session should run the GPU stage (look colour grade or filter). */
+    /**
+     * What the viewfinder's shader shows for [preset]. Night and Portrait photos keep the phone's
+     * own colours unless [gradeVendorPhotos] grades them after capture, so then only the retouch
+     * preview runs: the viewfinder never shows a colour the saved photo won't have.
+     */
+    fun viewGrade(preset: CameraPreset, protectSkin: Boolean, gradeVendorPhotos: Boolean): GradeParams =
+        if (preset.mode == CaptureMode.PHOTO && preset.extension != ExtensionKind.NONE && !gradeVendorPhotos) {
+            GradeParams.combine(Look.NONE, FilterSettings(), protectSkin = false, preset.retouch.previewSmoothing, preset.retouch.previewFace)
+        } else {
+            grade(preset, protectSkin)
+        }
+
+    /**
+     * True when the viewfinder previews Retouch Studio for [preset]. Portrait keeps the stage ready
+     * even with retouching off, so the first move of a face tool changes the picture at once
+     * instead of restarting the camera.
+     */
+    fun previewsRetouch(preset: CameraPreset): Boolean =
+        preset.mode == CaptureMode.PHOTO && preset.photoFormat.includesProcessed &&
+            (preset.extension == ExtensionKind.BOKEH || !preset.retouch.isNoOp)
+
+    /** True when the session should run the GPU stage (look colour grade, filter or retouch preview). */
     fun active(preset: CameraPreset, hlgVideo: Boolean, protectSkin: Boolean = true): Boolean =
-        !grade(preset, protectSkin).isIdentity && blockReason(preset, hlgVideo) == null
+        (!grade(preset, protectSkin).isIdentity && blockReason(preset, hlgVideo) == null) || previewsRetouch(preset)
 }

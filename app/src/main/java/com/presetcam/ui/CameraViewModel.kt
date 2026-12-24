@@ -800,7 +800,8 @@ class CameraViewModel(
     }
 
     /** Whether [preset] needs the GPU stage; flipping it rebinds the camera. */
-    private fun gpuGraded(preset: CameraPreset): Boolean = !FilterSupport.grade(preset, protectSkin = true).isIdentity
+    private fun gpuGraded(preset: CameraPreset): Boolean =
+        !FilterSupport.grade(preset, protectSkin = true).isIdentity || FilterSupport.previewsRetouch(preset)
 
     /**
      * A pinch or the zoom ruler starts ([active]) or ends moving the zoom. While it moves, no new

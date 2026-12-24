@@ -90,6 +90,7 @@ import com.presetcam.domain.DetailTuner
 import com.presetcam.domain.ExposurePlan
 import com.presetcam.domain.ExposurePlanner
 import com.presetcam.domain.ExtensionKind
+import com.presetcam.domain.FaceTools
 import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.FocusCalibration
 import com.presetcam.domain.FocusSetting
@@ -1720,7 +1721,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     fun showCompareNow(viewPreset: CameraPreset?) {
         val last = lastApply ?: return
         val shown = viewPreset ?: last.plan.preset
-        filterProcessor.setGrade(FilterSupport.grade(shown, last.assistant.protectSkinTones))
+        filterProcessor.setGrade(FilterSupport.viewGrade(shown, last.assistant.protectSkinTones, last.assistant.gradeVendorPhotos))
         filterProcessor.peaking = last.plan.preset.options.focusPeaking && viewPreset == null
     }
 
@@ -1735,7 +1736,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val shown = viewPreset ?: preset
         val beforeView = viewPreset != null
         val key = boundKey
-        activeGrade = FilterSupport.grade(shown, assistant.protectSkinTones)
+        activeGrade = FilterSupport.viewGrade(shown, assistant.protectSkinTones, assistant.gradeVendorPhotos)
         gradeAfterCapture = plan.afterCaptureGrade != null
         activeFinish = FinishSettings.forCapture(
             original = shown.look == Look.NONE,
@@ -2586,8 +2587,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val ultraHdr = boundKey?.ultraHdr == true
             // Photos get the filter when the viewfinder showed it, or when the plan moved the look
             // to the saved photo (Night/Portrait, or Ultra HDR kept with a look).
-            // The shader's skin smoothing only previews the retouch; photos get the real one below.
-            filter = activeGrade.copy(skinSmooth = 0f).takeIf { (boundKey?.gpuFilter == true || gradeAfterCapture) && !it.isIdentity }
+            // The shader's skin smoothing and face tools only preview the retouch; photos get the real one below.
+            filter = activeGrade.copy(skinSmooth = 0f, face = FaceTools.OFF).takeIf { (boundKey?.gpuFilter == true || gradeAfterCapture) && !it.isIdentity }
             // The skin step looks for faces only when the camera saw some at the shutter press.
             finishing = activeFinish.let { it.copy(skinTone = it.skinTone && _live3A.value.faces > 0) }
             val metadata = ImageCapture.Metadata().apply {

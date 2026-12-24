@@ -1,5 +1,6 @@
 package com.presetcam.domain.retouch
 
+import com.presetcam.domain.FaceTools
 import kotlinx.serialization.Serializable
 
 /** Starting points for the retouch controls. Choosing a style sets every slider; moving one makes it CUSTOM. */
@@ -65,6 +66,20 @@ data class RetouchSettings(
     /** Strength of the viewfinder's GPU skin smoothing, 0..1, so the preview shows roughly what the photo gets. */
     val previewSmoothing: Float
         get() = if (isNoOp) 0f else (smoothing.coerceIn(0, MAX) / MAX.toFloat()) * PREVIEW_SCALE
+
+    /** The face tools the viewfinder previews, 0..1 each; all off while retouching is off. */
+    val previewFace: FaceTools
+        get() = if (isNoOp) {
+            FaceTools.OFF
+        } else {
+            FaceTools(
+                underEye = underEye.coerceIn(0, MAX) / MAX.toFloat(),
+                eyes = eyes.coerceIn(0, MAX) / MAX.toFloat(),
+                teeth = teeth.coerceIn(0, MAX) / MAX.toFloat(),
+                slim = slimFace.coerceIn(0, MAX) / MAX.toFloat(),
+                bigEyes = enlargeEyes.coerceIn(0, MAX) / MAX.toFloat(),
+            )
+        }
 
     companion object {
         const val MAX: Int = 100

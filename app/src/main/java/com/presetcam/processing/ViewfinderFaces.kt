@@ -1,0 +1,216 @@
+package com.presetcam.processing
+
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.RectF
+import android.opengl.GLES20
+import android.os.Handler
+import android.os.SystemClock
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.Face
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetector
+import com.google.mlkit.vision.face.FaceDetectorOptions
+import com.google.mlkit.vision.face.FaceLandmark
+import com.presetcam.domain.GradeParams
+import com.presetcam.domain.retouch.Pt
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Finds the face in the viewfinder for the live Portrait tools. A few times a second the camera
+ * frame is drawn small into an offscreen texture exactly as the viewfinder shows it, read back,
+ * and handed to ML Kit's fast face detector; the eyes and mouth come back in the viewfinder's
+ * own space, so the shader can place its effects without knowing how the phone is held.
+ *
+ * The picture in the camera's buffer may be turned (the phone's screen turns it back), so the
+ * detector tries the four turns and keeps the one that finds a face. Between detections the
+ * points glide toward the newest ones, and a lost face fades out instead of jumping off.
+ *
+ * Everything but the detection itself runs on the GL thread that owns [handler].
+ */
+internal class ViewfinderFaces(private val handler: Handler) {
+    private val detector: FaceDetector = FaceDetection.getClient(
+        FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+            .setMinFaceSize(MIN_FACE)
+            .build(),
+    )
+    private var framebuffer: Int = 0
+    private var colour: Int = 0
+    private var bufferWidth: Int = 0
+    private var bufferHeight: Int = 0
+    private var pixels: ByteBuffer? = null
+    private var busy: Boolean = false
+    private var lastSample: Long = 0L
+    private var lastSeen: Long = 0L
+    private var turn: Int = 0
+    private var misses: Int = 0
+    private var target: Points? = null
+    private var shown: Points? = null
+    private var closed: Boolean = false
+
+    /** Points in output space (x times aspect, y up), as the shader reads them. */
+    private data class Points(val eyeL: Pt, val eyeR: Pt, val mouth: Pt) {
+        fun toward(o: Points, k: Float): Points = Points(mix(eyeL, o.eyeL, k), mix(eyeR, o.eyeR, k), mix(mouth, o.mouth, k))
+        private fun mix(a: Pt, b: Pt, k: Float): Pt = Pt(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k)
+    }
+
+    /**
+     * The face to draw this frame, or null. Call once per frame on the GL thread with the
+     * viewfinder's [matrix] and size; samples a new frame for detection when one is due.
+     */
+    fun frame(gl: FilterProgram, texture: Int, matrix: FloatArray, width: Int, height: Int): LiveFace? {
+        if (closed || width <= 0 || height <= 0) return null
+        val now = SystemClock.uptimeMillis()
+        if (!busy && now - lastSample >= SAMPLE_EVERY_MS) {
+            lastSample = now
+            sample(gl, texture, matrix, width, height)
+        }
+        val goal = target ?: return null
+        val current = shown?.toward(goal, GLIDE) ?: goal
+        shown = current
+        val sinceSeen = now - lastSeen
+        val on = (1f - (sinceSeen - HOLD_MS).coerceAtLeast(0L) / FADE_MS.toFloat()).coerceIn(0f, 1f)
+        if (on <= 0f) {
+            target = null
+            shown = null
+            return null
+        }
+        return LiveFace(on, width.toFloat() / height, current.eyeL, current.eyeR, current.mouth)
+    }
+
+    /** Forget the face (the camera changed), so the next one does not glide in from the old place. */
+    fun reset() {
+        target = null
+        shown = null
+        misses = 0
+    }
+
+    fun release() {
+        closed = true
+        if (framebuffer != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
+        if (colour != 0) GLES20.glDeleteTextures(1, intArrayOf(colour), 0)
+        framebuffer = 0
+        colour = 0
+        detector.close()
+    }
+
+    private fun sample(gl: FilterProgram, texture: Int, matrix: FloatArray, width: Int, height: Int) {
+        val scale = SAMPLE_SHORT_SIDE / minOf(width, height).toFloat()
+        val w = max(1, (width * scale).roundToInt())
+        val h = max(1, (height * scale).roundToInt())
+        if (!ensureTarget(w, h)) return
+        val buffer = pixels ?: return
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
+        gl.draw(texture, matrix, GradeParams.IDENTITY, 0f, w, h)
+        buffer.rewind()
+        GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        // Row 0 of the read is the bottom of the picture: bitmap (x, y) is output (x/w, y/h), y up.
+        val raw = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        buffer.rewind()
+        raw.copyPixelsFromBuffer(buffer)
+        val tryTurn = if (misses == 0) turn else (turn + misses) % TURNS
+        val toUpright = Matrix().apply {
+            // Flip so the picture reads top-down, then try this quarter turn.
+            postScale(1f, -1f)
+            postRotate(tryTurn * QUARTER)
+            val bounds = RectF(0f, 0f, w.toFloat(), h.toFloat())
+            mapRect(bounds)
+            postTranslate(-bounds.left, -bounds.top)
+        }
+        val upright = Bitmap.createBitmap(raw, 0, 0, w, h, toUpright, false)
+        if (upright !== raw) raw.recycle()
+        val back = Matrix().also { toUpright.invert(it) }
+        busy = true
+        detector.process(InputImage.fromBitmap(upright, 0))
+            .addOnSuccessListener { faces -> handler.post { found(faces, back, w, h, tryTurn) } }
+            .addOnFailureListener { handler.post { found(emptyList(), back, w, h, tryTurn) } }
+            .addOnCompleteListener { upright.recycle() }
+    }
+
+    private fun found(faces: List<Face>, back: Matrix, w: Int, h: Int, tried: Int) {
+        busy = false
+        if (closed) return
+        val face = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
+        val left = face?.getLandmark(FaceLandmark.LEFT_EYE)?.position
+        val right = face?.getLandmark(FaceLandmark.RIGHT_EYE)?.position
+        val mouthL = face?.getLandmark(FaceLandmark.MOUTH_LEFT)?.position
+        val mouthR = face?.getLandmark(FaceLandmark.MOUTH_RIGHT)?.position
+        if (left == null || right == null || mouthL == null || mouthR == null) {
+            // Try the next turn on the next sample until a face turns up, then stay on it.
+            misses = (misses + 1) % TURNS
+            return
+        }
+        turn = tried
+        misses = 0
+        val aspect = w.toFloat() / h
+        fun out(x: Float, y: Float): Pt {
+            val p = floatArrayOf(x, y)
+            back.mapPoints(p)
+            return Pt(p[0] / w * aspect, p[1] / h)
+        }
+        val next = Points(out(left.x, left.y), out(right.x, right.y), out((mouthL.x + mouthR.x) / 2f, (mouthL.y + mouthR.y) / 2f))
+        // A face far from the last one is a new face: start there instead of sliding across.
+        val last = shown
+        if (last == null || distance(last.eyeL, next.eyeL) > JUMP * distance(next.eyeL, next.eyeR)) shown = next
+        target = next
+        lastSeen = SystemClock.uptimeMillis()
+    }
+
+    private fun distance(a: Pt, b: Pt): Float = (a - b).length()
+
+    private fun ensureTarget(w: Int, h: Int): Boolean {
+        if (framebuffer != 0 && w == bufferWidth && h == bufferHeight) return true
+        if (framebuffer != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
+        if (colour != 0) GLES20.glDeleteTextures(1, intArrayOf(colour), 0)
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        colour = ids[0]
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, colour)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        GLES20.glGenFramebuffers(1, ids, 0)
+        framebuffer = ids[0]
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, colour, 0)
+        val complete = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        if (!complete) {
+            GLES20.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
+            GLES20.glDeleteTextures(1, intArrayOf(colour), 0)
+            framebuffer = 0
+            colour = 0
+            return false
+        }
+        bufferWidth = w
+        bufferHeight = h
+        pixels = ByteBuffer.allocateDirect(w * h * BYTES_PER_PIXEL).order(ByteOrder.nativeOrder())
+        return true
+    }
+
+    private companion object {
+        /** Short side of the frame the detector sees: enough for a face across the room, fast to read back. */
+        const val SAMPLE_SHORT_SIDE = 360f
+        const val SAMPLE_EVERY_MS = 90L
+        /** Share of the way to the newest points covered each frame. */
+        const val GLIDE = 0.45f
+        /** A lost face keeps its effect this long (a blink, a turn of the head), then fades out. */
+        const val HOLD_MS = 350L
+        const val FADE_MS = 250L
+        /** A move of more than this many eye distances is a different face. */
+        const val JUMP = 1.5f
+        const val MIN_FACE = 0.12f
+        const val TURNS = 4
+        const val QUARTER = 90f
+        const val BYTES_PER_PIXEL = 4
+    }
+}

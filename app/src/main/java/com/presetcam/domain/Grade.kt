@@ -91,6 +91,8 @@ data class GradeParams(
      * resolution with face outlines instead (see RetouchEngine).
      */
     val skinSmooth: Float = 0f,
+    /** Viewfinder-only face tools (under-eye, eyes, teeth, slim, big eyes); photos get the full-resolution retouch instead. */
+    val face: FaceTools = FaceTools.OFF,
     /** A tone change on top of the phone's tone map, [LookCurves.TONE_POINTS] display-space outputs; identity = none. Looks bake their tone into [lut]. */
     val tone: List<Float> = IDENTITY_TONE,
     /** The look whose baked 3D LUT runs first (tone, colour, split toning, skin handling); null = none. */
@@ -114,7 +116,7 @@ data class GradeParams(
     /** True when the shader would leave every pixel unchanged, so it need not run. */
     val isIdentity: Boolean
         get() = !monochrome && grain < EPS && split < EPS && abs(saturation - 1f) < EPS && abs(vibrance) < EPS &&
-            abs(gains.r - 1f) < EPS && abs(gains.g - 1f) < EPS && abs(gains.b - 1f) < EPS && skinSmooth < EPS && toneIsIdentity && !lutOn
+            abs(gains.r - 1f) < EPS && abs(gains.g - 1f) < EPS && abs(gains.b - 1f) < EPS && skinSmooth < EPS && face.isOff && toneIsIdentity && !lutOn
 
     companion object {
         private const val EPS: Float = 0.005f
@@ -136,7 +138,7 @@ data class GradeParams(
          * strength: 1 is the look as designed, above 1 pushes it further (skin excepted, see
          * [LookLuts.effectiveStrength]); the filter's own controls scale with it too.
          */
-        fun combine(look: Look, filter: FilterSettings, protectSkin: Boolean, skinSmooth: Float = 0f): GradeParams {
+        fun combine(look: Look, filter: FilterSettings, protectSkin: Boolean, skinSmooth: Float = 0f, face: FaceTools = FaceTools.OFF): GradeParams {
             val f = filter.normalized()
             val grade = look.grade
             val recipe = LookRecipes.of(look)
@@ -175,6 +177,7 @@ data class GradeParams(
                 grain = (((recipe?.grain ?: 0f) + f.grain) * k).coerceIn(0f, FilterSettings.MAX_GRAIN),
                 monoWeights = monoFilter.weights,
                 skinSmooth = skinSmooth.coerceIn(0f, 1f),
+                face = face.normalized(),
                 tone = IDENTITY_TONE,
                 lut = look.takeIf { recipe != null && k > 0f },
                 lutStrength = if (recipe != null) k else 0f,
@@ -185,5 +188,34 @@ data class GradeParams(
                 },
             )
         }
+    }
+}
+
+/**
+ * Strengths (0..1) of the Portrait tools that the viewfinder previews on the face it finds:
+ * [underEye] lifts dark circles, [eyes] adds clarity to the eyes, [teeth] whitens teeth,
+ * [slim] narrows the lower face, [bigEyes] enlarges the eyes. The saved photo is retouched at full
+ * resolution from the same settings ([com.presetcam.domain.retouch.RetouchSettings]).
+ */
+@Serializable
+data class FaceTools(
+    val underEye: Float = 0f,
+    val eyes: Float = 0f,
+    val teeth: Float = 0f,
+    val slim: Float = 0f,
+    val bigEyes: Float = 0f,
+) {
+    /** True when no face tool changes the picture. */
+    val isOff: Boolean
+        get() = underEye < OFF_BELOW && eyes < OFF_BELOW && teeth < OFF_BELOW && slim < OFF_BELOW && bigEyes < OFF_BELOW
+
+    /** Every strength forced into 0..1. */
+    fun normalized(): FaceTools = FaceTools(
+        underEye.coerceIn(0f, 1f), eyes.coerceIn(0f, 1f), teeth.coerceIn(0f, 1f), slim.coerceIn(0f, 1f), bigEyes.coerceIn(0f, 1f),
+    )
+
+    companion object {
+        private const val OFF_BELOW: Float = 0.005f
+        val OFF: FaceTools = FaceTools()
     }
 }

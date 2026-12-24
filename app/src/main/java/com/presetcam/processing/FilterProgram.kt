@@ -35,6 +35,16 @@ internal class FilterProgram(external: Boolean) {
     private val uToneOn: Int = GLES20.glGetUniformLocation(program, "uToneOn")
     private val uTone: Int = GLES20.glGetUniformLocation(program, "uTone")
     private val toneValues: FloatArray = FloatArray(com.presetcam.domain.LookCurves.TONE_POINTS)
+    private val uFaceOn: Int = GLES20.glGetUniformLocation(program, "uFaceOn")
+    private val uAspect: Int = GLES20.glGetUniformLocation(program, "uAspect")
+    private val uEyeL: Int = GLES20.glGetUniformLocation(program, "uEyeL")
+    private val uEyeR: Int = GLES20.glGetUniformLocation(program, "uEyeR")
+    private val uMouth: Int = GLES20.glGetUniformLocation(program, "uMouth")
+    private val uUnderEye: Int = GLES20.glGetUniformLocation(program, "uUnderEye")
+    private val uEyeClarity: Int = GLES20.glGetUniformLocation(program, "uEyeClarity")
+    private val uTeeth: Int = GLES20.glGetUniformLocation(program, "uTeeth")
+    private val uSlim: Int = GLES20.glGetUniformLocation(program, "uSlim")
+    private val uBigEyes: Int = GLES20.glGetUniformLocation(program, "uBigEyes")
     private val uTexture: Int = GLES20.glGetUniformLocation(program, "sTexture")
     private val uLut: Int = GLES20.glGetUniformLocation(program, "sLut")
     private val uLutStrength: Int = GLES20.glGetUniformLocation(program, "uLutStrength")
@@ -94,7 +104,16 @@ internal class FilterProgram(external: Boolean) {
      * Draws [texture] into the current surface/framebuffer of [width] x [height]. [peaking]
      * overlays focus peaking; only ever true for a viewfinder-only output.
      */
-    fun draw(texture: Int, texMatrix: FloatArray, grade: GradeParams, seed: Float, width: Int, height: Int, peaking: Boolean = false) {
+    fun draw(
+        texture: Int,
+        texMatrix: FloatArray,
+        grade: GradeParams,
+        seed: Float,
+        width: Int,
+        height: Int,
+        peaking: Boolean = false,
+        face: LiveFace? = null,
+    ) {
         GLES20.glViewport(0, 0, width, height)
         GLES20.glUseProgram(program)
         // Resolve (and on first use upload) the LUT before anything is bound for this draw.
@@ -141,6 +160,24 @@ internal class FilterProgram(external: Boolean) {
         GLES20.glUniform1f(uSmooth, grade.skinSmooth)
         val smoothStep = FilterShaders.SMOOTH_STEP_SHORT_SIDE * minOf(width, height)
         GLES20.glUniform2f(uSmoothTexel, smoothStep / width.coerceAtLeast(1), smoothStep / height.coerceAtLeast(1))
+
+        // Face tools need a face: without one (or on photos) they are simply off.
+        val tools = grade.face
+        val shownFace = face?.takeIf { !tools.isOff && it.on > 0f }
+        GLES20.glUniform1f(uFaceOn, shownFace?.on ?: 0f)
+        if (shownFace != null) {
+            GLES20.glUniform1f(uAspect, shownFace.aspect)
+            GLES20.glUniform2f(uEyeL, shownFace.eyeL.x, shownFace.eyeL.y)
+            GLES20.glUniform2f(uEyeR, shownFace.eyeR.x, shownFace.eyeR.y)
+            GLES20.glUniform2f(uMouth, shownFace.mouth.x, shownFace.mouth.y)
+            GLES20.glUniform1f(uUnderEye, tools.underEye)
+            GLES20.glUniform1f(uEyeClarity, tools.eyes)
+            GLES20.glUniform1f(uTeeth, tools.teeth)
+            GLES20.glUniform1f(uSlim, tools.slim)
+            GLES20.glUniform1f(uBigEyes, tools.bigEyes)
+        } else {
+            GLES20.glUniform1f(uAspect, 1f)
+        }
 
         GLES20.glEnableVertexAttribArray(aPosition)
         GLES20.glVertexAttribPointer(aPosition, 2, GLES20.GL_FLOAT, false, 0, positions)

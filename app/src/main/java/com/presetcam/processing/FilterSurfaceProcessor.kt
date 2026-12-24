@@ -40,6 +40,7 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
     private val textureMatrix = FloatArray(MATRIX_SIZE)
     private val outputMatrix = FloatArray(MATRIX_SIZE)
     private var frameIndex: Int = 0
+    private var faces: ViewfinderFaces? = null
     private var reportedFailure: Boolean = false
 
     private class InputSlot(val texture: Int, val surfaceTexture: SurfaceTexture, val surface: Surface)
@@ -92,6 +93,8 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
         }
         val surface = Surface(surfaceTexture)
         val slot = InputSlot(texture, surfaceTexture, surface)
+        // A new camera stream: the last session's face is not in it.
+        faces?.reset()
         input = slot
         surfaceTexture.setOnFrameAvailableListener({ drawFrame(slot) }, handler)
         request.provideSurface(surface, executor) {
@@ -189,7 +192,14 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
                     outputMatrix
                 }
                 val previewOnly = (output.targets and CameraEffect.PREVIEW) != 0 && (output.targets and CameraEffect.VIDEO_CAPTURE) == 0
-                gl.draw(slot.texture, matrix, settings, seed, target.size.width, target.size.height, peaking && previewOnly)
+                // The Portrait tools follow the face on the viewfinder only; photos are retouched in full.
+                val face = if (previewOnly && !settings.face.isOff) {
+                    val finder = faces ?: ViewfinderFaces(handler).also { faces = it }
+                    finder.frame(gl, slot.texture, matrix, target.size.width, target.size.height)
+                } else {
+                    null
+                }
+                gl.draw(slot.texture, matrix, settings, seed, target.size.width, target.size.height, peaking && previewOnly, face)
                 core.setPresentationTime(eglSurface, timestamp)
                 if (!core.swap(eglSurface)) {
                     // Consumer went away (e.g. window resized or encoder stopped): recreate next frame.
