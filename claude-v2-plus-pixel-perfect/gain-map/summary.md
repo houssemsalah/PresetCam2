@@ -1,1 +1,0 @@
-- HDR bracket scene map read back: sky 139 (built 139), ground 0
