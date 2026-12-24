@@ -64,8 +64,7 @@ class ScreenReader(
     private fun info(): ScreenInfo {
         val view = activity.window.decorView
         val m = activity.resources.displayMetrics
-        val insets = view.rootWindowInsets
-        val bars = insets?.getInsets(android.view.WindowInsets.Type.systemBars())
+        val bars = androidx.core.view.ViewCompat.getRootWindowInsets(view)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         return ScreenInfo(view.width.takeIf { it > 0 } ?: m.widthPixels, view.height.takeIf { it > 0 } ?: m.heightPixels, m.density, bars?.top ?: 0, bars?.bottom ?: 0)
     }
 
