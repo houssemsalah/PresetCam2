@@ -6,7 +6,14 @@ import com.presetcam.domain.ShootingMode
 import java.util.Locale
 
 /** One photo the self-test asks the camera for. Null fields keep what the camera has. */
-data class PhotoRequest(val mode: ShootingMode? = null, val zoom: Float? = null, val presetId: String? = null, val front: Boolean = false)
+data class PhotoRequest(
+    val mode: ShootingMode? = null,
+    val zoom: Float? = null,
+    val presetId: String? = null,
+    val front: Boolean = false,
+    /** Only the timings: no copy, crops or full-size record (the stress run). */
+    val light: Boolean = false,
+)
 
 /** What the camera did with a [PhotoRequest]. Times are milliseconds. */
 data class PhotoShot(
@@ -14,6 +21,8 @@ data class PhotoShot(
     val error: String? = null,
     /** True when the camera never answered: no photo and no error. */
     val silent: Boolean = false,
+    /** True when the camera never got ready for the shot, so nothing reached it. */
+    val unbound: Boolean = false,
     val widthPx: Int = 0,
     val heightPx: Int = 0,
     /** A copy at most 1024 px long, for the measurements; null when it couldn't be read. */
@@ -35,7 +44,7 @@ data class PhotoCopy(val picture: Picture?, val savedImage: String?, val widthPx
 /** One clip the self-test asks the camera for. */
 data class VideoRequest(val mode: ShootingMode, val seconds: Int, val presetId: String? = null)
 
-data class VideoShot(val saved: Boolean, val error: String? = null, val silent: Boolean = false, val timings: Map<String, Long> = emptyMap(), val note: String? = null)
+data class VideoShot(val saved: Boolean, val error: String? = null, val silent: Boolean = false, val timings: Map<String, Long> = emptyMap(), val note: String? = null, val unbound: Boolean = false)
 
 /**
  * The camera, as the self-test drives it. The camera screen provides it while it is open;
@@ -59,6 +68,9 @@ interface CameraHost {
 object CameraCases {
     const val READY_MS: Long = 15_000L
 
+    /** Metric set when the camera never got ready for a case: nothing reached it. */
+    const val UNREACHABLE: String = "camera_unreachable"
+
     /** How long a save may take in each mode before it is worth a look. */
     fun budgetMs(mode: ShootingMode?): Long = when (mode) {
         ShootingMode.NIGHT -> 6_000
@@ -71,7 +83,7 @@ object CameraCases {
     suspend fun run(case: TestCase, host: CameraHost?): CaseOutcome {
         if (host == null) return CaseOutcome.skip("The camera screen was not open", "Open the camera once (camera permission) and run again")
         if (!host.awaitReady(READY_MS)) {
-            return CaseOutcome(Judgement(CaseStatus.FAIL, case.severity, "The camera was not ready within ${READY_MS / 1000} s", listOf("The camera did not open"), emptyList(), mapOf("silent" to 1.0)))
+            return CaseOutcome(Judgement(CaseStatus.FAIL, case.severity, "The camera was not ready within ${READY_MS / 1000} s", listOf("The camera did not open"), emptyList(), mapOf("silent" to 1.0, UNREACHABLE to 1.0)))
         }
         return when (case.exec) {
             CaseExec.CAMERA_PHOTO -> photo(case, host)
@@ -122,6 +134,7 @@ object CameraCases {
 
     private fun judgeClip(case: TestCase, what: String, clip: VideoShot): CaseOutcome {
         val metrics = linkedMapOf("silent" to if (clip.silent) 1.0 else 0.0)
+        if (clip.unbound) metrics[UNREACHABLE] = 1.0
         val problems = mutableListOf<String>()
         val remarks = listOfNotNull(clip.note)
         var status = CaseStatus.PASS
@@ -172,7 +185,7 @@ object CameraCases {
             shot.note?.let { add(it) }
             if (pic != null) add("Noise %.1f".format(Locale.US, PixelStats.noise(pic.px, pic.w, pic.h, PixelRect.whole(pic.w, pic.h))))
         }
-        val metrics = j.metrics + ("silent" to if (shot.silent) 1.0 else 0.0)
+        val metrics = j.metrics + ("silent" to if (shot.silent) 1.0 else 0.0) + (if (shot.unbound) mapOf(UNREACHABLE to 1.0) else emptyMap())
         return CaseOutcome(j.copy(remarks = j.remarks + extra, metrics = metrics), shot.timings, savedImages = listOfNotNull(shot.savedImage) + shot.crops)
     }
 
@@ -183,6 +196,8 @@ object CameraCases {
         for (m in modes + modes.first()) {
             val t = host.switchTo(m)
             if (t == null) failed += m.label else times["to_${m.name.lowercase(Locale.US)}"] = t
+            // Two misses with no switch at all: the camera is not answering, so stop here.
+            if (times.isEmpty() && failed.size >= 2) break
         }
         val avg = if (times.isEmpty()) Double.NaN else times.values.average()
         val worst = times.maxByOrNull { it.value }
@@ -193,6 +208,7 @@ object CameraCases {
         times.filterValues { it > 2_500 }.forEach { (k, v) -> problems += "Switch ${k.removePrefix("to_")} took $v ms"; if (status == CaseStatus.PASS) { status = CaseStatus.WARN; sev = Severity.P2 } }
         val actual = "%d switches, %.0f ms on average".format(Locale.US, times.size, avg) + (worst?.let { ", slowest ${it.key.removePrefix("to_")} at ${it.value} ms" } ?: "")
         val metrics = linkedMapOf("average_ms" to avg, "switches" to times.size.toDouble())
+        if (times.isEmpty() && failed.isNotEmpty()) metrics[UNREACHABLE] = 1.0
         return CaseOutcome(Judgement(status, sev, actual, problems, emptyList(), metrics), times)
     }
 

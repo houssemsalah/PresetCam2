@@ -2,6 +2,7 @@ package com.presetcam.domain.selftest
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,7 +77,7 @@ class FullTestRunner(
         val ids = plan.mapTo(HashSet()) { it.id }
         val kept = saved.copy(results = saved.results.filter { it.id in ids })
         _snapshot.value = if (kept.phase == RunPhase.RUNNING) {
-            kept.copy(phase = RunPhase.PAUSED, current = null, note = "The app closed during the run. Resume carries on where it stopped.").also { safeSave(it) }
+            kept.copy(phase = RunPhase.PAUSED, current = null, note = AWAY).also { safeSave(it) }
         } else {
             kept
         }
@@ -97,8 +98,13 @@ class FullTestRunner(
         if (running) return
         val info = newInfo()
         val keep = if (quick) FullTestPlan.quick(plan) else null
-        val skipped = plan.filter { (only != null && it.area !in only) || (keep != null && it.id !in keep) }.map {
-            val why = if (only != null && it.area !in only) "Left out when the run was started" else "Left out of the quick run; a full run tests it"
+        val areas = only ?: TestArea.entries.filter { !it.optional }.toSet()
+        val skipped = plan.filter { it.area !in areas || (keep != null && it.id !in keep) }.map {
+            val why = when {
+                it.area !in areas && it.area.optional -> "An optional run: choose it on its own to run it"
+                it.area !in areas -> "Left out when the run was started"
+                else -> "Left out of the quick run; a full run tests it"
+            }
             CaseResult(it.id, CaseStatus.SKIP, "Not part of this run", remarks = listOf(why), startedAt = clock())
         }
         store.begin(info)
@@ -114,6 +120,20 @@ class FullTestRunner(
 
     /** Pauses now. The case that was running is run again on Resume. */
     fun pause() = halt(RunPhase.PAUSED)
+
+    /**
+     * Pauses because the app left the screen (home, another app, the phone locked). The app
+     * calls [resumeAfterAway] when it is back, and the case that was cut off runs again.
+     */
+    fun pauseForAway() = halt(RunPhase.PAUSED, AWAY)
+
+    /** True when the saved run stopped only because the app went away, so it carries on by itself. */
+    fun pausedForAway(): Boolean = _snapshot.value?.let { it.phase == RunPhase.PAUSED && it.note == AWAY } == true
+
+    /** Carries on a run that [pauseForAway] paused, or that was running when the app closed. */
+    fun resumeAfterAway() {
+        if (pausedForAway()) resume()
+    }
 
     /** Stops now. Resume can still carry on later; Start new begins again. */
     fun stop() = halt(RunPhase.STOPPED)
@@ -135,7 +155,8 @@ class FullTestRunner(
         val ran = latest.filter { it.status != CaseStatus.SKIP }.map { it.durationMs }.sorted()
         val usual = ran.getOrNull(ran.size / 2) ?: 0L
         val slowOnes = FullTestReport.slowest(s, slow).filter { it.status != CaseStatus.SKIP && it.durationMs >= 1_000L && it.durationMs > usual * 2 }
-        return (latest.filter { it.status.isProblem }.map { it.id } + slowOnes.map { it.id }).toSet()
+        val leftForLater = latest.filter { it.status == CaseStatus.SKIP && CAMERA_LEFT in it.remarks }
+        return (latest.filter { it.status.isProblem }.map { it.id } + leftForLater.map { it.id } + slowOnes.map { it.id }).toSet()
     }
 
     /** Runs again only the cases that had a problem or were among the slowest, keeping the rest. */
@@ -147,13 +168,13 @@ class FullTestRunner(
         launch(s.copy(results = s.results.filter { it.id !in ids }, phase = RunPhase.RUNNING, note = null), onlyIds = ids, previous = s.phase)
     }
 
-    private fun halt(phase: RunPhase) {
+    private fun halt(phase: RunPhase, note: String? = null) {
         val j = job ?: return
         if (!j.isActive) return
         val s = _snapshot.value ?: return
         j.cancel()
         val now = clock()
-        val stopped = s.copy(phase = phase, current = null, activeMs = s.activeMs + (now - activeSince).coerceAtLeast(0))
+        val stopped = s.copy(phase = phase, current = null, activeMs = s.activeMs + (now - activeSince).coerceAtLeast(0), note = note)
         _snapshot.value = stopped
         _screen.value = FullTestPlan.Screen.SELFTEST
         safeSave(stopped)
@@ -168,10 +189,23 @@ class FullTestRunner(
         _snapshot.value = start
         safeSave(start)
         activeSince = clock()
-        job = scope.launch {
+        // Started lazily so [running] is true before the first case runs: on the main thread the
+        // body would otherwise start inside launch(), before [job] is set, and the app would not
+        // follow the run to the camera (the first run on a phone stayed on this screen).
+        val j = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val queue = if (onlyIds != null) plan.filter { it.id in onlyIds } else left(start)
-                for (case in queue) runOne(case)
+                var unreachable = 0
+                for (case in queue) {
+                    if (case.area.needsCamera && unreachable >= CAMERA_GIVE_UP) {
+                        leaveForLater(case)
+                        continue
+                    }
+                    val r = runOne(case)
+                    if (case.area.needsCamera) {
+                        unreachable = if ((r.metrics[CameraCases.UNREACHABLE] ?: 0.0) > 0.5) unreachable + 1 else 0
+                    }
+                }
                 lock.withLock {
                     val s = requireNotNull(_snapshot.value)
                     val endPhase = when {
@@ -188,9 +222,26 @@ class FullTestRunner(
                 throw e
             }
         }
+        job = j
+        j.start()
     }
 
-    private suspend fun runOne(case: TestCase) {
+    /** A camera case not run because the camera stopped answering; Retest problems runs it again. */
+    private suspend fun leaveForLater(case: TestCase) {
+        val result = CaseResult(
+            case.id, CaseStatus.SKIP, "Not run: the camera did not answer the $CAMERA_GIVE_UP cases before it",
+            remarks = listOf(CAMERA_LEFT), startedAt = clock(),
+        )
+        lock.withLock {
+            val s = requireNotNull(_snapshot.value)
+            runCatching { store.append(s.info.runId, result) }
+            val next = s.copy(results = s.results.filter { it.id != case.id } + result, current = null)
+            _snapshot.value = next
+            safeSave(next)
+        }
+    }
+
+    private suspend fun runOne(case: TestCase): CaseResult {
         val s0 = lock.withLock {
             val s = requireNotNull(_snapshot.value).copy(current = case.id)
             _snapshot.value = s
@@ -228,6 +279,7 @@ class FullTestRunner(
             _snapshot.value = next
             safeSave(next)
         }
+        return result
     }
 
     private fun safeSave(s: RunSnapshot) {
@@ -235,10 +287,17 @@ class FullTestRunner(
     }
 
     companion object {
+        /** Camera cases in a row that never reached the camera before the rest are left for later. */
+        const val CAMERA_GIVE_UP: Int = 3
+        const val CAMERA_LEFT: String = "Left for later because the camera stopped answering. Tap Retest problems to run it again."
+
+        /** The note on a run paused because the app went away; it carries on when the app is back. */
+        const val AWAY: String = "Paused while PresetCam was not on screen. It carries on by itself when you come back."
+
         const val OLD_PLAN: String = "This run was made by an older version of the test, so it can't be resumed. Start a new run."
 
         fun screenFor(case: TestCase): FullTestPlan.Screen = when (case.area) {
-            TestArea.CAMERA, TestArea.PRESET_CAPTURE -> FullTestPlan.Screen.CAMERA
+            TestArea.CAMERA, TestArea.PRESET_CAPTURE, TestArea.GUIDED, TestArea.STRESS -> FullTestPlan.Screen.CAMERA
             TestArea.UX -> case.params["screen"]?.let { name -> FullTestPlan.Screen.entries.firstOrNull { it.name == name } } ?: FullTestPlan.Screen.SELFTEST
             else -> FullTestPlan.Screen.SELFTEST
         }
@@ -248,6 +307,9 @@ class FullTestRunner(
             CaseExec.CAMERA_PHOTO, CaseExec.CAMERA_FRONT, CaseExec.PRESET_SHOT -> 45_000L
             CaseExec.CAMERA_SWITCH -> 90_000L
             CaseExec.ENGINE_LARGE, CaseExec.ENGINE_MEMORY -> 60_000L
+            // The person has time to set up the scene.
+            CaseExec.GUIDED_CHART, CaseExec.GUIDED_SCENE, CaseExec.GUIDED_COMPARE -> 15 * 60_000L
+            CaseExec.STRESS_SHOTS, CaseExec.STRESS_SWITCH -> 25 * 60_000L
             else -> 30_000L
         }
     }

@@ -574,7 +574,19 @@ class CameraViewModel(
      * Keeps the camera session in step with the UI. [beforeRebind] runs on the main thread right
      * before the camera is rebound (the screen freezes the last frame there to hide the gap).
      */
+    /** Camera sessions on show: above 0 only while the camera screen is open and can bind. */
+    private val liveSessions = MutableStateFlow(0)
+
     suspend fun runSession(owner: LifecycleOwner, surfaceProvider: Preview.SurfaceProvider, beforeRebind: () -> Unit = {}) {
+        liveSessions.update { it + 1 }
+        try {
+            runSessionOnShow(owner, surfaceProvider, beforeRebind)
+        } finally {
+            liveSessions.update { it - 1 }
+        }
+    }
+
+    private suspend fun runSessionOnShow(owner: LifecycleOwner, surfaceProvider: Preview.SurfaceProvider, beforeRebind: () -> Unit) {
         device.first { it.ready }
         deviceStatus.start()
         refreshStorage()
@@ -1460,12 +1472,26 @@ class CameraViewModel(
         override val hasFront: Boolean get() = device.value.hasFront
 
         override suspend fun awaitReady(timeoutMs: Long): Boolean = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            // cameraReady stays true after the camera screen closes, so the screen itself must be on show.
+            liveSessions.first { it > 0 }
             uiState.first { it.cameraReady && it.plan != null && it.capabilities != null && !it.busy && recording.value == RecordingState.Idle }
             if (fullTestBefore == null) fullTestBefore = edit.value
             true
         } ?: false
 
-        private suspend fun bound(mode: ShootingMode): ExposurePlan? = kotlinx.coroutines.withTimeoutOrNull(SELF_TEST_BIND_MS) {
+        /** Why the last [bound] gave up, for the report. */
+        var lastBindState: String = ""
+
+        private fun bindState(mode: ShootingMode): String {
+            val state = uiState.value
+            val want = state.plan?.preset?.photoFormat
+            return "wanted ${mode.label}; screen ${if (liveSessions.value > 0) "open" else "closed"}, mode ${state.mode.label}, ready ${state.cameraReady}, busy ${state.busy}, " +
+                "format wanted ${want ?: "none"}, bound ${engine.boundPhotoFormat() ?: "none"}"
+        }
+
+        private suspend fun bound(mode: ShootingMode): ExposurePlan? = boundWithin(mode).also { if (it == null) lastBindState = bindState(mode) }
+
+        private suspend fun boundWithin(mode: ShootingMode): ExposurePlan? = kotlinx.coroutines.withTimeoutOrNull(SELF_TEST_BIND_MS) {
             var found: ExposurePlan? = null
             while (found == null) {
                 val state = uiState.value
@@ -1505,7 +1531,7 @@ class CameraViewModel(
             request.mode?.let { if (edit.value.mode != it) setShootingMode(it) }
             val mode = request.mode ?: edit.value.mode
             val bindStart = android.os.SystemClock.elapsedRealtime()
-            bound(mode) ?: return com.presetcam.domain.selftest.PhotoShot(saved = false, error = "The camera did not switch to ${mode.label}")
+            bound(mode) ?: return com.presetcam.domain.selftest.PhotoShot(saved = false, error = "The camera did not switch to ${mode.label} ($lastBindState)", unbound = true)
             timings["bind"] = android.os.SystemClock.elapsedRealtime() - bindStart
             request.zoom?.let { z ->
                 val zs = android.os.SystemClock.elapsedRealtime()
@@ -1570,7 +1596,7 @@ class CameraViewModel(
             request.presetId?.let { if (edit.value.selectedPresetId != it) selectPreset(it) }
             if (request.presetId == null && edit.value.mode != request.mode) setShootingMode(request.mode)
             val mode = if (request.presetId == null) request.mode else edit.value.mode
-            bound(mode) ?: return com.presetcam.domain.selftest.VideoShot(saved = false, error = "The camera did not switch to ${mode.label}")
+            bound(mode) ?: return com.presetcam.domain.selftest.VideoShot(saved = false, error = "The camera did not switch to ${mode.label} ($lastBindState)", unbound = true)
             delay(FULL_TEST_SETTLE_MS)
             val start = android.os.SystemClock.elapsedRealtime()
             shutter(withAudio = false)

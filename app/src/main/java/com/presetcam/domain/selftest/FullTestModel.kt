@@ -15,7 +15,7 @@ import kotlinx.serialization.Serializable
 
 /** What part of the app a case tests, in the order the run goes through them. */
 @Serializable
-enum class TestArea(val label: String, val needsCamera: Boolean = false) {
+enum class TestArea(val label: String, val needsCamera: Boolean = false, val optional: Boolean = false) {
     CAMERA("Camera modes and zoom", needsCamera = true),
     PRESET("Presets"),
     LOOK("Looks"),
@@ -28,6 +28,8 @@ enum class TestArea(val label: String, val needsCamera: Boolean = false) {
     UX("User experience"),
     USABILITY("Usability"),
     PRESET_CAPTURE("Each preset on the camera", needsCamera = true),
+    GUIDED("Scenes you aim at (optional)", needsCamera = true, optional = true),
+    STRESS("Stress run (optional)", needsCamera = true, optional = true),
 }
 
 /** The kind of test, as a test plan names them. */
@@ -84,6 +86,11 @@ enum class CaseExec {
     ENGINE_MEMORY,
     UX_SCREEN,
     USABILITY_RULE,
+    GUIDED_CHART,
+    GUIDED_SCENE,
+    GUIDED_COMPARE,
+    STRESS_SHOTS,
+    STRESS_SWITCH,
 }
 
 /** One test case of the plan. [params] tells the executor what to do; [config] is what the report shows. */

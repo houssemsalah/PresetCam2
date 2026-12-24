@@ -247,7 +247,17 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
                     }
                     at = m.range.last + 1
                 }
-                w.write(html.substring(at).toByteArray())
+                val tail = html.substring(at)
+                val end = tail.lastIndexOf("</body>")
+                val log = "<details><summary>App log (diagnostics)</summary><pre>" + escapeHtml(diagnostics.takeLast(LOG_IN_FILE)) + "</pre></details>\n"
+                if (end >= 0) {
+                    w.write(tail.substring(0, end).toByteArray())
+                    w.write(log.toByteArray())
+                    w.write(tail.substring(end).toByteArray())
+                } else {
+                    w.write(tail.toByteArray())
+                    w.write(log.toByteArray())
+                }
                 w.flush()
             }
             return ResultsExport(if (ok) listOf(name) else emptyList(), items.size, picBytes + origBytes, missing, "Download/$FOLDER", zipped = false)
@@ -366,3 +376,7 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
         val PRETTY = Json { prettyPrint = true; encodeDefaults = true }
     }
 }
+
+private const val LOG_IN_FILE = 400_000
+
+private fun escapeHtml(t: String): String = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

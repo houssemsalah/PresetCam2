@@ -206,7 +206,7 @@ fun FullTestScreen(hub: FullTestHub, onBack: () -> Unit) {
                 item {
                     Text("Areas for a new run", style = HaloType.Small, color = CamColors.TextSoft, modifier = Modifier.padding(start = 20.dp, top = 12.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-                        TestArea.entries.forEach { a ->
+                        TestArea.entries.filter { a -> hub.plan.any { it.area == a } }.forEach { a ->
                             val on = a.name in areas
                             HaloChip("${a.label} (${hub.plan.count { it.area == a }})", active = on) {
                                 areas = if (on) areas - a.name else areas + a.name

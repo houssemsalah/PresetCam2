@@ -60,6 +60,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.presetcam.ui.theme.PresetCamTheme
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlinx.coroutines.flow.combine
 import com.presetcam.domain.selftest.FullTestPlan
 import com.presetcam.ui.selftest.FullTestPill
 import com.presetcam.ui.selftest.FullTestScreen
@@ -246,6 +251,22 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                // While a run drives the screens, stray taps and Back reach nothing under it, so
+                // no mode or setting changes mid-run; the pill above keeps Pause in reach.
+                val testSnap by fullTest.runner.snapshot.collectAsState()
+                val testRunning = testSnap?.phase == com.presetcam.domain.selftest.RunPhase.RUNNING
+                if (testRunning && screen != Screen.SELFTEST) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .clearAndSetSemantics { }
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                                }
+                            },
+                    )
+                    BackHandler { }
+                }
                 // While a run goes on over the other screens, its progress and Pause stay in reach.
                 if (screen != Screen.SELFTEST) {
                     FullTestPill(fullTest, onOpen = { screen = Screen.SELFTEST }, modifier = Modifier.align(Alignment.TopCenter))
@@ -289,9 +310,38 @@ class MainActivity : ComponentActivity() {
         hub.screens = ScreenReader(this) { s -> showForTest(s) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                hub.runner.screen.collect { s -> if (hub.runner.running) showForTest(s) }
+                // Back on screen: a run paused because the app went away (or closed) carries on,
+                // starting again at the case that was cut off.
+                hub.runner.resumeAfterAway()
+                // Keeps the screen the running case needs: when something else opens (a stray tap,
+                // a notification), the app goes back to it. Opening the self-test list pauses the run.
+                var last = screen
+                combine(hub.runner.screen, snapshotFlow { screen }, hub.runner.snapshot) { need, now, snap -> Triple(need, now, snap?.phase) }
+                    .collect { (need, now, phase) ->
+                        val moved = now != last
+                        last = now
+                        if (phase != com.presetcam.domain.selftest.RunPhase.RUNNING || !hub.runner.running) return@collect
+                        if (shows(now, need)) return@collect
+                        if (moved && now == Screen.SELFTEST) hub.runner.pause() else showForTest(need)
+                    }
             }
         }
+    }
+
+    /** True when [now] is the screen a case that needs [need] runs on. */
+    private fun shows(now: Screen, need: FullTestPlan.Screen): Boolean = when (need) {
+        FullTestPlan.Screen.CAMERA -> now == Screen.CAMERA
+        FullTestPlan.Screen.SETTINGS -> now == Screen.SETTINGS
+        FullTestPlan.Screen.SELFTEST -> now == Screen.SELFTEST
+        FullTestPlan.Screen.GALLERY -> now == Screen.GALLERY
+        FullTestPlan.Screen.EDITOR -> now == Screen.EDITOR
+    }
+
+    override fun onStop() {
+        // Leaving the app (home, another app, the phone locked) closes the camera: pause so no case
+        // fails for that, and carry on when the app is back (see wireFullTest).
+        if (fullTest.runner.running) fullTest.runner.pauseForAway()
+        super.onStop()
     }
 
     /** Opens the screen a self-test case needs. The editor opens on a sample photo, never one of the user's. */

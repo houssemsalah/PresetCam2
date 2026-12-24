@@ -129,4 +129,78 @@ class FullTestRunnerTest {
         assertEquals(listOf(plan[3].id), ran)
         assertTrue(r.retestIds().isEmpty())
     }
+
+    @Test
+    fun theRunIsRunningWhenItsFirstCaseStartsOnTheCallersThread() = runBlocking {
+        // The app's scope runs on the main thread immediately: the first case starts inside
+        // startNew(). The app follows the run to each case's screen only while it is running.
+        val store = MemoryStore()
+        val seen = mutableListOf<Boolean>()
+        lateinit var r: FullTestRunner
+        r = FullTestRunner(plan, store, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), { CaseExecutor { _, _ ->
+            seen += r.running
+            CaseOutcome(Judgement(CaseStatus.PASS, null, "ok", emptyList(), emptyList(), emptyMap()))
+        } }, ::info)
+        r.startNew()
+        withTimeout(5000) { r.snapshot.first { it?.phase == RunPhase.DONE } }
+        assertEquals(plan.size, seen.size)
+        assertTrue("running while the first case ran", seen.all { it })
+    }
+
+    @Test
+    fun aCameraThatNeverAnswersIsLeftForLaterAndTheOtherAreasStillRun() = runBlocking {
+        val cams = FullTestPlan.cases.filter { it.area == TestArea.CAMERA }.take(8)
+        val others = FullTestPlan.cases.filter { !it.area.needsCamera }.take(6)
+        val mixed = cams + others
+        val store = MemoryStore()
+        val ran = mutableListOf<String>()
+        val r = FullTestRunner(mixed, store, CoroutineScope(SupervisorJob() + Dispatchers.Default), { CaseExecutor { c, _ ->
+            ran += c.id
+            if (c.area.needsCamera) CaseOutcome(Judgement(CaseStatus.FAIL, Severity.P0, "no photo", listOf("The camera did not switch"), emptyList(), mapOf(CameraCases.UNREACHABLE to 1.0)))
+            else CaseOutcome(Judgement(CaseStatus.PASS, null, "ok", emptyList(), emptyList(), emptyMap()))
+        } }, { RunInfo("r1", "now", "1.0", "phone", "17", "1440x3120", FullTestPlan.VERSION, mixed.size) })
+        r.startNew()
+        val end = withTimeout(5000) { r.snapshot.first { it?.phase == RunPhase.DONE } }!!
+        assertEquals(mixed.size, end.results.size)
+        assertEquals(cams.take(FullTestRunner.CAMERA_GIVE_UP).map { it.id } + others.map { it.id }, ran)
+        val left = end.results.filter { FullTestRunner.CAMERA_LEFT in it.remarks }
+        assertEquals(cams.drop(FullTestRunner.CAMERA_GIVE_UP).map { it.id }.toSet(), left.map { it.id }.toSet())
+        assertTrue(left.all { it.status == CaseStatus.SKIP })
+        assertTrue(r.retestIds().containsAll(cams.map { it.id }))
+    }
+
+    @Test
+    fun leavingTheAppPausesAndComingBackRedoesTheCaseThatWasCutOff() = runBlocking {
+        val store = MemoryStore()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val gate = CompletableDeferred<Unit>()
+        val ran = mutableListOf<String>()
+        val r = runner(store, scope, gate, ran)
+        r.startNew()
+        withTimeout(5000) { r.snapshot.first { it?.current == plan[5].id } }
+        r.pauseForAway()
+        assertTrue(r.pausedForAway())
+        gate.complete(Unit)
+        r.resumeAfterAway()
+        val end = withTimeout(5000) { r.snapshot.first { it?.phase == RunPhase.DONE } }!!
+        assertEquals(plan.size, end.results.size)
+        assertEquals(2, ran.count { it == plan[5].id })
+        // A run the person paused does not carry on by itself.
+        val r2 = runner(MemoryStore(), scope, CompletableDeferred(), mutableListOf())
+        r2.startNew()
+        withTimeout(5000) { r2.snapshot.first { it?.current == plan[5].id } }
+        r2.pause()
+        assertFalse(r2.pausedForAway())
+        r2.resumeAfterAway()
+        assertFalse(r2.running)
+    }
+
+    @Test
+    fun aRunCutOffByTheAppClosingCarriesOnByItself() {
+        val store = MemoryStore()
+        store.state = RunSnapshot(info(), RunPhase.RUNNING, emptyList(), current = plan[2].id)
+        val r = runner(store, CoroutineScope(Dispatchers.Default))
+        r.restore()
+        assertTrue(r.pausedForAway())
+    }
 }
