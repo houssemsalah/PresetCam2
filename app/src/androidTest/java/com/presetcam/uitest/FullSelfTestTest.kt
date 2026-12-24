@@ -67,9 +67,21 @@ class FullSelfTestTest {
         assertTrue("The plan has cases", hub.plan.size > 300)
         // The emulator's camera is a test scene: every area but the 51 preset shots on the camera.
         val areas = TestArea.entries.toSet() - TestArea.PRESET_CAPTURE
+        // Start from the self-test screen, as on the phone: the app must open the camera by itself.
+        // (Started from the camera screen, the first phone run's bug did not show here.)
+        runBlocking { hub.screens?.read(com.presetcam.domain.selftest.FullTestPlan.Screen.SELFTEST) }
+        assertTrue("The self-test screen is open", device.wait(androidx.test.uiautomator.Until.hasObject(By.res("full_selftest")), 10_000) == true)
         instrumentation.runOnMainSync { hub.runner.startNew(areas) }
         assertTrue("The run starts", waitFor(10_000) { hub.runner.snapshot.value?.phase == RunPhase.RUNNING })
         val runId = hub.runner.snapshot.value!!.info.runId
+        val firstCamera = hub.plan.first { it.area == TestArea.CAMERA }
+        assertTrue("The first camera case finishes", waitFor(120_000) { hub.runner.snapshot.value?.results?.any { it.id == firstCamera.id } == true })
+        val firstResult = hub.runner.snapshot.value!!.results.first { it.id == firstCamera.id }
+        Gallery.note(section, "- First camera case ${firstCamera.id}: ${firstResult.status.label}. ${firstResult.actual}")
+        assertTrue(
+            "The app opened the camera for ${firstCamera.id}: ${firstResult.actual}",
+            (firstResult.metrics[com.presetcam.domain.selftest.CameraCases.UNREACHABLE] ?: 0.0) < 0.5,
+        )
 
         // Partway, the person pauses: the cases already done stay done, on screen and on disk.
         waitFor(PART_MS) { done(hub) >= PAUSE_AFTER }
