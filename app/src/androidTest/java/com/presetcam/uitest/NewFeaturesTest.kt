@@ -522,7 +522,7 @@ class NewFeaturesTest {
             check("Speaker toggles both sounds") {
                 val a = camera().uiState.value.assistant
                 original = a.shutterSound to a.recordingSounds
-                val button = device.wait(Until.findObject(By.res("sounds")), 5_000) ?: error("no 'sounds' button on the top bar")
+                val button = soundsButton()
                 val desc = button.contentDescription.orEmpty()
                 note("- Before: shutter ${a.shutterSound}, recording ${a.recordingSounds}, button '$desc'")
                 if (camera().systemPlaysShutterSound()) {
@@ -539,11 +539,12 @@ class NewFeaturesTest {
                 // The IconButton node (tagged) and its icon (labelled) can be separate nodes to
                 // UiAutomator: look the label up on its own.
                 val want = if (anyOn) "Camera sounds off" else "Camera sounds on"
+                soundsButton()
                 if (device.wait(Until.findObject(By.descStartsWith(want)), 3_000) == null) {
                     val other = device.findObject(By.descStartsWith("Camera sounds"))?.contentDescription
                     error("button label after the tap is '${other ?: "not found"}', expected '$want…'")
                 }
-                click(By.res("sounds"))
+                soundsButton().click()
                 waitFor("both sounds $anyOn", 5_000) {
                     val s = camera().uiState.value.assistant
                     s.shutterSound == anyOn && s.recordingSounds == anyOn
@@ -560,6 +561,13 @@ class NewFeaturesTest {
             }
             finish()
         }
+    }
+
+    /** The Mute tile lives in the Controls sheet since V2 Plus: open the sheet when it is closed. */
+    private fun soundsButton(): androidx.test.uiautomator.UiObject2 {
+        device.wait(Until.findObject(By.res("sounds")), 1_500)?.let { return it }
+        click(By.res("quick_unfold"))
+        return device.wait(Until.findObject(By.res("sounds")), 5_000) ?: error("no 'sounds' tile in the Controls sheet")
     }
 
     // ---------------------------------------------------------------- helpers: gallery and looks
