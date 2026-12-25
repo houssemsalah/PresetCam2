@@ -45,7 +45,7 @@ INSTRUMENTATION_STATUS: test=sharedCopyHasNoLocationButKeepsTheRest
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 0.047
+Time: 0.027
 
 OK (3 tests)
 

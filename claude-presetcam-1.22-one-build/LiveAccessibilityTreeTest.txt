@@ -28,7 +28,7 @@ INSTRUMENTATION_STATUS: test=looksAndQuickBarReachable
 INSTRUMENTATION_STATUS_CODE: -2
 INSTRUMENTATION_RESULT: stream=
 
-Time: 21.136
+Time: 23.065
 There was 1 failure:
 1) looksAndQuickBarReachable(com.presetcam.uitest.LiveAccessibilityTreeTest)
 java.lang.AssertionError: no quick-bar control found on screen

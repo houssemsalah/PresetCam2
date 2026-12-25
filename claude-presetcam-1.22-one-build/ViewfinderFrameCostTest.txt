@@ -19,9 +19,9 @@ INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: ViewfinderCopier gave no
 	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
 	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
 	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
-	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62164:1)
+	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64060:1)
 	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
-	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62165:1)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64061:1)
 	at com.presetcam.uitest.ViewfinderFrameCostTest.oneViewfinderCopyFitsInAFrame(ViewfinderFrameCostTest.kt:68)
 
 INSTRUMENTATION_STATUS: stream=
@@ -35,16 +35,16 @@ java.lang.AssertionError: ViewfinderCopier gave no frame
 	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
 	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
 	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
-	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62164:1)
+	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64060:1)
 	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
-	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62165:1)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64061:1)
 	at com.presetcam.uitest.ViewfinderFrameCostTest.oneViewfinderCopyFitsInAFrame(ViewfinderFrameCostTest.kt:68)
 
 INSTRUMENTATION_STATUS: test=oneViewfinderCopyFitsInAFrame
 INSTRUMENTATION_STATUS_CODE: -2
 INSTRUMENTATION_RESULT: stream=
 
-Time: 12.035
+Time: 13.785
 There was 1 failure:
 1) oneViewfinderCopyFitsInAFrame(com.presetcam.uitest.ViewfinderFrameCostTest)
 java.lang.AssertionError: ViewfinderCopier gave no frame
@@ -56,9 +56,9 @@ java.lang.AssertionError: ViewfinderCopier gave no frame
 	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
 	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
 	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
-	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62164:1)
+	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64060:1)
 	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
-	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-7671aa3d510cd038953fbd0069d7a66bd066868f-62165:1)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64061:1)
 	at com.presetcam.uitest.ViewfinderFrameCostTest.oneViewfinderCopyFitsInAFrame(ViewfinderFrameCostTest.kt:68)
 
 FAILURES!!!

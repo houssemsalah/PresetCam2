@@ -24,9 +24,22 @@ INSTRUMENTATION_STATUS: class=com.presetcam.uitest.PhotoPresetCaptureTest
 INSTRUMENTATION_STATUS: current=2
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=3
-INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Front camera presets: P18 Selfie natural: no new file in Pictures/PresetCam, no JPEG saved; P21 Selfie portrait: no new file in Pictures/PresetCam, no JPEG saved; P23 Selfie night: no new file in Pictures/PresetCam, no JPEG saved
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.PhotoPresetCaptureTest.run(PhotoPresetCaptureTest.kt:118)
+	at com.presetcam.uitest.PhotoPresetCaptureTest.frontCameraPresets(PhotoPresetCaptureTest.kt:72)
+
+INSTRUMENTATION_STATUS: stream=
+Error in frontCameraPresets(com.presetcam.uitest.PhotoPresetCaptureTest):
+java.lang.AssertionError: Front camera presets: P18 Selfie natural: no new file in Pictures/PresetCam, no JPEG saved; P21 Selfie portrait: no new file in Pictures/PresetCam, no JPEG saved; P23 Selfie night: no new file in Pictures/PresetCam, no JPEG saved
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.presetcam.uitest.PhotoPresetCaptureTest.run(PhotoPresetCaptureTest.kt:118)
+	at com.presetcam.uitest.PhotoPresetCaptureTest.frontCameraPresets(PhotoPresetCaptureTest.kt:72)
+
 INSTRUMENTATION_STATUS: test=frontCameraPresets
-INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS_CODE: -2
 INSTRUMENTATION_STATUS: class=com.presetcam.uitest.PhotoPresetCaptureTest
 INSTRUMENTATION_STATUS: current=3
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
@@ -34,18 +47,3 @@ INSTRUMENTATION_STATUS: numtests=3
 INSTRUMENTATION_STATUS: stream=
 INSTRUMENTATION_STATUS: test=backCameraPresets
 INSTRUMENTATION_STATUS_CODE: 1
-INSTRUMENTATION_STATUS: class=com.presetcam.uitest.PhotoPresetCaptureTest
-INSTRUMENTATION_STATUS: current=3
-INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
-INSTRUMENTATION_STATUS: numtests=3
-INSTRUMENTATION_STATUS: stream=.
-INSTRUMENTATION_STATUS: test=backCameraPresets
-INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_RESULT: stream=
-
-Time: 467.175
-
-OK (3 tests)
-
-
-INSTRUMENTATION_CODE: -1

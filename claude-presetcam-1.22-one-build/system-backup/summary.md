@@ -7,7 +7,7 @@
 - ok: Wipe, then restore brings everything back
 - Undo: 'Back to how it was before the restore'
 - ok: Undo the restore puts the wiped state back
-- Damaged file refused: 'Not a PresetCam backup'
+- Damaged file refused: 'Not a Lumora backup'
 - ok: A damaged backup is refused and changes nothing
 
 0 check(s) failed.

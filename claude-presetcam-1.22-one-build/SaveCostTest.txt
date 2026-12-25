@@ -6,9 +6,9 @@ INSTRUMENTATION_STATUS: stream=
 com.presetcam.uitest.SaveCostTest:
 INSTRUMENTATION_STATUS: test=savingAnEditedPhotoStageByStage
 INSTRUMENTATION_STATUS_CODE: 1
-INSTRUMENTATION_STATUS: save-12MP=12MP (4000x3000): open 89 ms, develop 6485 ms, write 332 ms (of which JPEG encode 146 ms, 2 MB), total 6906 ms, develop on GPU (Android Emulator OpenGL ES Translator (Google SwiftShader) / OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1))
+INSTRUMENTATION_STATUS: save-12MP=12MP (4000x3000): open 69 ms, develop 3912 ms, write 265 ms (of which JPEG encode 133 ms, 2 MB), total 4246 ms, develop on GPU (Android Emulator OpenGL ES Translator (Google SwiftShader) / OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1))
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: save-50MP=50MP (8160x6120): open 299 ms, develop 26545 ms, write 875 ms (of which JPEG encode 530 ms, 7 MB), total 27719 ms, develop on GPU (Android Emulator OpenGL ES Translator (Google SwiftShader) / OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1))
+INSTRUMENTATION_STATUS: save-50MP=50MP (8160x6120): open 238 ms, develop 16127 ms, write 727 ms (of which JPEG encode 460 ms, 7 MB), total 17092 ms, develop on GPU (Android Emulator OpenGL ES Translator (Google SwiftShader) / OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1))
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=com.presetcam.uitest.SaveCostTest
 INSTRUMENTATION_STATUS: current=1
@@ -19,7 +19,7 @@ INSTRUMENTATION_STATUS: test=savingAnEditedPhotoStageByStage
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 45.964
+Time: 29.093
 
 OK (1 test)
 

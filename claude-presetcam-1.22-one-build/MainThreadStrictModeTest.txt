@@ -28,7 +28,7 @@ INSTRUMENTATION_STATUS: test=theCameraScreenDoesNoDiskOrNetworkWorkOnTheMainThre
 INSTRUMENTATION_STATUS_CODE: -2
 INSTRUMENTATION_RESULT: stream=
 
-Time: 17.87
+Time: 18.606
 There was 1 failure:
 1) theCameraScreenDoesNoDiskOrNetworkWorkOnTheMainThread(com.presetcam.uitest.MainThreadStrictModeTest)
 java.lang.AssertionError: Disk or network work on the main thread in app code: 7 violations, 7 through app code: DiskReadViolation at ModelStore.<init>:43 x2, DiskReadViolation at ModelStore.<init>:46 x2, DiskWriteViolation at ModelStore.<init>:46 x2, DiskWriteViolation at ModelStore.<init>:43 x1
