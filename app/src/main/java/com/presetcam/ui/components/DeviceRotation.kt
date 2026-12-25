@@ -1,5 +1,9 @@
 package com.presetcam.ui.components
 
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.view.OrientationEventListener
 import android.view.Surface
 import androidx.compose.animation.core.Animatable
@@ -20,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.presetcam.ui.theme.Motion
 import com.presetcam.ui.theme.motionTween
 import com.presetcam.ui.theme.rememberReduceMotion
+import com.presetcam.domain.PhoneTurn
 
 /**
  * How the phone is held, for a screen locked to portrait (like the stock camera): the layout
@@ -31,12 +36,10 @@ object DeviceRotation {
      * The quarter the phone is turned to, in degrees clockwise (0, 90, 180, 270), from an
      * OrientationEventListener angle; within [HYSTERESIS] of a boundary the [previous] quarter holds.
      */
-    fun quarter(orientation: Int, previous: Int): Int {
-        if (orientation < 0) return previous
-        val nearest = ((orientation + 45) / 90 % 4) * 90
-        val distance = minOf(Math.floorMod(orientation - nearest, 360), Math.floorMod(nearest - orientation, 360))
-        return if (nearest != previous && distance > 45 - HYSTERESIS) previous else nearest
-    }
+    fun quarter(orientation: Int, previous: Int, hysteresis: Int = HYSTERESIS): Int = PhoneTurn.quarter(orientation, previous, hysteresis)
+
+    /** See [PhoneTurn.quarterFromGravity]: holds the quarter while the phone points at the floor. */
+    fun quarterFromGravity(x: Float, y: Float, z: Float, previous: Int): Int = PhoneTurn.quarterFromGravity(x, y, z, previous)
 
     /** The Surface.ROTATION_* the camera wants for a phone turned [quarter] degrees clockwise. */
     fun surfaceRotation(quarter: Int): Int = when (quarter) {
@@ -64,8 +67,7 @@ object DeviceRotation {
         return current + delta
     }
 
-    /** Degrees either side of a 45° boundary before the quarter changes, so it does not flicker. */
-    const val HYSTERESIS = 10
+    const val HYSTERESIS = PhoneTurn.HYSTERESIS
 }
 
 /** The icons' current angle (animated); read in a graphics layer so turning never recomposes. */
@@ -84,15 +86,31 @@ fun rememberIconRotation(onSurfaceRotation: (Int) -> Unit): State<Float> {
     var quarter by remember { mutableIntStateOf(0) }
     val report by rememberUpdatedState(onSurfaceRotation)
     DisposableEffect(context) {
-        val listener = object : OrientationEventListener(context) {
-            override fun onOrientationChanged(orientation: Int) {
-                if (orientation == ORIENTATION_UNKNOWN) return
-                val next = DeviceRotation.quarter(orientation, quarter)
-                if (next != quarter) quarter = next
+        // Gravity (accelerometer as a fallback) with a hold while the phone points down; see quarterFromGravity.
+        val sensors = context.getSystemService(android.content.Context.SENSOR_SERVICE) as? SensorManager
+        val sensor = sensors?.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (sensors != null && sensor != null) {
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent) {
+                    val v = event.values
+                    val next = DeviceRotation.quarterFromGravity(v[0], v[1], v[2], quarter)
+                    if (next != quarter) quarter = next
+                }
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
             }
+            sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+            onDispose { sensors.unregisterListener(listener) }
+        } else {
+            val listener = object : OrientationEventListener(context) {
+                override fun onOrientationChanged(orientation: Int) {
+                    if (orientation == ORIENTATION_UNKNOWN) return
+                    val next = DeviceRotation.quarter(orientation, quarter)
+                    if (next != quarter) quarter = next
+                }
+            }
+            if (listener.canDetectOrientation()) listener.enable()
+            onDispose { listener.disable() }
         }
-        if (listener.canDetectOrientation()) listener.enable()
-        onDispose { listener.disable() }
     }
     val angle = remember { Animatable(0f) }
     val reduceMotion = rememberReduceMotion()

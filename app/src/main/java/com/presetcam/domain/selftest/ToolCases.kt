@@ -10,6 +10,7 @@ import com.presetcam.domain.edit.ToolMode
 import com.presetcam.domain.develop.DevelopParam
 import com.presetcam.domain.develop.DevelopSettings
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** What the editor gave back for one render of the tool cases. */
 data class ToolRender(
@@ -56,7 +57,7 @@ object ToolCases {
                 val pic = portrait ?: return CaseOutcome.skip("The portrait sample is missing", "Reinstall the app")
                 // The sample's skin is clean, so acne gets a few spots to remove, or it has nothing to do.
                 val src = if (tool == EditTool.BLEMISHES) withSpots(pic) else pic
-                if (mode == ToolMode.MANUAL) painted(case, tool, renderer, src, centreStroke(src)) else portraitAuto(case, tool, renderer, src)
+                if (mode == ToolMode.MANUAL) painted(case, tool, renderer, src, cheekStroke(src)) else portraitAuto(case, tool, renderer, src)
             }
             tool == EditTool.LENS_BLUR -> lensBlur(case, renderer, portrait ?: chart)
             tool.brushOnly -> painted(case, tool, renderer, scene ?: chart, spotStroke(scene ?: chart))
@@ -289,14 +290,42 @@ object ToolCases {
     private const val FRINGE_EDGE = 90
 
     /** [pic] with six small red-brown spots across the middle of the face, as acne to remove. */
+    /**
+     * Where the face sits on the bundled portrait sample (the astronaut), as fractions of the
+     * picture: the face's box, and points on the cheeks and forehead. The 1.23.2 phone run put
+     * the acne spots and the manual stroke at the middle of the picture, which on this sample is
+     * the black collar, so Acne found nothing to heal and the manual portrait cases were measured
+     * on fabric instead of skin.
+     */
+    object SampleFace {
+        const val LEFT = 0.36f
+        const val TOP = 0.13f
+        const val RIGHT = 0.54f
+        const val BOTTOM = 0.36f
+
+        /** Clean skin away from the eyes, nose and mouth: both cheeks, the forehead and the chin. */
+        val SKIN_POINTS = listOf(
+            0.381f to 0.250f, 0.393f to 0.272f, 0.497f to 0.250f,
+            0.486f to 0.274f, 0.427f to 0.168f, 0.460f to 0.172f,
+        )
+
+        /** The left cheek, for a manual stroke. */
+        const val CHEEK_X = 0.385f
+        const val CHEEK_Y = 0.258f
+
+        fun width(p: Picture): Float = (RIGHT - LEFT) * p.w
+    }
+
+    /**
+     * Small red spots on the sample's cheeks and forehead, about 3% of the face wide (the size
+     * of real acne), for Acne to heal; the sample's own skin is clean.
+     */
     fun withSpots(pic: Picture): Picture {
         val out = pic.px.copyOf()
-        val rad = maxOf(2, minOf(pic.w, pic.h) / 120)
-        val y0 = pic.h * 0.45f
-        val spots = listOf(0.42f to -0.02f, 0.46f to 0.03f, 0.5f to -0.03f, 0.54f to 0.02f, 0.58f to -0.01f, 0.48f to 0.06f)
-        for ((fx, fy) in spots) {
+        val rad = maxOf(2, (SampleFace.width(pic) * 0.03f).roundToInt())
+        for ((fx, fy) in SampleFace.SKIN_POINTS) {
             val cx = (pic.w * fx).toInt()
-            val cy = (y0 + pic.h * fy).toInt()
+            val cy = (pic.h * fy).toInt()
             for (y in cy - rad..cy + rad) for (x in cx - rad..cx + rad) {
                 if (x !in 0 until pic.w || y !in 0 until pic.h) continue
                 val d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy)
@@ -307,11 +336,21 @@ object ToolCases {
                 val rr = (c shr 16 and 0xFF)
                 val gg = (c shr 8 and 0xFF)
                 val bb = (c and 0xFF)
-                fun mix(v: Int, to: Int) = (v + (to - v) * 0.55f * k).toInt().coerceIn(0, 255)
-                out[i] = (c and 0xFF000000.toInt()) or (mix(rr, rr * 7 / 10 + 40) shl 16) or (mix(gg, gg * 5 / 10) shl 8) or mix(bb, bb * 5 / 10)
+                fun mix(v: Int, to: Int) = (v + (to - v) * 0.6f * k).toInt().coerceIn(0, 255)
+                out[i] = (c and 0xFF000000.toInt()) or (mix(rr, rr * 8 / 10 + 20) shl 16) or (mix(gg, gg * 6 / 10) shl 8) or mix(bb, bb * 6 / 10)
             }
         }
         return pic.withPixels("${pic.name}_spots", out)
+    }
+
+    /** A short stroke over the left cheek of the portrait sample, for the manual portrait cases. */
+    fun cheekStroke(p: Picture): Pair<Stroke, PixelRect> {
+        val r = SampleFace.width(p) * 0.14f
+        val cx = p.w * SampleFace.CHEEK_X
+        val cy = p.h * SampleFace.CHEEK_Y
+        val stroke = Stroke(listOf(BrushPoint(cx - r * 0.6f, cy - r * 0.4f), BrushPoint(cx, cy), BrushPoint(cx + r * 0.6f, cy + r * 0.4f)), r)
+        val rect = PixelRect((cx - r).toInt(), (cy - r * 0.8f).toInt(), (cx + r).toInt(), (cy + r * 0.8f).toInt()).clampTo(p.w, p.h)
+        return stroke to rect
     }
 
     fun centreStroke(p: Picture): Pair<Stroke, PixelRect> {

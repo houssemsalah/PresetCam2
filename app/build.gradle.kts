@@ -38,8 +38,8 @@ android {
         applicationId = "com.presetcam"
         minSdk = 29
         targetSdk = 36
-        versionCode = 49
-        versionName = "1.23.7"
+        versionCode = 50
+        versionName = "1.23.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         // The app is used on an S25 Ultra (arm64). The x86, x86_64 and armeabi-v7a copies of

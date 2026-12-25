@@ -12,7 +12,8 @@ import com.presetcam.domain.PresetIds
 object PresetShelf {
 
     val DEFAULT_IDS: Set<String> = linkedSetOf(
-        // Back camera photo.
+        // Back camera photo. Original, the plain camera, first.
+        "builtin.original",
         "builtin.daily",
         "builtin.smart_photo",
         "builtin.portrait_3x",

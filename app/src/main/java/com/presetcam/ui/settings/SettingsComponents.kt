@@ -27,6 +27,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.ui.layout.layout
+import com.presetcam.domain.settings.SettingsQuery
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -90,6 +98,7 @@ fun SettingsGroup(title: String?, content: @Composable () -> Unit) {
  */
 fun LazyListScope.settingsGroup(title: String?, key: String, rows: Int, row: @Composable (index: Int) -> Unit) {
     item(key = "$key:head") {
+        if (LocalSettingsSearch.current.active) return@item
         if (title != null) {
             Text(
                 title,
@@ -104,6 +113,11 @@ fun LazyListScope.settingsGroup(title: String?, key: String, rows: Int, row: @Co
         }
     }
     items(count = rows, key = { "$key:$it" }) { index ->
+        val search = LocalSettingsSearch.current
+        if (search.active) {
+            SearchHit(search, "$key:$index", title) { row(index) }
+            return@items
+        }
         val first = index == 0
         val last = index == rows - 1
         val shape = RoundedCornerShape(
@@ -125,6 +139,77 @@ fun LazyListScope.settingsGroup(title: String?, key: String, rows: Int, row: @Co
     }
 }
 
+/**
+ * The search typed at the top of Settings. Each row checks itself against [query] and reports a
+ * match in [hits] (by row key), so a row that doesn't match takes no room and the screen can say
+ * when nothing matched.
+ */
+class SettingsSearch(val query: String, val hits: SnapshotStateMap<String, Boolean>) {
+    val active: Boolean get() = query.isNotBlank()
+    val nothingFound: Boolean get() = active && hits.isNotEmpty() && hits.values.none { it }
+}
+
+val LocalSettingsSearch = compositionLocalOf { SettingsSearch("", androidx.compose.runtime.mutableStateMapOf()) }
+
+/** The group a row belongs to, so "video" finds every video setting. */
+private val LocalSettingsGroup = compositionLocalOf<String?> { null }
+
+/** Set by a search hit's frame; the rows inside it say whether they match. */
+private val LocalRowMatch = compositionLocalOf<MutableState<Boolean>?> { null }
+
+/** True when the row [texts] describe should show for the current search; reports a match to its frame. */
+@Composable
+internal fun searchShows(vararg texts: String?): Boolean {
+    val search = LocalSettingsSearch.current
+    if (!search.active) return true
+    val hit = SettingsQuery.matches(search.query, LocalSettingsGroup.current, *texts)
+    val report = LocalRowMatch.current
+    if (hit && report != null) SideEffect { report.value = true }
+    return hit
+}
+
+/** One row of the search results: its own card with the group's name over it, or no room at all. */
+@Composable
+private fun SearchHit(search: SettingsSearch, key: String, group: String?, content: @Composable () -> Unit) {
+    val matched = remember(search.query) { mutableStateOf(false) }
+    SideEffect { search.hits[key] = matched.value }
+    val show = matched.value
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                if (show) layout(placeable.width, placeable.height) { placeable.place(0, 0) } else layout(0, 0) {}
+            },
+    ) {
+        if (group != null) {
+            Text(group, color = CamColors.TextSoft, fontSize = 12.sp, modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 10.dp, bottom = 4.dp))
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(GROUP_CORNER))
+                .background(CamColors.Card),
+        ) {
+            CompositionLocalProvider(LocalSettingsGroup provides group, LocalRowMatch provides matched) { content() }
+        }
+    }
+}
+
+/** A plain item (a card of its own) that shows during a search only when [texts] match. */
+@Composable
+internal fun SearchableItem(key: String, vararg texts: String?, content: @Composable () -> Unit) {
+    val search = LocalSettingsSearch.current
+    if (!search.active) {
+        content()
+        return
+    }
+    val hit = SettingsQuery.matches(search.query, *texts)
+    SideEffect { search.hits[key] = hit }
+    if (hit) content()
+}
+
 private val GROUP_CORNER = 26.dp
 
 /**
@@ -137,7 +222,15 @@ internal val DisabledTitle = Color.White.copy(alpha = 0.62f)
 fun SettingsDivider() = HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 0.5.dp, color = CamColors.Divider)
 
 @Composable
-fun ActionRow(title: String, summary: String? = null, enabled: Boolean = true, trailing: @Composable (() -> Unit)? = null, onClick: () -> Unit) {
+fun ActionRow(
+    title: String,
+    summary: String? = null,
+    enabled: Boolean = true,
+    trailing: @Composable (() -> Unit)? = null,
+    keywords: String? = null,
+    onClick: () -> Unit,
+) {
+    if (!searchShows(title, summary, keywords)) return
     Row(
         Modifier
             .fillMaxWidth()
@@ -157,6 +250,7 @@ fun ActionRow(title: String, summary: String? = null, enabled: Boolean = true, t
 
 @Composable
 fun SwitchRow(title: String, summary: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    if (!searchShows(title, summary)) return
     Row(
         Modifier
             .fillMaxWidth()
@@ -198,7 +292,12 @@ fun <T> ChoiceRow(
     onSelect: (T) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    ActionRow(title = title, summary = summary?.invoke(selected) ?: label(selected), enabled = enabled) { open = true }
+    ActionRow(
+        title = title,
+        summary = summary?.invoke(selected) ?: label(selected),
+        enabled = enabled,
+        keywords = options.joinToString(" ") { label(it) },
+    ) { open = true }
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },
@@ -403,6 +502,40 @@ private fun CameraTile(icon: Duo, title: String, line: String, modifier: Modifie
             disc()
             Spacer(Modifier.height(12.dp))
             words(Modifier)
+        }
+    }
+}
+
+/** The search box at the top of Settings: filters every row as the person types. */
+@Composable
+internal fun SettingsSearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.White.copy(alpha = 0.10f))
+            .padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        DuoIcon(Duo.MagnifyingGlass, tint = CamColors.TextSoft, size = 18.dp)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) Text("Search settings", color = CamColors.TextSoft, style = HaloType.Body, maxLines = 1)
+            androidx.compose.foundation.text.BasicTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                textStyle = HaloType.Body.copy(color = Color.White),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search settings" },
+            )
+        }
+        if (query.isNotEmpty()) {
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.Button) { onQuery("") }.semantics { contentDescription = "Clear search" },
+                contentAlignment = Alignment.Center,
+            ) { DuoIcon(Duo.X, tint = Color.White, size = 16.dp) }
         }
     }
 }

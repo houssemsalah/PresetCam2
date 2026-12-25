@@ -132,7 +132,7 @@ class FullTestHub(
 
     private fun executorFor(exec: CaseExec): CaseExecutor? = when (exec) {
         CaseExec.CAMERA_PHOTO, CaseExec.CAMERA_VIDEO, CaseExec.CAMERA_FRONT, CaseExec.CAMERA_SWITCH,
-        CaseExec.CAMERA_PANORAMA, CaseExec.PRESET_SHOT,
+        CaseExec.CAMERA_PANORAMA, CaseExec.PRESET_SHOT, CaseExec.PRO_LIVE,
         -> CaseExecutor { case, _ -> CameraCases.run(case, camera) }
         CaseExec.PRESET_CHECK -> CaseExecutor { case, _ ->
             ImageCases.presetCheck(case, cameraEngine.capabilities(LensFacing.BACK)) { it.describe() }
@@ -156,6 +156,7 @@ class FullTestHub(
             CaseExecutor { case, _ -> com.presetcam.domain.selftest.RobustCases.run(case, camera, robustSettings, robustStorage) }
         CaseExec.GUIDED_CHART, CaseExec.GUIDED_SCENE, CaseExec.GUIDED_COMPARE, CaseExec.STRESS_SHOTS, CaseExec.STRESS_SWITCH ->
             CaseExecutor { case, _ -> com.presetcam.domain.selftest.GuidedCases.run(case, camera, guide) }
+        CaseExec.LOGIC -> CaseExecutor { case, _ -> withContext(Dispatchers.Default) { com.presetcam.domain.selftest.LogicCases.run(case) } }
     }
 
     // --- Pictures ---------------------------------------------------------------------------------------------

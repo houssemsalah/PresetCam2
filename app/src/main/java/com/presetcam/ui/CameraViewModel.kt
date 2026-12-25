@@ -1621,6 +1621,56 @@ class CameraViewModel(
             return com.presetcam.domain.selftest.VideoShot(saved = true, timings = timings, note = "Recorded ${request.seconds} s; the recorder reported the file finished")
         }
 
+        override suspend fun proChange(change: com.presetcam.domain.selftest.ProChange): com.presetcam.domain.selftest.ProTiming {
+            facing(false)
+            if (edit.value.mode != ShootingMode.PRO) setShootingMode(ShootingMode.PRO)
+            bound(ShootingMode.PRO) ?: return com.presetcam.domain.selftest.ProTiming(error = "The camera did not switch to Pro ($lastBindState)")
+            fun turn(p: com.presetcam.domain.selftest.ProSetting) = updateWorking { w ->
+                var e = if (p.auto) w.exposure.copy(iso = null, shutterNanos = null, evThirds = 0) else w.exposure
+                p.iso?.let { e = e.copy(iso = it) }
+                p.shutterNanos?.let { e = e.copy(shutterNanos = it) }
+                p.evThirds?.let { e = e.copy(evThirds = it) }
+                w.copy(
+                    exposure = e,
+                    focus = p.focusDiopters?.let { FocusSetting.Manual(it) } ?: if (p.auto) FocusSetting.Auto else w.focus,
+                    whiteBalance = com.presetcam.domain.WhiteBalance.Auto,
+                )
+            }
+            turn(change.start)
+            delay(FULL_TEST_SETTLE_MS)
+            val sent = android.os.SystemClock.elapsedRealtime()
+            change.steps.forEachIndexed { i, step ->
+                turn(step)
+                if (i < change.steps.lastIndex && change.gapMs > 0) delay(change.gapMs)
+            }
+            val last = android.os.SystemClock.elapsedRealtime()
+            val plan = uiState.value.plan ?: return com.presetcam.domain.selftest.ProTiming(error = "No camera plan")
+            val want = plan.manual
+            val wantFocus = (plan.preset.focus as? FocusSetting.Manual)?.diopters
+            fun near(a: Double, b: Double) = kotlin.math.abs(a - b) <= b * PRO_TOLERANCE
+            fun shows(): Boolean {
+                val got = engine.frameExposure() ?: return false
+                val exposureOk = if (want == null) engine.isAutoExposureRunning() else near(got.iso.toDouble(), want.iso.toDouble()) && near(got.shutterNanos.toDouble(), want.shutterNanos.toDouble())
+                val focusOk = wantFocus == null || engine.frameFocus()?.let { kotlin.math.abs(it - wantFocus) <= PRO_FOCUS_TOLERANCE } == true
+                return exposureOk && focusOk
+            }
+            val ok = kotlinx.coroutines.withTimeoutOrNull(PRO_WAIT_MS) {
+                while (!shows()) delay(PRO_POLL_MS)
+                true
+            } ?: false
+            val got = engine.frameExposure()
+            return com.presetcam.domain.selftest.ProTiming(
+                ms = if (ok) android.os.SystemClock.elapsedRealtime() - last else null,
+                wantedIso = want?.iso,
+                wantedShutterNanos = want?.shutterNanos,
+                gotIso = got?.iso,
+                gotShutterNanos = got?.shutterNanos,
+                wantedFocus = wantFocus,
+                gotFocus = engine.frameFocus(),
+                error = if (ok) null else "Not shown after ${PRO_WAIT_MS / 1000} s (turned ${last - sent} ms after the first stop)",
+            )
+        }
+
         override suspend fun restore() {
             val before = fullTestBefore ?: return
             fullTestBefore = null
@@ -1894,6 +1944,11 @@ class CameraViewModel(
         private const val SELF_TEST_OPEN_MS = 15_000L
         private const val SELF_TEST_BIND_MS = 10_000L
         private const val SELF_TEST_POLL_MS = 100L
+        /** A frame within 3 % of the dialled ISO or shutter runs at it (the camera rounds to its own steps). */
+        private const val PRO_TOLERANCE = 0.03
+        private const val PRO_FOCUS_TOLERANCE = 0.25f
+        private const val PRO_WAIT_MS = 5_000L
+        private const val PRO_POLL_MS = 5L
         private const val SELF_TEST_SETTLE_MS = 1_500L
         private const val FULL_TEST_SETTLE_MS = 900L
         /** Longest photo the test waits for: a RAW HDR or tripod night merge can take a minute. */

@@ -203,7 +203,7 @@ class RobustSettingsProbe(private val context: Context) : SettingsProbe {
 
     private companion object {
         const val GARBAGE = 64
-        const val SESSION_PRESET = 7
+        const val SESSION_PRESET = 8 // Video 4K30 (index 7 before Original came first)
         const val SESSION_ZOOM = 2f
         const val PRESET_NAME = "Self-test restart check"
     }

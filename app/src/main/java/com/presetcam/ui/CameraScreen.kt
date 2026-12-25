@@ -927,7 +927,16 @@ fun CameraScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    RecordingPill(recordingState)
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        RecordingPill(recordingState)
+                        if (!isRecording) {
+                            PlainIconButton(
+                                Duo.GearSix, "Camera settings",
+                                Modifier.align(Alignment.CenterStart).padding(start = 4.dp).testTag("camera_settings"),
+                                size = 48.dp, iconSize = 22.dp, onClick = { tick(); onOpenSettings() },
+                            )
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         val facts = videoFacts(state)
                         if (facts.isNotEmpty()) FormatPill(facts)
@@ -963,6 +972,7 @@ fun CameraScreen(
                         onLooks = { tick(); showLooks = !showLooks },
                         onPresets = { tick(); if (!isRecording) showPresetBrowser = true },
                         onNotices = { noticesNow = noticeLines; showNotices = true },
+                        onSettings = { tick(); onOpenSettings() }.takeIf { !gathering },
                     )
                 }
                 }
@@ -1752,9 +1762,19 @@ private fun TopStatusRow(
     onLooks: () -> Unit,
     onPresets: () -> Unit,
     onNotices: () -> Unit,
+    onSettings: (() -> Unit)? = null,
 ) {
+    Box(Modifier.fillMaxSize()) {
+    // Settings sit one tap away at the top left, where Samsung's camera keeps its gear.
+    if (onSettings != null) {
+        PlainIconButton(
+            Duo.GearSix, "Camera settings",
+            Modifier.align(Alignment.CenterStart).padding(start = 4.dp).testTag("camera_settings"),
+            size = 48.dp, iconSize = 22.dp, onClick = onSettings,
+        )
+    }
     Row(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = if (onSettings != null) 56.dp else 16.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1780,6 +1800,7 @@ private fun TopStatusRow(
             )
         }
         if (notices > 0) NoticesMark(notices, onNotices)
+    }
     }
 }
 

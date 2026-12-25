@@ -1,6 +1,7 @@
 package com.presetcam.domain.selftest
 
 import com.presetcam.domain.CameraFacing
+import com.presetcam.domain.CameraPreset
 import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.Look
@@ -293,14 +294,49 @@ object FullTestPlan {
             severity = Severity.P3,
             config = mapOf("mode" to "Panorama"),
         )
+        out += proLiveCases()
         return out
+    }
+
+    /** Pro dials on the live camera: each change timed until the viewfinder runs at it, as Samsung Pro does. */
+    private fun proLiveCases(): List<TestCase> = listOf(
+        Triple("PRO-LIVE-01", "ISO 200 to 800", Severity.P1),
+        Triple("PRO-LIVE-02", "Shutter 1/100 to 1/30 s", Severity.P1),
+        Triple("PRO-LIVE-03", "ISO and shutter together (ISO 1600, 1/500 s)", Severity.P1),
+        Triple("PRO-LIVE-04", "A quick turn through eight ISO stops", Severity.P1),
+        Triple("PRO-LIVE-05", "EV +1 with the shutter on Auto", Severity.P2),
+        Triple("PRO-LIVE-06", "Shutter 1/125 to 1/250 s with ISO on Auto", Severity.P2),
+        Triple("PRO-LIVE-07", "ISO change at a 1/4 s shutter", Severity.P2),
+        Triple("PRO-LIVE-08", "Manual focus to 50 cm", Severity.P2),
+        Triple("PRO-LIVE-09", "Back to Auto", Severity.P2),
+    ).map { (id, what, sev) ->
+        TestCase(
+            id = id,
+            area = TestArea.CAMERA,
+            kind = TestKind.PERFORMANCE,
+            title = "Pro: $what shows at once",
+            steps = listOf("Open Pro and set the starting values", "Turn the dial: $what", "Time until the viewfinder's frames run at the new values"),
+            expected = "The viewfinder shows it within about five frames (200 ms at 30 fps), like Samsung Pro",
+            exec = CaseExec.PRO_LIVE,
+            severity = sev,
+            config = mapOf("mode" to "Pro", "change" to what),
+        )
     }
 
     // --- Presets ---------------------------------------------------------------------------------------------
 
+    /**
+     * Every built-in preset in the order the case ids were first given out: Original came after
+     * the first 51 and sits first on the camera's ring, so it is tested last (PRE-SHOT-52) and the
+     * ids of earlier runs still name the same presets.
+     */
+    private val TESTED_PRESETS: List<CameraPreset> by lazy {
+        DefaultPresets.ALL.filter { it.id != DefaultPresets.ORIGINAL.id } + DefaultPresets.ORIGINAL
+    }
+
     private fun presetCases(): List<TestCase> {
         val out = mutableListOf<TestCase>()
-        DefaultPresets.ALL.forEachIndexed { i, p ->
+        TESTED_PRESETS.forEachIndexed { i, p ->
             val n = "%02d".format(Locale.US, i + 1)
             val config = presetConfig(p)
             out += TestCase(
@@ -353,7 +389,7 @@ object FullTestPlan {
         "smart auto" to p.smartAuto.toString(),
     ).also { if (p.mode == CaptureMode.VIDEO) it["video"] = p.video.toString() }
 
-    private fun presetCaptureCases(): List<TestCase> = DefaultPresets.ALL.mapIndexed { i, p ->
+    private fun presetCaptureCases(): List<TestCase> = TESTED_PRESETS.mapIndexed { i, p ->
         TestCase(
             id = "PRE-SHOT-%02d".format(Locale.US, i + 1),
             area = TestArea.PRESET_CAPTURE,
@@ -615,6 +651,42 @@ object FullTestPlan {
             listOf("Render 30 slider changes at preview size (about 1.5 MP)", "Time each one"),
             "Under 120 ms each on average", CaseExec.ENGINE_REPEAT, Severity.P2,
             params = mapOf("preview" to "true"),
+        ),
+    ) + logicCases()
+
+    /** App rules checked with no camera: photo orientation, motion photos, Settings search, Original. */
+    private fun logicCases(): List<TestCase> = listOf(0, 90, 180, 270).mapIndexed { i, q ->
+        val held = when (q) { 0 -> "upright"; 90 -> "turned right"; 180 -> "upside down"; else -> "turned left" }
+        TestCase(
+            "ORI-0${i + 1}", TestArea.ENGINE, TestKind.FUNCTION, "Photo saved the right way up: phone $held",
+            listOf("Feed the gravity reading of a phone held $held ($q°), leaning and twisted a little", "Start from each of the other three ways", "Read the rotation the photo would be saved with"),
+            "Every pose saves the photo at $q°", CaseExec.LOGIC, Severity.P1,
+            config = mapOf("quarter" to q.toString()), params = mapOf("check" to "orientation", "quarter" to q.toString()),
+        )
+    } + listOf(
+        TestCase(
+            "ORI-05", TestArea.ENGINE, TestKind.FUNCTION, "Pointing at the floor keeps the photo's rotation",
+            listOf("Hold the phone each of the four ways", "Point it at the floor or the ceiling, twisted any way", "Read the rotation the photo would be saved with"),
+            "The rotation stays the way the phone was last held, as on Samsung's camera", CaseExec.LOGIC, Severity.P1,
+            params = mapOf("check" to "flat"),
+        ),
+        TestCase(
+            "MOT-01", TestArea.ENGINE, TestKind.FUNCTION, "Motion photo video can be played and its frame picked",
+            listOf("Save a photo with a short video in the Motion Photo format", "Find the video again as the gallery does", "Compare it byte by byte and read the key-frame time"),
+            "The same video and key-frame time come back", CaseExec.LOGIC, Severity.P1,
+            params = mapOf("check" to "motion"),
+        ),
+        TestCase(
+            "SET-01", TestArea.ENGINE, TestKind.FUNCTION, "Settings search finds the right rows",
+            listOf("Search for motion, HDR video, noise minimal and sound", "Compare with the rows each should find"),
+            "Each search finds its rows and nothing else", CaseExec.LOGIC, Severity.P2,
+            params = mapOf("check" to "search"),
+        ),
+        TestCase(
+            "PRE-ORIG", TestArea.PRESET, TestKind.FUNCTION, "Original is first and plain",
+            listOf("Read the first preset on the ring", "Check it has no look, filter, retouch or merge"),
+            "Original comes first, with the phone's own colours", CaseExec.LOGIC, Severity.P1,
+            params = mapOf("check" to "original"),
         ),
     )
 

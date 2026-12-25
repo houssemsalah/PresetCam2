@@ -101,7 +101,9 @@ internal object ProScales {
         ProParam.EV -> ProScale(
             param, "Exposure", (-EV_LIMIT..EV_LIMIT).map(::ev),
             index = preset.exposure.evThirds.coerceIn(-EV_LIMIT, EV_LIMIT) + EV_LIMIT,
-            startAt = EV_LIMIT, origin = EV_LIMIT, title = ev(preset.exposure.evThirds), enabled = plan?.manual == null,
+            startAt = EV_LIMIT, origin = EV_LIMIT, title = ev(preset.exposure.evThirds),
+            // With ISO or shutter left on Auto the camera still meters, and EV moves the other value (as on Samsung Pro).
+            enabled = plan?.manual == null || preset.exposure.iso == null || preset.exposure.shutterNanos == null,
         ) { stop -> { it.copy(exposure = it.exposure.copy(evThirds = stop - EV_LIMIT)) } }
         ProParam.FOCUS -> focus(preset, caps)
         ProParam.WB -> whiteBalance(preset)

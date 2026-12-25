@@ -17,6 +17,18 @@ import com.presetcam.domain.stack.MultiFrame
 object DefaultPresets {
     private const val NANOS_PER_SECOND: Long = 1_000_000_000L
 
+    /**
+     * The plain camera: no look, no filter, no merge, no preset effects. The phone's own colour and
+     * tone, like Samsung's stock camera, first on the ring so it is one tap away.
+     */
+    val ORIGINAL: CameraPreset = CameraPreset(
+        id = "builtin.original",
+        name = "Original",
+        category = PresetCategory.NATURAL,
+        look = Look.NONE,
+        builtIn = true,
+    )
+
     val DAILY: CameraPreset = CameraPreset(
         id = "builtin.daily",
         name = "Daily",
@@ -673,7 +685,7 @@ object DefaultPresets {
     )
 
     val ALL: List<CameraPreset> = listOf(
-        DAILY, DAYLIGHT_RAW, PORTRAIT_3X, NIGHT, TRIPOD_NIGHT_RAW, ACTION, ZOOM_5X, VIDEO_4K30,
+        ORIGINAL, DAILY, DAYLIGHT_RAW, PORTRAIT_3X, NIGHT, TRIPOD_NIGHT_RAW, ACTION, ZOOM_5X, VIDEO_4K30,
         GOLDEN_HOUR, LANDSCAPE, ARCHITECTURE, PORTRAIT_NATURAL, FOOD, MACRO, CONCERT, KIDS_PETS, NIGHT_CITY,
         SELFIE_NATURAL, SELFIE_BRIGHT, SELFIE_WARM, SELFIE_PORTRAIT, SELFIE_BEAUTY, SELFIE_NIGHT, REELS, VLOG_SELFIE,
         CINEMATIC_24, CINEMATIC_FLAT, CINEMATIC_NIGHT, SMOOTH_60, SLOW_MO_240, SLOW_MO_120, BEAUTY_PORTRAIT, VIVID_EVERYDAY, TRUE_TONE_EVERYDAY,

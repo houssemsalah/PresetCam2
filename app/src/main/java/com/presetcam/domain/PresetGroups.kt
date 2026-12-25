@@ -60,7 +60,7 @@ object PresetGroups {
      * away under All; none is removed.
      */
     val ESSENTIAL_IDS: List<String> = listOf(
-        "builtin.daily", "builtin.smart_photo", "builtin.daylight_raw", "builtin.portrait_3x",
+        "builtin.original", "builtin.daily", "builtin.smart_photo", "builtin.daylight_raw", "builtin.portrait_3x",
         "builtin.night", "builtin.night_city", "builtin.action", "builtin.kids_pets",
         "builtin.zoom_5x", "builtin.landscape", "builtin.golden_hour", "builtin.food",
         "builtin.selfie_natural", "builtin.selfie_portrait", PresetIds.VIDEO_4K30, "builtin.cinematic_24",

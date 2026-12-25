@@ -107,11 +107,11 @@ class PresetGroupsTest {
     }
 
     @Test
-    fun `essentials are twenty real presets and every preset is kept`() {
+    fun `essentials are twenty-one real presets and every preset is kept`() {
         val ids = DefaultPresets.ALL.map { it.id }
-        assertEquals(51, ids.size)
+        assertEquals(52, ids.size)
         assertEquals(ids.size, ids.toSet().size)
-        assertEquals(20, PresetGroups.ESSENTIAL_IDS.size)
+        assertEquals(21, PresetGroups.ESSENTIAL_IDS.size)
         assertTrue(PresetGroups.ESSENTIAL_IDS.all { it in ids })
         assertTrue(DefaultPresets.ALL.filter { it.id in PresetGroups.ESSENTIAL_IDS }.all { PresetGroups.isEssential(it) })
     }

@@ -4,6 +4,7 @@ import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ShootingMode
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /** One photo the self-test asks the camera for. Null fields keep what the camera has. */
@@ -66,7 +67,37 @@ interface CameraHost {
 
     /** Takes the camera away [during] something, as a call or another app would, gives it back and takes a photo. */
     suspend fun interrupt(during: Interrupt): InterruptShot = InterruptShot(error = "This camera can't be interrupted from the test")
+
+    /**
+     * Pro mode with [change.start] set, then each of [change.steps] turned on the dials [ProChange.gapMs]
+     * apart; times how long the viewfinder's own frames take to run at the last values.
+     */
+    suspend fun proChange(change: ProChange): ProTiming = ProTiming(error = "This camera can't turn the Pro dials from the test")
 }
+
+/** One Pro dial setting: null values stay as they are; [auto] puts ISO and shutter back on Auto first. */
+data class ProSetting(
+    val iso: Int? = null,
+    val shutterNanos: Long? = null,
+    val evThirds: Int? = null,
+    val focusDiopters: Float? = null,
+    val auto: Boolean = false,
+)
+
+/** What a Pro case turns: where it starts and the dial stops it then passes through. */
+data class ProChange(val start: ProSetting, val steps: List<ProSetting>, val gapMs: Long = 0L)
+
+/** How long the viewfinder took to show a Pro change, and what it ran at. */
+data class ProTiming(
+    val ms: Long? = null,
+    val wantedIso: Int? = null,
+    val wantedShutterNanos: Long? = null,
+    val gotIso: Int? = null,
+    val gotShutterNanos: Long? = null,
+    val wantedFocus: Float? = null,
+    val gotFocus: Float? = null,
+    val error: String? = null,
+)
 
 /** The camera cases: they ask the [CameraHost] for photos and clips and judge what came back. */
 object CameraCases {
@@ -106,8 +137,70 @@ object CameraCases {
             CaseExec.CAMERA_SWITCH -> switching(host)
             CaseExec.CAMERA_PANORAMA -> panorama(host)
             CaseExec.PRESET_SHOT -> presetShot(case, host)
+            CaseExec.PRO_LIVE -> proLive(case, host)
             else -> CaseOutcome.skip("Not a camera case", "Wrong runner")
         }
+    }
+
+    /**
+     * Viewfinder time for one Pro change. Samsung Pro shows a dial turn within the camera's own
+     * pipeline (four or five frames, about 150 ms at 30 fps); slow shutters scale with the frame time.
+     */
+    const val PRO_TARGET_MS: Double = 200.0
+    const val PRO_LIMIT_MS: Double = 500.0
+    private const val PRO_TARGET_FRAMES = 5
+    private const val PRO_LIMIT_FRAMES = 8
+
+    /** The changes the Pro cases make, by case id; the plan and the runner share them. */
+    fun proChange(id: String): ProChange? {
+        val s = 1_000_000_000L
+        val manual = ProSetting(iso = 200, shutterNanos = s / 100)
+        return when (id) {
+            "PRO-LIVE-01" -> ProChange(manual, listOf(ProSetting(iso = 800)))
+            "PRO-LIVE-02" -> ProChange(manual, listOf(ProSetting(shutterNanos = s / 30)))
+            "PRO-LIVE-03" -> ProChange(manual, listOf(ProSetting(iso = 1600, shutterNanos = s / 500)))
+            // A quick turn through eight ISO stops: the last one must show, not get lost on the way.
+            "PRO-LIVE-04" -> ProChange(manual, listOf(250, 320, 400, 500, 640, 800, 1000, 1250).map { ProSetting(iso = it) }, gapMs = 40L)
+            // ISO set, shutter on Auto: EV moves the shutter.
+            "PRO-LIVE-05" -> ProChange(ProSetting(auto = true, iso = 400), listOf(ProSetting(evThirds = 3)))
+            "PRO-LIVE-06" -> ProChange(ProSetting(auto = true, shutterNanos = s / 125), listOf(ProSetting(shutterNanos = s / 250)))
+            // Slow shutter: each frame takes a quarter second, so every extra wait is long.
+            "PRO-LIVE-07" -> ProChange(ProSetting(iso = 50, shutterNanos = s / 4), listOf(ProSetting(iso = 100)))
+            "PRO-LIVE-08" -> ProChange(manual, listOf(ProSetting(focusDiopters = 2f)))
+            "PRO-LIVE-09" -> ProChange(manual, listOf(ProSetting(auto = true)))
+            else -> null
+        }
+    }
+
+    private suspend fun proLive(case: TestCase, host: CameraHost): CaseOutcome {
+        val change = proChange(case.id) ?: return CaseOutcome.skip("No Pro change for ${case.id}", "Update the app")
+        val t = host.proChange(change)
+        val metrics = buildMap {
+            t.ms?.let { put("viewfinder_ms", it.toDouble()) }
+            t.gotIso?.let { put("iso", it.toDouble()) }
+            t.gotShutterNanos?.let { put("shutter_ms", it / 1e6) }
+            t.gotFocus?.let { put("focus_diopters", it.toDouble()) }
+        }
+        val wanted = listOfNotNull(
+            t.wantedIso?.let { "ISO $it" },
+            t.wantedShutterNanos?.let { "1/${(1e9 / it).roundToInt()} s" },
+            t.wantedFocus?.let { "focus %.1f D".format(Locale.US, it) },
+        ).joinToString(", ").ifEmpty { "auto exposure" }
+        val got = listOfNotNull(
+            t.gotIso?.let { "ISO $it" },
+            t.gotShutterNanos?.let { "1/${(1e9 / it).roundToInt()} s" },
+            t.gotFocus?.let { "focus %.1f D".format(Locale.US, it) },
+        ).joinToString(", ")
+        if (t.error != null) {
+            return CaseOutcome(Judgement(CaseStatus.FAIL, case.severity, "${case.title}: $wanted never showed in the viewfinder", listOf(t.error), listOf("Frames ran at: ${got.ifEmpty { "unknown" }}"), metrics))
+        }
+        val ms = t.ms?.toDouble() ?: Double.NaN
+        val frameMs = maxOf(1000.0 / 30, (t.gotShutterNanos ?: 0L) / 1e6)
+        val target = maxOf(PRO_TARGET_MS, PRO_TARGET_FRAMES * frameMs)
+        val limit = maxOf(PRO_LIMIT_MS, PRO_LIMIT_FRAMES * frameMs)
+        val timing = Verdicts.timing("Viewfinder shows $wanted", ms, target, limit, case.severity)
+        val remark = "Frames ran at $got"
+        return CaseOutcome(timing.copy(remarks = timing.remarks + remark, metrics = timing.metrics + metrics), timingsMs = t.ms?.let { mapOf("viewfinder" to it) } ?: emptyMap())
     }
 
     private suspend fun photo(case: TestCase, host: CameraHost): CaseOutcome {

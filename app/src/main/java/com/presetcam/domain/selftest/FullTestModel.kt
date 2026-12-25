@@ -73,6 +73,8 @@ enum class CaseExec {
     CAMERA_FRONT,
     CAMERA_SWITCH,
     CAMERA_PANORAMA,
+    /** A Pro dial turned on the live camera, timed until the viewfinder's frames run at it. */
+    PRO_LIVE,
     PRESET_CHECK,
     PRESET_RENDER,
     PRESET_SHOT,
@@ -96,6 +98,8 @@ enum class CaseExec {
     ROBUST_DAMAGED,
     ROBUST_INTERRUPT,
     ROBUST_STORAGE,
+    /** App rules checked on numbers alone (orientation, motion photos, search, Original); see LogicCases. */
+    LOGIC,
 }
 
 /** One test case of the plan. [params] tells the executor what to do; [config] is what the report shows. */

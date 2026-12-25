@@ -629,6 +629,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     /** Focus distance of the newest frame in diopters. */
     @Volatile private var lastFocusDiopters: Float? = null
+    @Volatile private var lastFrameAeOn: Boolean = true
 
     /** ISO and exposure-time range of the bound camera, or of its locked lens; null without manual sensor control. */
     @Volatile private var sensorLimits: Pair<IntRange, LongRange>? = null
@@ -691,14 +692,43 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     @Volatile
     private var deviceRotation: Int = android.view.Surface.ROTATION_0
 
+    /**
+     * Captures whose frames are still being taken. While one runs the phone's turn is held back,
+     * so every frame of a burst (Smart merge, Night, HDR) carries the rotation of the shutter
+     * press, as Samsung's camera does; the held turn applies once the frames are in.
+     */
+    private val rotationHolds = java.util.concurrent.atomic.AtomicInteger(0)
+
+    @Volatile
+    private var heldRotation: Int? = null
+
     /** Called by the UI from an orientation listener; applies to the next photo or recording. */
     fun setDeviceRotation(rotation: Int) {
+        if (rotationHolds.get() > 0) {
+            heldRotation = rotation
+            return
+        }
+        applyDeviceRotation(rotation)
+    }
+
+    private fun applyDeviceRotation(rotation: Int) {
         if (rotation == deviceRotation) return
         deviceRotation = rotation
         imageCapture?.targetRotation = rotation
         snapshotCapture?.targetRotation = rotation
         if (activeRecording == null) videoCapture?.targetRotation = rotation
     }
+
+    /** Ends one hold taken at a shutter press; the last one out applies a turn made meanwhile. */
+    private fun releaseRotationHold() {
+        if (rotationHolds.decrementAndGet() <= 0) {
+            rotationHolds.set(0)
+            heldRotation?.let { heldRotation = null; applyDeviceRotation(it) }
+        }
+    }
+
+    /** The rotation the next photo is saved with (Surface.ROTATION_*), for the self-test. */
+    val photoRotation: Int get() = deviceRotation
 
     /** Set by the UI (ScreenFlashView); used for FLASH_MODE_SCREEN on the front camera. */
     @Volatile
@@ -1767,14 +1797,24 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // The planner snapped nominal zooms to the lens ("3x" is 2.74x), so a locked lens runs at its own base.
         val zoom = (plan.lens?.zoomBase ?: preset.zoomRatio).coerceIn(caps.minZoom, caps.maxZoom)
         val zoomToSet = zoomWithinRange(boundCamera, zoom)
-        guarded("Zoom") { boundCamera.cameraControl.setZoomRatio(zoomToSet).await() }
+        // Pro dials (R 1.23.8): each of these calls waits for the camera to report it, two or three
+        // frames, and longer at slow shutters. Sending them again unchanged held every ISO or shutter
+        // turn back by those waits, and a quick turn cancelled them before the new values went out.
+        // CameraX updates these states as soon as a value is set, so unchanged ones are skipped.
+        val zoomNow = boundCamera.cameraInfo.zoomState.value?.zoomRatio
+        if (zoomNow == null || kotlin.math.abs(zoomNow - zoomToSet) > ZOOM_SAME) {
+            guarded("Zoom") { boundCamera.cameraControl.setZoomRatio(zoomToSet).await() }
+        }
 
         val exposureState = boundCamera.cameraInfo.exposureState
         presetEvThirds = shown.exposure.evThirds
         if (exposureState.isExposureCompensationSupported && plan.manual == null) {
             // The normal camera has no highlight bias either: it shows what the phone alone would meter.
             val bias = if (beforeView && shown.exposure.evThirds == 0 && shown.look == Look.NONE) 0 else highlightBiasThirds
-            guarded("EV") { boundCamera.cameraControl.setExposureCompensationIndex(evIndex(exposureState, presetEvThirds + bias)).await() }
+            val index = evIndex(exposureState, presetEvThirds + bias)
+            if (index != exposureState.exposureCompensationIndex) {
+                guarded("EV") { boundCamera.cameraControl.setExposureCompensationIndex(index).await() }
+            }
         }
 
         // A flash needs an auto-exposure precapture, which never converges with manual exposure.
@@ -1788,7 +1828,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         applyFlash(flash, caps)
         if (caps.hasFlash) {
             val torch = preset.mode == CaptureMode.VIDEO && flash == FlashSetting.ON
-            guarded("Torch") { boundCamera.cameraControl.enableTorch(torch).await() }
+            val torchOn = boundCamera.cameraInfo.torchState.value == androidx.camera.core.TorchState.ON
+            if (torch != torchOn) guarded("Torch") { boundCamera.cameraControl.enableTorch(torch).await() }
         }
 
         // Extension sessions run vendor processing: only the strength and, when the extension
@@ -1823,9 +1864,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         aeIsAuto = manual == null
 
         val wb = shown.whiteBalance
+        // Already locked: the lock goes in the same request. Unlocking for a moment on every Pro dial
+        // turn let the colour drift, and the second request waited another few frames.
+        val keepLock = wb == WhiteBalance.Locked && lastAppliedWb == WhiteBalance.Locked
         when (wb) {
-            WhiteBalance.Auto, WhiteBalance.Locked ->
+            WhiteBalance.Auto, WhiteBalance.Locked -> {
                 builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+                if (keepLock) builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
+            }
             is WhiteBalance.Preset -> builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, wb.illuminant.toAwbMode())
             is WhiteBalance.Kelvin -> applyKelvin(builder, wb, caps)
         }
@@ -1862,9 +1908,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         liveOptions = builder.build()
         guarded("Camera2 options") {
             control.setCaptureRequestOptions(builder.build()).await()
-            if (wb == WhiteBalance.Locked) {
+            if (wb == WhiteBalance.Locked && !keepLock) {
                 // Let AWB converge on the scene before freezing it.
-                if (lastAppliedWb != WhiteBalance.Locked) delay(AWB_CONVERGE_MS)
+                delay(AWB_CONVERGE_MS)
                 builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
                 liveOptions = builder.build()
                 control.setCaptureRequestOptions(builder.build()).await()
@@ -2499,6 +2545,16 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     /** The zoom the bound camera reports now, for the self-test's zoom timing. */
     fun boundZoomRatio(): Float? = camera?.cameraInfo?.zoomState?.value?.zoomRatio
 
+    /** The ISO and exposure time of the newest viewfinder frame, read from every frame. */
+    fun frameExposure(): ManualExposure? = lastFrameExposure
+
+    /** The lens focus distance (diopters) of the newest viewfinder frame. */
+    fun frameFocus(): Float? = lastFocusDiopters
+
+    /** Whether the newest viewfinder frame ran under auto exposure. */
+    fun isAutoExposureRunning(): Boolean = aeIsAuto && lastFrameAeOn
+
+
     /** Zoom alone on the hold-to-record session (the logical camera), clamped to its range. */
     private suspend fun applyQuickTakeZoom(plan: ExposurePlan, caps: CameraCapabilities) {
         val bound = camera ?: return
@@ -2576,6 +2632,18 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * time, and the returned outcome is the finished photo.
      */
     suspend fun takePhoto(format: PhotoFormat, requested: PhotoTags, onCaptured: () -> Unit = {}): CaptureOutcome {
+        // The turn at the shutter press holds until the frames are in (see rotationHolds).
+        rotationHolds.incrementAndGet()
+        val released = java.util.concurrent.atomic.AtomicBoolean(false)
+        val release = { if (released.compareAndSet(false, true)) releaseRotationHold() }
+        return try {
+            takePhotoHeld(format, requested) { release(); onCaptured() }
+        } finally {
+            release()
+        }
+    }
+
+    private suspend fun takePhotoHeld(format: PhotoFormat, requested: PhotoTags, onCaptured: () -> Unit): CaptureOutcome {
         val pressedAt = SystemClock.elapsedRealtime()
         // RAW HDR needs the RAW+JPEG session; a session that bound without RAW takes a Smart merge instead.
         val tags = if (requested.multiFrame == MultiFrame.RAW_FUSION && format != PhotoFormat.RAW_JPEG) {
@@ -4458,6 +4526,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             if (iso != null && exposure != null && exposure > 0) lastFrameExposure = ManualExposure(iso, exposure)
             // A bracket or stack sets the exposure by hand for a moment: those frames are not metering.
             val aeRan = result.get(CaptureResult.CONTROL_AE_MODE) != CaptureResult.CONTROL_AE_MODE_OFF
+            lastFrameAeOn = aeRan
             if (aeIsAuto && aeRan && iso != null && exposure != null && exposure > 0) {
                 lastAutoMetering = SceneMetering(iso, exposure, aperture ?: 0f)
             }
@@ -4660,6 +4729,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         /** Hold-to-record videos: how long to wait for the file to finish before going back to photos. */
         private const val QUICK_TAKE_FINISH_MS = 4_000L
         private const val AWB_CONVERGE_MS = 600L
+        /** Zoom ratios closer than this are the same zoom (no new request). */
+        private const val ZOOM_SAME = 0.001f
         private const val LIVE_STATE_EVERY_N_FRAMES = 6
         private const val MIN_FRAME_DURATION_NANOS = 33_333_333L
         private const val FOCUS_HOLD_SECONDS = 5L

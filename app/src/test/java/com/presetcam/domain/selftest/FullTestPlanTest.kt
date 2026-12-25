@@ -22,7 +22,7 @@ class FullTestPlanTest {
 
     @Test
     fun everyPresetLookSliderAndToolHasCases() {
-        assertEquals(51, DefaultPresets.ALL.size)
+        assertEquals(52, DefaultPresets.ALL.size)
         assertEquals(DefaultPresets.ALL.size, plan.count { it.exec == CaseExec.PRESET_CHECK })
         assertEquals(DefaultPresets.ALL.size, plan.count { it.exec == CaseExec.PRESET_RENDER })
         assertEquals(DefaultPresets.ALL.size, plan.count { it.exec == CaseExec.PRESET_SHOT })

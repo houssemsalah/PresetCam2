@@ -26,8 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,7 +95,6 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
     val update = viewModel::updateAssistant
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
-    val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 120 } }
 
     val counts by viewModel.diagnosticsCounts.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -169,7 +168,13 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
         viewModel.dismissMessage()
     }
 
-    CompositionLocalProvider(LocalAccent provides Color.White) {
+    // Search at the top (R 1.23.8): every row whose title, summary, group or choices hold all the words shows.
+    var query by rememberSaveable { mutableStateOf("") }
+    val hits = remember { mutableStateMapOf<String, Boolean>() }
+    LaunchedEffect(query) { hits.clear() }
+    val search = remember(query) { SettingsSearch(query, hits) }
+
+    CompositionLocalProvider(LocalAccent provides Color.White, LocalSettingsSearch provides search) {
     Column(Modifier.fillMaxSize().background(CamColors.Ink)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 16.dp).height(64.dp),
@@ -177,16 +182,26 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             GlassButton(Duo.ArrowLeft, "Back", turnWithPhone = false, onClick = onBack)
-            if (collapsed) Text("Camera settings", color = Color.White, style = HaloType.Head)
+            SettingsSearchField(query, onQuery = { query = it }, modifier = Modifier.weight(1f))
         }
         LazyColumn(state = listState, modifier = Modifier.weight(1f).navigationBarsPadding()) {
-            item {
+            if (search.active && search.nothingFound) {
+                item {
+                    Text(
+                        "No settings match \"${query.trim()}\"",
+                        color = CamColors.TextSoft,
+                        style = HaloType.Body,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
+                    )
+                }
+            }
+            if (!search.active) item {
                 Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 20.dp)) {
                     Text("Your camera", color = Color.White, style = HaloType.Display, modifier = Modifier.semantics { heading() })
                     Text("Camera settings, presets and backup", color = CamColors.TextSoft, style = HaloType.Body)
                 }
             }
-            item {
+            if (!search.active) item {
                 // The places people go most, as tiles; every setting is still in the list below.
                 YourCameraTiles(
                     presets = presets,
@@ -632,6 +647,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                 }
             }
             item {
+                SearchableItem("backup", "Backup and sharing", "Export all presets and settings, import, extract a preset", "Presets") {
                 BackupCard(
                     presetCount = presets.size,
                     extracting = extracting,
@@ -639,6 +655,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     onExportAll = { exportAllLauncher.launch("presetcam-config-${dateStamp()}.json") },
                     onImportAll = { importLauncher.launch(arrayOf(JSON_MIME, "text/plain", "application/octet-stream")) },
                 )
+                }
             }
             settingsGroup("Presets", key = "presets", rows = 2) { index ->
                 val custom = presets.count { !it.builtIn }
