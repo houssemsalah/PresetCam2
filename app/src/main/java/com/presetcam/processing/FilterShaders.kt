@@ -139,6 +139,26 @@ float ellipse(vec2 q, vec2 c, vec2 across, vec2 down, float ra, float rd) {
     return 1.0 - smoothstep(0.45, 1.0, e);
 }
 
+// One tap of the under-eye local mean (R 1.23.25): a tap much darker than the pixel itself (a lash,
+// the lid line) counts as the pixel.
+vec3 underEyeTap(vec2 at, vec3 here, float yHere) {
+    vec3 t = texture2D(sTexture, at).rgb;
+    return dot(t, LUMA) < yHere - 0.06 ? here : t;
+}
+
+// The dark-circle area under one eye (R 1.23.25): nothing above the lashes, fading in over 0.05 eye
+// distances below the lower lid (an arc 0.075 below the eye's centre, rising to the corners), held
+// in a soft ellipse that leans toward the nose ([inward] is +1 or -1 along [across]). No edge is
+// harder than 0.05 eye distances, so a detection a few pixels off moves it without showing a line.
+float underEyeMask(vec2 q, vec2 eye, float inward, vec2 across, vec2 down, float faceD) {
+    float al = dot(q - eye, down) / faceD;
+    float si = dot(q - eye, across) / faceD;
+    float lid = 0.075 * sqrt(max(0.0, 1.0 - (si / 0.27) * (si / 0.27)));
+    float top = smoothstep(-0.005, 0.045, al - lid);
+    vec2 e = vec2((si * inward - 0.03) / 0.31, (al - 0.13) / 0.17);
+    return top * (1.0 - smoothstep(0.55, 1.0, length(e)));
+}
+
 // Big eyes: a smooth bulge that magnifies the middle and leaves the rim in place (never folds).
 vec2 bulge(vec2 q, vec2 eye, float radius, float strength) {
     vec2 d = q - eye;
@@ -295,58 +315,61 @@ void main() {
     }
     if (faceOn > 0.0) {
         float y = dot(src, LUMA);
-        // Under-eye (R 1.23.22). On his S25 at 100 the circle stayed dark: the lift began 0.07 and
-        // only reached full strength 0.17 eye distances below the eye's centre, so the darkest band,
-        // right under the lower lid (0.08 to 0.15), got a third of it or less. Now the crescent
-        // starts at the lower lid itself (an arc 0.08 below the centre, rising to the corners) and is
-        // at full strength a short way below it, reaches further toward the nose where circles are
-        // deepest, and the eye itself is kept out by its colour: only skin-coloured surroundings are
-        // lifted (the iris and the white never are). The shadow (a 4-tap local average, not each
-        // pixel) is brought up to the cheek below; the lift is added, so pores are not amplified;
-        // the thin lash line at the lid is protected; the colour moves part way to the cheek's.
+        // Under-eye (R 1.23.25). His S25 at 100 (1.23.21 and 1.23.24): a pale, flat, orange band
+        // with a hard top edge on the lower lash line and a straight cut at eye height beside the
+        // nose, and the lashes, kept out of the lift, stood dark against it like eyeliner. Three
+        // causes: the mask was a box (sides cut at eye height, 0.035 eye distances of feather at the
+        // lid), the lift was a gain of up to 5x on a 4-tap mean, so every pixel went to the cheek's
+        // level and texture went flat, and lashes were held back while the skin around them rose.
+        // Now: a soft crescent hung under each eye (an ellipse leaning toward the nose, fading in
+        // over 0.05 eye distances from the lid, no straight edge anywhere); the shadow is measured
+        // as a 9-tap mean at 3% of the eye distance and only its shortfall against the cheek is
+        // added, the same to every pixel nearby, so pores, lashes and creases keep their contrast;
+        // the cast moves toward the cheek's colour as much as the circle was dark. Checked on his
+        // own frames, with the eye points moved 6% of the eye distance up and down.
         if (uUnderEye > 0.0) {
-            float alL = dot(q - uEyeL, down) / faceD;
-            float siL = dot(q - uEyeL, across) / faceD;
-            float alR = dot(q - uEyeR, down) / faceD;
-            float siR = dot(q - uEyeR, across) / faceD;
-            float lidL = 0.08 * sqrt(max(0.0, 1.0 - (siL / 0.28) * (siL / 0.28)));
-            float lidR = 0.08 * sqrt(max(0.0, 1.0 - (siR / 0.28) * (siR / 0.28)));
-            float mL = smoothstep(-0.005, 0.03, alL - lidL) * (1.0 - smoothstep(0.46 + 0.06 * (1.0 - smoothstep(0.0, 0.3, abs(siL))), 0.62, alL))
-                * (1.0 - smoothstep(0.28, 0.46, abs(siL)));
-            float mR = smoothstep(-0.005, 0.03, alR - lidR) * (1.0 - smoothstep(0.46 + 0.06 * (1.0 - smoothstep(0.0, 0.3, abs(siR))), 0.62, alR))
-                * (1.0 - smoothstep(0.28, 0.46, abs(siR)));
+            float inward = dot(uEyeR - uEyeL, across) >= 0.0 ? 1.0 : -1.0;
+            float mL = underEyeMask(q, uEyeL, inward, across, down, faceD);
+            float mR = underEyeMask(q, uEyeR, -inward, across, down, faceD);
             float m = max(mL, mR) * faceOn;
-            if (m > 0.0) {
-                bool leftEye = mL >= mR;
-                float belowLid = leftEye ? alL - lidL : alR - lidR;
-                // The cheek below the whole circle (the old point, half an eye distance down, sat on the
-                // lower edge of deep circles, so the darkest crease was its own reference): the
-                // brightest skin of three samples, so a beard edge or a shadow never sets it.
-                vec2 c = (leftEye ? uEyeL : uEyeR) + down * 0.70 * faceD;
-                vec2 side = across * 0.14 * faceD;
+            if (m > 0.002) {
+                vec2 e = mL >= mR ? uEyeL : uEyeR;
+                // The cheek under the circle: the middle of three samples, so a beard edge, a shadow
+                // or a highlight never sets it.
+                vec2 c = e + down * 0.62 * faceD;
+                vec2 side = across * 0.12 * faceD;
                 vec3 c0 = texture2D(sTexture, toTexture(c)).rgb;
                 vec3 c1 = texture2D(sTexture, toTexture(c + side)).rgb;
                 vec3 c2 = texture2D(sTexture, toTexture(c - side)).rgb;
-                float s0 = dot(c0, LUMA) * (0.25 + 0.75 * skinMask(c0));
-                float s1 = dot(c1, LUMA) * (0.25 + 0.75 * skinMask(c1));
-                float s2 = dot(c2, LUMA) * (0.25 + 0.75 * skinMask(c2));
-                vec3 cheek = s0 >= s1 && s0 >= s2 ? c0 : (s1 >= s2 ? c1 : c2);
+                float y0 = dot(c0, LUMA);
+                float y1 = dot(c1, LUMA);
+                float y2 = dot(c2, LUMA);
+                vec3 cheek = (y0 - y1) * (y1 - y2) >= 0.0 ? c1 : ((y1 - y0) * (y0 - y2) >= 0.0 ? c0 : c2);
                 float yc = dot(cheek, LUMA);
-                vec2 o = max(uSmoothTexel * 1.5, abs((uTexMatrix * vec4(0.025 * faceD / uAspect, 0.025 * faceD, 0.0, 0.0)).xy));
-                vec3 b = 0.25 * (texture2D(sTexture, uv + vec2(o.x, 0.0)).rgb + texture2D(sTexture, uv - vec2(o.x, 0.0)).rgb +
-                    texture2D(sTexture, uv + vec2(0.0, o.y)).rgb + texture2D(sTexture, uv - vec2(0.0, o.y)).rgb);
-                float yb = dot(b, LUMA);
-                // Full lift at 100 (it stopped at 72%), and 30 already shows, as in the saved photo.
-                float k = min(1.0, 1.3 * uUnderEye);
-                float gain = clamp((yc + 0.01) / (yb + 0.01), 1.0, 1.0 + 0.2 / max(yb, 0.05));
-                float lash = (1.0 - smoothstep(0.5, 0.8, y / (yb + 0.001))) * (1.0 - smoothstep(0.02, 0.05, belowLid));
-                // The surroundings must look like skin (the cheek always does, so it can't vouch for them).
-                float w = m * smoothstep(0.0, 0.3, skinMask(b)) * (1.0 - lash);
-                vec3 lifted = src + b * ((gain - 1.0) * k);
-                float yl = dot(lifted, LUMA);
-                vec3 lch = lifted - vec3(yl);
-                lifted = vec3(yl) + mix(lch, (cheek - vec3(yc)) * (yl / max(yc, 0.01)), 0.45 * k);
-                src = mix(src, clamp(lifted, 0.0, 1.0), w);
+                vec2 tx = (uTexMatrix * vec4(0.03 * faceD / uAspect, 0.0, 0.0, 0.0)).xy;
+                vec2 ty = (uTexMatrix * vec4(0.0, 0.03 * faceD, 0.0, 0.0)).xy;
+                vec2 d1 = 0.7071 * (tx + ty);
+                vec2 d2 = 0.7071 * (tx - ty);
+                // A tap that is much darker than this pixel (a lash, the lid line) counts as this
+                // pixel, so the skin beside the lashes is not lifted extra into a pale line.
+                vec3 here = texture2D(sTexture, uv).rgb;
+                float yHere = dot(here, LUMA);
+                vec3 low = here + underEyeTap(uv + tx, here, yHere) + underEyeTap(uv - tx, here, yHere) +
+                    underEyeTap(uv + ty, here, yHere) + underEyeTap(uv - ty, here, yHere) +
+                    underEyeTap(uv + d1, here, yHere) + underEyeTap(uv - d1, here, yHere) +
+                    underEyeTap(uv + d2, here, yHere) + underEyeTap(uv - d2, here, yHere);
+                low /= 9.0;
+                float yLow = dot(low, LUMA);
+                float deficit = clamp(yc * 0.97 - yLow, 0.0, 0.26);
+                float w = m * min(1.0, uUnderEye) * (0.55 + 0.45 * smoothstep(0.05, 0.4, skinMask(low)));
+                // The iris and pupil are never lifted, even when the eye points sit a little low.
+                w *= 1.0 - smoothstep(0.38, 0.28, yLow / max(yc, 0.001));
+                vec3 lifted = src + vec3(w * deficit);
+                float yo = dot(lifted, LUMA);
+                vec3 chroma = lifted - vec3(yo);
+                vec3 cheekChroma = (cheek - vec3(yc)) * (yo / max(yc, 0.01));
+                chroma = mix(chroma, cheekChroma, w * smoothstep(0.0, 0.08, deficit) * 0.75);
+                src = clamp(vec3(yo) + chroma, 0.0, 1.0);
             }
         }
         // Eyes: clarity (local contrast) and a touch of brightness inside the eye opening. Dark

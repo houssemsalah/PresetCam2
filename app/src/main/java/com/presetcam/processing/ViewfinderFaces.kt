@@ -13,6 +13,7 @@ import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.FaceLandmark
 import com.presetcam.domain.GradeParams
+import com.presetcam.domain.retouch.FaceSteadier
 import com.presetcam.domain.retouch.Pt
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -51,8 +52,10 @@ internal class ViewfinderFaces(private val handler: Handler) {
     private var misses: Int = 0
     private var target: Points? = null
     private var shown: Points? = null
-    /** How fast the face moves (output units per millisecond), from the last two detections. */
+    /** How fast the face moves (output units per millisecond), from the steadied detections. */
     private var velocity: Points? = null
+    /** Smooths the detector's pixel-or-two noise away (R 1.23.25: the Under-eye area wobbled). */
+    private val steadier = FaceSteadier()
     /** When the frame behind [target] was read: the points describe that moment, not now. */
     private var targetAt: Long = 0L
     private var closed: Boolean = false
@@ -60,9 +63,8 @@ internal class ViewfinderFaces(private val handler: Handler) {
     /** Points in output space (x times aspect, y up), as the shader reads them. */
     private data class Points(val eyeL: Pt, val eyeR: Pt, val mouth: Pt) {
         fun toward(o: Points, k: Float): Points = Points(mix(eyeL, o.eyeL, k), mix(eyeR, o.eyeR, k), mix(mouth, o.mouth, k))
-        /** (o - this) / ms, per point. */
-        fun rate(o: Points, ms: Float): Points = Points((o.eyeL - eyeL) * (1f / ms), (o.eyeR - eyeR) * (1f / ms), (o.mouth - mouth) * (1f / ms))
         fun ahead(v: Points, ms: Float): Points = Points(eyeL + v.eyeL * ms, eyeR + v.eyeR * ms, mouth + v.mouth * ms)
+        fun toArray(): FloatArray = floatArrayOf(eyeL.x, eyeL.y, eyeR.x, eyeR.y, mouth.x, mouth.y)
         private fun mix(a: Pt, b: Pt, k: Float): Pt = Pt(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k)
     }
 
@@ -100,6 +102,7 @@ internal class ViewfinderFaces(private val handler: Handler) {
         target = null
         shown = null
         velocity = null
+        steadier.reset()
         misses = 0
     }
 
@@ -168,19 +171,19 @@ internal class ViewfinderFaces(private val handler: Handler) {
             back.mapPoints(p)
             return Pt(p[0] / w * aspect, p[1] / h)
         }
-        val next = Points(out(left.x, left.y), out(right.x, right.y), out((mouthL.x + mouthR.x) / 2f, (mouthL.y + mouthR.y) / 2f))
+        val raw = Points(out(left.x, left.y), out(right.x, right.y), out((mouthL.x + mouthR.x) / 2f, (mouthL.y + mouthR.y) / 2f))
         // A face far from the last one is a new face: start there instead of sliding across.
         val last = shown
-        val previous = target
-        val newFace = last == null || distance(last.eyeL, next.eyeL) > JUMP * distance(next.eyeL, next.eyeR)
+        val newFace = last == null || distance(last.eyeL, raw.eyeL) > JUMP * distance(raw.eyeL, raw.eyeR)
+        if (newFace) steadier.reset()
+        // Each answer is a pixel or two off; the old speed from two raw answers, carried 160 ms
+        // ahead, turned that into a visible wobble on a still face. Now the points are steadied
+        // first and only a real movement is carried forward (R 1.23.25).
+        val s = steadier.update(raw.toArray(), readAt)
+        val next = Points(Pt(s[0], s[1]), Pt(s[2], s[3]), Pt(s[4], s[5]))
         if (newFace) shown = next
-        val dt = (readAt - targetAt).toFloat()
-        velocity = if (newFace || previous == null || dt <= 0f || dt > VELOCITY_MAX_GAP_MS) {
-            null
-        } else {
-            val measured = previous.rate(next, dt)
-            velocity?.toward(measured, VELOCITY_KEEP_NEW) ?: measured
-        }
+        val v = steadier.velocityPerMs()
+        velocity = if (newFace) null else Points(Pt(v[0], v[1]), Pt(v[2], v[3]), Pt(v[4], v[5]))
         target = next
         targetAt = readAt
         lastSeen = SystemClock.uptimeMillis()
@@ -222,18 +225,15 @@ internal class ViewfinderFaces(private val handler: Handler) {
     }
 
     private companion object {
-        /** Short side of the frame the detector sees: enough for a face across the room, fast to read back. */
-        const val SAMPLE_SHORT_SIDE = 320f
+        /** Short side of the frame the detector sees: enough for a face across the room, fast to read back.
+         * 384 (was 320) puts the eye points a fifth closer to where they really are (R 1.23.25). */
+        const val SAMPLE_SHORT_SIDE = 384f
         /** The next frame goes to the detector as soon as the last answer is back (R 1.23.14: was 90 ms apart). */
         const val SAMPLE_EVERY_MS = 30L
         /** Share of the way to the newest points covered each frame. */
         const val GLIDE = 0.6f
-        /** How far ahead the points are carried along the face's motion, at most. */
-        const val PREDICT_MAX_MS = 160L
-        /** Detections further apart than this say nothing about the face's speed. */
-        const val VELOCITY_MAX_GAP_MS = 400f
-        /** Weight of the newest speed against the last one (steadier than either alone). */
-        const val VELOCITY_KEEP_NEW = 0.6f
+        /** How far ahead the points are carried along the face's motion, at most (a detection's age). */
+        const val PREDICT_MAX_MS = 100L
         /** A lost face keeps its effect this long (a blink, a turn of the head), then fades out. */
         const val HOLD_MS = 350L
         const val FADE_MS = 250L
