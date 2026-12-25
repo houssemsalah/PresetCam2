@@ -856,7 +856,20 @@ class CameraViewModel(
             }
             return
         }
+        val before = edit.value.working
         edit.update { it.copy(working = transform(it.working)) }
+        showGradeAtOnce(before, edit.value.working)
+    }
+
+    /**
+     * A look, filter or retouch change shows on the next frame when the GPU stage stays as it is;
+     * the full apply follows and settles everything else (exposure, lens, session).
+     */
+    private fun showGradeAtOnce(before: CameraPreset, after: CameraPreset) {
+        if (before === after || compare.value != CameraCompare.NONE) return
+        val gradeChanged = before.look != after.look || before.filter != after.filter || before.retouch != after.retouch
+        if (gradeChanged && gpuGraded(before) == gpuGraded(after)) engine.showGradeNow(after)
+        if (before.exposure.evThirds != after.exposure.evThirds && !after.exposure.isManual) engine.showLightNow(after.exposure.evThirds)
     }
 
     /** Whether [preset] needs the GPU stage; flipping it rebinds the camera. */

@@ -21,7 +21,8 @@ object HairTools {
             ?: estimate(image, c, faceBounds)
         if (mask.values.none { it > 0.05f }) return false
         val ycc = RetouchEngine.Ycc.of(image)
-        val strand = max(1, (faceWidth / STRAND_SCALE).roundToInt())
+        // At least 2 px: on a small photo a 1-px blur left nothing to define (R 1.23.12, POR-24).
+        val strand = max(2, (faceWidth / STRAND_SCALE).roundToInt())
         val sheen = max(2, (faceWidth / SHEEN_SCALE).roundToInt())
         val fine = Raster.boxBlur(ycc.y, strand)
         val broad = Raster.boxBlur(ycc.y, sheen)
@@ -32,6 +33,8 @@ object HairTools {
             val y = ycc.y.values[i]
             // Strand definition: local contrast at the scale of a lock of hair.
             var out = y + k * DEFINITION * (y - fine.values[i])
+            // Body: local contrast at the scale of the hair's waves, so the shape of the hair reads.
+            out += k * BODY * (y - broad.values[i])
             // Gloss: what is already brighter than the hair around it catches a little more light.
             val above = max(0f, y - broad.values[i])
             out += k * GLOSS * above * (1f - out)
@@ -84,7 +87,12 @@ object HairTools {
             if (head.values[i] <= 0f || face.values[i] > 0f) continue
             val variance = max(0f, meanSq.values[i] - mean.values[i] * mean.values[i])
             val textured = Raster.smoothstep(TEXTURE_LOW, TEXTURE_HIGH, variance)
-            val notSkin = 1f - RetouchEngine.skinLikelihood(image.r.values[i], image.g.values[i], image.b.values[i])
+            // Brown, auburn and blonde hair share skin's colour (the self-test's sample reads 0.95
+            // "skin" on its hair), so colour alone shut the tool off (POR-24, R 1.23.12). Hair is
+            // textured where skin is smooth: a skin-coloured pixel counts as hair once it is
+            // clearly textured; smooth skin (ears, neck, a forehead edge) still stays out.
+            val skin = RetouchEngine.skinLikelihood(image.r.values[i], image.g.values[i], image.b.values[i])
+            val notSkin = 1f - skin * (1f - Raster.smoothstep(TEXTURE_HIGH, TEXTURE_HIGH * STRANDS_OVER_SKIN, variance))
             val darkish = 1f - Raster.smoothstep(0.55f, 0.8f, ycc.y.values[i])
             out.values[i] = textured * notSkin * darkish
         }
@@ -95,12 +103,17 @@ object HairTools {
 
     private const val STRAND_SCALE = 90f
     private const val SHEEN_SCALE = 18f
-    private const val DEFINITION = 0.7f
-    private const val GLOSS = 0.35f
-    private const val DEPTH = 0.18f
-    private const val RICHNESS = 0.14f
+    // POR-24 (1.23.2): at 50% the hair changed by 0.3 of 255. The cause was the mask (above) and a
+    // 1-px strand blur; with both fixed the sample's hair moves about 3 of 255 at 50%, a visible
+    // but natural lift. Strand contrast at 100% stays under 2x so hair never looks crunchy.
+    private const val DEFINITION = 0.5f
+    private const val BODY = 0.12f
+    private const val GLOSS = 0.55f
+    private const val DEPTH = 0.28f
+    private const val RICHNESS = 0.22f
     private const val HEAD_RX = 0.78f
     private const val HEAD_RY = 0.95f
     private const val TEXTURE_LOW = 0.0004f
     private const val TEXTURE_HIGH = 0.003f
+    private const val STRANDS_OVER_SKIN = 4f
 }

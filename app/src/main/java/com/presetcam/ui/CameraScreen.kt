@@ -617,6 +617,7 @@ fun CameraScreen(
     // The focus ring's light slider: on until it fades, and what the light was before it was touched.
     var lightShown by remember { mutableStateOf(false) }
     var lightBefore by remember(state.selectedPresetId) { mutableStateOf<Int?>(null) }
+    var lightLive by remember(state.selectedPresetId) { mutableStateOf<Float?>(null) }
     val canSlideLight = !preset.exposure.isManual && plan?.slowMotion != true && state.mode != ShootingMode.AUTO && !viewLocks.exposure
     val lockFocusLight: () -> Unit = {
         focusPoint?.let { at ->
@@ -633,6 +634,7 @@ fun CameraScreen(
             // A new point starts from the preset's own light, not from the last slide.
             lightBefore?.let { before -> viewModel.updateWorking { it.copy(exposure = it.exposure.copy(evThirds = before)) } }
             lightBefore = null
+            lightLive = null
             val plainFocus = {
                 focusPoint = tap
                 focusKey = System.nanoTime()
@@ -683,7 +685,9 @@ fun CameraScreen(
             if (lightBefore == null) lightBefore = lightFrom
         }
         onLight = { upPx ->
-            val thirds = LightSlide.thirds(lightFrom, upPx / context.resources.displayMetrics.density)
+            val upDp = upPx / context.resources.displayMetrics.density
+            lightLive = (lightFrom + upDp / LightSlide.DP_PER_EV * 3f).coerceIn(-LightSlide.MAX_EV_THIRDS.toFloat(), LightSlide.MAX_EV_THIRDS.toFloat())
+            val thirds = LightSlide.thirds(lightFrom, upDp)
             if (thirds != state.working.exposure.evThirds) {
                 if (hapticsOn) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 viewModel.updateWorking { it.copy(exposure = it.exposure.copy(evThirds = thirds)) }
@@ -815,6 +819,7 @@ fun CameraScreen(
                 evThirds = if (canSlideLight) state.working.exposure.evThirds else null,
                 onLock = lockFocusLight,
                 onGone = { lightShown = false },
+                liveThirds = lightLive,
             )
             if (viewLocks.any) {
                 // The lock badge: tap it to let go, as tapping the frame does.

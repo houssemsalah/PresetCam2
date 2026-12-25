@@ -1763,6 +1763,37 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     /**
+     * A look, filter or retouch change on the viewfinder's next frame (R 1.23.12): the grade goes
+     * straight to the GPU stage, ahead of the full apply, which queues behind the session lock and
+     * the camera's own control calls. Portrait's Skin knob sent a value every few pixels of a drag
+     * and each one waited its turn there, so the skin caught up a second or more behind the finger.
+     * Does nothing when the GPU stage isn't running (the full apply then binds it).
+     */
+    fun showLightNow(thirds: Int) {
+        val boundCamera = camera ?: return
+        val last = lastApply ?: return
+        if (last.plan.manual != null) return
+        val state = boundCamera.cameraInfo.exposureState
+        if (!state.isExposureCompensationSupported) return
+        presetEvThirds = thirds
+        val index = evIndex(state, thirds + highlightBiasThirds)
+        if (index != state.exposureCompensationIndex) boundCamera.cameraControl.setExposureCompensationIndex(index)
+    }
+
+    /**
+     * Light slider (R 1.23.12, "Luminosity slider is slow to move"): each step used to wait for
+     * the whole apply under the session lock, behind zoom and the other controls, so the picture
+     * lagged the finger. This sends the compensation straight away; a newer step cancels an older
+     * one in CameraX, and the full apply that follows finds it already set and skips it.
+     */
+    fun showGradeNow(preset: CameraPreset) {
+        val last = lastApply ?: return
+        if (boundKey?.gpuFilter != true) return
+        activeGrade = FilterSupport.viewGrade(preset, last.assistant.protectSkinTones, last.assistant.gradeVendorPhotos)
+        filterProcessor.setGrade(activeGrade)
+    }
+
+    /**
      * [viewPreset]: while a compare chip is held, the viewfinder shows this preset's look,
      * filter, exposure compensation and white balance (the normal camera, or the preset
      * without the user's changes) in place of the plan's. Everything else stays the plan's.

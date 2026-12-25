@@ -1,5 +1,6 @@
 package com.presetcam.ui.gallery
 
+import androidx.annotation.OptIn
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -43,6 +44,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.compose.material3.Text
 import com.presetcam.domain.videoedit.QuickVideoEdit
@@ -61,6 +63,7 @@ import kotlinx.coroutines.delay
  * The picture's view takes no touches (no built-in controller), so a sideways swipe still reaches
  * the pager and moves to the next photo.
  */
+@OptIn(UnstableApi::class)
 @Composable
 internal fun InlineVideoPlayer(
     uri: Uri,

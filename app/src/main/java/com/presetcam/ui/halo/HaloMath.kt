@@ -89,8 +89,12 @@ internal object HaloMath {
 
 /** The light slider that appears beside the focus ring after a tap. */
 internal object LightSlide {
-    /** Finger travel for one full stop. */
-    const val DP_PER_EV = 110f
+    /**
+     * Finger travel for one full stop. It matches the sun's own travel on the slider beside the
+     * focus ring, so the sun stays under the finger (R 1.23.12): at 110 dp the finger ran four
+     * times further than the sun moved, and the slider felt slow and heavy.
+     */
+    const val DP_PER_EV = 46f
     const val MAX_EV_THIRDS = 6
     private const val THIRDS = 3
 

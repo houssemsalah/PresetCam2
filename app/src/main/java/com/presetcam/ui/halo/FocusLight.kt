@@ -53,9 +53,10 @@ import kotlin.math.roundToInt
  * @param key changes with every tap; [evThirds] moving also keeps it on screen.
  * @param evThirds the light now, or null when exposure is set by hand and can't slide.
  * @param onGone it faded, so a vertical drag means "presets" again.
+ * @param liveThirds the light under the finger mid-slide, unrounded, so the sun moves with it.
  */
 @Composable
-internal fun FocusLight(position: Offset?, key: Long, evThirds: Int?, onLock: () -> Unit, onGone: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FocusLight(position: Offset?, key: Long, evThirds: Int?, onLock: () -> Unit, onGone: () -> Unit, modifier: Modifier = Modifier, liveThirds: Float? = null) {
     if (position == null || key == 0L) return
     val calm = rememberReduceMotion()
     val gone by rememberUpdatedState(onGone)
@@ -108,7 +109,9 @@ internal fun FocusLight(position: Offset?, key: Long, evThirds: Int?, onLock: ()
                 Canvas(Modifier.fillMaxSize()) {
                     drawLine(accent.copy(alpha = 0.6f), Offset(center.x, 0f), Offset(center.x, size.height), 1.5.dp.toPx())
                 }
-                val rise = (evThirds.toFloat() / LightSlide.MAX_EV_THIRDS).coerceIn(-1f, 1f)
+                // While the finger slides, the sun follows it smoothly, not in thirds-of-a-stop jumps.
+                val shown = liveThirds?.takeIf { it.roundToInt() == evThirds } ?: evThirds.toFloat()
+                val rise = (shown / LightSlide.MAX_EV_THIRDS).coerceIn(-1f, 1f)
                 Box(
                     Modifier
                         .graphicsLayer { translationY = -rise * ((TRACK - KNOB) / 2).toPx() }
@@ -151,7 +154,8 @@ internal fun FocusLight(position: Offset?, key: Long, evThirds: Int?, onLock: ()
 
 private val RING = 76.dp
 private val KNOB = 34.dp
-private val TRACK = 132.dp
+// Two stops each way at LightSlide.DP_PER_EV, plus the sun itself: finger and sun move together.
+private val TRACK = (34f + 2f * LightSlide.DP_PER_EV * LightSlide.MAX_EV_THIRDS / 3f).dp
 private val GAP = 8.dp
 private val SIDE = 48.dp
 private val LOCK = 48.dp

@@ -1,5 +1,6 @@
 package com.presetcam.ui.gallery
 
+import androidx.annotation.OptIn
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -51,6 +52,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.presetcam.domain.motion.MotionPhotoReader
 import com.presetcam.domain.motion.MotionPhotoWriter
@@ -168,6 +170,7 @@ internal object MotionPhotos {
  * The clip of a motion photo playing over the photo while it is held ([playing]). It starts from
  * the beginning each time, with sound, and stops where it is when the finger lifts.
  */
+@OptIn(UnstableApi::class)
 @Composable
 internal fun MotionPlayback(clip: MotionClip, playing: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current

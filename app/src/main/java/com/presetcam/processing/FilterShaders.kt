@@ -175,7 +175,9 @@ void main() {
     vec3 src = texture2D(sTexture, uv).rgb;
 
     // Retouch preview (viewfinder only): edge-aware smoothing inside the skin mask. Neighbours
-    // on 12 directions at 2 distances, weighted by luminance similarity, so edges stay sharp.
+    // on 8 directions at 2 distances, weighted by luminance similarity, so edges stay sharp.
+    // (12 directions cost 24 reads and 24 skin tests per skin pixel, every frame; with the
+    // phone's own Portrait blur running too, that heated the S25 Ultra into saving power.)
     if (uSmooth > 0.0) {
         // Dark, low-chroma pixels inside the skin range are usually beard, stubble, brows or hair
         // edges: they are left alone so facial hair keeps its texture.
@@ -183,8 +185,8 @@ void main() {
         if (sm > 0.0) {
             vec3 acc = src;
             float wsum = 1.0;
-            for (int i = 0; i < 12; i++) {
-                float a = float(i) * 0.5235988;
+            for (int i = 0; i < 8; i++) {
+                float a = float(i) * 0.7853982 + 0.3926991;
                 vec2 dir = vec2(cos(a), sin(a)) * uSmoothTexel;
                 for (int j = 1; j <= 2; j++) {
                     vec3 c = texture2D(sTexture, uv + dir * float(j)).rgb;
