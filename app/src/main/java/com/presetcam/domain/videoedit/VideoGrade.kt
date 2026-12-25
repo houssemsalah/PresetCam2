@@ -16,15 +16,18 @@ import kotlin.math.pow
  * sliders (exposure, contrast, highlights, shadows, whites, blacks) and the Colour sliders
  * (warmth, tint, saturation, vibrance). Every slider runs from -1 to 1; 0 changes nothing.
  *
- * A video is graded frame by frame on the GPU, so all of it is baked into one 3D LUT
- * ([VideoGradeBaker.cube]) that the preview and the saved file both use. Tools that need the
- * pixels around each pixel (clarity, texture, grain) stay photo-only.
+ * A video is graded frame by frame on the GPU, so the colour tools are baked into one 3D LUT
+ * ([VideoGradeBaker.cube]) that the preview and the saved file both use. The Detail tools (R
+ * 1.23.17: sharpen, vignette, grain) need each pixel's place or neighbours, so they run as one
+ * small shader after the LUT ([VideoFinish]), the same code in the preview and the saved video.
  */
 data class VideoGrade(
     val look: Look = Look.NONE,
     /** Look strength, 0..[FilterSettings.MAX_INTENSITY]; 1 is the look as designed. */
     val strength: Float = 1f,
     val exposure: Float = 0f,
+    /** Midtones lighter or darker, black and white kept, as the photo editor's Brightness. */
+    val brightness: Float = 0f,
     val contrast: Float = 0f,
     val highlights: Float = 0f,
     val shadows: Float = 0f,
@@ -34,28 +37,41 @@ data class VideoGrade(
     val tint: Float = 0f,
     val saturation: Float = 0f,
     val vibrance: Float = 0f,
+    /** Crisper edges, 0..1. */
+    val sharpen: Float = 0f,
+    /** Darker (below 0) or lighter (above 0) corners, -1..1. */
+    val vignette: Float = 0f,
+    /** Film grain, 0..1, new on every frame as real grain is. */
+    val grain: Float = 0f,
 ) {
     /** True when a look with a colour grade is chosen at a strength that shows. */
     val lookOn: Boolean get() = look != Look.NONE && look != Look.NATURAL && strength > EPS
 
-    val lightOn: Boolean get() = listOf(exposure, contrast, highlights, shadows, whites, blacks).any { abs(it) > EPS }
+    val lightOn: Boolean get() = listOf(exposure, brightness, contrast, highlights, shadows, whites, blacks).any { abs(it) > EPS }
 
     val colourOn: Boolean get() = listOf(warmth, tint, saturation, vibrance).any { abs(it) > EPS }
 
-    /** True when the grade leaves every pixel as it is, so no LUT need run. */
-    val isIdentity: Boolean get() = !lookOn && !lightOn && !colourOn
+    val detailOn: Boolean get() = sharpen > EPS || abs(vignette) > EPS || grain > EPS
+
+    /** True when the colour tools leave every colour as it is, so no LUT need run. */
+    val lutIdentity: Boolean get() = !lookOn && !lightOn && !colourOn
+
+    /** True when the grade changes nothing at all. */
+    val isIdentity: Boolean get() = lutIdentity && !detailOn
 
     /** "Warm film, light, colour" for the save message; empty when nothing changed. */
     fun summary(): List<String> = buildList {
         if (lookOn) add(look.label)
         if (lightOn) add("light")
         if (colourOn) add("colour")
+        if (detailOn) add("detail")
     }
 
     /** Every value in its range. */
     fun normalized(): VideoGrade = copy(
         strength = strength.coerceIn(0f, FilterSettings.MAX_INTENSITY),
         exposure = exposure.coerceIn(-1f, 1f),
+        brightness = brightness.coerceIn(-1f, 1f),
         contrast = contrast.coerceIn(-1f, 1f),
         highlights = highlights.coerceIn(-1f, 1f),
         shadows = shadows.coerceIn(-1f, 1f),
@@ -65,6 +81,9 @@ data class VideoGrade(
         tint = tint.coerceIn(-1f, 1f),
         saturation = saturation.coerceIn(-1f, 1f),
         vibrance = vibrance.coerceIn(-1f, 1f),
+        sharpen = sharpen.coerceIn(0f, 1f),
+        vignette = vignette.coerceIn(-1f, 1f),
+        grain = grain.coerceIn(0f, 1f),
     )
 
     companion object {
@@ -105,7 +124,7 @@ object VideoGradeBaker {
     fun grade(argb: IntArray, width: Int, height: Int, grade: VideoGrade) {
         require(argb.size >= width * height) { "Buffer is smaller than $width x $height" }
         val g = grade.normalized()
-        if (g.isIdentity) return
+        if (g.lutIdentity) return
         if (g.lightOn) {
             val px = FloatArray(3)
             for (i in 0 until width * height) {
@@ -157,6 +176,7 @@ object VideoGradeBaker {
             val stops = Adjust.highlightStops(base, g.highlights) + Adjust.shadowStops(base, g.shadows)
             t = ColorMath.toSrgb((linear * 2f.pow(stops)).coerceIn(0f, 1f))
         }
+        if (g.brightness != 0f) t = Adjust.brightness(t, g.brightness)
         if (g.contrast != 0f) t = Adjust.contrast(t, g.contrast)
         if (g.whites != 0f) t = Adjust.whites(t, g.whites)
         if (g.blacks != 0f) t = Adjust.blacks(t, g.blacks)

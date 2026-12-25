@@ -156,7 +156,7 @@ fun CropScreen(
             }
             AccentButton(
                 "Done",
-                height = 44.dp,
+                height = 48.dp,
                 side = 22.dp,
                 modifier = Modifier.testTag("crop.apply").semantics { contentDescription = "Apply crop" },
                 onClick = { onApply(settings) },

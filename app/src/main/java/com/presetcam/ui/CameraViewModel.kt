@@ -1554,9 +1554,19 @@ class CameraViewModel(
             request.zoom?.let { z ->
                 val zs = android.os.SystemClock.elapsedRealtime()
                 setZoom(z)
-                val want = uiState.value.working.zoomRatio
+                val asked = uiState.value.working.zoomRatio
+                // R 1.23.17: the planner snaps a nominal zoom to its lens ("3x" runs at the tele's own
+                // 2.74x), so the camera never reports the asked ratio. Waiting for it ran the full 10 s
+                // timeout on every snapped step (USE-05 at 10002 ms). Wait for the snapped ratio, the
+                // one ExposurePlanner.resolveZoom hands the engine.
+                val caps = device.value.capabilities
+                val target = caps?.let { LensMap.snapNominal(asked, it.lenses).coerceIn(it.minZoom, it.maxZoom) } ?: asked
                 kotlinx.coroutines.withTimeoutOrNull(SELF_TEST_BIND_MS) {
-                    while (kotlin.math.abs((engine.boundZoomRatio() ?: want) - want) > 0.05f) delay(20)
+                    while (true) {
+                        val now = engine.boundZoomRatio()
+                        if (now != null && kotlin.math.abs(now - target) <= ZOOM_REPORT_TOLERANCE * target) break
+                        delay(20)
+                    }
                 }
                 timings["zoom_apply"] = android.os.SystemClock.elapsedRealtime() - zs
             }
@@ -1956,6 +1966,8 @@ class CameraViewModel(
         private const val PALM_TIMER_SECONDS = 2
         private const val SELF_TEST_OPEN_MS = 15_000L
         private const val SELF_TEST_BIND_MS = 10_000L
+        /** The camera may round a zoom ratio a little (2.74 reported as 2.7); 3 % is still the same step. */
+        private const val ZOOM_REPORT_TOLERANCE = 0.03f
         private const val SELF_TEST_POLL_MS = 100L
         /** A frame within 3 % of the dialled ISO or shutter runs at it (the camera rounds to its own steps). */
         private const val PRO_TOLERANCE = 0.03

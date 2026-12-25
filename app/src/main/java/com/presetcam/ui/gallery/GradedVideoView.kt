@@ -10,6 +10,7 @@ import android.opengl.GLUtils
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
+import com.presetcam.domain.videoedit.VideoFinish
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -21,8 +22,9 @@ import javax.microedition.khronos.opengles.GL10
  * look, light and colour are drawn here as one 3D LUT, every frame, so every edit shows at once,
  * on every video. The 1.23.15 preview asked Media3's playback effects to rebuild their pipeline on
  * each change; on the S25 that showed nothing on most clips and could take the editor down.
- * Rotation and the crop to a shape are drawn here too; [setShowOriginal] shows the untouched clip
- * for the before/after compare.
+ * Rotation and the crop to a shape are drawn here too, and the Detail tools (sharpen, vignette,
+ * grain, R 1.23.17) with the same shader code the saved video uses ([VideoFinish]);
+ * [setShowOriginal] shows the untouched clip for the before/after compare.
  */
 internal class GradedVideoView(context: Context) : GLSurfaceView(context) {
     /** Called on the main thread with the surface the player should draw into, or null when it's gone. */
@@ -43,6 +45,12 @@ internal class GradedVideoView(context: Context) : GLSurfaceView(context) {
         requestRender()
     }
 
+    /** Sharpen, vignette and grain, drawn on every frame after the grade. */
+    fun setFinish(values: VideoFinish.Uniforms) {
+        queueEvent { renderer.finish = values }
+        requestRender()
+    }
+
     fun setShowOriginal(on: Boolean) {
         queueEvent { renderer.original = on }
         requestRender()
@@ -60,7 +68,11 @@ internal class GradedVideoView(context: Context) : GLSurfaceView(context) {
     /** The clip's displayed size, so the crop is measured on the real picture. */
     fun setVideoSize(width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
-        queueEvent { renderer.videoAspect = width.toFloat() / height }
+        queueEvent {
+            renderer.videoAspect = width.toFloat() / height
+            renderer.videoW = width
+            renderer.videoH = height
+        }
         requestRender()
     }
 
@@ -82,6 +94,9 @@ internal class GradedVideoView(context: Context) : GLSurfaceView(context) {
         var aspect: Float? = null
         var videoAspect = 1f
         var hdr = false
+        var finish = VideoFinish.Uniforms.OFF
+        var videoW = 1920
+        var videoH = 1080
 
         private var program = 0
         private var videoTex = 0
@@ -126,9 +141,11 @@ internal class GradedVideoView(context: Context) : GLSurfaceView(context) {
 
         override fun onDrawFrame(gl: GL10?) {
             val st = surfaceTexture ?: return
+            var frameNs = 0L
             runCatching {
                 st.updateTexImage()
                 st.getTransformMatrix(stMatrix)
+                frameNs = st.timestamp
             }
             pendingCube?.let { upload(it) }
             pendingCube = null
@@ -142,6 +159,18 @@ internal class GradedVideoView(context: Context) : GLSurfaceView(context) {
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uLutOn"), if (!original && lutSize > 1) 1f else 0f)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uN"), lutSize.toFloat().coerceAtLeast(2f))
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uHdr"), if (hdr) 1f else 0f)
+            val f = if (original) VideoFinish.Uniforms.OFF else finish
+            // The output's own size decides the grain size, as the saved (cropped, turned) video's does.
+            val turned = rotation == 90 || rotation == 270
+            val outW = (if (turned) videoH else videoW) * crop.first
+            val outH = (if (turned) videoW else videoH) * crop.second
+            val (cx, cy) = VideoFinish.grainCells(outW.toInt().coerceAtLeast(1), outH.toInt().coerceAtLeast(1))
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uVfSharpen"), f.sharpen)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uVfVignette"), f.vignetteStops)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uVfGrain"), f.grain)
+            GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "uVfCells"), cx, cy)
+            GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "uTexel"), 1f / videoW.coerceAtLeast(1), 1f / videoH.coerceAtLeast(1))
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uSeed"), VideoFinish.seed(frameNs / 1000L))
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, videoTex)
             GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "sVideo"), 0)
@@ -197,8 +226,10 @@ uniform mat4 uSt;
 uniform float uRot;
 uniform vec2 uCrop;
 varying vec2 vUv;
+varying vec2 vOut;
 void main() {
     gl_Position = vec4(aPos, 0.0, 1.0);
+    vOut = aPos * 0.5 + 0.5;
     // Output position -> the turned picture (cropped about its centre) -> the clip's own frame.
     vec2 o = 0.5 + (aPos * 0.5) * uCrop;
     vec2 s = o;
@@ -209,10 +240,13 @@ void main() {
 }
 """
 
-        const val FRAGMENT = """
+        val FRAGMENT = """
 #extension GL_OES_EGL_image_external : require
 precision highp float;
 uniform samplerExternalOES sVideo;
+uniform vec2 uTexel;
+uniform float uSeed;
+varying vec2 vOut;
 uniform sampler2D sLut;
 uniform float uLutOn;
 uniform float uN;
@@ -239,11 +273,27 @@ vec3 pqToSdr(vec3 e) {
     rgb = rgb * (1.0 + rgb / 16.0) / (1.0 + rgb);
     return pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / 2.2));
 }
-void main() {
-    vec3 c = texture2D(sVideo, vUv).rgb;
+""" + VideoFinish.GLSL + """
+vec3 shown(vec2 uv) {
+    vec3 c = texture2D(sVideo, uv).rgb;
     if (uHdr > 0.5) c = pqToSdr(c);
-    if (uLutOn > 0.5) c = lut(c);
-    gl_FragColor = vec4(c, 1.0);
+    return c;
+}
+void main() {
+    vec3 c = shown(vUv);
+    // Sharpening compares each pixel with its neighbours one source pixel away; they're only read when it's on.
+    vec3 around = c;
+    if (uVfSharpen > 0.0) {
+        around = 0.25 * (shown(vUv + vec2(uTexel.x, 0.0)) + shown(vUv - vec2(uTexel.x, 0.0)) +
+            shown(vUv + vec2(0.0, uTexel.y)) + shown(vUv - vec2(0.0, uTexel.y)));
+    }
+    if (uLutOn > 0.5) {
+        vec3 g = lut(c);
+        // The detail moves with the grade, as in the saved video, where sharpening runs after the LUT.
+        around = around + (g - c);
+        c = g;
+    }
+    gl_FragColor = vec4(videoFinish(c, around, vOut, uSeed), 1.0);
 }
 """
 

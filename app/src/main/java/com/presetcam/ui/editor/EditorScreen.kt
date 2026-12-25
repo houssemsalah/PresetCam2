@@ -722,13 +722,13 @@ private fun TopBar(
         val canSave = state.source != null && !state.saving && (state.edited || state.session != null)
         if (state.saving) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(EditorColors.Accent).semantics { contentDescription = "Saving" },
+                Modifier.size(48.dp).clip(CircleShape).background(EditorColors.Accent).semantics { contentDescription = "Saving" },
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(strokeWidth = 2.dp, color = EditorColors.OnAccent, modifier = Modifier.size(18.dp))
             }
         } else {
-            AccentButton("Save", height = 44.dp, side = 22.dp, enabled = canSave, onClick = onSave)
+            AccentButton("Save", height = 48.dp, side = 22.dp, enabled = canSave, onClick = onSave)
         }
     }
 }

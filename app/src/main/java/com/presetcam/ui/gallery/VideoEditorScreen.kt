@@ -90,6 +90,7 @@ import com.presetcam.domain.Look
 import com.presetcam.domain.LookGroup
 import com.presetcam.domain.edit.EditTool
 import com.presetcam.domain.videoedit.VideoAspect
+import com.presetcam.domain.videoedit.VideoFinish
 import com.presetcam.domain.videoedit.VideoGrade
 import com.presetcam.domain.videoedit.VideoGradeBaker
 import com.presetcam.processing.ClipJoiner
@@ -197,6 +198,11 @@ fun VideoEditorScreen(
     LaunchedEffect(current?.aspect, current?.rotation, videoView) {
         val e = current ?: return@LaunchedEffect
         videoView?.setGeometry(e.rotation, e.aspect.ratio)
+    }
+    // Sharpen, vignette and grain are plain shader values, so they follow the finger with no wait.
+    LaunchedEffect(current?.grade, videoView) {
+        val e = current ?: return@LaunchedEffect
+        videoView?.setFinish(VideoFinish.uniforms(e.grade))
     }
     LaunchedEffect(hdr, videoView) { videoView?.setHdr(hdr) }
     LaunchedEffect(showOriginal, videoView) { videoView?.setShowOriginal(showOriginal) }
@@ -317,6 +323,7 @@ fun VideoEditorScreen(
                         VideoTab.LOOKS -> LookTools(current, frames) { edit = it }
                         VideoTab.LIGHT -> SliderTools(current, LIGHT_TOOLS) { edit = it }
                         VideoTab.COLOUR -> SliderTools(current, COLOUR_TOOLS) { edit = it }
+                        VideoTab.DETAIL -> SliderTools(current, DETAIL_TOOLS) { edit = it }
                         VideoTab.CROP -> CropTools(current) { edit = it }
                     }
                 }
@@ -339,13 +346,14 @@ fun VideoEditorScreen(
 }
 
 /** The editor's tool groups, in the photo editor's order with Trim first. */
-private enum class VideoTab(val label: String) { TRIM("Trim"), LOOKS("Looks"), LIGHT("Light"), COLOUR("Colour"), CROP("Crop") }
+private enum class VideoTab(val label: String) { TRIM("Trim"), LOOKS("Looks"), LIGHT("Light"), COLOUR("Colour"), DETAIL("Detail"), CROP("Crop") }
 
 @Composable
 private fun VideoTabs(selected: VideoTab, edit: QuickVideoEdit, onSelect: (VideoTab) -> Unit) {
+    // Six tabs: they share the width evenly and scroll on a narrow screen rather than squeeze.
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         VideoTab.entries.forEach { t ->
             val changed = when (t) {
@@ -353,6 +361,7 @@ private fun VideoTabs(selected: VideoTab, edit: QuickVideoEdit, onSelect: (Video
                 VideoTab.LOOKS -> edit.grade.lookOn
                 VideoTab.LIGHT -> edit.grade.lightOn
                 VideoTab.COLOUR -> edit.grade.colourOn
+                VideoTab.DETAIL -> edit.grade.detailOn
                 VideoTab.CROP -> edit.aspect != VideoAspect.ORIGINAL
             }
             Box(
@@ -360,7 +369,7 @@ private fun VideoTabs(selected: VideoTab, edit: QuickVideoEdit, onSelect: (Video
                     .background(if (t == selected) CamColors.Accent else Color.Transparent)
                     .clickable { onSelect(t) }
                     .semantics { contentDescription = t.label + if (changed) ", changed" else "" }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -506,6 +515,7 @@ private class GradeSlider(
 
 private val LIGHT_TOOLS = listOf(
     GradeSlider(EditTool.EXPOSURE, { it.exposure }) { g, v -> g.copy(exposure = v) },
+    GradeSlider(EditTool.BRIGHTNESS, { it.brightness }) { g, v -> g.copy(brightness = v) },
     GradeSlider(EditTool.CONTRAST, { it.contrast }) { g, v -> g.copy(contrast = v) },
     GradeSlider(EditTool.HIGHLIGHTS, { it.highlights }) { g, v -> g.copy(highlights = v) },
     GradeSlider(EditTool.SHADOWS, { it.shadows }) { g, v -> g.copy(shadows = v) },
@@ -520,7 +530,14 @@ private val COLOUR_TOOLS = listOf(
     GradeSlider(EditTool.VIBRANCE, { it.vibrance }) { g, v -> g.copy(vibrance = v) },
 )
 
-/** The photo editor's tool row and ruler: pick a tool, drag its value from -100 to +100. */
+/** Sharpen and grain run 0 to 100, vignette -100 (darker corners) to +100, as in the photo editor. */
+private val DETAIL_TOOLS = listOf(
+    GradeSlider(EditTool.SHARPEN, { it.sharpen }) { g, v -> g.copy(sharpen = v) },
+    GradeSlider(EditTool.VIGNETTE, { it.vignette }) { g, v -> g.copy(vignette = v) },
+    GradeSlider(EditTool.GRAIN, { it.grain }) { g, v -> g.copy(grain = v) },
+)
+
+/** The photo editor's tool row and ruler: pick a tool, drag its value (-100 to +100, or 0 to 100 for one-way tools). */
 @Composable
 private fun SliderTools(current: QuickVideoEdit, sliders: List<GradeSlider>, onChange: (QuickVideoEdit) -> Unit) {
     var selected by remember(sliders) { mutableStateOf(sliders.first().tool) }
@@ -534,7 +551,7 @@ private fun SliderTools(current: QuickVideoEdit, sliders: List<GradeSlider>, onC
                     key = s.tool.name,
                     icon = s.tool.icon(),
                     label = s.tool.label,
-                    value = if (v != 0) signed("$v", v.toFloat()) else null,
+                    value = if (v == 0) null else if (s.tool.bipolar) signed("$v", v.toFloat()) else "$v",
                     selected = s.tool == selected,
                     changed = v != 0,
                     onClick = { selected = s.tool },
@@ -545,9 +562,9 @@ private fun SliderTools(current: QuickVideoEdit, sliders: List<GradeSlider>, onC
         val shown = local.roundToInt()
         ValueRuler(
             label = slider.tool.label,
-            valueText = signed("$shown", shown.toFloat()),
+            valueText = if (slider.tool.bipolar) signed("$shown", shown.toFloat()) else "$shown",
             value = local,
-            low = -100f,
+            low = if (slider.tool.bipolar) -100f else 0f,
             high = 100f,
             default = 0f,
             snap = { it.roundToInt().toFloat() },

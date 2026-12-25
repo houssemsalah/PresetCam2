@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -222,16 +223,19 @@ internal fun ValueRuler(
         ) {
             Box(Modifier.width(48.dp), contentAlignment = Alignment.CenterStart) { leading?.invoke() }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Text(
-                    valueText,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = EditorColors.Ink,
-                    modifier = Modifier
+                // The row is only 28 dp tall, but the value's tap area is a full 48 x 48 dp, centred on it
+                // (the phone run measured it at 55 x 22 dp); the ruler keeps its place.
+                Box(
+                    Modifier
+                        .requiredHeight(48.dp)
+                        .widthIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(enabled = enabled && onType != null, onClickLabel = "Type the $label value") { onType?.invoke() }
                         .padding(horizontal = 8.dp),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(valueText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = EditorColors.Ink)
+                }
             }
             Box(Modifier.width(48.dp), contentAlignment = Alignment.CenterEnd) { trailing?.invoke() }
         }
