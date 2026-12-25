@@ -147,7 +147,7 @@ class PhotoPresetCaptureTest {
             shot("$case-saved")
             val fresh = presetCamImages().filter { it.id !in known }
             saved = if (fresh.isEmpty()) "none" else fresh.joinToString(" + ") { it.mime.substringAfter('/') } + " in ${ms / 1000.0}s"
-            if (fresh.isEmpty()) problems += "no new file in Pictures/PresetCam"
+            if (fresh.isEmpty()) problems += "no new file in Pictures/Lumora"
 
             val jpegs = fresh.filter { it.mime == "image/jpeg" && !it.name.contains("_BEST") && !it.name.contains("_original") }
             val dngs = fresh.filter { it.mime == "image/x-adobe-dng" }
@@ -355,14 +355,14 @@ class PhotoPresetCaptureTest {
 
     private class Saved(val id: Long, val uri: Uri, val name: String, val mime: String)
 
-    /** Every image in Pictures/PresetCam the app can see, newest first. */
+    /** Every image in Pictures/Lumora the app can see, newest first. */
     private fun presetCamImages(): List<Saved> {
         val out = mutableListOf<Saved>()
         Gallery.target.contentResolver.query(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE),
             "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
-            arrayOf("Pictures/PresetCam%"),
+            arrayOf("Pictures/Lumora%"),
             "${MediaStore.MediaColumns.DATE_ADDED} DESC",
         )?.use { c ->
             while (c.moveToNext()) {

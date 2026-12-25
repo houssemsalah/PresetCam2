@@ -126,7 +126,7 @@ class NewFeaturesTest {
             }
             check("Grid button shows the grid with a 'Today' header") {
                 click(By.desc("All photos"))
-                device.wait(Until.findObject(By.text("PresetCam photos")), 8_000) ?: error("grid title 'PresetCam photos' not shown after tapping All photos")
+                device.wait(Until.findObject(By.text("Lumora photos")), 8_000) ?: error("grid title 'Lumora photos' not shown after tapping All photos")
                 device.wait(Until.findObject(By.text("Today")), 8_000) ?: error("no 'Today' date header in the grid; texts: ${visibleText().take(200)}")
                 shot("grid")
                 // The first cell is the newest photo: ours.
@@ -215,7 +215,7 @@ class NewFeaturesTest {
                 waitFor("copy saved", 180_000) { !gallery().state.value.saving && presetCamImages().any { it !in known } }
                 pause(1500)
                 val fresh = presetCamImages().filter { it !in known }
-                val copy = fresh.firstOrNull() ?: error("no new image in Pictures/PresetCam")
+                val copy = fresh.firstOrNull() ?: error("no new image in Pictures/Lumora")
                 val dims = bounds(copy)
                 val after = fileInfo(uri) ?: error("original gone after Save copy")
                 shot("copy-saved")
@@ -695,7 +695,7 @@ class NewFeaturesTest {
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.MediaColumns._ID),
             "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
-            arrayOf("Pictures/PresetCam%"),
+            arrayOf("Pictures/Lumora%"),
             "${MediaStore.MediaColumns.DATE_ADDED} DESC",
         )?.use { c ->
             while (c.moveToNext()) out += ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0))
