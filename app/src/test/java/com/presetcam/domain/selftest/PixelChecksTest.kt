@@ -123,6 +123,16 @@ class PixelChecksTest {
     }
 
     @Test
+    fun partlyScrolledTargetsAreNotMeasuredAsSmall() {
+        val screen = ScreenInfo(1080, 2400, 3f)
+        val row = UiNode(0, 2313, 1080, 2400, clickable = true, name = "Auto lens switching", text = null, clipped = true)
+        val whole = UiNode(0, 900, 1080, 1100, clickable = true, name = "Grid", text = null)
+        val j = UxRules.check("TAP", listOf(row, whole), screen, null)
+        assertEquals(CaseStatus.PASS, j.status)
+        assertEquals(1.0, j.metrics["partly_scrolled_targets"])
+    }
+
+    @Test
     fun photoVerdicts() {
         val ok = Verdicts.photo("Photo 1x", PhotoFacts(saved = true, widthPx = 4000, heightPx = 3000, summary = PixelStats.summary(chart, w, h), shutterToSavedMs = 600), Severity.P0)
         assertEquals(ok.problems.toString(), CaseStatus.PASS, ok.status)

@@ -1579,8 +1579,8 @@ fun CameraScreen(
     SelfTestOverlay(viewModel)
 }
 
-/** The status marks' row above the photo. */
-private val QUICK_BAR_HEIGHT = 40.dp
+/** The status marks' row above the photo: 48 dp so the preset name is a full-size tap target (it was 40). */
+private val QUICK_BAR_HEIGHT = 48.dp
 
 /** Where the 3:4 photo starts under the status bar (design 02: 64 dp from the top, under a 36 dp status bar). */
 private val PHOTO_TOP = 28.dp

@@ -12,9 +12,10 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * HDR merge of an exposure bracket by exposure fusion (Mertens, Kautz and Van Reeth): each
- * pixel takes most from the frames where it is well exposed and has local contrast, so the
- * darker frame supplies the highlights and the brighter one the shadows. No radiometric model is
+ * HDR merge of an exposure bracket by exposure fusion (Mertens, Kautz and Van Reeth), anchored
+ * on the reference: the normal exposure stays the photo, the darker frame supplies only what the
+ * reference clips and the brighter one only what it loses in black, so a scene with no clipping
+ * keeps its contrast instead of turning grey. No radiometric model is
  * needed, which suits JPEG frames that the camera has already tone mapped.
  *
  * Frames are aligned with exposure-invariant bitmaps ([Aligner.alignExposures]); a frame is
@@ -42,6 +43,21 @@ object ExposureFusion {
     private const val CLIP_LOW = 0.03f
     /** Guided-filter regulariser: edges with less brightness change than about 0.03 are smoothed over. */
     private const val GUIDE_EPS = 1e-3f
+
+    // Reference-anchored weights. Plain Mertens fusion prefers every pixel near mid-grey, so in a
+    // room with nothing clipped it pulled white walls down to grey and lifted the blacks: the phone
+    // run's HDR merge photo had its brightest 1% at 155 of 255, flat and hazy next to Daily. Samsung
+    // and Apple keep the normal exposure as the photo and borrow from the other frames only where it
+    // fails, which is what these do.
+    /** Reference brightness where it starts handing over to the darker frame, and where that is done. */
+    private const val REF_FADE_HIGH = 0.9f
+    private const val NEED_HIGH_START = 0.82f
+    private const val NEED_HIGH_END = 0.97f
+    /** Reference brightness below which the brighter frame is asked for (near black). */
+    private const val NEED_LOW_START = 0.04f
+    private const val NEED_LOW_END = 0.16f
+    private const val REF_FADE_LOW = 0.1f
+    private const val REF_SHADOW_FLOOR = 0.35f
 
     fun fuse(exposures: List<Exposure>, referenceIndex: Int): ArgbFrame {
         require(exposures.isNotEmpty() && referenceIndex in exposures.indices) { "No reference frame" }
@@ -154,7 +170,16 @@ object ExposureFusion {
                 val l = v[i]
                 val lap = abs(4f * l - v[y * w + max(x - 1, 0)] - v[y * w + min(x + 1, w - 1)] -
                     v[max(y - 1, 0) * w + x] - v[min(y + 1, h - 1) * w + x])
-                val wellExposed = exp(-((l - 0.5f) * (l - 0.5f)) / (2f * WELL_EXPOSED_SIGMA * WELL_EXPOSED_SIGMA))
+                val ref = refLuma.values[i]
+                val wellExposed = when {
+                    // The reference is the photo: it keeps full weight across its usable range and
+                    // gives way only where it runs into clipping or deep black.
+                    isReference -> (1f - smooth(REF_FADE_HIGH, 1f, l)) * (REF_SHADOW_FLOOR + (1f - REF_SHADOW_FLOOR) * smooth(0f, REF_FADE_LOW, l))
+                    // The darker frame is asked for only where the reference is close to clipping,
+                    // the brighter one only where the reference is near black.
+                    evFromReference < 0f -> gaussian(l) * smooth(NEED_HIGH_START, NEED_HIGH_END, ref)
+                    else -> gaussian(l) * (1f - smooth(NEED_LOW_START, NEED_LOW_END, ref))
+                }
                 var wgt = wellExposed * (lap + CONTRAST_FLOOR)
                 if (!isReference && moved(l, refLuma.values[i], gain)) wgt = 0f
                 out[i] = max(wgt, if (isReference) MIN_WEIGHT * 10f else 0f)
@@ -179,6 +204,13 @@ object ExposureFusion {
             predicted !in CLIP_LOW..CLIP_HIGH -> false
             else -> abs(stopsFrom(ref.coerceAtLeast(1e-4f))) > GHOST_STOPS
         }
+    }
+
+    private fun gaussian(l: Float): Float = exp(-((l - 0.5f) * (l - 0.5f)) / (2f * WELL_EXPOSED_SIGMA * WELL_EXPOSED_SIGMA))
+
+    private fun smooth(edge0: Float, edge1: Float, x: Float): Float {
+        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
     }
 
     private fun normalise(maps: List<Plane>) {

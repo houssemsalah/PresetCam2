@@ -120,6 +120,7 @@ class ScreenReader(
                         textOverflow = overflow,
                         fontSp = sp,
                         tag = n.config.getOrNull(SemanticsProperties.TestTag),
+                        clipped = n.size.width > b.width + 1f || n.size.height > b.height + 1f,
                     )
                 }
             }

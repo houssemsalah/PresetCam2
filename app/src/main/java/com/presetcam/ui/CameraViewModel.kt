@@ -1264,7 +1264,11 @@ class CameraViewModel(
             ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
             focusFirst = com.presetcam.domain.capture.BurstPolicy.focusFirst(settings.focusFirst, burstFrame),
             autoIsoMax = settings.autoIsoMax,
-            autoSlowestNanos = if (settings.autoSlowestShutter > 0) 1_000_000_000L / settings.autoSlowestShutter else 0L,
+            autoSlowestNanos = com.presetcam.domain.TeleShutter.slowestAutoNanos(
+                plan.equivalentFocalMm,
+                if (settings.autoSlowestShutter > 0) 1_000_000_000L / settings.autoSlowestShutter else 0L,
+                plan.preset.onTripod,
+            ),
             planned = com.presetcam.domain.PlannedCapture.of(plan),
         )
     }

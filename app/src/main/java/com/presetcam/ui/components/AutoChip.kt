@@ -14,6 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,17 +35,25 @@ import com.presetcam.ui.theme.CamColors
 fun AutoChip(decision: AutoDecision, onKeep: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            "AUTO  ${decision.summary()}",
-            color = Color.White,
-            fontSize = 12.sp,
-            modifier = Modifier
+        // The tap area is 48 dp tall around the 27 dp chip (the phone run measured 233 x 27).
+        Box(
+            Modifier
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(CamColors.Scrim)
                 .clickable(onClickLabel = if (open) "Hide why" else "Show why") { open = !open }
-                .padding(horizontal = 12.dp, vertical = 6.dp)
                 .semantics { contentDescription = "Smart Auto: ${decision.summary()}" },
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "AUTO  ${decision.summary()}",
+                color = Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CamColors.Scrim)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
         AnimatedVisibility(open) {
             Column(
                 Modifier

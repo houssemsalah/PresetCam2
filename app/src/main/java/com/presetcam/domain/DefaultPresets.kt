@@ -132,14 +132,20 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** Wide scenes: hyperfocal focus (sharp from near to far), highlights protected, level on. */
+    /**
+     * Wide scenes: highlights protected, level on. Focus is auto: the phone run's Landscape photo
+     * of a chair about a metre away came out completely soft, because hyperfocal focus on this
+     * large, bright sensor is only sharp from about 1.5 m and only at small viewing sizes. Autofocus
+     * finds the far scene in a real landscape and the subject in anything closer. Hyperfocal stays
+     * one tap away in the preset editor.
+     */
     val LANDSCAPE: CameraPreset = CameraPreset(
         id = "builtin.landscape",
         name = "Landscape",
         category = PresetCategory.LANDSCAPE,
         photoFormat = PhotoFormat.RAW_JPEG,
         exposure = ExposureSettings(evThirds = -1),
-        focus = FocusSetting.Hyperfocal,
+        focus = FocusSetting.Auto,
         subject = SubjectHint.STATIC,
         look = Look.NATURAL,
         options = PresetOptions(showLevel = true),

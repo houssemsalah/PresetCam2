@@ -21,6 +21,8 @@ data class UiNode(
     val contrast: Double? = null,
     /** Test tag, for the report. */
     val tag: String? = null,
+    /** True when a scrolling list or the screen edge cuts part of it off, so its bounds show only the visible part. */
+    val clipped: Boolean = false,
 ) {
     val width: Int get() = right - left
     val height: Int get() = bottom - top
@@ -76,13 +78,18 @@ object UxRules {
             }
             "TAP" -> {
                 val min = (MIN_TARGET_DP - TARGET_LEEWAY_DP) * screen.density
-                val small = targets.filter { it.width < min || it.height < min }
+                // A control half scrolled out of a list measures only its visible part (the phone run
+                // read a 48 dp settings row as 29 dp), so only whole controls count.
+                val partial = targets.count { it.clipped }
+                val small = targets.filter { !it.clipped && (it.width < min || it.height < min) }
+                metrics["partly_scrolled_targets"] = partial.toDouble()
+                if (partial > 0) remarks += "$partial tap targets were partly scrolled out of view and not measured"
                 small.take(MAX_LISTED).forEach {
                     problems += "${it.describe} is %s x %s dp".format(Locale.US, dp(it.width, screen), dp(it.height, screen))
                 }
                 if (small.size > MAX_LISTED) problems += "and ${small.size - MAX_LISTED} more"
                 metrics["small_targets"] = small.size.toDouble()
-                metrics["smallest_target_dp"] = targets.minOfOrNull { minOf(it.width, it.height) / screen.density.toDouble() } ?: 0.0
+                metrics["smallest_target_dp"] = targets.filter { !it.clipped }.minOfOrNull { minOf(it.width, it.height) / screen.density.toDouble() } ?: 0.0
                 if (small.isNotEmpty()) flag(if (small.size > 3) CaseStatus.FAIL else CaseStatus.WARN, Severity.P2)
                 "${targets.size} tap targets, ${small.size} under 48 dp"
             }

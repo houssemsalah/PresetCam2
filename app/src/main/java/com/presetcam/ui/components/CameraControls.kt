@@ -380,7 +380,7 @@ fun ZoomPills(
     val turn = LocalIconRotation.current
     Row(
         modifier = modifier.padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         stops.forEach { stop ->
@@ -390,13 +390,13 @@ fun ZoomPills(
             val text = if (active && !exact) formatZoom(current) else LensMap.label(stop.zoom) + if (active) "x" else ""
             val spoken = "Zoom ${LensMap.label(stop.zoom)}x" +
                 if (crop) ", crop of the ${LensMap.label(stop.lensZoomBase)}x lens" else ", lens"
+            // The tap area is 48 x 48 dp (the phone run measured 42 x 34); the pill drawn inside it
+            // keeps its 34 dp look.
             Box(
                 modifier = Modifier
-                    // Widens when large phone text needs the room (R-046).
-                    .height(34.dp)
-                    .widthIn(min = 42.dp)
+                    .height(48.dp)
+                    .widthIn(min = 48.dp)
                     .clip(CircleShape)
-                    .background(if (active) Color.White else Color.Transparent)
                     .combinedClickable(
                         role = Role.Button,
                         onClickLabel = spoken,
@@ -406,10 +406,19 @@ fun ZoomPills(
                     .semantics {
                         contentDescription = spoken
                         selected = active
-                    }
-                    .padding(horizontal = ZOOM_TEXT_INSET),
+                    },
                 contentAlignment = Alignment.Center,
             ) {
+              Box(
+                // Widens when large phone text needs the room (R-046).
+                Modifier
+                    .height(34.dp)
+                    .widthIn(min = 42.dp)
+                    .clip(CircleShape)
+                    .background(if (active) Color.White else Color.Transparent)
+                    .padding(horizontal = ZOOM_TEXT_INSET),
+                contentAlignment = Alignment.Center,
+              ) {
                 Text(
                     text = text,
                     color = when {
@@ -423,6 +432,7 @@ fun ZoomPills(
                     maxLines = 1,
                     modifier = Modifier.rotateWithPhone(turn),
                 )
+              }
             }
         }
     }
