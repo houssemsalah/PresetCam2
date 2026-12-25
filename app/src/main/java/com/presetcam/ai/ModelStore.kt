@@ -40,10 +40,14 @@ class ModelStore(
     private val manifestUrl: String = MANIFEST_URL,
     folder: String = "models",
 ) {
-    private val dir: File = File(context.noBackupFilesDir, folder).apply { mkdirs() }
+    // R 1.23.17: made lazily. The store is built while the camera screen starts (the masks runner,
+    // the self-test hub), and making the folder or opening the preferences there read and wrote
+    // the disk on the main thread (MainThreadStrictModeTest). Every real use runs on Dispatchers.IO.
+    private val appContext: Context = context.applicationContext
+    private val dir: File by lazy { File(appContext.noBackupFilesDir, folder).apply { mkdirs() } }
     /** Cached copy of the model list. Not "manifest.json": 0.13 cached the old list there, with a model this runtime can't load. */
-    private val manifestCache: File = File(dir, "model-list-v2.json")
-    private val prefs = context.getSharedPreferences("model_store", Context.MODE_PRIVATE)
+    private val manifestCache: File by lazy { File(dir, "model-list-v2.json") }
+    private val prefs by lazy { appContext.getSharedPreferences("model_store", Context.MODE_PRIVATE) }
 
     /**
      * Offer models whose licence allows personal, non-commercial use only (spec B-32). Off by

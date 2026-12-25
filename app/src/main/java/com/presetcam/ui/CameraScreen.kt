@@ -1476,7 +1476,9 @@ fun CameraScreen(
 
         if (showControls) {
             // A tap on the photo above the sheet closes it.
-            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClickLabel = "Close controls") { showControls = false })
+            // Hidden from screen readers: the sheet's own Close button and Back do this for them, and a
+            // nameless full-screen button was what ControlLabelsTest found (R 1.23.17).
+            Box(Modifier.fillMaxSize().clearAndSetSemantics { }.clickable(interactionSource = null, indication = null) { showControls = false })
         }
         AnimatedVisibility(
             visible = showControls,

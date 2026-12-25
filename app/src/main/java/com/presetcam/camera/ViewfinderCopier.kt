@@ -34,17 +34,41 @@ class ViewfinderCopier(private val previewView: PreviewView) {
 
     /** A copy at most [maxWidth] pixels wide of what the viewfinder shows, or null when there is none. Call on the main thread. */
     suspend fun copy(maxWidth: Int): Bitmap? {
-        val surface = previewView.surfaceView()
+        val surface = previewView.surfaceView()?.takeIf { android.os.SystemClock.elapsedRealtime() >= pausedUntil }
             ?: return previewView.bitmap?.let { full -> withContext(Dispatchers.Default) { fit(full, maxWidth) } }
-        val plan = plan(surface, maxWidth) ?: return null
-        val source = surface.holder.surface
-        // The copy's pixels are allocated, and the copy is asked for, on a worker: on the CI emulator
-        // the allocation alone held the main thread for two frames in one copy in ten (R-080).
-        return withContext(Dispatchers.Default) {
-            val copied = request(source, plan) ?: return@withContext null
-            finish(copied, plan)
+        val plan = plan(surface, maxWidth)
+        val fast = plan?.let { p ->
+            val source = surface.holder.surface
+            // The copy's pixels are allocated, and the copy is asked for, on a worker: on the CI emulator
+            // the allocation alone held the main thread for two frames in one copy in ten (R-080).
+            withContext(Dispatchers.Default) {
+                request(source, p)?.let { copied -> finish(copied, p) }
+            }
         }
+        if (fast != null) {
+            failedInARow = 0
+            return fast
+        }
+        // R 1.23.17: a failed PixelCopy (the surface between buffers, or a buffer kind it can't read)
+        // gave the histogram, tracking, Smart Auto and the looks strip no frame at all
+        // (ViewfinderFrameCostTest). It now falls back to getBitmap, as a TextureView preview does,
+        // and stops trying PixelCopy for a while after several failures in a row.
+        failedInARow++
+        fallbacks++
+        if (failedInARow >= FAILS_BEFORE_PAUSE) pausedUntil = android.os.SystemClock.elapsedRealtime() + PAUSE_MS
+        return previewView.bitmap?.let { full -> withContext(Dispatchers.Default) { fit(full, maxWidth) } }
     }
+
+    /** Copies that fell back to getBitmap because PixelCopy gave nothing, for the tests and diagnostics. */
+    @Volatile var fallbacks: Int = 0
+        private set
+
+    /** The last PixelCopy result other than success, or null; for the tests and diagnostics. */
+    @Volatile var lastCopyError: Int? = null
+        private set
+
+    private var failedInARow = 0
+    private var pausedUntil = 0L
 
     /** The sizes for a copy, read from the views on the main thread. */
     private fun plan(surface: SurfaceView, maxWidth: Int): Plan? {
@@ -68,6 +92,7 @@ class ViewfinderCopier(private val previewView: PreviewView) {
                 if (result == PixelCopy.SUCCESS && cont.isActive) {
                     cont.resume(target)
                 } else {
+                    if (result != PixelCopy.SUCCESS) lastCopyError = result
                     target.recycle()
                     if (cont.isActive) cont.resume(null)
                 }
@@ -80,6 +105,8 @@ class ViewfinderCopier(private val previewView: PreviewView) {
     }
 
     internal companion object {
+        private const val FAILS_BEFORE_PAUSE = 3
+        private const val PAUSE_MS = 5_000L
         private val copyHandler: Handler by lazy {
             Handler(HandlerThread("ViewfinderCopy").apply { start() }.looper)
         }

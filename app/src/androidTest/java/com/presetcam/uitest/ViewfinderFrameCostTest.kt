@@ -131,7 +131,8 @@ class ViewfinderFrameCostTest {
             val (wholeMedian, _, _) = summary(whole)
             val text = "getBitmap ${ms(oldMedian)} ms median (p90 ${ms(oldP90)}, max ${ms(oldMax)}) on the main thread; " +
                 "ViewfinderCopier ${ms(median)} ms median (p90 ${ms(p90)}, max ${ms(max)}) on the main thread, " +
-                "${ms(wholeMedian)} ms until the copy is ready, $COPIES copies of $size ($mode)"
+                "${ms(wholeMedian)} ms until the copy is ready, $COPIES copies of $size ($mode); " +
+                "${copier.fallbacks} fell back to getBitmap (last PixelCopy error ${copier.lastCopyError ?: "none"})"
             // If the picture is off, say how: turned a quarter either way, or mirrored, and the surface's layout.
             var geometry = ""
             instrumentation.runOnMainSync {

@@ -84,8 +84,11 @@ class ControlLabelsTest {
                 pause(1500)
             }
         }
-        if (!device.hasObject(By.desc("Settings"))) device.findObject(By.res("quick_unfold"))?.click()
-        device.wait(Until.findObject(By.desc("Settings")), 5_000)?.let {
+        // The camera's own gear ("Camera settings", R 1.23.8) opens Settings; the controls sheet's
+        // Settings row sits at the end of a scrolling list, so it is only the fallback.
+        val settings = Pattern.compile("Camera settings|Settings")
+        if (!device.hasObject(By.desc(settings))) device.findObject(By.res("quick_unfold"))?.click()
+        device.wait(Until.findObject(By.desc(settings)), 5_000)?.let {
             it.click()
             pause(1800)
             // Every page of Settings, not only the first. A row cut by the list's edge is read on the

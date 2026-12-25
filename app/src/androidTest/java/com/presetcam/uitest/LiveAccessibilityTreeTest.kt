@@ -63,7 +63,7 @@ class LiveAccessibilityTreeTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor(45_000) { camera().uiState.value.cameraReady }
         pause(2500)
-        if (!device.hasObject(By.res("quick_bar"))) device.findObject(By.res("quick_unfold"))?.click()
+        if (!device.hasObject(By.res("quick_bar")) && !device.hasObject(By.res("controls_sheet"))) device.findObject(By.res("quick_unfold"))?.click()
         pause(2000)
 
         val problems = mutableListOf<String>()
@@ -130,7 +130,8 @@ class LiveAccessibilityTreeTest {
         if (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) == null) return false
         var p = n.parent
         while (p != null) {
-            if (p.config.getOrNull(SemanticsProperties.TestTag) == "quick_bar") return true
+            // The quick bar became the controls sheet in the One UI 9 camera (it opens from "Show controls").
+            if (p.config.getOrNull(SemanticsProperties.TestTag).let { it == "quick_bar" || it == "controls_sheet" }) return true
             p = p.parent
         }
         return false
