@@ -197,15 +197,16 @@ jobs:
           name: presetcam-apks
           path: apks
 
-      # One pre-release per branch, replaced on every push, holding the debug APK as a single file:
-      # tap it on the phone and install, no zip to extract.
+      # One pre-release per version, holding the debug APK as a single file: tap it on the phone and
+      # install, no zip to extract. A new version gets a new release, so an older link keeps its APK;
+      # a push that keeps the version replaces only that version's own release.
       - name: Publish the debug APK
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}
         run: |
           VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
-          TAG="apk-$(echo "$BRANCH" | tr '/' '-')"
+          TAG="apk-$VERSION"
           FILE="PresetCam-$VERSION-debug.apk"
           cp apks/debug/app-debug.apk "$RUNNER_TEMP/$FILE"
           gh release delete "$TAG" --cleanup-tag --yes || true
