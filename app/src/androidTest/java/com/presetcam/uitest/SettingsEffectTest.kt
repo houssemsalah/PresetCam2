@@ -269,7 +269,13 @@ class SettingsEffectTest {
                 if (c.option == null && c.field != "ultraHdrPriority") {
                     "switch ${checkedOf(obj)}"
                 } else {
-                    val text = rowText(obj)
+                    var text = rowText(obj)
+                    if (!text.contains(r.changedTo)) {
+                        // A row at the list's edge can show its title with its value line cut off
+                        // below (or above) the screen, which UiAutomator then leaves out. Bring the
+                        // row towards the middle and read it again.
+                        text = rowText(centred(obj, c.title))
+                    }
                     if (text.contains(r.changedTo)) "shows ${r.changedTo}" else "shows '$text'"
                 }
             }.getOrElse { "row not found: ${it.message}" }
@@ -828,6 +834,17 @@ class SettingsEffectTest {
     }
 
     /** All text of a row: its own (merged) text and that of its parent's children. */
+    /** [obj] moved a quarter of the screen towards the middle, found again by its [title]. */
+    private fun centred(obj: UiObject2, title: String): UiObject2 {
+        val w = device.displayWidth
+        val h = device.displayHeight
+        val y = runCatching { obj.visibleBounds.centerY() }.getOrDefault(h / 2)
+        if (y > h / 2) device.swipe(w / 2, (h * 0.70).toInt(), w / 2, (h * 0.45).toInt(), 20)
+        else device.swipe(w / 2, (h * 0.40).toInt(), w / 2, (h * 0.65).toInt(), 20)
+        SystemClock.sleep(ROW_SETTLE_MS)
+        return device.wait(Until.findObject(By.textStartsWith(title)), ROW_SETTLE_MS) ?: obj
+    }
+
     private fun rowText(obj: UiObject2): String {
         val parts = mutableListOf<String>()
         fun collect(o: UiObject2, depth: Int) {

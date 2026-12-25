@@ -40,7 +40,7 @@ import org.junit.runner.RunWith
 /**
  * Register photo preset cases on the emulator: each preset is chosen from the preset strip the
  * way a person would, a photo is taken, and the saved files are checked (JPEG decodes, plausible
- * size, EXIF orientation and camera model, the app's "PresetCam preset: <name>" tag, a DNG for
+ * size, EXIF orientation and camera model, the app's "Lumora preset: <name>" tag, a DNG for
  * RAW presets or the planner's documented fallback when this camera has no RAW).
  *
  * Back camera: P01 P02 P04 P06 P10 P11 P12 P14 P15 P16 P44 P46 P47 P48 P51.
@@ -176,7 +176,7 @@ class PhotoPresetCaptureTest {
                     if (exif.getAttribute(ExifInterface.TAG_ORIENTATION) == null) problems += "no EXIF orientation"
                     if (exif.getAttribute(ExifInterface.TAG_MODEL) == null && exif.getAttribute(ExifInterface.TAG_MAKE) == null) problems += "no EXIF make/model"
                     val description = exif.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION)
-                    val expected = "PresetCam preset: ${plan?.preset?.name ?: preset.name}"
+                    val expected = "Lumora preset: ${plan?.preset?.name ?: preset.name}"
                     tag = description ?: "missing"
                     if (description != expected) problems += "preset tag '${description ?: "missing"}', expected '$expected'"
                 }
