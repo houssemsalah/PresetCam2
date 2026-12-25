@@ -46,6 +46,9 @@ object Motion {
     /** Values that follow a sensor (a level or a sweep guide): short enough to read as live. */
     const val FOLLOW_MS = 90
 
+    /** The tracking box's glide from one tracker step to the next (steps come about every 33 ms). */
+    const val TRACK_GLIDE_MS = 40
+
     /** A control dragged by the finger: stiff, so it stays under the finger with no visible lag. */
     const val FINGER_STIFFNESS = 2200f
 

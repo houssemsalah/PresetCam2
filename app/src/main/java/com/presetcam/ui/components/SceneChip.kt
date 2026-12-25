@@ -3,7 +3,6 @@ package com.presetcam.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,6 +54,7 @@ import com.presetcam.ui.halo.SuggestionPill
 import com.presetcam.ui.theme.Accents
 import com.presetcam.ui.theme.CamColors
 import com.presetcam.ui.theme.motionTween
+import com.presetcam.ui.theme.rememberReduceMotion
 import com.presetcam.ui.theme.Motion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -107,8 +107,9 @@ fun TrackingOverlay(tracking: TrackingUi?, modifier: Modifier = Modifier) {
     val cy = remember { Animatable(target.cy) }
     val bw = remember { Animatable(target.w) }
     val bh = remember { Animatable(target.h) }
+    val reduceMotion = rememberReduceMotion()
     LaunchedEffect(target) {
-        val glide = tween<Float>(TRACK_GLIDE_MS, easing = LinearEasing)
+        val glide = motionTween<Float>(reduceMotion, Motion.TRACK_GLIDE_MS, LinearEasing)
         launch { cx.animateTo(target.cx, glide) }
         launch { cy.animateTo(target.cy, glide) }
         launch { bw.animateTo(target.w, glide) }
@@ -152,4 +153,3 @@ fun TrackingOverlay(tracking: TrackingUi?, modifier: Modifier = Modifier) {
 }
 
 private const val GROUP_CHIP_MS = 4_000L
-private const val TRACK_GLIDE_MS = 40

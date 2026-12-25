@@ -121,6 +121,7 @@ class FullTestHub(
             planVersion = FullTestPlan.VERSION,
             caseCount = plan.size,
             phoneAtStart = phoneState(),
+            buildNote = if (BuildConfig.DEBUG) DEBUG_BUILD_NOTE else "",
         )
     }
 
@@ -405,6 +406,8 @@ class FullTestHub(
         const val CHART_W = 384
         const val CHART_H = 288
         const val SAMPLE_SIDE = 512
+        const val DEBUG_BUILD_NOTE = "Debug build: Android runs it without full compilation, so merges, edits and saving take several times longer " +
+            "than in the APK without \"debug\" in its name. Read every speed result here as too slow."
         const val PHOTO_SIDE = 1024
         const val CROP = 1024
         const val CROP_QUALITY = 95

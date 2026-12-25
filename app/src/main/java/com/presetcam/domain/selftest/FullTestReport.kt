@@ -135,6 +135,7 @@ object FullTestReport {
         appendLine("- **App:** ${info.appVersion}")
         appendLine("- **Phone:** ${info.device}, Android ${info.android}, screen ${info.screen}")
         if (info.phoneAtStart.isNotEmpty()) appendLine("- **Phone at start:** ${info.phoneAtStart}")
+        if (info.buildNote.isNotEmpty()) appendLine("- **Build:** ${info.buildNote}")
         x.phoneNow?.let { appendLine("- **Phone now:** $it") }
         span(snap).takeIf { it.isNotEmpty() }?.let { appendLine("- **Time:** ${duration(snap.activeMs)} of testing, $it") }
         appendLine("- **Results:** ${c.pass} pass, ${c.warn} warning, ${c.fail} fail, ${c.error} error, ${c.skip} skipped")
@@ -296,6 +297,7 @@ object FullTestReport {
         append("<span class=\"FAIL\">${c.fail} fail</span>, <span class=\"ERROR\">${c.error} error</span>, <span class=\"SKIP\">${c.skip} skipped</span></p>")
         if (info.phoneAtStart.isNotEmpty()) append("<p class=meta>Phone at start: ${esc(info.phoneAtStart)}")
         x.phoneNow?.let { append("<br>Phone now: ${esc(it)}") }
+        if (info.buildNote.isNotEmpty()) append("<p class=meta><b>${esc(info.buildNote)}</b>")
         span(snap).takeIf { it.isNotEmpty() }?.let { append("<br>Time: ${esc(it)}") }
         append("</p>")
         snap.note?.let { append("<p>${esc(it)}</p>") }

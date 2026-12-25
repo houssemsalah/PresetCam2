@@ -267,6 +267,14 @@ private fun Summary(hub: FullTestHub, snap: RunSnapshot?, counts: com.presetcam.
                 style = HaloType.Body,
                 color = CamColors.TextSoft,
             )
+            if (com.presetcam.BuildConfig.DEBUG) {
+                Text(
+                    "This is the debug build. Android doesn't fully compile it, so merges, edits and saving run several times slower " +
+                        "and every speed result comes out too slow. For a real run, install PresetCam-${com.presetcam.BuildConfig.VERSION_NAME}.apk (the one without \"debug\").",
+                    style = HaloType.Body,
+                    color = Color(0xFFFFC46B),
+                )
+            }
             return@Column
         }
         Text("${counts.done} of ${counts.total}", style = HaloType.Display, color = Color.White, modifier = Modifier.testTag("selftest_progress"))

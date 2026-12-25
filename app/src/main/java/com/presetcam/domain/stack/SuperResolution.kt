@@ -1,5 +1,6 @@
 package com.presetcam.domain.stack
 
+import com.presetcam.domain.image.Plane
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -72,6 +73,10 @@ object SuperResolution {
     fun align(reference: ArgbFrame, frame: ArgbFrame, scale: Int = ALIGN_SCALE): OffsetField =
         Aligner.align(reference.luma(scale), frame.luma(scale), scale)
 
+    /** As [align], with the reference's luma worked out once for the whole burst ([referenceLuma] at [scale]). */
+    fun align(referenceLuma: Plane, frame: ArgbFrame, scale: Int = ALIGN_SCALE): OffsetField =
+        Aligner.align(referenceLuma, frame.luma(scale), scale)
+
     /** Luma block size alignment runs on. */
     const val ALIGN_SCALE: Int = 2
 
@@ -101,12 +106,27 @@ object SuperResolution {
         val geometry = Geometry(reference, sources, scale, w, h, ow, oh, noiseSigma, out)
 
         val starts = (0 until oh step stripRows).toList()
-        val stats = if (threads <= 1 || starts.size <= 1) {
-            starts.map { y0 -> strip(geometry, y0, min(oh, y0 + stripRows)) }
-        } else {
-            val pool = Executors.newFixedThreadPool(min(threads, starts.size))
+        // One accumulator per worker, reused strip after strip (R 1.23.9). A fresh 9 MB array per
+        // strip meant about 400 MB of large allocations per photo next to a nearly full 512 MB heap:
+        // on the S25 Ultra the collector ran between strips and the splat took 10.6 s, against
+        // 1.6 s on a desktop with the same frames.
+        val workers = if (threads <= 1 || starts.size <= 1) 1 else min(threads, starts.size)
+        val buffers = java.util.concurrent.ArrayBlockingQueue<FloatArray>(workers)
+        repeat(workers) { buffers.add(FloatArray(stripRows * ow * 4)) }
+        fun run(y0: Int): StripStats {
+            val acc = buffers.take()
             try {
-                starts.map { y0 -> pool.submit(Callable { strip(geometry, y0, min(oh, y0 + stripRows)) }) }.map { it.get() }
+                return strip(geometry, y0, min(oh, y0 + stripRows), acc)
+            } finally {
+                buffers.put(acc)
+            }
+        }
+        val stats = if (workers == 1) {
+            starts.map(::run)
+        } else {
+            val pool = Executors.newFixedThreadPool(workers)
+            try {
+                starts.map { y0 -> pool.submit(Callable { run(y0) }) }.map { it.get() }
             } finally {
                 pool.shutdown()
             }
@@ -170,12 +190,12 @@ object SuperResolution {
     }
 
     /** Output rows [y0] until [y1]: splats every source onto them and writes the finished pixels. */
-    private fun strip(g: Geometry, y0: Int, y1: Int): StripStats {
+    private fun strip(g: Geometry, y0: Int, y1: Int, acc: FloatArray): StripStats {
         val rows = y1 - y0
         val ow = g.ow
         val radius = g.radius
         // Red, green, blue and weight side by side: one cache line per output pixel's four sums.
-        val acc = FloatArray(rows * ow * 4)
+        java.util.Arrays.fill(acc, 0, rows * ow * 4, 0f)
         // The Gaussian is separable: one weight per column and per row of the footprint.
         val wxs = FloatArray(2 * radius + 1)
         val wys = FloatArray(2 * radius + 1)

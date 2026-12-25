@@ -297,11 +297,12 @@ class StackProcessor(
         // at a time: a decode briefly holds a 50 MB bitmap and a 50 MB pixel array, and three at
         // once would not fit in the 512 MB heap next to the frames already held.
         val decodeLock = kotlinx.coroutines.sync.Mutex()
+        val referenceLuma = reference.luma(SuperResolution.ALIGN_SCALE)
         val others = coroutineScope {
             kept.filter { it != referenceIndex }.map { i ->
                 async(Dispatchers.Default) {
                     val frame = decodeLock.withLock { decode(shots[i]) }
-                    if (frame.width != reference.width || frame.height != reference.height) null else SuperResolution.Aligned(frame, SuperResolution.align(reference, frame))
+                    if (frame.width != reference.width || frame.height != reference.height) null else SuperResolution.Aligned(frame, SuperResolution.align(referenceLuma, frame))
                 }
             }.awaitAll().filterNotNull()
         }

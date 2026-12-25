@@ -162,6 +162,8 @@ data class RunInfo(
     val caseCount: Int,
     /** Battery level, charging and temperature when the run started. */
     val phoneAtStart: String = "",
+    /** Set when the run is on the debuggable build, whose speed results are several times too slow. */
+    val buildNote: String = "",
 )
 
 /** The run as it is saved after every case. [results] holds every case that ended. */
