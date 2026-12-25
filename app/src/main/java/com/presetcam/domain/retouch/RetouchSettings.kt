@@ -78,6 +78,9 @@ data class RetouchSettings(
                 teeth = teeth.coerceIn(0, MAX) / MAX.toFloat(),
                 slim = slimFace.coerceIn(0, MAX) / MAX.toFloat(),
                 bigEyes = enlargeEyes.coerceIn(0, MAX) / MAX.toFloat(),
+                spots = blemishes.coerceIn(0, MAX) / MAX.toFloat(),
+                tone = evenTone.coerceIn(0, MAX) / MAX.toFloat(),
+                texture = texture.coerceIn(0, MAX) / MAX.toFloat(),
             )
         }
 

@@ -2,6 +2,7 @@ package com.presetcam.processing
 
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
+import com.presetcam.domain.FaceTools
 import com.presetcam.domain.GradeParams
 import com.presetcam.domain.Look
 import com.presetcam.domain.look.LookLuts
@@ -43,6 +44,9 @@ internal class FilterProgram(external: Boolean) {
     private val uUnderEye: Int = GLES20.glGetUniformLocation(program, "uUnderEye")
     private val uEyeClarity: Int = GLES20.glGetUniformLocation(program, "uEyeClarity")
     private val uTeeth: Int = GLES20.glGetUniformLocation(program, "uTeeth")
+    private val uSpots: Int = GLES20.glGetUniformLocation(program, "uSpots")
+    private val uEvenTone: Int = GLES20.glGetUniformLocation(program, "uEvenTone")
+    private val uKeepTexture: Int = GLES20.glGetUniformLocation(program, "uKeepTexture")
     private val uSlim: Int = GLES20.glGetUniformLocation(program, "uSlim")
     private val uBigEyes: Int = GLES20.glGetUniformLocation(program, "uBigEyes")
     private val uTexture: Int = GLES20.glGetUniformLocation(program, "sTexture")
@@ -161,8 +165,12 @@ internal class FilterProgram(external: Boolean) {
         val smoothStep = FilterShaders.SMOOTH_STEP_SHORT_SIDE * minOf(width, height)
         GLES20.glUniform2f(uSmoothTexel, smoothStep / width.coerceAtLeast(1), smoothStep / height.coerceAtLeast(1))
 
-        // Face tools need a face: without one (or on photos) they are simply off.
+        // Skin tools that need no face, only skin: spots, tone and how much texture is kept.
         val tools = grade.face
+        GLES20.glUniform1f(uSpots, tools.spots)
+        GLES20.glUniform1f(uEvenTone, tools.tone)
+        GLES20.glUniform1f(uKeepTexture, FaceTools.keepTexture(tools.texture))
+        // Face tools need a face: without one (or on photos) they are simply off.
         val shownFace = face?.takeIf { !tools.isOff && it.on > 0f }
         GLES20.glUniform1f(uFaceOn, shownFace?.on ?: 0f)
         if (shownFace != null) {

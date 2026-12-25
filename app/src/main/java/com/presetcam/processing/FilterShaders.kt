@@ -57,6 +57,9 @@ uniform vec2 uEyeL;
 uniform vec2 uEyeR;
 uniform vec2 uMouth;
 uniform float uUnderEye;
+uniform float uSpots;
+uniform float uEvenTone;
+uniform float uKeepTexture;
 uniform float uEyeClarity;
 uniform float uTeeth;
 uniform float uSlim;
@@ -178,40 +181,78 @@ void main() {
     // on 8 directions at 2 distances, weighted by luminance similarity, so edges stay sharp.
     // (12 directions cost 24 reads and 24 skin tests per skin pixel, every frame; with the
     // phone's own Portrait blur running too, that heated the S25 Ultra into saving power.)
-    if (uSmooth > 0.0) {
+    if (uSmooth > 0.0 || uSpots > 0.0 || uEvenTone > 0.0) {
         // Dark, low-chroma pixels inside the skin range are usually beard, stubble, brows or hair
         // edges: they are left alone so facial hair keeps its texture.
         float sm = skinMask(src) * smoothstep(0.2, 0.32, dot(src, LUMA));
         if (sm > 0.0) {
             vec3 acc = src;
             float wsum = 1.0;
+            // The plain skin average around the pixel (no edge weighting), for spots and tone: an
+            // edge-aware average refuses to pull in what differs, which is exactly what a spot does.
+            vec3 around = src;
+            float asum = 1.0;
             for (int i = 0; i < 8; i++) {
                 float a = float(i) * 0.7853982 + 0.3926991;
                 vec2 dir = vec2(cos(a), sin(a)) * uSmoothTexel;
                 for (int j = 1; j <= 2; j++) {
                     vec3 c = texture2D(sTexture, uv + dir * float(j)).rgb;
                     float d = dot(c - src, LUMA);
-                    float wgt = exp(-d * d * 900.0) * skinMask(c);
+                    float sk = skinMask(c);
+                    float wgt = exp(-d * d * 900.0) * sk;
                     acc += c * wgt;
                     wsum += wgt;
+                    around += c * sk;
+                    asum += sk;
                 }
             }
-            // Keep 60% of the fine texture, like the photo's frequency-separation retouch, so the
-            // viewfinder never shows plastic skin the saved photo won't have. Neighbours outside
-            // the skin mask (hair, shirt, background) never bleed in, so edges get no halo.
+            // Neighbours outside the skin mask (hair, shirt, background) never bleed in, so edges
+            // get no halo.
             vec3 base = acc / wsum;
-            src = mix(src, base + 0.6 * (src - base), sm * uSmooth);
+            around /= asum;
+            // Spots (R 1.23.12, live preview was missing): a pixel clearly darker or redder than
+            // the skin around it is a spot and takes the surrounding skin's value.
+            float darker = dot(around - src, LUMA);
+            float redder = (src.r - src.g) - (around.r - around.g);
+            float spot = max(smoothstep(0.012, 0.05, darker), smoothstep(0.02, 0.08, redder));
+            src = mix(src, around, spot * sm * uSpots);
+            // Tone (also missing live): blotchy colour moves toward the surrounding skin's colour;
+            // brightness and texture are kept.
+            float ys = dot(src, LUMA);
+            vec3 evenChroma = mix(src - vec3(ys), around - vec3(dot(around, LUMA)), 0.8 * uEvenTone * sm);
+            src = vec3(ys) + evenChroma;
+            // Texture slider: how much pore-level detail goes back on top of the smoothing (0.6 at
+            // the default 70, like the photo's frequency-separation retouch, so the viewfinder
+            // never shows plastic skin the saved photo won't have).
+            src = mix(src, base + uKeepTexture * (src - base), sm * uSmooth);
         }
     }
     if (faceOn > 0.0) {
         float y = dot(src, LUMA);
-        // Under-eye: lift the dark, low-contrast skin just below each eye toward the cheeks.
+        // Under-eye (R 1.23.12): the dark circle is brought up to the cheek just below it, the way a
+        // retoucher does it. The old version sat too low and too wide (on the cheekbone) and mixed
+        // toward white, so in dim light it painted two flat grey patches. Now: a narrow band right
+        // under the eye; only pixels darker than the cheek are lifted, by no more than the
+        // difference; their colour moves toward the cheek's (circles lean blue or purple); skin
+        // texture stays because the lift is a gain, and lashes or the lid line stay dark.
         if (uUnderEye > 0.0) {
-            float m = max(
-                ellipse(q, uEyeL + down * 0.34 * faceD, across, down, 0.36 * faceD, 0.16 * faceD),
-                ellipse(q, uEyeR + down * 0.34 * faceD, across, down, 0.36 * faceD, 0.16 * faceD));
-            float lift = 0.16 * uUnderEye * m * skinMask(src) * (1.0 - smoothstep(0.35, 0.85, y)) * faceOn;
-            src += lift * (vec3(1.0, 0.97, 0.95) - src);
+            float mL = ellipse(q, uEyeL + down * 0.22 * faceD, across, down, 0.30 * faceD, 0.10 * faceD);
+            float mR = ellipse(q, uEyeR + down * 0.22 * faceD, across, down, 0.30 * faceD, 0.10 * faceD);
+            float m = max(mL, mR) * faceOn;
+            if (m > 0.0) {
+                vec2 c = (mL >= mR ? uEyeL : uEyeR) + down * 0.5 * faceD;
+                vec2 side = across * 0.12 * faceD;
+                vec3 cheek = (texture2D(sTexture, toTexture(c)).rgb + texture2D(sTexture, toTexture(c + side)).rgb +
+                    texture2D(sTexture, toTexture(c - side)).rgb) / 3.0;
+                float yc = dot(cheek, LUMA);
+                float gain = clamp((yc + 0.01) / (y + 0.01), 1.0, 1.0 + 0.7 * uUnderEye);
+                float notLash = smoothstep(0.35 * yc, 0.6 * yc, y);
+                float w = m * max(skinMask(src), 0.7 * skinMask(cheek)) * notLash;
+                vec3 lifted = src * mix(1.0, gain, 0.85 * uUnderEye);
+                float yl = dot(lifted, LUMA);
+                lifted = vec3(yl) + mix(lifted - vec3(yl), cheek - vec3(yc), 0.5 * uUnderEye);
+                src = mix(src, clamp(lifted, 0.0, 1.0), w);
+            }
         }
         // Eyes: more clarity (local contrast) and a touch of brightness inside the eye opening.
         if (uEyeClarity > 0.0) {
@@ -222,7 +263,10 @@ void main() {
                 vec3 blur = 0.25 * (
                     texture2D(sTexture, uv + vec2(uSmoothTexel.x, 0.0)).rgb + texture2D(sTexture, uv - vec2(uSmoothTexel.x, 0.0)).rgb +
                     texture2D(sTexture, uv + vec2(0.0, uSmoothTexel.y)).rgb + texture2D(sTexture, uv - vec2(0.0, uSmoothTexel.y)).rgb);
-                src += uEyeClarity * m * (1.2 * (src - blur) + 0.05 * smoothstep(0.25, 0.7, y));
+                // Detail below the noise floor is left alone, so dim light doesn't turn into grain.
+                vec3 detail = src - blur;
+                float floorK = smoothstep(0.01, 0.04, abs(dot(detail, LUMA)));
+                src += uEyeClarity * m * (0.9 * detail * floorK + 0.04 * smoothstep(0.25, 0.7, y));
             }
         }
         // Teeth: bright, low-colour pixels inside the mouth lose their yellow and lift a little;

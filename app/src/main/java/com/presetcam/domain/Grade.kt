@@ -204,18 +204,29 @@ data class FaceTools(
     val teeth: Float = 0f,
     val slim: Float = 0f,
     val bigEyes: Float = 0f,
+    /** Spot removal and even tone, 0..1: skin-only, previewed with the smoothing, no face needed. */
+    val spots: Float = 0f,
+    val tone: Float = 0f,
+    /** The Texture slider, 0..1: how much pore detail goes back on top of the smoothing. */
+    val texture: Float = DEFAULT_TEXTURE,
 ) {
     /** True when no face tool changes the picture. */
     val isOff: Boolean
-        get() = underEye < OFF_BELOW && eyes < OFF_BELOW && teeth < OFF_BELOW && slim < OFF_BELOW && bigEyes < OFF_BELOW
+        get() = underEye < OFF_BELOW && eyes < OFF_BELOW && teeth < OFF_BELOW && slim < OFF_BELOW && bigEyes < OFF_BELOW &&
+            spots < OFF_BELOW && tone < OFF_BELOW
 
     /** Every strength forced into 0..1. */
     fun normalized(): FaceTools = FaceTools(
         underEye.coerceIn(0f, 1f), eyes.coerceIn(0f, 1f), teeth.coerceIn(0f, 1f), slim.coerceIn(0f, 1f), bigEyes.coerceIn(0f, 1f),
+        spots.coerceIn(0f, 1f), tone.coerceIn(0f, 1f), texture.coerceIn(0f, 1f),
     )
 
     companion object {
         private const val OFF_BELOW: Float = 0.005f
+        const val DEFAULT_TEXTURE: Float = 0.7f
+
+        /** Share of fine texture the preview keeps: 0.6 at the default 70, like the photo's retouch. */
+        fun keepTexture(texture: Float): Float = 0.15f + 0.65f * texture.coerceIn(0f, 1f)
         val OFF: FaceTools = FaceTools()
     }
 }
