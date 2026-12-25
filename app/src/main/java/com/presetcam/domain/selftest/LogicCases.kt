@@ -23,6 +23,9 @@ object LogicCases {
         "motion" -> motion()
         "search" -> search()
         "original" -> original()
+        "track" -> case.params["speed"]?.toFloatOrNull()?.let { SmartCases.tracking(it, case.params["name"] ?: "Moving subject") }
+            ?: SmartCases.trackingStill()
+        "scene_timing" -> SmartCases.suggestionSteadiness()
         else -> CaseOutcome.skip("Unknown check", "The plan and the app disagree; update the app")
     }
 

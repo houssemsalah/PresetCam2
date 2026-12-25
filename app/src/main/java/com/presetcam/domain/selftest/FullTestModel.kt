@@ -100,6 +100,8 @@ enum class CaseExec {
     ROBUST_STORAGE,
     /** App rules checked on numbers alone (orientation, motion photos, search, Original); see LogicCases. */
     LOGIC,
+    /** The camera's scene labeller run on photos with a known scene and on ordinary scenes; see SmartCases. */
+    SCENE,
 }
 
 /** One test case of the plan. [params] tells the executor what to do; [config] is what the report shows. */

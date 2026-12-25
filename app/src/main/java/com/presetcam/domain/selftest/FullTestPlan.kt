@@ -688,6 +688,46 @@ object FullTestPlan {
             "Original comes first, with the phone's own colours", CaseExec.LOGIC, Severity.P1,
             params = mapOf("check" to "original"),
         ),
+    ) + smartCases()
+
+    /** The tracking box and the scene suggestions (R 1.23.9). */
+    private fun smartCases(): List<TestCase> = listOf(
+        Triple("TRK-01", 0.006f, "slow (a fifth of the frame a second)"),
+        Triple("TRK-02", 0.02f, "walking pace (more than half the frame a second)"),
+        Triple("TRK-03", 0.04f, "fast (more than the whole frame a second)"),
+    ).map { (id, speed, how) ->
+        TestCase(
+            id, TestArea.ENGINE, TestKind.PERFORMANCE, "Tracking box follows a subject moving $how",
+            listOf("Start tracking a textured subject on a textured background at the tracker's size (160 px)", "Move it along a curving path for 90 frames (3 s at 30 fps)", "Time each update and measure how far the box is from the subject"),
+            "Every update under 8 ms, box centre within 35% of the subject on average, never lost", CaseExec.LOGIC, Severity.P1,
+            config = mapOf("speed" to "%.1f%% of the width a frame".format(java.util.Locale.US, speed * 100)),
+            params = mapOf("check" to "track", "speed" to speed.toString(), "name" to how.substringBefore(" (").replaceFirstChar { it.uppercase() }),
+        )
+    } + listOf(
+        TestCase(
+            "TRK-04", TestArea.ENGINE, TestKind.UX, "Tracking box holds still on a still subject",
+            listOf("Track a subject that does not move for 90 frames", "Measure how far the box wanders"),
+            "The box moves less than 6% of its size", CaseExec.LOGIC, Severity.P2,
+            params = mapOf("check" to "track"),
+        ),
+        TestCase(
+            "SCN-01", TestArea.ENGINE, TestKind.QUALITY, "Scene suggestions are right on photos with a clear scene",
+            listOf("Run the camera's scene labeller on a dog, a cat, two dishes, four landscapes and a town hall", "Judge each with the camera's rules", "List every label it saw"),
+            "At least 8 of 10 photos get the right suggestion", CaseExec.SCENE, Severity.P1,
+            params = mapOf("side" to "known"),
+        ),
+        TestCase(
+            "SCN-02", TestArea.ENGINE, TestKind.QUALITY, "No false suggestions on ordinary scenes",
+            listOf("Run the labeller on floor tiles with a comb, patterned tiles, a wall, wood, jeans cloth and concrete", "And on a car, a motorbike, a statue, a cactus, an astronaut and a coffee", "Judge each with the camera's rules"),
+            "No pet, food or stage suggestion on any of them", CaseExec.SCENE, Severity.P1,
+            params = mapOf("side" to "ordinary"),
+        ),
+        TestCase(
+            "SCN-03", TestArea.ENGINE, TestKind.UX, "A scene glimpsed for a moment never pops up",
+            listOf("Offer pet and food for one or two samples at a time", "Offer a steady food scene"),
+            "Flashes show nothing; a steady scene shows within about 2 s", CaseExec.LOGIC, Severity.P2,
+            params = mapOf("check" to "scene_timing"),
+        ),
     )
 
     // --- User experience ------------------------------------------------------------------------------------

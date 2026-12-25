@@ -1,6 +1,9 @@
 package com.presetcam.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,6 +57,8 @@ import com.presetcam.ui.theme.CamColors
 import com.presetcam.ui.theme.motionTween
 import com.presetcam.ui.theme.Motion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import com.presetcam.domain.scene.TrackBox
 
 /**
  * Offers the preset that suits the recognised scene: "Food found · Try Food" with a close button.
@@ -95,7 +100,21 @@ fun GroupChip(group: GroupUi, modifier: Modifier = Modifier) {
 @Composable
 fun TrackingOverlay(tracking: TrackingUi?, modifier: Modifier = Modifier) {
     if (tracking == null) return
-    val box = tracking.box
+    // The tracker steps about 30 times a second; the box glides between steps at the display's rate
+    // so it follows the subject smoothly instead of jumping (R 1.23.9).
+    val target = tracking.box
+    val cx = remember { Animatable(target.cx) }
+    val cy = remember { Animatable(target.cy) }
+    val bw = remember { Animatable(target.w) }
+    val bh = remember { Animatable(target.h) }
+    LaunchedEffect(target) {
+        val glide = tween<Float>(TRACK_GLIDE_MS, easing = LinearEasing)
+        launch { cx.animateTo(target.cx, glide) }
+        launch { cy.animateTo(target.cy, glide) }
+        launch { bw.animateTo(target.w, glide) }
+        launch { bh.animateTo(target.h, glide) }
+    }
+    val box = TrackBox(cx.value, cy.value, bw.value, bh.value)
     val searching = tracking.state == TrackState.SEARCHING
     val alpha by animateFloatAsState(if (tracking.confident) 1f else 0.5f, motionTween(Motion.SHORT_MS), label = "trackAlpha")
     BoxWithConstraints(
@@ -133,3 +152,4 @@ fun TrackingOverlay(tracking: TrackingUi?, modifier: Modifier = Modifier) {
 }
 
 private const val GROUP_CHIP_MS = 4_000L
+private const val TRACK_GLIDE_MS = 40

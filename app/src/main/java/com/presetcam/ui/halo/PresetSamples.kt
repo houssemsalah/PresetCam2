@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
  */
 internal object PresetSamples {
     private val OWN: Map<String, Int> = mapOf(
+        "builtin.original" to R.drawable.sample_meadow,
         "builtin.daily" to R.drawable.sample_valley,
         "builtin.daylight_raw" to R.drawable.sample_cactus,
         "builtin.action" to R.drawable.sample_car,

@@ -97,12 +97,12 @@ class TemplateTracker(private val config: Config = Config()) {
         val refreshRate: Float = 0.12f,
         /** A refreshed template must still match the first one at least this well. */
         val anchorFloor: Float = 0.45f,
-        /** Consecutive misses before the whole frame is searched. */
-        val missesBeforeSearch: Int = 4,
+        /** Consecutive misses before the whole frame is searched (about a quarter second at 30 frames a second). */
+        val missesBeforeSearch: Int = 8,
         /** A match found by the whole-frame search must reach this to resume tracking. */
         val reacquireScore: Float = 0.72f,
-        /** Whole-frame searches before giving up (about three seconds at ten frames a second). */
-        val searchFrames: Int = 30,
+        /** Whole-frame searches before giving up (about three seconds at 30 frames a second). */
+        val searchFrames: Int = 90,
         /** Templates flatter than this (luma standard deviation) can't be tracked: sky, a wall. */
         val minContrast: Float = 0.03f,
         /** Box size limits as a share of the frame width. */

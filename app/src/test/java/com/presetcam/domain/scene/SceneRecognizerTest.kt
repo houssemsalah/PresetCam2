@@ -31,7 +31,7 @@ class SceneRecognizerTest {
     @Test
     fun `a close face is a portrait and a group is left alone`() {
         assertEquals(SmartScene.PORTRAIT, SceneTaxonomy.classify(labels("Food" to 0.9f), FaceHint(1, 0.2f)))
-        assertEquals(SmartScene.FOOD, SceneTaxonomy.classify(labels("Food" to 0.9f), FaceHint(1, 0.05f)))
+        assertEquals(SmartScene.FOOD, SceneTaxonomy.classify(labels("Food" to 0.9f, "Tableware" to 0.7f), FaceHint(1, 0.05f)))
         assertNull(SceneTaxonomy.classify(labels("Food" to 0.9f), FaceHint(4, 0.1f)))
     }
 
@@ -43,11 +43,37 @@ class SceneRecognizerTest {
     }
 
     @Test
-    fun `a scene shows after two of three samples`() {
+    fun `a scene shows after three of four samples`() {
         val r = SceneRecognizer()
         assertNull(r.offer(SmartScene.FOOD, 0))
         assertNull(r.offer(null, 1_000))
-        assertEquals(SmartScene.FOOD, r.offer(SmartScene.FOOD, 2_000))
+        assertNull(r.offer(SmartScene.FOOD, 2_000))
+        assertEquals(SmartScene.FOOD, r.offer(SmartScene.FOOD, 3_000))
+    }
+
+    @Test
+    fun `one or two flashes of a scene never show`() {
+        val r = SceneRecognizer()
+        assertNull(r.offer(SmartScene.PET, 0))
+        assertNull(r.offer(SmartScene.PET, 700))
+        assertNull(r.offer(null, 1_400))
+        assertNull(r.offer(null, 2_100))
+        assertNull(r.offer(SmartScene.PET, 2_800))
+    }
+
+    @Test
+    fun `a lone doubtful pet label on a tiled floor makes nothing`() {
+        // The phone case: a comb on floor tiles read as a pet.
+        assertNull(SceneTaxonomy.classify(labels("Cat" to 0.78f, "Tile" to 0.7f), noFaces))
+        assertNull(SceneTaxonomy.classify(labels("Dog" to 0.88f), noFaces))
+        assertNull(SceneTaxonomy.classify(labels("Pet" to 0.88f, "Dog" to 0.7f, "Flooring" to 0.9f), noFaces))
+        assertEquals(SmartScene.PET, SceneTaxonomy.classify(labels("Dog" to 0.9f, "Pet" to 0.8f), noFaces))
+        assertEquals(SmartScene.PET, SceneTaxonomy.classify(labels("Dog" to 0.95f, "Flooring" to 0.97f), noFaces))
+    }
+
+    @Test
+    fun `food and pet nearly tied makes nothing`() {
+        assertNull(SceneTaxonomy.classify(labels("Food" to 0.9f, "Tableware" to 0.8f, "Dog" to 0.9f, "Pet" to 0.8f), noFaces))
     }
 
     @Test
@@ -55,6 +81,7 @@ class SceneRecognizerTest {
         val r = SceneRecognizer()
         r.offer(SmartScene.FOOD, 0)
         r.offer(SmartScene.FOOD, 1_000)
+        r.offer(SmartScene.FOOD, 1_500)
         r.offer(null, 2_000)
         assertEquals(SmartScene.FOOD, r.offer(null, 3_000))
         assertNull(r.offer(null, 6_000))
@@ -64,15 +91,18 @@ class SceneRecognizerTest {
     fun `dismissing silences the scene and briefly everything`() {
         val r = SceneRecognizer()
         r.offer(SmartScene.FOOD, 0)
+        r.offer(SmartScene.FOOD, 500)
         r.offer(SmartScene.FOOD, 1_000)
         r.dismiss(1_500)
         repeat(5) { assertNull(r.offer(SmartScene.PET, 2_000L + it * 1_000)) }
         // After the quiet spell other scenes come back, food stays silent.
         r.offer(SmartScene.PET, 30_000)
+        r.offer(SmartScene.PET, 30_500)
         assertEquals(SmartScene.PET, r.offer(SmartScene.PET, 31_000))
         r.clear()
         repeat(5) { assertNull(r.offer(SmartScene.FOOD, 40_000L + it * 1_000)) }
         r.offer(SmartScene.FOOD, 200_000)
+        r.offer(SmartScene.FOOD, 200_500)
         assertEquals(SmartScene.FOOD, r.offer(SmartScene.FOOD, 201_000))
     }
 
@@ -80,9 +110,11 @@ class SceneRecognizerTest {
     fun `taking a suggestion does not offer it again straight away`() {
         val r = SceneRecognizer()
         r.offer(SmartScene.SUNSET, 0)
+        r.offer(SmartScene.SUNSET, 500)
         r.offer(SmartScene.SUNSET, 1_000)
         r.accept(1_500)
         r.offer(SmartScene.SUNSET, 2_000)
+        r.offer(SmartScene.SUNSET, 2_500)
         assertNull(r.offer(SmartScene.SUNSET, 3_000))
     }
 }

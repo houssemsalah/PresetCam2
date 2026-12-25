@@ -30,14 +30,36 @@ data class FaceHint(val count: Int, val largestWidth: Float)
 
 /**
  * Turns image labels and face hints into one [SmartScene]. Conservative on purpose: a wrong
- * suggestion costs more trust than a missed one, so labels need high confidence and a lone
- * "Sky" is weighed down (it shows up in half of all outdoor frames).
+ * suggestion costs more trust than a missed one.
+ *
+ * R 1.23.9 (phone: "Pet found" for a comb on a tiled floor, and "many suggestions get wrong"):
+ * ML Kit's general labeller often gives a wrong animal or food label 0.7 to 0.85 on textures, so one
+ * label above 0.7 was not enough. Now each scene has its own bar, the specific scenes (pet, food,
+ * stage) need a second label that agrees or one very sure label, a stronger label that says "just a
+ * floor, a wall, cloth" vetoes them, and two specific scenes that are nearly tied make nothing.
  */
 object SceneTaxonomy {
-    const val MIN_CONFIDENCE: Float = 0.7f
+    /** The lowest bar of any scene; kept for callers and tests. */
+    const val MIN_CONFIDENCE: Float = 0.75f
 
     /** A face this wide (share of the frame) or wider makes a portrait. */
     const val PORTRAIT_FACE: Float = 0.12f
+
+    /** A label this sure needs no second label. */
+    const val SUPPORT: Float = 0.6f
+
+    /** [min]: the main label's bar; [strong]: alone enough, and above any veto; [needsSupport]: a second agreeing label is required below [strong]. */
+    data class Rule(val min: Float, val strong: Float, val needsSupport: Boolean)
+
+    val RULES: Map<SmartScene, Rule> = mapOf(
+        SmartScene.FOOD to Rule(0.8f, 0.92f, needsSupport = true),
+        SmartScene.PET to Rule(0.85f, 0.93f, needsSupport = true),
+        SmartScene.STAGE to Rule(0.8f, 0.92f, needsSupport = true),
+        SmartScene.SUNSET to Rule(0.75f, 0.9f, needsSupport = false),
+        SmartScene.SNOW_BEACH to Rule(0.8f, 0.92f, needsSupport = false),
+        SmartScene.BUILDING to Rule(0.78f, 0.92f, needsSupport = false),
+        SmartScene.LANDSCAPE to Rule(0.75f, 0.9f, needsSupport = false),
+    )
 
     private val WORDS: Map<SmartScene, Set<String>> = mapOf(
         SmartScene.FOOD to setOf(
@@ -56,9 +78,24 @@ object SceneTaxonomy {
         ),
     )
 
+    /** Labels that back a scene up but never start one on their own. */
+    private val BACKING: Map<SmartScene, Set<String>> = mapOf(
+        SmartScene.PET to setOf("fur", "whiskers", "snout", "paw", "animal", "mammal", "carnivore", "canine", "feline", "dog breed", "pet supply", "leash"),
+        SmartScene.FOOD to setOf("plate", "bowl", "recipe", "ingredient", "cutlery", "fork", "spoon", "restaurant", "baking", "produce", "drink"),
+        SmartScene.STAGE to setOf("crowd", "event", "music", "light", "night", "entertainment", "microphone", "drum"),
+    )
+
+    /** Labels that mean "an ordinary surface or thing", which out-vote a doubtful pet, food or stage. */
+    private val PLAIN: Set<String> = setOf(
+        "floor", "flooring", "tile", "tiles", "wall", "bathroom", "room", "textile", "pattern", "wood", "metal", "concrete",
+        "shoe", "jeans", "denim", "plumbing", "comb", "tool", "paper", "carpet", "rug", "stone", "rock", "pavement", "road",
+        "toy", "plastic", "cushion", "sitting", "hand", "leg", "furniture", "couch", "bed", "curtain", "window", "door",
+    )
+
     /** Words that alone are weak evidence. */
     private val WEAK: Set<String> = setOf("sky", "cloud", "winter", "fruit", "vegetable", "coffee", "tableware")
     private const val WEAK_FACTOR = 0.85f
+    private val SPECIFIC = setOf(SmartScene.FOOD, SmartScene.PET, SmartScene.STAGE)
 
     /** Order wins ties: the more specific scene first. */
     private val PRIORITY: List<SmartScene> = listOf(
@@ -66,39 +103,62 @@ object SceneTaxonomy {
         SmartScene.STAGE, SmartScene.BUILDING, SmartScene.LANDSCAPE,
     )
 
-    fun classify(labels: List<SceneLabelHit>, faces: FaceHint): SmartScene? {
+    /** Why [classify] chose what it did, for the self-test report. */
+    data class Verdict(val scene: SmartScene?, val score: Float, val why: String)
+
+    fun classify(labels: List<SceneLabelHit>, faces: FaceHint): SmartScene? = explain(labels, faces).scene
+
+    fun explain(labels: List<SceneLabelHit>, faces: FaceHint): Verdict {
         // Groups are handled by the group portrait mode; a close face is a portrait whatever else is seen.
-        if (faces.count >= 3) return null
-        if (faces.count >= 1 && faces.largestWidth >= PORTRAIT_FACE) return SmartScene.PORTRAIT
-        var best: SmartScene? = null
-        var bestScore = 0f
+        if (faces.count >= 3) return Verdict(null, 0f, "group of ${faces.count} faces")
+        if (faces.count >= 1 && faces.largestWidth >= PORTRAIT_FACE) return Verdict(SmartScene.PORTRAIT, 1f, "close face")
+        val hits = labels.map { it.text.lowercase() to it.confidence }
+        val plain = hits.filter { it.first in PLAIN }.maxOfOrNull { it.second } ?: 0f
+        val scored = mutableListOf<Pair<SmartScene, Float>>()
+        val notes = mutableListOf<String>()
         for (scene in PRIORITY) {
+            val rule = RULES.getValue(scene)
             val words = WORDS.getValue(scene)
-            var score = 0f
-            for (hit in labels) {
-                if (hit.confidence < MIN_CONFIDENCE) continue
-                val t = hit.text.lowercase()
-                if (t in words) {
-                    val s = if (t in WEAK) hit.confidence * WEAK_FACTOR else hit.confidence
-                    if (s > score) score = s
+            val mine = hits.filter { it.first in words }.sortedByDescending { it.second }
+            val top = mine.firstOrNull() ?: continue
+            val score = if (top.first in WEAK) top.second * WEAK_FACTOR else top.second
+            if (score < rule.min) {
+                notes += "${scene.title.lowercase()} ${top.first} ${pct(top.second)} below ${pct(rule.min)}"
+                continue
+            }
+            if (rule.needsSupport && score < rule.strong) {
+                val backing = BACKING[scene].orEmpty()
+                val support = mine.drop(1).any { it.second >= SUPPORT } || hits.any { it.first in backing && it.second >= SUPPORT }
+                if (!support) {
+                    notes += "${scene.title.lowercase()} ${top.first} ${pct(top.second)} with no second label"
+                    continue
+                }
+                if (plain > score) {
+                    notes += "${scene.title.lowercase()} ${top.first} ${pct(top.second)} out-voted by a plain surface ${pct(plain)}"
+                    continue
                 }
             }
-            if (score >= MIN_CONFIDENCE * WEAK_FACTOR && score > bestScore + TIE) {
-                best = scene
-                bestScore = score
-            }
+            scored += scene to score
         }
-        // A lone weak word (just "Sky") is not enough on its own.
-        return best?.takeIf { bestScore >= MIN_CONFIDENCE }
+        if (scored.isEmpty()) return Verdict(null, 0f, notes.joinToString("; ").ifEmpty { "no scene label" })
+        // Earlier in PRIORITY wins unless a later scene is clearly surer.
+        var best = scored.first()
+        for (c in scored.drop(1)) if (c.second > best.second + TIE) best = c
+        val rival = scored.filter { it.first != best.first && it.first in SPECIFIC && best.first in SPECIFIC }.maxOfOrNull { it.second }
+        if (rival != null && best.second - rival < AMBIGUOUS) return Verdict(null, best.second, "two scenes nearly tied")
+        return Verdict(best.first, best.second, "label ${pct(best.second)}")
     }
 
+    private fun pct(v: Float) = "${(v * 100).toInt()}%"
+
     private const val TIE = 0.02f
+    private const val AMBIGUOUS = 0.05f
 }
 
 /**
  * Decides when to show a scene suggestion, from one classification about every second.
  *
- * A scene must win two of the last three samples before it shows, stays at least
+ * A scene must win three of the last four samples (about two seconds) before it shows, stays at least
  * [Timing.minShowMs] so it doesn't flicker, and leaves once it no longer wins. Dismissing a
  * suggestion silences that scene for [Timing.dismissCooldownMs] and every scene for
  * [Timing.quietAfterDismissMs]; taking one silences it for [Timing.acceptCooldownMs]. The
@@ -156,7 +216,7 @@ class SceneRecognizer(private val timing: Timing = Timing()) {
     }
 
     private companion object {
-        const val WINDOW = 3
-        const val NEEDED = 2
+        const val WINDOW = 4
+        const val NEEDED = 3
     }
 }

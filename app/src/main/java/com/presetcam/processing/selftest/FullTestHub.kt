@@ -157,7 +157,10 @@ class FullTestHub(
         CaseExec.GUIDED_CHART, CaseExec.GUIDED_SCENE, CaseExec.GUIDED_COMPARE, CaseExec.STRESS_SHOTS, CaseExec.STRESS_SWITCH ->
             CaseExecutor { case, _ -> com.presetcam.domain.selftest.GuidedCases.run(case, camera, guide) }
         CaseExec.LOGIC -> CaseExecutor { case, _ -> withContext(Dispatchers.Default) { com.presetcam.domain.selftest.LogicCases.run(case) } }
+        CaseExec.SCENE -> CaseExecutor { case, _ -> sceneProbe.run(case.params["side"] != "ordinary") }
     }
+
+    private val sceneProbe by lazy { SceneProbe(context) }
 
     // --- Pictures ---------------------------------------------------------------------------------------------
 

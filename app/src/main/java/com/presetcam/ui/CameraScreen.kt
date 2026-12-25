@@ -583,13 +583,18 @@ fun CameraScreen(
     DisposableEffect(smart) { onDispose { smart.setContext(SmartContext()) } }
     // PreviewView's metering point factory maps view pixels to the preview buffer (main thread only).
     val toBuffer: (Float, Float) -> PointF? = { x, y -> previewView.toBufferPoint(x, y) }
-    // While a subject is tracked, follow it about ten times a second.
+    // While a subject is tracked, follow it at the preview's pace (R 1.23.9): about 30 times a second,
+    // each copy only as wide as the tracker reads (160 px), and no fixed sleep on top of the work. It
+    // used to copy 320 px and then sleep 100 ms, so the box moved 6 to 8 times a second and lagged.
     LaunchedEffect(smartTracking != null, streaming) {
         if (smartTracking == null || !streaming) return@LaunchedEffect
         while (true) {
-            val frame = copier.copy(SMART_FRAME_WIDTH)
+            val started = android.os.SystemClock.elapsedRealtime()
+            val frame = copier.copy(SMART_TRACK_WIDTH)
             if (frame != null) smart.onTrackingFrame(frame, previewView.width, previewView.height, toBuffer)
-            delay(SMART_TRACK_INTERVAL_MS)
+            val budget = (SMART_TRACK_FRAME_MS * powerPlan.frameSampleScale).toLong()
+            val spent = android.os.SystemClock.elapsedRealtime() - started
+            delay((budget - spent).coerceAtLeast(SMART_TRACK_MIN_GAP_MS))
         }
     }
     // Scene recognition runs about once a second, only where a suggestion could be shown.
@@ -1654,8 +1659,11 @@ private const val AUTO_SAMPLE_INTERVAL_MS = 330L
 @SuppressLint("RestrictedApi")
 private fun PreviewView.toBufferPoint(x: Float, y: Float): PointF =
     meteringPointFactory.createPoint(x, y).let { PointF(it.x, it.y) }
-private const val SMART_TRACK_INTERVAL_MS = 100L
-private const val SMART_SCENE_INTERVAL_MS = 1200L
+/** One tracking step per preview frame at 30 fps; the overlay glides between steps. */
+private const val SMART_TRACK_FRAME_MS = 33L
+private const val SMART_TRACK_MIN_GAP_MS = 4L
+private const val SMART_TRACK_WIDTH = 160
+private const val SMART_SCENE_INTERVAL_MS = 700L
 private const val FULL_CIRCLE_DEGREES = 360f
 
 private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {

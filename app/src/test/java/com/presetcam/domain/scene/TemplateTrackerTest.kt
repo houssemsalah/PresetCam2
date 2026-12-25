@@ -74,7 +74,7 @@ class TemplateTrackerTest {
         val tracker = TemplateTracker()
         assertTrue(tracker.start(scene(50f, 80f), boxAt(50f, 80f)))
         var last: TrackResult? = null
-        repeat(6) { last = tracker.update(scene(50f, 80f, hidden = true)) }
+        repeat(10) { last = tracker.update(scene(50f, 80f, hidden = true)) }
         assertEquals(TrackState.SEARCHING, last!!.state)
         assertFalse(last!!.confident)
         assertEquals(50f, last!!.box.cx * w, 1f)
