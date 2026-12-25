@@ -1776,7 +1776,7 @@ private fun TopStatusRow(
             PlainIconButton(
                 Duo.MagicWand, if (looksOpen) "Hide looks" else "Show looks",
                 Modifier.background(if (looksOpen) CamColors.GlassHigh else Color.Transparent, CircleShape),
-                accent = LocalAccent.current, size = 36.dp, iconSize = 18.dp, onClick = onLooks,
+                accent = LocalAccent.current, size = 48.dp, iconSize = 18.dp, onClick = onLooks,
             )
         }
         if (notices > 0) NoticesMark(notices, onNotices)
@@ -1786,7 +1786,7 @@ private fun TopStatusRow(
 /** A warning mark that opens the session's notices. */
 @Composable
 private fun NoticesMark(count: Int, onClick: () -> Unit) {
-    PlainIconButton(Duo.Warning, "Notices ($count). Read them", Modifier.testTag("notices"), tint = CamColors.Accent, size = 36.dp, iconSize = 18.dp, onClick = onClick)
+    PlainIconButton(Duo.Warning, "Notices ($count). Read them", Modifier.testTag("notices"), tint = CamColors.Accent, size = 48.dp, iconSize = 18.dp, onClick = onClick)
 }
 
 /** The session's notices in full, with a way to the preset that causes them. */

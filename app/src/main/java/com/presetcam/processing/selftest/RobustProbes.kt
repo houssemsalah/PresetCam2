@@ -86,7 +86,12 @@ class RobustSettingsProbe(private val context: Context) : SettingsProbe {
     override suspend fun roundTrip(store: String): RoundTrip = withContext(Dispatchers.IO) {
         file(store).delete()
         try {
-            val written = session(store) { ds -> write(store, ds) }
+            // What the app holds just after saving is the baseline: a value the app corrects as it
+            // saves (a zebra level below the lowest allowed) is the app's choice, not a lost setting.
+            val written = session(store) { ds ->
+                write(store, ds)
+                read(store, ds)
+            }
             val read = session(store) { ds -> read(store, ds) }
             RoundTrip(written, read)
         } catch (e: Exception) {

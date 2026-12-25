@@ -54,12 +54,23 @@ object ToolCases {
         return when {
             tool.kind == ToolKind.PORTRAIT || tool.kind == ToolKind.RESHAPE -> {
                 val pic = portrait ?: return CaseOutcome.skip("The portrait sample is missing", "Reinstall the app")
-                if (mode == ToolMode.MANUAL) painted(case, tool, renderer, pic, centreStroke(pic)) else portraitAuto(case, tool, renderer, pic)
+                // The sample's skin is clean, so acne gets a few spots to remove, or it has nothing to do.
+                val src = if (tool == EditTool.BLEMISHES) withSpots(pic) else pic
+                if (mode == ToolMode.MANUAL) painted(case, tool, renderer, src, centreStroke(src)) else portraitAuto(case, tool, renderer, src)
             }
             tool == EditTool.LENS_BLUR -> lensBlur(case, renderer, portrait ?: chart)
             tool.brushOnly -> painted(case, tool, renderer, scene ?: chart, spotStroke(scene ?: chart))
             tool.kind == ToolKind.AI -> whole(case, tool, renderer, scene ?: chart)
-            mode == ToolMode.MANUAL -> painted(case, tool, renderer, chart, leftHalfStroke(chart))
+            // The chart is clean, so the noise and fringe tools get noise or fringes to remove first.
+            mode == ToolMode.MANUAL -> {
+                val src = when (tool) {
+                    EditTool.NOISE_REDUCTION -> withNoise(chart, colour = false)
+                    EditTool.COLOR_NOISE -> withNoise(chart, colour = true)
+                    EditTool.DEFRINGE -> withFringes(chart)
+                    else -> chart
+                }
+                painted(case, tool, renderer, src, leftHalfStroke(src))
+            }
             else -> slider(case, tool, renderer, chart)
         }
     }
@@ -126,26 +137,31 @@ object ToolCases {
                 CaseOutcome(Judgement(CaseStatus.WARN, Severity.P2, "No face was found on the portrait sample, so ${tool.label} did nothing", listOf(r.note ?: "No face found"), emptyList(), mapOf("faces" to r.faces.toDouble())), timings)
             } else notApplied(tool, r, timings)
         }
-        val change = PixelStats.rmse(r.pixels, pic.px, pic.w, pic.h)
+        val whole = PixelStats.rmse(r.pixels, pic.px, pic.w, pic.h)
+        // A tool for the eyes, teeth or nose changes a small part of the photo, so the change is
+        // measured where the tool worked: the box around every pixel that moved.
+        val worked = changedBox(r.pixels, pic)
+        val change = worked?.let { PixelStats.rmse(r.pixels, pic.px, pic.w, pic.h, rect = it) } ?: 0.0
+        val workedShare = worked?.let { it.width.toDouble() * it.height / (pic.w.toDouble() * pic.h) } ?: 0.0
         // The top corners of the sample are background, far from the face.
         val corner = PixelRect(0, 0, pic.w / 5, pic.h / 6)
         val cornerChange = PixelStats.rmse(r.pixels, pic.px, pic.w, pic.h, rect = corner)
         val problems = mutableListOf<String>()
         var status = CaseStatus.PASS
-        if (change < 0.4) {
-            problems += "The face hardly changed (RMSE %.2f)".format(Locale.US, change)
+        if (change < VISIBLE_RMSE) {
+            problems += "The face hardly changed (RMSE %.2f where it worked)".format(Locale.US, change)
             status = CaseStatus.FAIL
         }
         if (cornerChange > LEAK_RMSE) {
             problems += "The background away from the face changed too (RMSE %.2f)".format(Locale.US, cornerChange)
             if (status == CaseStatus.PASS) status = CaseStatus.WARN
         }
-        if (change > 25) {
-            problems += "The change is very strong at the default setting (RMSE %.1f); check it looks natural".format(Locale.US, change)
+        if (whole > 25) {
+            problems += "The change is very strong at the default setting (RMSE %.1f); check it looks natural".format(Locale.US, whole)
             if (status == CaseStatus.PASS) status = CaseStatus.WARN
         }
-        val metrics = linkedMapOf("change" to change, "background_change" to cornerChange, "faces" to r.faces.toDouble(), "render_ms" to r.millis.toDouble())
-        val actual = "%s at %d on %d face(s): change %.1f, background %.2f".format(Locale.US, tool.label, value, r.faces, change, cornerChange)
+        val metrics = linkedMapOf("change" to change, "change_whole_photo" to whole, "worked_area_pct" to workedShare * 100, "background_change" to cornerChange, "faces" to r.faces.toDouble(), "render_ms" to r.millis.toDouble())
+        val actual = "%s at %d on %d face(s): change %.1f where it worked (%.1f%% of the photo), background %.2f".format(Locale.US, tool.label, value, r.faces, change, workedShare * 100, cornerChange)
         val j = Judgement(status, if (status == CaseStatus.PASS) null else case.severity, actual, problems, listOfNotNull(backendRemark(r), r.note), metrics)
         return CaseOutcome(j, timings, listOf(Picture.strip("${case.id}_before_after", listOf(pic, pic.withPixels("after", r.pixels)), ImageCases.STRIP_HEIGHT)))
     }
@@ -211,6 +227,93 @@ object ToolCases {
     }
 
     /** A short stroke across the middle of the picture (a cheek, on the portrait sample). */
+    /** Below this many levels on every channel a pixel counts as untouched (dither, rounding). */
+    private const val MOVED_LEVELS = 3
+
+    /** The box around every pixel of [after] that differs from [pic] by more than [MOVED_LEVELS]. */
+    fun changedBox(after: IntArray, pic: Picture): PixelRect? {
+        var l = pic.w
+        var t = pic.h
+        var r = -1
+        var b = -1
+        for (y in 0 until pic.h) for (x in 0 until pic.w) {
+            val i = y * pic.w + x
+            val p = after[i]
+            val q = pic.px[i]
+            val d = maxOf(
+                kotlin.math.abs((p shr 16 and 0xFF) - (q shr 16 and 0xFF)),
+                kotlin.math.abs((p shr 8 and 0xFF) - (q shr 8 and 0xFF)),
+                kotlin.math.abs((p and 0xFF) - (q and 0xFF)),
+            )
+            if (d > MOVED_LEVELS) {
+                if (x < l) l = x
+                if (x > r) r = x
+                if (y < t) t = y
+                if (y > b) b = y
+            }
+        }
+        return if (r < 0) null else PixelRect(l, t, r + 1, b + 1)
+    }
+
+    /** [pic] with grain: the same on every channel, or a different amount per channel for [colour]. */
+    fun withNoise(pic: Picture, colour: Boolean): Picture {
+        val rnd = java.util.Random(NOISE_SEED)
+        val out = IntArray(pic.px.size) { i ->
+            val c = pic.px[i]
+            val n = (rnd.nextGaussian() * NOISE_LEVELS).toInt()
+            fun ch(v: Int, k: Int): Int = (v + if (colour) (rnd.nextGaussian() * NOISE_LEVELS).toInt() * k else n).coerceIn(0, 255)
+            (c and 0xFF000000.toInt()) or (ch(c shr 16 and 0xFF, 1) shl 16) or (ch(c shr 8 and 0xFF, -1) shl 8) or ch(c and 0xFF, 1)
+        }
+        return pic.withPixels("${pic.name}_noise", out)
+    }
+
+    /** [pic] with a purple fringe two pixels wide on the dark side of every strong edge. */
+    fun withFringes(pic: Picture): Picture {
+        val out = pic.px.copyOf()
+        fun luma(c: Int): Int = ((c shr 16 and 0xFF) * 3 + (c shr 8 and 0xFF) * 6 + (c and 0xFF)) / 10
+        for (y in 0 until pic.h) for (x in 2 until pic.w - 2) {
+            val i = y * pic.w + x
+            val d = luma(pic.px[i + 1]) - luma(pic.px[i - 1])
+            if (kotlin.math.abs(d) < FRINGE_EDGE) continue
+            val dark = if (d > 0) intArrayOf(i - 1, i - 2) else intArrayOf(i + 1, i + 2)
+            for (j in dark) {
+                val c = out[j]
+                out[j] = (c and 0xFF000000.toInt()) or (((c shr 16 and 0xFF) + 70).coerceAtMost(255) shl 16) or ((c shr 8 and 0xFF) * 6 / 10 shl 8) or ((c and 0xFF) + 90).coerceAtMost(255)
+            }
+        }
+        return pic.withPixels("${pic.name}_fringes", out)
+    }
+
+    private const val NOISE_SEED = 20261225L
+    private const val NOISE_LEVELS = 14.0
+    private const val FRINGE_EDGE = 90
+
+    /** [pic] with six small red-brown spots across the middle of the face, as acne to remove. */
+    fun withSpots(pic: Picture): Picture {
+        val out = pic.px.copyOf()
+        val rad = maxOf(2, minOf(pic.w, pic.h) / 120)
+        val y0 = pic.h * 0.45f
+        val spots = listOf(0.42f to -0.02f, 0.46f to 0.03f, 0.5f to -0.03f, 0.54f to 0.02f, 0.58f to -0.01f, 0.48f to 0.06f)
+        for ((fx, fy) in spots) {
+            val cx = (pic.w * fx).toInt()
+            val cy = (y0 + pic.h * fy).toInt()
+            for (y in cy - rad..cy + rad) for (x in cx - rad..cx + rad) {
+                if (x !in 0 until pic.w || y !in 0 until pic.h) continue
+                val d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy)
+                if (d2 > rad * rad) continue
+                val k = 1f - d2.toFloat() / (rad * rad)
+                val i = y * pic.w + x
+                val c = out[i]
+                val rr = (c shr 16 and 0xFF)
+                val gg = (c shr 8 and 0xFF)
+                val bb = (c and 0xFF)
+                fun mix(v: Int, to: Int) = (v + (to - v) * 0.55f * k).toInt().coerceIn(0, 255)
+                out[i] = (c and 0xFF000000.toInt()) or (mix(rr, rr * 7 / 10 + 40) shl 16) or (mix(gg, gg * 5 / 10) shl 8) or mix(bb, bb * 5 / 10)
+            }
+        }
+        return pic.withPixels("${pic.name}_spots", out)
+    }
+
     fun centreStroke(p: Picture): Pair<Stroke, PixelRect> {
         val r = minOf(p.w, p.h) / 10f
         val y = p.h * 0.45f

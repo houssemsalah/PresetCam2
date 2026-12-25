@@ -280,10 +280,17 @@ object PixelStats {
     fun textContrast(px: IntArray): Double {
         if (px.size < 4) return 21.0
         val sorted = px.sortedBy { luma(it) }
-        val dark = sorted[(sorted.size * 0.1).toInt()]
-        val light = sorted[(sorted.size * 0.9).toInt().coerceAtMost(sorted.size - 1)]
-        return contrastRatio(dark, light)
+        // Most of a text's box is background, so the median pixel is the background; the glyphs
+        // are the far end on the other side (2% in, past the anti-aliased edges). Taking the 10th
+        // and 90th percentiles instead read thin text as background and reported 1:1.
+        val bg = sorted[sorted.size / 2]
+        val dark = sorted[(sorted.size * TEXT_TAIL).toInt()]
+        val light = sorted[(sorted.size * (1 - TEXT_TAIL)).toInt().coerceAtMost(sorted.size - 1)]
+        val ink = if (luma(light) - luma(bg) >= luma(bg) - luma(dark)) light else dark
+        return contrastRatio(bg, ink)
     }
+
+    private const val TEXT_TAIL = 0.02
 
     private const val CLIP_HIGH = 254
     private const val CLIP_LOW = 1.5

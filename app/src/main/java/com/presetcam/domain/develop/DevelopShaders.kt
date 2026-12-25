@@ -471,6 +471,9 @@ float valueNoise(float x, float y) {
 ${bilinearFor("guideAt", "uGuide")}
 ${bilinearFor("hazeAt", "uHaze")}
 
+// tanh(x) on some GPUs is (e^2x - 1) / (e^2x + 1), which turns into inf / inf, NaN and then black
+// once x is large. Past 10, tanh is 1 to float precision, so the clamp changes nothing else.
+float tanhSafe(float x) { return tanh(clamp(x, -10.0, 10.0)); }
 float cbrtPos(float v) { return v <= 0.0 ? 0.0 : pow(v, 1.0 / 3.0); }
 
 vec3 toOklab(vec3 c) {
@@ -656,7 +659,7 @@ float fitChroma(float l, float ha, float hb, float target, float base) {
     float cMax = lo;
     float knee = min(GAMUT_KNEE * cMax, base);
     if (target > knee && cMax > knee + 1e-5) {
-        return knee + (cMax - knee) * tanh((target - knee) / (cMax - knee));
+        return knee + (cMax - knee) * tanhSafe((target - knee) / (cMax - knee));
     }
     return target;
 }
@@ -845,7 +848,7 @@ void main() {
         float k = uClarity > 0.0 ? CLARITY_UP : CLARITY_DOWN;
         float boost = uClarity * k * (logY - clarityBase) * mid
             * (1.0 - EDGE_CALM * sstep(EDGE_CALM_FROM, EDGE_CALM_TO, clarityEdge));
-        stops += CLARITY_LIMIT * tanh(boost / CLARITY_LIMIT);
+        stops += CLARITY_LIMIT * tanhSafe(boost / CLARITY_LIMIT);
     }
 #endif
     if (stops != 0.0) c *= exp2(stops);
@@ -865,7 +868,7 @@ void main() {
             float d = ip - textureBlur;
             float gated = gate(d, TEXTURE_GATE);
             float k = uTexture > 0.0 ? TEXTURE_UP : TEXTURE_DOWN * exp(-(d / 0.12) * (d / 0.12));
-            delta += TEXTURE_LIMIT * tanh(uTexture * k * gated / TEXTURE_LIMIT);
+            delta += TEXTURE_LIMIT * tanhSafe(uTexture * k * gated / TEXTURE_LIMIT);
         }
         if (uSharpen > 0.0) {
             float d = ip - sharpenBlur;

@@ -171,11 +171,11 @@ internal fun ModeDock(
             }
         }
         }
+        // The disc stays 40 dp; the touch area around it is the 48 dp minimum.
         Box(
             Modifier
-                .size(40.dp, 40.dp)
+                .size(48.dp, 48.dp)
                 .clip(CircleShape)
-                .background(if (moreOpen) Color.White else Color.Transparent)
                 .combinedClickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -188,7 +188,9 @@ internal fun ModeDock(
                 .semantics { contentDescription = if (moreOpen) "Close more modes" else "More modes" },
             contentAlignment = Alignment.Center,
         ) {
-            DuoIcon(Duo.DotsNine, tint = (if (moreOpen) CamColors.OnAccent else Color.White).copy(alpha = if (enabled) 1f else DISABLED), size = 22.dp)
+            Box(Modifier.size(40.dp).clip(CircleShape).background(if (moreOpen) Color.White else Color.Transparent), contentAlignment = Alignment.Center) {
+                DuoIcon(Duo.DotsNine, tint = (if (moreOpen) CamColors.OnAccent else Color.White).copy(alpha = if (enabled) 1f else DISABLED), size = 22.dp)
+            }
         }
     }
 }
