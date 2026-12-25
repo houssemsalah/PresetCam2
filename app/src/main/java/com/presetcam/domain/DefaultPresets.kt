@@ -250,6 +250,11 @@ object DefaultPresets {
         exposure = ExposureSettings(evThirds = -1),
         whiteBalance = WhiteBalance.Locked,
         look = Look.NIGHT_TUNGSTEN,
+        // A single frame at night is grainy (the phone run shot it at ISO 284 and 1/33 s, and the
+        // grain came out sharpened): four frames merged average the grain away, as the phone's own
+        // camera does at night, and a merged photo skips the extra sharpening pass. Four, not
+        // Night stack's eight, so moving people and cars stay single and the mood stays dark.
+        multiFrame = MultiFrame.SMART,
         builtIn = true,
     )
 

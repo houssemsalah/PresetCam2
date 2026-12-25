@@ -174,10 +174,8 @@ object SuperResolution {
         val rows = y1 - y0
         val ow = g.ow
         val radius = g.radius
-        val accR = FloatArray(rows * ow)
-        val accG = FloatArray(rows * ow)
-        val accB = FloatArray(rows * ow)
-        val accW = FloatArray(rows * ow)
+        // Red, green, blue and weight side by side: one cache line per output pixel's four sums.
+        val acc = FloatArray(rows * ow * 4)
         // The Gaussian is separable: one weight per column and per row of the footprint.
         val wxs = FloatArray(2 * radius + 1)
         val wys = FloatArray(2 * radius + 1)
@@ -261,14 +259,14 @@ object SuperResolution {
                     }
                     for (oy in oyStart..oyEnd) {
                         val wy = wys[oy - oyStart]
-                        val row = (oy - y0) * ow
+                        var i = ((oy - y0) * ow + oxStart) * 4
                         for (ox in oxStart..oxEnd) {
                             val k = wxs[ox - oxStart] * wy
-                            val i = row + ox
-                            accR[i] += k * r
-                            accG[i] += k * gr
-                            accB[i] += k * b
-                            accW[i] += k
+                            acc[i] += k * r
+                            acc[i + 1] += k * gr
+                            acc[i + 2] += k * b
+                            acc[i + 3] += k
+                            i += 4
                         }
                     }
                 }
@@ -278,20 +276,21 @@ object SuperResolution {
         for (oy in y0 until y1) {
             val ry = (oy + 0.5f) / g.scale - 0.5f
             for (ox in 0 until ow) {
-                val i = (oy - y0) * ow + ox
+                val i = ((oy - y0) * ow + ox) * 4
+                val aw = acc[i + 3]
                 // Under this many samples' weight the reference's share (FILL_WEIGHT) is below half
                 // a percent, under one 8-bit level: skip sampling it.
-                if (accW[i] >= FILL_SKIP_WEIGHT) {
-                    val inv = 1f / accW[i]
-                    g.out[oy * ow + ox] = pack(accR[i] * inv, accG[i] * inv, accB[i] * inv)
+                if (aw >= FILL_SKIP_WEIGHT) {
+                    val inv = 1f / aw
+                    g.out[oy * ow + ox] = pack(acc[i] * inv, acc[i + 1] * inv, acc[i + 2] * inv)
                     continue
                 }
                 val rx = (ox + 0.5f) / g.scale - 0.5f
                 val base = bilinear(g.reference, rx, ry)
-                val wsum = accW[i] + FILL_WEIGHT
-                val r = (accR[i] + FILL_WEIGHT * ((base shr 16) and 0xFF)) / wsum
-                val gr = (accG[i] + FILL_WEIGHT * ((base shr 8) and 0xFF)) / wsum
-                val b = (accB[i] + FILL_WEIGHT * (base and 0xFF)) / wsum
+                val wsum = aw + FILL_WEIGHT
+                val r = (acc[i] + FILL_WEIGHT * ((base shr 16) and 0xFF)) / wsum
+                val gr = (acc[i + 1] + FILL_WEIGHT * ((base shr 8) and 0xFF)) / wsum
+                val b = (acc[i + 2] + FILL_WEIGHT * (base and 0xFF)) / wsum
                 g.out[oy * ow + ox] = pack(r, gr, b)
             }
         }

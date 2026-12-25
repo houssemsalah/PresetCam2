@@ -38,8 +38,8 @@ android {
         applicationId = "com.presetcam"
         minSdk = 29
         targetSdk = 36
-        versionCode = 47
-        versionName = "1.23.5"
+        versionCode = 48
+        versionName = "1.23.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         // The app is used on an S25 Ultra (arm64). The x86, x86_64 and armeabi-v7a copies of
@@ -85,6 +85,16 @@ android {
             applicationIdSuffix = if (sideBySide) ".v2plus" else ".debug"
             manifestPlaceholders["appLabel"] = if (sideBySide) "PresetCam V2+" else "@string/app_name"
             signingConfig = signingConfigs.getByName("debug")
+        }
+        // The APK to use on the phone: the debug app (same package, same key, so it installs over
+        // it and keeps its settings and presets) with debugging off. Android compiles a debuggable
+        // app with fewer optimisations: on the S25 Ultra a Smart photo's super-resolution took
+        // 20 to 25 s in the debug build, where the same code runs in about 2 s on a desktop JVM.
+        create("fast") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            isJniDebuggable = false
+            matchingFallbacks += listOf("debug")
         }
     }
 

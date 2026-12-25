@@ -778,7 +778,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             settingsGroup("About", key = "about", rows = 1) { index ->
                 when (index) {
                     0 -> {
-                        ActionRow("PresetCam ${BuildConfig.VERSION_NAME}", "Uses only what Android exposes; Samsung's own processing is reached only through the Night, Portrait and Retouch extensions") {}
+                        ActionRow("PresetCam ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE})", "Uses only what Android exposes; Samsung's own processing is reached only through the Night, Portrait and Retouch extensions") {}
                     }
                 }
             }

@@ -114,7 +114,7 @@ class FullTestHub(
         return RunInfo(
             runId = store.newRunId(),
             startedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()),
-            appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE} build)",
             device = "${Build.MANUFACTURER} ${Build.MODEL}",
             android = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
             screen = "${m.widthPixels} x ${m.heightPixels} px, ${m.densityDpi} dpi",

@@ -118,7 +118,7 @@ jobs:
 
       # The test APK too: it runs the hardware checks on a real phone (tools/device-tests).
       - name: Build debug and test APKs
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleFast
 
       - name: Check the debug APK installs
         run: |
@@ -126,6 +126,11 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | head -3
+          # The phone APK must install over the debug one (same package and key) and not be debuggable.
+          FAST=app/build/outputs/apk/fast/app-fast.apk
+          "$BT/apksigner" verify --print-certs "$FAST" | grep -F "$("$BT/apksigner" verify --print-certs "$APK" | grep SHA-256)"
+          "$BT/aapt2" dump badging "$FAST" | grep -q "package: name='com.presetcam.debug'"
+          if "$BT/aapt2" dump badging "$FAST" | grep -q application-debuggable; then echo "fast APK is debuggable"; exit 1; fi
 
       - name: Upload APKs
         uses: actions/upload-artifact@v5
@@ -133,6 +138,7 @@ jobs:
           name: presetcam-apks
           path: |
             app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/fast/*.apk
             app/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
 
@@ -208,8 +214,10 @@ jobs:
           VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
           TAG="apk-$VERSION"
           FILE="PresetCam-$VERSION-debug.apk"
+          FAST="PresetCam-$VERSION.apk"
           cp apks/debug/app-debug.apk "$RUNNER_TEMP/$FILE"
+          cp apks/fast/app-fast.apk "$RUNNER_TEMP/$FAST"
           gh release delete "$TAG" --cleanup-tag --yes || true
-          gh release create "$TAG" "$RUNNER_TEMP/$FILE" --prerelease --target "$GITHUB_SHA" \
+          gh release create "$TAG" "$RUNNER_TEMP/$FAST" "$RUNNER_TEMP/$FILE" --prerelease --target "$GITHUB_SHA" \
             --title "PresetCam $VERSION debug ($BRANCH)" \
-            --notes "Debug build of $BRANCH at ${GITHUB_SHA::7}. Every debug build from 0.10.0 on is signed with the same key and installs over the previous one. Builds older than 0.10.0 used a different key each time: uninstall those once first."
+            --notes "Install $FAST: the same app with debugging off, so merges and edits run several times faster. $FILE is the debug build, for tests. Both are built from $BRANCH at ${GITHUB_SHA::7} and install over each other. Every debug build from 0.10.0 on is signed with the same key and installs over the previous one. Builds older than 0.10.0 used a different key each time: uninstall those once first."
