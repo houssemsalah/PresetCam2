@@ -2,7 +2,8 @@ package com.presetcam.domain.videoedit
 
 /**
  * The one-clip edit the gallery's video editor makes, like Samsung Gallery's and Photos' video
- * editors: trim, speed, sound off and rotate. Times are in the source video's milliseconds.
+ * editors: trim, speed, sound off and rotate, plus the photo editor's look, Light and Colour tools
+ * ([grade]) and a crop to a shape ([aspect]). Times are in the source video's milliseconds.
  * The original video is never changed; saving writes a new one.
  */
 data class QuickVideoEdit(
@@ -13,6 +14,10 @@ data class QuickVideoEdit(
     val muted: Boolean = false,
     /** Clockwise, 0, 90, 180 or 270. */
     val rotation: Int = 0,
+    /** Look, Light and Colour, as in the photo editor. */
+    val grade: VideoGrade = VideoGrade.NONE,
+    /** Shape of the saved video, cropped from the centre. */
+    val aspect: VideoAspect = VideoAspect.ORIGINAL,
 ) {
     init {
         require(durationMs > 0L) { "A video has a length" }
@@ -23,7 +28,7 @@ data class QuickVideoEdit(
 
     val trimmed: Boolean get() = startMs > 0L || endMs < durationMs
 
-    val changed: Boolean get() = trimmed || speed != 1f || muted || rotation != 0
+    val changed: Boolean get() = trimmed || speed != 1f || muted || rotation != 0 || !grade.isIdentity || aspect != VideoAspect.ORIGINAL
 
     /** Moves the start, keeping at least [MIN_LENGTH_MS] before the end. */
     fun withStart(ms: Long): QuickVideoEdit =
@@ -48,6 +53,8 @@ data class QuickVideoEdit(
         if (speed != 1f) add(speedLabel(speed))
         if (muted) add("no sound")
         if (rotation != 0) add("rotated")
+        if (aspect != VideoAspect.ORIGINAL) add("cropped ${aspect.label}")
+        addAll(grade.summary())
     }.joinToString(", ").replaceFirstChar { it.uppercase() }
 
     companion object {

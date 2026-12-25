@@ -3,6 +3,9 @@ package com.presetcam.ui.gallery
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import com.presetcam.ui.halo.DuoIcon
 import com.presetcam.ui.halo.Duo
 import android.graphics.Bitmap
@@ -15,7 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -73,11 +74,37 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.media3.common.PlaybackException
+import com.presetcam.domain.FilterSettings
+import com.presetcam.domain.Look
+import com.presetcam.domain.LookGroup
+import com.presetcam.domain.edit.EditTool
+import com.presetcam.domain.videoedit.VideoAspect
+import com.presetcam.domain.videoedit.VideoGrade
+import com.presetcam.domain.videoedit.VideoGradeBaker
+import com.presetcam.processing.ClipJoiner
+import com.presetcam.processing.VideoEffects
+import com.presetcam.ui.editor.StripTool
+import com.presetcam.ui.editor.ToolStrip
+import com.presetcam.ui.editor.ValueRuler
+import com.presetcam.ui.editor.icon
+import com.presetcam.ui.editor.signed
+import kotlin.math.roundToInt
 
 /**
  * The gallery's video editor, like Samsung Gallery's and Photos': trim with a strip of frames,
- * speed from 0.25x to 4x with the pitch kept, sound off, and rotate. The preview plays only the
- * trimmed part, at the chosen speed. Saving writes a new video; the original stays as it is.
+ * speed from 0.25x to 4x with the pitch kept, sound off and rotate, and (R 1.23.15) the photo
+ * editor's tools for the picture: every look with its strength, Light, Colour and a crop to a
+ * shape. The preview plays only the trimmed part, at the chosen speed, with the look and crop
+ * as they will be saved. Saving writes a new video; the original stays as it is.
  */
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
@@ -96,22 +123,45 @@ fun VideoEditorScreen(
     var playing by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf<Float?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var tab by remember { mutableStateOf(VideoTab.TRIM) }
+    // Off when the phone can't draw the look live (an HDR video): the saved file still gets it.
+    var gradeInPreview by remember(item.uri) { mutableStateOf(true) }
     val exporter = remember { VideoExporter(context, diagnostics) }
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
+            // Effects have to be set once before prepare() so the player builds its effect pipeline.
+            setVideoEffects(emptyList())
             setMediaItem(MediaItem.fromUri(item.uri))
             repeatMode = Player.REPEAT_MODE_OFF
             prepare()
             playWhenReady = true
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                if (!gradeInPreview) return
+                diagnostics.warn(TAG, "Live look failed (${error.errorCodeName}); previewing without it")
+                gradeInPreview = false
+                player.setVideoEffects(edit?.let { VideoEffects.of(it, cube = null) } ?: emptyList())
+                player.prepare()
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
     BackHandler(enabled = saving == null) { onClose() }
 
     // Length (when the gallery didn't have it) and a strip of frames for the trim bar.
     LaunchedEffect(item.uri) {
         val (length, strip) = withContext(Dispatchers.IO) { readFrames(context, item.uri, item.durationMs) }
         if (edit == null && length > 0L) edit = QuickVideoEdit(length)
+        // The live look runs on 8-bit frames, so an HDR clip previews without it; the saved
+        // video is tone-mapped and graded.
+        if (withContext(Dispatchers.IO) { ClipJoiner.probe(context, 0L, item.uri)?.hdr == true }) gradeInPreview = false
         frames = strip
     }
     // The preview follows the edit: speed, sound, and looping inside the trim.
@@ -120,6 +170,14 @@ fun VideoEditorScreen(
         current ?: return@LaunchedEffect
         player.playbackParameters = PlaybackParameters(current.speed)
         player.volume = if (current.muted) 0f else 1f
+    }
+    // Look, light, colour, crop and rotation. Restarting on every change waits out a drag, so the
+    // LUT is baked and the pipeline rebuilt only once the slider rests for a moment.
+    LaunchedEffect(current?.grade, current?.aspect, current?.rotation, gradeInPreview) {
+        val e = current ?: return@LaunchedEffect
+        delay(PREVIEW_SETTLE_MS)
+        val cube = withContext(Dispatchers.Default) { VideoEffects.cube(e.grade) }
+        player.setVideoEffects(VideoEffects.of(e, cube, withGrade = gradeInPreview))
     }
     LaunchedEffect(playing) { player.playWhenReady = playing }
     LaunchedEffect(current?.startMs, current?.endMs) {
@@ -165,12 +223,10 @@ fun VideoEditorScreen(
                     Text("Save", color = if (current?.changed == true) CamColors.Accent else CamColors.Secondary, fontWeight = FontWeight.SemiBold)
                 }
             }
-            BoxWithConstraints(
+            Box(
                 Modifier.weight(1f).fillMaxWidth().clickable { playing = !playing },
                 contentAlignment = Alignment.Center,
             ) {
-                val turned = (current?.rotation ?: 0) % 180 != 0
-                val fit = if (turned) min(maxWidth / maxHeight, maxHeight / maxWidth) else 1f
                 AndroidView(
                     factory = { ctx ->
                         PlayerView(ctx).apply {
@@ -179,11 +235,7 @@ fun VideoEditorScreen(
                             this.player = player
                         }
                     },
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        rotationZ = (current?.rotation ?: 0).toFloat()
-                        scaleX = fit
-                        scaleY = fit
-                    },
+                    modifier = Modifier.fillMaxSize(),
                 )
                 if (!playing) {
                     Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
@@ -209,23 +261,24 @@ fun VideoEditorScreen(
                     )
                     Text("Saved length ${QuickVideoEdit.clock(current.outputMs)}", color = CamColors.Secondary, fontSize = 13.sp)
                 }
-                TrimBar(current, frames) { edit = it }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    QuickVideoEdit.SPEEDS.forEach { s ->
-                        EditorChip(QuickVideoEdit.speedLabel(s), on = current.speed == s) { edit = current.withSpeed(s) }
-                    }
-                    Spacer(Modifier.size(8.dp))
-                    EditorToolChip(
-                        if (current.muted) Duo.SpeakerSlash else Duo.SpeakerHigh,
-                        if (current.muted) "Sound off" else "Sound on",
-                        on = current.muted,
-                    ) { edit = current.copy(muted = !current.muted) }
-                    EditorToolChip(Duo.ArrowsClockwise, "Rotate", on = current.rotation != 0) { edit = current.rotated() }
+                if (!gradeInPreview && !current.grade.isIdentity) {
+                    Text(
+                        "This video is HDR, so the look shows in the saved video, not here.",
+                        color = CamColors.Secondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
                 }
+                Box(Modifier.fillMaxWidth().heightIn(min = TOOL_AREA_MIN)) {
+                    when (tab) {
+                        VideoTab.TRIM -> TrimTools(current, frames) { edit = it }
+                        VideoTab.LOOKS -> LookTools(current, frames) { edit = it }
+                        VideoTab.LIGHT -> SliderTools(current, LIGHT_TOOLS) { edit = it }
+                        VideoTab.COLOUR -> SliderTools(current, COLOUR_TOOLS) { edit = it }
+                        VideoTab.CROP -> CropTools(current) { edit = it }
+                    }
+                }
+                VideoTabs(tab, current) { tab = it }
             } else {
                 Text("Reading the video…", color = CamColors.Secondary, modifier = Modifier.padding(20.dp))
             }
@@ -239,6 +292,247 @@ fun VideoEditorScreen(
                     Text("Saving ${(p * 100).toInt()} %", color = Color.White)
                 }
             }
+        }
+    }
+}
+
+/** The editor's tool groups, in the photo editor's order with Trim first. */
+private enum class VideoTab(val label: String) { TRIM("Trim"), LOOKS("Looks"), LIGHT("Light"), COLOUR("Colour"), CROP("Crop") }
+
+@Composable
+private fun VideoTabs(selected: VideoTab, edit: QuickVideoEdit, onSelect: (VideoTab) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        VideoTab.entries.forEach { t ->
+            val changed = when (t) {
+                VideoTab.TRIM -> edit.trimmed || edit.speed != 1f || edit.muted || edit.rotation != 0
+                VideoTab.LOOKS -> edit.grade.lookOn
+                VideoTab.LIGHT -> edit.grade.lightOn
+                VideoTab.COLOUR -> edit.grade.colourOn
+                VideoTab.CROP -> edit.aspect != VideoAspect.ORIGINAL
+            }
+            Box(
+                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
+                    .background(if (t == selected) CamColors.Accent else Color.Transparent)
+                    .clickable { onSelect(t) }
+                    .semantics { contentDescription = t.label + if (changed) ", changed" else "" }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    t.label + if (changed && t != selected) " •" else "",
+                    color = if (t == selected) CamColors.OnAccent else Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = if (t == selected) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TrimTools(current: QuickVideoEdit, frames: List<Bitmap>, onChange: (QuickVideoEdit) -> Unit) {
+    Column {
+        TrimBar(current, frames) { onChange(it) }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QuickVideoEdit.SPEEDS.forEach { s ->
+                EditorChip(QuickVideoEdit.speedLabel(s), on = current.speed == s) { onChange(current.withSpeed(s)) }
+            }
+            Spacer(Modifier.size(8.dp))
+            EditorToolChip(
+                if (current.muted) Duo.SpeakerSlash else Duo.SpeakerHigh,
+                if (current.muted) "Sound off" else "Sound on",
+                on = current.muted,
+            ) { onChange(current.copy(muted = !current.muted)) }
+            EditorToolChip(Duo.ArrowsClockwise, "Rotate", on = current.rotation != 0) { onChange(current.rotated()) }
+        }
+    }
+}
+
+/**
+ * Every look of the photo editor, each drawn on a frame of this video, then the look's strength.
+ * Tapping the chosen look again turns it off.
+ */
+@Composable
+private fun LookTools(current: QuickVideoEdit, frames: List<Bitmap>, onChange: (QuickVideoEdit) -> Unit) {
+    val sample = frames.getOrNull(frames.size / 2)
+    var thumbs by remember(sample) { mutableStateOf<Map<Look, ImageBitmap>>(emptyMap()) }
+    LaunchedEffect(sample) {
+        val frame = sample ?: return@LaunchedEffect
+        val w = frame.width
+        val h = frame.height
+        val base = IntArray(w * h)
+        withContext(Dispatchers.Default) { frame.getPixels(base, 0, w, 0, 0, w, h) }
+        // A few at a time, so the first looks show while the rest are still being drawn and the
+        // row isn't rebuilt once per look.
+        VIDEO_LOOKS.chunked(LOOK_THUMB_BATCH).forEach { batch ->
+            val drawn = withContext(Dispatchers.Default) {
+                batch.associateWith { look ->
+                    val px = base.copyOf()
+                    VideoGradeBaker.grade(px, w, h, VideoGrade(look = look))
+                    Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+                }
+            }
+            thumbs = thumbs + drawn
+        }
+    }
+    val grade = current.grade
+    Column {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) {
+            items(VIDEO_LOOKS, key = { it.name }) { look ->
+                val on = grade.look == look
+                Column(
+                    Modifier.width(LOOK_THUMB).clickable {
+                        val next = if (on && look != Look.NONE) Look.NONE else look
+                        onChange(current.copy(grade = grade.copy(look = next, strength = if (next == grade.look) grade.strength else 1f)))
+                    }.semantics(mergeDescendants = true) {
+                        contentDescription = look.label
+                        selected = on
+                        role = Role.RadioButton
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.size(LOOK_THUMB).clip(RoundedCornerShape(12.dp)).background(CamColors.Card)
+                            .then(if (on) Modifier.border(2.dp, CamColors.Accent, RoundedCornerShape(12.dp)) else Modifier),
+                    ) {
+                        thumbs[look]?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    }
+                    Text(
+                        look.label,
+                        color = if (on) Color.White else CamColors.Secondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+        if (grade.lookOn) {
+            var local by remember(grade.look) { mutableFloatStateOf(grade.strength * 100f) }
+            ValueRuler(
+                label = "${grade.look.label} strength",
+                valueText = "${local.roundToInt()}",
+                value = local,
+                low = 0f,
+                high = FilterSettings.MAX_INTENSITY * 100f,
+                default = 100f,
+                snap = { it.roundToInt().toFloat() },
+                enabled = true,
+                onStart = {},
+                onMove = {
+                    local = it
+                    onChange(current.copy(grade = grade.copy(strength = it / 100f)))
+                },
+                onEnd = {},
+                onReset = {
+                    local = 100f
+                    onChange(current.copy(grade = grade.copy(strength = 1f)))
+                },
+                onType = null,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+/** One slider of the Light or Colour group: the photo editor's tool it matches and its value in the grade. */
+private class GradeSlider(
+    val tool: EditTool,
+    val get: (VideoGrade) -> Float,
+    val set: (VideoGrade, Float) -> VideoGrade,
+)
+
+private val LIGHT_TOOLS = listOf(
+    GradeSlider(EditTool.EXPOSURE, { it.exposure }) { g, v -> g.copy(exposure = v) },
+    GradeSlider(EditTool.CONTRAST, { it.contrast }) { g, v -> g.copy(contrast = v) },
+    GradeSlider(EditTool.HIGHLIGHTS, { it.highlights }) { g, v -> g.copy(highlights = v) },
+    GradeSlider(EditTool.SHADOWS, { it.shadows }) { g, v -> g.copy(shadows = v) },
+    GradeSlider(EditTool.WHITES, { it.whites }) { g, v -> g.copy(whites = v) },
+    GradeSlider(EditTool.BLACKS, { it.blacks }) { g, v -> g.copy(blacks = v) },
+)
+
+private val COLOUR_TOOLS = listOf(
+    GradeSlider(EditTool.WARMTH, { it.warmth }) { g, v -> g.copy(warmth = v) },
+    GradeSlider(EditTool.TINT, { it.tint }) { g, v -> g.copy(tint = v) },
+    GradeSlider(EditTool.SATURATION, { it.saturation }) { g, v -> g.copy(saturation = v) },
+    GradeSlider(EditTool.VIBRANCE, { it.vibrance }) { g, v -> g.copy(vibrance = v) },
+)
+
+/** The photo editor's tool row and ruler: pick a tool, drag its value from -100 to +100. */
+@Composable
+private fun SliderTools(current: QuickVideoEdit, sliders: List<GradeSlider>, onChange: (QuickVideoEdit) -> Unit) {
+    var selected by remember(sliders) { mutableStateOf(sliders.first().tool) }
+    val slider = sliders.first { it.tool == selected }
+    val grade = current.grade
+    Column(Modifier.padding(top = 8.dp)) {
+        ToolStrip(
+            sliders.map { s ->
+                val v = (s.get(grade) * 100f).roundToInt()
+                StripTool(
+                    key = s.tool.name,
+                    icon = s.tool.icon(),
+                    label = s.tool.label,
+                    value = if (v != 0) signed("$v", v.toFloat()) else null,
+                    selected = s.tool == selected,
+                    changed = v != 0,
+                    onClick = { selected = s.tool },
+                )
+            },
+        )
+        var local by remember(selected, grade) { mutableFloatStateOf(slider.get(grade) * 100f) }
+        val shown = local.roundToInt()
+        ValueRuler(
+            label = slider.tool.label,
+            valueText = signed("$shown", shown.toFloat()),
+            value = local,
+            low = -100f,
+            high = 100f,
+            default = 0f,
+            snap = { it.roundToInt().toFloat() },
+            enabled = true,
+            onStart = {},
+            onMove = {
+                local = it
+                onChange(current.copy(grade = slider.set(grade, it / 100f)))
+            },
+            onEnd = {},
+            onReset = {
+                local = 0f
+                onChange(current.copy(grade = slider.set(grade, 0f)))
+            },
+            onType = null,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun CropTools(current: QuickVideoEdit, onChange: (QuickVideoEdit) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text("Shape of the saved video, cropped from the centre", color = CamColors.Secondary, fontSize = 13.sp)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            VideoAspect.entries.forEach { a ->
+                EditorChip(a.label, on = current.aspect == a) { onChange(current.copy(aspect = a)) }
+            }
+            Spacer(Modifier.size(8.dp))
+            EditorToolChip(Duo.ArrowsClockwise, "Rotate", on = current.rotation != 0) { onChange(current.rotated()) }
         }
     }
 }
@@ -316,3 +610,11 @@ private fun readFrames(context: android.content.Context, uri: Uri, knownMs: Long
 private const val FRAME_COUNT = 8
 private const val FRAME_PX = 160
 private const val LOOP_CHECK_MS = 60L
+private const val TAG = "VideoEdit"
+/** How long a slider has to rest before the preview's look is rebuilt. */
+private const val PREVIEW_SETTLE_MS = 90L
+private val TOOL_AREA_MIN = 150.dp
+private val LOOK_THUMB = 64.dp
+private const val LOOK_THUMB_BATCH = 8
+/** Every look the photo editor offers, Original first. */
+private val VIDEO_LOOKS: List<Look> = listOf(Look.NONE) + LookGroup.grouped().flatMap { it.second }.filter { it != Look.NONE }

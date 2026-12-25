@@ -11,8 +11,9 @@ import androidx.media3.common.SpeedParameters
 import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.ScaleAndRotateTransformation
+import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.videoedit.QuickVideoEdit
@@ -57,10 +58,8 @@ class VideoExporter(context: Context, private val diagnostics: DiagnosticsLog) {
             .setEndPositionMs(edit.endMs)
             .build()
         val item = MediaItem.Builder().setUri(source).setClippingConfiguration(clip).build()
-        val videoEffects = if (edit.rotation == 0) emptyList() else {
-            // Media3 turns counter-clockwise; the editor's rotation is clockwise.
-            listOf(ScaleAndRotateTransformation.Builder().setRotationDegrees((360 - edit.rotation).toFloat()).build())
-        }
+        val cube = withContext(Dispatchers.Default) { VideoEffects.cube(edit.grade) }
+        val videoEffects = VideoEffects.of(edit, cube)
         val builder = EditedMediaItem.Builder(item)
             .setRemoveAudio(edit.muted)
             .setEffects(Effects(emptyList(), videoEffects))
@@ -73,7 +72,21 @@ class VideoExporter(context: Context, private val diagnostics: DiagnosticsLog) {
             builder.setSpeed(SpeedParameters(provider, true))
         }
         val edited = builder.build()
-        return runTransformer(app, diagnostics, TAG, progress) { it.start(edited, out.absolutePath) }
+        val sequence = if (edit.muted) {
+            EditedMediaItemSequence.withVideoFrom(listOf(edited))
+        } else {
+            // A video with no sound track gets silence rather than failing.
+            EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO))
+                .addItem(edited)
+                .experimentalSetForceAudioTrack(true)
+                .build()
+        }
+        // Media3's LUT works on standard video only: an HDR video with a grade is saved as standard
+        // video, its tones mapped down first, so the look still shows.
+        val composition = Composition.Builder(sequence)
+            .apply { if (cube != null) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
+            .build()
+        return runTransformer(app, diagnostics, TAG, progress) { it.start(composition, out.absolutePath) }
     }
 
     internal fun publish(file: File, name: String): Uri? {
