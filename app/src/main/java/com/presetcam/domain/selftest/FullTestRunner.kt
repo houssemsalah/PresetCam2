@@ -306,7 +306,7 @@ class FullTestRunner(
             CaseExec.CAMERA_VIDEO -> 30_000L
             CaseExec.CAMERA_PHOTO, CaseExec.CAMERA_FRONT, CaseExec.PRESET_SHOT -> 45_000L
             CaseExec.CAMERA_SWITCH -> 90_000L
-            CaseExec.ENGINE_LARGE, CaseExec.ENGINE_MEMORY -> 60_000L
+            CaseExec.ENGINE_LARGE, CaseExec.ENGINE_MEMORY, CaseExec.ENGINE_REPEAT -> 60_000L
             // The person has time to set up the scene.
             CaseExec.GUIDED_CHART, CaseExec.GUIDED_SCENE, CaseExec.GUIDED_COMPARE -> 15 * 60_000L
             CaseExec.STRESS_SHOTS, CaseExec.STRESS_SWITCH -> 25 * 60_000L

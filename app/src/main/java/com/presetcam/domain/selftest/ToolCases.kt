@@ -322,14 +322,23 @@ object EngineCases {
 
     private suspend fun preview(probe: EngineProbe): CaseOutcome {
         val times = mutableListOf<Long>()
-        repeat(30) { i ->
+        // A slow phone still gets a speed result: stop after a time budget and judge the renders done so far.
+        for (i in 0 until PREVIEW_RENDERS) {
             val s = TYPICAL.with(DevelopParam.EXPOSURE, -1f + i / 15f)
             times += probe.developTimed(1440, 1080, s)
+            if (times.size >= 3 && times.sum() > PREVIEW_BUDGET_MS) break
         }
         val avg = times.average()
         val j = Verdicts.timing("Slider preview render", avg, 120.0, 400.0, Severity.P2)
-        return CaseOutcome(j.copy(metrics = j.metrics + mapOf("average_ms" to avg, "slowest_ms" to (times.maxOrNull() ?: 0L).toDouble())), mapOf("first" to times.first(), "slowest" to (times.maxOrNull() ?: 0L)))
+        val cut = if (times.size < PREVIEW_RENDERS) listOf("Stopped after ${times.size} of $PREVIEW_RENDERS renders because each one was slow") else emptyList()
+        return CaseOutcome(
+            j.copy(metrics = j.metrics + mapOf("average_ms" to avg, "slowest_ms" to (times.maxOrNull() ?: 0L).toDouble(), "renders" to times.size.toDouble()), remarks = j.remarks + cut),
+            mapOf("first" to times.first(), "slowest" to (times.maxOrNull() ?: 0L)),
+        )
     }
+
+    private const val PREVIEW_RENDERS = 30
+    private const val PREVIEW_BUDGET_MS = 20_000L
 
     private suspend fun memory(probe: EngineProbe): CaseOutcome {
         val before = probe.usedMemory()
