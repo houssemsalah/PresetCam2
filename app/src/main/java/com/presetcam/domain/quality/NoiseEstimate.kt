@@ -2,6 +2,7 @@ package com.presetcam.domain.quality
 
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -68,6 +69,110 @@ object NoiseEstimate {
         values.sort()
         val pick = values[((values.size - 1) * PERCENTILE).toInt()]
         return max(0f, pick * MEAN_ABS_TO_SIGMA)
+    }
+
+    /**
+     * Colour (chroma) noise in 8-bit Cb/Cr levels. After the camera's own noise reduction, colour
+     * noise in a phone JPEG is blotches 4 to 8 pixels wide (colour is stored at half resolution and
+     * smoothed), which the fine-scale kernel of [sigma] barely sees. So each sampled tile is
+     * compared with its own Gaussian-smoothed colour (σ [CHROMA_BLUR_SIGMA], the scale colour noise
+     * reduction works at), and the RMS difference of a low percentile of tiles is the estimate:
+     * colourful detail raises some tiles, never lowers them. Measured on the phone run (Dec 25):
+     * clean daylight-room shots 0.6 to 1.2, ISO 2700 to 3500 single frames 3 to 5.
+     */
+    fun chromaSigma(source: PixelRows): Float {
+        val w = source.width
+        val h = source.height
+        val k = CHROMA_KERNEL
+        val r = k.size / 2
+        val span = TILE + 2 * r
+        if (w < span || h < span) return 0f
+        val bands = min(CHROMA_SAMPLE_ROWS, max(1, (h - span) / TILE + 1))
+        val cols = min(CHROMA_SAMPLE_COLS, max(1, (w - span) / TILE + 1))
+        val band = IntArray(w * span)
+        val cb = FloatArray(span * span)
+        val cr = FloatArray(span * span)
+        val tmpB = FloatArray(span * TILE)
+        val tmpR = FloatArray(span * TILE)
+        val values = ArrayList<Float>(bands * cols)
+        for (by in 0 until bands) {
+            val top = if (bands == 1) 0 else (h - span).toLong().times(by).div(bands - 1).toInt()
+            source.read(top, span, band)
+            for (bx in 0 until cols) {
+                val left = if (cols == 1) 0 else (w - span).toLong().times(bx).div(cols - 1).toInt()
+                var lumaSum = 0f
+                for (yy in 0 until span) {
+                    val row = yy * w + left
+                    for (xx in 0 until span) {
+                        val p = band[row + xx]
+                        cb[yy * span + xx] = chroma(p, 0)
+                        cr[yy * span + xx] = chroma(p, 1)
+                        if (yy >= r && yy < r + TILE && xx >= r && xx < r + TILE) lumaSum += luma(p)
+                    }
+                }
+                val meanLuma = lumaSum / (TILE * TILE)
+                if (meanLuma < DARK_LIMIT || meanLuma > BRIGHT_LIMIT) continue
+                // Horizontal pass for the inner columns, then vertical for the inner rows.
+                for (yy in 0 until span) {
+                    for (xx in 0 until TILE) {
+                        var sb = 0f
+                        var sr = 0f
+                        for (j in k.indices) {
+                            val i = yy * span + xx + j
+                            sb += k[j] * cb[i]
+                            sr += k[j] * cr[i]
+                        }
+                        tmpB[yy * TILE + xx] = sb
+                        tmpR[yy * TILE + xx] = sr
+                    }
+                }
+                var sq = 0.0
+                for (yy in 0 until TILE) {
+                    for (xx in 0 until TILE) {
+                        var sb = 0f
+                        var sr = 0f
+                        for (j in k.indices) {
+                            val i = (yy + j) * TILE + xx
+                            sb += k[j] * tmpB[i]
+                            sr += k[j] * tmpR[i]
+                        }
+                        val c = (yy + r) * span + xx + r
+                        val db = cb[c] - sb
+                        val dr = cr[c] - sr
+                        sq += db * db + dr * dr
+                    }
+                }
+                values += sqrt(sq / (TILE * TILE)).toFloat()
+            }
+        }
+        if (values.isEmpty()) return 0f
+        values.sort()
+        // Both channels count, so the RMS of the pair is √2 times one channel's σ.
+        return values[((values.size - 1) * CHROMA_PERCENTILE).toInt()] / sqrt(2f)
+    }
+
+    /** Scale (pixels) of colour noise reduction and of its noise measurement. */
+    const val CHROMA_BLUR_SIGMA: Double = 4.0
+
+    /** Normalised Gaussian of σ [CHROMA_BLUR_SIGMA], radius 3σ. */
+    val CHROMA_KERNEL: FloatArray = run {
+        val radius = kotlin.math.ceil(CHROMA_BLUR_SIGMA * 3.0).toInt()
+        val k = FloatArray(radius * 2 + 1) { i -> kotlin.math.exp(-((i - radius) * (i - radius)) / (2.0 * CHROMA_BLUR_SIGMA * CHROMA_BLUR_SIGMA)).toFloat() }
+        val sum = k.sum()
+        for (i in k.indices) k[i] /= sum
+        k
+    }
+
+    private const val CHROMA_SAMPLE_ROWS: Int = 16
+    private const val CHROMA_SAMPLE_COLS: Int = 20
+    private const val CHROMA_PERCENTILE: Float = 0.25f
+
+    /** BT.601 Cb ([channel] 0) or Cr (1) of a packed sRGB pixel, centred on 0. */
+    fun chroma(argb: Int, channel: Int): Float {
+        val r = ((argb shr 16) and 0xFF).toFloat()
+        val g = ((argb shr 8) and 0xFF).toFloat()
+        val b = (argb and 0xFF).toFloat()
+        return if (channel == 0) -0.168736f * r - 0.331264f * g + 0.5f * b else 0.5f * r - 0.418688f * g - 0.081312f * b
     }
 
     /** Rec. 709 luma of a packed sRGB pixel, 0..255. */

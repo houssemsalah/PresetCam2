@@ -22,6 +22,11 @@ class CaseWatcher(private val context: android.content.Context, private val diag
     private var chargeStart = Long.MIN_VALUE
     private val main = Handler(Looper.getMainLooper())
     private val lines: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val stages: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    /** An info line that times a capture or processing stage, such as "RAW HDR: 8 frames merged in 21409 ms". */
+    private fun isStage(line: String): Boolean =
+        STAGE_TIME.containsMatchIn(line) && STAGE_WORDS.any { line.contains(it, ignoreCase = true) }
 
     @Volatile private var counting = false
     @Volatile private var frames = 0
@@ -55,7 +60,14 @@ class CaseWatcher(private val context: android.content.Context, private val diag
         nativeStart = Debug.getNativeHeapAllocatedSize()
         crashesStart = diagnostics.counts.value.crashes
         chargeStart = charge()
-        diagnostics.listener = { level, line -> if (lines.size < MAX_LINES) lines += "${level.name.lowercase()}: $line" }
+        stages.clear()
+        diagnostics.listener = { level, line ->
+            if (level != DiagLevel.INFO) {
+                if (lines.size < MAX_LINES) lines += "${level.name.lowercase()}: $line"
+            } else if (stages.size < MAX_STAGES && isStage(line)) {
+                stages += line
+            }
+        }
         frames = 0
         dropped = 0
         worstNs = 0L
@@ -89,6 +101,8 @@ class CaseWatcher(private val context: android.content.Context, private val diag
         val remarks = buildList {
             if (crashes > 0) add("The app recorded $crashes crash${if (crashes == 1) "" else "es"} during this case")
             synchronized(lines) { lines.forEach { add("App log, $it") } }
+            // Where the time went: the camera pipeline's own stage timings (merge, develop, save).
+            synchronized(stages) { stages.forEach { add("Stage, $it") } }
         }
         return WatchReport(metrics, remarks)
     }
@@ -100,6 +114,9 @@ class CaseWatcher(private val context: android.content.Context, private val diag
     private companion object {
         const val FRAME_NS = 16_666_667L
         const val MAX_LINES = 8
+        const val MAX_STAGES = 6
+        val STAGE_TIME = Regex("""\d+ ms""")
+        val STAGE_WORDS = listOf("merge", "fused", "develop", "frames", "super-resolution", "finished", "saved", "align", "splat", "timings")
         const val MB = 1_000_000.0
     }
 }

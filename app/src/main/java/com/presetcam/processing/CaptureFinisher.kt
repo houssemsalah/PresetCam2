@@ -72,7 +72,7 @@ class CaptureFinisher(private val diagnostics: DiagnosticsLog) : Closeable {
             TAG,
             "Finished ${bitmap.width}x${bitmap.height}: noise=${"%.1f".format(plan.noise)} detail=${"%.2f".format(plan.detail)} " +
                 "skin=${plan.skin?.let { "hue ${"%.1f".format(it.hueShiftDegrees)} chroma ${"%.2f".format(it.chromaScale)}" } ?: "none"} " +
-                "faces=${faces.size} threads=$inFlight in ${(System.nanoTime() - started) / 1_000_000} ms",
+                "chroma=${"%.1f".format(plan.chromaNoise)} faces=${faces.size} threads=$inFlight in ${(System.nanoTime() - started) / 1_000_000} ms",
         )
         return true
     }

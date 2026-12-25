@@ -12,16 +12,19 @@ import kotlin.math.min
  *   Sharpening setting); the photo's own noise lowers it further.
  * @property skinTone balance skin tones on the faces found (Protect skin tones, auto white balance).
  * @property highlightRolloff near-white highlights fade to clean white instead of a coloured band.
+ * @property colourNoise remove the colour speckle a high-ISO single frame keeps after the
+ *   camera's own noise reduction (Lightroom's Color noise reduction), measured per photo.
  */
 data class FinishSettings(
     val detail: Float = 0f,
     val skinTone: Boolean = false,
     val highlightRolloff: Boolean = true,
+    val colourNoise: Boolean = false,
 ) {
-    val isNoOp: Boolean get() = detail <= 0f && !skinTone && !highlightRolloff
+    val isNoOp: Boolean get() = detail <= 0f && !skinTone && !highlightRolloff && !colourNoise
 
     /** Worth reading and rewriting a photo for on its own (the highlight step only rides along). */
-    val worthAPass: Boolean get() = detail > 0f || skinTone
+    val worthAPass: Boolean get() = detail > 0f || skinTone || colourNoise
 
     companion object {
         const val LIGHT_DETAIL: Float = 0.3f
@@ -59,6 +62,8 @@ data class FinishSettings(
                 },
                 skinTone = protectSkinTones && autoWhiteBalance && !mono,
                 highlightRolloff = true,
+                // A merged photo averaged its colour noise away already; a mono look has no colour.
+                colourNoise = !merged && !mono,
             )
         }
     }
@@ -74,8 +79,11 @@ data class FinishPlan(
     val noise: Float,
     val skin: SkinCorrection?,
     val highlight: Boolean,
+    /** Measured colour noise, 8-bit Cb/Cr levels; colour noise reduction runs when above [CaptureFinish.CHROMA_MIN]. */
+    val chromaNoise: Float = 0f,
 ) {
-    val isNoOp: Boolean get() = detail <= 0f && skin == null && !highlight
+    val colourNoise: Boolean get() = chromaNoise >= CaptureFinish.CHROMA_MIN
+    val isNoOp: Boolean get() = detail <= 0f && skin == null && !highlight && !colourNoise
 }
 
 /**
@@ -87,6 +95,11 @@ data class FinishPlan(
  *    sharpened; the amount drops as noise rises; skin gets 40% (pores stay, no crunch); deep
  *    shadows and near-white highlights get less. Every result is held within the 3×3
  *    neighbourhood's range plus [OVERSHOOT] levels, so edges get crisper without halos.
+ * 1b. **Colour noise**: Cb and Cr are smoothed with a Gaussian (σ 4 px) and the difference
+ *    from the smooth colour is cored at about 4× the measured colour noise, so speckle within the
+ *    noise goes while real colour edges (a red label on white) pass whole. Luma is never touched,
+ *    so no detail is lost; this is what Lightroom's Color noise reduction and the phones' own
+ *    chroma denoise do, and what a fast-shutter indoor shot most visibly lacks.
  * 2. **Skin tones**: [SkinToneBalance] when the faces' skin is outside the natural band.
  * 3. **Highlight roll-off**: where a bright, pale colour approaches white (sunlit skin shine,
  *    sky by the sun, a white shirt in warm light), clipping of one channel makes a yellow,
@@ -104,13 +117,28 @@ object CaptureFinish {
     const val ROLLOFF: Float = 0.5f
     const val STRIP_ROWS: Int = 96
 
+    /**
+     * Colour noise (8-bit Cb/Cr σ, [NoiseEstimate.chromaSigma]) below which colour noise reduction
+     * is skipped: clean shots measure 0.6 to 1.2, so they keep every colour exactly.
+     */
+    const val CHROMA_MIN: Float = 1.8f
+
+    /** Colour differences up to this many times the colour noise count as noise. */
+    const val CHROMA_CORING: Float = 4f
+
     private const val SIGMA_FINE: Double = 0.9
     private const val SIGMA_TEXTURE: Double = 2.2
     private val KERNEL_FINE: FloatArray = gaussian(SIGMA_FINE)
     private val KERNEL_TEXTURE: FloatArray = gaussian(SIGMA_TEXTURE)
 
+    /**
+     * Box radius for the colour blur: three box passes of width 2·4+1 make a near-Gaussian of
+     * σ ≈ 4.5 px at a constant cost per pixel (a true 25-tap Gaussian took 2.4 s per 12 MP photo).
+     */
+    const val CHROMA_BOX_RADIUS: Int = 4
+
     /** Rows above and below a strip needed by the widest blur plus the 3×3 range. */
-    val MARGIN: Int = KERNEL_TEXTURE.size / 2 + 1
+    val MARGIN: Int = max(KERNEL_TEXTURE.size / 2, 3 * CHROMA_BOX_RADIUS) + 1
 
     /**
      * Bytes [apply] needs on top of the photo itself with [threads] strips in flight: the boundary
@@ -120,8 +148,9 @@ object CaptureFinish {
         val strips = (height + stripRows - 1) / stripRows
         val snapshot = (strips - 1).coerceAtLeast(0).toLong() * 2 * MARGIN * width * 4
         val stripPixels = (stripRows + 2L * MARGIN) * width
-        // ext + own ints, luma + two blur results + one blur scratch floats, and headroom.
-        val perStrip = stripPixels * 4 * 7
+        // ext + own ints, luma + two blur results + one blur scratch floats, two chroma planes and
+        // their two blurs, and headroom.
+        val perStrip = stripPixels * 4 * 11
         return snapshot + perStrip * threads.coerceAtLeast(1)
     }
 
@@ -130,12 +159,14 @@ object CaptureFinish {
         val noise = if (settings.detail > 0f) NoiseEstimate.sigma(source) else 0f
         val gate = 1f / (1f + (noise / NOISE_HALF) * (noise / NOISE_HALF))
         val skin = if (settings.skinTone && faces.isNotEmpty()) SkinToneBalance.measure(source, faces) else null
+        val chromaNoise = if (settings.colourNoise) NoiseEstimate.chromaSigma(source) else 0f
         return FinishPlan(
             detail = settings.detail * gate,
             coring = max(0.8f, 2f * noise),
             noise = noise,
             skin = skin,
             highlight = settings.highlightRolloff,
+            chromaNoise = chromaNoise,
         )
     }
 
@@ -198,6 +229,23 @@ object CaptureFinish {
             fine = blur(luma, w, rows, KERNEL_FINE, y0 - e0, y1 - e0)
             texture = blur(luma, w, rows, KERNEL_TEXTURE, y0 - e0, y1 - e0)
         }
+        var cbSmooth: FloatArray? = null
+        var crSmooth: FloatArray? = null
+        var cbRaw: FloatArray? = null
+        var crRaw: FloatArray? = null
+        if (plan.colourNoise) {
+            val cb = FloatArray(rows * w)
+            val cr = FloatArray(rows * w)
+            for (i in cb.indices) {
+                cb[i] = NoiseEstimate.chroma(ext[i], 0)
+                cr[i] = NoiseEstimate.chroma(ext[i], 1)
+            }
+            cbRaw = cb
+            crRaw = cr
+            cbSmooth = boxBlur3(cb, w, rows, CHROMA_BOX_RADIUS)
+            crSmooth = boxBlur3(cr, w, rows, CHROMA_BOX_RADIUS)
+        }
+        val t4Chroma = pow4(CHROMA_CORING * plan.chromaNoise)
         val lab = FloatArray(3)
         val ab = FloatArray(2)
         val rgb = FloatArray(3)
@@ -213,6 +261,20 @@ object CaptureFinish {
                 var r = ((p shr 16) and 0xFF).toFloat()
                 var g = ((p shr 8) and 0xFF).toFloat()
                 var b = (p and 0xFF).toFloat()
+
+                if (cbRaw != null) {
+                    // Cored colour difference: within the noise it goes, beyond it it stays.
+                    val dCb = cbRaw[i] - cbSmooth!![i]
+                    val dCr = crRaw!![i] - crSmooth!![i]
+                    val q = pow4(kotlin.math.sqrt(dCb * dCb + dCr * dCr))
+                    val keep = q / (q + t4Chroma)
+                    val nCb = cbSmooth[i] + dCb * keep
+                    val nCr = crSmooth!![i] + dCr * keep
+                    val yy = 0.299f * r + 0.587f * g + 0.114f * b
+                    r = yy + 1.402f * nCr
+                    g = yy - 0.344136f * nCb - 0.714136f * nCr
+                    b = yy + 1.772f * nCb
+                }
 
                 var skinW = 0f
                 if (skin != null && r >= b && r >= g * 0.95f) {
@@ -328,6 +390,40 @@ object CaptureFinish {
             }
         }
         return out
+    }
+
+    /**
+     * Three passes of a box filter of radius [radius] each way (running sums, edges repeat the
+     * border), a close match to a Gaussian of σ = √(3·((2r+1)² − 1)/12) at constant cost.
+     */
+    private fun boxBlur3(src: FloatArray, w: Int, rows: Int, radius: Int): FloatArray {
+        var a = src.copyOf()
+        var b = FloatArray(src.size)
+        val norm = 1f / (2 * radius + 1)
+        repeat(3) {
+            for (y in 0 until rows) {
+                val row = y * w
+                var sum = 0f
+                for (j in -radius..radius) sum += a[row + j.coerceIn(0, w - 1)]
+                for (x in 0 until w) {
+                    b[row + x] = sum * norm
+                    sum += a[row + (x + radius + 1).coerceAtMost(w - 1)] - a[row + (x - radius).coerceAtLeast(0)]
+                }
+            }
+            val t = a; a = b; b = t
+        }
+        repeat(3) {
+            for (x in 0 until w) {
+                var sum = 0f
+                for (j in -radius..radius) sum += a[j.coerceIn(0, rows - 1) * w + x]
+                for (y in 0 until rows) {
+                    b[y * w + x] = sum * norm
+                    sum += a[(y + radius + 1).coerceAtMost(rows - 1) * w + x] - a[(y - radius).coerceAtLeast(0) * w + x]
+                }
+            }
+            val t = a; a = b; b = t
+        }
+        return a
     }
 
     private fun gaussian(sigma: Double): FloatArray {

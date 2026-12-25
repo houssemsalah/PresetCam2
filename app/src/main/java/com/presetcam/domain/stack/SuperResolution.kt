@@ -134,6 +134,39 @@ object SuperResolution {
         val inv2s2: Float = 1f / (2f * sigma * sigma)
         val accept: Float = ACCEPT_SIGMAS * noiseSigma + ACCEPT_FLOOR
         val reject: Float = REJECT_SIGMAS * noiseSigma + REJECT_FLOOR
+
+        /** exp(−d² / 2σ²) from a table over the footprint (d² up to (radius + 1)²): exp() was a large share of the splat. */
+        private val lutMax: Float = (radius + 1f) * (radius + 1f)
+        private val lutStep: Float = GAUSS_STEPS / lutMax
+        private val lut: FloatArray = FloatArray(GAUSS_STEPS + 2) { i -> exp(-(i / lutStep) * inv2s2) }
+
+        fun gauss(d2: Float): Float {
+            val t = d2 * lutStep
+            if (t >= GAUSS_STEPS) return lut[GAUSS_STEPS]
+            val i = t.toInt()
+            val f = t - i
+            return lut[i] + (lut[i + 1] - lut[i]) * f
+        }
+
+        /** Per source, each column's two tile columns and the weight between them (null for the reference). */
+        val columns: List<Columns?> = sources.map { s -> s?.field?.let { Columns(it, w) } }
+    }
+
+    /** A field's tile columns around each pixel column, worked out once per merge instead of per pixel. */
+    private class Columns(field: OffsetField, w: Int) {
+        val c0 = IntArray(w)
+        val c1 = IntArray(w)
+        val fx = FloatArray(w)
+
+        init {
+            for (x in 0 until w) {
+                val tx = (x / field.tileSize - 0.5f).coerceIn(0f, (field.tilesX - 1).toFloat())
+                val a = floor(tx).toInt()
+                c0[x] = a
+                c1[x] = min(a + 1, field.tilesX - 1)
+                fx[x] = tx - a
+            }
+        }
     }
 
     /** Output rows [y0] until [y1]: splats every source onto them and writes the finished pixels. */
@@ -150,20 +183,55 @@ object SuperResolution {
         val wys = FloatArray(2 * radius + 1)
         var agreeSum = 0.0
         var agreeCount = 0L
-        for (source in g.sources) {
+        // Where a source row can land on the output, per row of tiles: a row whose whole span of
+        // offsets puts it outside this strip is skipped without touching its pixels.
+        val loLimit = y0 - radius
+        val hiLimit = y1 + radius
+        for ((si, source) in g.sources.withIndex()) {
             val frame = source?.frame ?: g.reference
             val field = source?.field
             val maxDy = field?.dy?.maxOfOrNull { abs(it) } ?: 0f
             val syStart = max(0, floor((y0 - radius) / g.scale - 1f - maxDy).toInt())
             val syEnd = min(g.h, ceil((y1 + radius) / g.scale + 1f + maxDy).toInt())
+            val cols = g.columns[si]
+            val rowDx = if (field != null) FloatArray(field.tilesX) else null
+            val rowDy = if (field != null) FloatArray(field.tilesX) else null
             for (sy in syStart until syEnd) {
+                var dyLo = 0f
+                var dyHi = 0f
+                if (field != null && rowDx != null && rowDy != null) {
+                    // The field interpolated to this row: one value per tile column.
+                    val ty = (sy / field.tileSize - 0.5f).coerceIn(0f, (field.tilesY - 1).toFloat())
+                    val t0 = floor(ty).toInt()
+                    val t1 = min(t0 + 1, field.tilesY - 1)
+                    val fy = ty - t0
+                    dyLo = Float.MAX_VALUE
+                    dyHi = -Float.MAX_VALUE
+                    for (c in 0 until field.tilesX) {
+                        rowDx[c] = field.dx[t0 * field.tilesX + c] * (1f - fy) + field.dx[t1 * field.tilesX + c] * fy
+                        val d = field.dy[t0 * field.tilesX + c] * (1f - fy) + field.dy[t1 * field.tilesX + c] * fy
+                        rowDy[c] = d
+                        if (d < dyLo) dyLo = d
+                        if (d > dyHi) dyHi = d
+                    }
+                }
+                val oyTop = (sy - dyHi + 0.5f) * g.scale - 0.5f
+                val oyBottom = (sy - dyLo + 0.5f) * g.scale - 0.5f
+                if (oyBottom < loLimit || oyTop >= hiLimit) continue
                 for (sx in 0 until g.w) {
-                    val dx = field?.dxAt(sx.toFloat(), sy.toFloat()) ?: 0f
-                    val dy = field?.dyAt(sx.toFloat(), sy.toFloat()) ?: 0f
+                    var dx = 0f
+                    var dy = 0f
+                    if (rowDx != null && rowDy != null && cols != null) {
+                        val c0 = cols.c0[sx]
+                        val c1 = cols.c1[sx]
+                        val fx = cols.fx[sx]
+                        dx = rowDx[c0] * (1f - fx) + rowDx[c1] * fx
+                        dy = rowDy[c0] * (1f - fx) + rowDy[c1] * fx
+                    }
                     val rx = sx - dx
                     val ry = sy - dy
                     val oyF = (ry + 0.5f) * g.scale - 0.5f
-                    if (oyF < y0 - radius || oyF >= y1 + radius) continue
+                    if (oyF < loLimit || oyF >= hiLimit) continue
                     val oxF = (rx + 0.5f) * g.scale - 0.5f
                     val p = frame.pixels[sy * g.w + sx]
                     val r = ((p shr 16) and 0xFF).toFloat()
@@ -185,11 +253,11 @@ object SuperResolution {
                     if (oxStart > oxEnd || oyStart > oyEnd) continue
                     for (ox in oxStart..oxEnd) {
                         val ddx = ox - oxF
-                        wxs[ox - oxStart] = exp(-ddx * ddx * g.inv2s2)
+                        wxs[ox - oxStart] = g.gauss(ddx * ddx)
                     }
                     for (oy in oyStart..oyEnd) {
                         val ddy = oy - oyF
-                        wys[oy - oyStart] = exp(-ddy * ddy * g.inv2s2) * robust
+                        wys[oy - oyStart] = g.gauss(ddy * ddy) * robust
                     }
                     for (oy in oyStart..oyEnd) {
                         val wy = wys[oy - oyStart]
@@ -210,9 +278,16 @@ object SuperResolution {
         for (oy in y0 until y1) {
             val ry = (oy + 0.5f) / g.scale - 0.5f
             for (ox in 0 until ow) {
+                val i = (oy - y0) * ow + ox
+                // Under this many samples' weight the reference's share (FILL_WEIGHT) is below half
+                // a percent, under one 8-bit level: skip sampling it.
+                if (accW[i] >= FILL_SKIP_WEIGHT) {
+                    val inv = 1f / accW[i]
+                    g.out[oy * ow + ox] = pack(accR[i] * inv, accG[i] * inv, accB[i] * inv)
+                    continue
+                }
                 val rx = (ox + 0.5f) / g.scale - 0.5f
                 val base = bilinear(g.reference, rx, ry)
-                val i = (oy - y0) * ow + ox
                 val wsum = accW[i] + FILL_WEIGHT
                 val r = (accR[i] + FILL_WEIGHT * ((base shr 16) and 0xFF)) / wsum
                 val gr = (accG[i] + FILL_WEIGHT * ((base shr 8) and 0xFF)) / wsum
@@ -285,6 +360,7 @@ object SuperResolution {
     /** Footprint of one input pixel on the output grid (Gaussian sigma in output pixels per unit scale). */
     private const val KERNEL: Float = 0.3f
     private const val STRIP_ROWS: Int = 128
+    private const val GAUSS_STEPS: Int = 1024
     private const val ACCEPT_SIGMAS: Float = 2f
     private const val ACCEPT_FLOOR: Float = 4f
     private const val REJECT_SIGMAS: Float = 5f
@@ -292,4 +368,5 @@ object SuperResolution {
 
     /** Weight of the upscaled reference under every output pixel: only matters where no sample landed. */
     private const val FILL_WEIGHT: Float = 0.02f
+    private const val FILL_SKIP_WEIGHT: Float = 4f
 }

@@ -140,7 +140,7 @@ object GuidedCases {
             chart = true,
         )
         if (!ok) return skipped()
-        val shot = host.photo(PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f))
+        val shot = host.photo(PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f, presetId = CameraCases.BASE_PRESET))
         val pic = shot.picture ?: return CaseOutcome(Judgement(CaseStatus.FAIL, case.severity, "No photo to read", listOf(shot.error ?: "The photo was not saved"), emptyList(), emptyMap()), shot.timings)
         val r = ColourChart.read(pic)
         val metrics = linkedMapOf(
@@ -167,7 +167,7 @@ object GuidedCases {
         if (!guide.ask(case.title, case.params.getValue("say"))) return skipped()
         val mode = ShootingMode.valueOf(case.params.getValue("mode"))
         if (mode !in host.modes) return CaseOutcome.skip("${mode.label} isn't offered on this phone", "The phone lacks what it needs")
-        val shot = host.photo(PhotoRequest(mode = mode, zoom = 1f))
+        val shot = host.photo(PhotoRequest(mode = mode, zoom = 1f, presetId = CameraCases.BASE_PRESET))
         val pic = shot.picture ?: return CaseOutcome(Judgement(CaseStatus.FAIL, case.severity, "No photo", listOf(shot.error ?: "Not saved"), emptyList(), emptyMap()), shot.timings)
         val s = PixelStats.summary(pic.px, pic.w, pic.h)
         val noise = PixelStats.noise(pic.px, pic.w, pic.h, PixelRect.whole(pic.w, pic.h))
@@ -193,7 +193,7 @@ object GuidedCases {
         val since = guide.now()
         val say = case.params.getValue("say") + " First take it with Samsung's camera app, come back to PresetCam, keep the same spot and tap Shoot."
         if (!guide.ask(case.title, say)) return skipped()
-        val shot = host.photo(PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f))
+        val shot = host.photo(PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f, presetId = CameraCases.BASE_PRESET))
         val ours = shot.picture
         val theirs = guide.otherCameraPhoto(since)
         if (ours == null) return CaseOutcome(Judgement(CaseStatus.FAIL, case.severity, "No PresetCam photo", listOf(shot.error ?: "Not saved"), emptyList(), emptyMap()), shot.timings)
@@ -229,7 +229,7 @@ object GuidedCases {
         var failed = 0
         val start = System.currentTimeMillis()
         repeat(count) {
-            val shot = host.photo(PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f, light = true))
+            val shot = host.photo(PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f, light = true, presetId = CameraCases.BASE_PRESET))
             val t = shot.timings["shutter_to_saved"]
             if (!shot.saved || t == null) failed++ else times += t
         }

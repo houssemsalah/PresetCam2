@@ -1892,7 +1892,8 @@ class CameraViewModel(
         private const val SELF_TEST_POLL_MS = 100L
         private const val SELF_TEST_SETTLE_MS = 1_500L
         private const val FULL_TEST_SETTLE_MS = 900L
-        private const val FULL_TEST_SHOT_MS = 30_000L
+        /** Longest photo the test waits for: a RAW HDR or tripod night merge can take a minute. */
+        private const val FULL_TEST_SHOT_MS = 90_000L
         private const val INTERRUPT_AWAY_MS = 800L
         private const val INTERRUPT_RECORD_MS = 1_500L
         private const val FULL_TEST_RECORD_MS = 8_000L

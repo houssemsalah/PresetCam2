@@ -4,6 +4,7 @@ import com.presetcam.domain.CaptureMode
 import com.presetcam.domain.DefaultPresets
 import com.presetcam.domain.ShootingMode
 import java.util.Locale
+import kotlin.math.roundToLong
 
 /** One photo the self-test asks the camera for. Null fields keep what the camera has. */
 data class PhotoRequest(
@@ -74,6 +75,16 @@ object CameraCases {
     /** Metric set when the camera never got ready for a case: nothing reached it. */
     const val UNREACHABLE: String = "camera_unreachable"
 
+    /**
+     * The preset every mode and zoom case starts from: auto exposure, auto white balance, the
+     * Natural look. Without it the cases took on whatever preset was picked last (on the phone,
+     * Golden hour: daylight white balance and −2/3 EV made every Auto, Photo and Pro shot green and dark).
+     */
+    const val BASE_PRESET: String = "builtin.daily"
+
+    /** ISO times seconds below this (ISO 100 at 1/500 s is 0.2) is an exposure for a bright subject. */
+    internal const val BRIGHT_EXPOSURE: Double = 0.2
+
     /** How long a save may take in each mode before it is worth a look. */
     fun budgetMs(mode: ShootingMode?): Long = when (mode) {
         ShootingMode.NIGHT -> 6_000
@@ -109,12 +120,12 @@ object CameraCases {
                 "${FullTestPlan.zoomLabel(zoom)} is outside it",
             )
         }
-        return judgeShot(case, "${mode.label} at ${FullTestPlan.zoomLabel(zoom)}", host.photo(PhotoRequest(mode = mode, zoom = zoom)), budgetMs(mode), zoom)
+        return judgeShot(case, "${mode.label} at ${FullTestPlan.zoomLabel(zoom)}", host.photo(PhotoRequest(mode = mode, zoom = zoom, presetId = BASE_PRESET)), budgetMs(mode), zoom)
     }
 
     private suspend fun front(case: TestCase, host: CameraHost): CaseOutcome {
         if (!host.hasFront) return CaseOutcome.skip("No front camera found", "The phone reports no front lens")
-        return judgeShot(case, "Front camera", host.photo(PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f, front = true)), budgetMs(ShootingMode.PHOTO), null)
+        return judgeShot(case, "Front camera", host.photo(PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f, front = true, presetId = BASE_PRESET)), budgetMs(ShootingMode.PHOTO), null)
     }
 
     private suspend fun presetShot(case: TestCase, host: CameraHost): CaseOutcome {
@@ -125,7 +136,18 @@ object CameraCases {
                 ?: return CaseOutcome.skip("No video mode on this phone", "The phone offers no video mode")
             return judgeClip(case, preset.name, host.video(VideoRequest(mode, 2, presetId = id)))
         }
-        return judgeShot(case, preset.name, host.photo(PhotoRequest(presetId = id)), budgetMs(null).coerceAtLeast(2_500), null)
+        return judgeShot(case, preset.name, host.photo(PhotoRequest(presetId = id)), budgetMs(null).coerceAtLeast(2_500), null, brightExposure(preset.exposure))
+    }
+
+    /**
+     * A fixed ISO and shutter that let in less light than a sunny day needs (ISO x seconds under
+     * [BRIGHT_EXPOSURE]) is meant for a bright subject, such as Moon at ISO 50, 1/640 s.
+     */
+    internal fun brightExposure(e: com.presetcam.domain.ExposureSettings): String? {
+        val iso = e.iso ?: return null
+        val nanos = e.shutterNanos ?: return null
+        if (iso * nanos / 1e9 >= BRIGHT_EXPOSURE) return null
+        return "ISO $iso, 1/${(1e9 / nanos).roundToLong()} s"
     }
 
     private suspend fun video(case: TestCase, host: CameraHost): CaseOutcome {
@@ -166,7 +188,7 @@ object CameraCases {
         return CaseOutcome(Judgement(status, sev, actual, problems, remarks, metrics), clip.timings)
     }
 
-    private fun judgeShot(case: TestCase, what: String, shot: PhotoShot, budget: Long, zoom: Float?): CaseOutcome {
+    private fun judgeShot(case: TestCase, what: String, shot: PhotoShot, budget: Long, zoom: Float?, brightExposure: String? = null): CaseOutcome {
         val pic = shot.picture
         val facts = PhotoFacts(
             saved = shot.saved,
@@ -180,6 +202,7 @@ object CameraCases {
             budgetMs = budget,
             expectedZoom = zoom,
             actualZoom = shot.zoom,
+            brightSubjectExposure = brightExposure,
         )
         val j = Verdicts.photo(what, facts, case.severity)
         val extra = buildList {

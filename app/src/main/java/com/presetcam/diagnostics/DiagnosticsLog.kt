@@ -80,13 +80,13 @@ class DiagnosticsLog(context: Context) {
         state[key] = value
     }
 
-    /** Told of every warning and error as it is logged (the self-test notes them per case). */
+    /** Told of every line as it is logged (the self-test keeps warnings, errors and stage timings per case). */
     @Volatile
     var listener: ((DiagLevel, String) -> Unit)? = null
 
     private fun log(level: DiagLevel, tag: String, message: String, error: Throwable?) {
         val summary = error?.let { " | ${it.javaClass.name}: ${it.message.orEmpty()}" }.orEmpty()
-        if (level != DiagLevel.INFO) listener?.let { l -> runCatching { l(level, "[$tag] $message$summary") } }
+        listener?.let { l -> runCatching { l(level, "[$tag] $message$summary") } }
         val line = "${stamp()} ${level.name.padEnd(LEVEL_WIDTH)} [$tag] $message$summary"
         when (level) {
             DiagLevel.INFO -> Log.i(tag, message, error)

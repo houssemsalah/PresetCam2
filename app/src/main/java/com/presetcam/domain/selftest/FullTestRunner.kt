@@ -304,7 +304,8 @@ class FullTestRunner(
 
         fun defaultTimeout(case: TestCase): Long = when (case.exec) {
             CaseExec.CAMERA_VIDEO -> 30_000L
-            CaseExec.CAMERA_PHOTO, CaseExec.CAMERA_FRONT, CaseExec.PRESET_SHOT -> 45_000L
+            // RAW HDR, night and tripod merges take 30 to 60 s on a phone: long enough to time them, not cut them off.
+            CaseExec.CAMERA_PHOTO, CaseExec.CAMERA_FRONT, CaseExec.PRESET_SHOT -> 100_000L
             CaseExec.CAMERA_SWITCH, CaseExec.ROBUST_INTERRUPT -> 90_000L
             CaseExec.ENGINE_LARGE, CaseExec.ENGINE_MEMORY, CaseExec.ENGINE_REPEAT -> 60_000L
             // The person has time to set up the scene.

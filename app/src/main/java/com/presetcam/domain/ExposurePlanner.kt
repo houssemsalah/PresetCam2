@@ -189,10 +189,19 @@ object ExposurePlanner {
     const val NATIVE_STOP_TOLERANCE: Float = 0.02f
     /** Shutter priority keeps ISO at or below this before it relaxes the shutter. */
     const val ADAPTIVE_ISO_CEILING: Int = 1600
-    /** Slowest shutter adaptation may pick for a moving subject: 1/250 s. */
-    const val ADAPTIVE_MOTION_LIMIT_NANOS: Long = 4_000_000L
-    /** Adaptation never slows the shutter by more than this factor (one stop). */
-    const val ADAPTIVE_MAX_SLOWDOWN: Long = 2L
+    /**
+     * Slowest shutter adaptation may pick for a moving subject: 1/200 s, still enough to freeze a
+     * running child or pet at normal distances. The phone run showed 1/250 held indoor Kids & pets
+     * at ISO 2700, where colour noise is plain at 100%.
+     */
+    const val ADAPTIVE_MOTION_LIMIT_NANOS: Long = 5_000_000L
+    /**
+     * Adaptation never slows the shutter by more than this factor (two stops). One stop left
+     * indoor Action and Sport 5x at ISO 3200 to 3500 (phone run, Dec 25); two stops bring them
+     * to about ISO 1600, the way the phones' own sports modes trade a little speed for clean
+     * frames in a room.
+     */
+    const val ADAPTIVE_MAX_SLOWDOWN: Long = 4L
     /** Two stops of handheld allowance for static subjects on a stabilised lens. */
     const val OIS_STATIC_ALLOWANCE: Long = 4L
     /** Exposure errors smaller than this (a third of a stop) are not reported. */
@@ -780,7 +789,7 @@ object ExposurePlanner {
 
     /**
      * Shutter priority with metering (photos). In good light the requested speed is kept and ISO
-     * follows. When ISO would pass [ADAPTIVE_ISO_CEILING], the shutter slows by at most one stop
+     * follows. When ISO would pass [ADAPTIVE_ISO_CEILING], the shutter slows by at most two stops
      * and never past the faster of the subject and handheld limits. When the scene is so bright
      * that even the lowest ISO overexposes, the shutter speeds up instead.
      */

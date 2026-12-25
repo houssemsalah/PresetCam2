@@ -1919,8 +1919,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         )
         _highSpeedPreview.value = HighSpeedPreview(size.width, size.height, fps)
         diagnostics.event(TAG, "Slow motion through Camera2: camera $cameraId ${size.width}x${size.height}@$fps")
+        // Going from one slow-motion rate to another keeps the same viewfinder (its TextureView is not
+        // recreated, so it never reports a new texture): reopen on the texture it already gave.
+        highSpeedTexture?.let { attachHighSpeedTexture(it) }
         return true
     }
+
+    /** The slow-motion viewfinder's texture while it is on screen. */
+    @Volatile
+    private var highSpeedTexture: android.graphics.SurfaceTexture? = null
 
     /** Zoom, EV (in thirds) and torch for the Camera2 slow-motion session. */
     private fun highSpeedControls(plan: ExposurePlan, assistant: AssistantSettings, caps: CameraCapabilities): Triple<Float, Int, Boolean> {
@@ -1936,6 +1943,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * session on it.
      */
     fun attachHighSpeedTexture(texture: android.graphics.SurfaceTexture?) {
+        highSpeedTexture = texture
         val config = highSpeedConfig ?: return
         if (texture == null) {
             highSpeed.close()

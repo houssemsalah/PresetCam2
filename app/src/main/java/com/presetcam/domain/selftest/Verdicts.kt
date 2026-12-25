@@ -18,6 +18,11 @@ data class PhotoFacts(
     val budgetMs: Long = 1500,
     val expectedZoom: Float? = null,
     val actualZoom: Float? = null,
+    /**
+     * The preset fixes an exposure for a bright subject (the moon, daylight), so a dark room
+     * comes out nearly black by design: say so instead of failing it.
+     */
+    val brightSubjectExposure: String? = null,
 )
 
 /** The verdicts that are pure rules on measured facts, unit tested on the computer. */
@@ -54,6 +59,8 @@ object Verdicts {
             metrics["clip_high_pct"] = s.clipHigh * 100
             metrics["clip_low_pct"] = s.clipLow * 100
             when {
+                s.meanLuma < 6 && f.brightSubjectExposure != null ->
+                    remarks += "Dark as expected: ${f.brightSubjectExposure} is set for a bright subject, so a normal room comes out nearly black"
                 s.meanLuma < 6 -> { problems += "The photo is almost black"; flag(CaseStatus.FAIL, failSeverity) }
                 s.meanLuma > 250 -> { problems += "The photo is almost white"; flag(CaseStatus.FAIL, failSeverity) }
                 s.meanLuma < 30 -> { remarks += "The photo is dark; fine if the phone faced a dark scene" }

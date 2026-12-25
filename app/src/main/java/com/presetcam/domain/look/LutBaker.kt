@@ -115,6 +115,8 @@ object LutBaker {
         val srcL = lab[0]
         val srcC = hypot(lab[1], lab[2])
         val srcH = LookColor.hueDegrees(lab[1], lab[2])
+        val knee = kneeFor(maxOf(lr, maxOf(lg, lb)))
+        val top = topFor(knee)
 
         lr *= p.gains[0]
         lg *= p.gains[1]
@@ -172,8 +174,10 @@ object LutBaker {
 
         // Skin protection measured on the source colour: skin may turn at most SKIN_MAX_HUE degrees
         // and keeps most of its own colour amount, so no look makes faces orange, grey or green.
+        var skinHold = 0.0
         if (mono == null && rec.skin > 0f) {
             val sw = skinWeight(srcL, srcC, srcH) * rec.skin
+            skinHold = sw
             if (sw > 0.0) {
                 val d = ((h - srcH + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
                 val target = d.coerceIn(-SKIN_MAX_HUE, SKIN_MAX_HUE)
@@ -191,8 +195,9 @@ object LutBaker {
         // tint that differs from the glow around it (whose real colour partly cancels the tint) and leave
         // a hard-edged coloured disc. The fade runs on the darkest channel, so saturated bright colours
         // (a red flower at R 255) keep the full look; only whites and near-whites are held.
+        var hold = 0.0
         if (mono == null) {
-            val hold = LookColor.smoothstep(CLIP_HOLD_START, 1.0, minOf(r, minOf(g, b)))
+            hold = LookColor.smoothstep(CLIP_HOLD_START, 1.0, minOf(r, minOf(g, b)))
             if (hold > 0.0) {
                 val sa = srcC * cos(Math.toRadians(srcH))
                 val sb = srcC * sin(Math.toRadians(srcH))
@@ -206,7 +211,7 @@ object LutBaker {
         // so a red saucer or a ripe tomato keeps its shading rather than turning one flat red.
         // Colour the photo already had is never touched, so Natural stays exact.
         if (mono == null && c > srcC && c > ROLL_MIN_CHROMA) {
-            val cMax = maxChroma(lL, a / c, bb / c, tmp)
+            val cMax = maxChroma(lL, a / c, bb / c, tmp, 1.0 + (top - 1.0) * (1.0 - hold))
             val knee = maxOf(ROLL_KNEE * cMax, minOf(srcC, cMax))
             if (c > knee && cMax > knee + 1e-6) {
                 val room = cMax - knee
@@ -217,17 +222,27 @@ object LutBaker {
             }
         }
 
-        // Back to RGB; out-of-gamut colours lose chroma (never hue or lightness).
-        LookColor.oklabToLinear(lL, a, bb, tmp)
-        if (!inGamut(tmp)) {
-            var lo = 0.0
-            var hi = 1.0
-            repeat(GAMUT_STEPS) {
-                val mid = (lo + hi) / 2.0
-                LookColor.oklabToLinear(lL, a * mid, bb * mid, tmp)
-                if (inGamut(tmp)) lo = mid else hi = mid
+        // Back to RGB. Highlight shoulder: a bright pale colour that a warm or bright look pushes
+        // past white (a lit wall, a white shirt) is compressed channel by channel into the top of
+        // the range, as film's shoulder does, instead of being cut flat at 255. Measured on the
+        // phone run's indoor selfie: Golden, Bright, Fresh food and Soft glow had left a quarter to
+        // almost half of the frame with a channel at 254 or more, a flat peach or white wall.
+        // Blown whites (held above) keep their 255. Skin, and pale warm surfaces that read as skin
+        // (a cream wall), take a hue-exact shoulder instead: the whole colour is scaled so its
+        // brightest channel follows the curve, since a per-channel shoulder turns bright skin
+        // towards yellow.
+        if (mono == null && hold < 1.0) {
+            toLinear(lL, a, bb, top, tmp)
+            val k = 1.0 - hold
+            val m = maxOf(tmp[0], maxOf(tmp[1], tmp[2]))
+            val scale = if (m > knee) shoulder(m, knee, top) / m else 1.0
+            for (i in 0..2) {
+                val perChannel = shoulder(tmp[i], knee, top)
+                val wanted = perChannel + skinHold * (tmp[i] * scale - perChannel)
+                tmp[i] += k * (wanted - tmp[i])
             }
-            LookColor.oklabToLinear(lL, a * lo, bb * lo, tmp)
+        } else {
+            toLinear(lL, a, bb, 1.0, tmp)
         }
         var outR = LookColor.srgbEncode(tmp[0].coerceIn(0.0, 1.0))
         var outG = LookColor.srgbEncode(tmp[1].coerceIn(0.0, 1.0))
@@ -242,17 +257,62 @@ object LutBaker {
         out[2] = outB.coerceIn(0.0, 1.0)
     }
 
-    /** The largest in-gamut OKLab chroma at lightness [l] along the hue direction ([ca], [cb]). */
-    private fun maxChroma(l: Double, ca: Double, cb: Double, tmp: DoubleArray): Double {
+    /** OKLab to linear RGB; colours with a channel past [top] (or below 0) lose chroma, never hue or lightness. */
+    private fun toLinear(l: Double, a: Double, b: Double, top: Double, tmp: DoubleArray) {
+        LookColor.oklabToLinear(l, a, b, tmp)
+        if (inGamut(tmp, top)) return
+        var lo = 0.0
+        var hi = 1.0
+        repeat(GAMUT_STEPS) {
+            val mid = (lo + hi) / 2.0
+            LookColor.oklabToLinear(l, a * mid, b * mid, tmp)
+            if (inGamut(tmp, top)) lo = mid else hi = mid
+        }
+        LookColor.oklabToLinear(l, a * lo, b * lo, tmp)
+    }
+
+    /** The largest OKLab chroma at lightness [l] along the hue direction ([ca], [cb]) with no channel above [top]. */
+    private fun maxChroma(l: Double, ca: Double, cb: Double, tmp: DoubleArray, top: Double = 1.0): Double {
         var lo = 0.0
         var hi = ROLL_CHROMA_CAP
         repeat(GAMUT_STEPS) {
             val mid = (lo + hi) / 2.0
             LookColor.oklabToLinear(l, ca * mid, cb * mid, tmp)
-            if (inGamut(tmp)) lo = mid else hi = mid
+            if (inGamut(tmp, top)) lo = mid else hi = mid
         }
         return lo
     }
+
+    /**
+     * Linear-light shoulder: identity up to [SHOULDER_KNEE], then a rational curve with slope 1 at
+     * the knee that reaches 1.0 at [HEADROOM], so values up to the headroom keep their gradation.
+     * Pure white lands at about 0.96 linear (250 in 8 bits), the way the phones' own rendering
+     * keeps paper white just under the top.
+     */
+    internal fun shoulder(v: Double, knee: Double = SHOULDER_KNEE, top: Double = HEADROOM): Double {
+        if (v <= knee) return v
+        val room = 1.0 - knee
+        val reach = top - knee
+        if (room < 1e-6 || reach <= room + 1e-9) return minOf(v, 1.0)
+        val t = minOf(v, top) - knee
+        return knee + t / (1.0 + t * (reach - room) / (room * reach))
+    }
+
+    /**
+     * Where the shoulder starts for a colour whose brightest source channel is [srcMax] (linear):
+     * never below its own brightness, so a look that leaves a colour alone (Natural, or a channel
+     * the look didn't lift) never has it pulled down.
+     */
+    internal fun kneeFor(srcMax: Double): Double = maxOf(SHOULDER_KNEE, minOf(srcMax, 1.0))
+
+    /** Headroom that goes with [knee]: the full [HEADROOM] at the usual knee, none at white. */
+    internal fun topFor(knee: Double): Double = 1.0 + (HEADROOM - 1.0) * (1.0 - knee) / (1.0 - SHOULDER_KNEE)
+
+    /** Linear value where the highlight shoulder starts (0.955 in display terms). */
+    const val SHOULDER_KNEE: Double = 0.9
+
+    /** Linear value a look may push a channel to before the shoulder brings it to 1.0. */
+    const val HEADROOM: Double = 1.25
 
     /** Share of the gamut's chroma reach below which added colour is kept exactly. */
     private const val ROLL_KNEE = 0.8
@@ -261,8 +321,8 @@ object LutBaker {
     private const val GAMUT_STEPS = 12
     private const val GAMUT_EPS = 1e-4
 
-    private fun inGamut(c: DoubleArray): Boolean =
-        c[0] >= -GAMUT_EPS && c[1] >= -GAMUT_EPS && c[2] >= -GAMUT_EPS && c[0] <= 1 + GAMUT_EPS && c[1] <= 1 + GAMUT_EPS && c[2] <= 1 + GAMUT_EPS
+    private fun inGamut(c: DoubleArray, top: Double = 1.0): Boolean =
+        c[0] >= -GAMUT_EPS && c[1] >= -GAMUT_EPS && c[2] >= -GAMUT_EPS && c[0] <= top + GAMUT_EPS && c[1] <= top + GAMUT_EPS && c[2] <= top + GAMUT_EPS
 
     /** Bakes [recipe] into an [n]³ LUT (see class doc for the layout). */
     fun bake(recipe: LookRecipe, n: Int = SIZE): FloatArray {

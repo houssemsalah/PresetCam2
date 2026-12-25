@@ -171,7 +171,7 @@ object LookRecipes {
         Look.MONO_RED to LookRecipe(mono = floatArrayOf(0.75f, 0.25f, 0f), curve = s(0.9f, 0f, 1f, 0.5f), grain = 0.14f),
         Look.TONED_MONO to LookRecipe(mono = REC709, curve = p(0f, 0.05f, 0.25f, 0.24f, 0.5f, 0.5f, 0.75f, 0.76f, 1f, 0.97f), grain = 0.1f),
         Look.VIVID_POP to LookRecipe(
-            curve = p(0f, 0f, 0.25f, 0.29f, 0.5f, 0.59f, 0.75f, 0.84f, 1f, 1f), saturation = 1.28f, vibrance = 0.35f, chromaFollow = 0.7f, temp = -0.12f,
+            curve = p(0f, 0f, 0.25f, 0.29f, 0.5f, 0.59f, 0.75f, 0.84f, 1f, 1f), saturation = 1.28f, vibrance = 0.35f, chromaFollow = 0.7f, temp = -0.16f,
             hue = b(0f, 0f, -3f, 6f, 6f, -6f, 0f, 0f),
             bandSaturation = b(0.12f, 0.08f, 0.18f, 0.28f, 0.28f, 0.3f, 0.12f, 0.12f),
             bandLuminance = b(0f, 0f, 0.02f, 0f, 0f, -0.04f, 0f, 0f),

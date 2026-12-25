@@ -368,4 +368,100 @@ class CaptureFinishTest {
         assertFalse(manualWb.skinTone)
         assertEquals(FinishSettings.FULL_DETAIL, manualWb.detail, 0f)
     }
+
+    // ---- colour noise ----
+
+    /** Colour-only speckle a few pixels wide (luma kept), as a high-ISO phone JPEG shows. */
+    private fun colourSpeckle(src: ArgbFrame, sigma: Double, seed: Long = 11): ArgbFrame {
+        val rnd = Random(seed)
+        val w = src.width
+        val h = src.height
+        // Noise on a half-resolution grid, as 4:2:0 colour is stored.
+        val gw = (w + 1) / 2
+        val gh = (h + 1) / 2
+        val ncb = DoubleArray(gw * gh) { rnd.nextGaussian() * sigma }
+        val ncr = DoubleArray(gw * gh) { rnd.nextGaussian() * sigma }
+        return ArgbFrame(w, h, IntArray(w * h) {
+            val x = it % w
+            val y = it / w
+            val p = src.pixels[it]
+            val r = ((p shr 16) and 0xFF).toDouble()
+            val g = ((p shr 8) and 0xFF).toDouble()
+            val b = (p and 0xFF).toDouble()
+            val k = (y / 2) * gw + x / 2
+            argb((r + 1.402 * ncr[k] + 0.5).toInt(), (g - 0.344 * ncb[k] - 0.714 * ncr[k] + 0.5).toInt(), (b + 1.772 * ncb[k] + 0.5).toInt())
+        })
+    }
+
+    private fun chromaSpread(f: ArgbFrame, region: Region): Double {
+        var s = 0.0
+        var n = 0
+        for (y in region.y0 until region.y1) for (x in region.x0 until region.x1) {
+            val p = f.pixels[y * f.width + x]
+            val cb = NoiseEstimate.chroma(p, 0).toDouble()
+            val cr = NoiseEstimate.chroma(p, 1).toDouble()
+            s += cb * cb + cr * cr
+            n++
+        }
+        return sqrt(s / n)
+    }
+
+    @Test
+    fun colourNoiseEstimateTracksTheSpeckle() {
+        val flat = frame(256, 256) { x, y -> gray(80 + (x + y) / 6) }
+        assertTrue(NoiseEstimate.chromaSigma(FrameRows(flat)) < 0.3f)
+        val low = NoiseEstimate.chromaSigma(FrameRows(colourSpeckle(flat, 3.0)))
+        val high = NoiseEstimate.chromaSigma(FrameRows(colourSpeckle(flat, 8.0)))
+        assertTrue("low $low high $high", low > CaptureFinish.CHROMA_MIN && high > low * 2f)
+    }
+
+    @Test
+    fun colourNoiseReductionClearsSpeckleAndKeepsLuma() {
+        val flat = frame(192, 192) { x, y -> gray(90 + (x + y) / 8) }
+        val noisy = colourSpeckle(flat, 6.0)
+        val inner = Region(16, 16, 176, 176)
+        val (out, plan) = finish(noisy, FinishSettings(highlightRolloff = false, colourNoise = true))
+        assertTrue(plan.colourNoise)
+        val before = chromaSpread(noisy, inner)
+        val after = chromaSpread(out, inner)
+        assertTrue("before $before after $after", after < before * 0.45)
+        // Luma is never touched beyond rounding.
+        var maxLuma = 0f
+        for (y in inner.y0 until inner.y1) for (x in inner.x0 until inner.x1) {
+            val i = y * 192 + x
+            maxLuma = maxOf(maxLuma, abs(NoiseEstimate.luma(out.pixels[i]) - NoiseEstimate.luma(noisy.pixels[i])))
+        }
+        // Brightness (BT.601 Y) is kept exactly; Rec. 709 luma moves a little with the colour.
+        assertTrue("luma moved $maxLuma", maxLuma < 4f)
+    }
+
+    @Test
+    fun colourNoiseReductionKeepsRealColourEdges() {
+        // A red label on white with mild speckle: the edge must stay sharp, no colour bleeding.
+        val scene = frame(160, 160) { x, _ -> if (x < 80) argb(200, 40, 40) else gray(225) }
+        val noisy = colourSpeckle(scene, 2.0)
+        val (out, _) = finish(noisy, FinishSettings(highlightRolloff = false, colourNoise = true))
+        for (y in 20 until 140) {
+            val red = out.pixels[y * 160 + 77]
+            val white = out.pixels[y * 160 + 83]
+            assertTrue("red side at y=$y", ((red shr 16) and 0xFF) - ((red shr 8) and 0xFF) > 120)
+            assertTrue("white side at y=$y", abs(((white shr 16) and 0xFF) - ((white shr 8) and 0xFF)) < 20)
+        }
+    }
+
+    @Test
+    fun cleanPhotosSkipColourNoiseReduction() {
+        val clean = texture()
+        val plan = CaptureFinish.plan(FrameRows(clean), FinishSettings(highlightRolloff = false, colourNoise = true), emptyList())
+        assertFalse(plan.colourNoise)
+        assertTrue(plan.isNoOp)
+    }
+
+    @Test
+    fun mergedAndMonoPhotosSkipColourNoise() {
+        val merged = FinishSettings.forCapture(original = false, mono = false, sharpening = Sharpening.LIGHT, protectSkinTones = false, autoWhiteBalance = true, vendorMode = false, merged = true)
+        assertFalse(merged.colourNoise)
+        val single = FinishSettings.forCapture(original = false, mono = false, sharpening = Sharpening.OFF, protectSkinTones = false, autoWhiteBalance = true, vendorMode = false)
+        assertTrue(single.colourNoise && single.worthAPass)
+    }
 }

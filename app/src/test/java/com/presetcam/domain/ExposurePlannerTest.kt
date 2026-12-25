@@ -351,10 +351,10 @@ class ExposurePlannerTest {
     }
 
     @Test
-    fun `action in dim light slows the shutter by one stop at most`() {
+    fun `action in dim light slows the shutter by two stops at most`() {
         val plan = ExposurePlanner.plan(DefaultPresets.ACTION, caps, SceneMetering(iso = 800, shutterNanos = 16_666_667L))
-        assertEquals(2_000_000L, plan.manual?.shutterNanos)
-        assertEquals(3200, plan.manual?.iso)
+        assertEquals(4_000_000L, plan.manual?.shutterNanos)
+        assertEquals(3200, plan.manual?.iso) // the sensor maximum in this profile
         assertTrue(plan.has<PlanWarning.ShutterAdapted>())
     }
 
@@ -367,7 +367,7 @@ class ExposurePlannerTest {
     }
 
     @Test
-    fun `kids and pets never go slower than 1 over 250`() {
+    fun `kids and pets never go slower than 1 over 200`() {
         val plan = ExposurePlanner.plan(DefaultPresets.KIDS_PETS, caps, SceneMetering(iso = 3200, shutterNanos = 50_000_000L))
         assertEquals(ExposurePlanner.ADAPTIVE_MOTION_LIMIT_NANOS, plan.manual?.shutterNanos)
     }
