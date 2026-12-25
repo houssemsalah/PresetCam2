@@ -185,7 +185,7 @@ dependencies {
     // Bundled on-device face contours for Retouch Studio (no network, no Play Services download).
     implementation(libs.mlkit.face.detection)
     implementation(libs.mlkit.image.labeling)
-    implementation(libs.mlkit.object.detection)
+    implementation(libs.mlkit.objects)
     implementation(libs.mlkit.pose.detection)
     implementation(libs.mlkit.document.scanner)
     implementation(libs.media3.transformer)
