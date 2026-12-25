@@ -86,6 +86,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1624,6 +1625,90 @@ class CameraViewModel(
             device.update { it.copy(capabilities = engine.capabilities(before.facing)) }
         }
 
+        override suspend fun interrupt(during: com.presetcam.domain.selftest.Interrupt): com.presetcam.domain.selftest.InterruptShot {
+            val timings = linkedMapOf<String, Long>()
+            facing(false)
+            val video = during == com.presetcam.domain.selftest.Interrupt.VIDEO
+            val first = if (video) ShootingMode.VIDEO else ShootingMode.PHOTO
+            if (edit.value.mode != first) setShootingMode(first)
+            bound(first) ?: return com.presetcam.domain.selftest.InterruptShot(error = "The camera did not switch to ${first.label} ($lastBindState)", after = com.presetcam.domain.selftest.PhotoShot(saved = false, unbound = true))
+            delay(FULL_TEST_SETTLE_MS)
+            val notes = mutableListOf<String>()
+            val listen = viewModelScope.launch { engine.notices.collect { notes += it } }
+            var kept: Boolean? = null
+            try {
+                when (during) {
+                    com.presetcam.domain.selftest.Interrupt.PREVIEW -> takeAway()
+                    com.presetcam.domain.selftest.Interrupt.PHOTO -> kept = photoCutOff(timings)
+                    com.presetcam.domain.selftest.Interrupt.VIDEO -> kept = clipCutOff(timings) ?: return com.presetcam.domain.selftest.InterruptShot(error = "Recording did not start", timings = timings)
+                }
+                delay(INTERRUPT_AWAY_MS)
+                if (edit.value.mode != ShootingMode.PHOTO) setShootingMode(ShootingMode.PHOTO)
+                val back = android.os.SystemClock.elapsedRealtime()
+                giveBack()
+                val ready = bound(ShootingMode.PHOTO)
+                val backMs = ready?.let { android.os.SystemClock.elapsedRealtime() - back }
+                backMs?.let { timings["back"] = it }
+                val after = if (ready != null) photo(com.presetcam.domain.selftest.PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f, light = true)) else null
+                return com.presetcam.domain.selftest.InterruptShot(
+                    backMs = backMs, keptDuring = kept, duringNote = (notes + listOfNotNull(edit.value.message)).lastOrNull(),
+                    after = after, error = if (ready == null) "The camera did not come back ($lastBindState)" else null, timings = timings,
+                )
+            } finally {
+                listen.cancel()
+            }
+        }
+
+        /** The camera taken away, as a call or another app would: everything unbound. */
+        private fun takeAway() = engine.release()
+
+        /** The camera given back: the session binds again, as after a stall. */
+        private fun giveBack() {
+            engine.invalidate()
+            recoveryTick.update { it + 1 }
+        }
+
+        /** Presses the shutter and takes the camera away the moment the frames are in; whether the photo was kept. */
+        private suspend fun photoCutOff(timings: MutableMap<String, Long>): Boolean {
+            val plan = uiState.value.plan ?: return false
+            val tags = photoTags(plan, uiState.value.assistant, burstFrame = false)
+            val shutterDone = kotlinx.coroutines.CompletableDeferred<Unit>()
+            edit.update { it.copy(busy = true) }
+            val pressed = android.os.SystemClock.elapsedRealtime()
+            try {
+                val shot = viewModelScope.async {
+                    kotlinx.coroutines.withTimeoutOrNull(FULL_TEST_SHOT_MS) {
+                        engine.takePhoto(plan.preset.photoFormat, tags) { shutterDone.complete(Unit) }
+                    }
+                }
+                kotlinx.coroutines.withTimeoutOrNull(FULL_TEST_SHOT_MS) { shutterDone.await() }
+                timings["shutter"] = android.os.SystemClock.elapsedRealtime() - pressed
+                takeAway()
+                val outcome = shot.await()
+                timings["photo_ended"] = android.os.SystemClock.elapsedRealtime() - pressed
+                if (outcome is CaptureOutcome.Failed) edit.update { it.copy(message = outcome.message) }
+                return outcome is CaptureOutcome.Saved && outcome.uris.isNotEmpty()
+            } finally {
+                edit.update { it.copy(busy = false) }
+            }
+        }
+
+        /** Records for a moment and takes the camera away mid-take; whether the clip was kept, null when recording never started. */
+        private suspend fun clipCutOff(timings: MutableMap<String, Long>): Boolean? {
+            engine.lastRecordingKept = null
+            shutter(withAudio = false)
+            kotlinx.coroutines.withTimeoutOrNull(FULL_TEST_RECORD_MS) { recording.first { it is RecordingState.Recording } } ?: return null
+            delay(INTERRUPT_RECORD_MS)
+            val cut = android.os.SystemClock.elapsedRealtime()
+            takeAway()
+            val ended = kotlinx.coroutines.withTimeoutOrNull(FULL_TEST_RECORD_MS) { recording.first { it == RecordingState.Idle } }
+            timings["clip_ended"] = android.os.SystemClock.elapsedRealtime() - cut
+            if (ended == null) return false
+            // The recorder's last event can trail the state by a moment.
+            kotlinx.coroutines.withTimeoutOrNull(INTERRUPT_AWAY_MS) { while (engine.lastRecordingKept == null) delay(SELF_TEST_POLL_MS) }
+            return engine.lastRecordingKept == true
+        }
+
         private fun zoomName(z: Float): String = String.format(java.util.Locale.US, "%.1fx", z)
     }
 
@@ -1808,6 +1893,8 @@ class CameraViewModel(
         private const val SELF_TEST_SETTLE_MS = 1_500L
         private const val FULL_TEST_SETTLE_MS = 900L
         private const val FULL_TEST_SHOT_MS = 30_000L
+        private const val INTERRUPT_AWAY_MS = 800L
+        private const val INTERRUPT_RECORD_MS = 1_500L
         private const val FULL_TEST_RECORD_MS = 8_000L
         private const val SELF_TEST_DIAGNOSTICS_CHARS = 200_000
         private const val LABEL_SIDE = 320

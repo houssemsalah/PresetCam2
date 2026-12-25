@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.map
  * Its own small store, apart from the camera settings, so the tour flag never takes part in
  * settings backup, restore or reset: resetting the camera settings does not replay the tour.
  */
-private val Context.onboardingStore: DataStore<Preferences> by preferencesDataStore(name = "onboarding")
+private val Context.onboardingStore: DataStore<Preferences> by preferencesDataStore(name = "onboarding", corruptionHandler = com.presetcam.data.StoreRecovery.handler())
 
 /** The tour version the person has seen (0 = never). */
 class FirstRunStore(context: Context) {

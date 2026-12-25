@@ -124,6 +124,9 @@ class FullTestHub(
         )
     }
 
+    private val robustSettings by lazy { RobustSettingsProbe(context) }
+    private val robustStorage by lazy { RobustStorageProbe(context) }
+
     /** Shows a guided case's instruction over the camera; null until the app's window sets it. */
     @Volatile var guide: com.presetcam.domain.selftest.Guide? = null
 
@@ -149,6 +152,8 @@ class FullTestHub(
         CaseExec.USABILITY_RULE -> CaseExecutor { case, context ->
             CaseOutcome(Verdicts.usability(FullTestPlan.Rule.valueOf(case.params.getValue("rule")), context.results))
         }
+        CaseExec.ROBUST_SETTINGS, CaseExec.ROBUST_DAMAGED, CaseExec.ROBUST_INTERRUPT, CaseExec.ROBUST_STORAGE ->
+            CaseExecutor { case, _ -> com.presetcam.domain.selftest.RobustCases.run(case, camera, robustSettings, robustStorage) }
         CaseExec.GUIDED_CHART, CaseExec.GUIDED_SCENE, CaseExec.GUIDED_COMPARE, CaseExec.STRESS_SHOTS, CaseExec.STRESS_SWITCH ->
             CaseExecutor { case, _ -> com.presetcam.domain.selftest.GuidedCases.run(case, camera, guide) }
     }

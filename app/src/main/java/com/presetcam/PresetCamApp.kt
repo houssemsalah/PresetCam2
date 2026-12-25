@@ -33,12 +33,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-private val Context.presetStore: DataStore<Preferences> by preferencesDataStore(name = "presets")
-private val Context.sessionStore: DataStore<Preferences> by preferencesDataStore(name = "session")
-private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
-private val Context.proVideoStore: DataStore<Preferences> by preferencesDataStore(name = "pro_video")
-private val Context.careStore: DataStore<Preferences> by preferencesDataStore(name = "care")
-private val Context.smartCameraStore: DataStore<Preferences> by preferencesDataStore(name = "smart_camera")
+private val Context.presetStore: DataStore<Preferences> by preferencesDataStore(name = "presets", corruptionHandler = com.presetcam.data.StoreRecovery.handler())
+private val Context.sessionStore: DataStore<Preferences> by preferencesDataStore(name = "session", corruptionHandler = com.presetcam.data.StoreRecovery.handler())
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings", corruptionHandler = com.presetcam.data.StoreRecovery.handler())
+private val Context.proVideoStore: DataStore<Preferences> by preferencesDataStore(name = "pro_video", corruptionHandler = com.presetcam.data.StoreRecovery.handler())
+private val Context.careStore: DataStore<Preferences> by preferencesDataStore(name = "care", corruptionHandler = com.presetcam.data.StoreRecovery.handler())
+private val Context.smartCameraStore: DataStore<Preferences> by preferencesDataStore(name = "smart_camera", corruptionHandler = com.presetcam.data.StoreRecovery.handler())
 
 /** Manual dependency container. Replace with Hilt once there are several feature modules. */
 class AppContainer(context: Context) {

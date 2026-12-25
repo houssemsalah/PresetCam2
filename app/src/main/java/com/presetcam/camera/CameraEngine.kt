@@ -4035,6 +4035,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     /** Background work that outlives a call (measuring a finished video file). */
     private val ioScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
+    /** Whether the last recording that ended left a file (the self-test's interrupt cases read it). */
+    @Volatile var lastRecordingKept: Boolean? = null
+
     private val _notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
 
     /** Messages for the user about something that already happened (a video saved differently from its label). */
@@ -4153,6 +4156,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                         diagnostics.warn(TAG, "Recording ended without a stop request after $duration")
                     }
                     val output = event.outputResults.outputUri
+                    lastRecordingKept = output != android.net.Uri.EMPTY
                     // Gallery recordings only: a pro-audio take's cache file is remuxed and deleted right away.
                     if (timeLapseFile == null && proFile == null && plannedQuality != null && plannedFps != null && output != android.net.Uri.EMPTY) {
                         ioScope.launch { readBackVideo(output, plannedQuality, plannedFps) }

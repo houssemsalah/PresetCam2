@@ -27,6 +27,7 @@ enum class TestArea(val label: String, val needsCamera: Boolean = false, val opt
     ENGINE("Engine and speed"),
     UX("User experience"),
     USABILITY("Usability"),
+    ROBUST("Restarts, interrupts and storage"),
     PRESET_CAPTURE("Each preset on the camera", needsCamera = true),
     GUIDED("Scenes you aim at (optional)", needsCamera = true, optional = true),
     STRESS("Stress run (optional)", needsCamera = true, optional = true),
@@ -91,6 +92,10 @@ enum class CaseExec {
     GUIDED_COMPARE,
     STRESS_SHOTS,
     STRESS_SWITCH,
+    ROBUST_SETTINGS,
+    ROBUST_DAMAGED,
+    ROBUST_INTERRUPT,
+    ROBUST_STORAGE,
 }
 
 /** One test case of the plan. [params] tells the executor what to do; [config] is what the report shows. */
@@ -182,3 +187,6 @@ data class RunCounts(val total: Int, val pass: Int, val warn: Int, val fail: Int
         )
     }
 }
+
+/** Whether this case needs the camera on screen: its area does, or it takes the camera away (interrupts). */
+val TestCase.needsCamera: Boolean get() = area.needsCamera || exec == CaseExec.ROBUST_INTERRUPT

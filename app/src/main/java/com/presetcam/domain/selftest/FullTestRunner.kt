@@ -197,12 +197,12 @@ class FullTestRunner(
                 val queue = if (onlyIds != null) plan.filter { it.id in onlyIds } else left(start)
                 var unreachable = 0
                 for (case in queue) {
-                    if (case.area.needsCamera && unreachable >= CAMERA_GIVE_UP) {
+                    if (case.needsCamera && unreachable >= CAMERA_GIVE_UP) {
                         leaveForLater(case)
                         continue
                     }
                     val r = runOne(case)
-                    if (case.area.needsCamera) {
+                    if (case.needsCamera) {
                         unreachable = if ((r.metrics[CameraCases.UNREACHABLE] ?: 0.0) > 0.5) unreachable + 1 else 0
                     }
                 }
@@ -296,7 +296,7 @@ class FullTestRunner(
 
         const val OLD_PLAN: String = "This run was made by an older version of the test, so it can't be resumed. Start a new run."
 
-        fun screenFor(case: TestCase): FullTestPlan.Screen = when (case.area) {
+        fun screenFor(case: TestCase): FullTestPlan.Screen = if (case.exec == CaseExec.ROBUST_INTERRUPT) FullTestPlan.Screen.CAMERA else when (case.area) {
             TestArea.CAMERA, TestArea.PRESET_CAPTURE, TestArea.GUIDED, TestArea.STRESS -> FullTestPlan.Screen.CAMERA
             TestArea.UX -> case.params["screen"]?.let { name -> FullTestPlan.Screen.entries.firstOrNull { it.name == name } } ?: FullTestPlan.Screen.SELFTEST
             else -> FullTestPlan.Screen.SELFTEST
@@ -305,7 +305,7 @@ class FullTestRunner(
         fun defaultTimeout(case: TestCase): Long = when (case.exec) {
             CaseExec.CAMERA_VIDEO -> 30_000L
             CaseExec.CAMERA_PHOTO, CaseExec.CAMERA_FRONT, CaseExec.PRESET_SHOT -> 45_000L
-            CaseExec.CAMERA_SWITCH -> 90_000L
+            CaseExec.CAMERA_SWITCH, CaseExec.ROBUST_INTERRUPT -> 90_000L
             CaseExec.ENGINE_LARGE, CaseExec.ENGINE_MEMORY, CaseExec.ENGINE_REPEAT -> 60_000L
             // The person has time to set up the scene.
             CaseExec.GUIDED_CHART, CaseExec.GUIDED_SCENE, CaseExec.GUIDED_COMPARE -> 15 * 60_000L

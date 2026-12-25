@@ -62,6 +62,9 @@ interface CameraHost {
     suspend fun switchTo(mode: ShootingMode): Long?
     /** Puts back the preset, mode and lens the person had before the test. */
     suspend fun restore()
+
+    /** Takes the camera away [during] something, as a call or another app would, gives it back and takes a photo. */
+    suspend fun interrupt(during: Interrupt): InterruptShot = InterruptShot(error = "This camera can't be interrupted from the test")
 }
 
 /** The camera cases: they ask the [CameraHost] for photos and clips and judge what came back. */

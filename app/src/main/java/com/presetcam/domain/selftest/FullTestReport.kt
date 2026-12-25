@@ -39,7 +39,7 @@ object FullTestReport {
 
     fun cameraSpeed(plan: List<TestCase>, snap: RunSnapshot): List<Speed> {
         val results = latest(snap)
-        return plan.filter { it.area.needsCamera }.mapNotNull { tc ->
+        return plan.filter { it.needsCamera }.mapNotNull { tc ->
             val r = results[tc.id] ?: return@mapNotNull null
             val t = r.timingsMs
             val lag = t["shutter_to_frames"] ?: t["start_recording"]

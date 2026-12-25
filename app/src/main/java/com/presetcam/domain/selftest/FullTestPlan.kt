@@ -114,12 +114,74 @@ object FullTestPlan {
         out += uxCases()
         out += usabilityCases()
         out += presetCaptureCases()
+        out += robustCases()
         // Stable: the order inside each area stays as built.
         return out.sortedBy { it.area.ordinal }
     }
 
     /** The plan and the index of each case id. */
     val cases: List<TestCase> by lazy { build() }
+
+    /** The settings stores that must come back after a restart: id to the name the report shows. */
+    val SETTINGS_STORES: List<Pair<String, String>> = listOf(
+        "settings" to "App settings",
+        "session" to "Last preset, its edits and the mode",
+        "pro_video" to "Pro video and camera extras",
+        "smart_camera" to "Smart camera",
+        "care" to "Battery care",
+        "presets" to "Your own presets",
+    )
+
+    private fun robustCases(): List<TestCase> {
+        val settings = SETTINGS_STORES.mapIndexed { i, (store, label) ->
+            TestCase(
+                "ROB-SET-%02d".format(Locale.US, i + 1), TestArea.ROBUST, TestKind.FUNCTION, "$label survive a restart",
+                listOf("Open a throwaway copy of the $label store as the app does at start", "Change every setting in it", "Close it, as when the app is closed", "Open it again and read every setting back"),
+                "Every setting reads back as it was changed", CaseExec.ROBUST_SETTINGS, Severity.P1,
+                config = mapOf("Store" to store), params = mapOf("store" to store, "label" to label),
+            )
+        }
+        val damaged = TestCase(
+            "ROB-SET-%02d".format(Locale.US, settings.size + 1), TestArea.ROBUST, TestKind.FUNCTION, "A damaged settings file doesn't stop the app",
+            listOf("Write unreadable bytes into a throwaway copy of each settings file", "Open it the way the app opens its own"),
+            "Each store opens with its defaults instead of failing", CaseExec.ROBUST_DAMAGED, Severity.P1,
+        )
+        val interrupts = Interrupt.entries.mapIndexed { i, during ->
+            TestCase(
+                "ROB-INT-%02d".format(Locale.US, i + 1), TestArea.ROBUST, TestKind.FUNCTION, "Camera taken away ${during.label}",
+                listOf(
+                    "Open the camera in Photo mode" + if (during == Interrupt.VIDEO) " and start a video" else if (during == Interrupt.PHOTO) " and press the shutter" else "",
+                    "Take the camera away, as a phone call or another app would",
+                    "Give it back and time how long until it is ready",
+                    "Take a photo",
+                ),
+                "The camera is back within 1.5 s, " + when (during) {
+                    Interrupt.PREVIEW -> "and the next photo saves"
+                    Interrupt.PHOTO -> "the photo is kept or the app says it was lost, and the next photo saves"
+                    Interrupt.VIDEO -> "the clip so far is kept or the app says it was lost, and the next photo saves"
+                },
+                CaseExec.ROBUST_INTERRUPT, Severity.P1, config = mapOf("During" to during.label), params = mapOf("during" to during.name),
+            )
+        }
+        val storage = listOf(
+            Triple("free", "Free space on this phone", "Over 500 MB free, so photos and videos can save"),
+            Triple("notes", "Low-space note on the viewfinder", "A note shows at low and no space in photo and video, and none with plenty of space"),
+            Triple("recording", "Storage fills during a recording", "The message says the storage is full and whether the clip was kept"),
+            Triple("temp", "Temporary files stay small", "Under 500 MB of temporary files after the run's edits and exports"),
+        ).mapIndexed { i, (check, title, expected) ->
+            TestCase(
+                "ROB-STO-%02d".format(Locale.US, i + 1), TestArea.ROBUST, TestKind.FUNCTION, title,
+                listOf(when (check) {
+                    "free" -> "Read the free space and how many photos fit"
+                    "notes" -> "Ask the viewfinder's note for 400 MB, 40 MB and no space, in photo and video"
+                    "recording" -> "Ask what the app says when a recording stops because storage is full, kept and lost"
+                    else -> "Measure the app's temporary files"
+                }),
+                expected, CaseExec.ROBUST_STORAGE, if (check == "free") Severity.P3 else Severity.P2, params = mapOf("check" to check),
+            )
+        }
+        return settings + damaged + interrupts + storage
+    }
 
     // --- Camera ---------------------------------------------------------------------------------------------
 
