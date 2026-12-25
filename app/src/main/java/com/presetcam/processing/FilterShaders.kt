@@ -295,26 +295,30 @@ void main() {
     }
     if (faceOn > 0.0) {
         float y = dot(src, LUMA);
-        // Under-eye (R 1.23.14). On the phone the 1.23.13 version left the darkest part of the
-        // circle dark: it took that part for lashes (anything under 60% of the cheek) and lifted
-        // the lighter skin around it, so the circle read darker, like eyeliner. Now: a crescent
-        // from the lower lash line to the top of the cheek, widest under the middle of the eye;
-        // the shadow (a 4-tap local average, not each pixel) is brought up to the cheek just
-        // below; the lift is added, not multiplied, so grain and pores are not amplified; only the
-        // thin lash line right at the lid is protected; the colour moves part way to the cheek's.
+        // Under-eye (R 1.23.22). On his S25 at 100 the circle stayed dark: the lift began 0.07 and
+        // only reached full strength 0.17 eye distances below the eye's centre, so the darkest band,
+        // right under the lower lid (0.08 to 0.15), got a third of it or less. Now the crescent
+        // starts at the lower lid itself (an arc 0.08 below the centre, rising to the corners) and is
+        // at full strength a short way below it, reaches further toward the nose where circles are
+        // deepest, and the eye itself is kept out by its colour: only skin-coloured surroundings are
+        // lifted (the iris and the white never are). The shadow (a 4-tap local average, not each
+        // pixel) is brought up to the cheek below; the lift is added, so pores are not amplified;
+        // the thin lash line at the lid is protected; the colour moves part way to the cheek's.
         if (uUnderEye > 0.0) {
             float alL = dot(q - uEyeL, down) / faceD;
             float siL = dot(q - uEyeL, across) / faceD;
             float alR = dot(q - uEyeR, down) / faceD;
             float siR = dot(q - uEyeR, across) / faceD;
-            float mL = smoothstep(0.07, 0.17, alL) * (1.0 - smoothstep(0.46 + 0.06 * (1.0 - smoothstep(0.0, 0.3, abs(siL))), 0.62, alL))
-                * (1.0 - smoothstep(0.22, 0.40, abs(siL)));
-            float mR = smoothstep(0.07, 0.17, alR) * (1.0 - smoothstep(0.46 + 0.06 * (1.0 - smoothstep(0.0, 0.3, abs(siR))), 0.62, alR))
-                * (1.0 - smoothstep(0.22, 0.40, abs(siR)));
+            float lidL = 0.08 * sqrt(max(0.0, 1.0 - (siL / 0.28) * (siL / 0.28)));
+            float lidR = 0.08 * sqrt(max(0.0, 1.0 - (siR / 0.28) * (siR / 0.28)));
+            float mL = smoothstep(-0.005, 0.03, alL - lidL) * (1.0 - smoothstep(0.46 + 0.06 * (1.0 - smoothstep(0.0, 0.3, abs(siL))), 0.62, alL))
+                * (1.0 - smoothstep(0.28, 0.46, abs(siL)));
+            float mR = smoothstep(-0.005, 0.03, alR - lidR) * (1.0 - smoothstep(0.46 + 0.06 * (1.0 - smoothstep(0.0, 0.3, abs(siR))), 0.62, alR))
+                * (1.0 - smoothstep(0.28, 0.46, abs(siR)));
             float m = max(mL, mR) * faceOn;
             if (m > 0.0) {
                 bool leftEye = mL >= mR;
-                float al = leftEye ? alL : alR;
+                float belowLid = leftEye ? alL - lidL : alR - lidR;
                 // The cheek below the whole circle (the old point, half an eye distance down, sat on the
                 // lower edge of deep circles, so the darkest crease was its own reference): the
                 // brightest skin of three samples, so a beard edge or a shadow never sets it.
@@ -335,8 +339,9 @@ void main() {
                 // Full lift at 100 (it stopped at 72%), and 30 already shows, as in the saved photo.
                 float k = min(1.0, 1.3 * uUnderEye);
                 float gain = clamp((yc + 0.01) / (yb + 0.01), 1.0, 1.0 + 0.2 / max(yb, 0.05));
-                float lash = (1.0 - smoothstep(0.4, 0.65, y / (yb + 0.001))) * (1.0 - smoothstep(0.13, 0.2, al));
-                float w = m * max(skinMask(b), skinMask(cheek)) * (1.0 - lash);
+                float lash = (1.0 - smoothstep(0.5, 0.8, y / (yb + 0.001))) * (1.0 - smoothstep(0.02, 0.05, belowLid));
+                // The surroundings must look like skin (the cheek always does, so it can't vouch for them).
+                float w = m * smoothstep(0.0, 0.3, skinMask(b)) * (1.0 - lash);
                 vec3 lifted = src + b * ((gain - 1.0) * k);
                 float yl = dot(lifted, LUMA);
                 vec3 lch = lifted - vec3(yl);
