@@ -158,6 +158,30 @@ class TemplateTracker(private val config: Config = Config()) {
         state = TrackState.LOST
     }
 
+    /**
+     * Moves the box onto [box] (where the object detector sees the subject) and takes a fresh
+     * template there, so a drifting or lost track snaps back onto the subject and the box takes
+     * its size. Returns false, changing nothing, when the frame changed shape or the spot is flat.
+     */
+    fun reanchor(frame: LumaFrame, box: TrackBox): Boolean {
+        if (state == TrackState.LOST || frame.width != frameW || frame.height != frameH) return false
+        val s = sqrt(box.w * frameW * box.h * frameH).coerceIn(config.minBox * frameW, config.maxBox * frameW)
+        val x = clampX(box.cx * frameW, s)
+        val y = clampY(box.cy * frameH, s)
+        if (extract(frame, x, y, s, scratch) < config.minContrast) return false
+        scratch.copyInto(template)
+        scratch.copyInto(anchor)
+        cx = x
+        cy = y
+        size = s
+        vx *= 0.5f
+        vy *= 0.5f
+        misses = 0
+        searches = 0
+        state = TrackState.TRACKING
+        return true
+    }
+
     /** The box as it stands, in normalised coordinates. */
     fun box(): TrackBox = TrackBox(cx / frameW, cy / frameH, size / frameW, size / frameH)
 

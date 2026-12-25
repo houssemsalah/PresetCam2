@@ -121,4 +121,28 @@ class TemplateTrackerTest {
         assertEquals(0.0722f, frame.data[2], 1e-3f)
         assertEquals(1f, frame.data[3], 1e-3f)
     }
+
+    @Test
+    fun `reanchor moves a drifted track onto the detected subject and takes its size`() {
+        val tracker = TemplateTracker()
+        assertTrue(tracker.start(scene(50f, 80f), boxAt(50f, 80f)))
+        // The subject jumped far beyond the search; the detector still sees it at (110, 200).
+        val frame = scene(110f, 200f, side = 40, subject = texture(7, 40))
+        assertTrue(tracker.reanchor(frame, TrackBox(110f / w, 200f / h, 40f / w, 40f / h)))
+        val box = tracker.box()
+        assertEquals(110f, box.cx * w, 1f)
+        assertEquals(200f, box.cy * h, 1f)
+        assertEquals(40f, box.w * w, 2f)
+        val next = tracker.update(scene(113f, 204f, side = 40, subject = texture(7, 40)))
+        assertEquals(TrackState.TRACKING, next.state)
+        assertEquals(113f, next.box.cx * w, 2f)
+        assertEquals(204f, next.box.cy * h, 2f)
+    }
+
+    @Test
+    fun `reanchor does nothing once the track is lost`() {
+        val tracker = TemplateTracker()
+        assertFalse(tracker.reanchor(scene(80f, 140f), boxAt(80f, 140f)))
+        assertFalse(tracker.isActive)
+    }
 }

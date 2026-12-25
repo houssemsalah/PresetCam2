@@ -20,7 +20,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Finds the face in the viewfinder for the live Portrait tools. A few times a second the camera
+ * Finds the face in the viewfinder for the live Portrait tools. As often as the detector keeps up (20 to 30 times a second) the camera
  * frame is drawn small into an offscreen texture exactly as the viewfinder shows it, read back,
  * and handed to ML Kit's fast face detector; the eyes and mouth come back in the viewfinder's
  * own space, so the shader can place its effects without knowing how the phone is held.
@@ -51,11 +51,18 @@ internal class ViewfinderFaces(private val handler: Handler) {
     private var misses: Int = 0
     private var target: Points? = null
     private var shown: Points? = null
+    /** How fast the face moves (output units per millisecond), from the last two detections. */
+    private var velocity: Points? = null
+    /** When the frame behind [target] was read: the points describe that moment, not now. */
+    private var targetAt: Long = 0L
     private var closed: Boolean = false
 
     /** Points in output space (x times aspect, y up), as the shader reads them. */
     private data class Points(val eyeL: Pt, val eyeR: Pt, val mouth: Pt) {
         fun toward(o: Points, k: Float): Points = Points(mix(eyeL, o.eyeL, k), mix(eyeR, o.eyeR, k), mix(mouth, o.mouth, k))
+        /** (o - this) / ms, per point. */
+        fun rate(o: Points, ms: Float): Points = Points((o.eyeL - eyeL) * (1f / ms), (o.eyeR - eyeR) * (1f / ms), (o.mouth - mouth) * (1f / ms))
+        fun ahead(v: Points, ms: Float): Points = Points(eyeL + v.eyeL * ms, eyeR + v.eyeR * ms, mouth + v.mouth * ms)
         private fun mix(a: Pt, b: Pt, k: Float): Pt = Pt(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k)
     }
 
@@ -70,7 +77,12 @@ internal class ViewfinderFaces(private val handler: Handler) {
             lastSample = now
             sample(gl, texture, matrix, width, height)
         }
-        val goal = target ?: return null
+        val seen = target ?: return null
+        // The detected points are where the face was when its frame was read (a detection takes
+        // a few frames); carry them forward along the face's own motion so the effects stay on it
+        // while you move, instead of trailing behind (R 1.23.14).
+        val v = velocity
+        val goal = if (v == null) seen else seen.ahead(v, (now - targetAt).coerceIn(0L, PREDICT_MAX_MS).toFloat())
         val current = shown?.toward(goal, GLIDE) ?: goal
         shown = current
         val sinceSeen = now - lastSeen
@@ -87,6 +99,7 @@ internal class ViewfinderFaces(private val handler: Handler) {
     fun reset() {
         target = null
         shown = null
+        velocity = null
         misses = 0
     }
 
@@ -127,13 +140,14 @@ internal class ViewfinderFaces(private val handler: Handler) {
         if (upright !== raw) raw.recycle()
         val back = Matrix().also { toUpright.invert(it) }
         busy = true
+        val readAt = SystemClock.uptimeMillis()
         detector.process(InputImage.fromBitmap(upright, 0))
-            .addOnSuccessListener { faces -> handler.post { found(faces, back, w, h, tryTurn) } }
-            .addOnFailureListener { handler.post { found(emptyList(), back, w, h, tryTurn) } }
+            .addOnSuccessListener { faces -> handler.post { found(faces, back, w, h, tryTurn, readAt) } }
+            .addOnFailureListener { handler.post { found(emptyList(), back, w, h, tryTurn, readAt) } }
             .addOnCompleteListener { upright.recycle() }
     }
 
-    private fun found(faces: List<Face>, back: Matrix, w: Int, h: Int, tried: Int) {
+    private fun found(faces: List<Face>, back: Matrix, w: Int, h: Int, tried: Int, readAt: Long) {
         busy = false
         if (closed) return
         val face = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
@@ -157,8 +171,18 @@ internal class ViewfinderFaces(private val handler: Handler) {
         val next = Points(out(left.x, left.y), out(right.x, right.y), out((mouthL.x + mouthR.x) / 2f, (mouthL.y + mouthR.y) / 2f))
         // A face far from the last one is a new face: start there instead of sliding across.
         val last = shown
-        if (last == null || distance(last.eyeL, next.eyeL) > JUMP * distance(next.eyeL, next.eyeR)) shown = next
+        val previous = target
+        val newFace = last == null || distance(last.eyeL, next.eyeL) > JUMP * distance(next.eyeL, next.eyeR)
+        if (newFace) shown = next
+        val dt = (readAt - targetAt).toFloat()
+        velocity = if (newFace || previous == null || dt <= 0f || dt > VELOCITY_MAX_GAP_MS) {
+            null
+        } else {
+            val measured = previous.rate(next, dt)
+            velocity?.toward(measured, VELOCITY_KEEP_NEW) ?: measured
+        }
         target = next
+        targetAt = readAt
         lastSeen = SystemClock.uptimeMillis()
     }
 
@@ -199,10 +223,17 @@ internal class ViewfinderFaces(private val handler: Handler) {
 
     private companion object {
         /** Short side of the frame the detector sees: enough for a face across the room, fast to read back. */
-        const val SAMPLE_SHORT_SIDE = 360f
-        const val SAMPLE_EVERY_MS = 90L
+        const val SAMPLE_SHORT_SIDE = 320f
+        /** The next frame goes to the detector as soon as the last answer is back (R 1.23.14: was 90 ms apart). */
+        const val SAMPLE_EVERY_MS = 30L
         /** Share of the way to the newest points covered each frame. */
-        const val GLIDE = 0.45f
+        const val GLIDE = 0.6f
+        /** How far ahead the points are carried along the face's motion, at most. */
+        const val PREDICT_MAX_MS = 160L
+        /** Detections further apart than this say nothing about the face's speed. */
+        const val VELOCITY_MAX_GAP_MS = 400f
+        /** Weight of the newest speed against the last one (steadier than either alone). */
+        const val VELOCITY_KEEP_NEW = 0.6f
         /** A lost face keeps its effect this long (a blink, a turn of the head), then fades out. */
         const val HOLD_MS = 350L
         const val FADE_MS = 250L

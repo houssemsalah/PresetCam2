@@ -1667,7 +1667,7 @@ private fun PreviewView.toBufferPoint(x: Float, y: Float): PointF =
 /** One tracking step per preview frame at 30 fps; the overlay glides between steps. */
 private const val SMART_TRACK_FRAME_MS = 33L
 private const val SMART_TRACK_MIN_GAP_MS = 4L
-private const val SMART_TRACK_WIDTH = 160
+private const val SMART_TRACK_WIDTH = 320
 private const val SMART_SCENE_INTERVAL_MS = 700L
 private const val FULL_CIRCLE_DEGREES = 360f
 

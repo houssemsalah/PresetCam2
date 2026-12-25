@@ -31,6 +31,8 @@ import com.presetcam.domain.scene.SceneRecognizer
 import com.presetcam.domain.scene.SceneTaxonomy
 import com.presetcam.domain.scene.SensorRect
 import com.presetcam.domain.scene.SmartScene
+import com.presetcam.domain.scene.Subject
+import com.presetcam.domain.scene.SubjectMatch
 import com.presetcam.domain.scene.TemplateTracker
 import com.presetcam.domain.scene.TrackBox
 import com.presetcam.domain.scene.TrackState
@@ -203,6 +205,13 @@ class SmartCameraController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val trackLock = Mutex()
     private val tracker = TemplateTracker()
+    private val finder = SubjectFinder()
+    // What the object detector last said about the tracked subject (guarded by trackLock).
+    private var trackedId: Int? = null
+    private var subjectSize: Pair<Float, Float>? = null
+    @Volatile private var finderBusy = false
+    // Bumped on every start and stop, so a detection that finishes late can't touch a newer track.
+    @Volatile private var trackGen = 0
     private val groupPortrait = GroupPortrait()
     private val recognizer = SceneRecognizer()
     private val labeler: ImageLabeler by lazy {
@@ -284,11 +293,17 @@ class SmartCameraController(
             stopTracking()
             return true
         }
-        val luma = withContext(Dispatchers.Default) { toLuma(frame) }
+        val luma = withContext(Dispatchers.Default) { toLuma(frame, recycle = false) }
         val box = TrackBox(nx, ny, START_BOX, START_BOX * luma.width / luma.height)
-        val started = trackLock.withLock { withContext(Dispatchers.Default) { tracker.start(luma, box) } }
+        val gen = ++trackGen
+        val started = trackLock.withLock {
+            trackedId = null
+            subjectSize = null
+            withContext(Dispatchers.Default) { tracker.start(luma, box) }
+        }
         if (!started) {
             // Too little detail to follow (sky, a plain wall): an ordinary tap focus is right.
+            frame.recycle()
             if (current != null) stopTracking()
             return false
         }
@@ -296,6 +311,7 @@ class SmartCameraController(
         val override = trackOverride(trackBox, viewWidth, viewHeight, toBuffer)
         val epoch = engine.meteringEpoch.value
         if (override == null || !engine.setMeteringOverride(override, epoch, waitForLock = true)) {
+            frame.recycle()
             trackLock.withLock { tracker.stop() }
             _tracking.value = null
             return false
@@ -303,46 +319,112 @@ class SmartCameraController(
         lastTrackRegion = trackBox
         lastTrackMeterAt = SystemClock.elapsedRealtime()
         _tracking.value = TrackingUi(trackBox, TrackState.TRACKING, confident = true)
+        // The box starts at once on the tapped spot; the object detector then fits it to the whole
+        // subject under the finger (R 1.23.14), without holding up the tap.
+        finderBusy = true
+        scope.launch {
+            try {
+                val subject = SubjectMatch.at(finder.find(frame), nx, ny)
+                if (subject != null) {
+                    trackLock.withLock {
+                        if (tracker.isActive && trackGen == gen) {
+                            trackedId = subject.id
+                            subjectSize = subject.box.w to subject.box.h
+                            withContext(Dispatchers.Default) { tracker.reanchor(luma, subject.box) }
+                        }
+                    }
+                }
+            } finally {
+                frame.recycle()
+                finderBusy = false
+            }
+        }
         diagnostics.event(TAG, "Tracking started at ${"%.2f".format(nx)}, ${"%.2f".format(ny)}")
         return true
     }
 
-    /** One viewfinder frame while tracking (about ten a second). Recycles [frame]. */
+    /** One viewfinder frame while tracking (up to about 30 a second). Recycles [frame]. */
     suspend fun onTrackingFrame(frame: Bitmap, viewWidth: Int, viewHeight: Int, toBuffer: (Float, Float) -> PointF?) {
         if (_tracking.value == null) {
             frame.recycle()
             return
         }
-        val luma = withContext(Dispatchers.Default) { toLuma(frame) }
+        val luma = withContext(Dispatchers.Default) { toLuma(frame, recycle = false) }
         val result = trackLock.withLock {
-            if (!tracker.isActive) return
+            if (!tracker.isActive) {
+                frame.recycle()
+                return
+            }
             withContext(Dispatchers.Default) { tracker.update(luma) }
+        }
+        // The object detector checks the track whenever it is free (it runs beside the fast
+        // template tracker, which moves the box every frame): it keeps the box on the subject as it
+        // turns, changes size or walks behind something, and fits the box to it (R 1.23.14).
+        if (result.state != TrackState.LOST && !finderBusy) {
+            finderBusy = true
+            val gen = trackGen
+            scope.launch {
+                try {
+                    val subjects = finder.find(frame)
+                    trackLock.withLock { if (trackGen == gen) withContext(Dispatchers.Default) { followSubject(subjects, luma) } }
+                } finally {
+                    frame.recycle()
+                    finderBusy = false
+                }
+            }
+        } else {
+            frame.recycle()
         }
         if (result.state == TrackState.LOST) {
             diagnostics.event(TAG, "Tracking lost")
             stopTracking()
             return
         }
-        _tracking.value = TrackingUi(result.box, result.state, result.confident)
+        val shown = shownBox(result.box)
+        _tracking.value = TrackingUi(shown, result.state, result.confident)
         if (!result.confident) return
         val now = SystemClock.elapsedRealtime()
         val previous = lastTrackRegion
-        val moved = previous == null || result.box.shiftFrom(previous) >= METER_SHIFT
+        val moved = previous == null || shown.shiftFrom(previous) >= METER_SHIFT
         if (!moved && now - lastTrackMeterAt < METER_REFRESH_MS) return
-        val override = trackOverride(result.box, viewWidth, viewHeight, toBuffer) ?: return
+        val override = trackOverride(shown, viewWidth, viewHeight, toBuffer) ?: return
         // Skip this update rather than wait if the camera is busy; the next frame tries again.
         if (engine.setMeteringOverride(override, engine.meteringEpoch.value, waitForLock = false)) {
-            lastTrackRegion = result.box
+            lastTrackRegion = shown
             lastTrackMeterAt = now
         }
+    }
+
+    /** The tracker's box at the subject's own size when the detector knows it. Call under [trackLock] or accept a stale size. */
+    private fun shownBox(box: TrackBox): TrackBox = subjectSize?.let { (w, h) -> TrackBox(box.cx, box.cy, w, h) } ?: box
+
+    /** Puts the track back on the subject the detector sees (call under [trackLock]). */
+    private fun followSubject(subjects: List<Subject>, luma: LumaFrame) {
+        if (!tracker.isActive) return
+        val current = tracker.box()
+        val subject = SubjectMatch.follow(subjects, trackedId, shownBox(current)) ?: return
+        trackedId = subject.id ?: trackedId
+        val oldSize = subjectSize
+        subjectSize = subject.box.w to subject.box.h
+        val off = kotlin.math.hypot(subject.box.cx - current.cx, subject.box.cy - current.cy)
+        val sizeNow = kotlin.math.sqrt(subject.box.w * subject.box.h)
+        val sizeWas = oldSize?.let { kotlin.math.sqrt(it.first * it.second) } ?: sizeNow
+        val drifted = off > REANCHOR_SHIFT * maxOf(current.w, current.h)
+        val resized = sizeNow > sizeWas * RESIZE_RATIO || sizeNow < sizeWas / RESIZE_RATIO
+        if (tracker.state == TrackState.SEARCHING || drifted || resized) tracker.reanchor(luma, subject.box)
     }
 
     fun stopTracking() {
         if (_tracking.value == null && !tracker.isActive) return
         _tracking.value = null
         lastTrackRegion = null
+        trackGen++
         scope.launch {
-            trackLock.withLock { tracker.stop() }
+            trackLock.withLock {
+                tracker.stop()
+                trackedId = null
+                subjectSize = null
+            }
             engine.setMeteringOverride(null, engine.meteringEpoch.value, waitForLock = true)
         }
     }
@@ -494,21 +576,25 @@ class SmartCameraController(
         return caps
     }
 
-    /** A small grey copy of [frame] for the tracker; recycles [frame]. */
-    private fun toLuma(frame: Bitmap): LumaFrame {
+    /** A small grey copy of [frame] for the tracker; recycles [frame] unless [recycle] is false. */
+    private fun toLuma(frame: Bitmap, recycle: Boolean = true): LumaFrame {
         val w = TRACK_WIDTH
         val h = (frame.height * w / frame.width.toFloat()).toInt().coerceAtLeast(2)
         val small = frame.scale(w, h, filter = true)
         val pixels = IntArray(w * h)
         small.getPixels(pixels, 0, w, 0, 0, w, h)
         if (small !== frame) small.recycle()
-        frame.recycle()
+        if (recycle) frame.recycle()
         return LumaFrame.fromArgb(pixels, w, h)
     }
 
     private companion object {
         const val TAG = "SmartCamera"
         const val TRACK_WIDTH = 160
+        /** The detector moves the track when it sits this many box sizes away from the subject. */
+        const val REANCHOR_SHIFT = 0.3f
+        /** ... or when the subject's size changed by more than this factor. */
+        const val RESIZE_RATIO = 1.25f
         const val SCENE_WIDTH = 320
         /** Tapped box side as a share of the viewfinder width. */
         const val START_BOX = 0.16f

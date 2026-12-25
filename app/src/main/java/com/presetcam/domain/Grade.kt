@@ -225,8 +225,8 @@ data class FaceTools(
         private const val OFF_BELOW: Float = 0.005f
         const val DEFAULT_TEXTURE: Float = 0.7f
 
-        /** Share of fine texture the preview keeps: 0.6 at the default 70, like the photo's retouch. */
-        fun keepTexture(texture: Float): Float = 0.15f + 0.65f * texture.coerceIn(0f, 1f)
+        /** Share of fine texture the preview keeps: 0.72 at the default 70, so live skin never looks plastic. */
+        fun keepTexture(texture: Float): Float = 0.3f + 0.6f * texture.coerceIn(0f, 1f)
         val OFF: FaceTools = FaceTools()
     }
 }

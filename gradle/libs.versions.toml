@@ -16,6 +16,7 @@ junit = "4.13.2"
 zxing = "3.5.3"
 mlkitFace = "16.1.7"
 mlkitLabeling = "17.0.9"
+mlkitObjects = "17.0.2"
 mlkitPose = "18.0.0-beta5"
 mlkitDocScanner = "16.0.0"
 media3 = "1.11.2"
@@ -57,6 +58,7 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 mlkit-face-detection = { module = "com.google.mlkit:face-detection", version.ref = "mlkitFace" }
 mlkit-image-labeling = { module = "com.google.mlkit:image-labeling", version.ref = "mlkitLabeling" }
+mlkit-object-detection = { module = "com.google.mlkit:object-detection", version.ref = "mlkitObjects" }
 mlkit-pose-detection = { module = "com.google.mlkit:pose-detection", version.ref = "mlkitPose" }
 media3-transformer = { module = "androidx.media3:media3-transformer", version.ref = "media3" }
 media3-effect = { module = "androidx.media3:media3-effect", version.ref = "media3" }

@@ -427,9 +427,11 @@ object RetouchEngine {
             val cb = ycc.cb.values[i]
             val cr = ycc.cr.values[i]
             val chroma = sqrt(cb * cb + cr * cr)
-            // Teeth: fairly bright, low colour, not red. Lips, gums and tongue fail the red gate.
-            val gate = Raster.smoothstep(0.22f, 0.36f, y) * (1f - Raster.smoothstep(0.14f, 0.22f, chroma)) *
-                (1f - Raster.smoothstep(0.045f, 0.085f, cr))
+            // Teeth: fairly bright, not red. Lips, gums and tongue fail the red gate. (R 1.23.14: the
+            // gates refused clearly yellow teeth, about 0.2 chroma and 0.08 red, the ones that need
+            // it most; lips sit at 0.15 red and above, skin at 0.12.)
+            val gate = Raster.smoothstep(0.22f, 0.36f, y) * (1f - Raster.smoothstep(0.24f, 0.32f, chroma)) *
+                (1f - Raster.smoothstep(0.085f, 0.125f, cr))
             val m = area * gate * amount
             if (m <= 0f) continue
             // Yellow is negative Cb: most of it goes, red tint is halved, and brightness rises a
