@@ -181,6 +181,16 @@ for entry in ${UI_CLASSES:-ScreenTourTest:2700 ProcessingGalleryTest:1800 LookRe
   esac
 done
 
+# The self-test's own results, printed so the log alone has them (the artifact can be hard to reach).
+for f in "$OUT"/ui-gallery/full-selftest/summary.md "$OUT"/ui-gallery/full-selftest/results.csv; do
+  [ -f "$f" ] || continue
+  echo "::group::$(basename "$f")"
+  echo "=== BEGIN $(basename "$f") ==="
+  cat "$f"
+  echo "=== END $(basename "$f") ==="
+  echo "::endgroup::"
+done
+
 ls -R "$OUT" | head -200
 echo "$status" > "$OUT/status.txt"
 exit 0
