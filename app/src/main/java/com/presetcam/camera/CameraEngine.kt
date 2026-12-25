@@ -1753,6 +1753,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             // Locked holds what auto white balance chose, so it is still the camera's colour.
             autoWhiteBalance = preset.whiteBalance == WhiteBalance.Auto || preset.whiteBalance == WhiteBalance.Locked,
             vendorMode = key?.session?.extension?.let { it != ExtensionKind.NONE } ?: false,
+            // An illuminant preset or a bare colour temperature fixes warm-cool only; a tint the user dialled is theirs.
+            fixedWhiteBalance = preset.whiteBalance.let { it is WhiteBalance.Preset || (it is WhiteBalance.Kelvin && it.tint == 0) },
         )
         filterProcessor.setGrade(activeGrade)
         filterProcessor.peaking = preset.options.focusPeaking && !beforeView

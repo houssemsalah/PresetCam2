@@ -14,17 +14,20 @@ import kotlin.math.min
  * @property highlightRolloff near-white highlights fade to clean white instead of a coloured band.
  * @property colourNoise remove the colour speckle a high-ISO single frame keeps after the
  *   camera's own noise reduction (Lightroom's Color noise reduction), measured per photo.
+ * @property greenCast take out the green cast a fixed white balance leaves under LED and
+ *   fluorescent light ([TintCast]), measured per photo.
  */
 data class FinishSettings(
     val detail: Float = 0f,
     val skinTone: Boolean = false,
     val highlightRolloff: Boolean = true,
     val colourNoise: Boolean = false,
+    val greenCast: Boolean = false,
 ) {
-    val isNoOp: Boolean get() = detail <= 0f && !skinTone && !highlightRolloff && !colourNoise
+    val isNoOp: Boolean get() = detail <= 0f && !skinTone && !highlightRolloff && !colourNoise && !greenCast
 
     /** Worth reading and rewriting a photo for on its own (the highlight step only rides along). */
-    val worthAPass: Boolean get() = detail > 0f || skinTone || colourNoise
+    val worthAPass: Boolean get() = detail > 0f || skinTone || colourNoise || greenCast
 
     companion object {
         const val LIGHT_DETAIL: Float = 0.3f
@@ -52,6 +55,8 @@ data class FinishSettings(
             autoWhiteBalance: Boolean,
             vendorMode: Boolean,
             merged: Boolean = false,
+            /** The preset fixes the white balance to an illuminant or a colour temperature with no tint of its own. */
+            fixedWhiteBalance: Boolean = false,
         ): FinishSettings {
             if (original || vendorMode) return NONE
             return FinishSettings(
@@ -64,6 +69,7 @@ data class FinishSettings(
                 highlightRolloff = true,
                 // A merged photo averaged its colour noise away already; a mono look has no colour.
                 colourNoise = !merged && !mono,
+                greenCast = fixedWhiteBalance && !mono,
             )
         }
     }
@@ -81,9 +87,11 @@ data class FinishPlan(
     val highlight: Boolean,
     /** Measured colour noise, 8-bit Cb/Cr levels; colour noise reduction runs when above [CaptureFinish.CHROMA_MIN]. */
     val chromaNoise: Float = 0f,
+    /** Linear-light gain on green that takes out a fixed white balance's green cast; 1 = none ([TintCast]). */
+    val greenGain: Float = 1f,
 ) {
     val colourNoise: Boolean get() = chromaNoise >= CaptureFinish.CHROMA_MIN
-    val isNoOp: Boolean get() = detail <= 0f && skin == null && !highlight && !colourNoise
+    val isNoOp: Boolean get() = detail <= 0f && skin == null && !highlight && !colourNoise && greenGain >= 1f
 }
 
 /**
@@ -160,6 +168,7 @@ object CaptureFinish {
         val gate = 1f / (1f + (noise / NOISE_HALF) * (noise / NOISE_HALF))
         val skin = if (settings.skinTone && faces.isNotEmpty()) SkinToneBalance.measure(source, faces) else null
         val chromaNoise = if (settings.colourNoise) NoiseEstimate.chromaSigma(source) else 0f
+        val greenGain = if (settings.greenCast) TintCast.greenGain(source) else 1f
         return FinishPlan(
             detail = settings.detail * gate,
             coring = max(0.8f, 2f * noise),
@@ -167,6 +176,7 @@ object CaptureFinish {
             skin = skin,
             highlight = settings.highlightRolloff,
             chromaNoise = chromaNoise,
+            greenGain = greenGain,
         )
     }
 
@@ -253,6 +263,7 @@ object CaptureFinish {
         val t4Fine = pow4(plan.coring)
         val t4Texture = pow4(plan.coring * 0.7f)
         val skin = plan.skin
+        val greenK = TintCast.encodedGain(plan.greenGain)
         for (y in y0 until y1) {
             val ry = y - e0
             for (x in 0 until w) {
@@ -275,6 +286,9 @@ object CaptureFinish {
                     g = yy - 0.344136f * nCb - 0.714136f * nCr
                     b = yy + 1.772f * nCb
                 }
+
+                // Before skin and highlights, so both see the colour without the lamp's green.
+                if (greenK < 1f) g *= greenK
 
                 var skinW = 0f
                 if (skin != null && r >= b && r >= g * 0.95f) {
