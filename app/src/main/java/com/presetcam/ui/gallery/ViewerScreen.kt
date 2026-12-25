@@ -145,6 +145,7 @@ fun ViewerScreen(
     var looksStart by remember { mutableStateOf<Pair<Look?, Float>?>(null) }
     // The video open in the video editor (trim, speed, sound, rotate), as in Samsung Gallery.
     var videoEditFor by remember { mutableStateOf<GalleryItem?>(null) }
+    var keyFrameFor by remember { mutableStateOf<MotionClip?>(null) }
 
     if (items.isEmpty()) {
         LaunchedEffect(Unit) { onBack() }
@@ -222,6 +223,21 @@ fun ViewerScreen(
         return
     }
 
+    val keyTarget = keyFrameFor
+    if (keyTarget != null) {
+        BackHandler { keyFrameFor = null }
+        KeyFrameChooser(
+            clip = keyTarget,
+            onClose = { keyFrameFor = null },
+            onSaved = {
+                keyFrameFor = null
+                viewModel.refresh()
+                scope.launch { snackbar.showSnackbar("Saved as a new photo. The original is kept", duration = SnackbarDuration.Short) }
+            },
+        )
+        return
+    }
+
     val favouriteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         viewModel.onFavouriteConsent(result.resultCode == Activity.RESULT_OK)
     }
@@ -266,6 +282,10 @@ fun ViewerScreen(
                 onUsePreset = onUsePreset,
                 onTap = { chrome = !chrome },
                 onZoom = { chrome = false },
+                active = index == pager.currentPage,
+                onKeyFrame = { keyFrameFor = it },
+                fullScreen = !chrome,
+                onFullScreen = { chrome = !it },
             )
         }
 
@@ -419,7 +439,19 @@ private fun ViewerPage(
     onUsePreset: ((String) -> Unit)?,
     onTap: () -> Unit,
     onZoom: () -> Unit,
+    active: Boolean,
+    onKeyFrame: (MotionClip) -> Unit,
+    fullScreen: Boolean,
+    onFullScreen: (Boolean) -> Unit,
 ) {
+    // A video plays here, in the gallery's own player, once its play button is tapped.
+    var videoOn by remember(item.uri) { mutableStateOf(false) }
+    // A motion photo plays its clip while it is held, as in Samsung Gallery and on an iPhone.
+    var motion by remember(item.uri) { mutableStateOf<MotionClip?>(null) }
+    var holding by remember(item.uri) { mutableStateOf(false) }
+    LaunchedEffect(item.uri) { if (!item.isVideo) motion = MotionPhotos.load(context, item.uri) }
+    LaunchedEffect(active) { if (!active) holding = false }
+    val pressScope = rememberCoroutineScope()
     // The full photo if it was decoded ahead, else the grid's thumbnail as a stand-in while it decodes.
     var bitmap by remember(item.uri) {
         mutableStateOf(
@@ -444,8 +476,23 @@ private fun ViewerPage(
         Modifier
             .fillMaxSize()
             .clipToBounds()
-            .pointerInput(item.uri) {
+            .pointerInput(item.uri, motion != null) {
+                val hasMotion = motion != null
+                // With a clip, a long press is the hold that plays it, so it isn't also a tap.
+                val swallowLongPress: ((Offset) -> Unit)? = if (hasMotion) { _ -> } else null
                 detectTapGestures(
+                    onPress = {
+                        if (hasMotion) {
+                            val hold = pressScope.launch {
+                                kotlinx.coroutines.delay(viewConfiguration.longPressTimeoutMillis)
+                                if (scale <= 1.01f) holding = true
+                            }
+                            tryAwaitRelease()
+                            hold.cancel()
+                            holding = false
+                        }
+                    },
+                    onLongPress = swallowLongPress,
                     onTap = { onTap() },
                     onDoubleTap = { at ->
                         if (scale > 1.01f) {
@@ -503,6 +550,16 @@ private fun ViewerPage(
                                 clip = true
                             },
                     )
+                    motion?.let { clip ->
+                        MotionPlayback(clip, holding && scale <= 1.01f, Modifier.clip(RoundedCornerShape(corner)))
+                        if (scale <= 1.01f && !holding) {
+                            MotionBadge(
+                                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                                onPlay = { holding = !holding },
+                                onKeyFrame = { onKeyFrame(clip) },
+                            )
+                        }
+                    }
                     val card = recipe
                     AnimatedVisibility(
                         showCard && card != null && scale <= 1.01f,
@@ -517,13 +574,23 @@ private fun ViewerPage(
                 else -> CircularProgressIndicator(color = Color.White)
             }
         }
-        if (item.isVideo) {
+        if (item.isVideo && videoOn) {
+            Box(Modifier.fillMaxSize().padding(place)) {
+                InlineVideoPlayer(
+                    uri = item.uri,
+                    active = active,
+                    fullScreen = fullScreen,
+                    onFullScreen = onFullScreen,
+                    onClose = { videoOn = false },
+                )
+            }
+        } else if (item.isVideo) {
             Box(
                 Modifier
                     .align(Alignment.Center)
                     .size(72.dp)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = "Play video") { openExternally(context, item) }
+                    .clickable(role = Role.Button, onClickLabel = "Play video") { videoOn = true }
                     .semantics { contentDescription = "Play video" },
                 contentAlignment = Alignment.Center,
             ) {

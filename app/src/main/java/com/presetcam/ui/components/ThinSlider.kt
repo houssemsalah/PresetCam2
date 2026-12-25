@@ -31,6 +31,7 @@ fun ThinSlider(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val colors: SliderColors = SliderDefaults.colors(
         thumbColor = Color.White,
@@ -45,6 +46,7 @@ fun ThinSlider(
     Slider(
         value = value.coerceIn(valueRange.start, valueRange.endInclusive),
         onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
         modifier = modifier,
         enabled = enabled,
         valueRange = valueRange,
