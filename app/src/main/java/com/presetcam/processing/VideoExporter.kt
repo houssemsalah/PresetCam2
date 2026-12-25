@@ -40,7 +40,13 @@ class VideoExporter(context: Context, private val diagnostics: DiagnosticsLog) {
         val folder = File(app.cacheDir, "video-edit").apply { mkdirs() }
         val temp = File(folder, "edit-${System.currentTimeMillis()}.mp4")
         try {
-            val error = withContext(Dispatchers.Main) { transform(source, edit, temp, progress) }
+            val error = try {
+                withContext(Dispatchers.Main) { transform(source, edit, temp, progress) }
+            } catch (e: RuntimeException) {
+                // A setup the Media3 version refuses must end as a message, never close the app.
+                diagnostics.warn(TAG, "Video export couldn't be set up: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
+                "The video couldn't be saved"
+            }
             if (error != null) return Outcome.Failed(error)
             val saved = withContext(Dispatchers.IO) { publish(temp, outputName(name)) }
                 ?: return Outcome.Failed("The edited video couldn't be saved")
@@ -75,10 +81,11 @@ class VideoExporter(context: Context, private val diagnostics: DiagnosticsLog) {
         val sequence = if (edit.muted) {
             EditedMediaItemSequence.withVideoFrom(listOf(edited))
         } else {
-            // A video with no sound track gets silence rather than failing.
+            // A sequence declared with an audio track gives a video with no sound track silence.
+            // (Media3 1.11 throws if the old force-audio switch is set on top: every save with
+            // sound closed the app, R 1.23.23.)
             EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO))
                 .addItem(edited)
-                .experimentalSetForceAudioTrack(true)
                 .build()
         }
         // Media3's effects work on standard video: an HDR video with a look, a crop or a turn is saved

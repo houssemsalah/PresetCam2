@@ -49,9 +49,15 @@ class ClipJoiner(context: Context, private val diagnostics: DiagnosticsLog) {
         val folder = File(app.cacheDir, "video-edit").apply { mkdirs() }
         val temp = File(folder, "join-${System.currentTimeMillis()}.mp4")
         try {
-            val composition = composition(clips, plan)
-            val error = withContext(Dispatchers.Main) {
-                runTransformer(app, diagnostics, TAG, progress) { it.start(composition, temp.absolutePath) }
+            val error = try {
+                val composition = composition(clips, plan)
+                withContext(Dispatchers.Main) {
+                    runTransformer(app, diagnostics, TAG, progress) { it.start(composition, temp.absolutePath) }
+                }
+            } catch (e: RuntimeException) {
+                // A setup the Media3 version refuses must end as a message, never close the app.
+                diagnostics.warn(TAG, "Join couldn't be set up: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
+                "The videos couldn't be joined"
             }
             if (error != null) return VideoExporter.Outcome.Failed(error)
             val saved = withContext(Dispatchers.IO) { publisher.publish(temp, outputName(System.currentTimeMillis())) }
@@ -83,10 +89,10 @@ class ClipJoiner(context: Context, private val diagnostics: DiagnosticsLog) {
                 .build()
         }
         val sequence = if (plan.sound) {
-            // Clips with no sound track get silence, so every clip keeps its place.
+            // Clips with no sound track get silence, so every clip keeps its place: the declared
+            // audio track does that (Media3 1.11 throws if the old force-audio switch is set too).
             EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO))
                 .addItems(items)
-                .experimentalSetForceAudioTrack(true)
                 .build()
         } else {
             EditedMediaItemSequence.withVideoFrom(items)
