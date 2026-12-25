@@ -117,7 +117,7 @@ class ClipJoiner(context: Context, private val diagnostics: DiagnosticsLog) {
         /** "PresetCam join 20261223_041500.mp4". */
         fun outputName(atMillis: Long): String {
             val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date(atMillis))
-            return "PresetCam join $stamp.mp4"
+            return "Lumora join $stamp.mp4"
         }
 
         /** Reads a clip's length, upright size and whether it is HDR; null when it can't be read. */

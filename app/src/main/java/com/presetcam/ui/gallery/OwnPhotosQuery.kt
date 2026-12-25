@@ -28,9 +28,13 @@ object OwnPhotosQuery {
     const val MEDIA_TYPE_IMAGE: Int = 1
     const val MEDIA_TYPE_VIDEO: Int = 3
 
-    /** Where PresetCam saves: photos (camera and editor copies) and videos. */
-    const val PHOTO_FOLDER: String = "Pictures/PresetCam"
-    const val VIDEO_FOLDER: String = "Movies/PresetCam"
+    /** Where the app saves: photos (camera and editor copies) and videos. */
+    const val PHOTO_FOLDER: String = "Pictures/Lumora"
+    const val VIDEO_FOLDER: String = "Movies/Lumora"
+
+    /** Where it saved before the rename from PresetCam (1.23.16); those photos stay in the gallery. */
+    const val OLD_PHOTO_FOLDER: String = "Pictures/PresetCam"
+    const val OLD_VIDEO_FOLDER: String = "Movies/PresetCam"
 
     val projection: Array<String> = arrayOf(
         COLUMN_ID, COLUMN_MEDIA_TYPE, COLUMN_DATE_TAKEN, COLUMN_DATE_ADDED, COLUMN_MIME_TYPE,
@@ -46,12 +50,16 @@ object OwnPhotosQuery {
      */
     fun selection(includeVideos: Boolean): String {
         val types = if (includeVideos) "$COLUMN_MEDIA_TYPE IN ($MEDIA_TYPE_IMAGE, $MEDIA_TYPE_VIDEO)" else "$COLUMN_MEDIA_TYPE = $MEDIA_TYPE_IMAGE"
-        val folders = if (includeVideos) "($COLUMN_RELATIVE_PATH LIKE ? OR $COLUMN_RELATIVE_PATH LIKE ?)" else "$COLUMN_RELATIVE_PATH LIKE ?"
+        val folders = selectionArgs(includeVideos).joinToString(" OR ", "(", ")") { "$COLUMN_RELATIVE_PATH LIKE ?" }
         return "$types AND $folders"
     }
 
     fun selectionArgs(includeVideos: Boolean): Array<String> =
-        if (includeVideos) arrayOf("$PHOTO_FOLDER%", "$VIDEO_FOLDER%") else arrayOf("$PHOTO_FOLDER%")
+        if (includeVideos) {
+            arrayOf("$PHOTO_FOLDER%", "$VIDEO_FOLDER%", "$OLD_PHOTO_FOLDER%", "$OLD_VIDEO_FOLDER%")
+        } else {
+            arrayOf("$PHOTO_FOLDER%", "$OLD_PHOTO_FOLDER%")
+        }
 
     /** The folder a photo sits in, as the phone's own gallery names its albums (Camera, Screenshots...). */
     const val COLUMN_BUCKET: String = "bucket_display_name"
@@ -76,7 +84,7 @@ object OwnPhotosQuery {
             .sortedWith(compareBy<Map.Entry<String, Int>> { TOP_ALBUMS.indexOf(it.key).let { i -> if (i < 0) TOP_ALBUMS.size else i } }.thenByDescending { it.value }.thenBy { it.key })
             .map { it.key to it.value }
 
-    private val TOP_ALBUMS = listOf("Camera", "PresetCam", "Screenshots")
+    private val TOP_ALBUMS = listOf("Camera", "Lumora", "PresetCam", "Screenshots")
 
     /** Newest first; photos taken in the same second keep the order they were added. */
     const val SORT_ORDER: String = "$COLUMN_DATE_ADDED DESC, $COLUMN_ID DESC"

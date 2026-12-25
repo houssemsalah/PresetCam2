@@ -196,13 +196,13 @@ object PhotoComparison {
     }
 
     fun toMarkdown(report: ComparisonReport): String = buildString {
-        appendLine("# PresetCam vs ${report.referenceName}")
+        appendLine("# Lumora vs ${report.referenceName}")
         appendLine()
         appendLine(report.summary)
         appendLine()
         appendLine("Measured on the shared centre area, ${report.width}×${report.height}.")
         appendLine()
-        appendLine("| Metric | PresetCam | ${report.referenceName} | Result |")
+        appendLine("| Metric | Lumora | ${report.referenceName} | Result |")
         appendLine("|---|---|---|---|")
         report.results.forEach {
             appendLine("| ${it.name} | ${fmt(it.presetCam)} | ${fmt(it.reference)} | ${label(it.outcome)}: ${it.note} |")
@@ -212,9 +212,9 @@ object PhotoComparison {
     }
 
     fun label(outcome: Outcome): String = when (outcome) {
-        Outcome.AHEAD -> "PresetCam ahead"
+        Outcome.AHEAD -> "Lumora ahead"
         Outcome.SAME -> "Same"
-        Outcome.BEHIND -> "PresetCam behind"
+        Outcome.BEHIND -> "Lumora behind"
         Outcome.NOT_SCORED -> "Not scored"
     }
 
@@ -223,9 +223,9 @@ object PhotoComparison {
         val behind = results.filter { it.outcome == Outcome.BEHIND }.map { it.name.lowercase(Locale.US) }
         return when {
             ahead.isEmpty() && behind.isEmpty() -> "Level on every scored measure."
-            behind.isEmpty() -> "PresetCam is ahead on ${ahead.joinToString()} and level on the rest."
-            ahead.isEmpty() -> "PresetCam is behind on ${behind.joinToString()} and level on the rest."
-            else -> "PresetCam is ahead on ${ahead.joinToString()} and behind on ${behind.joinToString()}."
+            behind.isEmpty() -> "Lumora is ahead on ${ahead.joinToString()} and level on the rest."
+            ahead.isEmpty() -> "Lumora is behind on ${behind.joinToString()} and level on the rest."
+            else -> "Lumora is ahead on ${ahead.joinToString()} and behind on ${behind.joinToString()}."
         }
     }
 
@@ -261,7 +261,7 @@ object PhotoComparison {
             ours < theirs -> Outcome.AHEAD
             else -> Outcome.BEHIND
         }
-        return MetricResult("White balance cast", ours, theirs, outcome, "PresetCam ${castName(a)}, other ${castName(b)}")
+        return MetricResult("White balance cast", ours, theirs, outcome, "Lumora ${castName(a)}, other ${castName(b)}")
     }
 
     /** Words for a cast: red minus green and blue minus green in near-neutral areas. */

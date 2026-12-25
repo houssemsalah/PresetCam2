@@ -12,7 +12,7 @@ object FailureText {
     fun cause(error: Throwable): String = when (error) {
         is OutOfMemoryError -> "the phone ran out of memory for this photo"
         is FileNotFoundException -> "the photo was moved or deleted"
-        is SecurityException -> "PresetCam no longer has access to this photo"
+        is SecurityException -> "Lumora no longer has access to this photo"
         is IOException -> "the photo could not be read or written"
         else -> "something went wrong. The Camera Lab log has the details"
     }

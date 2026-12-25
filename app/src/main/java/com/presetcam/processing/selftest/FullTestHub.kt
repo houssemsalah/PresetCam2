@@ -147,7 +147,7 @@ class FullTestHub(
             CaseExecutor { case, _ -> EngineCases.run(case, probe, chart(), sample("rocket")) }
         CaseExec.UX_SCREEN -> CaseExecutor { case, _ ->
             val screen = FullTestPlan.Screen.valueOf(case.params.getValue("screen"))
-            val probe = screens ?: return@CaseExecutor CaseOutcome.skip("The app's window is not open", "Keep PresetCam open while the test runs")
+            val probe = screens ?: return@CaseExecutor CaseOutcome.skip("The app's window is not open", "Keep Lumora open while the test runs")
             UxCases.run(case, probe.read(screen))
         }
         CaseExec.USABILITY_RULE -> CaseExecutor { case, context ->

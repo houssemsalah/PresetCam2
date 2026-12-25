@@ -38,7 +38,7 @@ enum class NoteKind(val label: String) {
     KEPT("Kept, not applied yet"),
 
     /** PresetCam can't apply it. */
-    NOT_SUPPORTED("Not in PresetCam"),
+    NOT_SUPPORTED("Not in Lumora"),
 
     /** A setting the importer doesn't know (a newer Lightroom, or another tool). */
     UNKNOWN("Unknown setting"),

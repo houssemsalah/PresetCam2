@@ -84,7 +84,7 @@ data class SelfTestReport(
 ) {
     /** Plain text a chat app shows as the message beside the photos. */
     fun toText(): String = buildString {
-        appendLine("PresetCam photo self-test, $appVersion")
+        appendLine("Lumora photo self-test, $appVersion")
         appendLine("$device, Android $android, $startedAt")
         stoppedBecause?.let { appendLine("Stopped early: $it") }
         shots.forEach { shot ->

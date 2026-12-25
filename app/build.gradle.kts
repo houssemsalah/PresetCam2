@@ -38,8 +38,8 @@ android {
         applicationId = "com.presetcam"
         minSdk = 29
         targetSdk = 36
-        versionCode = 57
-        versionName = "1.23.15"
+        versionCode = 58
+        versionName = "1.23.16"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         // The app is used on an S25 Ultra (arm64). The x86, x86_64 and armeabi-v7a copies of
@@ -83,7 +83,7 @@ android {
             // presetcam.sideBySide (gradle.properties) gives a test build of a redesign its own
             // package and name, so it installs next to the usual debug app instead of over it.
             applicationIdSuffix = if (sideBySide) ".v2plus" else ".debug"
-            manifestPlaceholders["appLabel"] = if (sideBySide) "PresetCam V2+" else "@string/app_name"
+            manifestPlaceholders["appLabel"] = if (sideBySide) "Lumora V2+" else "@string/app_name"
             signingConfig = signingConfigs.getByName("debug")
         }
         // The APK to use on the phone: the debug app (same package, same key, so it installs over

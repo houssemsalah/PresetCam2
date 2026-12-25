@@ -188,10 +188,10 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     fun sendFile(selected: List<CameraPreset>) {
         if (selected.isEmpty()) return
         viewModelScope.launch {
-            val name = if (selected.size == 1) fileSafe(selected[0].name) else "presetcam-presets"
+            val name = if (selected.size == 1) fileSafe(selected[0].name) else "lumora-presets"
             val text = if (selected.size == 1) ConfigCodec.encodePresetFile(selected[0]) else PresetCodec.encode(selected)
             val uri = writeShareFile("$name.json") { it.writeText(text) } ?: return@launch say("Could not prepare the file")
-            launchShare(uri, "application/json", if (selected.size == 1) selected[0].name else "${selected.size} PresetCam presets")
+            launchShare(uri, "application/json", if (selected.size == 1) selected[0].name else "${selected.size} Lumora presets")
         }
     }
 
@@ -267,10 +267,10 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
         assembler.reset()
         work("Reading the pictures") {
             val texts = withContext(Dispatchers.Default) { uris.mapNotNull(::decodePicture) }
-            if (texts.isEmpty()) return@work say("No PresetCam code found in the picture")
+            if (texts.isEmpty()) return@work say("No Lumora code found in the picture")
             var complete = false
             for (text in texts) complete = onCodeRead(text) || complete
-            if (!complete) say(_state.value.scanProgress ?: "That code is not from PresetCam")
+            if (!complete) say(_state.value.scanProgress ?: "That code is not from Lumora")
         }
     }
 

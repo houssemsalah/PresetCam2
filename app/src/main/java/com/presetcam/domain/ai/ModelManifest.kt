@@ -179,7 +179,7 @@ object ModelManifestReader {
                 .onSuccess { specs += it }
                 .onFailure {
                     val id = runCatching { item.jsonObject["id"]?.jsonPrimitive?.content }.getOrNull() ?: "model ${i + 1}"
-                    unreadable += RejectedModel(id, "Not supported by this version of PresetCam")
+                    unreadable += RejectedModel(id, "Not supported by this version of Lumora")
                 }
         }
         val checked = check(ModelManifest(schema, specs), allowPersonal)
@@ -188,7 +188,7 @@ object ModelManifestReader {
 
     fun check(manifest: ModelManifest, allowPersonal: Boolean = false): ManifestCheck {
         if (manifest.schema !in MIN_SCHEMA..SCHEMA) {
-            return ManifestCheck(emptyList(), listOf(RejectedModel("manifest", "Manifest schema ${manifest.schema} is not supported; update PresetCam")))
+            return ManifestCheck(emptyList(), listOf(RejectedModel("manifest", "Manifest schema ${manifest.schema} is not supported; update Lumora")))
         }
         val accepted = mutableListOf<AcceptedModel>()
         val rejected = mutableListOf<RejectedModel>()

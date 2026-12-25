@@ -72,7 +72,7 @@ class MultiExposureWriter(private val resolver: ContentResolver, private val dia
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Lumora")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null

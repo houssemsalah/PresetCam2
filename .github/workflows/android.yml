@@ -1,4 +1,4 @@
-name: PresetCam Android
+name: Lumora Android
 
 on:
   push:
@@ -214,11 +214,11 @@ jobs:
         run: |
           VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
           TAG="apk-$VERSION"
-          FILE="PresetCam-$VERSION-debug.apk"
-          FAST="PresetCam-$VERSION.apk"
+          FILE="Lumora-$VERSION-debug.apk"
+          FAST="Lumora-$VERSION.apk"
           cp apks/debug/app-debug.apk "$RUNNER_TEMP/$FILE"
           cp apks/fast/app-fast.apk "$RUNNER_TEMP/$FAST"
           gh release delete "$TAG" --cleanup-tag --yes || true
           gh release create "$TAG" "$RUNNER_TEMP/$FAST" "$RUNNER_TEMP/$FILE" --prerelease --target "$GITHUB_SHA" \
-            --title "PresetCam $VERSION debug ($BRANCH)" \
+            --title "Lumora $VERSION debug ($BRANCH)" \
             --notes "Install $FAST: the same app with debugging off, so merges and edits run several times faster. $FILE is the debug build, for tests. Both are built from $BRANCH at ${GITHUB_SHA::7} and install over each other. Every debug build from 0.10.0 on is signed with the same key and installs over the previous one. Builds older than 0.10.0 used a different key each time: uninstall those once first."

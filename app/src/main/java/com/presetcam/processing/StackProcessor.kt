@@ -469,7 +469,7 @@ class StackProcessor(
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, target.displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, MIME_JPEG)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Lumora")
             // Hidden from the gallery until the bytes and EXIF are all in, so a merge cut short
             // never shows as a broken photo; MediaStore removes a pending row that is left over.
             put(MediaStore.MediaColumns.IS_PENDING, 1)

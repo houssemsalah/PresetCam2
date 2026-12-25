@@ -125,7 +125,7 @@ fun FullTestScreen(hub: FullTestHub, onBack: () -> Unit) {
     fun share(file: File, type: String) {
         val uri = FileProvider.getUriForFile(context, context.packageName + ".probe", file)
         val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
-            .putExtra(Intent.EXTRA_SUBJECT, "PresetCam self-test ${file.nameWithoutExtension}")
+            .putExtra(Intent.EXTRA_SUBJECT, "Lumora self-test ${file.nameWithoutExtension}")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try {
             context.startActivity(Intent.createChooser(send, "Share the self-test").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -186,7 +186,7 @@ fun FullTestScreen(hub: FullTestHub, onBack: () -> Unit) {
                     onPause = { hub.runner.pause() },
                     onResume = { hub.runner.resume() },
                     onStop = { hub.runner.stop() },
-                    onExport = { saveLauncher.launch("PresetCam-selftest_${snap?.info?.runId ?: "run"}.zip") },
+                    onExport = { saveLauncher.launch("Lumora-selftest_${snap?.info?.runId ?: "run"}.zip") },
                     onShare = {
                         scope.launch {
                             val zip = hub.export()
@@ -270,7 +270,7 @@ private fun Summary(hub: FullTestHub, snap: RunSnapshot?, counts: com.presetcam.
             if (com.presetcam.BuildConfig.DEBUG) {
                 Text(
                     "This is the debug build. Android doesn't fully compile it, so merges, edits and saving run several times slower " +
-                        "and every speed result comes out too slow. For a real run, install PresetCam-${com.presetcam.BuildConfig.VERSION_NAME}.apk (the one without \"debug\").",
+                        "and every speed result comes out too slow. For a real run, install Lumora-${com.presetcam.BuildConfig.VERSION_NAME}.apk (the one without \"debug\").",
                     style = HaloType.Body,
                     color = Color(0xFFFFC46B),
                 )

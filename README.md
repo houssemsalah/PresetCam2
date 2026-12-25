@@ -1,4 +1,6 @@
-# PresetCam
+# Lumora
+
+(Called PresetCam until 1.23.16. The code keeps the com.presetcam package so updates install over earlier builds.)
 
 A native pro camera for the Galaxy S25 Ultra (minSdk 29, target/compile SDK 36), built on CameraX
 with Camera2 interop where CameraX has no API. Every control maps to a real camera parameter;

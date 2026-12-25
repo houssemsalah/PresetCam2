@@ -198,11 +198,15 @@ internal fun BoxScope.PortraitKnobs(
         onOpen = { onOpen(PortraitKnob.SKIN) },
         modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 6.dp),
     )
-    ValueKnob(
-        Duo.Aperture, strengthLabel, strength, strength?.toString() ?: "Auto", open == PortraitKnob.BLUR, enabled = strengthWorks,
-        onValue = onStrength, onOpen = { onOpen(PortraitKnob.BLUR) },
-        modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 6.dp),
-    )
+    // A knob that can't change anything isn't shown (Beauty runs no phone extension, so its
+    // "Beauty Auto" knob never did anything, R 1.23.16).
+    if (strengthWorks) {
+        ValueKnob(
+            Duo.Aperture, strengthLabel, strength, strength?.toString() ?: "Auto", open == PortraitKnob.BLUR, enabled = true,
+            onValue = onStrength, onOpen = { onOpen(PortraitKnob.BLUR) },
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 6.dp),
+        )
+    }
 }
 
 /** A thin ring filled clockwise from the top up to [value] (0..1). */

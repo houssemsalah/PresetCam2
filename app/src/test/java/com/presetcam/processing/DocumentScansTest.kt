@@ -20,7 +20,7 @@ class DocumentScansTest {
 
     @Test
     fun `pages land in the gallery folder`() {
-        assertTrue(DocumentScans.PAGE_FOLDER.startsWith("Pictures/PresetCam"))
+        assertTrue(DocumentScans.PAGE_FOLDER.startsWith("Pictures/Lumora"))
     }
 
     @Test

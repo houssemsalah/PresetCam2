@@ -102,7 +102,7 @@ object OpCompatibility {
     }
 
     private fun customReason(name: String): String = when {
-        name.startsWith("Flex") -> "$name needs TensorFlow Select ops, which PresetCam does not ship"
+        name.startsWith("Flex") -> "$name needs TensorFlow Select ops, which Lumora does not ship"
         else -> "Custom op $name is not built into LiteRT"
     }
 
@@ -112,7 +112,7 @@ object OpCompatibility {
             (use.code == LiteRtOps.PAD || use.code == LiteRtOps.PADV2) && TensorKind.BOOL in use.inputKinds ->
                 ". It pads a true/false tensor, usually a window-attention mask; export the mask as a float constant instead"
             use.inputKinds.any { it == TensorKind.BOOL } -> ". It works on true/false tensors; export them as float"
-            else -> ". Convert the model with an older converter or move PresetCam to a newer LiteRT"
+            else -> ". Convert the model with an older converter or move Lumora to a newer LiteRT"
         }
         return base + hint
     }

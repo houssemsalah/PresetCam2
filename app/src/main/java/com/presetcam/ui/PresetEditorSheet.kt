@@ -307,7 +307,7 @@ fun PresetEditorSheet(state: CameraUiState, viewModel: CameraViewModel, isRecord
 
 /** A file name from a preset name: letters, digits and dashes only. */
 private fun fileNameFor(name: String): String =
-    "presetcam-" + name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "preset" } + ".json"
+    "lumora-" + name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "preset" } + ".json"
 
 /**
  * Options this preset keeps for itself. "Default" follows the Camera Assistant setting; any

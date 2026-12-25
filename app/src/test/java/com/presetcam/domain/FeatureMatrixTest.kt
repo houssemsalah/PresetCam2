@@ -114,7 +114,7 @@ class FeatureMatrixTest {
     fun `markdown has a header, totals and one table row per feature`() {
         val rows = FeatureMatrix.build(profile)
         val md = FeatureMatrix.toMarkdown(profile, rows)
-        assertTrue(md.startsWith("# PresetCam feature matrix"))
+        assertTrue(md.startsWith("# Lumora feature matrix"))
         assertTrue(md.contains("samsung SM-S938B"))
         assertEquals(rows.size, md.lines().count { it.startsWith("| ") && !it.startsWith("| Feature") && !it.startsWith("| ---") })
     }

@@ -3086,9 +3086,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             try {
                 appContext.contentResolver.openFileDescriptor(uri, "rw")?.use { fd ->
                     val exif = ExifInterface(fd.fileDescriptor)
-                    exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "PresetCam preset: $presetName")
-                    exif.setAttribute(ExifInterface.TAG_USER_COMMENT, "PresetCam preset: $presetName")
-                    exif.setAttribute(ExifInterface.TAG_SOFTWARE, "PresetCam")
+                    exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "Lumora preset: $presetName")
+                    exif.setAttribute(ExifInterface.TAG_USER_COMMENT, "Lumora preset: $presetName")
+                    exif.setAttribute(ExifInterface.TAG_SOFTWARE, "Lumora")
                     exif.saveAttributes()
                 }
             } catch (e: java.io.IOException) {
@@ -3642,7 +3642,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, MIME_JPEG)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Lumora")
             // Hidden until the last byte and tag are in, so a kill mid-write leaves no broken photo in view.
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
@@ -3690,7 +3690,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      */
     private fun keepBurstIfAsked(frames: List<java.io.File>) {
         if (frames.isEmpty() || !com.presetcam.data.LabFlags(appContext).keepRawBursts) return
-        val folder = "Pictures/PresetCam/Bursts/" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(java.util.Date())
+        val folder = "Pictures/Lumora/Bursts/" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(java.util.Date())
         val resolver = appContext.contentResolver
         var kept = 0
         frames.filter { it.exists() && it.length() > 0L }.forEachIndexed { n, file ->
@@ -3905,7 +3905,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, "${name}_original")
                     put(MediaStore.MediaColumns.MIME_TYPE, MIME_JPEG)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Lumora")
                     // Hidden until every byte is in, so a kill mid-write never leaves a broken photo
                     // in the gallery; MediaStore removes a pending row that is left over.
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -4219,7 +4219,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
                 put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/PresetCam")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/Lumora")
             }
             val output = MediaStoreOutputOptions.Builder(appContext.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
                 .setContentValues(values)
@@ -4702,7 +4702,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Lumora")
         }
         return ImageCapture.OutputFileOptions.Builder(
             appContext.contentResolver,

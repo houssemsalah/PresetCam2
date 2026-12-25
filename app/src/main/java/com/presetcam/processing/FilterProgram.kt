@@ -169,7 +169,7 @@ internal class FilterProgram(external: Boolean) {
         val tools = grade.face
         GLES20.glUniform1f(uSpots, tools.spots)
         GLES20.glUniform1f(uEvenTone, tools.tone)
-        GLES20.glUniform1f(uKeepTexture, FaceTools.keepTexture(tools.texture))
+        GLES20.glUniform1f(uKeepTexture, tools.texture.coerceIn(0f, 1f))
         // Face tools need a face: without one (or on photos) they are simply off.
         val shownFace = face?.takeIf { !tools.isOff && it.on > 0f }
         GLES20.glUniform1f(uFaceOn, shownFace?.on ?: 0f)

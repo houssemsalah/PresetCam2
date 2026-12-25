@@ -34,7 +34,7 @@ class BatchEditor(private val context: Context, private val diagnostics: Diagnos
     data class Outcome(val saved: Int, val historyOnly: Int, val failed: Int) {
         val message: String
             get() = buildList {
-                if (saved > 0) add("Saved $saved edited ${if (saved == 1) "copy" else "copies"} in Pictures/PresetCam")
+                if (saved > 0) add("Saved $saved edited ${if (saved == 1) "copy" else "copies"} in Pictures/Lumora")
                 if (historyOnly > 0) add("$historyOnly with retouching: open ${if (historyOnly == 1) "it" else "them"} in the editor to save")
                 if (failed > 0) add("$failed could not be edited")
             }.joinToString(". ").ifEmpty { "Nothing to paste" }
@@ -107,7 +107,7 @@ class BatchEditor(private val context: Context, private val diagnostics: Diagnos
             val cropped = GeometryBitmap.apply(developed, next.geometry)
             framed = EditorLookRender.apply(cropped, look)
             if (cropped !== framed && cropped !== developed) cropped.recycle()
-            val summary = "PresetCam edits: " + listOfNotNull(
+            val summary = "Lumora edits: " + listOfNotNull(
                 settings.summary().takeIf { it.isNotEmpty() },
                 "Crop & rotate".takeIf { !GeometryBitmap.isIdentity(next.geometry) },
                 EditorLookMath.label(look.copy(strength = EditorLookMath.FULL)).takeIf { look.active },

@@ -307,7 +307,7 @@ class PanoramaCapture(
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.jpg")
             put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Lumora")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -322,7 +322,7 @@ class PanoramaCapture(
                 exif.setAttribute(ExifInterface.TAG_DATETIME, now)
                 exif.setAttribute(ExifInterface.TAG_MAKE, Build.MANUFACTURER)
                 exif.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL)
-                exif.setAttribute(ExifInterface.TAG_SOFTWARE, "PresetCam Panorama")
+                exif.setAttribute(ExifInterface.TAG_SOFTWARE, "Lumora Panorama")
                 exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
                 exif.saveAttributes()
             }

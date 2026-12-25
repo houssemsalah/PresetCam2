@@ -91,7 +91,7 @@ object ShareCode {
 
         /** Adds one scanned text; a code of another share starts over with that share. */
         fun add(text: String): State {
-            val part = parse(text) ?: return State.Failed("Not a PresetCam preset code").also { failed ->
+            val part = parse(text) ?: return State.Failed("Not a Lumora preset code").also { failed ->
                 if (state is State.Empty) state = failed
             }
             if (part.crc != crc || part.count != count) {

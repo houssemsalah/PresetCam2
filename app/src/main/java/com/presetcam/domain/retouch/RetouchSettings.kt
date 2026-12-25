@@ -86,7 +86,8 @@ data class RetouchSettings(
 
     companion object {
         const val MAX: Int = 100
-        private const val PREVIEW_SCALE: Float = 0.9f
+        /** The preview runs the same strengths as the saved photo (it ran at 90%, R 1.23.16). */
+        private const val PREVIEW_SCALE: Float = 1f
 
         /** Slider values of [style] with retouching enabled. CUSTOM returns the Natural values. */
         fun of(style: RetouchStyle): RetouchSettings = when (style) {

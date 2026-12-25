@@ -225,7 +225,7 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
         val counts = FullTestReport.counts(plan, snap)
         val stamp = "${runId}_${counts.done}of${counts.total}"
         if (single) {
-            val name = "PresetCam-selftest_$stamp.html"
+            val name = "Lumora-selftest_$stamp.html"
             val x = extras(snap, phoneNow, src = { "$EMBED$it$EMBED_END" }, originalSrc = { "$EMBED$ORIG$it$EMBED_END" })
             val html = FullTestReport.html(plan, snap, x.copy(partNote = "One file: every picture and full-size photo is inside it."))
             val byName = items.associateBy { it.file }
@@ -287,7 +287,7 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
         // Cases with no files go in part 1's index too (they are in its full report).
         val written = mutableListOf<String>()
         groups.forEachIndexed { i, group ->
-            val name = "PresetCam-selftest_${stamp}_part${i + 1}of${groups.size}.zip"
+            val name = "Lumora-selftest_${stamp}_part${i + 1}of${groups.size}.zip"
             val cases = group.map { it.first }.toSet()
             val only = if (i == 0) cases + plan.map { it.id }.filter { id -> byCase.none { it.first == id } } else cases
             val note = "Part ${i + 1} of ${groups.size}: the cases whose pictures are in this zip, with their full results." +
@@ -355,7 +355,7 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
     /** The run's HTML report on its own, for sharing without the zip. */
     fun reportFile(plan: List<TestCase>, snap: RunSnapshot): File {
         val share = File(context.cacheDir, "share").also { it.mkdirs() }
-        val f = File(share, "PresetCam-selftest-report.html")
+        val f = File(share, "Lumora-selftest-report.html")
         f.writeText(FullTestReport.html(plan, snap, extras(snap, null)))
         return f
     }
@@ -364,9 +364,9 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
         const val STATE = "state.json"
         const val RESULTS = "results.jsonl"
         const val IMAGES = "images"
-        const val ZIP_PREFIX = "PresetCam-selftest_"
+        const val ZIP_PREFIX = "Lumora-selftest_"
         const val ORIGINALS = "originals.tsv"
-        const val FOLDER = "PresetCam self-test"
+        const val FOLDER = "Lumora self-test"
         /** Under the 30 MB a file can be when sent in a chat app. */
         const val PART_LIMIT = 28_000_000L
         const val EMBED = "@@EMBED:"

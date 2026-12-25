@@ -57,7 +57,7 @@ class TimeLapseWriter(private val resolver: ContentResolver, private val diagnos
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/PresetCam")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/Lumora")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)

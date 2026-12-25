@@ -327,8 +327,10 @@ object RetouchEngine {
         val cheek = Plane(w, h)
         val eyes = Plane(w, h)
         frames.forEach { f ->
-            Raster.fillPolygon(hollow, FaceContours.ellipse(f.center + f.down * (0.48f * f.width), 0.6f * f.width, 0.3f * f.width, f.angle), 1f)
-            Raster.fillPolygon(cheek, FaceContours.ellipse(f.center + f.down * (1.1f * f.width), 0.55f * f.width, 0.25f * f.width, f.angle), 1f)
+            // Deep circles reach about an eye width below the eye centre; the darkest crease sat
+            // on the rim of the old hollow and was left as a dark line (R 1.23.16, his S25 frame).
+            Raster.fillPolygon(hollow, FaceContours.ellipse(f.center + f.down * (0.62f * f.width), 0.62f * f.width, 0.42f * f.width, f.angle), 1f)
+            Raster.fillPolygon(cheek, FaceContours.ellipse(f.center + f.down * (1.4f * f.width), 0.5f * f.width, 0.22f * f.width, f.angle), 1f)
         }
         Raster.fillPolygon(eyes, FaceContours.scaled(c.leftEyePolygon(), 1.15f), 1f)
         Raster.fillPolygon(eyes, FaceContours.scaled(c.rightEyePolygon(), 1.15f), 1f)

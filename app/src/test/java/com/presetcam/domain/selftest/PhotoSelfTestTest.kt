@@ -53,6 +53,6 @@ class PhotoSelfTestTest {
         val text = report.toText()
         assertTrue(text.contains("- photo_1x: lens 2, frames 310 ms, saved 1200 ms"))
         assertTrue(text.contains("- rawhdr_5x: failed, the camera did not switch to RAW HDR"))
-        assertTrue(text.startsWith("PresetCam photo self-test, 1.20.11"))
+        assertTrue(text.startsWith("Lumora photo self-test, 1.20.11"))
     }
 }

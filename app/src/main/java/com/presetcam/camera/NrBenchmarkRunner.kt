@@ -47,7 +47,7 @@ class NrBenchmarkRunner(private val manager: CameraManager) {
         check(nrModes.size > 1) { "Camera $cameraId lists only one noise reduction mode" }
         val size = Camera2Lab.largestYuv(chars) ?: error("Camera $cameraId lists no YUV output")
 
-        val thread = HandlerThread("presetcam-nr-bench").apply { start() }
+        val thread = HandlerThread("lumora-nr-bench").apply { start() }
         val handler = Handler(thread.looper)
         val executor = Executor { handler.post(it) }
         val reader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, MAX_IMAGES)

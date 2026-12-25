@@ -73,13 +73,13 @@ private fun CompareSection(viewModel: CameraLabViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle("Compare with another camera")
         Text(
-            "Shoot the same scene with PresetCam and with Samsung Camera from the same spot, seconds apart, both at 12 MP. " +
+            "Shoot the same scene with Lumora and with Samsung Camera from the same spot, seconds apart, both at 12 MP. " +
                 "Pick the two photos: noise, detail, clipping, shadows, tonal range and white balance are measured on the " +
                 "area they share, and the centres are saved side by side at 100%.",
             style = MaterialTheme.typography.bodySmall,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { pickOurs.launch(imagesOnly) }) { Text(if (ours == null) "PresetCam photo" else "PresetCam ✓") }
+            OutlinedButton(onClick = { pickOurs.launch(imagesOnly) }) { Text(if (ours == null) "Lumora photo" else "Lumora ✓") }
             OutlinedButton(onClick = { pickTheirs.launch(imagesOnly) }) { Text(if (theirs == null) "Other camera photo" else "Other ✓") }
         }
         val a = ours
@@ -132,7 +132,7 @@ private fun ComparisonResult(report: ComparisonReport, files: List<File>) {
         bitmap?.let {
             Image(
                 bitmap = it,
-                contentDescription = "Centre of both photos at 100%, PresetCam on the left",
+                contentDescription = "Centre of both photos at 100%, Lumora on the left",
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -178,7 +178,7 @@ private fun BurstBenchSection(viewModel: CameraLabViewModel) {
         SectionTitle("Burst formats")
         Text(
             "Checks whether the main camera can deliver full-size 10-bit (P010), 8-bit YUV and RAW bursts with its own " +
-                "noise reduction turned down, and how fast. This decides how PresetCam's merges can improve. Any steady " +
+                "noise reduction turned down, and how fast. This decides how Lumora's merges can improve. Any steady " +
                 "scene; takes about 10 seconds.",
             style = MaterialTheme.typography.bodySmall,
         )
@@ -210,7 +210,7 @@ private fun RemergeSection(viewModel: CameraLabViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle("Re-merge a kept burst")
         Text(
-            "With \"Keep RAW bursts\" on, Night RAW stacks keep every frame in Pictures/PresetCam/Bursts. Pick the frames " +
+            "With \"Keep RAW bursts\" on, Night RAW stacks keep every frame in Pictures/Lumora/Bursts. Pick the frames " +
                 "(the first one picked is the reference) to merge them again into a new DNG.",
             style = MaterialTheme.typography.bodySmall,
         )

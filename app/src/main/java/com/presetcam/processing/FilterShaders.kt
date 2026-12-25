@@ -181,67 +181,116 @@ void main() {
     // on 8 directions at 2 distances, weighted by luminance similarity, so edges stay sharp.
     // (12 directions cost 24 reads and 24 skin tests per skin pixel, every frame; with the
     // phone's own Portrait blur running too, that heated the S25 Ultra into saving power.)
+    // Skin (R 1.23.16). The live preview now does what the saved photo does: frequency separation
+    // at a scale set by the face (rings at 3%, 6% and 11% of the eye distance), so a close selfie
+    // and a small face get the same look. The old preview smoothed over a fixed 7-15 px and then
+    // gave back 72% of it (Texture), so Skin 30 changed about 6% of the face: nothing to see.
     if (uSmooth > 0.0 || uSpots > 0.0 || uEvenTone > 0.0) {
-        // Dark, low-chroma pixels inside the skin range are usually beard, stubble, brows or hair
-        // edges: they are left alone so facial hair keeps its texture.
-        float sm = skinMask(src) * smoothstep(0.2, 0.32, dot(src, LUMA));
+        float ySrc = dot(src, LUMA);
+        // The face's own skin (both cheeks and the forehead) when a face is known.
+        vec3 refSkin = src;
+        float hasRef = 0.0;
+        if (faceOn > 0.0) {
+            refSkin = (texture2D(sTexture, toTexture(uEyeL + down * 0.68 * faceD)).rgb +
+                texture2D(sTexture, toTexture(uEyeR + down * 0.68 * faceD)).rgb +
+                texture2D(sTexture, toTexture(eyeMid - down * 0.55 * faceD)).rgb) / 3.0;
+            hasRef = skinMask(refSkin);
+        }
+        float yRef = mix(0.45, dot(refSkin, LUMA), hasRef);
+        // Beard, stubble, brows and hair are much darker than the face's skin: they keep their
+        // texture. Relative to the face, so skin in dim light is still smoothed.
+        float gate = hasRef > 0.0 ? smoothstep(0.42, 0.62, ySrc / max(yRef, 0.02)) : smoothstep(0.12, 0.22, ySrc);
+        float sm = skinMask(src) * gate;
         if (sm > 0.0) {
-            vec3 acc = src;
-            float wsum = 1.0;
-            // The plain skin average around the pixel (no edge weighting), for spots and tone: an
-            // edge-aware average refuses to pull in what differs, which is exactly what a spot does.
-            vec3 around = src;
-            float asum = 1.0;
+            vec2 bx = vec2(uSmoothTexel.x, 0.0);
+            vec2 by = vec2(0.0, uSmoothTexel.y);
+            float rF = 1.5;
+            float rN = 3.0;
+            float rB = 5.0;
+            if (faceOn > 0.0) {
+                bx = (uTexMatrix * vec4(1.0 / uAspect, 0.0, 0.0, 0.0)).xy;
+                by = (uTexMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy;
+                float minR = 0.25 * uSmoothTexel.y;
+                rF = max(0.028 * faceD, minR);
+                rN = max(0.06 * faceD, 2.0 * minR);
+                rB = max(0.11 * faceD, 3.0 * minR);
+            }
+            float a = uSmooth;
+            float sigma = 0.06 + 0.04 * a;
+            vec3 fineAcc = src;
+            float fineW = 1.0;
+            vec3 nearAcc = vec3(0.0);
+            float nearW = 0.0;
+            vec3 baseAcc = vec3(0.0);
+            float baseW = 0.0;
             for (int i = 0; i < 8; i++) {
-                float a = float(i) * 0.7853982 + 0.3926991;
-                vec2 dir = vec2(cos(a), sin(a)) * uSmoothTexel * 1.25;
-                for (int j = 1; j <= 2; j++) {
-                    vec3 c = texture2D(sTexture, uv + dir * float(j)).rgb;
-                    float d = dot(c - src, LUMA);
-                    float sk = skinMask(c);
-                    float wgt = exp(-d * d * 900.0) * sk;
-                    acc += c * wgt;
-                    wsum += wgt;
-                    around += c * sk;
-                    asum += sk;
-                }
+                float ang = float(i) * 0.7853982;
+                vec2 d = cos(ang) * bx + sin(ang) * by;
+                vec2 d2 = cos(ang + 0.3926991) * bx + sin(ang + 0.3926991) * by;
+                vec3 cF = texture2D(sTexture, uv + d * rF).rgb;
+                vec3 cN = texture2D(sTexture, uv + d2 * rN).rgb;
+                vec3 cB = texture2D(sTexture, uv + d * rB).rgb;
+                float dF = dot(cF - src, LUMA);
+                float kF = skinMask(cF) * exp(-dF * dF * 300.0);
+                fineAcc += cF * kF;
+                fineW += kF;
+                float sN = skinMask(cN);
+                nearAcc += cN * sN;
+                nearW += sN;
+                float dN = dot(cN, LUMA) - ySrc;
+                float dB = dot(cB, LUMA) - ySrc;
+                float kN = sN * exp(-dN * dN / (2.0 * sigma * sigma));
+                float kB = skinMask(cB) * exp(-dB * dB / (2.0 * sigma * sigma));
+                baseAcc += cN * kN + cB * kB;
+                baseW += kN + kB;
             }
-            // Neighbours outside the skin mask (hair, shirt, background) never bleed in, so edges
-            // get no halo.
-            vec3 base = acc / wsum;
-            around /= asum;
-            // Spots (R 1.23.14: caught earlier, so small marks go too): a pixel darker or redder than
-            // the skin around it is a spot and takes the surrounding skin's value.
-            float darker = dot(around - src, LUMA);
-            float redder = (src.r - src.g) - (around.r - around.g);
-            float spot = max(smoothstep(0.008, 0.035, darker), smoothstep(0.012, 0.05, redder));
-            src = mix(src, around, spot * sm * uSpots);
-            // Tone (R 1.23.14). Evening toward the few pixels nearby changed nothing you could see;
-            // now the reference is the face's own skin (both cheeks and the forehead), so redness,
-            // blotches and darker patches move toward it. The hue is evened fully, saturation only
-            // partly (no orange cast), and darker patches come up a little; texture is kept.
+            // Pores and fine lines removed; the spot-size surround; the face's light (edge-aware).
+            vec3 noFine = fineAcc / fineW;
+            vec3 ring = nearW > 0.05 ? nearAcc / nearW : noFine;
+            vec3 base = (baseAcc + noFine) / (baseW + 1.0);
+            float yF = dot(noFine, LUMA);
+            float yN = dot(ring, LUMA);
+            float yB = dot(base, LUMA);
+            // Spots: a blob darker or redder than the skin around it is shifted up to it; pores and
+            // texture inside it are kept, so the patch never looks smudged.
+            if (uSpots > 0.0) {
+                float darker = yN - yF;
+                float redder = (noFine.r - noFine.g) - (ring.r - ring.g);
+                float spot = max(smoothstep(0.012, 0.045, darker), smoothstep(0.015, 0.06, redder));
+                vec3 shift = (ring - noFine) * spot * sm * min(1.0, 1.2 * uSpots);
+                src += shift;
+                noFine += shift;
+                yF = dot(noFine, LUMA);
+            }
+            // Smooth and Texture: unevenness (bumps, blotches, shine) goes first; pores and fine lines
+            // are softened only by how low Texture is, as the saved photo does.
+            if (a > 0.0) {
+                float y = dot(src, LUMA);
+                float detail = y - yF;
+                float uneven = clamp(yF - yB, -0.12, 0.12);
+                float evenOut = min(1.0, 1.25 * a);
+                float detailGain = 1.0 - (0.35 + 0.4 * a) * (1.0 - uKeepTexture);
+                float dy = -sm * (evenOut * uneven + (1.0 - detailGain) * detail);
+                vec3 chroma = src - vec3(y);
+                chroma = mix(chroma, ring - vec3(yN), min(1.0, 0.9 * a) * sm * 0.7);
+                src = vec3(y + dy) + chroma;
+            }
+            // Tone: colour blotches (redness, patches) come out against the broader skin, the hue
+            // moves toward the face's own skin, and darker patches come up part way.
             if (uEvenTone > 0.0) {
-                float ys = dot(src, LUMA);
-                vec3 chroma = src - vec3(ys);
-                vec3 refSkin = around;
-                if (faceOn > 0.0) {
-                    refSkin = (texture2D(sTexture, toTexture(uEyeL + down * 0.55 * faceD)).rgb +
-                        texture2D(sTexture, toTexture(uEyeR + down * 0.55 * faceD)).rgb +
-                        texture2D(sTexture, toTexture(eyeMid - down * 0.55 * faceD)).rgb) / 3.0;
-                    refSkin = mix(around, refSkin, faceOn * skinMask(refSkin));
+                float t = uEvenTone;
+                float y = dot(src, LUMA);
+                vec3 chroma = src - vec3(y);
+                vec3 blotch = clamp((ring - vec3(yN)) - (base - vec3(yB)), -0.1, 0.1);
+                chroma -= sm * min(1.0, 1.15 * t) * blotch;
+                if (hasRef > 0.0) {
+                    vec3 refChroma = refSkin - vec3(yRef);
+                    vec3 target = refChroma / (length(refChroma) + 0.0001) * mix(length(chroma), length(refChroma), 0.35);
+                    chroma = mix(chroma, target, sm * hasRef * 0.6 * t);
                 }
-                float yr = dot(refSkin, LUMA);
-                vec3 refChroma = refSkin - vec3(yr);
-                float mag = length(chroma);
-                float refMag = length(refChroma) + 0.0001;
-                vec3 target = refChroma / refMag * mix(mag, refMag, 0.35);
-                chroma = mix(chroma, target, 0.6 * uEvenTone * sm);
-                float lift = max(yr * 0.92 - dot(around, LUMA), 0.0) * 0.3 * uEvenTone * sm;
-                src = vec3(ys + lift) + chroma;
+                float lift = max(yRef * 0.92 - yN, 0.0) * 0.35 * t * sm * hasRef;
+                src = vec3(y + lift - sm * 0.6 * t * clamp(yN - yB, -0.1, 0.1)) + chroma;
             }
-            // Texture slider: how much pore-level detail goes back on top of the smoothing (0.72 at
-            // the default 70), so the viewfinder never shows plastic skin.
-            src = mix(src, base + uKeepTexture * (src - base), sm * uSmooth * 0.85);
         }
     }
     if (faceOn > 0.0) {
@@ -258,30 +307,40 @@ void main() {
             float siL = dot(q - uEyeL, across) / faceD;
             float alR = dot(q - uEyeR, down) / faceD;
             float siR = dot(q - uEyeR, across) / faceD;
-            float mL = smoothstep(0.07, 0.17, alL) * (1.0 - smoothstep(0.27 + 0.05 * (1.0 - smoothstep(0.0, 0.3, abs(siL))), 0.40, alL))
-                * (1.0 - smoothstep(0.20, 0.36, abs(siL)));
-            float mR = smoothstep(0.07, 0.17, alR) * (1.0 - smoothstep(0.27 + 0.05 * (1.0 - smoothstep(0.0, 0.3, abs(siR))), 0.40, alR))
-                * (1.0 - smoothstep(0.20, 0.36, abs(siR)));
+            float mL = smoothstep(0.07, 0.17, alL) * (1.0 - smoothstep(0.46 + 0.06 * (1.0 - smoothstep(0.0, 0.3, abs(siL))), 0.62, alL))
+                * (1.0 - smoothstep(0.22, 0.40, abs(siL)));
+            float mR = smoothstep(0.07, 0.17, alR) * (1.0 - smoothstep(0.46 + 0.06 * (1.0 - smoothstep(0.0, 0.3, abs(siR))), 0.62, alR))
+                * (1.0 - smoothstep(0.22, 0.40, abs(siR)));
             float m = max(mL, mR) * faceOn;
             if (m > 0.0) {
                 bool leftEye = mL >= mR;
                 float al = leftEye ? alL : alR;
-                vec2 c = (leftEye ? uEyeL : uEyeR) + down * 0.52 * faceD;
-                vec2 side = across * 0.12 * faceD;
-                vec3 cheek = (texture2D(sTexture, toTexture(c)).rgb + texture2D(sTexture, toTexture(c + side)).rgb +
-                    texture2D(sTexture, toTexture(c - side)).rgb) / 3.0;
+                // The cheek below the whole circle (the old point, half an eye distance down, sat on the
+                // lower edge of deep circles, so the darkest crease was its own reference): the
+                // brightest skin of three samples, so a beard edge or a shadow never sets it.
+                vec2 c = (leftEye ? uEyeL : uEyeR) + down * 0.70 * faceD;
+                vec2 side = across * 0.14 * faceD;
+                vec3 c0 = texture2D(sTexture, toTexture(c)).rgb;
+                vec3 c1 = texture2D(sTexture, toTexture(c + side)).rgb;
+                vec3 c2 = texture2D(sTexture, toTexture(c - side)).rgb;
+                float s0 = dot(c0, LUMA) * (0.25 + 0.75 * skinMask(c0));
+                float s1 = dot(c1, LUMA) * (0.25 + 0.75 * skinMask(c1));
+                float s2 = dot(c2, LUMA) * (0.25 + 0.75 * skinMask(c2));
+                vec3 cheek = s0 >= s1 && s0 >= s2 ? c0 : (s1 >= s2 ? c1 : c2);
                 float yc = dot(cheek, LUMA);
-                vec2 o = uSmoothTexel * 1.5;
+                vec2 o = max(uSmoothTexel * 1.5, abs((uTexMatrix * vec4(0.025 * faceD / uAspect, 0.025 * faceD, 0.0, 0.0)).xy));
                 vec3 b = 0.25 * (texture2D(sTexture, uv + vec2(o.x, 0.0)).rgb + texture2D(sTexture, uv - vec2(o.x, 0.0)).rgb +
                     texture2D(sTexture, uv + vec2(0.0, o.y)).rgb + texture2D(sTexture, uv - vec2(0.0, o.y)).rgb);
                 float yb = dot(b, LUMA);
-                float gain = clamp((yc + 0.01) / (yb + 0.01), 1.0, 1.0 + uUnderEye);
+                // Full lift at 100 (it stopped at 72%), and 30 already shows, as in the saved photo.
+                float k = min(1.0, 1.3 * uUnderEye);
+                float gain = clamp((yc + 0.01) / (yb + 0.01), 1.0, 1.0 + 0.2 / max(yb, 0.05));
                 float lash = (1.0 - smoothstep(0.4, 0.65, y / (yb + 0.001))) * (1.0 - smoothstep(0.13, 0.2, al));
-                float w = m * max(skinMask(b), 0.8 * skinMask(cheek)) * (1.0 - lash);
-                vec3 lifted = src + b * ((gain - 1.0) * 0.9 * uUnderEye);
+                float w = m * max(skinMask(b), skinMask(cheek)) * (1.0 - lash);
+                vec3 lifted = src + b * ((gain - 1.0) * k);
                 float yl = dot(lifted, LUMA);
                 vec3 lch = lifted - vec3(yl);
-                lifted = vec3(yl) + mix(lch, (cheek - vec3(yc)) * (yl / max(yc, 0.01)), 0.35 * uUnderEye);
+                lifted = vec3(yl) + mix(lch, (cheek - vec3(yc)) * (yl / max(yc, 0.01)), 0.45 * k);
                 src = mix(src, clamp(lifted, 0.0, 1.0), w);
             }
         }

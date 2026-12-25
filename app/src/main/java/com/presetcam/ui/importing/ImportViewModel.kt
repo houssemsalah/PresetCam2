@@ -161,7 +161,7 @@ class ImportViewModel(
     )
 
     private suspend fun presetCamImport(file: ImportItem.PresetCamFile): String {
-        val transfer = configTransfer ?: return "${file.fileName}: PresetCam files are imported from Settings."
+        val transfer = configTransfer ?: return "${file.fileName}: Lumora files are imported from Settings."
         return when (val r = transfer.importText(file.text, applySettings = false)) {
             is TransferResult.Imported -> "${file.fileName}: ${r.presetCount} camera ${if (r.presetCount == 1) "preset" else "presets"} imported"
             is TransferResult.Failed -> "${file.fileName}: ${r.message}"
@@ -338,7 +338,7 @@ class ImportViewModel(
         val parts = mutableListOf("$kept kept")
         if (skipped > 0) parts += "$skipped skipped"
         if (failed > 0) parts += "$failed could not be read"
-        if (presetCam.isNotEmpty()) parts += "${presetCam.size} PresetCam ${if (presetCam.size == 1) "file" else "files"}"
+        if (presetCam.isNotEmpty()) parts += "${presetCam.size} Lumora ${if (presetCam.size == 1) "file" else "files"}"
         return parts.joinToString(", ")
     }
 

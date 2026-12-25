@@ -188,7 +188,7 @@ class BackupManager(
         try {
             resolver.takePersistableUriPermission(target, WRITE_FLAGS)
         } catch (e: SecurityException) {
-            return BackupResult.Failed("That place does not let PresetCam keep the file up to date; pick another folder")
+            return BackupResult.Failed("That place does not let Lumora keep the file up to date; pick another folder")
         }
         care.update { it.copy(autoBackupUri = target.toString(), autoBackupName = name, lastFingerprint = null, lastAutoError = null) }
         return refreshAutoBackup(force = true)

@@ -80,6 +80,8 @@ class GallerySearchTest {
         assertEquals("look Film 80%", GallerySearch.presetFromDescription("PresetCam preset: look Film 80%"))
         assertNull(GallerySearch.presetFromDescription("Samsung camera"))
         assertNull(GallerySearch.presetFromDescription("PresetCam preset:   "))
+        // Photos taken after the rename carry the new name; both are read.
+        assertEquals("Film", GallerySearch.presetFromDescription("Lumora preset: Film"))
         assertNull(GallerySearch.presetFromDescription(null))
     }
 

@@ -292,7 +292,7 @@ class FullTestRunner(
         const val CAMERA_LEFT: String = "Left for later because the camera stopped answering. Tap Retest problems to run it again."
 
         /** The note on a run paused because the app went away; it carries on when the app is back. */
-        const val AWAY: String = "Paused while PresetCam was not on screen. It carries on by itself when you come back."
+        const val AWAY: String = "Paused while Lumora was not on screen. It carries on by itself when you come back."
 
         const val OLD_PLAN: String = "This run was made by an older version of the test, so it can't be resumed. Start a new run."
 

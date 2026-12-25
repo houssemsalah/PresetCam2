@@ -156,7 +156,7 @@ fun QrScanner(progress: String?, onCode: (String) -> Boolean, onClose: () -> Uni
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                progress ?: "Point the camera at a PresetCam code",
+                progress ?: "Point the camera at a Lumora code",
                 color = Color.White,
                 fontSize = 16.sp,
                 textAlign = TextAlign.Center,

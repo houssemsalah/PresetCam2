@@ -128,7 +128,7 @@ object FullTestReport {
         val results = latest(snap)
         val c = RunCounts.of(plan.size, results.values)
         val info = snap.info
-        appendLine("# PresetCam full self-test")
+        appendLine("# Lumora full self-test")
         appendLine()
         appendLine("- **Run:** ${info.runId}, started ${info.startedAt}")
         appendLine("- **State:** ${snap.phase.label}, ${c.done} of ${c.total} cases done, ${c.left} left, ${duration(snap.activeMs)} of testing")
@@ -278,7 +278,7 @@ object FullTestReport {
         val c = RunCounts.of(plan.size, results.values)
         val info = snap.info
         append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
-        append("<title>PresetCam self-test ${esc(info.runId)}</title><style>")
+        append("<title>Lumora self-test ${esc(info.runId)}</title><style>")
         append(
             "body{font:14px/1.45 system-ui,sans-serif;background:#111;color:#eee;margin:0;padding:16px;max-width:1100px}" +
                 "h1{font-size:22px}h2{font-size:18px;margin-top:28px}table{border-collapse:collapse;width:100%}" +
@@ -289,7 +289,7 @@ object FullTestReport {
                 "input{background:#222;color:#eee;border:1px solid #444;border-radius:8px;padding:8px;width:100%;box-sizing:border-box}",
         )
         append("</style></head><body>")
-        append("<h1>PresetCam full self-test</h1><p class=\"meta\">")
+        append("<h1>Lumora full self-test</h1><p class=\"meta\">")
         append("Run ${esc(info.runId)}, started ${esc(info.startedAt)}<br>")
         append("${esc(snap.phase.label)}: ${c.done} of ${c.total} done, ${c.left} left, ${duration(snap.activeMs)} of testing<br>")
         append("App ${esc(info.appVersion)} on ${esc(info.device)}, Android ${esc(info.android)}, ${esc(info.screen)}<br>")
@@ -399,7 +399,7 @@ object FullTestReport {
     fun viewer(plan: List<TestCase>, snap: RunSnapshot, x: Extras = Extras()): String = buildString {
         val results = latest(snap)
         append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
-        append("<title>PresetCam self-test photos ${esc(snap.info.runId)}</title><style>")
+        append("<title>Lumora self-test photos ${esc(snap.info.runId)}</title><style>")
         append(
             "body{font:14px/1.4 system-ui,sans-serif;background:#000;color:#eee;margin:0;padding:12px}" +
                 ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}" +
@@ -408,7 +408,7 @@ object FullTestReport {
                 "#lb{position:fixed;inset:0;background:#000e;display:none;align-items:center;justify-content:center;flex-direction:column}" +
                 "#lb img{max-width:100vw;max-height:88vh}#lb p{margin:8px;color:#ccc}h2{font-size:16px;margin:20px 0 8px}",
         )
-        append("</style></head><body><h1>PresetCam self-test photos</h1><p class=meta>Run ${esc(snap.info.runId)}, ${esc(snap.info.device)}, ${esc(snap.info.appVersion)}. Tap a picture to see it full screen; left and right arrows move.</p>")
+        append("</style></head><body><h1>Lumora self-test photos</h1><p class=meta>Run ${esc(snap.info.runId)}, ${esc(snap.info.device)}, ${esc(snap.info.appVersion)}. Tap a picture to see it full screen; left and right arrows move.</p>")
         TestArea.entries.forEach { area ->
             val cases = plan.filter { it.area == area && (x.only == null || it.id in x.only) }.filter { tc ->
                 results[tc.id]?.images?.isNotEmpty() == true || x.originals[tc.id].orEmpty().any { it.isPicture }

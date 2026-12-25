@@ -19,7 +19,7 @@ object CubeLut {
     /** The `.cube` text that turns Flat footage back into the standard picture. */
     fun flatToStandard(n: Int = SIZE): String {
         val recipe = requireNotNull(LookRecipes.of(Look.FLAT_LOG)) { "Flat has no recipe" }
-        return write("PresetCam Flat to standard", n, inverse(recipe, n))
+        return write("Lumora Flat to standard", n, inverse(recipe, n))
     }
 
     /**
@@ -58,7 +58,7 @@ object CubeLut {
         require(lut.size == n * n * n * 3) { "LUT size does not match $n³" }
         val sb = StringBuilder(n * n * n * 28)
         sb.append("TITLE \"").append(title.replace("\"", "'")).append("\"\n")
-        sb.append("# Made by PresetCam. Input and output: display sRGB (Rec. 709 primaries), full range.\n")
+        sb.append("# Made by Lumora. Input and output: display sRGB (Rec. 709 primaries), full range.\n")
         sb.append("LUT_3D_SIZE ").append(n).append('\n')
         sb.append("DOMAIN_MIN 0.0 0.0 0.0\nDOMAIN_MAX 1.0 1.0 1.0\n")
         for (i in 0 until n * n * n) {

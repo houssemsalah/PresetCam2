@@ -267,7 +267,7 @@ object LightroomPresetMapper {
                 if (name in handled) continue
                 val field = LightroomFieldCatalog[name]
                 if (field == null) {
-                    if (!looksNeutral(text)) note(name, text, NoteKind.UNKNOWN, "PresetCam doesn't know this Lightroom setting.")
+                    if (!looksNeutral(text)) note(name, text, NoteKind.UNKNOWN, "Lumora doesn't know this Lightroom setting.")
                     continue
                 }
                 when (field.support) {
@@ -322,7 +322,7 @@ object LightroomPresetMapper {
                 val field = LightroomFieldCatalog[name]
                 val value = if (name == "Look") raw.lookName ?: "unnamed profile" else "present"
                 when {
-                    field == null -> note(name, value, NoteKind.UNKNOWN, "PresetCam doesn't know this Lightroom setting.")
+                    field == null -> note(name, value, NoteKind.UNKNOWN, "Lumora doesn't know this Lightroom setting.")
                     field.support == FieldSupport.METADATA -> Unit
                     name == "Look" -> note(name, value, NoteKind.NOT_SUPPORTED, "This preset uses the Lightroom profile '$value'; its colour look isn't applied.", Impact.HIGH)
                     else -> note(name, value, NoteKind.NOT_SUPPORTED, field.note)
@@ -344,7 +344,7 @@ object LightroomPresetMapper {
                             NoteKind.APPROXIMATED,
                             LightroomFieldCatalog[field]?.panel,
                             Impact.LOW,
-                            "Outside PresetCam's ${DevelopSettings.fullLabel(param)} range; set to ${param.format(got.toFloat())}.",
+                            "Outside Lumora's ${DevelopSettings.fullLabel(param)} range; set to ${param.format(got.toFloat())}.",
                         ),
                     )
                 }

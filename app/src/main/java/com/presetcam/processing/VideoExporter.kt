@@ -81,10 +81,10 @@ class VideoExporter(context: Context, private val diagnostics: DiagnosticsLog) {
                 .experimentalSetForceAudioTrack(true)
                 .build()
         }
-        // Media3's LUT works on standard video only: an HDR video with a grade is saved as standard
-        // video, its tones mapped down first, so the look still shows.
+        // Media3's effects work on standard video: an HDR video with a look, a crop or a turn is saved
+        // as standard video, its tones mapped down first (a crop alone on HDR failed before, R 1.23.16).
         val composition = Composition.Builder(sequence)
-            .apply { if (cube != null) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
+            .apply { if (videoEffects.isNotEmpty()) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
             .build()
         return runTransformer(app, diagnostics, TAG, progress) { it.start(composition, out.absolutePath) }
     }

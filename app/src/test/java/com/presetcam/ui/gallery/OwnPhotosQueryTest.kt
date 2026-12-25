@@ -10,10 +10,10 @@ import java.util.Locale
 
 class OwnPhotosQueryTest {
     @Test
-    fun `photos and videos from the PresetCam folders`() {
+    fun `photos and videos from the Lumora folders and the old PresetCam ones`() {
         val selection = OwnPhotosQuery.selection(includeVideos = true)
-        assertEquals("media_type IN (1, 3) AND (relative_path LIKE ? OR relative_path LIKE ?)", selection)
-        assertArrayEquals(arrayOf("Pictures/PresetCam%", "Movies/PresetCam%"), OwnPhotosQuery.selectionArgs(includeVideos = true))
+        assertEquals("media_type IN (1, 3) AND (relative_path LIKE ? OR relative_path LIKE ? OR relative_path LIKE ? OR relative_path LIKE ?)", selection)
+        assertArrayEquals(arrayOf("Pictures/Lumora%", "Movies/Lumora%", "Pictures/PresetCam%", "Movies/PresetCam%"), OwnPhotosQuery.selectionArgs(includeVideos = true))
         // One argument per placeholder.
         assertEquals(selection.count { it == '?' }, OwnPhotosQuery.selectionArgs(true).size)
     }
@@ -21,8 +21,8 @@ class OwnPhotosQueryTest {
     @Test
     fun `photos only`() {
         val selection = OwnPhotosQuery.selection(includeVideos = false)
-        assertEquals("media_type = 1 AND relative_path LIKE ?", selection)
-        assertArrayEquals(arrayOf("Pictures/PresetCam%"), OwnPhotosQuery.selectionArgs(includeVideos = false))
+        assertEquals("media_type = 1 AND (relative_path LIKE ? OR relative_path LIKE ?)", selection)
+        assertArrayEquals(arrayOf("Pictures/Lumora%", "Pictures/PresetCam%"), OwnPhotosQuery.selectionArgs(includeVideos = false))
     }
 
     @Test

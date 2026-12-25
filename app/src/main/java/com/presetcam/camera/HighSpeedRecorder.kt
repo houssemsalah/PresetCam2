@@ -337,7 +337,7 @@ class HighSpeedRecorder(private val context: Context, private val diagnostics: D
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "PC_SLOMO_${System.currentTimeMillis()}")
             put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/PresetCam")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/Lumora")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val resolver = context.contentResolver

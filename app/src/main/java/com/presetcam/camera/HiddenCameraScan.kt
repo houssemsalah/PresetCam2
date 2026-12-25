@@ -26,7 +26,7 @@ class HiddenCameraScan(
 ) {
 
     suspend fun scan(knownIds: Set<String>): List<HiddenCamera> {
-        val thread = HandlerThread("presetcam-hidden-scan").apply { start() }
+        val thread = HandlerThread("lumora-hidden-scan").apply { start() }
         val handler = Handler(thread.looper)
         try {
             return (0..MAX_ID).map(Int::toString).filter { it !in knownIds }.mapNotNull { id ->

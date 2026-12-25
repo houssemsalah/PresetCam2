@@ -40,7 +40,7 @@ class BurstFormatRunner(private val manager: CameraManager) {
             else -> null
         }
         val formats = listOf("P010" to ImageFormat.YCBCR_P010, "YUV" to ImageFormat.YUV_420_888, "RAW" to ImageFormat.RAW_SENSOR)
-        val thread = HandlerThread("presetcam-burst-probe").apply { start() }
+        val thread = HandlerThread("lumora-burst-probe").apply { start() }
         val handler = Handler(thread.looper)
         val executor = Executor { handler.post(it) }
         val device = Camera2Lab.open(manager, cameraId, handler) ?: run {

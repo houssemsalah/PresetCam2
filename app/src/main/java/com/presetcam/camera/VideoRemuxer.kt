@@ -53,7 +53,7 @@ class VideoRemuxer(private val resolver: ContentResolver, private val diagnostic
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/PresetCam")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/Lumora")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return Result(null, 0, false, "Could not create the video file")
@@ -83,7 +83,7 @@ class VideoRemuxer(private val resolver: ContentResolver, private val diagnostic
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/PresetCam")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/Lumora")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null

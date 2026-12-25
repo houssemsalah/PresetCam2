@@ -55,7 +55,7 @@ object PresetCodec {
         val bundle = try {
             importJson.decodeFromString(PresetBundle.serializer(), text)
         } catch (e: SerializationException) {
-            return PresetDecodeResult.Failure("Not a PresetCam preset file: ${e.message.orEmpty()}")
+            return PresetDecodeResult.Failure("Not a Lumora preset file: ${e.message.orEmpty()}")
         } catch (e: IllegalArgumentException) {
             return PresetDecodeResult.Failure("Invalid preset data: ${e.message.orEmpty()}")
         }

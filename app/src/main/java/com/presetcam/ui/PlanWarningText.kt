@@ -64,7 +64,7 @@ fun PlanWarning.describe(): String = when (this) {
     // The camera's own pipeline may still add a gain map on this lens (C04: locked 1x and 3x photos
     // carried one), so the app does not promise a standard JPEG; the read-back records which it was.
     is PlanWarning.UltraHdrNotOnLens ->
-        "Ultra HDR is decided by the camera on the ${zoom(lensZoom)} lens: PresetCam keeps this lens, and the photo may be saved with or without HDR"
+        "Ultra HDR is decided by the camera on the ${zoom(lensZoom)} lens: Lumora keeps this lens, and the photo may be saved with or without HDR"
     is PlanWarning.RawNotOnLens ->
         "The ${zoom(lensZoom)} lens can't give RAW to apps here, so this photo is JPEG only, taken with that lens"
     is PlanWarning.LensUnlockedForUltraHdr ->

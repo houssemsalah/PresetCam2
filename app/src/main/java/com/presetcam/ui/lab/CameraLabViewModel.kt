@@ -201,7 +201,7 @@ class CameraLabViewModel(private val appContext: Context) : ViewModel() {
                     val values = android.content.ContentValues().apply {
                         put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "$name.dng")
                         put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/x-adobe-dng")
-                        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+                        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Lumora")
                         put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
                     }
                     val out = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("The gallery refused the file")

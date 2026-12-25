@@ -1707,7 +1707,7 @@ class EditorViewModel(
                 val lookPart = look.takeIf { it.active }?.let { "Look ${EditorLookMath.label(it)}" }
                 val parts = applied.map { "${EditTool.valueOf(it.tool).label} ${it.intensity}" } +
                     listOfNotNull(settings.summary().takeIf { it.isNotEmpty() }, "Crop & rotate".takeIf { !GeometryBitmap.isIdentity(current.geometry) }, lookPart)
-                val summary = "PresetCam edits: " + parts.joinToString(", ")
+                val summary = "Lumora edits: " + parts.joinToString(", ")
                 // Spec B-28: the copy says in XMP when it holds generated, reconstructed or reshaped content.
                 val provenance = EditProvenance.of(applied.mapNotNull { runCatching { EditTool.valueOf(it.tool) }.getOrNull() })
                 val geometry = current.geometry
@@ -1735,7 +1735,7 @@ class EditorViewModel(
                 }
                 val skipped = result.reports.filter { !it.applied }
                 val note = if (skipped.isEmpty()) "" else " Skipped: " + skipped.joinToString("; ") { "${EditTool.valueOf(it.tool).label} (${it.note})" }
-                val done = "Saved a copy in Pictures/PresetCam. Your original is unchanged.$note"
+                val done = "Saved a copy in Pictures/Lumora. Your original is unchanged.$note"
                 _state.update { it.copy(saving = false, busy = null, progress = null, message = done) }
                 toastIfClosed(done)
             } catch (e: CancellationException) {
@@ -1823,7 +1823,7 @@ class EditorViewModel(
         val lookPart = look.takeIf { it.active }?.let { "Look ${EditorLookMath.label(it)}" }
         val parts = applied.map { "${EditTool.valueOf(it.tool).label} ${it.intensity}" } +
             listOfNotNull(settings.summary().takeIf { it.isNotEmpty() }, "Crop & rotate".takeIf { cropped }, lookPart)
-        val summary = "PresetCam edits: " + parts.joinToString(", ")
+        val summary = "Lumora edits: " + parts.joinToString(", ")
         val provenance = EditProvenance.of(applied.mapNotNull { runCatching { EditTool.valueOf(it.tool) }.getOrNull() })
         val writing = "Full size: ${last.tool.label}, writing to file"
         _state.update { it.copy(busy = writing, progress = 0f) }
@@ -1852,7 +1852,7 @@ class EditorViewModel(
         val skipped = reports.filter { !it.applied }
         val note = if (skipped.isEmpty()) "" else " Skipped: " + skipped.joinToString("; ") { "${EditTool.valueOf(it.tool).label} (${it.note})" }
         val mp = saved.width.toLong() * saved.height / 1_000_000
-        val done = "Saved a $mp MP copy in Pictures/PresetCam. Your original is unchanged.$note"
+        val done = "Saved a $mp MP copy in Pictures/Lumora. Your original is unchanged.$note"
         _state.update { it.copy(saving = false, busy = null, progress = null, message = done) }
         toastIfClosed(done)
     }
@@ -1978,7 +1978,7 @@ class EditorViewModel(
         if (job?.isActive != true) cancelFullAi()
         if (job?.isActive == true) {
             // The save goes on in the background; the models and the GPU are let go once it ends.
-            Toast.makeText(context, "Still saving your copy. It will be in Pictures/PresetCam", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Still saving your copy. It will be in Pictures/Lumora", Toast.LENGTH_LONG).show()
             outlives.launch(Dispatchers.Main.immediate) {
                 job.join()
                 editor.close()

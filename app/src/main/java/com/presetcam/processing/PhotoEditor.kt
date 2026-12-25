@@ -155,7 +155,7 @@ class PhotoEditor(
             val developed = com.presetcam.domain.raw.RawDevelop.develop(dng) ?: return null
             val bitmap = Bitmap.createBitmap(developed.width, developed.height, Bitmap.Config.ARGB_8888)
             bitmap.setPixels(developed.argb, 0, developed.width, 0, 0, developed.width, developed.height)
-            diagnostics.event(TAG, "DNG developed by PresetCam in ${android.os.SystemClock.elapsedRealtime() - started} ms")
+            diagnostics.event(TAG, "DNG developed by Lumora in ${android.os.SystemClock.elapsedRealtime() - started} ms")
             bitmap
         } catch (e: java.io.IOException) {
             diagnostics.warn(TAG, "Own RAW developer failed, using the phone's decoder: ${e.message}")
@@ -899,7 +899,7 @@ class PhotoEditor(
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Lumora")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
@@ -1022,7 +1022,7 @@ class PhotoEditor(
         out.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
         out.setAttribute(ExifInterface.TAG_IMAGE_WIDTH, width.toString())
         out.setAttribute(ExifInterface.TAG_IMAGE_LENGTH, height.toString())
-        out.setAttribute(ExifInterface.TAG_SOFTWARE, "PresetCam editor")
+        out.setAttribute(ExifInterface.TAG_SOFTWARE, "Lumora editor")
         out.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, summary.take(MAX_DESCRIPTION))
         out.saveAttributes()
     }

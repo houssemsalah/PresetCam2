@@ -58,7 +58,7 @@ class DiagnosticsLog(context: Context) {
                 crashes = countEntries(crashFile),
             )
         }
-        event(TAG, "=== App start: PresetCam ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE}) ===")
+        event(TAG, "=== App start: Lumora ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE}) ===")
     }
 
     /** Timeline entry; with an [error] it is recorded as an error with its stack trace. */
@@ -116,12 +116,12 @@ class DiagnosticsLog(context: Context) {
     fun report(maxChars: Int = Int.MAX_VALUE): String {
         flush()
         val header = buildString {
-            appendLine("# PresetCam diagnostics report")
+            appendLine("# Lumora diagnostics report")
             appendLine()
             appendLine("How to use: paste this whole report into an AI assistant and describe what you did, what you expected and what happened.")
             appendLine()
             appendLine("## About the app")
-            appendLine("PresetCam is a native Android camera app: Kotlin, Jetpack Compose (Material 3), CameraX 1.7.0 with Camera2 interop")
+            appendLine("Lumora is a native Android camera app: Kotlin, Jetpack Compose (Material 3), CameraX 1.7.0 with Camera2 interop")
             appendLine("(manual ISO/shutter/WB/focus, tone curves, physical-lens lock), CameraX Extensions (Night/Bokeh), Ultra HDR JPEG,")
             appendLine("an OpenGL ES filter (saturation, B&W, grain) as a CameraX effect on preview/video and a GPU pass on saved photos.")
             appendLine("Log levels: INFO = normal step, WARN = fallback used, ERROR = something failed (stack trace below).")

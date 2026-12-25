@@ -454,11 +454,11 @@ private fun GalleryGrid(
             )
             state.items.isEmpty() -> EmptyNote(
                 Duo.Images,
-                if (state.scope == GalleryScope.Own) "No PresetCam photos yet" else "No photos here",
-                "Photos you take with PresetCam show here. Use More photos to open others.",
+                if (state.scope == GalleryScope.Own) "No Lumora photos yet" else "No photos here",
+                "Photos you take with Lumora show here. Use More photos to open others.",
             ) {
                 if (!fullAccess) {
-                    AccentButton("Show older PresetCam photos", Modifier.padding(top = 20.dp), onClick = askAccess)
+                    AccentButton("Show older Lumora photos", Modifier.padding(top = 20.dp), onClick = askAccess)
                 }
                 HaloChip("More photos", active = false, modifier = Modifier.padding(top = 8.dp), icon = Duo.Images, onClick = onPickMore)
             }
@@ -623,9 +623,9 @@ private fun AccessCard(onAllow: () -> Unit, onDismiss: () -> Unit) {
             .background(CamColors.Glass)
             .padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 12.dp),
     ) {
-        Text("Show all your PresetCam photos", style = HaloType.Label, color = Color.White)
+        Text("Show all your Lumora photos", style = HaloType.Label, color = Color.White)
         Text(
-            "Photos and videos taken before PresetCam was reinstalled need access to show here.",
+            "Photos and videos taken before Lumora was reinstalled need access to show here.",
             style = HaloType.Small,
             color = CamColors.TextSoft,
             modifier = Modifier.padding(top = 4.dp, end = 8.dp),
@@ -696,9 +696,9 @@ private fun SuggestionRow(suggestions: List<String>, query: String, indexing: Bo
 @Composable
 private fun AlbumRow(scope: GalleryScope, albums: List<Pair<String, Int>>, onScope: (GalleryScope) -> Unit) {
     val choices = buildList<Triple<GalleryScope, String, Duo?>> {
-        add(Triple(GalleryScope.Own, "PresetCam", Duo.Camera))
+        add(Triple(GalleryScope.Own, "Lumora", Duo.Camera))
         add(Triple(GalleryScope.AllPhotos, "All photos", Duo.Images))
-        albums.filter { it.first != OwnPhotosQuery.PHOTO_FOLDER.substringAfterLast('/') }.forEach { (name, count) ->
+        albums.filter { it.first != OwnPhotosQuery.PHOTO_FOLDER.substringAfterLast('/') && it.first != OwnPhotosQuery.OLD_PHOTO_FOLDER.substringAfterLast('/') }.forEach { (name, count) ->
             add(Triple(GalleryScope.Album(name), "$name · $count", null))
         }
     }
@@ -831,7 +831,7 @@ internal object GalleryColumns {
     }
 }
 
-private const val TITLE = "PresetCam photos"
+private const val TITLE = "Lumora photos"
 internal val ACTION_PILL_HEIGHT = 64.dp
 private val GAP = 4.dp
 private val SIDE = 12.dp

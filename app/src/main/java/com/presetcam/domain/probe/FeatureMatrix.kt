@@ -47,7 +47,7 @@ object FeatureMatrix {
     }
 
     fun toMarkdown(profile: DeviceProfile, rows: List<FeatureRow> = build(profile)): String = buildString {
-        appendLine("# PresetCam feature matrix")
+        appendLine("# Lumora feature matrix")
         appendLine()
         appendLine(
             "Device: **${profile.manufacturer} ${profile.model}** (${profile.device}), " +

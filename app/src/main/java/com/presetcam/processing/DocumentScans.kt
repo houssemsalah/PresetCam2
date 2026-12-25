@@ -20,8 +20,8 @@ import java.util.Locale
  */
 object DocumentScans {
 
-    const val PAGE_FOLDER: String = "Pictures/PresetCam/Scans"
-    const val PDF_FOLDER: String = "Documents/PresetCam"
+    const val PAGE_FOLDER: String = "Pictures/Lumora/Scans"
+    const val PDF_FOLDER: String = "Documents/Lumora"
     const val PAGE_LIMIT: Int = 30
 
     data class Saved(val pages: Int, val pdf: Boolean) {

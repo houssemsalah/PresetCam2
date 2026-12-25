@@ -45,7 +45,7 @@ class PhotoComparer(private val context: Context) {
         val a = PhotoComparison.crop(scaledOurs, cropWidth, cropHeight)
         val b = PhotoComparison.crop(scaledTheirs, cropWidth, cropHeight)
         val now = System.currentTimeMillis()
-        var report = PhotoComparison.compare(a, b, "PresetCam", displayName(theirs) ?: "Other camera", now)
+        var report = PhotoComparison.compare(a, b, "Lumora", displayName(theirs) ?: "Other camera", now)
         if (oursSize != theirsSize) {
             report = report.copy(
                 caveats = report.caveats + "The photos have different resolutions (${oursSize.first}×${oursSize.second} and " +
@@ -116,7 +116,7 @@ class PhotoComparer(private val context: Context) {
             color = Color.WHITE
             textSize = LABEL_TEXT
         }
-        canvas.drawText("PresetCam", LABEL_INSET, LABEL_BASELINE, paint)
+        canvas.drawText("Lumora", LABEL_INSET, LABEL_BASELINE, paint)
         canvas.drawText(theirsName.take(MAX_LABEL), CROP + GAP + LABEL_INSET, LABEL_BASELINE, paint)
         FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.JPEG, CROP_QUALITY, it) }
         left.recycle()

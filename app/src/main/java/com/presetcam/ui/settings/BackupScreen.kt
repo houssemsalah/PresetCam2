@@ -277,7 +277,7 @@ private fun BackUpGroup(lastBackupMs: Long, onBackUp: () -> Unit) {
 private fun KeepGroup(on: Boolean, name: String?, lastMs: Long, error: String?, onChange: (Boolean) -> Unit) {
     SettingsGroup(null) {
         val summary = when {
-            !on -> "Pick a file once (Google Drive works); PresetCam rewrites it when you open the app after a change"
+            !on -> "Pick a file once (Google Drive works); Lumora rewrites it when you open the app after a change"
             error != null -> "Not updated: $error"
             lastMs > 0 -> "Updated ${formatTime(lastMs)}" + (name?.let { " in $it" } ?: "")
             else -> "Waiting for the first copy"
@@ -300,7 +300,7 @@ private fun RestoreDialog(contents: BackupContents, onRestore: (RestoreOptions) 
         title = { Text("Restore this backup?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Made ${formatTime(m.createdAtEpochMs)} with PresetCam ${m.appVersion}.", color = CamColors.Secondary, fontSize = 14.sp)
+                Text("Made ${formatTime(m.createdAtEpochMs)} with Lumora ${m.appVersion}.", color = CamColors.Secondary, fontSize = 14.sp)
                 Spacer(Modifier.height(8.dp))
                 if (contents.config != null) {
                     CheckRow(if (m.presets == 1) "1 preset" else "${m.presets} presets", presets) { presets = it }
@@ -371,7 +371,7 @@ private fun ShareCodesDialog(share: SharedCodes, onSendFile: () -> Unit, onSendP
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (share.parts.size == 1) {
-                        "On the other phone: PresetCam, Camera settings, Backup, sharing and battery, Scan a code."
+                        "On the other phone: Lumora, Camera settings, Backup, sharing and battery, Scan a code."
                     } else {
                         "This share is ${share.parts.size} codes; scan them all, in any order."
                     },
@@ -418,9 +418,9 @@ private fun powerStatus(reading: PowerReading): String {
 
 private fun formatTime(ms: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ms))
 
-private fun backupName(): String = "PresetCam backup ${SimpleDateFormat("yyyy-MM-dd HHmm", Locale.US).format(Date())}.${BackupArchive.FILE_EXTENSION}"
+private fun backupName(): String = "Lumora backup ${SimpleDateFormat("yyyy-MM-dd HHmm", Locale.US).format(Date())}.${BackupArchive.FILE_EXTENSION}"
 
-private const val KEPT_NAME = "PresetCam backup (kept up to date).${BackupArchive.FILE_EXTENSION}"
+private const val KEPT_NAME = "Lumora backup (kept up to date).${BackupArchive.FILE_EXTENSION}"
 private const val MAX_PICTURES = 8
 private const val QR_PREVIEW_PX = 900
 private const val THERMAL_MODERATE = 2

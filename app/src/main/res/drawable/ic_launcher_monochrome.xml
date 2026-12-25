@@ -1,26 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Concept A themed-icon layer: the same six blades in one tone with the gaps kept, so the aperture still reads when Android tints it. -->
+<!-- Lumora themed-icon layer: the same ring, blades and spark in one tone, so Android can tint it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M60.5,45.75 L78.66,45.75 A26,26 0 0,1 74.5,70 Z" />
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,33 a21,21 0 1,1 0,42 a21,21 0 1,1 0,-42" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M35.89,46.5 L58.33,46.5 M51.44,34.57 L62.66,54 M69.55,42.07 L58.33,61.5 M72.11,61.5 L49.67,61.5 M56.56,73.43 L45.34,54 M38.45,65.93 L49.67,46.5" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M64.39,55.5 L73.47,71.23 A26,26 0 0,1 50.39,79.75 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M57.9,63.75 L48.82,79.48 A26,26 0 0,1 29.9,63.75 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M47.5,62.25 L29.34,62.25 A26,26 0 0,1 33.5,38 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M43.61,52.5 L34.53,36.77 A26,26 0 0,1 57.61,28.25 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M50.1,44.25 L59.18,28.52 A26,26 0 0,1 78.1,44.25 Z" />
+        android:pathData="M75.5,25.5 Q76.6,31.4 82.5,32.5 Q76.6,33.6 75.5,39.5 Q74.4,33.6 68.5,32.5 Q74.4,31.4 75.5,25.5 Z" />
 </vector>

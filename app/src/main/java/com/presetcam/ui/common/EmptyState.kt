@@ -88,7 +88,7 @@ internal object EmptyStates {
     val GALLERY = Content(
         icon = Duo.Camera,
         title = "Take your first photo",
-        message = "Photos you take with PresetCam appear here, ready to edit or try looks on.",
+        message = "Photos you take with Lumora appear here, ready to edit or try looks on.",
         actionLabel = "Open the camera",
     )
 

@@ -330,9 +330,9 @@ class PhotoFilter(private val context: Context, private val diagnostics: Diagnos
             file.writeBytes(jpeg)
             ExifInterface(file).apply {
                 if (presetName != null) {
-                    setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "PresetCam preset: $presetName")
-                    setAttribute(ExifInterface.TAG_USER_COMMENT, "PresetCam preset: $presetName")
-                    setAttribute(ExifInterface.TAG_SOFTWARE, "PresetCam")
+                    setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "Lumora preset: $presetName")
+                    setAttribute(ExifInterface.TAG_USER_COMMENT, "Lumora preset: $presetName")
+                    setAttribute(ExifInterface.TAG_SOFTWARE, "Lumora")
                 }
                 orientation?.let { setAttribute(ExifInterface.TAG_ORIENTATION, it.toString()) }
                 size?.let { (w, h) ->

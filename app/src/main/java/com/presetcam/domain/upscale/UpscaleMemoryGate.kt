@@ -72,7 +72,7 @@ object UpscaleMemoryGate {
         val outMp = outW.toLong() * outH / 1_000_000.0
         if (outMp > MAX_OUTPUT_MP) {
             return ChainDecision.Blocked(
-                "The result would be ${outMp.toInt()} MP; PresetCam stops at $MAX_OUTPUT_MP MP",
+                "The result would be ${outMp.toInt()} MP; Lumora stops at $MAX_OUTPUT_MP MP",
                 smallerUpscale(chain, device, width, height) ?: "Crop the photo first",
             )
         }

@@ -108,7 +108,7 @@ object RobustCases {
         CaseExec.ROBUST_SETTINGS -> settings?.let { settingsCase(case, it) } ?: skip("The settings stores are not open")
         CaseExec.ROBUST_DAMAGED -> settings?.let { damagedCase(case, it) } ?: skip("The settings stores are not open")
         CaseExec.ROBUST_INTERRUPT -> host?.let { interruptCase(case, it) } ?: CaseOutcome(
-            Judgement(CaseStatus.SKIP, null, "The camera screen is not open", emptyList(), listOf("Keep PresetCam on the camera while the test runs"), mapOf(CameraCases.UNREACHABLE to 1.0)),
+            Judgement(CaseStatus.SKIP, null, "The camera screen is not open", emptyList(), listOf("Keep Lumora on the camera while the test runs"), mapOf(CameraCases.UNREACHABLE to 1.0)),
         )
         CaseExec.ROBUST_STORAGE -> storage?.let { storageCase(case, it) } ?: skip("Storage can't be read")
         else -> skip("Not a robustness case")

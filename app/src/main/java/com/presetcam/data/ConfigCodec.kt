@@ -89,7 +89,7 @@ object ConfigCodec {
         pretty.encodeToString(JsonElement.serializer(), JsonRounding.round(PresetCodec.json.encodeToJsonElement(PresetBundle.serializer(), PresetBundle(presets = listOf(preset)))))
 
     fun decode(text: String): ConfigDecodeResult {
-        if (text.length > MAX_FILE_CHARS) return ConfigDecodeResult.Failure("File is too large to be a PresetCam config")
+        if (text.length > MAX_FILE_CHARS) return ConfigDecodeResult.Failure("File is too large to be a Lumora config")
         val root: JsonObject = try {
             PresetCodec.json.parseToJsonElement(text).jsonObject
         } catch (e: SerializationException) {
@@ -108,7 +108,7 @@ object ConfigCodec {
             null -> PresetCodec.decodePreset(text)
                 ?.takeIf { it.id.isNotBlank() && it.name.isNotBlank() }
                 ?.let { ConfigDecodeResult.Success(ImportedConfig(listOf(it.sanitized()), null)) }
-                ?: ConfigDecodeResult.Failure("Not a PresetCam config, preset bundle or preset")
+                ?: ConfigDecodeResult.Failure("Not a Lumora config, preset bundle or preset")
             else -> ConfigDecodeResult.Failure("Unknown format '$format'")
         }
     }

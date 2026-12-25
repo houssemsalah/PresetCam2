@@ -19,8 +19,8 @@ internal object PhotoRecipes {
         return when {
             written != null && written.startsWith(LOOK_PREFIX) -> ofLook(written.removePrefix(LOOK_PREFIX))
             written != null -> PhotoRecipe(written, "Photo", preset = written)
-            software == EDITOR -> PhotoRecipe("Your edit", description?.trim()?.takeIf { it.isNotEmpty() } ?: "Edited")
-            software == PANORAMA -> PhotoRecipe("Panorama", "Photo")
+            software == EDITOR || software == OLD_EDITOR -> PhotoRecipe("Your edit", description?.trim()?.takeIf { it.isNotEmpty() } ?: "Edited")
+            software == PANORAMA || software == OLD_PANORAMA -> PhotoRecipe("Panorama", "Photo")
             else -> null
         }
     }
@@ -28,7 +28,7 @@ internal object PhotoRecipes {
     /** A video's card: its size as people say it, and how long it is. */
     fun ofVideo(width: Int, height: Int, durationMs: Long): PhotoRecipe {
         val facts = listOfNotNull(videoSize(width, height), durationMs.takeIf { it > 0 }?.let(::clock))
-        return PhotoRecipe("Video", facts.joinToString(", ").ifEmpty { "PresetCam" })
+        return PhotoRecipe("Video", facts.joinToString(", ").ifEmpty { "Lumora" })
     }
 
     private fun ofLook(label: String): PhotoRecipe {
@@ -56,8 +56,12 @@ internal object PhotoRecipes {
     }
 
     private const val LOOK_PREFIX = "look "
-    private const val EDITOR = "PresetCam editor"
-    private const val PANORAMA = "PresetCam Panorama"
+    private const val EDITOR = "Lumora editor"
+    private const val PANORAMA = "Lumora Panorama"
+
+    /** Photos saved before the app was renamed from PresetCam (1.23.16). */
+    private const val OLD_EDITOR = "PresetCam editor"
+    private const val OLD_PANORAMA = "PresetCam Panorama"
     private const val UHD_8K = 4320
     private const val UHD_4K = 2160
     private const val FULL_HD = 1080

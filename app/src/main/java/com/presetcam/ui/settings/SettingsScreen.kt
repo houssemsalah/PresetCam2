@@ -331,7 +331,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     7 -> {
                         SwitchRow(
                             "Looks on Night and Portrait photos",
-                            "The phone makes the Night or Portrait photo, then PresetCam applies the look's colours to it. " +
+                            "The phone makes the Night or Portrait photo, then Lumora applies the look's colours to it. " +
                                 "Background blur, faces and the night merge stay as the phone made them. The viewfinder shows the phone's colours",
                             settings.gradeVendorPhotos,
                         ) { v -> update { it.copy(gradeVendorPhotos = v) } }
@@ -651,8 +651,8 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                 BackupCard(
                     presetCount = presets.size,
                     extracting = extracting,
-                    onExtract = { extractLauncher.launch("presetcam-extract-${dateStamp()}.json") },
-                    onExportAll = { exportAllLauncher.launch("presetcam-config-${dateStamp()}.json") },
+                    onExtract = { extractLauncher.launch("lumora-extract-${dateStamp()}.json") },
+                    onExportAll = { exportAllLauncher.launch("lumora-config-${dateStamp()}.json") },
                     onImportAll = { importLauncher.launch(arrayOf(JSON_MIME, "text/plain", "application/octet-stream")) },
                 )
                 }
@@ -670,7 +670,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     1 -> {
                         ActionRow(
                             "Import presets",
-                            "Lightroom presets (.xmp, .lrtemplate, DNG), .cube LUTs, PresetCam files, a .zip or a whole folder",
+                            "Lightroom presets (.xmp, .lrtemplate, DNG), .cube LUTs, Lumora files, a .zip or a whole folder",
                             onClick = onOpenImport,
                         )
                     }
@@ -727,7 +727,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                                 val report = viewModel.diagnosticsReport(SHARE_MAX_CHARS)
                                 val send = Intent(Intent.ACTION_SEND)
                                     .setType("text/plain")
-                                    .putExtra(Intent.EXTRA_SUBJECT, "PresetCam diagnostics report")
+                                    .putExtra(Intent.EXTRA_SUBJECT, "Lumora diagnostics report")
                                     .putExtra(Intent.EXTRA_TEXT, report)
                                 try {
                                     context.startActivity(Intent.createChooser(send, "Share error report"))
@@ -739,7 +739,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     }
                     2 -> {
                         ActionRow("Save error report as file", "Everything: errors with stack traces, crashes, the full event timeline and current settings") {
-                            diagnosticsLauncher.launch("presetcam-diagnostics-${dateStamp()}.txt")
+                            diagnosticsLauncher.launch("lumora-diagnostics-${dateStamp()}.txt")
                         }
                     }
                     3 -> {
@@ -747,14 +747,14 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                             "Save Flat to standard LUT (.cube)",
                             "For video shot with the Flat look: this LUT gives back the normal picture in any editor (Resolve, Premiere, LumaFusion, CapCut) as a start for your grade",
                         ) {
-                            cubeLauncher.launch("presetcam-flat-to-standard.cube")
+                            cubeLauncher.launch("lumora-flat-to-standard.cube")
                         }
                     }
                     4 -> {
                         var ownRaw by remember { mutableStateOf(lab.ownRawDeveloper) }
                         SwitchRow(
-                            "PresetCam RAW developer",
-                            "Opens DNGs in the editor with PresetCam's own developer (camera colour matrices, demosaic, highlight roll-off), as Lightroom does. " +
+                            "Lumora RAW developer",
+                            "Opens DNGs in the editor with Lumora's own developer (camera colour matrices, demosaic, highlight roll-off), as Lightroom does. " +
                                 "Off: the phone's decoder. If a DNG can't be developed, the phone's decoder opens it anyway",
                             ownRaw,
                         ) { on ->
@@ -778,7 +778,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         var keepBursts by remember { mutableStateOf(lab.keepRawBursts) }
                         SwitchRow(
                             "Keep RAW bursts (lab)",
-                            "Night RAW stacks also save every frame's DNG in Pictures/PresetCam/Bursts, to merge again later. About 24 MB per frame",
+                            "Night RAW stacks also save every frame's DNG in Pictures/Lumora/Bursts, to merge again later. About 24 MB per frame",
                             keepBursts,
                         ) { on ->
                             keepBursts = on
@@ -795,7 +795,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             settingsGroup("About", key = "about", rows = 1) { index ->
                 when (index) {
                     0 -> {
-                        ActionRow("PresetCam ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE})", "Uses only what Android exposes; Samsung's own processing is reached only through the Night, Portrait and Retouch extensions") {}
+                        ActionRow("Lumora ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE})", "Uses only what Android exposes; Samsung's own processing is reached only through the Night, Portrait and Retouch extensions") {}
                     }
                 }
             }
@@ -954,7 +954,7 @@ private fun CameraSoundRows(settings: AssistantSettings, update: ((AssistantSett
 private fun capabilityNote(supported: Boolean?, normal: String, reason: String, unknownIsSupported: Boolean = false): String = when (supported) {
     true -> normal
     false -> reason
-    null -> if (unknownIsSupported) normal else "$normal. Open the camera once so PresetCam can check this phone"
+    null -> if (unknownIsSupported) normal else "$normal. Open the camera once so Lumora can check this phone"
 }
 
 /** Rows under Auto HDR: they need both Ultra HDR support and Auto HDR on. */

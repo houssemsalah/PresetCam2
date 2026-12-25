@@ -75,7 +75,7 @@ object SettingsCatalog {
         "recordingSounds" to Spec(BOOL, "MediaActionSound START/STOP_VIDEO_RECORDING when recording starts and stops"),
         "followSilentMode" to Spec(BOOL, "No camera sounds while AudioManager ringer mode is silent or vibrate (unless the law requires them)"),
         "mirrorSelfies" to Spec(BOOL, "Front camera: ImageCapture.Metadata.isReversedHorizontal and VideoCapture mirror mode"),
-        "keepRetouchOriginal" to Spec(BOOL, "Retouch Studio also saves the untouched JPEG as <name>_original.jpg in Pictures/PresetCam"),
+        "keepRetouchOriginal" to Spec(BOOL, "Retouch Studio also saves the untouched JPEG as <name>_original.jpg in Pictures/Lumora"),
         "locationTags" to Spec(BOOL, "ImageCapture.Metadata.location / MediaStoreOutputOptions location (needs location permission)"),
         "shareLocation" to Spec(BOOL, "Share sheet: off sends photos as a copy with the EXIF GPS tags removed (the saved photo keeps them)"),
         "focusEnhancer" to Spec(BOOL, "Releases the lens lock while the subject is closer than the locked lens can focus"),

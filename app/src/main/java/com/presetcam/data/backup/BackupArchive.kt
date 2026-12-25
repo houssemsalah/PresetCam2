@@ -146,14 +146,14 @@ object BackupArchive {
                 }
             }
         } catch (e: ZipException) {
-            return BackupReadResult.Failure("Not a PresetCam backup (the file isn't a zip)")
+            return BackupReadResult.Failure("Not a Lumora backup (the file isn't a zip)")
         } catch (e: IOException) {
             return BackupReadResult.Failure("Could not read the backup: ${e.message.orEmpty()}")
         }
-        val m = manifest ?: return BackupReadResult.Failure("Not a PresetCam backup")
-        if (m.format != BackupManifest.FORMAT_ID) return BackupReadResult.Failure("Not a PresetCam backup")
+        val m = manifest ?: return BackupReadResult.Failure("Not a Lumora backup")
+        if (m.format != BackupManifest.FORMAT_ID) return BackupReadResult.Failure("Not a Lumora backup")
         if (m.version > BackupManifest.CURRENT_VERSION) {
-            return BackupReadResult.Failure("This backup was made by a newer PresetCam. Update the app to restore it")
+            return BackupReadResult.Failure("This backup was made by a newer Lumora. Update the app to restore it")
         }
         return BackupReadResult.Success(BackupContents(m, config, proVideo, session, care, edits))
     }

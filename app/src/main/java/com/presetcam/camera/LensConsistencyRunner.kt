@@ -52,7 +52,7 @@ class LensConsistencyRunner(private val manager: CameraManager) {
     private suspend fun measure(cameraId: String, focal: Float): LensSample {
         val chars = manager.getCameraCharacteristics(cameraId)
         val size = streamSize(chars) ?: return LensSample(cameraId, focal, error = "lists no YUV output")
-        val thread = HandlerThread("presetcam-lens-bench").apply { start() }
+        val thread = HandlerThread("lumora-lens-bench").apply { start() }
         val handler = Handler(thread.looper)
         val executor = Executor { handler.post(it) }
         val reader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, MAX_IMAGES)

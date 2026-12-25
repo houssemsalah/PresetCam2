@@ -95,16 +95,20 @@ object GallerySearch {
             .map { it.key }
 
     /**
-     * The preset name PresetCam writes into a photo's EXIF description ("PresetCam preset: Film"),
-     * or null when the text is not PresetCam's. Edited copies ("look Film 80%") count too.
+     * The preset name the app writes into a photo's EXIF description ("Lumora preset: Film"; before
+     * the 1.23.16 rename "PresetCam preset: Film"), or null when the text is not the app's. Edited
+     * copies ("look Film 80%") count too.
      */
     fun presetFromDescription(description: String?): String? {
         val text = description?.trim() ?: return null
-        if (!text.startsWith(DESCRIPTION_PREFIX)) return null
-        return text.removePrefix(DESCRIPTION_PREFIX).trim().takeIf { it.isNotEmpty() }
+        val prefix = listOf(DESCRIPTION_PREFIX, OLD_DESCRIPTION_PREFIX).firstOrNull { text.startsWith(it) } ?: return null
+        return text.removePrefix(prefix).trim().takeIf { it.isNotEmpty() }
     }
 
-    const val DESCRIPTION_PREFIX: String = "PresetCam preset:"
+    const val DESCRIPTION_PREFIX: String = "Lumora preset:"
+
+    /** What photos taken before the rename carry. */
+    const val OLD_DESCRIPTION_PREFIX: String = "PresetCam preset:"
 
     private fun wordMatches(word: String, fields: Fields, day: LocalDate, today: LocalDate, text: String): Boolean {
         when (word) {

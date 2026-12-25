@@ -139,7 +139,7 @@ internal object MotionPhotos {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/PresetCam")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Lumora")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val resolver = context.contentResolver

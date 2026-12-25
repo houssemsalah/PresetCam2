@@ -12,7 +12,7 @@ class FailureTextTest {
     fun knownCausesReadPlainly() {
         assertEquals("the photo was moved or deleted", FailureText.cause(FileNotFoundException("/storage/emulated/0/DCIM/x.jpg: open failed: ENOENT")))
         assertEquals("the phone ran out of memory for this photo", FailureText.cause(OutOfMemoryError("Failed to allocate 201326592 bytes")))
-        assertEquals("PresetCam no longer has access to this photo", FailureText.cause(SecurityException("Permission Denial: reading com.android.providers.media")))
+        assertEquals("Lumora no longer has access to this photo", FailureText.cause(SecurityException("Permission Denial: reading com.android.providers.media")))
         assertEquals("the photo could not be read or written", FailureText.cause(IOException("EIO")))
     }
 

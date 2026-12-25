@@ -118,7 +118,7 @@ object ColourChart {
 object GuidedCases {
     suspend fun run(case: TestCase, host: CameraHost?, guide: Guide?): CaseOutcome {
         if (host == null) return CaseOutcome.skip("The camera screen was not open", "Open the camera once and run again")
-        if (case.exec != CaseExec.STRESS_SHOTS && case.exec != CaseExec.STRESS_SWITCH && guide == null) return CaseOutcome.skip("The app's window is not open", "Keep PresetCam open")
+        if (case.exec != CaseExec.STRESS_SHOTS && case.exec != CaseExec.STRESS_SWITCH && guide == null) return CaseOutcome.skip("The app's window is not open", "Keep Lumora open")
         if (!host.awaitReady(CameraCases.READY_MS)) return CaseOutcome(Judgement(CaseStatus.FAIL, case.severity, "The camera was not ready", listOf("The camera did not open"), emptyList(), emptyMap()))
         return when (case.exec) {
             CaseExec.GUIDED_CHART -> chart(case, host, guide!!)
@@ -135,7 +135,7 @@ object GuidedCases {
     private suspend fun chart(case: TestCase, host: CameraHost, guide: Guide): CaseOutcome {
         val ok = guide.ask(
             case.title,
-            "Open colour-chart.png (in Download/PresetCam self-test) full screen on a computer or tablet at full brightness. " +
+            "Open colour-chart.png (in Download/Lumora self-test) full screen on a computer or tablet at full brightness. " +
                 "Turn off the room's coloured lights, hold the phone straight and fill the camera frame with the chart, lined up with the corner marks. Then tap Shoot.",
             chart = true,
         )
@@ -191,15 +191,15 @@ object GuidedCases {
 
     private suspend fun compare(case: TestCase, host: CameraHost, guide: Guide): CaseOutcome {
         val since = guide.now()
-        val say = case.params.getValue("say") + " First take it with Samsung's camera app, come back to PresetCam, keep the same spot and tap Shoot."
+        val say = case.params.getValue("say") + " First take it with Samsung's camera app, come back to Lumora, keep the same spot and tap Shoot."
         if (!guide.ask(case.title, say)) return skipped()
         val shot = host.photo(PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f, presetId = CameraCases.BASE_PRESET))
         val ours = shot.picture
         val theirs = guide.otherCameraPhoto(since)
-        if (ours == null) return CaseOutcome(Judgement(CaseStatus.FAIL, case.severity, "No PresetCam photo", listOf(shot.error ?: "Not saved"), emptyList(), emptyMap()), shot.timings)
+        if (ours == null) return CaseOutcome(Judgement(CaseStatus.FAIL, case.severity, "No Lumora photo", listOf(shot.error ?: "Not saved"), emptyList(), emptyMap()), shot.timings)
         val images = listOfNotNull(shot.savedImage) + shot.crops + listOfNotNull(theirs?.savedImage)
         if (theirs == null) {
-            return CaseOutcome(Judgement(CaseStatus.WARN, Severity.P3, "PresetCam photo taken; no new photo from another camera app was found", listOf("Take the Samsung photo first, then tap Shoot"), emptyList(), emptyMap()), shot.timings, savedImages = images)
+            return CaseOutcome(Judgement(CaseStatus.WARN, Severity.P3, "Lumora photo taken; no new photo from another camera app was found", listOf("Take the Samsung photo first, then tap Shoot"), emptyList(), emptyMap()), shot.timings, savedImages = images)
         }
         fun stats(p: Picture) = Triple(PixelStats.summary(p.px, p.w, p.h), PixelStats.sharpness(p.px, p.w, p.h), PixelStats.noise(p.px, p.w, p.h, PixelRect.whole(p.w, p.h)))
         val (a, aSharp, aNoise) = stats(ours)
@@ -215,11 +215,11 @@ object GuidedCases {
         )
         val notes = buildList {
             add("Compared with ${theirs.app}, ${theirs.widthPx} x ${theirs.heightPx} px")
-            if (aSharp < bSharp * 0.85) add("PresetCam is softer (%.1f vs %.1f)".format(Locale.US, aSharp, bSharp))
-            if (aNoise > bNoise * 1.25) add("PresetCam is noisier (%.1f vs %.1f)".format(Locale.US, aNoise, bNoise))
+            if (aSharp < bSharp * 0.85) add("Lumora is softer (%.1f vs %.1f)".format(Locale.US, aSharp, bSharp))
+            if (aNoise > bNoise * 1.25) add("Lumora is noisier (%.1f vs %.1f)".format(Locale.US, aNoise, bNoise))
             if (kotlin.math.abs(a.meanLuma - b.meanLuma) > 20) add("Brightness differs: %.0f vs %.0f".format(Locale.US, a.meanLuma, b.meanLuma))
         }
-        val actual = "PresetCam vs Samsung: brightness %.0f / %.0f, sharpness %.1f / %.1f, noise %.1f / %.1f".format(Locale.US, a.meanLuma, b.meanLuma, aSharp, bSharp, aNoise, bNoise)
+        val actual = "Lumora vs Samsung: brightness %.0f / %.0f, sharpness %.1f / %.1f, noise %.1f / %.1f".format(Locale.US, a.meanLuma, b.meanLuma, aSharp, bSharp, aNoise, bNoise)
         return CaseOutcome(Judgement(CaseStatus.PASS, null, actual, emptyList(), notes, metrics), shot.timings, savedImages = images)
     }
 

@@ -63,8 +63,10 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
+import androidx.media3.common.VideoSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.videoedit.QuickVideoEdit
 import com.presetcam.processing.VideoExporter
@@ -124,13 +126,15 @@ fun VideoEditorScreen(
     var saving by remember { mutableStateOf<Float?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf(VideoTab.TRIM) }
-    // Off when the phone can't draw the look live (an HDR video): the saved file still gets it.
-    var gradeInPreview by remember(item.uri) { mutableStateOf(true) }
+    // An HDR clip: the preview maps its tones down, as the saved video does.
+    var hdr by remember(item.uri) { mutableStateOf(false) }
+    // Held: the clip as it was, for the before/after compare.
+    var showOriginal by remember { mutableStateOf(false) }
+    var videoView by remember { mutableStateOf<GradedVideoView?>(null) }
+    var clipAspect by remember(item.uri) { mutableFloatStateOf(9f / 16f) }
     val exporter = remember { VideoExporter(context, diagnostics) }
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
-            // Effects have to be set once before prepare() so the player builds its effect pipeline.
-            setVideoEffects(emptyList())
             setMediaItem(MediaItem.fromUri(item.uri))
             repeatMode = Player.REPEAT_MODE_OFF
             prepare()
@@ -139,12 +143,20 @@ fun VideoEditorScreen(
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                if (!gradeInPreview) return
-                diagnostics.warn(TAG, "Live look failed (${error.errorCodeName}); previewing without it")
-                gradeInPreview = false
-                player.setVideoEffects(edit?.let { VideoEffects.of(it, cube = null) } ?: emptyList())
-                player.prepare()
+            override fun onPlayerError(failure: PlaybackException) {
+                diagnostics.warn(TAG, "Video preview failed: ${failure.errorCodeName}")
+                error = "This video can't play here, but it can still be saved with your edits."
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                val turned = videoSize.unappliedRotationDegrees == 90 || videoSize.unappliedRotationDegrees == 270
+                val w = (videoSize.width * videoSize.pixelWidthHeightRatio).toInt()
+                videoView?.setVideoSize(if (turned) videoSize.height else w, if (turned) w else videoSize.height)
+                clipAspect = if (videoSize.height > 0) {
+                    if (turned) videoSize.height.toFloat() / w.coerceAtLeast(1) else w.toFloat() / videoSize.height
+                } else {
+                    clipAspect
+                }
             }
         }
         player.addListener(listener)
@@ -161,7 +173,7 @@ fun VideoEditorScreen(
         if (edit == null && length > 0L) edit = QuickVideoEdit(length)
         // The live look runs on 8-bit frames, so an HDR clip previews without it; the saved
         // video is tone-mapped and graded.
-        if (withContext(Dispatchers.IO) { ClipJoiner.probe(context, 0L, item.uri)?.hdr == true }) gradeInPreview = false
+        if (withContext(Dispatchers.IO) { ClipJoiner.probe(context, 0L, item.uri)?.hdr == true }) hdr = true
         frames = strip
     }
     // The preview follows the edit: speed, sound, and looping inside the trim.
@@ -173,12 +185,21 @@ fun VideoEditorScreen(
     }
     // Look, light, colour, crop and rotation. Restarting on every change waits out a drag, so the
     // LUT is baked and the pipeline rebuilt only once the slider rests for a moment.
-    LaunchedEffect(current?.grade, current?.aspect, current?.rotation, gradeInPreview) {
+    // The preview draws the grade itself, so a change shows on the next frame; the LUT is baked off
+    // the main thread and only the newest one is sent.
+    LaunchedEffect(current?.grade, videoView) {
         val e = current ?: return@LaunchedEffect
+        val view = videoView ?: return@LaunchedEffect
         delay(PREVIEW_SETTLE_MS)
-        val cube = withContext(Dispatchers.Default) { VideoEffects.cube(e.grade) }
-        player.setVideoEffects(VideoEffects.of(e, cube, withGrade = gradeInPreview))
+        val cube = withContext(Dispatchers.Default) { runCatching { VideoEffects.cube(e.grade) }.getOrNull() }
+        view.setCube(cube)
     }
+    LaunchedEffect(current?.aspect, current?.rotation, videoView) {
+        val e = current ?: return@LaunchedEffect
+        videoView?.setGeometry(e.rotation, e.aspect.ratio)
+    }
+    LaunchedEffect(hdr, videoView) { videoView?.setHdr(hdr) }
+    LaunchedEffect(showOriginal, videoView) { videoView?.setShowOriginal(showOriginal) }
     LaunchedEffect(playing) { player.playWhenReady = playing }
     LaunchedEffect(current?.startMs, current?.endMs) {
         val e = current ?: return@LaunchedEffect
@@ -217,6 +238,23 @@ fun VideoEditorScreen(
                 IconButton(onClick = onClose, enabled = saving == null) { DuoIcon(Duo.X, Modifier.semantics { contentDescription = "Close without saving" }) }
                 Text("Edit video", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (current?.changed == true) {
+                    Box(
+                        Modifier.clip(CircleShape)
+                            .pointerInput(Unit) {
+                                detectTapGestures(onPress = {
+                                    showOriginal = true
+                                    try {
+                                        tryAwaitRelease()
+                                    } finally {
+                                        showOriginal = false
+                                    }
+                                })
+                            }
+                            .semantics { contentDescription = "Hold to see the original video" }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text(if (showOriginal) "Original" else "Compare", color = Color.White)
+                    }
                     TextButton(onClick = { edit = current.reset() }, enabled = saving == null) { Text("Reset", color = Color.White) }
                 }
                 TextButton(onClick = ::save, enabled = current?.changed == true && saving == null) {
@@ -227,15 +265,19 @@ fun VideoEditorScreen(
                 Modifier.weight(1f).fillMaxWidth().clickable { playing = !playing },
                 contentAlignment = Alignment.Center,
             ) {
+                val shown = current?.let { outputAspect(clipAspect, it.rotation, if (showOriginal) null else it.aspect.ratio) } ?: clipAspect
                 AndroidView(
                     factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            useController = false
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            this.player = player
+                        GradedVideoView(ctx).apply {
+                            onSurface = { surface -> if (surface != null) player.setVideoSurface(surface) else player.clearVideoSurface() }
+                            videoView = this
                         }
                     },
-                    modifier = Modifier.fillMaxSize(),
+                    onRelease = { view ->
+                        player.clearVideoSurface()
+                        if (videoView === view) videoView = null
+                    },
+                    modifier = Modifier.aspectRatio(shown.coerceIn(0.2f, 5f)),
                 )
                 if (!playing) {
                     Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
@@ -261,9 +303,9 @@ fun VideoEditorScreen(
                     )
                     Text("Saved length ${QuickVideoEdit.clock(current.outputMs)}", color = CamColors.Secondary, fontSize = 13.sp)
                 }
-                if (!gradeInPreview && !current.grade.isIdentity) {
+                if (hdr && !current.grade.isIdentity) {
                     Text(
-                        "This video is HDR, so the look shows in the saved video, not here.",
+                        "HDR video: it's saved as standard video so the look shows the same everywhere.",
                         color = CamColors.Secondary,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -365,11 +407,18 @@ private fun LookTools(current: QuickVideoEdit, frames: List<Bitmap>, onChange: (
     val sample = frames.getOrNull(frames.size / 2)
     var thumbs by remember(sample) { mutableStateOf<Map<Look, ImageBitmap>>(emptyMap()) }
     LaunchedEffect(sample) {
-        val frame = sample ?: return@LaunchedEffect
+        // A frame from an HDR clip can come back in a 10-bit or hardware format that can't be read
+        // pixel by pixel; it is copied to a plain one first, and a frame that can't be read only
+        // leaves the thumbnails empty (it took the editor down in 1.23.15).
+        val frame = sample?.let { f ->
+            withContext(Dispatchers.Default) {
+                runCatching { if (f.config == Bitmap.Config.ARGB_8888) f else f.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+            }
+        } ?: return@LaunchedEffect
         val w = frame.width
         val h = frame.height
         val base = IntArray(w * h)
-        withContext(Dispatchers.Default) { frame.getPixels(base, 0, w, 0, 0, w, h) }
+        if (withContext(Dispatchers.Default) { runCatching { frame.getPixels(base, 0, w, 0, 0, w, h) }.isFailure }) return@LaunchedEffect
         // A few at a time, so the first looks show while the rest are still being drawn and the
         // row isn't rebuilt once per look.
         VIDEO_LOOKS.chunked(LOOK_THUMB_BATCH).forEach { batch ->
@@ -584,6 +633,12 @@ internal fun EditorToolChip(icon: Duo, label: String, on: Boolean, onClick: () -
         DuoIcon(icon, tint = if (on) CamColors.OnAccent else Color.White, size = 18.dp)
         Text("  $label", color = if (on) CamColors.OnAccent else Color.White, fontSize = 14.sp)
     }
+}
+
+/** Width / height of the saved picture: the clip's, turned by [rotation], then cropped to [shape]. */
+private fun outputAspect(clip: Float, rotation: Int, shape: Float?): Float {
+    val turned = if (rotation % 180 != 0) 1f / clip else clip
+    return shape ?: turned
 }
 
 /** The video's length and [FRAME_COUNT] small frames spread over it, for the trim strip. */

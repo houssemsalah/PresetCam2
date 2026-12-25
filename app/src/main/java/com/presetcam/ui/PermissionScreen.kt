@@ -46,7 +46,7 @@ fun PermissionScreen(askedBefore: Boolean, onRequest: () -> Unit) {
             DuoIcon(Duo.Camera, tint = Color.White, accent = CamColors.Accent, size = 48.dp)
             Spacer(Modifier.height(16.dp))
             Text(
-                "PresetCam needs the camera",
+                "Lumora needs the camera",
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,

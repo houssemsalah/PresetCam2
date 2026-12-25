@@ -97,7 +97,7 @@ object MotionPhotoWriter {
 
     /** XMP for a JPEG that had none. */
     fun freshXmp(videoLength: Int, presentationUs: Long): String =
-        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"PresetCam\">" +
+        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"Lumora\">" +
             "<rdf:RDF xmlns:rdf=\"$NS_RDF\">" +
             "<rdf:Description rdf:about=\"\" xmlns:GCamera=\"$NS_CAMERA\" xmlns:Container=\"$NS_CONTAINER\" xmlns:Item=\"$NS_ITEM\" " +
             cameraAttributes("GCamera", presentationUs) + ">" +

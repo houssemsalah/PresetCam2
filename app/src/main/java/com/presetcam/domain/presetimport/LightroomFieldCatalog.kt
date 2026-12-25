@@ -118,10 +118,10 @@ object LightroomFieldCatalog {
 
         val wb = LightroomPanel.WHITE_BALANCE
         approx("WhiteBalance", wb, null, null, "Named white balance presets are converted to a temperature and tint.", setOf("as shot"))
-        approx("Temperature", wb, DevelopParam.TEMPERATURE, null, "A raw preset's Kelvin value is turned into PresetCam's relative temperature, measured from daylight.")
-        approx("Tint", wb, DevelopParam.TINT, null, "A raw preset's tint is scaled to PresetCam's range.")
-        approx("IncrementalTemperature", wb, DevelopParam.TEMPERATURE, 0.0, "Lightroom's and PresetCam's JPEG temperature scales are close, not identical.")
-        approx("IncrementalTint", wb, DevelopParam.TINT, 0.0, "Lightroom's and PresetCam's JPEG tint scales are close, not identical.")
+        approx("Temperature", wb, DevelopParam.TEMPERATURE, null, "A raw preset's Kelvin value is turned into Lumora's relative temperature, measured from daylight.")
+        approx("Tint", wb, DevelopParam.TINT, null, "A raw preset's tint is scaled to Lumora's range.")
+        approx("IncrementalTemperature", wb, DevelopParam.TEMPERATURE, 0.0, "Lightroom's and Lumora's JPEG temperature scales are close, not identical.")
+        approx("IncrementalTint", wb, DevelopParam.TINT, 0.0, "Lightroom's and Lumora's JPEG tint scales are close, not identical.")
 
         val p = LightroomPanel.PRESENCE
         mapped("Texture", p, DevelopParam.TEXTURE)
@@ -131,7 +131,7 @@ object LightroomFieldCatalog {
         mapped("Saturation", p, DevelopParam.SATURATION)
 
         val tc = LightroomPanel.TONE_CURVE
-        val curveNote = "Applied as PresetCam's own point curve; Lightroom's spline can differ very slightly."
+        val curveNote = "Applied as Lumora's own point curve; Lightroom's spline can differ very slightly."
         listOf("ToneCurvePV2012", "ToneCurvePV2012Red", "ToneCurvePV2012Green", "ToneCurvePV2012Blue").forEach {
             approx(it, tc, null, null, curveNote)
         }
@@ -151,7 +151,7 @@ object LightroomFieldCatalog {
             mapped("SaturationAdjustment$c", mix, DevelopParam.valueOf("MIX_${c.uppercase()}_SAT"))
             mapped("LuminanceAdjustment$c", mix, DevelopParam.valueOf("MIX_${c.uppercase()}_LUM"))
         }
-        missing("PointColors", mix, impact = Impact.HIGH, note = "Lightroom's Point colour isn't in PresetCam yet.")
+        missing("PointColors", mix, impact = Impact.HIGH, note = "Lightroom's Point colour isn't in Lumora yet.")
 
         val bw = LightroomPanel.BLACK_WHITE
         mapped("ConvertToGrayscale", bw, DevelopParam.BW, 0.0)
@@ -184,11 +184,11 @@ object LightroomFieldCatalog {
         mapped("LuminanceNoiseReductionDetail", d, DevelopParam.NOISE_DETAIL)
         mapped("ColorNoiseReduction", d, DevelopParam.COLOR_NOISE)
         mapped("ColorNoiseReductionDetail", d, DevelopParam.COLOR_NOISE_DETAIL)
-        missing("LuminanceNoiseReductionContrast", d, 0.0, note = "PresetCam's noise reduction has no Contrast slider.")
-        missing("ColorNoiseReductionSmoothness", d, 50.0, note = "PresetCam's colour noise reduction has no Smoothness slider.")
+        missing("LuminanceNoiseReductionContrast", d, 0.0, note = "Lumora's noise reduction has no Contrast slider.")
+        missing("ColorNoiseReductionSmoothness", d, 50.0, note = "Lumora's colour noise reduction has no Smoothness slider.")
         missing("EnhanceDenoise", d, 0.0, note = "AI Denoise runs on raw files in Lightroom; use the editor's AI denoise.")
         missing("EnhanceDetails", d, 0.0, note = "Raw Details runs on raw files only.")
-        missing("EnhanceSuperResolution", d, 0.0, note = "Super Resolution isn't part of a preset in PresetCam.")
+        missing("EnhanceSuperResolution", d, 0.0, note = "Super Resolution isn't part of a preset in Lumora.")
 
         val fx = LightroomPanel.EFFECTS
         mapped("PostCropVignetteAmount", fx, DevelopParam.VIGNETTE)
@@ -196,7 +196,7 @@ object LightroomFieldCatalog {
         mapped("PostCropVignetteFeather", fx, DevelopParam.VIGNETTE_FEATHER)
         mapped("PostCropVignetteRoundness", fx, DevelopParam.VIGNETTE_ROUNDNESS)
         mapped("PostCropVignetteHighlightContrast", fx, DevelopParam.VIGNETTE_HIGHLIGHTS)
-        approx("PostCropVignetteStyle", fx, null, 1.0, "PresetCam's vignette works like Lightroom's Highlight priority style.")
+        approx("PostCropVignetteStyle", fx, null, 1.0, "Lumora's vignette works like Lightroom's Highlight priority style.")
         mapped("GrainAmount", fx, DevelopParam.GRAIN)
         mapped("GrainSize", fx, DevelopParam.GRAIN_SIZE)
         mapped("GrainFrequency", fx, DevelopParam.GRAIN_ROUGHNESS)
@@ -209,10 +209,10 @@ object LightroomFieldCatalog {
         mapped("GreenSaturation", cal, DevelopParam.CAL_GREEN_SAT)
         mapped("BlueHue", cal, DevelopParam.CAL_BLUE_HUE)
         mapped("BlueSaturation", cal, DevelopParam.CAL_BLUE_SAT)
-        kept("ShadowTint", cal, 0.0, Impact.LOW, "PresetCam has no shadow tint yet; the value is kept with the import.")
+        kept("ShadowTint", cal, 0.0, Impact.LOW, "Lumora has no shadow tint yet; the value is kept with the import.")
 
         val pr = LightroomPanel.PROFILE
-        missing("CameraProfile", pr, impact = Impact.LOW, note = "Lightroom profiles aren't in PresetCam; the photo's own colour is used.", neutralText = setOf("embedded", "adobe standard", "adobe color", "camera standard"))
+        missing("CameraProfile", pr, impact = Impact.LOW, note = "Lightroom profiles aren't in Lumora; the photo's own colour is used.", neutralText = setOf("embedded", "adobe standard", "adobe color", "camera standard"))
         missing("Look", pr, impact = Impact.HIGH, note = "This preset uses a Lightroom creative profile; its colour look isn't applied.")
         missing("LookTable", pr, impact = Impact.HIGH, note = "A profile's colour table isn't applied.")
         missing("RGBTable", pr, impact = Impact.HIGH, note = "A profile's colour lookup table isn't applied.")
@@ -220,7 +220,7 @@ object LightroomFieldCatalog {
         meta("CameraProfileDigest", "ProfileName", "RequiresRGBTables")
 
         val lens = LightroomPanel.LENS
-        val lensNote = "Lens corrections depend on the camera and lens, so PresetCam doesn't take them from presets."
+        val lensNote = "Lens corrections depend on the camera and lens, so Lumora doesn't take them from presets."
         missing("LensProfileEnable", lens, 0.0, note = lensNote)
         missing("AutoLateralCA", lens, 0.0, note = lensNote)
         missing("LensManualDistortionAmount", lens, 0.0, note = lensNote)
@@ -236,7 +236,7 @@ object LightroomFieldCatalog {
         )
 
         val geo = LightroomPanel.GEOMETRY
-        val geoNote = "Geometry fixes depend on the photo, so PresetCam doesn't take them from presets."
+        val geoNote = "Geometry fixes depend on the photo, so Lumora doesn't take them from presets."
         missing("PerspectiveUpright", geo, 0.0, note = geoNote)
         missing("PerspectiveVertical", geo, 0.0, note = geoNote)
         missing("PerspectiveHorizontal", geo, 0.0, note = geoNote)
@@ -248,7 +248,7 @@ object LightroomFieldCatalog {
         meta("UprightVersion", "UprightCenterMode", "UprightCenterNormX", "UprightCenterNormY", "UprightFocalMode", "UprightFocalLength35mm", "UprightPreview", "UprightTransformCount", "UprightDependentDigest", "UprightFourSegmentsCount", "UprightTransform_0", "UprightTransform_1", "UprightTransform_2", "UprightTransform_3", "UprightTransform_4", "UprightTransform_5", "UprightGuidedDependentDigest", "UprightGuidedInfo")
 
         val crop = LightroomPanel.CROP
-        val cropNote = "A crop belongs to one photo, so PresetCam doesn't take it from presets."
+        val cropNote = "A crop belongs to one photo, so Lumora doesn't take it from presets."
         missing("HasCrop", crop, 0.0, note = cropNote)
         missing("CropTop", crop, 0.0, note = cropNote)
         missing("CropLeft", crop, 0.0, note = cropNote)
@@ -267,10 +267,10 @@ object LightroomFieldCatalog {
         missing("LensBlur", local, impact = Impact.HIGH, note = "Lightroom's Lens Blur isn't part of an imported preset.")
 
         val hdr = LightroomPanel.HDR
-        missing("HDREditMode", hdr, 0.0, note = "Lightroom's HDR editing isn't in PresetCam yet.")
-        missing("HDRMaxValue", hdr, note = "Lightroom's HDR editing isn't in PresetCam yet.")
-        listOf("SDRBrightness", "SDRContrast", "SDRClarity", "SDRHighlights", "SDRShadows", "SDRWhites").forEach { missing(it, hdr, 0.0, note = "HDR-to-SDR settings aren't in PresetCam yet.") }
-        missing("SDRBlend", hdr, note = "HDR-to-SDR settings aren't in PresetCam yet.")
+        missing("HDREditMode", hdr, 0.0, note = "Lightroom's HDR editing isn't in Lumora yet.")
+        missing("HDRMaxValue", hdr, note = "Lightroom's HDR editing isn't in Lumora yet.")
+        listOf("SDRBrightness", "SDRContrast", "SDRClarity", "SDRHighlights", "SDRShadows", "SDRWhites").forEach { missing(it, hdr, 0.0, note = "HDR-to-SDR settings aren't in Lumora yet.") }
+        missing("SDRBlend", hdr, note = "HDR-to-SDR settings aren't in Lumora yet.")
 
         val legacy = LightroomPanel.LEGACY
         approx("Exposure", legacy, DevelopParam.EXPOSURE, 0.0, "Exposure from Lightroom 3 or older.")
@@ -309,7 +309,7 @@ object LightroomFieldCatalog {
 
     /** The missing list as Markdown, for the docs and the hand-back. */
     fun missingAsMarkdown(): String = buildString {
-        appendLine("# Lightroom settings PresetCam can't apply yet")
+        appendLine("# Lightroom settings Lumora can't apply yet")
         appendLine()
         appendLine("KEPT: the importer stores the values, so a later engine can apply them. MISSING: not stored.")
         for ((panel, fields) in missingInPresetCam()) {
