@@ -283,10 +283,12 @@ object Adjust {
             EditTool.VIGNETTE -> ColorMath.gainWithShoulder(rgb, 2f.pow(vignetteStops(plan.geometry, x, y, a)))
             EditTool.HALATION -> {
                 // Light scattered back through the film base: red most, then green, little blue.
+                // The glow moves each channel toward a ceiling just under white rather than adding
+                // on top, so it tints the light around a highlight without blowing it out (the
+                // phone run's Halation clipped 10% more of the chart at half strength, TOOL-39).
                 val glow = requireNotNull(pre.glow).values[i] * a * HALATION_STRENGTH
-                rgb[0] += glow
-                rgb[1] += glow * HALATION_GREEN
-                rgb[2] += glow * HALATION_BLUE
+                val gains = floatArrayOf(glow, glow * HALATION_GREEN, glow * HALATION_BLUE)
+                for (c in 0..2) rgb[c] += max(0f, HALATION_CEILING - rgb[c]) * (1f - exp(-gains[c] / HALATION_CEILING))
                 ColorMath.shoulder(rgb)
             }
             else -> error("${plan.tool} is not a linear-light tool")
@@ -313,6 +315,21 @@ object Adjust {
         for (c in 0..2) rgb[c] = y + (rgb[c] - y) * (1f - k)
     }
 
+    /**
+     * Keeps a sharpening step [d] (added to every channel) inside the room the pixel has left:
+     * unchanged up to half that room, then rolling off toward it, so an edge next to white or black
+     * gains contrast without clipping. The phone run's Sharpen clipped 9% more of the chart's
+     * highlights at half strength (TOOL-29).
+     */
+    private fun headroom(d: Float, rgb: FloatArray): Float {
+        val room = if (d > 0f) SHARPEN_CEILING - max(rgb[0], max(rgb[1], rgb[2])) else min(rgb[0], min(rgb[1], rgb[2])) - SHARPEN_FLOOR
+        if (room <= 0f) return 0f
+        val half = room / 2f
+        val m = abs(d)
+        val kept = if (m <= half) m else half + half * tanh((m - half) / half)
+        return if (d > 0f) kept else -kept
+    }
+
     private fun encodedLuma(plan: AdjustPlan, pre: Precomputed, rgb: FloatArray, i: Int, x: Int, y: Int) {
         val a = plan.amount
         val v = ColorMath.luminance(rgb[0], rgb[1], rgb[2])
@@ -327,7 +344,7 @@ object Adjust {
                 val lo = requireNotNull(pre.localMin).values[i]
                 val hi = requireNotNull(pre.localMax).values[i]
                 val slack = HALO_SLACK * (hi - lo) + 0.01f
-                target.coerceIn(lo - slack, hi + slack) - v
+                headroom(target.coerceIn(lo - slack, hi + slack) - v, rgb)
             }
             EditTool.NOISE_REDUCTION -> (requireNotNull(pre.smooth).values[i] - v) * a * LUMA_NR_STRENGTH
             EditTool.GRAIN -> {
@@ -666,6 +683,11 @@ object Adjust {
     private const val HALATION_RADIUS = 0.006f
     private const val HALATION_THRESHOLD = 0.6f
     private const val HALATION_STRENGTH = 0.9f
+    /** Linear light the halation glow approaches: about 245 of 255 once encoded. */
+    private const val HALATION_CEILING = 0.91f
+    /** Encoded levels sharpening rolls off toward: about 250 and 5 of 255. */
+    private const val SHARPEN_CEILING = 0.98f
+    private const val SHARPEN_FLOOR = 0.02f
     private const val HALATION_GREEN = 0.4f
     private const val HALATION_BLUE = 0.15f
     private const val SHARPEN_GAIN = 2.2f

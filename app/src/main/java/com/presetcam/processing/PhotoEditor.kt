@@ -583,13 +583,16 @@ class PhotoEditor(
      */
     private suspend fun applyLensBlur(bitmap: Bitmap, step: EditStep, base: Bitmap): StepReport {
         fun skipped(note: String) = StepReport(step.tool.name, step.intensity, false, note)
-        val subject = segmenter.planes(base, listOf(com.presetcam.domain.mask.SegmentKind.SUBJECT))[com.presetcam.domain.mask.SegmentKind.SUBJECT]
+        val kind = com.presetcam.domain.mask.SegmentKind.SUBJECT
+        var problem: String? = null
+        val subject = segmenter.planes(base, listOf(kind))[kind]
             ?: run {
-                val problem = segmenter.prepare(listOf(com.presetcam.domain.mask.SegmentKind.SUBJECT))
-                if (problem != null) return skipped(problem)
-                segmenter.planes(base, listOf(com.presetcam.domain.mask.SegmentKind.SUBJECT))[com.presetcam.domain.mask.SegmentKind.SUBJECT]
-                    ?: return skipped("Couldn't find the subject")
+                problem = segmenter.prepare(listOf(kind))
+                if (problem == null) segmenter.planes(base, listOf(kind))[kind] else null
             }
+            // No mask model, or it found no one: the faces the editor finds itself mark the person.
+            ?: faceSubject(base)
+            ?: return skipped(problem ?: "Couldn't find the subject")
         val started = System.currentTimeMillis()
         val k = min(1f, kotlin.math.sqrt(LENS_BLUR_WORK_PIXELS.toFloat() / (bitmap.width.toLong() * bitmap.height)))
         val ww = max(1, (bitmap.width * k).roundToInt())
@@ -638,6 +641,28 @@ class PhotoEditor(
         val millis = System.currentTimeMillis() - started
         diagnostics.event(TAG, "Lens blur f/${String.format(Locale.US, "%.1f", settings.fNumber)} in $millis ms")
         return StepReport(step.tool.name, step.intensity, true, "f/${String.format(Locale.US, "%.1f", settings.fNumber)}", millis = millis)
+    }
+
+    /** A person mask from the faces alone, snapped to the photo's edges; null with no face. */
+    private suspend fun faceSubject(base: Bitmap): com.presetcam.domain.image.Plane? {
+        val faces = findFacesOnLarge(base)
+        val coarse = com.presetcam.domain.mask.FaceSubjectMask.of(faces.map { it.bounds }, base.width, base.height) ?: return null
+        return withContext(Dispatchers.Default) {
+            val k = min(1f, FACE_SUBJECT_GUIDE.toFloat() / max(base.width, base.height))
+            val gw = max(1, (base.width * k).roundToInt())
+            val gh = max(1, (base.height * k).roundToInt())
+            val small = if (k >= 1f) base else Bitmap.createScaledBitmap(base, gw, gh, true)
+            val px = IntArray(gw * gh)
+            small.getPixels(px, 0, gw, 0, 0, gw, gh)
+            if (small !== base) small.recycle()
+            val guide = com.presetcam.domain.retouch.RgbImage(
+                com.presetcam.domain.image.Plane(gw, gh, FloatArray(px.size) { ((px[it] shr 16) and 0xFF) / 255f }),
+                com.presetcam.domain.image.Plane(gw, gh, FloatArray(px.size) { ((px[it] shr 8) and 0xFF) / 255f }),
+                com.presetcam.domain.image.Plane(gw, gh, FloatArray(px.size) { (px[it] and 0xFF) / 255f }),
+            )
+            diagnostics.event(TAG, "Lens blur: subject from ${faces.size} face(s), no mask model")
+            com.presetcam.domain.mask.MaskRefine.refineSegmentation(coarse, guide)
+        }
     }
 
     private class ModelOutcome(val bitmap: Bitmap?, val faces: List<FaceLandmarks>, val report: StepReport)
@@ -1048,6 +1073,8 @@ class PhotoEditor(
          * hold as a single photo is decoded smaller.
          */
         private const val MAX_SOURCE_PIXELS = DeviceGate.MAX_OUTPUT_PIXELS
+        /** Long side of the guide that snaps the face-built subject mask to the photo. */
+        private const val FACE_SUBJECT_GUIDE: Int = 768
         /** Face checks on a bigger result run on a copy this long, then scale back: same answer, far less memory. */
         private const val FACE_CHECK_LONG_SIDE = 6000
 
