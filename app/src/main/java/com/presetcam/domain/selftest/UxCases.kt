@@ -38,7 +38,8 @@ object UxCases {
             out["shutter_y_share"] = (s.top + s.bottom) / 2.0 / screen.heightPx
         }
         out["entry_gallery"] = has { it.tag == "thumbnail" || it.name.contains("gallery", ignoreCase = true) }
-        out["entry_settings"] = has { it.name.equals("Settings", ignoreCase = true) }
+        // The gear is "Camera settings" (tag camera_settings): an exact "Settings" missed it (R 1.23.24).
+        out["entry_settings"] = has { it.tag == "camera_settings" || it.name.contains("settings", ignoreCase = true) }
         out["entry_switch_camera"] = has { it.tag == "switch_camera" || it.name.startsWith("Switch to", ignoreCase = true) }
         out["entry_modes"] = if (nodes.any { it.tag == "modes" }) 1.0 else has { it.name == "Video" || it.text == "Video" }
         out["entry_looks"] = has { it.name.contains("looks", ignoreCase = true) || it.tag == "looks_strip" }

@@ -106,6 +106,23 @@ object FullTestReport {
         }
     }
 
+    /**
+     * What kind of run this was, when it was not a full one (R 1.23.24): a quick run of 44 cases
+     * read as "472 of 472 cases done" with 428 skipped, so a reader took it for a full run and its
+     * 4-photo score card for the camera's score. Null for a full run.
+     */
+    fun runScope(snap: RunSnapshot): String? {
+        val results = latest(snap).values
+        val quick = results.count { r -> r.status == CaseStatus.SKIP && r.remarks.any { it.startsWith("Left out of the quick run") } }
+        val leftOut = results.count { r -> r.status == CaseStatus.SKIP && r.remarks.any { it.startsWith("Left out when the run was started") || it.startsWith("An optional run") } }
+        val tested = results.count { it.status != CaseStatus.SKIP }
+        return when {
+            quick > 0 -> "Quick run: $tested cases tested, ${quick + leftOut} left out (a full run tests every case; the score card covers only the cases tested)"
+            leftOut > 0 -> "Part run: $tested cases tested, $leftOut left out when the run was started"
+            else -> null
+        }
+    }
+
     private val clock = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
 
     fun time(ms: Long): String = if (ms <= 0L) "" else synchronized(clock) { clock.format(java.util.Date(ms)) }
@@ -132,6 +149,7 @@ object FullTestReport {
         appendLine()
         appendLine("- **Run:** ${info.runId}, started ${info.startedAt}")
         appendLine("- **State:** ${snap.phase.label}, ${c.done} of ${c.total} cases done, ${c.left} left, ${duration(snap.activeMs)} of testing")
+        runScope(snap)?.let { appendLine("- **Kind of run:** $it") }
         appendLine("- **App:** ${info.appVersion}")
         appendLine("- **Phone:** ${info.device}, Android ${info.android}, screen ${info.screen}")
         if (info.phoneAtStart.isNotEmpty()) appendLine("- **Phone at start:** ${info.phoneAtStart}")
@@ -144,7 +162,7 @@ object FullTestReport {
         appendLine()
         val score = scoreCard(plan, snap)
         if (score.isNotEmpty()) {
-            appendLine("## Score card")
+            appendLine(if (runScope(snap) != null) "## Score card (cases tested in this run only)" else "## Score card")
             appendLine()
             appendLine(score.joinToString(" · ") { "**${it.first}** ${"%.1f".format(Locale.US, it.second)}/10" })
             appendLine()
@@ -292,6 +310,7 @@ object FullTestReport {
         append("<h1>Lumora full self-test</h1><p class=\"meta\">")
         append("Run ${esc(info.runId)}, started ${esc(info.startedAt)}<br>")
         append("${esc(snap.phase.label)}: ${c.done} of ${c.total} done, ${c.left} left, ${duration(snap.activeMs)} of testing<br>")
+        runScope(snap)?.let { append("<b>${esc(it)}</b><br>") }
         append("App ${esc(info.appVersion)} on ${esc(info.device)}, Android ${esc(info.android)}, ${esc(info.screen)}<br>")
         append("<span class=\"PASS\">${c.pass} pass</span>, <span class=\"WARN\">${c.warn} warning</span>, ")
         append("<span class=\"FAIL\">${c.fail} fail</span>, <span class=\"ERROR\">${c.error} error</span>, <span class=\"SKIP\">${c.skip} skipped</span></p>")

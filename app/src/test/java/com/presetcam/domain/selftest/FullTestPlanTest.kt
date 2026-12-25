@@ -81,6 +81,20 @@ class FullTestPlanTest {
     }
 
     @Test
+    fun quickRunSaysSoAtTheTop() {
+        val info = RunInfo("r1", "now", "1.23.24", "Phone", "17", "1440x3120", 1, plan.size)
+        val tested = CaseResult(plan[0].id, CaseStatus.PASS, "ok")
+        val skipped = plan.drop(1).map { CaseResult(it.id, CaseStatus.SKIP, "Not part of this run", remarks = listOf("Left out of the quick run; a full run tests it")) }
+        val quick = RunSnapshot(info, RunPhase.DONE, listOf(tested) + skipped)
+        val md = FullTestReport.markdown(plan, quick)
+        assertTrue(md.contains("**Kind of run:** Quick run: 1 cases tested, ${plan.size - 1} left out"))
+        assertTrue(FullTestReport.html(plan, quick).contains("Quick run: 1 cases tested"))
+        val full = RunSnapshot(info, RunPhase.DONE, plan.map { CaseResult(it.id, CaseStatus.PASS, "ok") })
+        assertEquals(null, FullTestReport.runScope(full))
+        assertFalse(FullTestReport.markdown(plan, full).contains("Kind of run"))
+    }
+
+    @Test
     fun reportListsEveryCaseAndEscapesHtml() {
         val snap = RunSnapshot(
             info = RunInfo("r1", "now", "1.22.0", "Phone", "17", "1440x3120", 1, plan.size),

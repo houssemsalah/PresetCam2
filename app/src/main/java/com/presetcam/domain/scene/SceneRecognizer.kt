@@ -85,6 +85,20 @@ object SceneTaxonomy {
         SmartScene.STAGE to setOf("crowd", "event", "music", "light", "night", "entertainment", "microphone", "drum"),
     )
 
+    /**
+     * R 1.23.24 (phone run 20261225_191955): a coast with "Beach 79%, Rock 87%" and a town hall with
+     * "Building 73%, Tower 73%, Road 73%" made nothing, each just under its scene's bar. For the broad
+     * scenes a label up to [CORROBORATE_MARGIN] under the bar counts when a second, different label of
+     * the same place is at least [CORROBORATE_MIN]: two agreeing labels are surer than one alone.
+     */
+    private val CONTEXT: Map<SmartScene, Set<String>> = mapOf(
+        SmartScene.SNOW_BEACH to setOf("sea", "ocean", "coast", "shore", "sand", "wave", "rock", "water", "vacation", "ski", "ice"),
+        SmartScene.BUILDING to setOf("architecture", "facade", "city", "town", "road", "street", "plaza", "landmark"),
+        SmartScene.LANDSCAPE to setOf("nature", "valley", "rock", "grass", "tree", "plain", "prairie", "mountain range", "highland"),
+    )
+    const val CORROBORATE_MARGIN: Float = 0.06f
+    const val CORROBORATE_MIN: Float = 0.7f
+
     /** Labels that mean "an ordinary surface or thing", which out-vote a doubtful pet, food or stage. */
     private val PLAIN: Set<String> = setOf(
         "floor", "flooring", "tile", "tiles", "wall", "bathroom", "room", "textile", "pattern", "wood", "metal", "concrete",
@@ -123,8 +137,14 @@ object SceneTaxonomy {
             val top = mine.firstOrNull() ?: continue
             val score = if (top.first in WEAK) top.second * WEAK_FACTOR else top.second
             if (score < rule.min) {
-                notes += "${scene.title.lowercase()} ${top.first} ${pct(top.second)} below ${pct(rule.min)}"
-                continue
+                val context = CONTEXT[scene].orEmpty()
+                val second = (mine.drop(1) + hits.filter { it.first in context && it.first != top.first }).maxOfOrNull { it.second } ?: 0f
+                val corroborated = top.first !in WEAK && score >= rule.min - CORROBORATE_MARGIN && second >= CORROBORATE_MIN
+                if (!corroborated) {
+                    notes += "${scene.title.lowercase()} ${top.first} ${pct(top.second)} below ${pct(rule.min)}"
+                    continue
+                }
+                notes += "${scene.title.lowercase()} ${top.first} ${pct(top.second)} backed by a second label ${pct(second)}"
             }
             if (rule.needsSupport && score < rule.strong) {
                 val backing = BACKING[scene].orEmpty()

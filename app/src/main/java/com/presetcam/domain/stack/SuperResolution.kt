@@ -77,6 +77,79 @@ object SuperResolution {
     fun align(referenceLuma: Plane, frame: ArgbFrame, scale: Int = ALIGN_SCALE): OffsetField =
         Aligner.align(referenceLuma, frame.luma(scale), scale)
 
+    /**
+     * R 1.23.24 (phone run 20261225_191955, 0.6x lens): frames that agree with the reference on
+     * less than this share of the pixels added no measured detail, so the 25 MP output was the
+     * reference blown up 1.4x: soft and blotchy at 100%, bigger and slower to save. Such a result
+     * is brought back to the frames' own size, keeping the merge's noise gain.
+     */
+    const val MIN_AGREEMENT: Float = 0.75f
+
+    /** True when [result] holds real extra detail at its larger size. */
+    fun keepsLargeSize(result: Result): Boolean = result.meanAgreement >= MIN_AGREEMENT
+
+    /**
+     * [frame] made [w]×[h] (smaller) by area averaging: every source pixel counts by how much of
+     * it falls inside each output pixel, so the downscale neither aliases nor softens more than
+     * it must. Rows are shared out over [threads].
+     */
+    fun shrink(frame: ArgbFrame, w: Int, h: Int, threads: Int = 1): ArgbFrame {
+        require(w in 1..frame.width && h in 1..frame.height)
+        if (w == frame.width && h == frame.height) return frame
+        val sx = frame.width.toDouble() / w
+        val sy = frame.height.toDouble() / h
+        val out = IntArray(w * h)
+        val src = frame.pixels
+        val sw = frame.width
+        fun rows(from: Int, to: Int) {
+            for (y in from until to) {
+                val y0 = y * sy
+                val y1 = y0 + sy
+                for (x in 0 until w) {
+                    val x0 = x * sx
+                    val x1 = x0 + sx
+                    var r = 0.0
+                    var g = 0.0
+                    var b = 0.0
+                    var a = 0.0
+                    var yy = floor(y0).toInt()
+                    while (yy < y1 && yy < frame.height) {
+                        val wy = min(y1, yy + 1.0) - max(y0, yy.toDouble())
+                        var xx = floor(x0).toInt()
+                        while (xx < x1 && xx < sw) {
+                            val wt = wy * (min(x1, xx + 1.0) - max(x0, xx.toDouble()))
+                            val p = src[yy * sw + xx]
+                            r += wt * ((p shr 16) and 0xFF)
+                            g += wt * ((p shr 8) and 0xFF)
+                            b += wt * (p and 0xFF)
+                            a += wt
+                            xx++
+                        }
+                        yy++
+                    }
+                    val k = if (a > 0.0) 1.0 / a else 0.0
+                    out[y * w + x] = (0xFF shl 24) or
+                        ((r * k + 0.5).toInt().coerceIn(0, 255) shl 16) or
+                        ((g * k + 0.5).toInt().coerceIn(0, 255) shl 8) or
+                        (b * k + 0.5).toInt().coerceIn(0, 255)
+                }
+            }
+        }
+        val n = threads.coerceIn(1, h)
+        if (n == 1) {
+            rows(0, h)
+        } else {
+            val pool = Executors.newFixedThreadPool(n)
+            try {
+                val step = ceil(h.toDouble() / n).toInt()
+                (0 until n).map { i -> pool.submit(Callable { rows(i * step, min(h, (i + 1) * step)) }) }.forEach { it.get() }
+            } finally {
+                pool.shutdown()
+            }
+        }
+        return ArgbFrame(w, h, out)
+    }
+
     /** Luma block size alignment runs on. */
     const val ALIGN_SCALE: Int = 2
 

@@ -310,13 +310,22 @@ class StackProcessor(
         progress("Super-resolution")
         val sigma = FrameStats.noiseSigma(reference.luma(1)) * 255f
         // Four strips at a time: each holds about 12 MB of accumulators, and the heap is capped at 512 MB.
-        val result = SuperResolution.merge(reference, others, scale, sigma, threads = strips)
-        val note = String.format(java.util.Locale.US, "Super-resolution %.1f× from %d frames (lab)", scale, result.framesUsed)
+        val merged = SuperResolution.merge(reference, others, scale, sigma, threads = strips)
+        val splatted = System.currentTimeMillis()
+        // Too little agreement: no measured detail at the larger size, so keep the frames' own size.
+        val keepLarge = SuperResolution.keepsLargeSize(merged)
+        val frame = if (keepLarge) merged.frame else SuperResolution.shrink(merged.frame, reference.width, reference.height, THREADS)
+        val note = if (keepLarge) {
+            String.format(java.util.Locale.US, "Super-resolution %.1f× from %d frames (lab)", scale, merged.framesUsed)
+        } else {
+            "Merged ${merged.framesUsed} frames at the lens's own size: they lined up too little for more detail"
+        }
         diagnostics.event(
             TAG,
-            "$note, agreement ${(result.meanAgreement * 100).toInt()}%, align ${aligned - started} ms, splat ${System.currentTimeMillis() - aligned} ms",
+            "$note, agreement ${(merged.meanAgreement * 100).toInt()}%, align ${aligned - started} ms, splat ${splatted - aligned} ms" +
+                if (keepLarge) "" else ", shrink ${System.currentTimeMillis() - splatted} ms",
         )
-        Merged(result.frame, shots[referenceIndex], note, StackPipeline.Output(result.frame, referenceIndex, result.framesUsed, result.meanAgreement, note))
+        Merged(frame, shots[referenceIndex], note, StackPipeline.Output(frame, referenceIndex, merged.framesUsed, merged.meanAgreement, note))
     }
 
     private suspend fun fuse(shots: List<Shot>, progress: (String) -> Unit): Merged {

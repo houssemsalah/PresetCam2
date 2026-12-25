@@ -90,4 +90,24 @@ class SuperResolutionTest {
         assertTrue(4080L * big * 3060 * big <= SuperResolution.MAX_OUTPUT_PIXELS * 1.001)
         assertEquals(1f, SuperResolution.scaleFor(8000, 6000), 1e-6f)
     }
+
+    @Test
+    fun shrinkAveragesByAreaAndKeepsFlatColour() {
+        val flat = ArgbFrame(14, 7, IntArray(98) { 0xFF336699.toInt() })
+        val small = SuperResolution.shrink(flat, 10, 5, threads = 2)
+        assertEquals(10, small.width)
+        assertEquals(5, small.height)
+        small.pixels.forEach { assertEquals(0xFF336699.toInt(), it) }
+        // Black and white columns average to grey.
+        val stripes = ArgbFrame(4, 2, IntArray(8) { if (it % 2 == 0) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() })
+        val grey = SuperResolution.shrink(stripes, 2, 1)
+        grey.pixels.forEach { assertEquals(128, (it shr 8) and 0xFF) }
+    }
+
+    @Test
+    fun lowAgreementIsNotKeptLarge() {
+        val f = ArgbFrame(2, 2, IntArray(4))
+        assertEquals(false, SuperResolution.keepsLargeSize(SuperResolution.Result(f, 3, 0.65f)))
+        assertEquals(true, SuperResolution.keepsLargeSize(SuperResolution.Result(f, 3, 0.84f)))
+    }
 }

@@ -24,6 +24,19 @@ class SceneRecognizerTest {
     }
 
     @Test
+    fun `a label just under its bar counts when a second label of the same place agrees`() {
+        // Phone run 20261225_191955: coast and town hall made nothing.
+        val coast = labels("Rock" to 0.87f, "Beach" to 0.79f, "Branch" to 0.78f, "Bird" to 0.67f, "Vacation" to 0.65f, "Sky" to 0.56f)
+        assertEquals(SmartScene.SNOW_BEACH, SceneTaxonomy.classify(coast, noFaces))
+        val townHall = labels("Crowd" to 0.89f, "Road" to 0.73f, "Building" to 0.73f, "Tower" to 0.73f, "Leisure" to 0.67f, "Sky" to 0.56f)
+        assertEquals(SmartScene.BUILDING, SceneTaxonomy.classify(townHall, noFaces))
+        // Alone, or too far under the bar, still nothing.
+        assertNull(SceneTaxonomy.classify(labels("Beach" to 0.79f), noFaces))
+        assertNull(SceneTaxonomy.classify(labels("Building" to 0.70f, "Tower" to 0.71f), noFaces))
+        assertNull(SceneTaxonomy.classify(labels("Building" to 0.74f, "Road" to 0.6f), noFaces))
+    }
+
+    @Test
     fun `a sunset over a landscape is a sunset`() {
         assertEquals(SmartScene.SUNSET, SceneTaxonomy.classify(labels("Mountain" to 0.85f, "Sunset" to 0.84f), noFaces))
     }

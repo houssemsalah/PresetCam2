@@ -1843,7 +1843,10 @@ private fun NoticesDialog(lines: List<String>, onEditPreset: () -> Unit, onDismi
 private fun lensFacts(state: CameraUiState): List<InfoFact> = buildList {
     state.active?.lockedLensId?.let { id ->
         val lens = state.capabilities?.lenses?.firstOrNull { it.id == id }
-        add(InfoFact(lens?.let { "${LensMap.label(it.zoomBase)}x lens locked" } ?: "Lens $id locked"))
+        // R 1.23.24 (phone self-test UX-CAM-TEXT): "1x lens locked" didn't fit its box; the short
+        // label shows and the full words are spoken.
+        val name = lens?.let { "${LensMap.label(it.zoomBase)}x" } ?: "Lens $id"
+        add(InfoFact("$name lock", spoken = "$name lens locked"))
     }
     if (state.closeUp) add(InfoFact("Close-up", lit = true))
 }

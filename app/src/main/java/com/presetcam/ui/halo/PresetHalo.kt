@@ -8,12 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -325,9 +327,14 @@ internal fun HaloName(
     val style = remember(preset) { PresetStyles.of(preset) }
     val shadow = PhotoShadow
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        // R 1.23.24 (phone self-test UX-CAM-TAP / UX-CAM-OVERLAP): the tap area ran the full width
+        // at 30 dp high, under the 48 dp minimum and over the strength chip at its right. The side
+        // room now sits outside the tap area and the area is at least 48 dp high.
         Column(
             Modifier
                 .fillMaxWidth()
+                .padding(horizontal = if (strength != null) NAME_SIDE_ROOM else 16.dp)
+                .heightIn(min = 48.dp)
                 .clickable(role = Role.Button, onClickLabel = "Show presets", onClick = onOpen)
                 .testTag("preset_name")
                 .semantics(mergeDescendants = true) {
@@ -339,8 +346,9 @@ internal fun HaloName(
                     alpha = 1f - state.turning
                     translationX = -off * NAME_TRAVEL.toPx()
                 }
-                .padding(horizontal = if (strength != null) NAME_SIDE_ROOM else 56.dp, vertical = 2.dp),
+                .padding(horizontal = if (strength != null) 0.dp else 40.dp, vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 preset.name,
