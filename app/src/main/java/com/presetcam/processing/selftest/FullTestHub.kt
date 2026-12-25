@@ -76,7 +76,7 @@ class FullTestHub(
 
     private val develop = DevelopEngine(diagnostics)
     private val models = ModelStore(context, diagnostics)
-    private val editor by lazy { PhotoEditor(context, models, DeviceProfiler(context), diagnostics) }
+    private val editor by lazy { PhotoEditor(context, models, DeviceProfiler(context), diagnostics, allowDownloads = false) }
     private val pictures = Mutex()
     private var chart: Picture? = null
     private var samples: List<Picture>? = null

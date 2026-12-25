@@ -129,7 +129,8 @@ jobs:
           # The phone APK must install over the debug one (same package and key) and not be debuggable.
           FAST=app/build/outputs/apk/fast/app-fast.apk
           "$BT/apksigner" verify --print-certs "$FAST" | grep -F "$("$BT/apksigner" verify --print-certs "$APK" | grep SHA-256)"
-          "$BT/aapt2" dump badging "$FAST" | grep -q "package: name='com.presetcam.debug'"
+          PKG=$("$BT/aapt2" dump badging "$APK" | grep -o "package: name='[^']*'")
+          "$BT/aapt2" dump badging "$FAST" | grep -qF "$PKG"
           if "$BT/aapt2" dump badging "$FAST" | grep -q application-debuggable; then echo "fast APK is debuggable"; exit 1; fi
 
       - name: Upload APKs

@@ -102,6 +102,8 @@ class PhotoEditor(
     private val store: ModelStore,
     private val profiler: DeviceProfiler,
     private val diagnostics: DiagnosticsLog,
+    /** False for the self-test, which promises never to download: a missing mask model is reported, not fetched. */
+    private val allowDownloads: Boolean = true,
 ) : Closeable {
     private val aiExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "presetcam-ai") }
     private val aiThread = aiExecutor.asCoroutineDispatcher()
@@ -118,7 +120,11 @@ class PhotoEditor(
      * picked. Null when it is ready, otherwise why not.
      */
     suspend fun prepareArea(area: EditArea, progress: (Float) -> Unit = {}): String? =
-        if (area.isAi) segmenter.prepare(area.kinds, progress) else null
+        if (area.isAi) prepareMasks(area.kinds, progress) else null
+
+    /** [SegmentationRunner.prepare], or, where downloads are off, a note when a model isn't on the phone. */
+    private suspend fun prepareMasks(kinds: Collection<com.presetcam.domain.mask.SegmentKind>, progress: (Float) -> Unit = {}): String? =
+        if (allowDownloads) segmenter.prepare(kinds, progress) else NO_DOWNLOAD
 
     init {
         com.presetcam.ai.NpuSupport.init(context)
@@ -372,7 +378,7 @@ class PhotoEditor(
         val kind = com.presetcam.domain.mask.SegmentKind.PEOPLE
         return runCatching {
             segmenter.planes(base, listOf(kind))[kind]
-                ?: if (segmenter.prepare(listOf(kind)) == null) segmenter.planes(base, listOf(kind))[kind] else null
+                ?: if (prepareMasks(listOf(kind)) == null) segmenter.planes(base, listOf(kind))[kind] else null
         }.onFailure { diagnostics.warn(TAG, "People mask unavailable: ${it.message.orEmpty()}") }.getOrNull()
     }
 
@@ -587,7 +593,7 @@ class PhotoEditor(
         var problem: String? = null
         val subject = segmenter.planes(base, listOf(kind))[kind]
             ?: run {
-                problem = segmenter.prepare(listOf(kind))
+                problem = prepareMasks(listOf(kind))
                 if (problem == null) segmenter.planes(base, listOf(kind))[kind] else null
             }
             // No mask model, or it found no one: the faces the editor finds itself mark the person.
@@ -1043,6 +1049,8 @@ class PhotoEditor(
     }
 
     companion object {
+        /** Why an AI mask was skipped where downloads are off (the self-test). */
+        const val NO_DOWNLOAD: String = "The mask model isn't on this phone (the self-test never downloads)"
         private const val TAG = "Editor"
         private const val GAINMAP_PROBE_SIDE = 2048
         private const val FILL_MIN_CONTEXT = 96
