@@ -23,6 +23,9 @@ import com.presetcam.domain.Look
  * @property highlightHue / highlightAmount split toning colour pushed into the highlights.
  * @property balance moves the split between shadows (-1) and highlights (1).
  * @property mono channel weights for black and white (summing to 1), or null for colour.
+ * @property monoStops for black and white: exposure change per colour band, in stops, as a coloured
+ *   filter on black-and-white film gives (a red filter lightens reds, darkens blues). Applied to the
+ *   [mono] grey in proportion to how coloured the source is, so greys and pale colours stay put.
  * @property skin 0..1, how firmly skin keeps its own hue and colour amount.
  * @property grain film grain the look adds (same scale as the Grain control).
  */
@@ -43,11 +46,13 @@ data class LookRecipe(
     val highlightAmount: Float = 0f,
     val balance: Float = 0f,
     val mono: FloatArray? = null,
+    val monoStops: FloatArray? = null,
     val skin: Float = 1f,
     val grain: Float = 0f,
 ) {
     init {
         require(hue.size == BANDS && bandSaturation.size == BANDS && bandLuminance.size == BANDS) { "8 bands expected" }
+        require(monoStops == null || (mono != null && monoStops.size == BANDS)) { "mono stops need mono weights and 8 bands" }
     }
 
     /** True when the look turns colours: white balance, tint, per-band hue or split toning. */
@@ -90,11 +95,11 @@ object LookRecipes {
             curve = s(1.0f, 0f, 1f, 0.45f), chromaFollow = 0.8f, saturation = 1.2f, vibrance = 0.15f, temp = 0.06f,
             hue = b(0f, -2f, -6f, 6f, 4f, -4f, 0f, 0f),
             bandSaturation = b(0.12f, 0.04f, 0.05f, 0.1f, 0.12f, 0.18f, 0.05f, 0.05f),
-            bandLuminance = b(0f, 0f, 0f, -0.02f, -0.02f, -0.04f, 0f, 0f),
+            bandLuminance = b(0f, 0f, 0f, -0.02f, -0.02f, -0.02f, 0f, 0f),
             shadowHue = 250f, shadowAmount = 0.012f, highlightHue = 70f, highlightAmount = 0.008f,
         ),
         Look.BRIGHT to LookRecipe(
-            curve = p(0f, 0.035f, 0.25f, 0.33f, 0.5f, 0.62f, 0.75f, 0.86f, 1f, 0.99f), temp = -0.12f, saturation = 0.94f, vibrance = 0.06f,
+            curve = p(0f, 0.012f, 0.1f, 0.125f, 0.25f, 0.315f, 0.5f, 0.62f, 0.75f, 0.86f, 1f, 0.99f), temp = -0.12f, saturation = 0.94f, vibrance = 0.06f,
             hue = b(0f, 2f, -6f, 18f, -6f, -10f, 0f, 0f),
             bandSaturation = b(0f, 0.02f, -0.15f, -0.3f, -0.15f, -0.12f, 0f, 0f),
             bandLuminance = b(0f, 0.03f, 0.03f, 0.04f, 0.04f, 0.05f, 0f, 0f),
@@ -144,14 +149,17 @@ object LookRecipes {
         Look.FLAT_LOG to LookRecipe(
             curve = p(0f, 0.13f, 0.25f, 0.32f, 0.5f, 0.5f, 0.75f, 0.67f, 1f, 0.86f), saturation = 0.72f, chromaFollow = 0.3f, skin = 0f,
         ),
+        // Food: clean, near-neutral whites (plates, cups, crema stay white), rich reds, oranges and
+        // yellows that read ripe, greens nudged fresh, and blues and purples calmed, since they read
+        // cold on a plate. That last part also keeps it apart from Vivid pop, which lifts blues.
         Look.FRESH_FOOD to LookRecipe(
-            temp = 0.18f, tint = -0.02f, curve = p(0f, 0f, 0.2f, 0.19f, 0.5f, 0.56f, 0.8f, 0.86f, 1f, 1f), saturation = 1.12f, vibrance = 0.3f, chromaFollow = 0.8f,
-            hue = b(4f, 2f, -6f, -12f, 0f, 0f, 0f, 0f),
-            bandSaturation = b(0.25f, 0.28f, 0.22f, 0.2f, 0f, -0.1f, 0f, 0.12f),
-            bandLuminance = b(0.01f, 0.04f, 0.05f, 0.01f, 0f, 0f, 0f, 0f),
+            temp = 0.1f, tint = -0.02f, curve = p(0f, 0f, 0.2f, 0.19f, 0.5f, 0.56f, 0.8f, 0.86f, 1f, 1f), saturation = 1.1f, vibrance = 0.3f, chromaFollow = 0.8f,
+            hue = b(4f, 4f, -8f, -12f, 0f, 0f, 0f, 0f),
+            bandSaturation = b(0.3f, 0.32f, 0.26f, 0.2f, -0.1f, -0.25f, -0.2f, 0.1f),
+            bandLuminance = b(0.01f, 0.05f, 0.06f, 0.01f, 0f, -0.01f, 0f, 0f),
         ),
         Look.SOFT_PASTEL to LookRecipe(
-            curve = p(0f, 0.09f, 0.25f, 0.33f, 0.5f, 0.58f, 0.78f, 0.84f, 1f, 0.95f), saturation = 0.78f, chromaFollow = 0.4f, tint = 0.06f,
+            curve = p(0f, 0.045f, 0.12f, 0.165f, 0.25f, 0.315f, 0.5f, 0.58f, 0.78f, 0.84f, 1f, 0.95f), saturation = 0.78f, chromaFollow = 0.4f, tint = 0.06f,
             hue = b(0f, 4f, -8f, 22f, 4f, -10f, 0f, 0f),
             bandSaturation = b(-0.05f, -0.05f, -0.15f, -0.25f, -0.05f, -0.1f, 0.05f, 0.1f),
             bandLuminance = b(0f, 0.03f, 0.04f, 0.05f, 0.04f, 0.05f, 0.03f, 0.03f),
@@ -168,7 +176,14 @@ object LookRecipes {
             curve = s(1.0f, 0f, 0.97f, 0.48f), saturation = 0.5f, chromaFollow = 0.2f,
             shadowHue = 230f, shadowAmount = 0.012f, highlightHue = 90f, highlightAmount = 0.004f, grain = 0.1f, skin = 0.6f,
         ),
-        Look.MONO_RED to LookRecipe(mono = floatArrayOf(0.75f, 0.25f, 0f), curve = s(0.9f, 0f, 1f, 0.5f), grain = 0.14f),
+        // Red-filter black and white built as a colour filter on luminance, the way Lightroom's and
+        // Capture One's mixers work: reds and oranges up to about a stop, blues and greens down, so
+        // a red cup turns light grey with its shading kept instead of near white. A 75% red-channel
+        // mix rode on the channel that is noisiest and most often clipped.
+        Look.MONO_RED to LookRecipe(
+            mono = REC709, monoStops = b(0.9f, 0.65f, 0.3f, -0.45f, -0.7f, -1.0f, -0.5f, 0.35f),
+            curve = s(0.9f, 0f, 1f, 0.5f), grain = 0.14f,
+        ),
         Look.TONED_MONO to LookRecipe(mono = REC709, curve = p(0f, 0.05f, 0.25f, 0.24f, 0.5f, 0.5f, 0.75f, 0.76f, 1f, 0.97f), grain = 0.1f),
         Look.VIVID_POP to LookRecipe(
             curve = p(0f, 0f, 0.25f, 0.29f, 0.5f, 0.59f, 0.75f, 0.84f, 1f, 1f), saturation = 1.28f, vibrance = 0.35f, chromaFollow = 0.7f, temp = -0.16f,

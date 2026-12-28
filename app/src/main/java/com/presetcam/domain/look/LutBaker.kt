@@ -115,15 +115,20 @@ object LutBaker {
         val srcL = lab[0]
         val srcC = hypot(lab[1], lab[2])
         val srcH = LookColor.hueDegrees(lab[1], lab[2])
-        val knee = kneeFor(maxOf(lr, maxOf(lg, lb)))
-        val top = topFor(knee)
+        val top = gamutTopFor(maxOf(lr, maxOf(lg, lb)))
 
         lr *= p.gains[0]
         lg *= p.gains[1]
         lb *= p.gains[2]
         val mono = rec.mono
         if (mono != null) {
-            val grey = lr * mono[0] + lg * mono[1] + lb * mono[2]
+            var grey = lr * mono[0] + lg * mono[1] + lb * mono[2]
+            rec.monoStops?.let { stops ->
+                bandWeights(srcH, p.weights)
+                var ev = 0.0
+                for (i in 0 until LookRecipe.BANDS) ev += p.weights[i] * stops[i]
+                grey *= Math.pow(2.0, ev * LookColor.smoothstep(0.0, MONO_FULL_CHROMA, srcC))
+            }
             lr = grey
             lg = grey
             lb = grey
@@ -155,7 +160,13 @@ object LutBaker {
         }
         h += dh * chromaWeight
         c *= 1.0 + ds
-        lL += dl * chromaWeight
+        // A band's lightness step is sized for mid-tones. Darkening scales with lightness below
+        // BAND_LUM_REF, as an exposure change would: as a flat offset it was a third of a dark blue's
+        // lightness and crushed dark blues (Rich contrast, Night tungsten). Lightening fades out in the
+        // shadows, where it would only lift one colour's shadows above the neutrals beside them
+        // (Bright & airy's blue and green shadows) and veil their noise.
+        val toneWeight = if (dl < 0.0) minOf(1.0, lL / BAND_LUM_REF) else LookColor.smoothstep(BAND_LIFT_FROM, BAND_LUM_REF, lL)
+        lL += dl * chromaWeight * toneWeight
 
         // Saturation, then vibrance (more on muted colours).
         c *= rec.saturation
@@ -222,31 +233,50 @@ object LutBaker {
             }
         }
 
-        // Back to RGB. Highlight shoulder: a bright pale colour that a warm or bright look pushes
-        // past white (a lit wall, a white shirt) is compressed channel by channel into the top of
-        // the range, as film's shoulder does, instead of being cut flat at 255. Measured on the
-        // phone run's indoor selfie: Golden, Bright, Fresh food and Soft glow had left a quarter to
-        // almost half of the frame with a channel at 254 or more, a flat peach or white wall.
-        // Blown whites (held above) keep their 255. Skin, and pale warm surfaces that read as skin
-        // (a cream wall), take a hue-exact shoulder instead: the whole colour is scaled so its
-        // brightest channel follows the curve, since a per-channel shoulder turns bright skin
-        // towards yellow.
-        if (mono == null && hold < 1.0) {
+        // Back to RGB. Highlight ceiling, measured against the photo's own headroom: a look may use
+        // part of the room a channel has left above it, never all of it, so a pale colour a warm or
+        // bright look pushes past white (a cream wall at R 248, a white shirt, coffee crema) keeps its
+        // gradation instead of going flat at 255. Up to CEIL_EXACT of the room the look is exact; past
+        // it the push rolls off towards CEIL_MAX of the room. Working in display terms keeps the room
+        // in output levels, and keeps the top lattice cell of the 33-point LUT (source 247..255) a
+        // slope rather than a jump to 255 when the GPU interpolates. Blown channels (room 0) keep 255.
+        // Skin, and pale warm surfaces that read as skin, take the hue-exact form: the whole change is
+        // scaled by one factor, since a per-channel ceiling turns bright skin towards yellow.
+        var outR: Double
+        var outG: Double
+        var outB: Double
+        if (mono == null) {
             toLinear(lL, a, bb, top, tmp)
-            val k = 1.0 - hold
-            val m = maxOf(tmp[0], maxOf(tmp[1], tmp[2]))
-            val scale = if (m > knee) shoulder(m, knee, top) / m else 1.0
-            for (i in 0..2) {
-                val perChannel = shoulder(tmp[i], knee, top)
-                val wanted = perChannel + skinHold * (tmp[i] * scale - perChannel)
-                tmp[i] += k * (wanted - tmp[i])
+            val wr = encodeExt(tmp[0])
+            val wg = encodeExt(tmp[1])
+            val wb = encodeExt(tmp[2])
+            val pr = ceiling(r, wr)
+            val pg = ceiling(g, wg)
+            val pb = ceiling(b, wb)
+            if (skinHold > 0.0) {
+                var lambda = 1.0
+                lambda = minOf(lambda, shrink(r, wr, pr))
+                lambda = minOf(lambda, shrink(g, wg, pg))
+                lambda = minOf(lambda, shrink(b, wb, pb))
+                outR = pr + skinHold * (r + lambda * (wr - r) - pr)
+                outG = pg + skinHold * (g + lambda * (wg - g) - pg)
+                outB = pb + skinHold * (b + lambda * (wb - b) - pb)
+            } else {
+                outR = pr
+                outG = pg
+                outB = pb
             }
         } else {
+            // Black and white: a filtered grey can't be brighter than the source's brightest channel (no
+            // mix of channels is), so the same ceiling holds it under that channel's room. A red cup lit
+            // to near white by a red filter keeps its shading.
             toLinear(lL, a, bb, 1.0, tmp)
+            val y = LookColor.srgbEncode((tmp[0] * R_W + tmp[1] * G_W + tmp[2] * B_W).coerceIn(0.0, 1.0))
+            val k = if (y > 1e-6) ceiling(maxOf(r, maxOf(g, b)), y) / y else 1.0
+            outR = LookColor.srgbEncode(tmp[0].coerceIn(0.0, 1.0)) * k
+            outG = LookColor.srgbEncode(tmp[1].coerceIn(0.0, 1.0)) * k
+            outB = LookColor.srgbEncode(tmp[2].coerceIn(0.0, 1.0)) * k
         }
-        var outR = LookColor.srgbEncode(tmp[0].coerceIn(0.0, 1.0))
-        var outG = LookColor.srgbEncode(tmp[1].coerceIn(0.0, 1.0))
-        var outB = LookColor.srgbEncode(tmp[2].coerceIn(0.0, 1.0))
         p.rgb?.let { (cr, cg, cb) ->
             outR = cr(outR)
             outG = cg(outG)
@@ -284,35 +314,66 @@ object LutBaker {
     }
 
     /**
-     * Linear-light shoulder: identity up to [SHOULDER_KNEE], then a rational curve with slope 1 at
-     * the knee that reaches 1.0 at [HEADROOM], so values up to the headroom keep their gradation.
-     * Pure white lands at about 0.96 linear (250 in 8 bits), the way the phones' own rendering
-     * keeps paper white just under the top.
+     * Room-relative highlight ceiling for one channel, display terms: [src] is the photo's value,
+     * [wanted] the look's. Darkening and any push within [CEIL_EXACT] of the room left above [src]
+     * pass unchanged; a larger push rolls off smoothly (slope 1 at the knee) towards [CEIL_MAX] of
+     * that room, so the output reaches 1.0 only where the photo already did.
      */
-    internal fun shoulder(v: Double, knee: Double = SHOULDER_KNEE, top: Double = HEADROOM): Double {
-        if (v <= knee) return v
-        val room = 1.0 - knee
-        val reach = top - knee
-        if (room < 1e-6 || reach <= room + 1e-9) return minOf(v, 1.0)
-        val t = minOf(v, top) - knee
-        return knee + t / (1.0 + t * (reach - room) / (room * reach))
+    internal fun ceiling(src: Double, wanted: Double): Double {
+        if (wanted <= src) return wanted
+        val room = 1.0 - src
+        if (room <= 0.0) return 1.0
+        val x = (wanted - src) / room
+        if (x <= CEIL_EXACT) return wanted
+        val span = CEIL_MAX - CEIL_EXACT
+        return src + room * (CEIL_EXACT + span * kotlin.math.tanh((x - CEIL_EXACT) / span))
     }
 
-    /**
-     * Where the shoulder starts for a colour whose brightest source channel is [srcMax] (linear):
-     * never below its own brightness, so a look that leaves a colour alone (Natural, or a channel
-     * the look didn't lift) never has it pulled down.
-     */
-    internal fun kneeFor(srcMax: Double): Double = maxOf(SHOULDER_KNEE, minOf(srcMax, 1.0))
+    /** The share of a channel's push ([wanted] - [src]) that its ceiling ([capped]) keeps; 1 when it was not pushed up. */
+    private fun shrink(src: Double, wanted: Double, capped: Double): Double {
+        val push = wanted - src
+        if (push <= 1e-9 || src >= 1.0) return 1.0
+        return ((capped - src) / push).coerceIn(0.0, 1.0)
+    }
 
-    /** Headroom that goes with [knee]: the full [HEADROOM] at the usual knee, none at white. */
-    internal fun topFor(knee: Double): Double = 1.0 + (HEADROOM - 1.0) * (1.0 - knee) / (1.0 - SHOULDER_KNEE)
+    /** sRGB encode that continues past 1.0 (and stays 0 below 0), so a push past white keeps its size. */
+    private fun encodeExt(v: Double): Double = when {
+        v <= 0.0 -> 0.0
+        v <= 1.0 -> LookColor.srgbEncode(v)
+        else -> 1.055 * Math.pow(v, 1.0 / 2.4) - 0.055
+    }
 
-    /** Linear value where the highlight shoulder starts (0.955 in display terms). */
-    const val SHOULDER_KNEE: Double = 0.9
+    /** OKLab lightness (about mid-grey) below which a band's lightness step shrinks in proportion. */
+    const val BAND_LUM_REF: Double = 0.55
 
-    /** Linear value a look may push a channel to before the shoulder brings it to 1.0. */
+    /** OKLab lightness below which a band's lightening step does nothing (deep shadows keep their level). */
+    const val BAND_LIFT_FROM: Double = 0.25
+
+    /** OKLab chroma from which a black-and-white look's colour filter ([LookRecipe.monoStops]) acts in full. */
+    const val MONO_FULL_CHROMA: Double = 0.12
+
+    /** Share of a channel's remaining room a look uses exactly, before the ceiling starts to roll off. */
+    const val CEIL_EXACT: Double = 0.3
+
+    /** Most of a channel's remaining room a look can ever use. */
+    const val CEIL_MAX: Double = 0.5
+
+    /** Linear value a look may push a channel to (gamut search) before the ceiling brings it back. */
     const val HEADROOM: Double = 1.25
+
+    /**
+     * How far past 1.0 (linear) a colour may be pushed before it loses chroma instead, for a colour whose
+     * brightest source channel is [srcMax]: the full [HEADROOM] up to 0.9, shrinking to none at white.
+     * A channel the photo already clipped has nothing above it, so a look that would push it further
+     * desaturates that colour towards white (hue and lightness kept) rather than shifting its hue by
+     * moving only the other channels; the ceiling then fits whatever room remains.
+     */
+    internal fun gamutTopFor(srcMax: Double): Double {
+        val k = srcMax.coerceIn(GAMUT_TOP_FULL, 1.0)
+        return 1.0 + (HEADROOM - 1.0) * (1.0 - k) / (1.0 - GAMUT_TOP_FULL)
+    }
+
+    private const val GAMUT_TOP_FULL = 0.9
 
     /** Share of the gamut's chroma reach below which added colour is kept exactly. */
     private const val ROLL_KNEE = 0.8
