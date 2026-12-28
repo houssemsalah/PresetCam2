@@ -47,6 +47,7 @@ import com.presetcam.domain.edit.RegionMask
 import com.presetcam.domain.edit.ToolKind
 import com.presetcam.domain.edit.ToolMode
 import com.presetcam.domain.image.Plane
+import com.presetcam.domain.retouch.SkinMaskStore
 import com.presetcam.domain.retouch.FaceLandmarks
 import com.presetcam.domain.retouch.RgbImage
 import java.io.Closeable
@@ -66,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -367,7 +369,7 @@ class PhotoEditor(
             reports += withContext(Dispatchers.Default) {
                 when {
                     step.needsFace && step.tool == EditTool.RELIGHT -> applyPortrait(bitmap, stepFaces, step, peopleFor(segmentBase))
-                    step.needsFace && step.tool == EditTool.CONTOUR -> applyPortrait(bitmap, stepFaces, step, skin = contourSkin(bitmap, stepFaces, step))
+                    step.needsFace && step.tool == EditTool.CONTOUR -> applyPortrait(bitmap, stepFaces, step, skin = contourSkin(segmentBase, bitmap, stepFaces, step))
                     step.needsFace -> applyPortrait(bitmap, stepFaces, step)
                     step.tool.kind == ToolKind.ADJUST -> applyAdjust(bitmap, stepFrame, step, segmentBase, segmentFrame)
                     step.tool.kind == ToolKind.RESHAPE -> applyLiquify(bitmap, stepFrame, step)
@@ -452,31 +454,72 @@ class PhotoEditor(
     }
 
     /**
-     * Face and body skin (Selfie Multiclass) for Contour, run on each face's own crop so the face
-     * fills the model's input instead of a few dozen of its pixels. A face whose mask can't be had
-     * (model not on the phone and downloads off, or no connection) is left out, and Contour then
-     * finds skin by colour and says so in its note.
+     * A photo's identity for the skin store: the same bitmap object with unchanged pixels. Held
+     * weakly, so a kept mask never keeps a photo alive, and two photos can never share masks.
      */
-    private suspend fun contourSkin(bitmap: Bitmap, faces: List<FaceLandmarks>, step: EditStep): Map<FaceLandmarks, PortraitTools.SkinParts> {
+    private class PhotoRef(bitmap: Bitmap) {
+        private val ref = java.lang.ref.WeakReference(bitmap)
+        private val generation = bitmap.generationId
+        private val hash = System.identityHashCode(bitmap)
+        override fun equals(other: Any?): Boolean {
+            if (other !is PhotoRef) return false
+            val mine = ref.get() ?: return false
+            return mine === other.ref.get() && generation == other.generation
+        }
+        override fun hashCode(): Int = hash * 31 + generation
+    }
+
+    /** Face and body skin per face crop, kept for the editing session (see [SkinMaskStore]). */
+    private val skinMasks = SkinMaskStore()
+    private val skinMasksLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Face and body skin (Selfie Multiclass) for Contour. The model runs on each face's own crop of
+     * the unedited photo [base], so the face fills the model's input instead of a few dozen of its
+     * pixels, and only once per face per editing session: every later render (each slider move)
+     * reads the kept masks. Where two faces' crops overlap, the larger mask value is used. A face
+     * whose mask can't be had (model not on the phone and downloads off, or no connection) is left
+     * out, and Contour then finds skin by colour and says so in its note.
+     */
+    private suspend fun contourSkin(base: Bitmap, bitmap: Bitmap, faces: List<FaceLandmarks>, step: EditStep): Map<FaceLandmarks, PortraitTools.SkinParts> {
         val faceKind = com.presetcam.domain.mask.SegmentKind.FACE_SKIN
         val bodyKind = com.presetcam.domain.mask.SegmentKind.BODY_SKIN
         val kinds = listOf(faceKind, bodyKind)
+        val key = PhotoRef(base)
+        val sx = base.width.toFloat() / bitmap.width
+        val sy = base.height.toFloat() / bitmap.height
+        val regions = faces.mapNotNull { f -> portraitRegion(bitmap, f, step)?.let { f to it } }
+        fun baseCrop(r: Region): SkinMaskStore.Crop {
+            val left = (r.left * sx).toInt().coerceIn(0, base.width - 1)
+            val top = (r.top * sy).toInt().coerceIn(0, base.height - 1)
+            val right = ((r.left + r.width) * sx).roundToInt().coerceIn(left + 1, base.width)
+            val bottom = ((r.top + r.height) * sy).roundToInt().coerceIn(top + 1, base.height)
+            return SkinMaskStore.Crop(left, top, right - left, bottom - top)
+        }
         val out = HashMap<FaceLandmarks, PortraitTools.SkinParts>()
-        var ready = true
-        for (face in faces) {
-            val r = portraitRegion(bitmap, face, step) ?: continue
-            val crop = Bitmap.createBitmap(bitmap, r.left, r.top, r.width, r.height)
-            try {
-                val planes = runCatching {
-                    segmenter.planes(crop, kinds).takeIf { faceKind in it }
-                        ?: if (ready && prepareMasks(kinds) == null) segmenter.planes(crop, kinds) else { ready = false; emptyMap() }
-                }.onFailure { diagnostics.warn(TAG, "Skin mask unavailable for Contour: ${it.message.orEmpty()}") }.getOrNull().orEmpty()
-                val whole = Region(0, 0, r.width, r.height)
-                val skin = planes[faceKind] ?: continue
-                out[face] = PortraitTools.SkinParts(cropPlane(skin, crop, whole), planes[bodyKind]?.let { cropPlane(it, crop, whole) })
-            } finally {
-                segmenter.forget()
-                crop.recycle()
+        skinMasksLock.withLock {
+            var ready = true
+            val started = System.nanoTime()
+            val before = skinMasks.runs
+            skinMasks.ensure(key, base.width, base.height, regions.map { baseCrop(it.second) }) { c ->
+                val crop = Bitmap.createBitmap(base, c.left, c.top, c.width, c.height)
+                try {
+                    val planes = runCatching {
+                        segmenter.planes(crop, kinds).takeIf { faceKind in it }
+                            ?: if (ready && prepareMasks(kinds) == null) segmenter.planes(crop, kinds) else { ready = false; emptyMap() }
+                    }.onFailure { diagnostics.warn(TAG, "Skin mask unavailable for Contour: ${it.message.orEmpty()}") }.getOrNull().orEmpty()
+                    planes[faceKind]?.let { SkinMaskStore.Entry(c, it, planes[bodyKind]) }
+                } finally {
+                    segmenter.forget()
+                    crop.recycle()
+                }
+            }
+            if (skinMasks.runs > before) {
+                diagnostics.event(TAG, "Contour skin masks: ${skinMasks.runs - before} face(s) in ${(System.nanoTime() - started) / 1_000_000} ms")
+            }
+            for ((face, r) in regions) {
+                val skin = skinMasks.skinFor(key, base.width, base.height, baseCrop(r), r.width, r.height) ?: continue
+                out[face] = PortraitTools.SkinParts(skin.face, skin.body)
             }
         }
         return out

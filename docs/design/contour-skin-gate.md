@@ -116,3 +116,25 @@ face19 (fallback path, hand-placed landmarks; the model can't run off the phone)
 side three stops down, the shadow side keeps its shade (1.23.27 lost 45% of it). Tiles:
 /mnt/project-files/presetcam/gate-1.23.28/contour-face19-plain-and-sidelit.jpg (not in the repo).
 The model path on real photos is checked on the emulator and the phone run.
+
+### Supervisor's six points on the note (applied)
+
+1. Hollow start: halfway between the eye line and the nose base (ML Kit NOSE_BOTTOM) when the
+   nose contour is there; a third of the way to the mouth otherwise (the same height on an average
+   face). Reach stays 55%, not 40%: from the skin's edge, the first 10% of the face width is inside
+   the silhouette ramp, and at 40% only a short blob was left.
+2. Pose: sin(yaw) from where the nose base (or the eyes' midpoint) sits between the outline's
+   sides; the far cheek's band width and strength are scaled by cos(yaw) (never below 0.6), the near
+   cheek keeps the full band. Test: a face turned 30 degrees gets far/near 0.83 (cos 30 = 0.87,
+   after the soft blur).
+3. Light strip shoulder: no lift above linear luminance 0.7, full below 0.5. Test: a nose highlight
+   at linear 0.85 has its 99th-percentile luma unchanged at 100 (limit +2 levels); face19 skin p99
+   229.7 before and after.
+4. Cost: the skin model runs once per face per photo for the editing session (SkinMaskStore in
+   PhotoEditor, on the unedited photo); every later render reads the kept masks. The runs and their
+   time go to the diagnostics log ("Contour skin masks: N face(s) in T ms") for the phone gate.
+   Overlapping face crops take the larger mask, never the sum (SkinMaskStoreTest).
+5. The kept masks are planes in photo coordinates, readable by the live Beauty preview (L1).
+6. Guided filter eps 1e-3 on 0..1 luma (about 0.032 squared). Mask tiles at the beard line, the cheek
+   against the wall and the sideburn: gate-1.23.28/contour-face19-skin-mask-tiles.jpg (colour
+   fallback; the hand-placed outline cuts the lips and forehead, not the mask).

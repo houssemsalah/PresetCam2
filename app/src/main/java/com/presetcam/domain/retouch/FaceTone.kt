@@ -147,16 +147,32 @@ object FaceTone {
         // mouth), at the skin's own edge, found by walking out along the eye line's direction: the
         // outline the phone finds often reaches past the cheek, and a hollow anchored on it would
         // sit on the wall's edge, where it is cut.
-        val tragus = down * (CONTOUR_TRAGUS * mouthBelow * width)
+        // The zygomatic arch meets the ear about halfway between the eye line and the nose base;
+        // without the nose contour, a third of the way to the mouth (the same height on an
+        // average face).
+        val nose = c.noseBottom.takeIf { it.isNotEmpty() }?.let { FaceContours.centroid(it) }
+        val level = nose?.let { 0.5f * belowOf(it) }?.takeIf { it > 0f && it < mouthBelow } ?: (CONTOUR_TRAGUS * mouthBelow)
+        val tragus = down * (level * width)
         val fromL = c.leftEyeCenter + tragus
         val fromR = c.rightEyeCenter + tragus
-        val earL = skinEdge(skin, fromL, if (sideOf(fromL) < 0f) axis * -1f else axis, width) ?: earPoint(oval, -1f, CONTOUR_TRAGUS * mouthBelow, ::sideOf, ::belowOf)
-        val earR = skinEdge(skin, fromR, if (sideOf(fromR) < 0f) axis * -1f else axis, width) ?: earPoint(oval, 1f, CONTOUR_TRAGUS * mouthBelow, ::sideOf, ::belowOf)
+        val earL = skinEdge(skin, fromL, if (sideOf(fromL) < 0f) axis * -1f else axis, width) ?: earPoint(oval, -1f, level, ::sideOf, ::belowOf)
+        val earR = skinEdge(skin, fromR, if (sideOf(fromR) < 0f) axis * -1f else axis, width) ?: earPoint(oval, 1f, level, ::sideOf, ::belowOf)
+        // Head turn: the far cheek is seen foreshortened, so its band is narrowed and lightened by
+        // cos(yaw), read from how far the nose (or the eyes' midpoint) sits off the outline's
+        // centre; the near cheek keeps the full band.
+        val centre = nose ?: (c.noseBridge.lastOrNull() ?: eyesMid)
+        val leftHalf = sideOf(centre) - oval.minOf { sideOf(it) }
+        val rightHalf = oval.maxOf { sideOf(it) } - sideOf(centre)
+        val sinYaw = ((rightHalf - leftHalf) / (rightHalf + leftHalf).coerceAtLeast(1e-3f)).coerceIn(-CONTOUR_MAX_SIN_YAW, CONTOUR_MAX_SIN_YAW)
+        val cosYaw = sqrt(1f - sinYaw * sinYaw)
+        val scaleL = if (sinYaw > 0f) cosYaw else 1f
+        val scaleR = if (sinYaw < 0f) cosYaw else 1f
         val cornerL = mouthPoly.minByOrNull { sideOf(it) } ?: mouth
         val cornerR = mouthPoly.maxByOrNull { sideOf(it) } ?: mouth
         val endL = earL + (cornerL - earL) * CONTOUR_HOLLOW_REACH
         val endR = earR + (cornerR - earR) * CONTOUR_HOLLOW_REACH
-        val half = CONTOUR_HOLLOW_WIDTH * 0.5f * width
+        val halfL = CONTOUR_HOLLOW_WIDTH * 0.5f * width * scaleL
+        val halfR = CONTOUR_HOLLOW_WIDTH * 0.5f * width * scaleR
         val shadeFace = Plane(w, h)
         val shadeJaw = Plane(w, h)
         val light = Plane(w, h)
@@ -167,8 +183,9 @@ object FaceTone {
             val side = sideOf(p)
             val below = belowOf(p)
             if (ovalMask.values[i] > 0f) {
-                val d = min(segmentDistance(p, earL, endL), segmentDistance(p, earR, endR))
-                val hollow = 1f - Raster.smoothstep(half, half * 2.2f, d)
+                val hollowL = scaleL * (1f - Raster.smoothstep(halfL, halfL * 2.2f, segmentDistance(p, earL, endL)))
+                val hollowR = scaleR * (1f - Raster.smoothstep(halfR, halfR * 2.2f, segmentDistance(p, earR, endR)))
+                val hollow = max(hollowL, hollowR)
                 // Temples: the sides of the upper face, above the brows.
                 val temple = CONTOUR_TEMPLE * Raster.smoothstep(0.24f, 0.36f, abs(side)) * (1f - Raster.smoothstep(browBelow - 0.06f, browBelow + 0.02f, below))
                 shadeFace.values[i] = max(hollow, temple)
@@ -188,7 +205,10 @@ object FaceTone {
         for (i in 0 until n) {
             val edge = Raster.smoothstep(edgeLow, 1f, min(skinCore.values[i], ovalCore.values[i]))
             val onFace = edge * skin.values[i]
-            var ev = a * (-CONTOUR_SHADE_EV * shadeSoft.values[i] * onFace + CONTOUR_LIGHT_EV * lightSoft.values[i] * onFace)
+            // The light strip has a shoulder: skin already near clipping (a shiny nose) isn't lifted.
+            val lin = LUMA_R * ColorMath.toLinear(image.r.values[i]) + LUMA_G * ColorMath.toLinear(image.g.values[i]) + LUMA_B * ColorMath.toLinear(image.b.values[i])
+            val shoulder = 1f - Raster.smoothstep(CONTOUR_LIGHT_SHOULDER_FROM, CONTOUR_LIGHT_SHOULDER_TO, lin)
+            var ev = a * (-CONTOUR_SHADE_EV * shadeSoft.values[i] * onFace + CONTOUR_LIGHT_EV * lightSoft.values[i] * onFace * shoulder)
             if (jawSoft != null && body != null) ev -= a * CONTOUR_SHADE_EV * jawSoft.values[i] * body.values[i] * (1f - skin.values[i])
             if (ev == 0f) continue
             val g = 2f.pow(ev)
@@ -495,6 +515,11 @@ object FaceTone {
 
     /** The hollow starts at this share of the way from the eye line down to the mouth (the tragus). */
     private const val CONTOUR_TRAGUS: Float = 0.3f
+    /** The far cheek's band is never narrowed below cos(asin(0.8)) = 0.6 of the near one. */
+    private const val CONTOUR_MAX_SIN_YAW: Float = 0.8f
+    /** The light strip lifts full below this linear luminance and not at all from the next. */
+    private const val CONTOUR_LIGHT_SHOULDER_FROM: Float = 0.5f
+    private const val CONTOUR_LIGHT_SHOULDER_TO: Float = 0.7f
     /** The cheekbone hollow runs from the outline by the ear this share of the way to the mouth corner (about the mid-pupil line; its outer part is inside the 10% edge ramp). */
     private const val CONTOUR_HOLLOW_REACH: Float = 0.55f
     /** Width of the hollow band, in face widths. */

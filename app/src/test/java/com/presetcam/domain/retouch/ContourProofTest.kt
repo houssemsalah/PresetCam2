@@ -219,4 +219,68 @@ class ContourProofTest {
         val modelled = PortraitTools.apply(portrait(false), face, EditStep(EditTool.CONTOUR, 60), skin = PortraitTools.SkinParts(truth.copy(), null))
         assertEquals(null, modelled.note)
     }
+
+    /**
+     * Shiny skin: a highlight on the nose bridge, already near clipping (linear 0.85), is not
+     * made louder by the light strip: its 99th-percentile luma rises at most 2 levels at 100.
+     */
+    @Test
+    fun aShinyNoseIsNotLiftedFurther() {
+        for (model in listOf(true, false)) {
+            val before = portrait(false)
+            val spot = ArrayList<Int>()
+            for (y in 0 until size) for (x in 0 until size) {
+                val dx = (x - 200f) / 9f
+                val dy = (y - 225f) / 22f
+                val k = kotlin.math.exp(-(dx * dx + dy * dy))
+                if (k < 0.05f) continue
+                val i = y * size + x
+                if (k > 0.5f) spot += i
+                for (ch in before.channels) {
+                    val lin = ColorMath.toLinear(ch.values[i])
+                    ch.values[i] = ColorMath.toSrgb(lin + (0.85f - lin) * k)
+                }
+            }
+            val after = RgbImage(before.r.copy(), before.g.copy(), before.b.copy())
+            val skin = if (model) PortraitTools.SkinParts(truth.copy(), null) else null
+            PortraitTools.apply(after, FaceLandmarks(Box(35f, 20f, 365f, 400f), overshooting()), EditStep(EditTool.CONTOUR, 100), skin = skin)
+            fun p99(img: RgbImage): Float = spot.map { i -> 255f * (0.299f * img.r.values[i] + 0.587f * img.g.values[i] + 0.114f * img.b.values[i]) }.sorted()[(spot.size * 0.99f).toInt().coerceAtMost(spot.size - 1)]
+            val rise = p99(after) - p99(before)
+            println("CONTOUR shine model=$model p99 ${"%.1f".format(p99(before))} -> ${"%.1f".format(p99(after))}")
+            assertTrue("model=$model: shine p99 rose $rise levels", rise <= 2f)
+        }
+    }
+
+    /**
+     * A face turned about 30 degrees (the nose a quarter of the way toward the right edge of the
+     * outline from the middle): the far cheek's band is narrowed and lightened by cos(yaw), the
+     * near cheek keeps the full band.
+     */
+    @Test
+    fun aTurnedFaceGetsALighterBandOnTheFarCheek() {
+        val base = overshooting()
+        // Outline centre x 200, half-width 165: the nose 82 px right makes the far half (right)
+        // 83 px and the near half (left) 247 px, sin(yaw) = 0.5.
+        val turned = base.copy(noseBottom = listOf(Pt(270f, 255f), Pt(282f, 262f), Pt(294f, 255f)))
+        val skin = PortraitTools.SkinParts(truth.copy(), null)
+        val before = portrait(false)
+        val straight = RgbImage(before.r.copy(), before.g.copy(), before.b.copy())
+        PortraitTools.apply(straight, FaceLandmarks(Box(35f, 20f, 365f, 400f), base), EditStep(EditTool.CONTOUR, 100), skin = skin)
+        val after = RgbImage(before.r.copy(), before.g.copy(), before.b.copy())
+        PortraitTools.apply(after, FaceLandmarks(Box(35f, 20f, 365f, 400f), turned), EditStep(EditTool.CONTOUR, 100), skin = PortraitTools.SkinParts(truth.copy(), null))
+        val s0 = stops(before, straight)
+        val s1 = stops(before, after)
+        // The nose sets the band's height too (halfway to the nose base): compare peaks per half.
+        fun peak(p: Plane, left: Boolean): Float {
+            var best = 0f
+            for (y in 150 until 300) for (x in (if (left) 60 until 200 else 200 until 340)) best = minOf(best, p[x, y])
+            return best
+        }
+        val near = peak(s1, true)
+        val far = peak(s1, false)
+        println("CONTOUR turned near ${"%.3f".format(near)} far ${"%.3f".format(far)} straight ${"%.3f".format(peak(s0, true))}/${"%.3f".format(peak(s0, false))}")
+        assertTrue("near cheek lost its band: $near", near < -0.2f)
+        val ratio = far / near
+        assertTrue("far/near band strength $ratio, expected about cos(30 deg) = 0.87", ratio in 0.78f..0.93f)
+    }
 }
