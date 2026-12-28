@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import androidx.exifinterface.media.ExifInterface
 import com.presetcam.BuildConfig
 import com.presetcam.ai.DeviceProfiler
 import com.presetcam.ai.ModelStore
@@ -40,6 +41,7 @@ import com.presetcam.domain.selftest.UxCases
 import com.presetcam.domain.selftest.Verdicts
 import com.presetcam.processing.DevelopEngine
 import com.presetcam.processing.PhotoEditor
+import com.presetcam.processing.Upright
 import com.presetcam.ui.describe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -201,14 +203,21 @@ class FullTestHub(
             while (maxOf(w, h) / (sample * 2) >= PHOTO_SIDE) sample *= 2
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
             val bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return@runCatching null
-            val small = scaleDown(bmp, PHOTO_SIDE)
+            // BitmapFactory ignores the EXIF orientation: Night and Portrait photos (saved with
+            // a turn in EXIF) came out sideways in the Dec 25 report. Turn the copies upright.
+            val orientation = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
+            }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+            val scaled = scaleDown(bmp, PHOTO_SIDE)
+            if (scaled !== bmp) bmp.recycle()
+            val small = Upright.turned(scaled, orientation)
             val saved = store.saveJpeg(runId, "${runner.snapshot.value?.current ?: "shot"}_$name", small)
             val picture = toPicture(name, small, PHOTO_SIDE)
-            if (small !== bmp) bmp.recycle()
             small.recycle()
             val crops = listOf("centre" to android.graphics.Rect((w - CROP) / 2, (h - CROP) / 2, (w + CROP) / 2, (h + CROP) / 2), "corner" to android.graphics.Rect(0, 0, CROP, CROP))
-                .mapNotNull { (where, r) -> crop(uri, r, w, h)?.let { c -> store.saveJpeg(runId, "${caseId}_${name}_100pct_$where", c, CROP_QUALITY).also { c.recycle() } } }
-            PhotoCopy(picture, saved, w, h, crops)
+                .mapNotNull { (where, r) -> crop(uri, r, w, h)?.let { c -> Upright.turned(c, orientation).let { u -> store.saveJpeg(runId, "${caseId}_${name}_100pct_$where", u, CROP_QUALITY).also { u.recycle() } } } }
+            val sideways = orientation in SIDEWAYS
+            PhotoCopy(picture, saved, if (sideways) h else w, if (sideways) w else h, crops)
         }.getOrNull()
     }
 
@@ -409,6 +418,14 @@ class FullTestHub(
         const val DEBUG_BUILD_NOTE = "Debug build: Android runs it without full compilation, so merges, edits and saving take several times longer " +
             "than in the APK without \"debug\" in its name. Read every speed result here as too slow."
         const val PHOTO_SIDE = 1024
+
+        /** EXIF orientations that swap width and height. */
+        val SIDEWAYS: Set<Int> = setOf(
+            ExifInterface.ORIENTATION_ROTATE_90,
+            ExifInterface.ORIENTATION_ROTATE_270,
+            ExifInterface.ORIENTATION_TRANSPOSE,
+            ExifInterface.ORIENTATION_TRANSVERSE,
+        )
         const val CROP = 1024
         const val CROP_QUALITY = 95
         const val EXPORT_W = 4000

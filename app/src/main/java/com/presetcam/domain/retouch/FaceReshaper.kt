@@ -142,7 +142,16 @@ object FaceReshaper {
         val hs = Handles(f)
         val k = 1f + amount * HEAD_SCALE
         val pivot = f.chin
-        fun scaled(p: Pt): Pt = pivot + (p - pivot) * k
+        // A smaller head needs picture from beyond where its outline was; at the photo's edge
+        // (a close selfie) there is none, and the warp pulled the edge row in as a band of
+        // streaks. So a point near the edge moves less, fading in over [HEAD_EDGE] times its own
+        // move. A larger head only pushes picture out past the edge, which needs nothing.
+        fun scaled(p: Pt): Pt {
+            val move = (p - pivot) * (k - 1f)
+            if (k >= 1f) return p + move
+            val edge = minOf(minOf(p.x, p.y), minOf(image.width - 1 - p.x, image.height - 1 - p.y))
+            return p + move * Raster.smoothstep(0f, HEAD_EDGE * move.length(), edge)
+        }
         val centre = f.at(0f, (f.foreheadDown + f.chinDown) * 0.5f - HEAD_UP)
         val angle = kotlin.math.atan2(f.axis.y, f.axis.x)
         val head = FaceContours.ellipse(centre, HEAD_RX * f.faceWidth, HEAD_RY * f.faceWidth, angle, HEAD_POINTS)
@@ -393,10 +402,16 @@ object FaceReshaper {
     private const val CHIN_TIGHTEN = 0.012f
     private const val NECK_ANCHOR = 0.42f
     private const val HEAD_SCALE = 0.09f
-    private const val HEAD_UP = 0.12f
-    private const val HEAD_RX = 0.62f
-    private const val HEAD_RY = 0.82f
-    private const val HEAD_RING = 1.6f
+    /**
+     * The head's outline in face widths, wide and tall enough to take in the hair: a smaller one
+     * (0.62 x 0.82) cut through the hair, and the band between it and the still ring stretched the
+     * hair into streaks (Dec 25 review, seen on the self-test face Dec 28).
+     */
+    private const val HEAD_UP = 0.18f
+    private const val HEAD_RX = 0.75f
+    private const val HEAD_RY = 1.0f
+    private const val HEAD_RING = 1.45f
+    private const val HEAD_EDGE = 6f
     private const val HEAD_POINTS = 24
     private const val VOLUME_CHEEK = 0.032f
     private const val VOLUME_TEMPLE = 0.016f
