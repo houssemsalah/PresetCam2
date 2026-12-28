@@ -105,29 +105,45 @@ class PhotoEditor(
     /** False for the self-test, which promises never to download: a missing mask model is reported, not fetched. */
     private val allowDownloads: Boolean = true,
 ) : Closeable {
-    private val aiExecutor = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "presetcam-ai") }
+    // A delayed idle check must not keep the thread (and this editor) alive after close().
+    private val aiExecutor = java.util.concurrent.ScheduledThreadPoolExecutor(1) { r -> Thread(r, "presetcam-ai") }.apply {
+        executeExistingDelayedTasksAfterShutdownPolicy = false
+        removeOnCancelPolicy = true
+    }
     private val aiThread = aiExecutor.asCoroutineDispatcher()
     private val openModels = mutableMapOf<String, LiteRtTileModel>()
     private val openErasers = mutableMapOf<String, LiteRtInpaintModel>()
 
-    /** Last time a model ran; read and written on the AI thread only. */
-    private var lastModelUse = 0L
-
     /**
-     * Marks a model run and closes every open model once none has run for [MODEL_IDLE_MS]. An open
-     * model keeps its weights and GPU buffers: in the Dec 25 phone run the four AI tools added 226 MB
-     * of native memory that stayed for the remaining 400 cases. The compiled-program cache keeps
-     * the next open quick. Call on the AI thread.
+     * Closes every open model once none has run for [MODEL_IDLE_MS] since the last run ended. An
+     * open model keeps its weights and GPU buffers: in the Dec 25 phone run the four AI tools added
+     * 226 MB of native memory that stayed for the remaining 400 cases. The compiled-program cache
+     * keeps the next open quick. Used on the AI thread only.
      */
-    private fun noteModelUse() {
-        lastModelUse = System.currentTimeMillis()
+    private val idle = com.presetcam.domain.ai.IdleClose(MODEL_IDLE_MS) { System.currentTimeMillis() }
+
+    /** Runs [block] on the AI thread as one model run, for the idle close. */
+    private suspend fun <T> onAiThread(block: suspend kotlinx.coroutines.CoroutineScope.() -> T): T = withContext(aiThread) {
+        idle.begin()
+        try {
+            block()
+        } finally {
+            if (idle.end()) scheduleIdleCheck(MODEL_IDLE_MS)
+        }
+    }
+
+    private fun scheduleIdleCheck(delayMs: Long) {
         runCatching {
             aiExecutor.schedule({
-                if (System.currentTimeMillis() - lastModelUse >= MODEL_IDLE_MS && (openModels.isNotEmpty() || openErasers.isNotEmpty())) {
-                    closeOpenModels()
-                    diagnostics.event(TAG, "AI models closed after ${MODEL_IDLE_MS / 1000} s unused")
+                val next = idle.check()
+                when {
+                    next == com.presetcam.domain.ai.IdleClose.CLOSE -> if (openModels.isNotEmpty() || openErasers.isNotEmpty()) {
+                        closeOpenModels()
+                        diagnostics.event(TAG, "AI models closed after ${MODEL_IDLE_MS / 1000} s unused")
+                    }
+                    next > 0 -> scheduleIdleCheck(next)
                 }
-            }, MODEL_IDLE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
     }
 
@@ -721,8 +737,7 @@ class PhotoEditor(
         }
         val started = System.currentTimeMillis()
         return try {
-            withContext(aiThread) {
-                noteModelUse()
+            onAiThread {
                 val eraser = openErasers.getOrPut(model.spec.id) { LiteRtInpaintModel(store.file(model), backend, gpuCache, cacheKey(model)) }
                 val outcome = Eraser.erase(bitmap, frame, step, eraser)
                 val millis = System.currentTimeMillis() - started
@@ -766,8 +781,7 @@ class PhotoEditor(
         // inflated by opening the model the first time.
         var runStarted = started
         val (fidelity, backend) = try {
-            withContext(aiThread) {
-                noteModelUse()
+            onAiThread {
                 val runner = openModels.getOrPut(model.spec.id) {
                     LiteRtTileModel(store.file(model), model.spec.tile, scale, allowed.backend, model.spec.range, gpuCache, cacheKey(model))
                 }
@@ -987,8 +1001,7 @@ class PhotoEditor(
             val segments = withContext(Dispatchers.IO) { headerSegments(original, outW, outH, summary, xmp) }
             val plan = BlendTilePlan(bitmap.width, bitmap.height, model.spec.tile, model.spec.pad, BlendTilePlan.defaultOverlap(model.spec.tile, model.spec.pad))
             val weight = RegionMask(faces.map { it.bounds }, step.mask).weight(step.amount)
-            val (fidelity, backend) = withContext(aiThread) {
-                noteModelUse()
+            val (fidelity, backend) = onAiThread {
                 val runner = openModels.getOrPut(model.spec.id) {
                     LiteRtTileModel(store.file(model), model.spec.tile, scale, allowed.backend, model.spec.range, gpuCache, cacheKey(model))
                 }

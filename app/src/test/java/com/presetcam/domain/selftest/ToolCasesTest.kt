@@ -73,6 +73,37 @@ class ToolCasesTest {
         assertTrue(out.judgement.problems.any { "under what anyone sees" in it })
     }
 
+    /** Darkens the face box, and with [spill] the band around it too, by 40 levels. */
+    private class Shader(val spill: Boolean) : ToolRenderer {
+        override suspend fun render(source: Picture, steps: List<EditStep>): ToolRender {
+            val f = ToolCases.SampleFace
+            val grow = if (spill) ToolCases.BESIDE_FACE_REACH * 1.5f else 0f
+            val gw = (f.RIGHT - f.LEFT) * grow
+            val gh = (f.BOTTOM - f.TOP) * grow
+            val out = IntArray(source.px.size) { i ->
+                val x = (i % source.w).toFloat() / source.w
+                val y = (i / source.w).toFloat() / source.h
+                val c = source.px[i]
+                if (x < f.LEFT - gw || x >= f.RIGHT + gw || y < f.TOP - gh || y >= f.BOTTOM + gh) c else {
+                    fun d(v: Int) = (v - 40).coerceAtLeast(0)
+                    (0xFF shl 24) or (d(c shr 16 and 255) shl 16) or (d(c shr 8 and 255) shl 8) or d(c and 255)
+                }
+            }
+            return ToolRender(out, applied = true, backend = "fake", millis = 3, faces = 1)
+        }
+        override fun modelReady(task: ModelTask): Boolean = false
+    }
+
+    /** Second review of 1.23.26 (B1): Contour painted a grey band beside the cheek and passed. */
+    @Test
+    fun aSkinToolThatDarkensBesideTheFaceFails() = runBlocking {
+        val spill = ToolCases.run(case(EditTool.CONTOUR, ToolMode.AUTO), Shader(spill = true), chart, chart, chart)
+        assertEquals(spill.judgement.toString(), CaseStatus.FAIL, spill.judgement.status)
+        assertTrue(spill.judgement.problems.any { "reaches past the skin" in it })
+        val inside = ToolCases.run(case(EditTool.CONTOUR, ToolMode.AUTO), Shader(spill = false), chart, chart, chart)
+        assertTrue(inside.judgement.toString(), inside.judgement.problems.none { "reaches past the skin" in it })
+    }
+
     @Test
     fun aiToolWithoutModelIsSkipped() = runBlocking {
         val c = plan.first { it.area == TestArea.AI && it.config["kind"] == "AI" }

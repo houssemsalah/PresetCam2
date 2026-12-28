@@ -6,6 +6,7 @@ import android.graphics.Matrix
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.exifinterface.media.ExifInterface
+import com.presetcam.domain.capture.ExifTurn
 import com.presetcam.domain.capture.UprightCheck
 
 /**
@@ -23,20 +24,17 @@ object Upright {
         else -> ExifInterface.ORIENTATION_NORMAL
     }
 
-    /** Matrix for an EXIF orientation (turns and flips), or null when nothing has to change. */
+    /**
+     * Matrix for an EXIF orientation (turns and flips), or null when nothing has to change. It
+     * follows [ExifTurn]'s table, which ExifTurnTest checks against the EXIF definitions.
+     */
     fun matrixFor(orientation: Int): Matrix? {
-        val m = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> { m.postRotate(90f); m.postScale(-1f, 1f) }
-            ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
-            ExifInterface.ORIENTATION_TRANSVERSE -> { m.postRotate(-90f); m.postScale(-1f, 1f) }
-            ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
-            else -> return null
+        val step = ExifTurn.step(orientation)
+        if (step.degrees == 0 && !step.flip) return null
+        return Matrix().apply {
+            if (step.degrees != 0) postRotate(step.degrees.toFloat())
+            if (step.flip) postScale(-1f, 1f)
         }
-        return m
     }
 
     /**

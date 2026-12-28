@@ -216,8 +216,8 @@ class FullTestHub(
             small.recycle()
             val crops = listOf("centre" to android.graphics.Rect((w - CROP) / 2, (h - CROP) / 2, (w + CROP) / 2, (h + CROP) / 2), "corner" to android.graphics.Rect(0, 0, CROP, CROP))
                 .mapNotNull { (where, r) -> crop(uri, r, w, h)?.let { c -> Upright.turned(c, orientation).let { u -> store.saveJpeg(runId, "${caseId}_${name}_100pct_$where", u, CROP_QUALITY).also { u.recycle() } } } }
-            val sideways = orientation in SIDEWAYS
-            PhotoCopy(picture, saved, if (sideways) h else w, if (sideways) w else h, crops)
+            val (uprightW, uprightH) = com.presetcam.domain.capture.ExifTurn.uprightSize(orientation, w, h)
+            PhotoCopy(picture, saved, uprightW, uprightH, crops)
         }.getOrNull()
     }
 
@@ -419,13 +419,6 @@ class FullTestHub(
             "than in the APK without \"debug\" in its name. Read every speed result here as too slow."
         const val PHOTO_SIDE = 1024
 
-        /** EXIF orientations that swap width and height. */
-        val SIDEWAYS: Set<Int> = setOf(
-            ExifInterface.ORIENTATION_ROTATE_90,
-            ExifInterface.ORIENTATION_ROTATE_270,
-            ExifInterface.ORIENTATION_TRANSPOSE,
-            ExifInterface.ORIENTATION_TRANSVERSE,
-        )
         const val CROP = 1024
         const val CROP_QUALITY = 95
         const val EXPORT_W = 4000
