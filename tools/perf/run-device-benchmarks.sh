@@ -30,6 +30,11 @@ adb uninstall "$APP.test" >/dev/null 2>&1 || true
 adb shell rm -rf "/sdcard/Android/data/$APP" || true
 adb install -r -g "$FAST_APK" || exit 1
 adb install -r -g "$TEST_APK" || exit 1
+# A fresh emulator compiles a new app in the background for minutes after install, which made the
+# first round up to 23 % slower than the second. Compile both ahead of time now, so every round
+# measures the same compiled code (a phone reaches this state once the app has been used a while).
+adb shell cmd package compile -m speed -f "$APP" || exit 1
+adb shell cmd package compile -m speed -f "$APP.test" || exit 1
 # The fast build is not debuggable: say so in the log, so a debug APK here is noticed.
 adb shell dumpsys package "$APP" | grep -m1 -o 'flags=\[[^]]*\]' | tee -a "$OUT/emulator.txt"
 if adb shell dumpsys package "$APP" | grep -m1 'flags=\[' | grep -q DEBUGGABLE; then
@@ -86,7 +91,7 @@ path, values = sys.argv[1], [float(v) for v in sys.argv[2:]]
 s = sorted(values)
 median = statistics.median(s)
 spread = (s[(len(s) * 3) // 4] - s[len(s) // 4]) / median if len(s) >= 3 and median else 0.0
-json.dump({"name": "device.cold_start_to_preview_ms", "version": "d1", "unit": "ms", "median": median,
+json.dump({"name": "device.cold_start_to_preview_ms", "version": "d2", "unit": "ms", "median": median,
            "spread": spread, "samples": values}, open(path, "w"))
 print(f"round {path}: cold start to preview median {median:.0f} ms, spread {spread * 100:.1f} %")
 EOF

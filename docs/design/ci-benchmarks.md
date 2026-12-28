@@ -32,7 +32,7 @@ and start-up benchmarks on every build that flag any build slower than the last.
   frames. Device (`PerfBenchmarkTest` plus `tools/perf/run-device-benchmarks.sh`, on the emulator):
   `cold_start_to_preview_ms` (launch intent to the engine's "First frame", 5 cold starts),
   `plain_shutter_to_saved_ms` (5 shots), `smart_shutter_to_saved_ms` and `smart_merge_ms`
-  (3 shots; the test fails if the planner did not merge, so the number is never a plain photo's),
+  (5 shots; the test fails if the planner did not merge, so the number is never a plain photo's),
   `slider_render_ms` (15 develop steps on a preview-sized image), `java_heap_peak_mb`,
   `native_growth_mb` and `errors_and_crashes`.
 - **The fast build.** The device benchmarks run against the fast APK (`-PtestBuildType=fast`, so the
@@ -41,7 +41,9 @@ and start-up benchmarks on every build that flag any build slower than the last.
 - **Noise control.** JVM: 3 warm-up and 9 timed runs, garbage collected outside the timing, each
   timed run divided by a calibration workload timed right before it in the same process, so a
   faster or slower runner cancels out; the median ratio and its spread (IQR / median) are kept.
-  Device: one untimed warm-up shot per mode, then the median of the timed ones.
+  Device: both APKs compiled ahead of time right after install (a fresh emulator otherwise compiles
+  the app in the background and the first round ran up to 23 % slower), one untimed warm-up shot
+  per mode, then the median of the timed ones.
 - **Two rounds.** Every measure is taken twice in the same run (two Gradle runs; two instrument
   runs on one emulator). A measure fails only when both rounds are slower than the reference, so
   one noisy round never fails a build and a real slowdown still fails on its first push.

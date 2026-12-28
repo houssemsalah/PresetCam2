@@ -280,11 +280,12 @@ class PerfBenchmarkTest {
 
     private companion object {
         /** Raise when what is measured changes, so the comparison starts again from this build. */
-        const val VERSION = 1
+        // 2: the APKs are compiled ahead of time before measuring, and Smart takes 5 shots.
+        const val VERSION = 2
         const val PLAIN_PRESET = "builtin.daily"
         const val SMART_PRESET = "builtin.smart_photo"
         const val PLAIN_TRIES = 5
-        const val SMART_TRIES = 3
+        const val SMART_TRIES = 5
         const val SETTLE_MS = 1500L
         // A short poll: the wall time is press to the first poll that sees the photo saved.
         const val POLL_MS = 20L
