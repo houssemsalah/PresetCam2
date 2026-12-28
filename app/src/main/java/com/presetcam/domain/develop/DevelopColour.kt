@@ -100,7 +100,8 @@ object DevelopColour {
         if (target > knee && cMax > knee + 1e-5f) {
             return knee + (cMax - knee) * tanh((target - knee) / (cMax - knee))
         }
-        return target
+        // At the very top or bottom of lightness there is no room for colour at all.
+        return min(target, max(cMax, knee))
     }
 
     fun inGamut(c: FloatArray): Boolean = c[0] >= -1e-4f && c[0] <= 1.0001f && c[1] >= -1e-4f && c[1] <= 1.0001f && c[2] >= -1e-4f && c[2] <= 1.0001f

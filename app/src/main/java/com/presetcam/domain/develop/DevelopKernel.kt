@@ -387,7 +387,7 @@ object DevelopKernel {
                 val hue = Math.toDegrees(atan2(lab[2], lab[1]).toDouble()).toFloat()
                 val t = DevelopColour.band(hue, s.band)
                 val stops = DevelopColour.blend(u.monoMix, s.band[0], t) * ColorMath.smoothstep(0.02f, 0.15f, chroma)
-                y *= 2f.pow(stops)
+                y = if (stops > 0f) lighten(y, 2f.pow(stops * MONO_LIFT)) else y * 2f.pow(stops)
             }
             val g = y.coerceIn(0f, 1f)
             c[0] = g
@@ -409,7 +409,8 @@ object DevelopKernel {
             ha = cos(shifted).toFloat()
             hb = sin(shifted).toFloat()
             f = 1f + DevelopColour.blend(u.mixSaturation, i, t)
-            l = (l * 2f.pow(DevelopColour.blend(u.mixLuminance, i, t) * colourful / 3f)).coerceIn(0f, 1f)
+            val lum = DevelopColour.blend(u.mixLuminance, i, t) * colourful
+            l = (if (lum > 0f) lighten(l, 2f.pow(lum * MIX_LIFT)) else l * 2f.pow(lum / 3f)).coerceIn(0f, 1f)
         }
         f *= if (u.saturation > 0f) 1f + u.saturation * SATURATION_UP * (1f - 0.45f * skin) else 1f + u.saturation
         f *= if (u.vibrance > 0f) {
@@ -424,6 +425,23 @@ object DevelopKernel {
         for (i in 0..2) c[i] = c[i].coerceIn(0f, 1f)
     }
 
+
+    /**
+     * Brightens [v] (0..1) by [gain] near black, less and less toward white, and never past it:
+     * gain * v / (1 + (gain - 1) * v). A light colour pushed up keeps its gradation and its hue
+     * instead of clipping to flat white (Dec 25 run: Yellow, Green and Aqua at +100 went to 255
+     * on the whole patch, and Yellow luminance lost its colour).
+     */
+    fun lighten(v: Float, gain: Float): Float = gain * v / (1f + (gain - 1f) * v)
+
+    /**
+     * The colour mixer's luminance used to multiply OKLab lightness by 2^(s / 3); [lighten] with
+     * 2^(s * MIX_LIFT) gives the same lightness at L 0.5 and stays under white above it.
+     */
+    const val MIX_LIFT: Float = 0.766f
+
+    /** B&W mix: [lighten] with 2^(stops * MONO_LIFT) gives the old 2^stops on 18% grey. */
+    const val MONO_LIFT: Float = 1.41f
 
     /** Differences smaller than [floor] are reduced (squared), larger ones pass. */
     fun gate(d: Float, floor: Float): Float = if (abs(d) < floor) d * abs(d) / floor else d

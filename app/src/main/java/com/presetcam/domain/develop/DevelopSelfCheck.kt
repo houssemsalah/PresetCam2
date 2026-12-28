@@ -139,6 +139,28 @@ object DevelopSelfCheck {
                 DevelopParam.CONTRAST to 20f,
             ),
         ),
+        // The mixers at their ends, where light colours meet white (Dec 25: Yellow luminance +100
+        // went black on the phone's GPU while the reference stayed light).
+        "mixerEnds" to DevelopSettings().with(
+            mapOf(
+                DevelopParam.MIX_YELLOW_LUM to 100f,
+                DevelopParam.MIX_GREEN_LUM to 100f,
+                DevelopParam.MIX_AQUA_LUM to 100f,
+                DevelopParam.MIX_BLUE_LUM to -100f,
+                DevelopParam.MIX_RED_SAT to 100f,
+                DevelopParam.MIX_ORANGE_HUE to -100f,
+                DevelopParam.MIX_PURPLE_SAT to -100f,
+            ),
+        ),
+        "blackAndWhiteEnds" to DevelopSettings().with(
+            mapOf(
+                DevelopParam.BW to 1f,
+                DevelopParam.BW_YELLOW to 100f,
+                DevelopParam.BW_GREEN to 100f,
+                DevelopParam.BW_RED to -100f,
+                DevelopParam.BW_BLUE to -100f,
+            ),
+        ),
         // A film preset's Calibration, folded into the white balance matrix (R-054).
         "calibration" to DevelopSettings().with(
             mapOf(

@@ -339,6 +339,8 @@ const float CLARITY_LIMIT = ${f(DevelopKernel.CLARITY_LIMIT)};
 const float EDGE_CALM_FROM = ${f(DevelopKernel.EDGE_CALM_FROM)};
 const float EDGE_CALM_TO = ${f(DevelopKernel.EDGE_CALM_TO)};
 const float CLARITY_DETAIL = ${f(DevelopKernel.CLARITY_DETAIL)};
+const float MIX_LIFT = ${f(DevelopKernel.MIX_LIFT)};
+const float MONO_LIFT = ${f(DevelopKernel.MONO_LIFT)};
 const float CLARITY_CALM_FROM = ${f(DevelopKernel.CLARITY_CALM_FROM)};
 const float CLARITY_CALM_TO = ${f(DevelopKernel.CLARITY_CALM_TO)};
 const float TONE_EDGE = ${f(DevelopKernel.TONE_EDGE)};
@@ -667,8 +669,10 @@ float fitChroma(float l, float ha, float hb, float target, float base) {
     if (target > knee && cMax > knee + 1e-5) {
         return knee + (cMax - knee) * tanhSafe((target - knee) / (cMax - knee));
     }
-    return target;
+    return min(target, max(cMax, knee));
 }
+
+float lighten(float v, float gain) { return gain * v / (1.0 + (gain - 1.0) * v); }
 
 vec3 colourAdjust(float skin, vec3 c) {
     vec3 lab = toOklab(c);
@@ -678,7 +682,7 @@ vec3 colourAdjust(float skin, vec3 c) {
         if (uMonoMixOn == 1 && chroma > 1e-5) {
             float hue = degrees(atan(lab.z, lab.y));
             float stops = monoAt(hue) * sstep(0.02, 0.15, chroma);
-            y *= exp2(stops);
+            y = stops > 0.0 ? lighten(y, exp2(stops * MONO_LIFT)) : y * exp2(stops);
         }
         return vec3(clamp(y, 0.0, 1.0));
     }
@@ -695,7 +699,8 @@ vec3 colourAdjust(float skin, vec3 c) {
         ha = cos(shifted);
         hb = sin(shifted);
         fac = 1.0 + mixed.y;
-        l = clamp(l * exp2(mixed.z * colourful / 3.0), 0.0, 1.0);
+        float mixLum = mixed.z * colourful;
+        l = clamp(mixLum > 0.0 ? lighten(l, exp2(mixLum * MIX_LIFT)) : l * exp2(mixLum / 3.0), 0.0, 1.0);
     }
     fac *= uSaturation > 0.0 ? 1.0 + uSaturation * SATURATION_UP * (1.0 - 0.45 * skin) : 1.0 + uSaturation;
     if (uVibrance > 0.0) {
