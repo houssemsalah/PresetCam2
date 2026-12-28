@@ -140,7 +140,6 @@ android {
         lintConfig = file("lint.xml")
         baseline = file("lint-baseline.xml")
         textReport = true
-        textOutput = file("stdout")
         xmlReport = true
         sarifReport = true
     }

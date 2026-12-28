@@ -1,6 +1,7 @@
 package com.presetcam.uitest
 
 import android.Manifest
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.os.Debug
 import android.os.SystemClock
@@ -29,6 +30,7 @@ import java.util.regex.Pattern
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +65,11 @@ class PerfBenchmarkTest {
 
     @Test
     fun captureEditAndMemory() {
+        // Timings mean something only on the fast build the phone runs (tools/perf/run-device-benchmarks.sh):
+        // a debuggable build runs image code several times slower. The full emulator suite, on the
+        // debug build, lists this test as skipped.
+        val debuggable = Gallery.target.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        assumeFalse("speed benchmarks run on the fast build only", debuggable)
         // The fast build shows the first-run tour; mark it seen as a person would have after day one.
         runBlocking { FirstRunStore(Gallery.target).markSeen() }
         val memory = MemorySampler().also { it.start() }

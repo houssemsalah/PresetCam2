@@ -50,10 +50,16 @@ So the gate is not a formality: from the day it is on, release builds stop until
   - `--ci perf.json`: the CI benchmark output against the CI ceilings and the exact budgets.
   - `--doc`: the table in `QUALITY_STANDARD.md` and `budgets.json` must agree; the unit tests run
     this, so the two never drift.
-  - **Never loosened, enforced:** CI compares `budgets.json` with the parent commit's copy; any
-    budget or ceiling that goes up fails the build. Tightening is free.
-- The checker has its own tests (`tools/perf/test_check_budgets.py`): passing and failing samples,
-  the classification rules, missing data, the loosening check, run in the unit-test job.
+  - **Never loosened, enforced:** the `budgets` job compares `budgets.json` with every earlier version
+    of it, on this branch's history and on the branches in `tools/perf/baseline-branches.txt`
+    (`tools/ci/file-versions.sh`): no value may be above the strictest it ever was, and no budget or
+    value may be removed. Comparing with the parent commit only was not enough: the first proof
+    showed that a loosened budget then passes on the next commit. Tightening is free, and a CI
+    ceiling may go from unset to a value, never back.
+- The checker has its own tests (`tools/perf/test_check_budgets.py`, on frozen copies of the
+  budgets and the standard in `tools/perf/testdata/`): passing and failing samples, the
+  classification rules, missing data, the loosening check (also two commits back), run in the
+  `budgets` job, which `publish` needs.
 - Start-up on the phone needs one measure the app does not yet log: process start to first preview
   frame. Request to the hub: log `Start to live preview N ms` once per cold launch, from
   `Process.getStartElapsedRealtime()` to the existing first-frame event, and export it in the
@@ -65,4 +71,7 @@ So the gate is not a formality: from the day it is on, release builds stop until
 - A deliberate `[hold]` commit that adds a 2 s sleep before the plain save path must fail the CI
   ceiling and the slowdown check; a commit that keeps a 200 MB array alive in the app must fail
   the heap budget. Both are reverted after the failing runs are recorded here.
-- A commit that raises one value in `budgets.json` must fail the loosening check.
+- A commit that raises one value in `budgets.json` must fail the loosening check, also on the
+  commit after it. Done: branch `claude/lumora-ci-proof-budgets`, run 52390208075, the plain photo
+  budget raised to 1.5 s and then an ordinary follow-up commit: the `budgets` job failed with
+  "phone.max_ms is 1500, above its strictest earlier value 1000".

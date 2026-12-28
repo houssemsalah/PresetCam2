@@ -25,34 +25,42 @@ and start-up benchmarks on every build that flag any build slower than the last.
      the engine's stage times (frames, merge, save), slider preview render, Java heap and native
      memory over the run, and no crash or caught error.
 
-## Design
+## Design (as built)
 
-- **Noise control.** Every measure is repeated (JVM: 3 warm-up, 9 timed; device: 1 discarded,
-  7 timed) and reported as median with its spread (median absolute deviation). JVM times are also
-  divided by a calibration workload timed in the same process, interleaved with the benchmarks, so
-  a faster or slower runner CPU cancels out. Device runs pin the emulator settings the UI tests use
-  (pixel_6, 8 GB, SwiftShader, animations off) and the virtual scene camera.
-- **Baseline.** Each run uploads `perf.json` as an artifact. The next run fetches the `perf.json`
-  of up to five earlier successful runs, newest first: the same branch first, then the build hub
-  branch. The reference for each measure is the median of those medians, so one lucky or unlucky
-  run never becomes the bar.
-- **Verdict per measure.** Slower than the reference by more than its tolerance and by more than an
-  absolute floor (so 3 ms to 4 ms is not "33 % slower"): the measure is run again; if the second run
-  agrees, the build fails and the log names the measure, both values, the reference runs and the
-  stage that grew. A slowdown under the tolerance but over half of it is a warning annotation.
-  Tolerances start at 8 % (JVM, normalised) and 15 % (emulator) and are set from the spread seen in
-  the first ten runs: tolerance = max(start value, 4 x relative spread).
-- **Absolute ceilings.** The CI ceilings in `tools/perf/budgets.json` (item 9) are checked on the
-  same numbers, so a slow drift of small steps still stops at the ceiling.
-- **Accepted slowdowns.** A slower build that is wanted (a better merge that costs time) passes only
-  with an entry in `tools/perf/accepted.json`: measure, new value, reason, commit. The reviewer sees
-  that file in the gate. It never lifts a budget ceiling.
-- **Where it runs.** A `perf` job in `android.yml` on every push, in parallel with the others; the
-  `publish` job needs it, so a slow build is never published. Device benchmarks run as an
-  instrumented test class, `PerfBenchmarkTest`, against the fast APK (same package and key as the
-  debug app, so the debug test APK can drive it), plus `am start -W` and logcat timestamps for the
-  cold start (process start to the app's existing "First frame" event).
-- Results are printed in the job log as a table and kept as `perf.json` and `perf.md`.
+- **Measures.** JVM (`app/src/test/java/com/presetcam/perf`, run with `-Pbenchmarks=true`):
+  `stackMerge4Frames`, `superResolution2x`, `developCpu`, `retouchPortrait`, on fixed synthetic
+  frames. Device (`PerfBenchmarkTest` plus `tools/perf/run-device-benchmarks.sh`, on the emulator):
+  `cold_start_to_preview_ms` (launch intent to the engine's "First frame", 5 cold starts),
+  `plain_shutter_to_saved_ms` (5 shots), `smart_shutter_to_saved_ms` and `smart_merge_ms`
+  (3 shots; the test fails if the planner did not merge, so the number is never a plain photo's),
+  `slider_render_ms` (15 develop steps on a preview-sized image), `java_heap_peak_mb`,
+  `native_growth_mb` and `errors_and_crashes`.
+- **The fast build.** The device benchmarks run against the fast APK (`-PtestBuildType=fast`, so the
+  test APK targets it); the script refuses a debuggable APK. In the full emulator suite, on the
+  debug build, `PerfBenchmarkTest` skips itself.
+- **Noise control.** JVM: 3 warm-up and 9 timed runs, garbage collected outside the timing, each
+  timed run divided by a calibration workload timed right before it in the same process, so a
+  faster or slower runner cancels out; the median ratio and its spread (IQR / median) are kept.
+  Device: one untimed warm-up shot per mode, then the median of the timed ones.
+- **Two rounds.** Every measure is taken twice in the same run (two Gradle runs; two instrument
+  runs on one emulator). A measure fails only when both rounds are slower than the reference, so
+  one noisy round never fails a build and a real slowdown still fails on its first push.
+- **Reference.** `perf.json` (round 1) and `confirm.json` (round 2) are kept as the
+  `perf-results` artifact of every run (90 days). The next run fetches up to five earlier results
+  that passed, newest first, from this branch and then the branches in
+  `tools/perf/baseline-branches.txt`, and compares only with results measured the same way (each
+  measure carries a version that changes whenever its method changes). The reference is the median
+  of those medians. A result that cannot be downloaded or read fails the job rather than leaving a
+  measure without a reference.
+- **Verdict per measure.** Fails when slower than the reference by more than its tolerance and an
+  absolute floor, in both rounds. Tolerance = min(25 %, max(start, 4 x the spread seen in the
+  reference runs)); start and floor: JVM 8 % and 5 ms, device times 15 % and 50 ms, memory 15 % and
+  10 MB, error count 0. Over half the tolerance is a warning. A measure that disappears fails.
+- **Absolute ceilings** from `tools/perf/budgets.json` are checked on the same numbers (item 9).
+- **Accepted slowdowns.** Only an entry added in this push to `tools/perf/accepted.json` (measure,
+  largest change, reason) lets a measure be slower, by at most that change. It never lifts a ceiling.
+- **Jobs.** `perf-jvm` and `perf-device` measure in parallel; `perf` compares and checks the
+  ceilings; `publish` needs `perf`. The report is in the job summary and the artifact.
 
 ## How it is proven
 

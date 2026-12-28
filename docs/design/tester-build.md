@@ -32,6 +32,18 @@ Bugs there are invisible until a user meets them.
    - Phones with no Hexagon NPU: the AI tools must fall back to the GPU or CPU; the emulator has
      no NPU, so the matrix checks this fallback every run.
 
+## As built
+
+- `docs/TESTERS.md` is the guide to send with the link.
+- The `other-phones` job in `android.yml` (with `phones-build`), for every release and when started
+  by hand, not for `[hold]` pushes: three emulators side by side, Android 10 (API 29, `pixel_3a`),
+  Android 13 on a small screen (API 33, `Nexus 5`, 360 x 640 dp) and Android 17 on a tablet
+  (API 37.2, `pixel_tablet`). On each, `tools/ci/other-phone.sh` first installs the fast APK, the
+  tester build, and fails unless it reaches a live camera picture within 90 s; then it runs
+  `PhotoPresetCaptureTest`, `TouchTargetTest` and `V2PlusScreensTest`, whose screenshots are kept
+  as the `other-phones-<phone>` artifact. `publish` needs this job, so a release that does not open
+  or capture on another phone shape is not published.
+
 ## What stays his
 
 Choosing and inviting testers, and any Play Console account.

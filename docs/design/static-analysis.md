@@ -36,11 +36,23 @@ the phone runs out of memory (1.23.24: native memory grew 420 MB over one self-t
      emulator tests: `DetectLeaksAfterTestSuccess` on the screen tests, so a screen, view model,
      bitmap or camera object kept alive after its screen closes fails that test with the reference
      path printed. The fast and release builds do not contain it.
-- **Existing findings** are recorded in `lint-baseline.xml` and `detekt-baseline.xml`: a new
-  finding fails the build at once, the old ones are listed for the owners to fix. A check in CI
-  fails the build if either baseline gains an entry (it may only shrink), so the baseline can never
-  be used to wave a new problem through. Each baseline entry is triaged in this note's appendix:
-  bug, intentional (suppressed in code with a reason) or false alarm.
+- **Existing findings** are recorded in `app/lint-baseline.xml` and
+  `config/detekt/detekt-baseline.xml`: a new finding fails the build at once, the old ones are
+  listed for the owners to fix. `tools/static/check_baselines.py` fails the build when either
+  baseline holds an entry that is not in every earlier version of it (history from
+  `tools/ci/file-versions.sh`, as for the budgets), so an entry fixed once can never come back and
+  nothing new can be added; entries are matched without line numbers. A missing baseline fails
+  too. Each baseline entry is triaged in this note's appendix: bug, intentional (suppressed in code
+  with a reason) or false alarm.
+- **As built.** All of it runs in the `lint` job, which `publish` needs: the baseline checker's tests,
+  "Baselines present", "Baselines only shrink", `lintDebug` (findings printed in the log, SARIF and
+  HTML in the artifact), then `:app:writeDetektClasspath` and `tools/static/run-detekt.sh`. The
+  script downloads detekt from Maven Central and checks its pinned SHA-256. A wrong classpath does
+  not crash detekt; it reports compiler errors and its type-based rules then pass everything, so
+  compiler errors during the analysis fail the job too. LeakCanary 2.14 is a `debugImplementation`
+  (the fast and release builds do not contain it); the 14 emulator tests that open the app have an
+  outermost `DetectLeaksAfterTestSuccess` rule, and `LeakCheckCoversScreenTestsTest` (unit test)
+  lists any test that opens the app without it.
 
 ## Measured before the gate (detekt, light analysis, 1.23.27 code)
 

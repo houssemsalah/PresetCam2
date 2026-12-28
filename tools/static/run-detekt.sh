@@ -12,7 +12,10 @@ cd "$(git rev-parse --show-toplevel)"
 
 VERSION=2.0.0-alpha.8
 SHA256=ccd64e300167dea08270c51b67d5aee0cf1d5f89b1be9f03da8a9dfd4f7dcc4c
-URL="https://repo1.maven.org/maven2/dev/detekt/detekt-cli/$VERSION/detekt-cli-$VERSION-all.jar"
+# Maven Central, then Google's mirror of it: Central limits downloads from busy CI addresses (429).
+# Either way the file must match the pinned checksum.
+PATH_IN_REPO="dev/detekt/detekt-cli/$VERSION/detekt-cli-$VERSION-all.jar"
+URLS=("https://repo1.maven.org/maven2/$PATH_IN_REPO" "https://maven-central.storage-download.googleapis.com/maven2/$PATH_IN_REPO")
 JAR="${DETEKT_CACHE:-$HOME/.cache/detekt}/detekt-cli-$VERSION-all.jar"
 BASELINE=config/detekt/detekt-baseline.xml
 CLASSPATH_FILE=app/build/detekt/classpath.txt
@@ -26,9 +29,14 @@ create=false
 
 if [ ! -f "$JAR" ] || ! echo "$SHA256  $JAR" | sha256sum -c --status; then
   mkdir -p "$(dirname "$JAR")"
-  curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$JAR.part" "$URL"
-  echo "$SHA256  $JAR.part" | sha256sum -c --status || {
-    echo "::error title=detekt::checksum of the downloaded detekt $VERSION differs from the pinned one"; exit 1; }
+  got=false
+  for url in "${URLS[@]}"; do
+    rm -f "$JAR.part"
+    curl -fsSL --retry 3 --retry-delay 10 --retry-all-errors -o "$JAR.part" "$url" || { echo "detekt download failed from $url"; continue; }
+    if echo "$SHA256  $JAR.part" | sha256sum -c --status; then got=true; break; fi
+    echo "::error title=detekt::checksum of detekt $VERSION from $url differs from the pinned one"; exit 1
+  done
+  $got || { echo "::error title=detekt::could not download detekt $VERSION"; exit 1; }
   mv "$JAR.part" "$JAR"
 fi
 
