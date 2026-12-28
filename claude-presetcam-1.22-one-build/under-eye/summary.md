@@ -1,0 +1,6 @@
+- eye at 200: circle 0.3386133 -> 0.5856342, cheek 0.63277036, 90% of the gap closed
+- eye at 200: lash 0.102510974 -> 0.104686186, dark band at the lid 6 px
+- eye at 400: circle 0.33860847 -> 0.5885968, cheek 0.6315713, 91% of the gap closed
+- eye at 400: lash 0.103976674 -> 0.105825074, dark band at the lid 6 px
+- steepest new edge: 0.025747448
+- ok

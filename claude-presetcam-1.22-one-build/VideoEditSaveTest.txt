@@ -1,0 +1,25 @@
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.VideoEditSaveTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.VideoEditSaveTest:
+INSTRUMENTATION_STATUS: test=everyKindOfEditSaves
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: video-save=trim: ok (2351 ms); speed 2x: ok (2538 ms); no sound: ok (74 ms); rotate: ok (2647 ms); crop 1:1: ok (2147 ms); colour: ok (3114 ms); brightness: ok (3005 ms); sharpen: ok (3039 ms); grain: ok (3765 ms); vignette: ok (3216 ms); everything: ok (3333 ms)
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.VideoEditSaveTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=everyKindOfEditSaves
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 31.695
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1
