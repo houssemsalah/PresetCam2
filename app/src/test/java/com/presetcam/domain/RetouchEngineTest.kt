@@ -339,4 +339,29 @@ class RetouchEngineTest {
         assertEquals("skin saturation", before, saturation(image), 0.03f)
     }
 
+
+    /** Real selfie, Dec 28: Skin tone at 100 turned the shine on a nose green-yellow. */
+    @Test
+    fun evenToneLeavesTheShineItsOwnColour() {
+        val image = portrait(noise = 0f)
+        for (y in 205 until 250) for (x in 194 until 206) {
+            val i = y * size + x
+            image.r.values[i] = 1f; image.g.values[i] = 0.9f; image.b.values[i] = 0.84f
+        }
+        val before = floatArrayOf(image.r[200, 228], image.g[200, 228], image.b[200, 228])
+        RetouchEngine.retouch(image, face(), RetouchSettings(enabled = true, smoothing = 0, blemishes = 0, evenTone = 100, underEye = 0, eyes = 0, teeth = 0))
+        val after = floatArrayOf(image.r[200, 228], image.g[200, 228], image.b[200, 228])
+        assertEquals("shine red-green ${before.toList()} -> ${after.toList()}", before[0] - before[1], after[0] - after[1], 0.01f)
+        assertEquals("shine green-blue ${before.toList()} -> ${after.toList()}", before[1] - before[2], after[1] - after[2], 0.01f)
+    }
+
+    /** Real selfie, Dec 28: Smooth flattened the nose's shine and the shade between the brows. */
+    @Test
+    fun smoothKeepsTheNoseAndEyesButOpensForeheadAndCheeks() {
+        val open = RetouchEngine.openSkin(size, size, face(), contours(), 260f)
+        assertTrue("nose ridge ${open[200, 225]}", open[200, 225] < 0.25f)
+        assertTrue("under the eye ${open[150, 178]}", open[150, 178] < 0.25f)
+        assertTrue("forehead above the brows ${open[200, 100]}", open[200, 100] > 0.6f)
+        assertTrue("cheek ${open[125, 245]}", open[125, 245] > 0.6f)
+    }
 }

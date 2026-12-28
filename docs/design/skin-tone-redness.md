@@ -179,3 +179,20 @@ glows over 0.83 or crushes under 0.065. Seen by eye: crisper eyes, no halo.
 That path has no Redness control, so its Even tone also runs Redness at the same strength (the
 editor keeps them separate tools). Unit test: Even tone at 100 calms a red blotch while keeping
 the light on the face.
+
+## Checked on a real selfie (Dec 28, Houssem's own photo from the Dec 25 run)
+
+The staged sample face is front-on, evenly lit and has no shine. A real selfie taken with the phone held low
+(face tilted up, strong shine on the nose) showed three faults the sample hid:
+
+| Fault | Cause | Fix | Check |
+|---|---|---|---|
+| Smooth dulled the shine on the nose (18 levels darker) and lifted the shade between the brows | The forehead area of `openSkin` was placed by eye-to-mouth distance; tilted up, it landed on the brows and the top of the nose | Forehead placed from the brow contours, starting just above them; nose ridge and each eye with its under-eye are kept out | Nose shine now within 2 levels; `smoothKeepsTheNoseAndEyesButOpensForeheadAndCheeks` |
+| Smooth barely softened forehead lines | The forehead area covered only a thin band (0.28 of eye-to-mouth) above the brows | Area runs 0.06 to 0.70 of eye-to-mouth above the brows; the skin mask stops it at the hairline | Lines visibly softer at 55, more at 100, brows keep their edge (gate tile) |
+| Skin tone at 100 tinted the nose shine green-yellow | Shine is paler, so it reads as missing melanin; where red is clipped its real value is unknown, and adding melanin lowered it | A paler patch is not evened as its brightest channel nears clipping (0.985 to 1); darker patches, whose colour is measured, are evened as before | Shine keeps its colour within 0.01; `evenToneLeavesTheShineItsOwnColour` (fails on the old code) |
+
+Face colour after Redness 100 and Skin tone 100 on the same photo: forehead, cheeks and nose within 1.5 levels of
+luma and 1.1 of chroma, so neither adds a cast to skin that has no flaw. Smooth auto after these changes: blotchiness
+66 to 75% gone, pores kept 73% (sample face). Gate tiles: /mnt/project-files/presetcam/gate-1.23.26/ (personal photo, not in the repo).
+
+At Smooth 100 the nose shine is softened but kept; at 100 the whole face is strongly smoothed by design.

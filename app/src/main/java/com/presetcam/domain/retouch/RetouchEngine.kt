@@ -245,8 +245,23 @@ object RetouchEngine {
             val centre = eye + down * (OPEN_CHEEK_DROP * drop) + out * (OPEN_CHEEK_OUT * gap)
             Raster.fillPolygon(plane, FaceContours.ellipse(centre, OPEN_CHEEK_WIDE * gap, OPEN_CHEEK_TALL * drop, angle), 1f)
         }
-        Raster.fillPolygon(plane, FaceContours.ellipse(eyesMid - down * (OPEN_FOREHEAD_RISE * drop), OPEN_FOREHEAD_WIDE * gap, OPEN_FOREHEAD_TALL * drop, angle), 1f)
+        // The forehead starts just above the brows and runs up to the hairline (the skin mask stops
+        // it there). Placed from eye-to-mouth distance alone it landed on the brows and the top of
+        // the nose when the face is tilted up (a phone held low), and it covered only a thin band,
+        // so forehead lines were barely softened (real selfie, Dec 28).
+        val browLine = contours?.let { c -> (c.leftBrowBottom + c.rightBrowBottom).takeIf { it.isNotEmpty() } }
+            ?.map { (it - eyesMid).let { d -> d.x * down.x + d.y * down.y } }?.average()?.toFloat()
+            ?: (-OPEN_BROW_RISE * drop)
+        val foreheadTall = OPEN_FOREHEAD_TALL * drop
+        val forehead = eyesMid + down * (browLine - OPEN_FOREHEAD_GAP * drop - foreheadTall)
+        Raster.fillPolygon(plane, FaceContours.ellipse(forehead, OPEN_FOREHEAD_WIDE * gap, foreheadTall, angle), 1f)
         Raster.fillPolygon(plane, FaceContours.ellipse(mouth + down * (OPEN_CHIN_DROP * drop), OPEN_CHIN_WIDE * gap, OPEN_CHIN_TALL * drop, angle), 1f)
+        // Shape that must keep its light and shade: the nose (its ridge shine, its sides) and the
+        // eyes with their lids and the under-eye (that one is Under-eye's).
+        Raster.fillPolygon(plane, FaceContours.ellipse(eyesMid + down * (OPEN_NOSE_DROP * drop), OPEN_NOSE_WIDE * gap, OPEN_NOSE_TALL * drop, angle), 0f)
+        for (eye in listOf(leftEye, rightEye)) {
+            Raster.fillPolygon(plane, FaceContours.ellipse(eye + down * (OPEN_EYE_DROP * drop), OPEN_EYE_WIDE * gap, OPEN_EYE_TALL * drop, angle), 0f)
+        }
         return Raster.softBlur(plane, max(1, (faceWidth * OPEN_FEATHER).roundToInt()))
     }
 
@@ -367,7 +382,13 @@ object RetouchEngine {
                 low[2].values[i] - typical[2].values[i],
                 SkinPigment.MELANIN,
             )
-            take.values[i] = pull * softLimit(t, EVEN_LIMIT)
+            // Where a channel is clipped its real value is unknown (higher): putting melanin back
+            // there lowers red that was never measured, and the shine on a nose turned
+            // green-yellow (real selfie, Dec 28). A paler patch is left alone as it nears clipping;
+            // a darker one, whose colour is measured, is still evened.
+            val peak = max(image.r.values[i], max(image.g.values[i], image.b.values[i]))
+            val clipped = if (t < 0f) Raster.smoothstep(EVEN_CLIP_FROM, 1f, peak) else 0f
+            take.values[i] = pull * softLimit(t, EVEN_LIMIT) * (1f - clipped)
         }
         SkinPigment.remove(image, skin, take, SkinPigment.MELANIN)
         val ycc = Ycc.of(image)
@@ -818,13 +839,24 @@ object RetouchEngine {
     private const val OPEN_CHEEK_OUT: Float = 0.15f
     private const val OPEN_CHEEK_WIDE: Float = 0.28f
     private const val OPEN_CHEEK_TALL: Float = 0.27f
-    private const val OPEN_FOREHEAD_RISE: Float = 0.33f
+    /** Where the brows sit above the eyes, as a share of eye-to-mouth, when there are no contours. */
+    private const val OPEN_BROW_RISE: Float = 0.2f
+    /** Clear skin left between the brows and the forehead area, so the brows keep their edge. */
+    private const val OPEN_FOREHEAD_GAP: Float = 0.06f
     private const val OPEN_FOREHEAD_WIDE: Float = 0.7f
-    private const val OPEN_FOREHEAD_TALL: Float = 0.14f
+    private const val OPEN_FOREHEAD_TALL: Float = 0.32f
     private const val OPEN_CHIN_DROP: Float = 0.55f
     private const val OPEN_CHIN_WIDE: Float = 0.4f
     private const val OPEN_CHIN_TALL: Float = 0.22f
     private const val OPEN_FEATHER: Float = 0.04f
+    /** A paler patch is no longer evened as its brightest channel nears clipping, from here. */
+    private const val EVEN_CLIP_FROM: Float = 0.985f
+    private const val OPEN_NOSE_DROP: Float = 0.4f
+    private const val OPEN_NOSE_WIDE: Float = 0.15f
+    private const val OPEN_NOSE_TALL: Float = 0.48f
+    private const val OPEN_EYE_DROP: Float = 0.04f
+    private const val OPEN_EYE_WIDE: Float = 0.3f
+    private const val OPEN_EYE_TALL: Float = 0.17f
     private const val OPEN_BOX_EYES: Float = 0.42f
     private const val OPEN_BOX_EYE_GAP: Float = 0.42f
     private const val OPEN_BOX_MOUTH: Float = 0.32f
