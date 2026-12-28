@@ -1,0 +1,4 @@
+{
+  "_how": "A slowdown wanted on purpose (better quality that costs time). Add an entry in the same push as the change: id (new, never reused), measure (as in the perf report), max_change (0.20 = up to 20 % slower than the earlier builds) and reason. Only entries added in this push count; once that build passes it is the new baseline. See docs/design/ci-benchmarks.md.",
+  "accepted": []
+}

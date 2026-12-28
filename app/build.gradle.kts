@@ -141,6 +141,18 @@ android {
             // ConfigSchemaTest rewrites docs/presetcam-config.schema.json when asked to.
             test.systemProperty("presetcam.writeSchema", providers.gradleProperty("writeSchema").getOrElse("false"))
             test.inputs.file(rootProject.file("docs/presetcam-config.schema.json"))
+            // The speed benchmarks (docs/design/ci-benchmarks.md) run only in CI's perf job, on their
+            // own, never from the build cache, and write their results under build/perf.
+            val benchmarks = providers.gradleProperty("benchmarks").map { it.toBoolean() }.getOrElse(false)
+            if (benchmarks) {
+                test.filter.includeTestsMatching("com.presetcam.perf.*")
+                test.systemProperty("presetcam.perfOut", project.layout.buildDirectory.dir("perf").get().asFile.absolutePath)
+                test.outputs.upToDateWhen { false }
+                test.outputs.cacheIf { false }
+                test.maxParallelForks = 1
+            } else {
+                test.filter.excludeTestsMatching("com.presetcam.perf.*")
+            }
         }
     }
 

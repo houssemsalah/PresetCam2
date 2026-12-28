@@ -221,7 +221,7 @@ def check_ci(perf: dict[str, Any], budgets: dict[str, dict[str, Any]]) -> Report
 
 
 def doc_rows(markdown: str) -> dict[str, str]:
-    section = re.search(r"^## 3\. Hard budgets.*?$(.*?)^## ", markdown, re.M | re.S)
+    section = re.search(r"^## 3\. Hard budgets.*?$(.*?)(?=^## |\Z)", markdown, re.M | re.S)
     if not section:
         raise ValueError("section 3 (Hard budgets) not found")
     rows = {}

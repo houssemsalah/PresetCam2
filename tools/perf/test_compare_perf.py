@@ -1,0 +1,154 @@
+"""Tests for compare_perf.py. Run: python3 -m unittest discover -s tools/perf -p 'test_*.py'"""
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import compare_perf as cp
+
+
+def perf(measures: dict[str, tuple[float, float] | tuple[float, float, float]], passed: bool = True) -> dict:
+    """measures: name -> (median, spread[, median_ms])."""
+    out = {}
+    for name, values in measures.items():
+        median, spread = values[0], values[1]
+        m = {"name": name, "median": median, "spread": spread}
+        if name.startswith("jvm."):
+            m["unit"] = "ratio"
+            m["median_ms"] = values[2] if len(values) > 2 else median * 100.0
+        else:
+            m["unit"] = "MB" if name.endswith("_mb") else "ms"
+        out[name] = m
+    return {"schema": cp.SCHEMA, "commit": "c", "branch": "b", "passed": passed, "measures": out}
+
+
+def verdicts(current: dict, baselines: list[dict], confirm: dict | None = None, accepted=None) -> dict[str, cp.Verdict]:
+    return {v.name: v for v in cp.judge(current, baselines, confirm, accepted or {})}
+
+
+class Judge(unittest.TestCase):
+    base = [perf({"jvm.merge": (2.0, 0.01, 200.0), "device.cold_start_to_preview_ms": (900.0, 0.02)}) for _ in range(3)]
+
+    def test_same_speed_passes(self) -> None:
+        v = verdicts(perf({"jvm.merge": (2.02, 0.01, 202.0), "device.cold_start_to_preview_ms": (910.0, 0.02)}), self.base)
+        self.assertEqual({"ok"}, {x.status for x in v.values()})
+
+    def test_a_merge_slower_by_more_than_eight_percent_fails(self) -> None:
+        v = verdicts(perf({"jvm.merge": (2.3, 0.01, 230.0), "device.cold_start_to_preview_ms": (900.0, 0.02)}), self.base)
+        self.assertEqual("slower", v["jvm.merge"].status)
+        self.assertAlmostEqual(0.15, v["jvm.merge"].change, places=3)
+
+    def test_a_second_more_app_start_fails(self) -> None:
+        v = verdicts(perf({"jvm.merge": (2.0, 0.01, 200.0), "device.cold_start_to_preview_ms": (1900.0, 0.02)}), self.base)
+        self.assertEqual("slower", v["device.cold_start_to_preview_ms"].status)
+
+    def test_half_the_tolerance_warns(self) -> None:
+        v = verdicts(perf({"jvm.merge": (2.1, 0.01, 210.0), "device.cold_start_to_preview_ms": (900.0, 0.02)}), self.base)
+        self.assertEqual("warn", v["jvm.merge"].status)
+
+    def test_a_large_change_below_the_absolute_floor_passes(self) -> None:
+        # 20 % slower but only 2 ms: below what a runner can tell apart.
+        base = [perf({"jvm.tiny": (0.10, 0.01, 10.0)})]
+        v = verdicts(perf({"jvm.tiny": (0.12, 0.01, 12.0)}), base)
+        self.assertEqual("ok", v["jvm.tiny"].status)
+
+    def test_a_noisy_measure_gets_a_wider_tolerance_capped_at_25_percent(self) -> None:
+        base = [perf({"jvm.noisy": (2.0, 0.05, 200.0)}) for _ in range(3)]
+        v = verdicts(perf({"jvm.noisy": (2.36, 0.05, 236.0)}), base)
+        self.assertAlmostEqual(0.20, v["jvm.noisy"].tolerance)
+        self.assertEqual("warn", v["jvm.noisy"].status)  # +18 %: inside 20 %, past half of it
+        very = [perf({"jvm.noisy": (2.0, 0.5, 200.0)}) for _ in range(3)]
+        v = verdicts(perf({"jvm.noisy": (2.6, 0.5, 260.0)}), very)
+        self.assertEqual(cp.MAX_TOLERANCE, v["jvm.noisy"].tolerance)
+        self.assertEqual("slower", v["jvm.noisy"].status)
+
+    def test_a_rerun_that_is_not_slower_clears_a_one_off(self) -> None:
+        current = perf({"jvm.merge": (2.3, 0.01, 230.0), "device.cold_start_to_preview_ms": (900.0, 0.02)})
+        confirm = perf({"jvm.merge": (2.02, 0.01, 202.0), "device.cold_start_to_preview_ms": (900.0, 0.02)})
+        v = verdicts(current, self.base, confirm)["jvm.merge"]
+        self.assertEqual("warn", v.status)  # flagged, not failed
+        self.assertIn("not confirmed", v.note)
+
+    def test_a_rerun_that_is_slower_too_confirms_the_failure(self) -> None:
+        current = perf({"jvm.merge": (2.3, 0.01, 230.0), "device.cold_start_to_preview_ms": (900.0, 0.02)})
+        confirm = perf({"jvm.merge": (2.28, 0.01, 228.0), "device.cold_start_to_preview_ms": (900.0, 0.02)})
+        self.assertEqual("slower", verdicts(current, self.base, confirm)["jvm.merge"].status)
+
+    def test_baseline_is_the_median_of_earlier_builds(self) -> None:
+        base = [perf({"jvm.merge": (m, 0.01, m * 100)}) for m in (2.0, 2.1, 5.0)]
+        v = verdicts(perf({"jvm.merge": (2.1, 0.01, 210.0)}), base)
+        self.assertAlmostEqual(2.1, v["jvm.merge"].baseline)
+
+    def test_first_build_has_nothing_to_compare(self) -> None:
+        v = verdicts(perf({"jvm.merge": (2.0, 0.01, 200.0)}), [])
+        self.assertEqual("new", v["jvm.merge"].status)
+
+    def test_a_measure_that_disappeared_fails(self) -> None:
+        v = verdicts(perf({"jvm.merge": (2.0, 0.01, 200.0)}), self.base)
+        self.assertEqual("gone", v["device.cold_start_to_preview_ms"].status)
+
+    def test_an_accepted_slowdown_passes_up_to_its_limit(self) -> None:
+        accepted = {"jvm.merge": {"id": "A1", "measure": "jvm.merge", "max_change": 0.30, "reason": "better alignment"}}
+        current = perf({"jvm.merge": (2.4, 0.01, 240.0), "device.cold_start_to_preview_ms": (900.0, 0.02)})
+        self.assertEqual("accepted", verdicts(current, self.base, None, accepted)["jvm.merge"].status)
+        current = perf({"jvm.merge": (2.8, 0.01, 280.0), "device.cold_start_to_preview_ms": (900.0, 0.02)})
+        self.assertEqual("slower", verdicts(current, self.base, None, accepted)["jvm.merge"].status)
+
+    def test_memory_uses_a_megabyte_floor(self) -> None:
+        base = [perf({"device.java_heap_peak_mb": (200.0, 0.01)})]
+        self.assertEqual("ok", verdicts(perf({"device.java_heap_peak_mb": (208.0, 0.01)}), base)["device.java_heap_peak_mb"].status)
+        self.assertEqual("slower", verdicts(perf({"device.java_heap_peak_mb": (260.0, 0.01)}), base)["device.java_heap_peak_mb"].status)
+
+
+class Files(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def write(self, name: str, data: dict) -> Path:
+        p = self.dir / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(data))
+        return p
+
+    def test_only_accepted_entries_added_in_this_push_count(self) -> None:
+        old = self.write("old.json", {"accepted": [{"id": "A1", "measure": "jvm.merge", "max_change": 0.3, "reason": "x"}]})
+        new = self.write("new.json", {"accepted": [{"id": "A1", "measure": "jvm.merge", "max_change": 0.3, "reason": "x"},
+                                                   {"id": "A2", "measure": "jvm.develop", "max_change": 0.2, "reason": "y"}]})
+        self.assertEqual({"jvm.develop"}, set(cp._accepted(new, old)))
+
+    def test_builds_that_failed_are_never_a_baseline(self) -> None:
+        self.write("b/1.json", perf({"jvm.merge": (9.0, 0.01, 900.0)}, passed=False))
+        self.write("b/2.json", perf({"jvm.merge": (2.0, 0.01, 200.0)}))
+        self.assertEqual(1, len(cp._load_baselines(self.dir / "b")))
+
+    def test_compare_marks_a_passing_build_and_not_a_failing_one(self) -> None:
+        self.write("b/1.json", perf({"jvm.merge": (2.0, 0.01, 200.0)}))
+        good = self.write("good.json", perf({"jvm.merge": (2.0, 0.01, 200.0)}, passed=False))
+        bad = self.write("bad.json", perf({"jvm.merge": (3.0, 0.01, 300.0)}, passed=False))
+        self.assertEqual(0, cp.compare(good, self.dir / "b", None, None, None, None, True))
+        self.assertTrue(json.loads(good.read_text())["passed"])
+        self.assertEqual(1, cp.compare(bad, self.dir / "b", None, None, None, None, True))
+        self.assertFalse(json.loads(bad.read_text())["passed"])
+
+    def test_collect_merges_and_refuses_duplicates(self) -> None:
+        self.write("r/jvm.a.json", {"name": "jvm.a", "median": 1.0, "spread": 0.0})
+        self.write("r/device.b.json", {"name": "device.b", "median": 900.0, "spread": 0.0})
+        out = self.dir / "perf.json"
+        self.assertEqual(0, cp.collect([self.dir / "r"], out, "c", "b"))
+        self.assertEqual({"jvm.a", "device.b"}, set(json.loads(out.read_text())["measures"]))
+        self.assertFalse(json.loads(out.read_text())["passed"])
+        self.write("r2/jvm.a.json", {"name": "jvm.a", "median": 1.0, "spread": 0.0})
+        self.assertEqual(1, cp.collect([self.dir / "r", self.dir / "r2"], out, "c", "b"))
+
+    def test_collect_with_no_results_fails(self) -> None:
+        self.assertEqual(1, cp.collect([self.dir / "nothing"], self.dir / "perf.json", "c", "b"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,7 +9,14 @@ from pathlib import Path
 
 import check_budgets as cb
 
-ROOT = Path(__file__).resolve().parents[2]
+# The tests judge frozen copies, so they test the checker, not today's numbers: the CI budgets job
+# checks the live standard and budgets.json with --doc and --no-loosen.
+FIXTURE_BUDGETS = Path(__file__).resolve().parent / "testdata" / "budgets.json"
+FIXTURE_STANDARD = Path(__file__).resolve().parent / "testdata" / "standard.md"
+# The tests judge frozen copies, so they test the checker, not today's numbers: the CI budgets job
+# checks the live standard and budgets.json with --doc and --no-loosen.
+FIXTURE_BUDGETS = Path(__file__).resolve().parent / "testdata" / "budgets.json"
+FIXTURE_STANDARD = Path(__file__).resolve().parent / "testdata" / "standard.md"
 
 
 def case(cid: str, total: int | None = None, frames: int | None = None, merge: bool = False,
@@ -48,7 +55,7 @@ def broken(report: cb.Report) -> set[str]:
 
 class PhoneBudgets(unittest.TestCase):
     def setUp(self) -> None:
-        self.budgets = cb.load_budgets()
+        self.budgets = cb.load_budgets(FIXTURE_BUDGETS)
 
     def test_a_run_within_every_budget_passes(self) -> None:
         report = cb.check_phone(good_run(), self.budgets)
@@ -129,7 +136,7 @@ class PhoneBudgets(unittest.TestCase):
 
 class CiBudgets(unittest.TestCase):
     def setUp(self) -> None:
-        self.budgets = cb.load_budgets()
+        self.budgets = cb.load_budgets(FIXTURE_BUDGETS)
 
     def perf(self, **values: float) -> dict:
         base = {"device.java_heap_peak_mb": 300, "device.native_growth_mb": 50, "device.errors_and_crashes": 0}
@@ -150,26 +157,26 @@ class CiBudgets(unittest.TestCase):
 
 
 class Standard(unittest.TestCase):
-    def test_the_standard_and_budgets_json_agree(self) -> None:
-        text = (ROOT / "docs" / "QUALITY_STANDARD.md").read_text(encoding="utf-8")
-        report = cb.check_doc(text, cb.load_budgets())
+    def test_the_frozen_standard_and_budgets_agree(self) -> None:
+        text = FIXTURE_STANDARD.read_text(encoding="utf-8")
+        report = cb.check_doc(text, cb.load_budgets(FIXTURE_BUDGETS))
         self.assertFalse(report.failed, report.render())
 
     def test_a_changed_number_in_the_standard_is_caught(self) -> None:
-        text = (ROOT / "docs" / "QUALITY_STANDARD.md").read_text(encoding="utf-8")
+        text = FIXTURE_STANDARD.read_text(encoding="utf-8")
         changed = text.replace("| Plain photo, shutter to saved | 1.0 s |", "| Plain photo, shutter to saved | 1.2 s |")
         self.assertNotEqual(text, changed)
-        self.assertTrue(cb.check_doc(changed, cb.load_budgets()).failed)
+        self.assertTrue(cb.check_doc(changed, cb.load_budgets(FIXTURE_BUDGETS)).failed)
 
     def test_a_row_only_in_the_standard_is_caught(self) -> None:
-        text = (ROOT / "docs" / "QUALITY_STANDARD.md").read_text(encoding="utf-8")
+        text = FIXTURE_STANDARD.read_text(encoding="utf-8")
         changed = text.replace("| Java heap |", "| Video start |  1 s | x |\n| Java heap |")
-        self.assertTrue(cb.check_doc(changed, cb.load_budgets()).failed)
+        self.assertTrue(cb.check_doc(changed, cb.load_budgets(FIXTURE_BUDGETS)).failed)
 
 
 class NeverLoosened(unittest.TestCase):
     def setUp(self) -> None:
-        self.old = cb.load_budgets()
+        self.old = cb.load_budgets(FIXTURE_BUDGETS)
 
     def test_unchanged_and_tightened_pass(self) -> None:
         new = copy.deepcopy(self.old)

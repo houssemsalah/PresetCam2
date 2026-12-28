@@ -192,6 +192,75 @@ jobs:
   # has [hold] is a build for the second review (docs/QUALITY_STANDARD.md, release process): it is
   # built and checked, and its APKs stay as this run's artifacts, but nothing is published until the
   # reviewer's findings are fixed and a commit without [hold] is pushed.
+  # Speed against earlier builds (docs/design/ci-benchmarks.md): the processing after the shutter,
+  # timed on the JVM and normalised by a calibration workload so the runner's speed cancels out.
+  # A measure slower than the median of the last builds that passed, beyond its tolerance, is run
+  # again; if the re-run is slower too, the build fails. tools/perf/accepted.json lets a wanted
+  # slowdown through. The result is kept as the "perf-results" artifact, the next build's yardstick.
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: false
+
+      - name: JVM benchmarks
+        run: |
+          set -o pipefail
+          env -u GITHUB_SHA ./gradlew --no-daemon :app:testDebugUnitTest -Pbenchmarks=true 2>&1 | tee "$RUNNER_TEMP/bench.log"
+          grep '^PERF ' app/build/test-results/testDebugUnitTest/*.xml -h 2>/dev/null || true
+          mkdir -p "$RUNNER_TEMP/perf/run1" && mv app/build/perf/* "$RUNNER_TEMP/perf/run1/"
+
+      - name: Earlier results
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          BRANCHES="--branch $GITHUB_REF_NAME"
+          [ -n "${GITHUB_BASE_REF:-}" ] && BRANCHES="$BRANCHES --branch $GITHUB_BASE_REF"
+          while read -r b; do case "$b" in ''|\#*) ;; *) BRANCHES="$BRANCHES --branch $b";; esac; done < tools/perf/baseline-branches.txt
+          python3 -I tools/perf/compare_perf.py fetch --out "$RUNNER_TEMP/perf/baselines" $BRANCHES
+          git show HEAD^:tools/perf/accepted.json > "$RUNNER_TEMP/perf/accepted-before.json" 2>/dev/null || echo '{"accepted": []}' > "$RUNNER_TEMP/perf/accepted-before.json"
+
+      - name: Compare with earlier builds
+        run: |
+          set -u
+          P="$RUNNER_TEMP/perf"
+          python3 -I tools/perf/compare_perf.py collect "$P/run1" --out "$P/perf.json" || exit 1
+          ARGS="--baselines $P/baselines --accepted tools/perf/accepted.json --accepted-before $P/accepted-before.json --report $P/report.md --mark-passed"
+          if python3 -I tools/perf/compare_perf.py compare "$P/perf.json" $ARGS; then exit 0; fi
+          echo "Slower than earlier builds: running the benchmarks again to confirm"
+          env -u GITHUB_SHA ./gradlew --no-daemon :app:testDebugUnitTest -Pbenchmarks=true > "$RUNNER_TEMP/bench2.log" 2>&1 || { echo "::error title=Benchmarks::re-run failed"; exit 1; }
+          mkdir -p "$P/run2" && mv app/build/perf/* "$P/run2/"
+          python3 -I tools/perf/compare_perf.py collect "$P/run2" --out "$P/confirm.json" || exit 1
+          python3 -I tools/perf/compare_perf.py compare "$P/perf.json" --confirm "$P/confirm.json" $ARGS
+
+      - name: Keep the result for the next build
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: perf-results
+          path: |
+            ${{ runner.temp }}/perf/perf.json
+            ${{ runner.temp }}/perf/report.md
+          if-no-files-found: warn
+          retention-days: 90
+
   # Hard budgets (docs/QUALITY_STANDARD.md section 3, numbers in tools/perf/budgets.json): the checker's
   # own tests, the standard and the JSON saying the same thing, and no budget loosened against the
   # commit before this push. No Gradle, so it finishes in seconds. Design: docs/design/ci-budgets.md.
@@ -228,7 +297,7 @@ jobs:
           python3 -I tools/perf/check_budgets.py --no-loosen "$RUNNER_TEMP/budgets-before.json"
 
   publish:
-    needs: [unit-tests, lint, apks, release, budgets]
+    needs: [unit-tests, lint, apks, release, budgets, perf]
     if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[hold]')
     runs-on: ubuntu-latest
     permissions:
