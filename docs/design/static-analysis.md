@@ -121,8 +121,19 @@ reports 131.
 
 ## How it is proven
 
-- A `[hold]` commit that keeps an Activity in a static field must fail lint (StaticFieldLeak) and
-  the LeakCanary test; a commit that wraps a suspend call in `catch (e: Exception)` must fail
-  detekt (SuspendFunSwallowedCancellation); a commit that opens a stream without `use` must fail
-  detekt (MissingUseCall). Each is reverted after the failing run is recorded.
-- A commit that adds a line to a baseline must fail the baseline check.
+Each proof is a `[hold]` commit on its own branch, cut from e7d578c (the first commit with the
+baselines), never merged. Recorded Dec 28:
+
+| Proof | Branch | Run, job | Result |
+|---|---|---|---|
+| An Activity kept in a static field | `claude/lumora-proof-lint-leak` | 52401781049, 162091803409 | lint failed: 2 StaticFieldLeak errors in `LintLeakProof.kt` (lines 5 and 7); detekt had no new findings |
+| A suspend call in `catch (e: Exception)`, a `println`, a stream opened without `use` | `claude/lumora-proof-detekt` | 52401786053, 162091819519 | lint clean; detekt failed: SuspendFunSwallowedCancellation (13:11), SwallowedException (13:18), ForbiddenMethodCall `println` (14:13), MissingUseCall `FileInputStream` (19:38) |
+| A line added to the detekt baseline | `claude/lumora-proof-baseline-growth` | 52401790540, 162091834744 | failed: "1 entry not in every earlier version ... a baseline may only shrink" |
+| A screen test that keeps the activity in a static field | `claude/lumora-proof-leakcanary` | ui-tests 52401843065, 162096137470 | failed: NoLeakAssertionFailedError, `static LeakProofTest.kept` holding the destroyed MainActivity (41 kB), from DetectLeaksAfterTestSuccess |
+
+The clean commit e7d578c passed lint, detekt (0 compiler errors, no new findings) and the baseline
+check in run 52401692743. LeakCanary on the real screen tests: the first other-phones run
+(52401692743, Android 10, Android 13 small screen, tablet) failed PhotoPresetCaptureTest on a real
+leak, not a false alarm: the app-wide CameraEngine keeps the Preview use case, whose surface
+provider holds the closed screen's PreviewView and with it the destroyed MainActivity (about
+1.2 MB each time). The fix belongs to the camera code and was passed on with the chain.
