@@ -307,6 +307,26 @@ private data class BindKey(
     val mergeFrames: Boolean = false,
 )
 
+/** The fields that differ from [old], for the rebind log: which settings cost a camera restart. */
+private fun BindKey.changedFrom(old: BindKey): String = listOfNotNull(
+    "session".takeIf { session != old.session },
+    "lens".takeIf { facing != old.facing || lockedLensId != old.lockedLensId },
+    "ultraHdr".takeIf { ultraHdr != old.ultraHdr },
+    "capturePriority".takeIf { capturePriority != old.capturePriority },
+    "stabilization".takeIf { stabilization != old.stabilization },
+    "hlg".takeIf { hlgVideo != old.hlgVideo },
+    "slowMotion".takeIf { slowMotion != old.slowMotion },
+    "aspect".takeIf { aspect != old.aspect },
+    "gpuFilter".takeIf { gpuFilter != old.gpuFilter },
+    "mirror".takeIf { mirror != old.mirror },
+    "photoSize".takeIf { photoSize != old.photoSize },
+    "recorder".takeIf { recorder != old.recorder },
+    "previewFpsCap".takeIf { previewFpsCap != old.previewFpsCap },
+    "frameTap".takeIf { frameTap != old.frameTap },
+    "manualStill".takeIf { manualStill != old.manualStill },
+    "mergeFrames".takeIf { mergeFrames != old.mergeFrames },
+).joinToString(", ").ifEmpty { "same key" }
+
 /**
  * Owns the CameraX session. CameraX handles session building, logical-camera zoom switching,
  * extensions and recording; per-frame manual sensor values, AWB presets/lock, manual focus,
@@ -699,6 +719,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      */
     private val rotationHolds = java.util.concurrent.atomic.AtomicInteger(0)
 
+    /**
+     * Burst frames the camera was asked for and has not answered yet. A rebind waits for them
+     * ([awaitFramesInFlight]): unbinding aborts every queued request, and the Dec 25 phone run lost
+     * bursts that way ("Burst frame failed (code 3) Camera is closed", from bind's unbindAll).
+     */
+    private val framesInFlight = java.util.concurrent.atomic.AtomicInteger(0)
+
     @Volatile
     private var heldRotation: Int? = null
 
@@ -813,6 +840,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         return cameraProvider.availableCameraInfos.firstOrNull { selector.filter(listOf(it)).isNotEmpty() }
     }
 
+    private val extensionCache = java.util.concurrent.ConcurrentHashMap<Pair<String, LensFacing>, Set<ExtensionKind>>()
+    private val highSpeedCache = java.util.concurrent.ConcurrentHashMap<String, Map<VideoQuality, Set<Int>>>()
+
     fun capabilities(facing: LensFacing): CameraCapabilities? {
         val info = cameraInfoFor(facing) ?: return null
         val selector = selectorFor(facing)
@@ -838,11 +868,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         // Only measured lenses become stops; a camera without physical lenses has its 1x view only.
         val stops = LensMap.stops(lenses, minZoom, maxZoom).ifEmpty { listOf(ZoomStop(1f, ZoomStop.Kind.LENS, 1f)) }
 
+        // What the hardware offers does not change while the app runs: each extension query
+        // loads vendor code and took part of every rebind's half second (50 times in the Dec 25 run).
         val extensions = extensionsManager?.let { manager ->
-            ExtensionKind.entries
-                .filter { it != ExtensionKind.NONE }
-                .filter { manager.isExtensionAvailable(selector, it.toExtensionMode()) }
-                .toSet()
+            extensionCache.getOrPut(c2.cameraId to facing) {
+                ExtensionKind.entries
+                    .filter { it != ExtensionKind.NONE }
+                    .filter { manager.isExtensionAvailable(selector, it.toExtensionMode()) }
+                    .toSet()
+            }
         }.orEmpty()
         val zoomableExtensions = zoomableExtensionsOf(c2.cameraId, extensions)
 
@@ -866,7 +900,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             }
         }
 
-        val highSpeedFps = highSpeedFpsOf(info, streamMap)
+        val highSpeedFps = highSpeedCache.getOrPut(c2.cameraId) { highSpeedFpsOf(info, streamMap) }
 
         return CameraCapabilities(
             isoRange = if (manualSensor && isoRange != null) isoRange.lower..isoRange.upper else null,
@@ -1126,7 +1160,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 TAG,
                 "Rebind: " + when {
                     camera == null -> "no session"
-                    key != requestedKey -> "settings changed"
+                    key != requestedKey -> "settings changed (${requestedKey?.let { key.changedFrom(it) } ?: "first bind"})"
                     else -> "new viewfinder surface"
                 },
             )
@@ -1316,6 +1350,22 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         null
     }
 
+    /** Lets burst frames already asked for arrive before the camera is unbound, for at most [FRAMES_IN_FLIGHT_WAIT_MS]. */
+    private suspend fun awaitFramesInFlight() {
+        if (framesInFlight.get() <= 0) return
+        val started = SystemClock.elapsedRealtime()
+        val drained = withTimeoutOrNull(FRAMES_IN_FLIGHT_WAIT_MS) {
+            while (framesInFlight.get() > 0) delay(SETTLE_POLL_MS)
+            true
+        } ?: false
+        val waited = SystemClock.elapsedRealtime() - started
+        if (drained) {
+            diagnostics.event(TAG, "Rebind waited $waited ms for burst frames in flight")
+        } else {
+            diagnostics.warn(TAG, "Rebind after $waited ms with ${framesInFlight.get()} burst frame(s) still in flight")
+        }
+    }
+
     private suspend fun bind(
         lifecycleOwner: LifecycleOwner,
         surfaceProvider: Preview.SurfaceProvider,
@@ -1324,6 +1374,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     ): Boolean {
         val cameraProvider = provider ?: return false
         stopHighSpeed()
+        awaitFramesInFlight()
         val previous = camera
         previous?.let { clearOverrides(it) }
         cameraProvider.unbindAll()
@@ -3734,6 +3785,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     ): android.net.Uri? = suspendCancellableCoroutine { cont ->
         val uris = mutableListOf<android.net.Uri>()
         var callbacks = 0
+        val answered = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun answer() { if (answered.compareAndSet(false, true)) framesInFlight.decrementAndGet() }
+        framesInFlight.incrementAndGet()
         capture.takePicture(
             raw,
             jpeg,
@@ -3743,9 +3797,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 onSaved = { results ->
                     callbacks += 1
                     results.savedUri?.takeIf { it.scheme == android.content.ContentResolver.SCHEME_CONTENT }?.let { uris += it }
+                    if (callbacks >= 2) answer()
                     if (callbacks >= 2 && cont.isActive) cont.resume(uris.firstOrNull() ?: android.net.Uri.EMPTY)
                 },
                 onFailed = { exception ->
+                    answer()
                     diagnostics.event(TAG, "RAW burst frame failed (code ${exception.imageCaptureError})", exception)
                     if (cont.isActive) cont.resume(null)
                 },
@@ -3776,6 +3832,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         spillTo: java.io.File? = null,
     ): StackProcessor.Shot? = suspendCancellableCoroutine { cont ->
         val (expectedRotation, heldUpright) = uprightContext()
+        val answered = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun answer() { if (answered.compareAndSet(false, true)) framesInFlight.decrementAndGet() }
+        framesInFlight.incrementAndGet()
         capture.takePicture(
             burstExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
@@ -3819,11 +3878,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                         null
                     } finally {
                         image.close()
+                        answer()
                     }
                     if (cont.isActive) cont.resume(shot)
                 }
 
                 override fun onError(exception: ImageCaptureException) {
+                    answer()
                     diagnostics.event(TAG, "Burst frame failed (code ${exception.imageCaptureError})", exception)
                     if (cont.isActive) cont.resume(null)
                 }
@@ -4773,6 +4834,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         /** A manual exposure counts as reached within this share of the wanted value. */
         private const val SETTLE_TOLERANCE = 0.03f
         private const val SETTLE_POLL_MS = 8L
+
+        /** Longest a rebind waits for queued burst frames: a 12-frame Night burst at 1/4 s is about 3 s. */
+        private const val FRAMES_IN_FLIGHT_WAIT_MS = 4_000L
         private const val SETTLE_BASE_MS = 250L
         private const val SETTLE_FRAMES = 4L
         private const val NANOS_PER_MS = 1_000_000L
