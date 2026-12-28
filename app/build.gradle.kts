@@ -33,6 +33,9 @@ val sideBySide: Boolean = providers.gradleProperty("presetcam.sideBySide").map {
 android {
     namespace = "com.presetcam"
     compileSdk = 36
+    // CI's perf job tests the "fast" APK, the build the phone runs (-PtestBuildType=fast): a
+    // debuggable build runs the image code several times slower and would time the wrong thing.
+    testBuildType = providers.gradleProperty("testBuildType").getOrElse("debug")
 
     defaultConfig {
         applicationId = "com.presetcam"

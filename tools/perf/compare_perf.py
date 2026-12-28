@@ -96,10 +96,25 @@ def _api(url: str, token: str) -> Any:
         return json.loads(r.read())
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102 - stdlib hook
+        return None
+
+
 def _download(url: str, token: str) -> bytes:
+    """GitHub answers an artifact download with a redirect to signed storage, which refuses the
+    request if the GitHub token goes along: follow it by hand, without the token."""
+    opener = urllib.request.build_opener(_NoRedirect)
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}",
                                                "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=120) as r:
+    try:
+        with opener.open(req, timeout=120) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code not in (301, 302, 303, 307, 308) or not e.headers.get("Location"):
+            raise
+        location = e.headers["Location"]
+    with urllib.request.urlopen(urllib.request.Request(location), timeout=120) as r:
         return r.read()
 
 
@@ -107,6 +122,7 @@ def fetch(out: Path, repo: str, branches: list[str], token: str, exclude_run: st
     """Downloads the perf results of up to BASELINE_RUNS earlier builds that passed, newest first."""
     out.mkdir(parents=True, exist_ok=True)
     found = 0
+    unreadable = 0
     seen_commits: set[str] = set()
     for branch in [b for b in branches if b]:
         page = 1
@@ -127,7 +143,8 @@ def fetch(out: Path, repo: str, branches: list[str], token: str, exclude_run: st
                     with zipfile.ZipFile(io.BytesIO(blob)) as z:
                         data = json.loads(z.read("perf.json"))
                 except (urllib.error.URLError, KeyError, zipfile.BadZipFile, json.JSONDecodeError) as e:
-                    print(f"::warning title=Benchmarks::could not read earlier result {a.get('id')}: {e}")
+                    print(f"::error title=Benchmarks::could not read earlier result {a.get('id')}: {e}")
+                    unreadable += 1
                     continue
                 if not data.get("passed"):
                     continue  # a build that was too slow is never the yardstick
@@ -140,7 +157,9 @@ def fetch(out: Path, repo: str, branches: list[str], token: str, exclude_run: st
         if found >= BASELINE_RUNS:
             break
     print(f"Fetched {found} earlier result(s) into {out}")
-    return 0
+    # Fail closed: an earlier result that exists but cannot be read must not turn every measure
+    # into "new" and let a slower build through.
+    return 1 if unreadable else 0
 
 
 # ---------------------------------------------------------------------------------------------

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import copy
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -52,6 +54,20 @@ def good_run() -> dict:
 def broken(report: cb.Report) -> set[str]:
     return {f.budget for f in report.findings if not f.ok}
 
+
+
+class Quiet(unittest.TestCase):
+    """Keeps the code's ::error lines out of the CI log, where GitHub would show them as annotations."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self._quiet = contextlib.ExitStack()
+        self._quiet.enter_context(contextlib.redirect_stdout(io.StringIO()))
+        self._quiet.enter_context(contextlib.redirect_stderr(io.StringIO()))
+
+    def tearDown(self) -> None:
+        self._quiet.close()
+        super().tearDown()
 
 class PhoneBudgets(unittest.TestCase):
     def setUp(self) -> None:
@@ -218,7 +234,7 @@ class NeverLoosened(unittest.TestCase):
         self.assertTrue(cb.check_no_loosen([self.old, tight], copy.deepcopy(self.old)).failed)
 
 
-class CommandLine(unittest.TestCase):
+class CommandLine(Quiet):
     def test_exit_code_is_1_on_a_broken_budget_and_0_otherwise(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             good = Path(d) / "good.json"

@@ -20,7 +20,7 @@ internal object Bench {
      * Raise when [calibrate] changes: results are compared only with earlier builds measured the
      * same way (each measure's own version is raised when its input changes).
      */
-    const val CALIBRATION_VERSION = 2
+    const val CALIBRATION_VERSION = 3
 
     class Measure(val name: String, val version: Int, val ratios: DoubleArray, val millis: DoubleArray) {
         val median: Double get() = median(ratios)
@@ -48,6 +48,7 @@ internal object Bench {
         val millis = DoubleArray(RUNS)
         for (i in 0 until RUNS) {
             val input = setup()
+            settle()
             val calibration = calibrate()
             val start = System.nanoTime()
             work(input)
@@ -82,6 +83,18 @@ internal object Bench {
     }
 
     @Volatile private var sink: Float = 0f
+
+    /**
+     * Collects the garbage of the setup and the run before, outside the timing: the retouch and
+     * merge benchmarks allocate hundreds of MB, and a collection landing inside one timed run but
+     * not the next made the first runs' spread 47 %.
+     */
+    private fun settle() {
+        System.gc()
+        Thread.sleep(SETTLE_MS)
+    }
+
+    private const val SETTLE_MS = 100L
 
     /** Keeps a result alive so the JIT cannot drop the work that made it. */
     fun consume(value: Int) {

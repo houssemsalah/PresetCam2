@@ -1,6 +1,8 @@
 """Tests for compare_perf.py. Run: python3 -m unittest discover -s tools/perf -p 'test_*.py'"""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -27,6 +29,20 @@ def perf(measures: dict[str, tuple[float, float] | tuple[float, float, float]], 
 def verdicts(current: dict, baselines: list[dict], confirm: dict | None = None, accepted=None) -> dict[str, cp.Verdict]:
     return {v.name: v for v in cp.judge(current, baselines, confirm, accepted or {})}
 
+
+
+class Quiet(unittest.TestCase):
+    """Keeps the code's ::error lines out of the CI log, where GitHub would show them as annotations."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self._quiet = contextlib.ExitStack()
+        self._quiet.enter_context(contextlib.redirect_stdout(io.StringIO()))
+        self._quiet.enter_context(contextlib.redirect_stderr(io.StringIO()))
+
+    def tearDown(self) -> None:
+        self._quiet.close()
+        super().tearDown()
 
 class Judge(unittest.TestCase):
     base = [perf({"jvm.merge": (2.0, 0.01, 200.0), "device.cold_start_to_preview_ms": (900.0, 0.02)}) for _ in range(3)]
@@ -107,13 +123,15 @@ class Judge(unittest.TestCase):
         self.assertEqual("slower", verdicts(perf({"device.java_heap_peak_mb": (260.0, 0.01)}), base)["device.java_heap_peak_mb"].status)
 
 
-class Files(unittest.TestCase):
+class Files(Quiet):
     def setUp(self) -> None:
+        super().setUp()
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
+        super().tearDown()
 
     def write(self, name: str, data: dict) -> Path:
         p = self.dir / name

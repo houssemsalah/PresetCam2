@@ -192,21 +192,20 @@ jobs:
   # has [hold] is a build for the second review (docs/QUALITY_STANDARD.md, release process): it is
   # built and checked, and its APKs stay as this run's artifacts, but nothing is published until the
   # reviewer's findings are fixed and a commit without [hold] is pushed.
-  # Speed against earlier builds (docs/design/ci-benchmarks.md): the processing after the shutter,
-  # timed on the JVM and normalised by a calibration workload so the runner's speed cancels out.
-  # A measure slower than the median of the last builds that passed, beyond its tolerance, is run
-  # again; if the re-run is slower too, the build fails. tools/perf/accepted.json lets a wanted
-  # slowdown through. The result is kept as the "perf-results" artifact, the next build's yardstick.
-  perf:
+  # Speed against earlier builds (docs/design/ci-benchmarks.md), in three jobs:
+  #  - perf-jvm: the processing after the shutter, timed on the JVM and normalised by a calibration
+  #    workload so the runner's speed cancels out, in two rounds;
+  #  - perf-device: the fast APK (the phone's build) on the emulator: shutter to saved, Smart
+  #    merge, slider render, cold start to preview, memory and errors, in two rounds;
+  #  - perf: a measure slower than the median of the last builds that passed, beyond its tolerance,
+  #    in both rounds fails the build; tools/perf/accepted.json lets a wanted slowdown through; the
+  #    CI ceilings of tools/perf/budgets.json are checked. The result is the "perf-results"
+  #    artifact, the next build's yardstick.
+  perf-jvm:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      actions: read
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 2
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -219,12 +218,123 @@ jobs:
         with:
           cache-read-only: false
 
-      - name: JVM benchmarks
+      - name: JVM benchmarks, two rounds
         run: |
           set -o pipefail
-          env -u GITHUB_SHA ./gradlew --no-daemon :app:testDebugUnitTest -Pbenchmarks=true 2>&1 | tee "$RUNNER_TEMP/bench.log"
-          grep '^PERF ' app/build/test-results/testDebugUnitTest/*.xml -h 2>/dev/null || true
-          mkdir -p "$RUNNER_TEMP/perf/run1" && mv app/build/perf/* "$RUNNER_TEMP/perf/run1/"
+          for round in 1 2; do
+            env -u GITHUB_SHA ./gradlew --no-daemon :app:testDebugUnitTest -Pbenchmarks=true 2>&1 | tee "$RUNNER_TEMP/bench$round.log" | grep -E '^PERF |FAILED|BUILD' || true
+            [ "${PIPESTATUS[0]}" = 0 ] || { echo "::error title=Benchmarks::JVM benchmarks failed in round $round"; tail -40 "$RUNNER_TEMP/bench$round.log"; exit 1; }
+            mkdir -p "perf-jvm/round$round" && mv app/build/perf/* "perf-jvm/round$round/"
+          done
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: perf-raw-jvm
+          path: perf-jvm/
+          if-no-files-found: error
+          retention-days: 3
+
+  perf-device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: false
+
+      - name: Build the fast APK and its test APK
+        # x86_64 for the emulator; the test APK is built against the fast build (-PtestBuildType).
+        run: env -u GITHUB_SHA ./gradlew --no-daemon -PallAbis=true -PtestBuildType=fast -Ppresetcam.sideBySide=false :app:assembleFast :app:assembleFastAndroidTest
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The same emulator as the UI tests (ui-tests.yml), from the same cache.
+      - name: Restore the emulator
+        uses: actions/cache/restore@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-37.2-google_apis-x86_64-pixel_6-8192-virtualscene-v2
+
+      - name: Create the emulator snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: "37.2"
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 8192M
+          heap-size: 1536M
+          disk-size: 6000M
+          force-avd-creation: false
+          emulator-boot-timeout: 900
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene -camera-front emulated
+          script: echo "Emulator snapshot created"
+
+      - name: Device benchmarks, two rounds
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PERF_OUT: perf-device
+        with:
+          api-level: "37.2"
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 8192M
+          heap-size: 1536M
+          disk-size: 6000M
+          force-avd-creation: false
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-snapshot-save -no-boot-anim -camera-back virtualscene -camera-front emulated
+          script: bash tools/perf/run-device-benchmarks.sh
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: perf-raw-device
+          path: perf-device/
+          if-no-files-found: error
+          retention-days: 3
+
+  perf:
+    needs: [perf-jvm, perf-device]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: perf-raw-jvm
+          path: raw/jvm
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: perf-raw-device
+          path: raw/device
 
       - name: Earlier results
         env:
@@ -237,18 +347,25 @@ jobs:
           python3 -I tools/perf/compare_perf.py fetch --out "$RUNNER_TEMP/perf/baselines" $BRANCHES
           git show HEAD^:tools/perf/accepted.json > "$RUNNER_TEMP/perf/accepted-before.json" 2>/dev/null || echo '{"accepted": []}' > "$RUNNER_TEMP/perf/accepted-before.json"
 
-      - name: Compare with earlier builds
+      - name: Compare with earlier builds and the CI ceilings
         run: |
           set -u
           P="$RUNNER_TEMP/perf"
-          python3 -I tools/perf/compare_perf.py collect "$P/run1" --out "$P/perf.json" || exit 1
-          ARGS="--baselines $P/baselines --accepted tools/perf/accepted.json --accepted-before $P/accepted-before.json --report $P/report.md --mark-passed"
-          if python3 -I tools/perf/compare_perf.py compare "$P/perf.json" $ARGS; then exit 0; fi
-          echo "Slower than earlier builds: running the benchmarks again to confirm"
-          env -u GITHUB_SHA ./gradlew --no-daemon :app:testDebugUnitTest -Pbenchmarks=true > "$RUNNER_TEMP/bench2.log" 2>&1 || { echo "::error title=Benchmarks::re-run failed"; exit 1; }
-          mkdir -p "$P/run2" && mv app/build/perf/* "$P/run2/"
-          python3 -I tools/perf/compare_perf.py collect "$P/run2" --out "$P/confirm.json" || exit 1
-          python3 -I tools/perf/compare_perf.py compare "$P/perf.json" --confirm "$P/confirm.json" $ARGS
+          python3 -I tools/perf/compare_perf.py collect raw/jvm/round1 raw/device/round1 --out "$P/perf.json" || exit 1
+          python3 -I tools/perf/compare_perf.py collect raw/jvm/round2 raw/device/round2 --out "$P/confirm.json" || exit 1
+          ok=0
+          python3 -I tools/perf/compare_perf.py compare "$P/perf.json" --confirm "$P/confirm.json" --baselines "$P/baselines" \
+            --accepted tools/perf/accepted.json --accepted-before "$P/accepted-before.json" --report "$P/report.md" --mark-passed || ok=1
+          python3 -I tools/perf/check_budgets.py --ci "$P/perf.json" --report "$P/ceilings.md" || ok=1
+          cat "$P/ceilings.md" >> "$GITHUB_STEP_SUMMARY" || true
+          if [ "$ok" != 0 ]; then
+            # A build that broke a ceiling is never a yardstick either.
+            python3 -I - "$P/perf.json" <<'EOF'
+          import json, sys
+          p = sys.argv[1]; d = json.load(open(p)); d["passed"] = False; json.dump(d, open(p, "w"), indent=2)
+          EOF
+          fi
+          exit $ok
 
       - name: Keep the result for the next build
         if: always()
@@ -257,7 +374,9 @@ jobs:
           name: perf-results
           path: |
             ${{ runner.temp }}/perf/perf.json
+            ${{ runner.temp }}/perf/confirm.json
             ${{ runner.temp }}/perf/report.md
+            ${{ runner.temp }}/perf/ceilings.md
           if-no-files-found: warn
           retention-days: 90
 
