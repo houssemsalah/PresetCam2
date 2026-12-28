@@ -70,3 +70,53 @@ The Dehaze headroom term was removed: Dehaze can no longer push anything past wh
 ## Limits
 - A photo whose darkest 2% is a dark grey on purpose (a faded matte look) loses that matte at +100.
   That is what Dehaze is for, and Lightroom's does the same.
+
+## 1.23.28: haze judged per region (design note, before code)
+
+**Fault (supervisor, 1.23.27 review).** `k = hazeDepth(veil)` and `g = hazeFloor(a, veil)` read one
+global veil, the 2nd percentile of the whole photo's dark channel. A landscape with a clear
+foreground and hazy distance has a low global veil (the foreground holds the darks), so k ≈ 0 and
+g ≈ 0 everywhere and the distant haze only gets the depth curve. Worked example at p 0.75, t 0.5,
++100: 1.23.26 gave 0.687, 1.23.27 gives 0.748 (less haze taken away). A regression for partial haze.
+
+**Options.**
+
+1. *Per-region veil (chosen).* Split the haze grid into tiles of max(32 px, short side / 16) of the
+   photo, take each tile's 2nd percentile of the dark channel, interpolate tile centres to the grid,
+   and refine with the guided filter (guide = perceptual luma of the grid). Store the guided
+   coefficients (A, B) on the grid, not the values, so every full-resolution pixel evaluates
+   `veil_local = A·Y + B` from its own luma: the veil follows the skyline at pixel resolution
+   (fast guided filter, He & Sun 2015), the same way the tone map already works. Per pixel:
+   `k = hazeDepth(veil_local)`, `g = hazeFloor(a, veil_local)`, `b = hazeBlack(a, t0)·(1 − veil_local)`.
+2. *Derive k and g from the per-pixel transmission t0.* Pure dark-channel prior. Rejected: t0 comes
+   from a 1.2% patch, so a bright white wall or white shirt in a clear foreground reads as haze
+   (the known dark-channel failure on bright objects) and would be darkened. A tile's 2nd
+   percentile is robust to that because the tile still holds darks.
+3. *Global veil plus a spread measure* (scale k by how much the dark channel varies). Rejected: it is
+   still one number per photo, so it cannot treat the foreground and the distance differently and
+   cannot pass the depth-graded test.
+
+**Sky guard (my addition, for your verdict).** A sky tile has no darks, so its 2nd percentile is
+high and option 1 alone would take a large floor out of a clear blue sky (sky ≈ airlight, t ≈ 0.05),
+darkening it far more than any distant ridge. Where the transmission says the pixel is almost all
+airlight, nothing can be recovered anyway (only noise is amplified). So on the grid, before the
+guided filter: `veil_cell = mix(veil_global, veil_tile, smoothstep(0.12, 0.3, t_cell))`. The guard is
+folded in before the guided filter, so it also follows the skyline at pixel resolution; applying it
+after, with a bilinear t0, would leave a dark band about one grid cell (≈ 11 px on 4080 px) wide in
+the sky above every ridge.
+
+**GPU parity.** The haze texture goes from R32F (t) to RGBA32F (t, A, B, unused); the shader reads
+the same texel it already reads and evaluates `A·Y + B`, with Y = encoded luma
+`toSrgb(luminance(linear))`, computed identically in DevelopKernel. DevelopSelfCheck and
+DevelopGpuCheckTest get the new channels. Cost: one guided filter on the ≤360-cell grid and a sort
+per tile, under 5 ms on the phone; one extra pow per pixel in the shader.
+
+**Proof planned.**
+- Depth-graded haze test: a textured clear scene hazed in linear light with t from 1.0 at the bottom
+  to 0.4 at the top. At +100 the top third recovers ≥ 70% of the RMSE gap to the clear scene, and
+  the clear bottom third keeps its mean within 6%. It must fail on 1.23.27.
+- A clear blue sky over a ridge, hazed only at the ridge: the sky's mean moves no more than with
+  1.23.27, and the skyline rim (any band brighter or darker than both sides by more than 3 levels)
+  is ≤ 2 px wide.
+- Existing tests stay green: clear photo keeps its brightness, uniform haze, GPU vs CPU check.
+- A real landscape with distance haze at 100%: tiles at the skyline and in the distance.
