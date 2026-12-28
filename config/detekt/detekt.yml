@@ -1,0 +1,248 @@
+# Lumora's strict code checks (docs/design/static-analysis.md).
+# Only rules that point to bugs, leaks, wrong threads or risky patterns are on: style, naming,
+# complexity and comment rules are off, so every finding is worth fixing and none is noise.
+# Findings already in the code are listed in detekt-baseline.xml; any new one fails the build.
+# The baseline may only shrink (tools/static/check_baselines.py).
+
+config:
+  validation: true
+  warningsAsErrors: true
+  checkExhaustiveness: false
+
+comments:
+  active: false
+complexity:
+  active: false
+naming:
+  active: false
+style:
+  active: true
+  # Every style rule off except the ones that guard against bugs.
+  AbstractClassCanBeConcreteClass: {active: false}
+  AbstractClassCanBeInterface: {active: false}
+  AvoidDollarLiteralInterpolation: {active: false}
+  BracesOnIfStatements: {active: false}
+  BracesOnWhenStatements: {active: false}
+  CanBeNonNullable: {active: false}
+  CascadingCallWrapping: {active: false}
+  ClassOrdering: {active: false}
+  CollapseAnnotationUseSiteTargets: {active: false}
+  CollapsibleIfStatements: {active: false}
+  DataClassContainsFunctions: {active: false}
+  DataClassShouldBeImmutable: {active: false}
+  DestructuringDeclarationWithTooManyEntries: {active: false}
+  DoubleNegativeExpression: {active: false}
+  DoubleNegativeLambda: {active: false}
+  EqualsNullCall: {active: true}
+  EqualsOnSignatureLine: {active: false}
+  ExplicitCollectionElementAccessMethod: {active: false}
+  ExplicitItLambdaMultipleParameters: {active: false}
+  ExplicitItLambdaParameter: {active: false}
+  ExpressionBodySyntax: {active: false}
+  ForbiddenAnnotation: {active: false}
+  ForbiddenComment: {active: false}
+  ForbiddenImport: {active: false}
+  ForbiddenMethodCall:
+    active: true
+    methods:
+      - reason: 'Blocks the calling thread; on the main thread it freezes the screen. Use a suspend function and delay.'
+        value: 'java.lang.Thread.sleep'
+      - reason: 'Blocks the calling thread until the coroutine ends; app code must suspend instead (NoRunBlockingTest).'
+        value: 'kotlinx.coroutines.runBlocking'
+      - reason: 'Prints to System.out, which Android drops; use DiagnosticsLog or android.util.Log.'
+        value: 'kotlin.io.println'
+      - reason: 'Prints to System.out, which Android drops; use DiagnosticsLog or android.util.Log.'
+        value: 'kotlin.io.print'
+      - reason: 'Forces a full garbage collection and stalls every thread.'
+        value: 'java.lang.System.gc'
+      - reason: 'Forces a full garbage collection and stalls every thread.'
+        value: 'java.lang.Runtime.gc'
+  ForbiddenNamedParam: {active: false}
+  ForbiddenOptIn: {active: false}
+  ForbiddenSuperclass: {active: false}
+  ForbiddenSuppress: {active: false}
+  ForbiddenVoid: {active: false}
+  FunctionOnlyReturningConstant: {active: false}
+  LoopWithTooManyJumpStatements: {active: false}
+  MagicNumber: {active: false}
+  MandatoryBracesLoops: {active: false}
+  MaxChainedCallsOnSameLine: {active: false}
+  MaxLineLength: {active: false}
+  MayBeConstant: {active: false}
+  ModifierOrder: {active: false}
+  MultilineLambdaItParameter: {active: false}
+  NestedClassesVisibility: {active: false}
+  NewLineAtEndOfFile: {active: false}
+  NoTabs: {active: false}
+  NullableBooleanCheck: {active: false}
+  ObjectLiteralToLambda: {active: false}
+  OneTopLevelClassOrObjectPerFile: {active: false}
+  OptionalAbstractKeyword: {active: false}
+  OptionalUnit: {active: false}
+  ProtectedMemberInFinalClass: {active: false}
+  RangeUntilInsteadOfRangeTo: {active: false}
+  RedundantConstructorKeyword: {active: false}
+  RedundantExplicitOperatorCall: {active: false}
+  RedundantExplicitType: {active: false}
+  RedundantVisibilityModifier: {active: false}
+  ReturnCount: {active: false}
+  SafeCast: {active: false}
+  SerialVersionUIDInSerializableClass: {active: false}
+  SpacingAfterPackageAndImports: {active: false}
+  StringShouldBeRawString: {active: false}
+  ThrowsCount: {active: false}
+  TrailingWhitespace: {active: false}
+  UnderscoresInNumericLiterals: {active: false}
+  UnnecessaryBackticks: {active: false}
+  UnnecessaryBracesAroundTrailingLambda: {active: false}
+  UnnecessaryChainedSafeCall: {active: false}
+  UnnecessaryCompanionObjectAccess: {active: false}
+  UnnecessaryFullyQualifiedName: {active: false}
+  UnnecessaryInheritance: {active: false}
+  UnnecessaryInnerClass: {active: false}
+  UnnecessaryParentheses: {active: false}
+  UnusedImport: {active: false}
+  UnusedParameter: {active: false}
+  UnusedPrivateClass: {active: false}
+  UnusedPrivateFunction: {active: false}
+  UnusedPrivateProperty: {active: false}
+  UnusedVariable: {active: false}
+  UseArrayLiteralsInAnnotations: {active: false}
+  UseDataClass: {active: false}
+  UseIfInsteadOfWhen: {active: false}
+  UtilityClassWithPublicConstructor: {active: false}
+  VarCouldBeVal: {active: false}
+  WildcardImport: {active: false}
+
+coroutines:
+  active: true
+  CoroutineLaunchedInTestWithoutRunTest: {active: false}
+  GlobalCoroutineUsage: {active: true}
+  MissingStackTraceRecoverable: {active: false}
+  InjectDispatcher: {active: false}
+  RedundantSuspendModifier: {active: false}
+  SleepInsteadOfDelay: {active: true}
+  SuspendFunInFinallySection: {active: true}
+  SuspendFunSwallowedCancellation: {active: true}
+  SuspendFunWithCoroutineScopeReceiver: {active: true}
+  SuspendFunWithFlowReturnType: {active: true}
+
+empty-blocks:
+  active: true
+  EmptyCatchBlock:
+    active: true
+    allowedExceptionNameRegex: '_|(ignore|expected).*'
+  EmptyClassBlock: {active: false}
+  EmptyDefaultConstructor: {active: false}
+  EmptyDoWhileBlock: {active: true}
+  EmptyElseBlock: {active: true}
+  EmptyFinallyBlock: {active: true}
+  EmptyForBlock: {active: true}
+  EmptyFunctionBlock: {active: false}
+  EmptyIfBlock: {active: true}
+  EmptyInitBlock: {active: false}
+  EmptyKotlinFile: {active: false}
+  EmptySecondaryConstructor: {active: false}
+  EmptyTryBlock: {active: true}
+  EmptyWhenBlock: {active: true}
+  EmptyWhileBlock: {active: true}
+
+exceptions:
+  active: true
+  ErrorUsageWithThrowable: {active: true}
+  ExceptionRaisedInUnexpectedLocation: {active: true}
+  InstanceOfCheckForException: {active: true}
+  NotImplementedDeclaration: {active: true}
+  ObjectExtendsThrowable: {active: true}
+  PrintStackTrace: {active: true}
+  RethrowCaughtException: {active: true}
+  ReturnFromFinally: {active: true}
+  SwallowedException: {active: true}
+  ThrowingExceptionFromFinally: {active: true}
+  ThrowingExceptionInMain: {active: false}
+  ThrowingExceptionsWithoutMessageOrCause: {active: true}
+  ThrowingNewInstanceOfSameException: {active: true}
+  TooGenericExceptionCaught: {active: false}
+  TooGenericExceptionThrown: {active: false}
+
+performance:
+  active: true
+  SpreadOperator: {active: false}
+  UnnecessaryInitOnArray: {active: true}
+  UnnecessaryPartOfBinaryExpression: {active: false}
+  UnnecessarySubjectlessWhen: {active: false}
+  UnnecessaryTemporaryInstantiation: {active: true}
+  UnnecessaryTypeCasting: {active: true}
+
+potential-bugs:
+  active: true
+  AvoidReferentialEquality: {active: true}
+  CastNullableToNonNullableType: {active: true}
+  CastToNullableType: {active: false}
+  Deprecation: {active: false}
+  ElseCaseInsteadOfExhaustiveWhen: {active: false}
+  EqualsAlwaysReturnsTrueOrFalse: {active: true}
+  EqualsWithHashCodeExist: {active: true}
+  EqualsWithHashCodeUseSameFields: {active: true}
+  ExitOutsideMain: {active: true}
+  ExplicitGarbageCollectionCall: {active: true}
+  HasPlatformType: {active: false}
+  IgnoredJavaDefaultMethod: {active: true}
+  IgnoredReturnValue: {active: true}
+  ImplicitDefaultLocale: {active: false}
+  ImplicitUnitReturnType: {active: false}
+  InvalidRange: {active: true}
+  LateinitUsage: {active: false}
+  MissingPackageDeclaration: {active: true}
+  MissingSuperCall: {active: true}
+  NullCheckOnMutableProperty: {active: true}
+  NullableToStringCall: {active: false}
+  PropertyUsedBeforeDeclaration: {active: true}
+  UnconditionalJumpStatementInLoop: {active: true}
+  UnnamedParameterUse: {active: false}
+  UnnecessaryNotNullCheck: {active: true}
+  UnnecessaryNotNullOperator: {active: true}
+  UnnecessarySafeCall: {active: true}
+  UnreachableCatchBlock: {active: true}
+  UnreachableCode: {active: true}
+  UnsafeCallOnNullableType: {active: false}
+  UnsafeCast: {active: true}
+  UnusedUnaryOperator: {active: true}
+  UselessPostfixExpression: {active: true}
+  WrongEqualsTypeParameter: {active: true}
+
+standard-library:
+  active: true
+  AlsoCouldBeApply: {active: false}
+  ArrayPrimitive: {active: true}
+  CharArrayToStringCall: {active: true}
+  CouldBeSequence: {active: false}
+  DontDowncastCollectionTypes: {active: true}
+  DoubleMutabilityForCollection: {active: true}
+  ForEachOnRange: {active: true}
+  IteratorHasNextCallsNextMethod: {active: true}
+  IteratorNotThrowingNoSuchElementException: {active: true}
+  MapGetWithNotNullAssertionOperator: {active: true}
+  MissingUseCall: {active: true}
+  MultilineRawStringIndentation: {active: false}
+  NestedScopeFunctions: {active: false}
+  RedundantHigherOrderMapUsage: {active: false}
+  ReplaceSafeCallChainWithRun: {active: false}
+  TrimMultilineRawString: {active: false}
+  UnnecessaryAny: {active: false}
+  UnnecessaryApply: {active: false}
+  UnnecessaryFilter: {active: false}
+  UnnecessaryLet: {active: false}
+  UnnecessaryReversed: {active: false}
+  UseAnyOrNoneInsteadOfFind: {active: false}
+  UseCheckNotNull: {active: false}
+  UseCheckOrError: {active: false}
+  UseEmptyCounterpart: {active: false}
+  UseIfEmptyOrIfBlank: {active: false}
+  UseIsNullOrEmpty: {active: false}
+  UseLet: {active: false}
+  UseOrEmpty: {active: false}
+  UseRequire: {active: false}
+  UseRequireNotNull: {active: false}
+  UseSumOfInsteadOfFlatMapSize: {active: false}
+  UselessCallOnNotNull: {active: false}
