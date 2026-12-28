@@ -385,8 +385,11 @@ object RetouchEngine {
             // Where a channel is clipped its real value is unknown (higher): putting melanin back
             // there lowers red that was never measured, and the shine on a nose turned
             // green-yellow (real selfie, Dec 28). A paler patch is left alone as it nears clipping;
-            // a darker one, whose colour is measured, is still evened.
-            val peak = max(image.r.values[i], max(image.g.values[i], image.b.values[i]))
+            // a darker one, whose colour is measured, is still evened. The level is read from the
+            // softened colour: read per pixel from the noisy photo, neighbours on the shine got
+            // opposite fixes and it turned speckled and pitted (second review of 1.23.26, B2: the
+            // fine detail on his nose's shine rose 2.14 to 2.54 levels; now 2.13).
+            val peak = exp(max(low[0].values[i], max(low[1].values[i], low[2].values[i])))
             val clipped = if (t < 0f) Raster.smoothstep(EVEN_CLIP_FROM, 1f, peak) else 0f
             take.values[i] = pull * softLimit(t, EVEN_LIMIT) * (1f - clipped)
         }

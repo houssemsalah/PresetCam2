@@ -85,8 +85,14 @@ object FaceTone {
      * little light down the centre of the face. Only brightness changes, by at most
      * [CONTOUR_SHADE] and [CONTOUR_LIGHT], through masks feathered over a tenth of the face, so
      * the face's outline stays where it is.
+     *
+     * The shade and light fall on [skin] only (the skin mask Smooth uses: the face outline times
+     * skin colour, with hair and beard cut out). The face outline alone reaches past the cheek
+     * and jaw onto whatever is beside them, and 1.23.26 painted a grey band with a hard edge on
+     * the wall next to his cheek (second review, Dec 28). Skin's own edge is a real edge in the
+     * photo, so stopping there leaves no new line.
      */
-    fun contour(image: RgbImage, c: FaceContours, amount: Float) {
+    fun contour(image: RgbImage, c: FaceContours, amount: Float, skin: Plane) {
         val w = image.width
         val h = image.height
         val width = c.faceWidth
@@ -117,9 +123,25 @@ object FaceTone {
         val shadeSoft = Raster.softBlur(shade, feather)
         val lightSoft = Raster.softBlur(light, feather)
         val areaSoft = Raster.softBlur(faceArea, max(1, feather / 2))
+        // The skin mask is feathered for Smooth and so reaches a few pixels past the cheek; the
+        // pixel's own skin colour, read at pore scale, stops the shade at the skin's edge.
+        val gateRadius = max(1, (width / CONTOUR_GATE_PER_FACE).roundToInt())
+        val lr = Raster.boxBlur(image.r, gateRadius)
+        val lg = Raster.boxBlur(image.g, gateRadius)
+        val lb = Raster.boxBlur(image.b, gateRadius)
+        // Hair beside the cheek has skin's colour but is much darker than the face's own skin.
+        val skinLuma = medianOf(skin) { i -> LUMA_R * lr.values[i] + LUMA_G * lg.values[i] + LUMA_B * lb.values[i] } ?: 0f
+        // A warm grey wall passes the broad skin-colour test; the face's own skin is much warmer.
+        val skinWarmth = medianOf(skin) { i -> warmth(lr.values[i], lg.values[i], lb.values[i]) } ?: 0f
         val ycc = RetouchEngine.Ycc.of(image)
         for (i in 0 until w * h) {
-            val inside = areaSoft.values[i]
+            val soft = min(areaSoft.values[i], skin.values[i])
+            if (soft <= 0f) continue
+            val luma = LUMA_R * lr.values[i] + LUMA_G * lg.values[i] + LUMA_B * lb.values[i]
+            val inside = soft *
+                Raster.smoothstep(0f, CONTOUR_GATE_FULL, RetouchEngine.skinLikelihood(lr.values[i], lg.values[i], lb.values[i])) *
+                Raster.smoothstep(skinLuma * CONTOUR_DARK_LOW, skinLuma * CONTOUR_DARK_HIGH, luma) *
+                (if (skinWarmth > 0f) Raster.smoothstep(skinWarmth * CONTOUR_WARM_LOW, skinWarmth * CONTOUR_WARM_HIGH, warmth(lr.values[i], lg.values[i], lb.values[i])) else 1f)
             if (inside <= 0f) continue
             val gain = 1f - amount * CONTOUR_SHADE * shadeSoft.values[i] * inside + amount * CONTOUR_LIGHT * lightSoft.values[i] * inside
             if (gain == 1f) continue
@@ -127,6 +149,23 @@ object FaceTone {
         }
         ycc.writeTo(image)
     }
+
+    /** Median of [value] over the pixels where [weight] is above a half, or null when there are too few. */
+    private inline fun medianOf(weight: Plane, value: (Int) -> Float): Float? {
+        val step = max(1, weight.size / MEDIAN_SAMPLES)
+        val values = ArrayList<Float>()
+        var i = 0
+        while (i < weight.size) {
+            if (weight.values[i] > 0.5f) values += value(i)
+            i += step
+        }
+        if (values.size < 32) return null
+        values.sort()
+        return values[values.size / 2]
+    }
+
+    /** Red-difference chroma (BT.601 Cr, unscaled): how warm a colour is, 0 for grey. */
+    private fun warmth(r: Float, g: Float, b: Float): Float = r - (LUMA_R * r + LUMA_G * g + LUMA_B * b)
 
     /**
      * Dark circles by hand: inside [area], the shadow is lifted to the skin just around the paint
@@ -312,6 +351,20 @@ object FaceTone {
      */
     const val CONTOUR_SHADE: Float = 0.22f
     const val CONTOUR_LIGHT: Float = 0.12f
+
+    /** Contour's skin-colour gate is read over a face width over this many pixels. */
+    private const val CONTOUR_GATE_PER_FACE: Float = 120f
+
+    /** Skin likelihood at which Contour works fully; below it the shade fades out. */
+    private const val CONTOUR_GATE_FULL: Float = 0.3f
+
+    /** Below this share of the face's median skin brightness a pixel is hair or beard, not skin; full skin above HIGH. */
+    private const val CONTOUR_DARK_LOW: Float = 0.55f
+    private const val CONTOUR_DARK_HIGH: Float = 0.75f
+    /** Below this share of the face skin's own warmth a pixel is wall or cloth, not skin; full skin above HIGH. */
+    private const val CONTOUR_WARM_LOW: Float = 0.35f
+    private const val CONTOUR_WARM_HIGH: Float = 0.6f
+    private const val MEDIAN_SAMPLES: Int = 200_000
     private const val KNEE = 0.9f
 
     /** Under-eye: amount 0..1 to the share of the darkening lifted (55 lifts about 70%). */

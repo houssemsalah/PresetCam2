@@ -10,6 +10,7 @@ import com.presetcam.domain.edit.ToolMode
 import com.presetcam.domain.develop.DevelopParam
 import com.presetcam.domain.develop.DevelopSettings
 import java.util.Locale
+import kotlin.math.abs
 
 /** What the editor gave back for one render of the tool cases. */
 data class ToolRender(
@@ -39,6 +40,15 @@ interface ToolRenderer {
 object ToolCases {
     /** Below this RMSE outside the painted area the rest of the photo counts as unchanged. */
     const val LEAK_RMSE: Double = 1.5
+
+    /** Tools that change skin only, so nothing next to the face that isn't skin may move. */
+    val SKIN_ONLY_TOOLS: Set<EditTool> = setOf(EditTool.SKIN_SMOOTH, EditTool.BLEMISHES, EditTool.SKIN_TONE, EditTool.REDNESS, EditTool.CONTOUR)
+
+    /** How far past the face box the band beside the face reaches, as a share of the face's size. */
+    const val BESIDE_FACE_REACH: Float = 0.25f
+
+    /** Share (%) of non-skin pixels beside the face that may move: stray skin-coloured pixels in hair. */
+    const val BESIDE_FACE_MAX_PCT: Double = 1.0
 
     /** Change in the painted area a person would see. */
     const val VISIBLE_RMSE: Double = 1.2
@@ -154,8 +164,15 @@ object ToolCases {
         // The top corners of the sample are background, far from the face.
         val corner = PixelRect(0, 0, pic.w / 5, pic.h / 6)
         val cornerChange = PixelStats.rmse(r.pixels, pic.px, pic.w, pic.h, rect = corner)
+        // What is next to the face but not skin (wall, hair, collar): the 1.23.26 corner check
+        // could not see Contour shading the wall beside his cheek (second review B1).
+        val beside = besideFaceMovedPct(pic, r.pixels)
         val problems = mutableListOf<String>()
         var status = CaseStatus.PASS
+        if (tool in SKIN_ONLY_TOOLS && beside > BESIDE_FACE_MAX_PCT) {
+            problems += "%.1f%% of what is next to the face but not skin moved by more than %d levels: the tool reaches past the skin".format(Locale.US, beside, MOVED_LEVELS)
+            status = CaseStatus.FAIL
+        }
         if (change < VISIBLE_RMSE) {
             problems += "The face hardly changed (RMSE %.2f where it worked)".format(Locale.US, change)
             status = CaseStatus.FAIL
@@ -174,10 +191,40 @@ object ToolCases {
             problems += "The change is very strong at the default setting (RMSE %.1f); check it looks natural".format(Locale.US, whole)
             if (status == CaseStatus.PASS) status = CaseStatus.WARN
         }
-        val metrics = linkedMapOf("change" to change, "change_whole_photo" to whole, "worked_area_pct" to workedShare * 100, "background_change" to cornerChange, "faces" to r.faces.toDouble(), "render_ms" to r.millis.toDouble())
-        val actual = "%s at %d on %d face(s): change %.1f where it worked (%.1f%% of the photo), background %.2f".format(Locale.US, tool.label, value, r.faces, change, workedShare * 100, cornerChange)
+        val metrics = linkedMapOf("change" to change, "change_whole_photo" to whole, "worked_area_pct" to workedShare * 100, "background_change" to cornerChange, "beside_face_moved_pct" to beside, "faces" to r.faces.toDouble(), "render_ms" to r.millis.toDouble())
+        val actual = "%s at %d on %d face(s): change %.1f where it worked (%.1f%% of the photo), background %.2f, beside the face %.1f%% moved".format(Locale.US, tool.label, value, r.faces, change, workedShare * 100, cornerChange, beside)
         val j = Judgement(status, if (status == CaseStatus.PASS) null else case.severity, actual, problems, listOfNotNull(backendRemark(r), r.note), metrics)
         return CaseOutcome(j, timings, listOf(Picture.strip("${case.id}_before_after", listOf(pic, pic.withPixels("after", r.pixels)), ImageCases.STRIP_HEIGHT)))
+    }
+
+    /**
+     * Share (%) of the pixels in a band around the sample's face that are not skin and moved by
+     * more than [MOVED_LEVELS]: the band runs from the face box out by [BESIDE_FACE_REACH] of the
+     * face's width or height, where an outline that overshoots the cheek or jaw lands.
+     */
+    internal fun besideFaceMovedPct(pic: Picture, after: IntArray): Double {
+        val f = SampleFace
+        val l = f.LEFT * pic.w
+        val t = f.TOP * pic.h
+        val rt = f.RIGHT * pic.w
+        val b = f.BOTTOM * pic.h
+        val dx = (rt - l) * BESIDE_FACE_REACH
+        val dy = (b - t) * BESIDE_FACE_REACH
+        val outer = PixelRect((l - dx).toInt(), (t - dy).toInt(), (rt + dx).toInt(), (b + dy).toInt()).clampTo(pic.w, pic.h)
+        val skin = PixelStats.skinMask(pic.px)
+        var n = 0
+        var moved = 0
+        for (y in outer.top until outer.bottom) for (x in outer.left until outer.right) {
+            if (x >= l && x < rt && y >= t && y < b) continue
+            val i = y * pic.w + x
+            if (skin[i]) continue
+            n++
+            val a = pic.px[i]
+            val c = after[i]
+            val d = maxOf(abs((a shr 16 and 255) - (c shr 16 and 255)), abs((a shr 8 and 255) - (c shr 8 and 255)), abs((a and 255) - (c and 255)))
+            if (d > MOVED_LEVELS) moved++
+        }
+        return if (n == 0) 0.0 else moved * 100.0 / n
     }
 
     /** Lens blur: the background (the corners) gets softer and the middle stays sharp. */

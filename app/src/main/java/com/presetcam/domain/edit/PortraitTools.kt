@@ -85,7 +85,7 @@ object PortraitTools {
             EditTool.EYES -> RetouchEngine.brightenEyes(image, requireNotNull(contours), amount)
             EditTool.TEETH -> RetouchEngine.whitenTeeth(image, requireNotNull(contours), amount)
             EditTool.FACE_LIGHT -> FaceTone.faceLight(image, FaceTone.FaceRegion.of(image.width, image.height, face.bounds, contours), amount)
-            EditTool.CONTOUR -> FaceTone.contour(image, requireNotNull(contours), amount)
+            EditTool.CONTOUR -> FaceTone.contour(image, requireNotNull(contours), amount, skin)
             EditTool.EYE_SIZE -> RetouchEngine.reshape(image, requireNotNull(contours), slim = 0f, enlarge = amount)
             EditTool.SLIM -> FaceReshaper.slim(image, requireNotNull(contours), amount, people.fitting(image))
             else -> error("Not a portrait tool")
