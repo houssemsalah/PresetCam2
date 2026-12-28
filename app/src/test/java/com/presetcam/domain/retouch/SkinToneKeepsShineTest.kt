@@ -146,4 +146,52 @@ class SkinToneKeepsShineTest {
         assertTrue("the patch is paler than the skin (%.3f)".format(gap(src)), gap(src) > 0.02f)
         assertTrue("Skin tone 100 left %.3f of a %.3f paler patch".format(gap(out), gap(src)), gap(out) < gap(src) * 0.5f)
     }
+
+    /**
+     * Supervisor on S3a (943d7ec): the shine guard read total brightness, so a paler patch at the
+     * fix's limit sitting in a broadly lit zone of the cheek (1.10x) read about 1.28x and was
+     * mostly held back. The guard now reads only the part of the difference that is not melanin.
+     * Such a patch, at t = -0.25 on a wide 1.10x equal lift, must still be evened by at least half.
+     */
+    @Test
+    fun aPalerPatchInABroadlyLitZoneIsStillEvened() {
+        val at = Pt(255f, 205f)
+        fun lit(): RgbImage {
+            val image = portrait()
+            for (y in 0 until image.height) for (x in 0 until image.width) {
+                val i = y * image.width + x
+                val dz = (sq(x - at.x) + sq(y - at.y)) / sq(45f)
+                val zone = exp(kotlin.math.ln(1.10f) * exp(-dz))
+                val dp = (sq(x - at.x) + sq(y - at.y)) / sq(8f)
+                val t = if (dp < 1f) -0.25f * (1f - dp * dp) else 0f
+                for (k in 0..2) {
+                    val ch = image.channels[k]
+                    ch.values[i] = (ch.values[i] * zone * exp(t * SkinPigment.MELANIN[k])).coerceAtMost(1f)
+                }
+            }
+            return image
+        }
+        fun ring(im: RgbImage): Float {
+            var sum = 0f
+            var n = 0
+            for (y in at.y.toInt() - 16..at.y.toInt() + 16) for (x in at.x.toInt() - 16..at.x.toInt() + 16) {
+                val d = sqrt(sq(x - at.x) + sq(y - at.y))
+                if (d in 12f..16f) { sum += luma(im, x, y); n++ }
+            }
+            return sum / n
+        }
+        fun core(im: RgbImage): Float {
+            var sum = 0f
+            for (y in at.y.toInt() - 2..at.y.toInt() + 2) for (x in at.x.toInt() - 2..at.x.toInt() + 2) sum += luma(im, x, y)
+            return sum / 25f
+        }
+        val src = lit()
+        val out = lit()
+        PortraitTools.apply(out, face, EditStep(EditTool.SKIN_TONE, 100))
+        val before = core(src) - ring(src)
+        val after = core(out) - ring(out)
+        println("SKIN pale in lit zone: gap %.4f -> %.4f".format(before, after))
+        assertTrue("the patch is paler than the lit zone around it (%.3f)".format(before), before > 0.03f)
+        assertTrue("Skin tone 100 left %.3f of a %.3f paler patch in a lit zone".format(after, before), after < before * 0.5f)
+    }
 }

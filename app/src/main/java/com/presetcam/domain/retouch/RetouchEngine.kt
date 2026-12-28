@@ -392,10 +392,18 @@ object RetouchEngine {
             val peak = exp(max(low[0].values[i], max(low[1].values[i], low[2].values[i])))
             // A specular highlight is light off the surface, not missing pigment: putting melanin
             // back there dimmed the shine on his nose by 5 levels at its 99th percentile (S3a,
-            // second review of 1.23.26). A paler patch at the fix's limit is at most ~16% brighter
-            // than the skin around it; shine is much brighter, so it is held back from 1.2x.
-            val bright = exp((low[0].values[i] + low[1].values[i] + low[2].values[i] - typical[0].values[i] - typical[1].values[i] - typical[2].values[i]) / 3f)
-            val held = if (t < 0f) max(Raster.smoothstep(EVEN_CLIP_FROM, 1f, peak), Raster.smoothstep(EVEN_SHINE_FROM, EVEN_SHINE_FULL, bright)) else 0f
+            // second review of 1.23.26). Shine is told from a paler patch by the part of the
+            // difference that melanin doesn't explain: the equal shift left after taking out the
+            // melanin share's own brightness. A paler patch has almost none of it however pale it
+            // is; shine has a lot. (Reading total brightness held back a pale patch on a lit
+            // cheekbone, supervisor on 943d7ec.) Held back from 1.07x of that light, fully at
+            // 1.12x: on his photo the nose shine reads 1.10 to 1.18x, a pale patch at the fix's
+            // limit on a broad 1.10x lit zone 1.06x. The shine's brightest core whitens toward the
+            // light's colour, which points the same way as less melanin and leaves no light over;
+            // the clip guard covers it, fading the fix from a softened top channel of 0.94.
+            val equal = (low[0].values[i] + low[1].values[i] + low[2].values[i] - typical[0].values[i] - typical[1].values[i] - typical[2].values[i]) / 3f
+            val light = exp(equal - t * MELANIN_MEAN)
+            val held = if (t < 0f) max(Raster.smoothstep(EVEN_CLIP_FROM, 1f, peak), Raster.smoothstep(EVEN_SHINE_FROM, EVEN_SHINE_FULL, light)) else 0f
             take.values[i] = pull * softLimit(t, EVEN_LIMIT) * (1f - held)
         }
         SkinPigment.remove(image, skin, take, SkinPigment.MELANIN)
@@ -863,12 +871,14 @@ object RetouchEngine {
     private const val OPEN_CHIN_WIDE: Float = 0.4f
     private const val OPEN_CHIN_TALL: Float = 0.22f
     private const val OPEN_FEATHER: Float = 0.04f
-    /** A paler patch is no longer evened as its brightest channel nears clipping, from here. */
-    private const val EVEN_CLIP_FROM: Float = 0.985f
-    /** A paler patch this much brighter than the skin around it is shine, not pigment: held back from here... */
-    private const val EVEN_SHINE_FROM: Float = 1.12f
-    /** ...and fully at this brightness ratio. */
-    private const val EVEN_SHINE_FULL: Float = 1.3f
+    /** A paler patch is no longer evened as its brightest channel nears clipping, from here (fully at 1). */
+    private const val EVEN_CLIP_FROM: Float = 0.94f
+    /** Melanin's own brightness per unit (mean of its ln RGB direction). */
+    private val MELANIN_MEAN: Float = (SkinPigment.MELANIN[0] + SkinPigment.MELANIN[1] + SkinPigment.MELANIN[2]) / 3f
+    /** A paler patch with this much more light than melanin explains is shine, not pigment: held back from here... */
+    private const val EVEN_SHINE_FROM: Float = 1.07f
+    /** ...and fully at this ratio of unexplained light. */
+    private const val EVEN_SHINE_FULL: Float = 1.12f
     private const val OPEN_NOSE_DROP: Float = 0.4f
     private const val OPEN_NOSE_WIDE: Float = 0.15f
     private const val OPEN_NOSE_TALL: Float = 0.48f
