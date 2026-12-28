@@ -87,7 +87,7 @@ object DevelopColour {
      * limit) nothing changes; beyond it chroma eases into the limit instead of clipping, so
      * strong settings keep the differences between colours.
      */
-    fun fit(l: Float, ha: Float, hb: Float, target: Float, base: Float, tmp: FloatArray): Float {
+    fun fit(l: Float, ha: Float, hb: Float, target: Float, base: Float, tmp: FloatArray, room: Float = 1f): Float {
         var lo = 0f
         var hi = 0.5f
         repeat(DevelopKernel.GAMUT_STEPS + 2) {
@@ -95,7 +95,8 @@ object DevelopColour {
             ColorMath.oklabToLinear(l, ha * mid, hb * mid, tmp)
             if (inGamut(tmp)) lo = mid else hi = mid
         }
-        val cMax = lo
+        // [room] below 1 keeps added colour short of the gamut edge; the colour a pixel already had stays.
+        val cMax = max(min(base, lo), room * lo)
         val knee = min(DevelopKernel.GAMUT_KNEE * cMax, base)
         if (target > knee && cMax > knee + 1e-5f) {
             return knee + (cMax - knee) * tanh((target - knee) / (cMax - knee))
@@ -109,7 +110,10 @@ object DevelopColour {
     /**
      * Colour grading on a linear colour [c], in place: each tonal range adds its colour (an
      * OKLab a/b offset) and its luminance, weighted by where the pixel's brightness falls.
-     * Pure black and white stay neutral, and the result is brought softly into gamut.
+     * Pure black and white stay neutral, and the result is brought softly into gamut. A tint
+     * uses at most [GRADE_ROOM] of the colour room at its lightness, so a near-black or near-white
+     * grey gets a gentle tint instead of being pushed to the gamut's edge (a channel crushed to 0
+     * or 255: the Dec 25 review's "tints pure black and white").
      */
     fun grade(u: DevelopUniforms, c: FloatArray, lab: FloatArray, tmp: FloatArray) {
         val y = ColorMath.luminance(c[0], c[1], c[2])
@@ -137,7 +141,7 @@ object DevelopColour {
         if (chroma > 1e-5f) {
             val ha = a / chroma
             val hb = b / chroma
-            val target = fit(l, ha, hb, chroma, min(chroma, chroma0), tmp)
+            val target = fit(l, ha, hb, chroma, min(chroma, chroma0), tmp, GRADE_ROOM)
             ColorMath.oklabToLinear(l, ha * target, hb * target, c)
         } else {
             ColorMath.oklabToLinear(l, 0f, 0f, c)
@@ -145,4 +149,6 @@ object DevelopColour {
         for (i in 0..2) c[i] = c[i].coerceIn(0f, 1f)
     }
 
+    /** The share of the colour room at a lightness a grade tint may use. */
+    const val GRADE_ROOM: Float = 0.5f
 }

@@ -379,6 +379,7 @@ ${mixCentres()}
 const float SKIN_HUE = ${f(DevelopKernel.SKIN_HUE)};
 const float MIN_TRANSMISSION = ${f(DevelopKernel.MIN_TRANSMISSION)};
 const float DEHAZE_COLOUR = ${f(DevelopKernel.DEHAZE_COLOUR)};
+const float GRADE_ROOM = ${f(DevelopColour.GRADE_ROOM)};
 const float DEHAZE_BLACK = ${f(DevelopKernel.DEHAZE_BLACK)};
 const float DEHAZE_EVEN = ${f(DevelopKernel.DEHAZE_EVEN)};
 const float DEHAZE_SHADOW_KEEP = ${f(DevelopKernel.DEHAZE_SHADOW_KEEP)};
@@ -697,20 +698,22 @@ float monoAt(float hue) {
     return r;
 }
 
-float fitChroma(float l, float ha, float hb, float target, float base) {
+float fitChromaRoom(float l, float ha, float hb, float target, float base, float room) {
     float lo = 0.0;
     float hi = 0.5;
     for (int i = 0; i < GAMUT_STEPS + 2; i++) {
         float mid = 0.5 * (lo + hi);
         if (inGamut(fromOklab(l, ha * mid, hb * mid))) lo = mid; else hi = mid;
     }
-    float cMax = lo;
+    float cMax = max(min(base, lo), room * lo);
     float knee = min(GAMUT_KNEE * cMax, base);
     if (target > knee && cMax > knee + 1e-5) {
         return knee + (cMax - knee) * tanhSafe((target - knee) / (cMax - knee));
     }
     return min(target, max(cMax, knee));
 }
+
+float fitChroma(float l, float ha, float hb, float target, float base) { return fitChromaRoom(l, ha, hb, target, base, 1.0); }
 
 float lighten(float v, float gain) { return gain * v / (1.0 + (gain - 1.0) * v); }
 
@@ -775,7 +778,7 @@ vec3 grade(vec3 c) {
     if (chroma > 1e-5) {
         float ha = a / chroma;
         float hb = b / chroma;
-        float target = fitChroma(l, ha, hb, chroma, min(chroma, chroma0));
+        float target = fitChromaRoom(l, ha, hb, chroma, min(chroma, chroma0), GRADE_ROOM);
         outC = fromOklab(l, ha * target, hb * target);
     } else {
         outC = fromOklab(l, 0.0, 0.0);
