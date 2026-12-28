@@ -10,7 +10,6 @@ import com.presetcam.domain.edit.ToolMode
 import com.presetcam.domain.develop.DevelopParam
 import com.presetcam.domain.develop.DevelopSettings
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /** What the editor gave back for one render of the tool cases. */
 data class ToolRender(
@@ -55,9 +54,13 @@ object ToolCases {
         return when {
             tool.kind == ToolKind.PORTRAIT || tool.kind == ToolKind.RESHAPE -> {
                 val pic = portrait ?: return CaseOutcome.skip("The portrait sample is missing", "Reinstall the app")
-                // The sample's skin is clean, so acne gets a few spots to remove, or it has nothing to do.
-                val src = if (tool == EditTool.BLEMISHES) withSpots(pic) else pic
-                if (mode == ToolMode.MANUAL) painted(case, tool, renderer, src, cheekStroke(src)) else portraitAuto(case, tool, renderer, src)
+                when {
+                    // The sample's skin is clean, so Acne gets planted spots on an enlarged face and
+                    // is judged spot by spot.
+                    tool == EditTool.BLEMISHES -> AcneCase.run(case, mode, renderer, pic)
+                    mode == ToolMode.MANUAL -> painted(case, tool, renderer, pic, cheekStroke(pic))
+                    else -> portraitAuto(case, tool, renderer, pic)
+                }
             }
             tool == EditTool.LENS_BLUR -> lensBlur(case, renderer, portrait ?: chart)
             tool.brushOnly -> painted(case, tool, renderer, scene ?: chart, spotStroke(scene ?: chart))
@@ -314,33 +317,6 @@ object ToolCases {
         const val CHEEK_Y = 0.258f
 
         fun width(p: Picture): Float = (RIGHT - LEFT) * p.w
-    }
-
-    /**
-     * Small red spots on the sample's cheeks and forehead, about 3% of the face wide (the size
-     * of real acne), for Acne to heal; the sample's own skin is clean.
-     */
-    fun withSpots(pic: Picture): Picture {
-        val out = pic.px.copyOf()
-        val rad = maxOf(2, (SampleFace.width(pic) * 0.03f).roundToInt())
-        for ((fx, fy) in SampleFace.SKIN_POINTS) {
-            val cx = (pic.w * fx).toInt()
-            val cy = (pic.h * fy).toInt()
-            for (y in cy - rad..cy + rad) for (x in cx - rad..cx + rad) {
-                if (x !in 0 until pic.w || y !in 0 until pic.h) continue
-                val d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy)
-                if (d2 > rad * rad) continue
-                val k = 1f - d2.toFloat() / (rad * rad)
-                val i = y * pic.w + x
-                val c = out[i]
-                val rr = (c shr 16 and 0xFF)
-                val gg = (c shr 8 and 0xFF)
-                val bb = (c and 0xFF)
-                fun mix(v: Int, to: Int) = (v + (to - v) * 0.6f * k).toInt().coerceIn(0, 255)
-                out[i] = (c and 0xFF000000.toInt()) or (mix(rr, rr * 8 / 10 + 20) shl 16) or (mix(gg, gg * 6 / 10) shl 8) or mix(bb, bb * 6 / 10)
-            }
-        }
-        return pic.withPixels("${pic.name}_spots", out)
     }
 
     /** A short stroke over the left cheek of the portrait sample, for the manual portrait cases. */

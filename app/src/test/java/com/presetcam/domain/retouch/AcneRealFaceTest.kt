@@ -3,10 +3,10 @@ package com.presetcam.domain.retouch
 import com.presetcam.domain.image.Plane
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.awt.RenderingHints
-import java.awt.image.BufferedImage
+import com.presetcam.domain.selftest.AcneCase
+import com.presetcam.domain.selftest.Picture
+import com.presetcam.domain.selftest.TestPng
 import java.io.File
-import javax.imageio.ImageIO
 import kotlin.math.exp
 import kotlin.math.hypot
 
@@ -19,18 +19,11 @@ class AcneRealFaceTest {
     private val scale = 4
 
     private fun face(): Triple<RgbImage, Float, Int> {
-        val src = ImageIO.read(File(ASSET))
-        val w = src.width * scale
-        val h = src.height * scale
-        val big = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
-        big.createGraphics().apply {
-            setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-            drawImage(src, 0, 0, w, h, null)
-            dispose()
-        }
-        val image = RgbImage.blank(w, h)
-        for (i in 0 until w * h) {
-            val c = big.getRGB(i % w, i / w)
+        val big = AcneCase.enlarged(TestPng.read(File(ASSET)), scale)
+        val w = big.w
+        val image = RgbImage.blank(w, big.h)
+        for (i in 0 until w * big.h) {
+            val c = big.px[i]
             image.r.values[i] = (c shr 16 and 0xFF) / 255f
             image.g.values[i] = (c shr 8 and 0xFF) / 255f
             image.b.values[i] = (c and 0xFF) / 255f
@@ -92,16 +85,16 @@ class AcneRealFaceTest {
         val removed = spots(w).map { (x, y) -> 1f - away(image, clean, x, y, r) / away(before, clean, x, y, r) }
         if (System.getenv("ACNE_DUMP") != null) {
             val tile = (8 * r).toInt()
-            val out = BufferedImage(tile * 3, tile * SPOTS.size, BufferedImage.TYPE_INT_RGB)
+            val out = IntArray(tile * 3 * tile * SPOTS.size)
             spots(w).forEachIndexed { k, (cx, cy) ->
                 listOf(clean, before, image).forEachIndexed { col, img ->
                     for (y in 0 until tile) for (x in 0 until tile) {
                         val i = (cy.toInt() - tile / 2 + y) * w + cx.toInt() - tile / 2 + x
-                        out.setRGB(col * tile + x, k * tile + y, ((img.r.values[i].coerceIn(0f, 1f) * 255).toInt() shl 16) or ((img.g.values[i].coerceIn(0f, 1f) * 255).toInt() shl 8) or (img.b.values[i].coerceIn(0f, 1f) * 255).toInt())
+                        out[(k * tile + y) * tile * 3 + col * tile + x] = (0xFF shl 24) or ((img.r.values[i].coerceIn(0f, 1f) * 255).toInt() shl 16) or ((img.g.values[i].coerceIn(0f, 1f) * 255).toInt() shl 8) or (img.b.values[i].coerceIn(0f, 1f) * 255).toInt()
                     }
                 }
             }
-            ImageIO.write(out, "png", File("/tmp/heal_tiles.png"))
+            TestPng.write(Picture("tiles", out, tile * 3, tile * SPOTS.size), File("/tmp/heal_tiles.png"))
             println("ACNE found " + SkinHealer.detect(before, skin, faceWidth, 1f).map { "%.0f,%.0f r%.1f".format(it.x, it.y, it.radius) } + " spots " + spots(w).map { "%.0f,%.0f".format(it.first, it.second) } + " r=$r")
         }
         // Every spot mostly gone, beside the nose and the smile line too.

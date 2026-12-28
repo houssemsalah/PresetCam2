@@ -24,7 +24,8 @@ class ToolMeasureTest {
     @Test
     fun spotsNoiseAndFringesChangeTheSample() {
         val pic = flat(120, 120, 0xFFC09080.toInt())
-        assertNotEquals(pic.px.toList(), ToolCases.withSpots(pic).px.toList())
+        val spots = AcneCase.spots(pic)
+        assertNotEquals(pic.px.toList(), AcneCase.planted(pic, spots).px.toList())
         val noisy = ToolCases.withNoise(pic, colour = true)
         assertTrue(PixelStats.rmse(noisy.px, pic.px, pic.w, pic.h) > 5)
         val edge = Picture("edge", IntArray(120 * 120) { i -> if (i % 120 < 60) 0xFF101010.toInt() else 0xFFF0F0F0.toInt() }, 120, 120)

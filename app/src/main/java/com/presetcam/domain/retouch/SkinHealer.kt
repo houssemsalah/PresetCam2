@@ -149,10 +149,19 @@ object SkinHealer {
         return accepted
     }
 
-    /** Heals every spot in [spots]; [amount] 0..1 is how fully each one goes. */
+    /**
+     * Heals every spot in [spots]; [amount] 0..1 is how fully each one goes.
+     *
+     * Red spots on one face, in one light, through one camera lose about the same brightness per
+     * unit of redness (it is the blood that does it). So the darkening is first fitted for every
+     * red spot, and a spot whose own fit is far from the face's typical value (a fold or a nostril
+     * right beside it took part in the fit) is healed with the typical value instead.
+     */
     fun heal(image: RgbImage, skin: Plane, spots: List<Spot>, amount: Float) {
         if (amount <= 0f) return
-        spots.forEach { healOne(image, skin, it.x, it.y, it.radius, amount, keepLight = true, red = it.red) }
+        val fitted = spots.filter { it.red }.mapNotNull { healOne(image, skin, it.x, it.y, it.radius, amount, keepLight = true, red = true, dryRun = true) }
+        val faceDarkening = if (fitted.size >= FACE_FIT_MIN_SPOTS) fitted.sorted()[fitted.size / 2] else null
+        spots.forEach { healOne(image, skin, it.x, it.y, it.radius, amount, keepLight = true, red = it.red, faceDarkening = faceDarkening) }
     }
 
     /** Auto mode: finds spots in [skin] and heals them. Returns how many were healed. */
@@ -164,9 +173,12 @@ object SkinHealer {
     }
 
     /**
-     * Manual mode, the spot-healing brush: every small dab is healed as one spot exactly where it
-     * was painted; a broad painted area is searched for spots, which are healed, and the rest of
-     * it is left alone. Returns how many spots were healed.
+     * Manual mode, the spot-healing brush. Under every small dab the spot is looked for, with the
+     * skin around it for context, and healed at its own size and middle exactly as in Auto: a tap
+     * is rarely centred and is wider than the spot, and filling the whole tap left a flat disc with
+     * a visible rim. A dab with no spot found under it is healed as one spot where it was painted.
+     * A broad painted area is searched for spots, which are healed, and the rest of it is left
+     * alone. Returns how many spots were healed.
      */
     fun healPainted(image: RgbImage, paint: Plane, skin: Plane, faceWidth: Float, amount: Float): Int {
         if (amount <= 0f) return 0
@@ -177,6 +189,7 @@ object SkinHealer {
         val maxDab = faceWidth * MAX_DAB
         var healed = 0
         val broad = Plane(w, h)
+        val dabs = ArrayList<Triple<Float, Float, Float>>()
         for (start in 0 until w * h) {
             if (seen[start] || paint.values[start] < PAINTED) continue
             var head = 0
@@ -209,12 +222,12 @@ object SkinHealer {
             val cy = (sy / n).toFloat() + 0.5f
             val extent = 0.5f * max(maxX - minX + 1, maxY - minY + 1)
             if (extent <= maxDab) {
-                healOne(image, skin, cx, cy, max(1.5f, extent * DAB_FIT), strength(amount))
-                healed++
+                dabs += Triple(cx, cy, extent)
             } else {
                 for (q in 0 until n) broad.values[queue[q]] = paint.values[queue[q]]
             }
         }
+        if (dabs.isNotEmpty()) healed += healDabs(image, skin, dabs, faceWidth, strength(amount))
         if (broad.values.any { it > 0f }) {
             val area = Plane(w, h, FloatArray(w * h) { i -> broad.values[i] * skin.values[i] })
             val spots = detect(image, area, faceWidth, sensitivity = PAINTED_SENSITIVITY_MIN + (1f - PAINTED_SENSITIVITY_MIN) * amount)
@@ -222,6 +235,35 @@ object SkinHealer {
             healed += spots.size
         }
         return healed
+    }
+
+    /** Heals the spot under each dab ([x], [y], extent), or the dab itself where none is found. */
+    private fun healDabs(image: RgbImage, skin: Plane, dabs: List<Triple<Float, Float, Float>>, faceWidth: Float, amount: Float): Int {
+        val w = image.width
+        val h = image.height
+        val near = Plane(w, h)
+        for ((cx, cy, extent) in dabs) {
+            val reach = extent * DAB_CONTEXT
+            for (y in max(0, (cy - reach).toInt())..min(h - 1, (cy + reach).toInt())) {
+                for (x in max(0, (cx - reach).toInt())..min(w - 1, (cx + reach).toInt())) {
+                    if (hypot(x + 0.5f - cx, y + 0.5f - cy) <= reach) near.values[y * w + x] = skin.values[y * w + x]
+                }
+            }
+        }
+        // A tap says there is a spot here, so faint ones count.
+        val found = detect(image, near, faceWidth, sensitivity = DAB_SENSITIVITY)
+        val spots = LinkedHashSet<Spot>()
+        val missed = ArrayList<Triple<Float, Float, Float>>()
+        for (dab in dabs) {
+            val (cx, cy, extent) = dab
+            val under = found.filter { hypot(it.x - cx, it.y - cy) <= extent }.maxByOrNull { it.score }
+            if (under != null) spots += under else missed += dab
+        }
+        heal(image, skin, spots.toList(), amount)
+        for ((cx, cy, extent) in missed) {
+            healOne(image, skin, cx, cy, max(1.5f, extent * DAB_FIT), amount, keepLight = true, red = true)
+        }
+        return spots.size + missed.size
     }
 
     /** Slider to heal strength: half the slider already removes most of a spot. */
@@ -471,7 +513,10 @@ object SkinHealer {
      * Heals one round spot at ([cx], [cy]) of [radius] pixels: the light and colour are filled in
      * from the skin ring around it and the pore texture comes from the cleanest nearby patch.
      */
-    private fun healOne(image: RgbImage, skin: Plane, cx: Float, cy: Float, radius: Float, amount: Float, keepLight: Boolean = false, red: Boolean = false) {
+    private fun healOne(
+        image: RgbImage, skin: Plane, cx: Float, cy: Float, radius: Float, amount: Float,
+        keepLight: Boolean = false, red: Boolean = false, faceDarkening: Float? = null, dryRun: Boolean = false,
+    ): Float? {
         val w = image.width
         val h = image.height
         val inner = radius * INNER
@@ -484,7 +529,7 @@ object SkinHealer {
         val y1 = min(h - 1, (cy + half).toInt())
         val bw = x1 - x0 + 1
         val bh = y1 - y0 + 1
-        if (bw < 3 || bh < 3) return
+        if (bw < 3 || bh < 3) return null
         val weight = Plane(bw, bh)
         val blend = FloatArray(bw * bh)
         for (by in 0 until bh) {
@@ -527,10 +572,14 @@ object SkinHealer {
         // below what the photo already has. The colour always comes from the skin around.
         val lift = FloatArray(bw * bh)
         val keepTexture = BooleanArray(bw * bh)
+        var fitted: Float? = null
         if (keepLight) {
             val localY = FloatArray(bw * bh) { i -> luma(locals, i) }
             val fillY = FloatArray(bw * bh) { i -> luma(fills, i) }
-            val under = if (red) underRedSpot(locals, fills, localY, crop(skin, 0, 0), bw, bh, cx - x0, cy - y0, radius) else null
+            val model = if (red) underRedSpot(locals, fills, localY, crop(skin, 0, 0), bw, bh, cx - x0, cy - y0, radius, faceDarkening) else null
+            fitted = model?.fitted
+            if (dryRun) return fitted
+            val under = model?.under
             for (i in 0 until bw * bh) {
                 if (under != null) {
                     // The photo's own brightness without the spot: folds, pores and shading stay.
@@ -551,6 +600,7 @@ object SkinHealer {
                 ch.values[gi] += m * (target - ch.values[gi])
             }
         }
+        return fitted
     }
 
     /** Redness-weighted middle of the spot near ([x], [y]) within [reach], in work pixels. */
@@ -584,8 +634,8 @@ object SkinHealer {
      */
     private fun underRedSpot(
         locals: List<Plane>, fills: List<Plane>, localY: FloatArray, skin: Plane?,
-        bw: Int, bh: Int, cx: Float, cy: Float, radius: Float,
-    ): FloatArray? {
+        bw: Int, bh: Int, cx: Float, cy: Float, radius: Float, faceDarkening: Float?,
+    ): UnderSpot? {
         val n = bw * bh
         val dist = FloatArray(n) { i -> hypot(i % bw + 0.5f - cx, i / bw + 0.5f - cy) }
         // The spot's shape is its own redness against the skin colour around it (only its own: a
@@ -635,16 +685,24 @@ object SkinHealer {
         // Blood takes away green and blue: a spot loses about one unit of brightness per unit of
         // redness, at most about 1.5. A fit beyond that is also fitting something else (a nostril or
         // a fold right beside the spot), so the typical value is used, which keeps that fold.
-        val k = if (darkening < -MAX_DARKENING_PER_RED) -TYPICAL_DARKENING_PER_RED else darkening
+        val k = when {
+            // This face's own value, measured on its other spots, when this fit is far from it.
+            faceDarkening != null && abs(darkening - faceDarkening) > FACE_SPREAD * abs(faceDarkening) -> faceDarkening
+            darkening < -MAX_DARKENING_PER_RED -> -TYPICAL_DARKENING_PER_RED
+            else -> darkening
+        }
         // Never brighter than the light skin right around the spot: rebuilt skin is skin.
         val around = (0 until n).filter { dist[it] > radius * 1.3f && dist[it] < radius * 2.5f }.map { localY[it] }.sorted()
         if (around.isEmpty()) return null
         val ceiling = around[(around.size * 0.9f).toInt().coerceAtMost(around.size - 1)]
-        return FloatArray(n) { i ->
+        return UnderSpot(darkening, FloatArray(n) { i ->
             val y = localY[i] - k * redness[i]
             if (y > localY[i]) min(y, max(localY[i], ceiling)) else y
-        }
+        })
     }
+
+    /** The brightness under a red spot ([under], per pixel of its box) and the darkening fitted on it. */
+    private class UnderSpot(val fitted: Float, val under: FloatArray)
 
     /** Solves the small symmetric system [a] x = [b] by Gaussian elimination; null if singular. */
     private fun solve(a: Array<DoubleArray>, b: DoubleArray): DoubleArray? {
@@ -751,6 +809,12 @@ object SkinHealer {
     private const val PAINTED = 0.15f
     private const val MAX_DAB = 0.05f
     private const val DAB_FIT = 0.9f
+
+    /** Around a dab, this many of its radii of skin are searched, so the spot has a ring to compare with. */
+    private const val DAB_CONTEXT = 4f
+
+    /** Detection sensitivity under a dab. */
+    private const val DAB_SENSITIVITY = 0.9f
     private const val LUMA_R = 0.299f
     private const val LUMA_G = 0.587f
     private const val LUMA_B = 0.114f
@@ -760,6 +824,12 @@ object SkinHealer {
     private const val OWN_RED_OUTER = 1.9f
     /** At most this much brightness is put back per unit of redness (a deep red spot is also dark). */
     private const val MAX_DARKENING_PER_RED = 1.5f
+    /** Red spots needed on a face before their typical darkening is trusted over one spot's fit. */
+    private const val FACE_FIT_MIN_SPOTS = 3
+
+    /** A spot's fit this far (as a share) from the face's typical darkening is not trusted. */
+    private const val FACE_SPREAD = 0.35f
+
     private const val TYPICAL_DARKENING_PER_RED = 1f
     private const val INNER = 1.0f
     private const val OUTER = 1.7f
