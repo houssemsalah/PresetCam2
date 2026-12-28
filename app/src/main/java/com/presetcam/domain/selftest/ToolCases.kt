@@ -60,6 +60,8 @@ object ToolCases {
                     tool == EditTool.BLEMISHES -> AcneCase.run(case, mode, renderer, pic)
                     // Likewise dark circles under both eyes for Under-eye.
                     tool == EditTool.DARK_CIRCLES -> UnderEyeCase.run(case, mode, renderer, pic)
+                    // The other beauty tools each on a flaw of their own kind, or their own effect.
+                    tool in BeautyCases.TOOLS -> BeautyCases.run(case, tool, mode, renderer, pic)
                     mode == ToolMode.MANUAL -> painted(case, tool, renderer, pic, cheekStroke(pic))
                     else -> portraitAuto(case, tool, renderer, pic)
                 }

@@ -54,7 +54,7 @@ object SampleRenderer : ToolRenderer {
         val face = FaceLandmarks(Box(FaceStage.x(f.LEFT), FaceStage.y(f.TOP), FaceStage.x(f.RIGHT), FaceStage.y(f.BOTTOM)), contours())
         val step = steps.single()
         val result = if (step.mode == ToolMode.MANUAL) {
-            PortraitTools.applyPainted(image, BrushMask.rasterize(step.strokes, Frame.IDENTITY, source.w, source.h), step, face.bounds.width)
+            PortraitTools.applyPainted(image, BrushMask.rasterize(step.strokes, Frame.IDENTITY, source.w, source.h), step, face.bounds.width, face = face)
         } else PortraitTools.apply(image, face, step)
         val out = IntArray(source.w * source.h) { i ->
             fun q(v: Float) = (v.coerceIn(0f, 1f) * 255f + 0.5f).toInt()

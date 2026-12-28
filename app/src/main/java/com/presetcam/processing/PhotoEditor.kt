@@ -460,7 +460,7 @@ class PhotoEditor(
         val cy = region.top + region.height / 2f
         val face = faces.firstOrNull { cx in it.bounds.left..it.bounds.right && cy in it.bounds.top..it.bounds.bottom }
         val scale = face?.let { it.contours?.faceWidth ?: it.bounds.width } ?: (brush * BRUSH_TO_FACE)
-        val result = PortraitTools.applyPainted(image, paint, step, scale)
+        val result = PortraitTools.applyPainted(image, paint, step, scale, face = face?.translated(-region.left.toFloat(), -region.top.toFloat()))
         if (!result.applied) return StepReport(step.tool.name, step.intensity, false, result.note)
         write(bitmap, region, pixels, image)
         return StepReport(step.tool.name, step.intensity, true, result.note ?: "Painted area")

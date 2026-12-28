@@ -15,43 +15,40 @@ import kotlin.math.sqrt
  */
 object FaceTone {
     /**
-     * Calms red patches (cheeks, nose, irritation): where skin is redder than the skin around
-     * it, its colour moves toward that local skin colour. The reference is half the nearby skin
-     * and half the whole face, so a naturally rosy cheek keeps some warmth and nothing greys.
-     * Both colour axes move, so the patch settles to skin colour instead of turning green.
+     * Calms red patches (cheeks, nose, irritation): the extra blood in each patch, measured
+     * against the skin around it ([SkinPigment]), is taken out, so the patch gets back the
+     * skin's own colour and brightness; broad rosy zones also lose part of their extra blood
+     * toward the face's own tone, more at higher settings, so a naturally rosy cheek keeps some
+     * warmth. Shadows and the face's shape carry no pigment and stay. In painted mode [skin] is
+     * the painted skin and [reference] the skin around it.
      */
-    fun reduceRedness(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float) {
+    fun reduceRedness(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float, reference: Plane = skin) {
         if (amount <= 0f) return
         val a = amount.coerceIn(0f, 1f)
-        val r = max(2, (faceWidth / 60f).roundToInt())
-        val ycc = RetouchEngine.Ycc.of(image)
-        val crLow = RetouchEngine.maskedBlur(ycc.cr, skin, r)
-        val cbLow = RetouchEngine.maskedBlur(ycc.cb, skin, r)
-        val yLow = RetouchEngine.maskedBlur(ycc.y, skin, r)
-        val wide = max(r + 1, (faceWidth / 6f).roundToInt())
-        val crNear = RetouchEngine.maskedBlur(ycc.cr, skin, wide)
-        val cbNear = RetouchEngine.maskedBlur(ycc.cb, skin, wide)
-        val yNear = RetouchEngine.maskedBlur(ycc.y, skin, wide)
-        val meanCr = Raster.weightedMean(crLow, skin, 0f)
-        val meanCb = Raster.weightedMean(cbLow, skin, 0f)
-        // Higher settings lean the reference toward the whole face, so rosy cheeks calm too.
-        val faceShare = REDNESS_FACE_MIN + (REDNESS_FACE_MAX - REDNESS_FACE_MIN) * a
+        val small = max(2, (faceWidth / 60f).roundToInt())
+        val reach = max(small + 1, (faceWidth * REDNESS_REACH).roundToInt())
+        // Extra blood in each patch against the face's smooth pigment field, and in broad rosy
+        // zones against the face's typical tone, read in pigment terms so a shadow or the side
+        // of the nose never counts as red.
+        val excess = SkinPigment.excess(SkinPigment.LogRgb(image), reference, small, reach, SkinPigment.HAEMOGLOBIN)
+        // Broad rosy zones (whole cheeks, the nose) calm toward the face's own tone by a share
+        // that grows with the slider, so a naturally rosy face keeps some warmth at 50.
+        val zone = REDNESS_ZONE_MIN + (REDNESS_ZONE_MAX - REDNESS_ZONE_MIN) * a
         val pull = min(1f, REDNESS_PULL * a)
+        val take = Plane(skin.width, skin.height)
         for (i in 0 until skin.size) {
-            val m = skin.values[i]
-            if (m <= 0f) continue
-            val refCr = (1f - faceShare) * crNear.values[i] + faceShare * meanCr
-            val refCb = (1f - faceShare) * cbNear.values[i] + faceShare * meanCb
-            val excess = crLow.values[i] - refCr
-            val weight = Raster.smoothstep(REDNESS_DEADBAND, REDNESS_DEADBAND + REDNESS_RAMP, excess)
-            if (weight <= 0f) continue
-            val k = m * weight * pull
-            ycc.cr.values[i] -= k * excess
-            ycc.cb.values[i] += k * (refCb - cbLow.values[i])
-            // Red patches also read a little darker; lift them toward the skin around.
-            ycc.y.values[i] += k * REDNESS_LIGHT * max(0f, yNear.values[i] - yLow.values[i])
+            if (skin.values[i] <= 0f) continue
+            val local = excess.local.values[i]
+            val broad = excess.broad.values[i]
+            // Soft gates, so a patch's fading edge leaves no rings and paler skin is never
+            // reddened.
+            val wl = Raster.smoothstep(0f, REDNESS_RAMP, local)
+            val wb = Raster.smoothstep(0f, REDNESS_RAMP, broad)
+            take.values[i] = pull * (wl * local + zone * wb * broad)
         }
-        ycc.writeTo(image, skin)
+        // Taking the blood out gives back the green and blue it absorbed: the patch returns to
+        // the skin's own colour and brightness instead of turning grey or yellow.
+        SkinPigment.remove(image, skin, take, SkinPigment.HAEMOGLOBIN)
     }
 
     /**
@@ -300,12 +297,13 @@ object FaceTone {
     private const val LUMA_R = 0.299f
     private const val LUMA_G = 0.587f
     private const val LUMA_B = 0.114f
-    private const val REDNESS_DEADBAND = 0.0f
-    private const val REDNESS_PULL = 1.3f
-    private const val REDNESS_RAMP = 0.012f
-    private const val REDNESS_FACE_MIN = 0.5f
-    private const val REDNESS_FACE_MAX = 1.0f
-    private const val REDNESS_LIGHT = 0.5f
+    private const val REDNESS_PULL = 1.8f
+    /** Pigment excess (share of green absorbed) over which a patch fades in. */
+    private const val REDNESS_RAMP = 0.025f
+    private const val REDNESS_ZONE_MIN = 0.3f
+    private const val REDNESS_ZONE_MAX = 0.8f
+    /** The face's smooth pigment field is taken at this radius, far wider than a red patch. */
+    private const val REDNESS_REACH = 1f / 4f
     private const val LIGHT_SIGMA = 0.55f
     private const val LIGHT_GAIN = 0.28f
     const val CONTOUR_SHADE: Float = 0.08f

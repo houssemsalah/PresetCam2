@@ -3,6 +3,7 @@ package com.presetcam.domain.edit
 import com.presetcam.domain.image.Plane
 import com.presetcam.domain.image.Raster
 import com.presetcam.domain.retouch.BodyTuner
+import com.presetcam.domain.retouch.Box
 import com.presetcam.domain.retouch.FaceContours
 import com.presetcam.domain.retouch.FaceLandmarks
 import com.presetcam.domain.retouch.FaceReshaper
@@ -17,6 +18,8 @@ import com.presetcam.domain.retouch.RetouchEngine
 import com.presetcam.domain.retouch.RgbImage
 import com.presetcam.domain.retouch.SkinHealer
 import com.presetcam.domain.retouch.TeethTools
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -69,7 +72,7 @@ object PortraitTools {
         if (step.tool in OUTLINE_TOOLS && contours == null) return Result(false, "${step.tool.label} needs a clear view of the face")
         val skin by lazy { RetouchEngine.skinMask(image, face, contours, faceWidth) }
         when (step.tool) {
-            EditTool.SKIN_SMOOTH -> RetouchEngine.smooth(image, skin, faceWidth, amount, texture = 1f - TEXTURE_DROP * amount)
+            EditTool.SKIN_SMOOTH -> RetouchEngine.smooth(image, skin, faceWidth, amount, texture = 1f - TEXTURE_DROP * amount, open = RetouchEngine.openSkin(image.width, image.height, face, contours, faceWidth))
             EditTool.BLEMISHES -> {
                 val healed = SkinHealer.removeSpots(image, skin, faceWidth, amount)
                 if (healed == 0) return Result(true, "No spots found on this face")
@@ -136,7 +139,7 @@ object PortraitTools {
      * Skin tools also check that the painted pixels look like skin, so a brush that slips onto
      * hair, eyes or clothes changes them far less.
      */
-    fun applyPainted(image: RgbImage, paint: Plane, step: EditStep, scale: Float, people: Plane? = null): Result {
+    fun applyPainted(image: RgbImage, paint: Plane, step: EditStep, scale: Float, people: Plane? = null, face: FaceLandmarks? = null): Result {
         require(paint.width == image.width && paint.height == image.height) { "Paint and image sizes differ" }
         val amount = step.amount
         if (amount <= 0f) return Result(false, "Intensity is 0")
@@ -147,18 +150,21 @@ object PortraitTools {
         require(step.tool.kind == ToolKind.PORTRAIT) { "${step.tool.label} has no painted mode here" }
         val faceWidth = scale.coerceAtLeast(RetouchEngine.MIN_FACE_PX.toFloat())
         val skinArea by lazy { skinGate(image, paint, faceWidth) }
+        // Skin tools compare the painted skin with the skin around it, never with the paint
+        // alone: painted over a red patch, the paint is the patch.
+        val around by lazy { skinAround(image, paint, faceWidth) }
         when (step.tool) {
-            EditTool.SKIN_SMOOTH -> RetouchEngine.smooth(image, skinArea, faceWidth, amount, texture = 1f - TEXTURE_DROP * amount)
+            EditTool.SKIN_SMOOTH -> RetouchEngine.smooth(image, skinArea, faceWidth, amount, texture = 1f - TEXTURE_DROP * amount, reference = around)
             EditTool.BLEMISHES -> {
                 val healed = SkinHealer.healPainted(image, paint, skinPlane(image, faceWidth), faceWidth, amount)
                 if (healed == 0) return Result(true, "No spot found where you painted")
                 clamp(image)
                 return Result(true, spotNote(healed))
             }
-            EditTool.SKIN_TONE -> RetouchEngine.evenTone(image, skinArea, faceWidth, amount)
-            EditTool.REDNESS -> FaceTone.reduceRedness(image, skinArea, faceWidth, amount)
+            EditTool.SKIN_TONE -> RetouchEngine.evenTone(image, skinArea, faceWidth, amount, reference = around)
+            EditTool.REDNESS -> FaceTone.reduceRedness(image, skinArea, faceWidth, amount, reference = around)
             EditTool.DARK_CIRCLES -> FaceTone.liftArea(image, paint, faceWidth, amount)
-            EditTool.TEETH -> RetouchEngine.whiten(image, paint, amount)
+            EditTool.TEETH -> RetouchEngine.whiten(image, teethPaint(image, paint, face), amount)
             EditTool.EYES -> RetouchEngine.clarify(image, paint, faceWidth * EYE_PER_FACE, amount)
             EditTool.FACE_LIGHT -> FaceTone.lightArea(image, paint, faceWidth, amount)
             else -> return Result(false, "${step.tool.label} has no Manual mode")
@@ -179,6 +185,47 @@ object PortraitTools {
         })
     }
 
+    /**
+     * The painted area teeth whitening may touch: teeth only show inside the mouth opening, so
+     * when the face's outline is known the paint is cut to that opening (a little wider, for
+     * the teeth at its corners). A brush that spills onto the lips or the skin around the mouth
+     * (the 1.23.25 self-test turned that skin grey) then changes only teeth.
+     */
+    private fun teethPaint(image: RgbImage, paint: Plane, face: FaceLandmarks?): Plane {
+        val mouth = face?.contours?.takeIf { it.isComplete }?.mouthPolygon() ?: return paint
+        if (Box.around(mouth).width < MIN_MOUTH_PX) return paint
+        val opening = RetouchEngine.mouthOpening(image.width, image.height, mouth)
+        return Plane(paint.width, paint.height, FloatArray(paint.size) { i -> paint.values[i] * opening.values[i] })
+    }
+
+    /**
+     * Skin around and under [paint] (the paint widened by [AROUND_PER_FACE] of the face), as a
+     * reference. Only pixels close in colour and brightness to the painted skin count, so the
+     * hair over a forehead or a brow, which can look like skin, never sets what that skin is
+     * judged against.
+     */
+    private fun skinAround(image: RgbImage, paint: Plane, faceWidth: Float): Plane {
+        val painted = Plane(paint.width, paint.height, FloatArray(paint.size) { if (paint.values[it] > 0f) 1f else 0f })
+        val reach = Raster.softBlur(painted, max(2, (faceWidth * AROUND_PER_FACE).roundToInt()))
+        val skin = skinPlane(image, faceWidth)
+        val logs = image.channels.map { p -> FloatArray(p.size) { ln(max(p.values[it], 1f / 512f)) } }
+        val typical = FloatArray(3) { c ->
+            val inside = (0 until paint.size).filter { paint.values[it] > 0f && skin.values[it] >= 0.5f }.map { logs[c][it] }
+            if (inside.isEmpty()) Float.NaN else inside.sorted()[inside.size / 2]
+        }
+        return Plane(paint.width, paint.height, FloatArray(paint.size) { i ->
+            if (reach.values[i] <= AROUND_MIN) {
+                0f
+            } else if (typical[0].isNaN()) {
+                skin.values[i]
+            } else {
+                var far = 0f
+                for (c in 0..2) far += (logs[c][i] - typical[c]) * (logs[c][i] - typical[c])
+                skin.values[i] * exp(-far / (AROUND_LIKE * AROUND_LIKE))
+            }
+        })
+    }
+
     /** Skin-colour likelihood everywhere, for the healing brush's fill and donor choice. */
     private fun skinPlane(image: RgbImage, faceWidth: Float): Plane {
         val r = max(1, (faceWidth / 120f).roundToInt())
@@ -196,6 +243,8 @@ object PortraitTools {
         image.channels.forEach { plane -> for (i in 0 until plane.size) plane.values[i] = plane.values[i].coerceIn(0f, 1f) }
     }
 
+    private const val MIN_MOUTH_PX: Float = 8f
+
     private val OUTLINE_TOOLS = setOf(EditTool.DARK_CIRCLES, EditTool.EYES, EditTool.TEETH, EditTool.CONTOUR, EditTool.EYE_SIZE, EditTool.SLIM)
 
     /** Tools that only change colour and brightness, in bands wider than a few pixels: safe to run reduced. */
@@ -205,6 +254,11 @@ object PortraitTools {
     )
     private val COLOUR_EXTRAS = setOf(PortraitExtra.RETOUCH, PortraitExtra.MAKEUP, PortraitExtra.HAIR, PortraitExtra.RELIGHT)
     private const val OFF_SKIN = 0.3f
+    private const val AROUND_PER_FACE = 1f / 6f
+    private const val AROUND_MIN = 0.02f
+
+    /** ln-colour distance from the painted skin at which a pixel counts about a third as reference. */
+    private const val AROUND_LIKE = 1f
     private const val TEXTURE_DROP = 0.7f
     private const val EYE_PER_FACE = 0.22f
 }
