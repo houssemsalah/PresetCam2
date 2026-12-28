@@ -6,66 +6,21 @@ INSTRUMENTATION_STATUS: stream=
 com.presetcam.uitest.ViewfinderFrameCostTest:
 INSTRUMENTATION_STATUS: test=oneViewfinderCopyFitsInAFrame
 INSTRUMENTATION_STATUS_CODE: 1
-INSTRUMENTATION_STATUS: frame-cost=getBitmap 269.2 ms median (p90 416.3, max 416.3) on the main thread; ViewfinderCopier 0.8 ms median (p90 32.0, max 153.1) on the main thread, 78.5 ms until the copy is ready, 30 copies of 270x360 (PERFORMANCE); 0 fell back to getBitmap (last PixelCopy error none)
-INSTRUMENTATION_STATUS: framing=copier 270x360 vs getBitmap scaled 270x360, mean difference 3.11 of 255
+INSTRUMENTATION_STATUS: frame-cost=getBitmap 104.1 ms median (p90 242.1, max 242.1) on the main thread; ViewfinderCopier 0.4 ms median (p90 1.0, max 4.1) on the main thread, 13.3 ms until the copy is ready, 30 copies of 270x360 (PERFORMANCE); 0 fell back to getBitmap (last PixelCopy error none)
+INSTRUMENTATION_STATUS: framing=copier 270x360 vs getBitmap scaled 270x360, mean difference 0.76 of 255
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ViewfinderFrameCostTest
 INSTRUMENTATION_STATUS: current=1
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=1
-INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: A viewfinder copy holds the main thread longer than one frame: getBitmap 269.2 ms median (p90 416.3, max 416.3) on the main thread; ViewfinderCopier 0.8 ms median (p90 32.0, max 153.1) on the main thread, 78.5 ms until the copy is ready, 30 copies of 270x360 (PERFORMANCE); 0 fell back to getBitmap (last PixelCopy error none)
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.ViewfinderFrameCostTest$oneViewfinderCopyFitsInAFrame$1.invokeSuspend(ViewfinderFrameCostTest.kt:155)
-	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
-	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
-	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
-	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64060:1)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
-	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64061:1)
-	at com.presetcam.uitest.ViewfinderFrameCostTest.oneViewfinderCopyFitsInAFrame(ViewfinderFrameCostTest.kt:68)
-
-INSTRUMENTATION_STATUS: stream=
-Error in oneViewfinderCopyFitsInAFrame(com.presetcam.uitest.ViewfinderFrameCostTest):
-java.lang.AssertionError: A viewfinder copy holds the main thread longer than one frame: getBitmap 269.2 ms median (p90 416.3, max 416.3) on the main thread; ViewfinderCopier 0.8 ms median (p90 32.0, max 153.1) on the main thread, 78.5 ms until the copy is ready, 30 copies of 270x360 (PERFORMANCE); 0 fell back to getBitmap (last PixelCopy error none)
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.ViewfinderFrameCostTest$oneViewfinderCopyFitsInAFrame$1.invokeSuspend(ViewfinderFrameCostTest.kt:155)
-	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
-	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
-	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
-	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64060:1)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
-	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64061:1)
-	at com.presetcam.uitest.ViewfinderFrameCostTest.oneViewfinderCopyFitsInAFrame(ViewfinderFrameCostTest.kt:68)
-
+INSTRUMENTATION_STATUS: stream=.
 INSTRUMENTATION_STATUS: test=oneViewfinderCopyFitsInAFrame
-INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 18.083
-There was 1 failure:
-1) oneViewfinderCopyFitsInAFrame(com.presetcam.uitest.ViewfinderFrameCostTest)
-java.lang.AssertionError: A viewfinder copy holds the main thread longer than one frame: getBitmap 269.2 ms median (p90 416.3, max 416.3) on the main thread; ViewfinderCopier 0.8 ms median (p90 32.0, max 153.1) on the main thread, 78.5 ms until the copy is ready, 30 copies of 270x360 (PERFORMANCE); 0 fell back to getBitmap (last PixelCopy error none)
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.ViewfinderFrameCostTest$oneViewfinderCopyFitsInAFrame$1.invokeSuspend(ViewfinderFrameCostTest.kt:155)
-	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
-	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
-	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
-	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64060:1)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
-	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-ac059e355b74142ed0f936aa57ee23830d032aaa-64061:1)
-	at com.presetcam.uitest.ViewfinderFrameCostTest.oneViewfinderCopyFitsInAFrame(ViewfinderFrameCostTest.kt:68)
+Time: 11.091
 
-FAILURES!!!
-Tests run: 1,  Failures: 1
+OK (1 test)
 
 
 INSTRUMENTATION_CODE: -1

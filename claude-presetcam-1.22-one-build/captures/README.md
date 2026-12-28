@@ -4,6 +4,10 @@
 
 ![capture-auto.jpg](capture-auto.jpg)
 
+### capture-beauty.jpg
+
+![capture-beauty.jpg](capture-beauty.jpg)
+
 ### capture-for-editor.jpg
 
 ![capture-for-editor.jpg](capture-for-editor.jpg)

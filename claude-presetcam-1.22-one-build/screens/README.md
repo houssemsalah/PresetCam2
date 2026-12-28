@@ -5,15 +5,17 @@
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Panorama, RAW HDR
 - Beauty: label not on screen, set directly
-- FAIL: Mode Beauty: IllegalStateException: Timed out after 90s waiting for photo saved
+- capture-beauty: saved 960×1280 in 35213 ms. Message: none
+- ok: Mode Beauty
 - Auto: label not on screen, set directly
-- capture-auto: saved 960×1280 in 68311 ms. Message: none
+- capture-auto: saved 960×1280 in 38843 ms. Message: none
 - ok: Mode Auto
-- capture-photo: saved 960×1280 in 25093 ms. Message: none
+- capture-photo: saved 960×1280 in 14475 ms. Message: none
 - ok: Mode Photo
 - Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
 - ok: Mode Video
-- capture-pro: saved 960×1280 in 26790 ms. Message: none
+- Pro: label not on screen, set directly
+- capture-pro: saved 960×1280 in 10276 ms. Message: none
 - ok: Mode Pro
 - Pro video: label not on screen, set directly
 - ok: Mode Pro video
@@ -21,14 +23,14 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Mode Panorama
 - RAW HDR: label not on screen, set directly
 - ok: Mode RAW HDR
-- capture-look-mono-red-teal: saved 960×1280 in 14434 ms. Message: none
+- capture-look-mono-red-teal: saved 960×1280 in 11171 ms. Message: none
 - ok: Looks panel
 - ok: Front camera
 - ok: Live sensor info
 - ok: Preset editor sheet
 - ok: Settings pages
 - ok: Camera Lab
-- capture-for-editor: saved 960×1280 in 3829 ms. Message: none
+- capture-for-editor: saved 960×1280 in 2520 ms. Message: none
 - Editor from the camera thumbnail: opened with 960x1280
 - ok: Gallery opens from the camera thumbnail, Edit opens the editor
 - ok: Editor opens from Settings
@@ -112,15 +114,15 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Effects Reset: Effects is default again: true
 - ok: Group Reset button
 - AI denoise without a model says: AI denoise needs a 63 MB download. It runs on the phone after that.; models sheet open: true
-- Denoise model downloaded from the app in 20 s
-- AI denoise preview took 191 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 5 min on this phone. It starts when you tap Apply and goes on while you edit
+- Denoise model downloaded from the app in 16 s
+- AI denoise preview took 91 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 3 min on this phone. It starts when you tap Apply and goes on while you edit
 - ok: AI tab: download the denoise model and run it
 - Compare mode now SIDE_BY_SIDE, against: Original
 - ok: Compare: before and after, side by side, off
 - Histogram shown: true; shadows clipped 0.08746852, highlights clipped 0.013054816
-- Clipping view on: true, label shown: true
+- Clipping view on: true, label shown: false
 - ok: Histogram and clipping
-- Long press on the photo shows: no Before label
+- Long press on the photo shows: Original
 - ok: Hold to compare (button and long press on the photo)
 - History: 115 entries (Colour noise 0, Sharpening 75, Exposure +1.25, Vignette -40, Grain 30, Reset Effects), at 114
 - Saved a version, jumped to step 57, restored the version: settings back to 5 changed sliders; versions [Test version]
@@ -140,7 +142,7 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Gallery Edit with PresetCam: editor opened 512x512
 - ok: Gallery Edit with PresetCam
 
-1 step(s) failed.
+0 step(s) failed.
 
 
 ### 001-camera-photo.jpg
@@ -151,9 +153,9 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 
 ![002-mode-beauty.jpg](002-mode-beauty.jpg)
 
-### 003-FAIL-mode-beauty.jpg
+### 003-capture-beauty-after.jpg
 
-![003-FAIL-mode-beauty.jpg](003-FAIL-mode-beauty.jpg)
+![003-capture-beauty-after.jpg](003-capture-beauty-after.jpg)
 
 ### 004-mode-auto.jpg
 
@@ -323,347 +325,343 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 
 ![045-settings-18.jpg](045-settings-18.jpg)
 
-### 046-settings-19.jpg
+### 046-lab-start.jpg
 
-![046-settings-19.jpg](046-settings-19.jpg)
+![046-lab-start.jpg](046-lab-start.jpg)
 
-### 047-lab-start.jpg
+### 047-lab-01.jpg
 
-![047-lab-start.jpg](047-lab-start.jpg)
+![047-lab-01.jpg](047-lab-01.jpg)
 
-### 048-lab-01.jpg
+### 048-lab-02.jpg
 
-![048-lab-01.jpg](048-lab-01.jpg)
+![048-lab-02.jpg](048-lab-02.jpg)
 
-### 049-lab-02.jpg
+### 049-lab-03.jpg
 
-![049-lab-02.jpg](049-lab-02.jpg)
+![049-lab-03.jpg](049-lab-03.jpg)
 
-### 050-lab-03.jpg
+### 050-lab-04.jpg
 
-![050-lab-03.jpg](050-lab-03.jpg)
+![050-lab-04.jpg](050-lab-04.jpg)
 
-### 051-lab-04.jpg
+### 051-lab-05.jpg
 
-![051-lab-04.jpg](051-lab-04.jpg)
+![051-lab-05.jpg](051-lab-05.jpg)
 
-### 052-lab-05.jpg
+### 052-lab-06.jpg
 
-![052-lab-05.jpg](052-lab-05.jpg)
+![052-lab-06.jpg](052-lab-06.jpg)
 
-### 053-lab-06.jpg
+### 053-lab-07.jpg
 
-![053-lab-06.jpg](053-lab-06.jpg)
+![053-lab-07.jpg](053-lab-07.jpg)
 
-### 054-lab-07.jpg
+### 054-lab-08.jpg
 
-![054-lab-07.jpg](054-lab-07.jpg)
+![054-lab-08.jpg](054-lab-08.jpg)
 
-### 055-lab-08.jpg
+### 055-capture-for-editor-after.jpg
 
-![055-lab-08.jpg](055-lab-08.jpg)
+![055-capture-for-editor-after.jpg](055-capture-for-editor-after.jpg)
 
-### 056-capture-for-editor-after.jpg
+### 056-gallery-viewer.jpg
 
-![056-capture-for-editor-after.jpg](056-capture-for-editor-after.jpg)
+![056-gallery-viewer.jpg](056-gallery-viewer.jpg)
 
-### 057-gallery-viewer.jpg
+### 057-editor-from-thumbnail.jpg
 
-![057-gallery-viewer.jpg](057-gallery-viewer.jpg)
+![057-editor-from-thumbnail.jpg](057-editor-from-thumbnail.jpg)
 
-### 058-editor-from-thumbnail.jpg
+### 058-editor-intro.jpg
 
-![058-editor-from-thumbnail.jpg](058-editor-from-thumbnail.jpg)
+![058-editor-intro.jpg](058-editor-intro.jpg)
 
-### 059-editor-intro.jpg
+### 059-editor-loaded.jpg
 
-![059-editor-intro.jpg](059-editor-intro.jpg)
+![059-editor-loaded.jpg](059-editor-loaded.jpg)
 
-### 060-editor-loaded.jpg
+### 060-editor-portrait-tab.jpg
 
-![060-editor-loaded.jpg](060-editor-loaded.jpg)
+![060-editor-portrait-tab.jpg](060-editor-portrait-tab.jpg)
 
-### 061-editor-portrait-tab.jpg
+### 061-editor-smooth.jpg
 
-![061-editor-portrait-tab.jpg](061-editor-portrait-tab.jpg)
+![061-editor-smooth.jpg](061-editor-smooth.jpg)
 
-### 062-editor-smooth.jpg
+### 062-editor-smooth-end.jpg
 
-![062-editor-smooth.jpg](062-editor-smooth.jpg)
+![062-editor-smooth-end.jpg](062-editor-smooth-end.jpg)
 
-### 063-editor-smooth-end.jpg
+### 063-editor-acne.jpg
 
-![063-editor-smooth-end.jpg](063-editor-smooth-end.jpg)
+![063-editor-acne.jpg](063-editor-acne.jpg)
 
-### 064-editor-acne.jpg
+### 064-editor-acne-end.jpg
 
-![064-editor-acne.jpg](064-editor-acne.jpg)
+![064-editor-acne-end.jpg](064-editor-acne-end.jpg)
 
-### 065-editor-acne-end.jpg
+### 065-editor-skin-tone.jpg
 
-![065-editor-acne-end.jpg](065-editor-acne-end.jpg)
+![065-editor-skin-tone.jpg](065-editor-skin-tone.jpg)
 
-### 066-editor-skin-tone.jpg
+### 066-editor-skin-tone-end.jpg
 
-![066-editor-skin-tone.jpg](066-editor-skin-tone.jpg)
+![066-editor-skin-tone-end.jpg](066-editor-skin-tone-end.jpg)
 
-### 067-editor-skin-tone-end.jpg
+### 067-editor-redness.jpg
 
-![067-editor-skin-tone-end.jpg](067-editor-skin-tone-end.jpg)
+![067-editor-redness.jpg](067-editor-redness.jpg)
 
-### 068-editor-redness.jpg
+### 068-editor-redness-end.jpg
 
-![068-editor-redness.jpg](068-editor-redness.jpg)
+![068-editor-redness-end.jpg](068-editor-redness-end.jpg)
 
-### 069-editor-redness-end.jpg
+### 069-editor-dark-circles.jpg
 
-![069-editor-redness-end.jpg](069-editor-redness-end.jpg)
+![069-editor-dark-circles.jpg](069-editor-dark-circles.jpg)
 
-### 070-editor-dark-circles.jpg
+### 070-editor-dark-circles-end.jpg
 
-![070-editor-dark-circles.jpg](070-editor-dark-circles.jpg)
+![070-editor-dark-circles-end.jpg](070-editor-dark-circles-end.jpg)
 
-### 071-editor-dark-circles-end.jpg
+### 071-editor-whiten.jpg
 
-![071-editor-dark-circles-end.jpg](071-editor-dark-circles-end.jpg)
+![071-editor-whiten.jpg](071-editor-whiten.jpg)
 
-### 072-editor-whiten.jpg
+### 072-editor-whiten-end.jpg
 
-![072-editor-whiten.jpg](072-editor-whiten.jpg)
+![072-editor-whiten-end.jpg](072-editor-whiten-end.jpg)
 
-### 073-editor-whiten-end.jpg
+### 073-editor-eyes.jpg
 
-![073-editor-whiten-end.jpg](073-editor-whiten-end.jpg)
+![073-editor-eyes.jpg](073-editor-eyes.jpg)
 
-### 074-editor-eyes.jpg
+### 074-editor-eyes-end.jpg
 
-![074-editor-eyes.jpg](074-editor-eyes.jpg)
+![074-editor-eyes-end.jpg](074-editor-eyes-end.jpg)
 
-### 075-editor-eyes-end.jpg
+### 075-editor-eye-size.jpg
 
-![075-editor-eyes-end.jpg](075-editor-eyes-end.jpg)
+![075-editor-eye-size.jpg](075-editor-eye-size.jpg)
 
-### 076-editor-eye-size.jpg
+### 076-editor-eye-size-end.jpg
 
-![076-editor-eye-size.jpg](076-editor-eye-size.jpg)
+![076-editor-eye-size-end.jpg](076-editor-eye-size-end.jpg)
 
-### 077-editor-eye-size-end.jpg
+### 077-editor-slim.jpg
 
-![077-editor-eye-size-end.jpg](077-editor-eye-size-end.jpg)
+![077-editor-slim.jpg](077-editor-slim.jpg)
 
-### 078-editor-slim.jpg
+### 078-editor-slim-end.jpg
 
-![078-editor-slim.jpg](078-editor-slim.jpg)
+![078-editor-slim-end.jpg](078-editor-slim-end.jpg)
 
-### 079-editor-slim-end.jpg
+### 079-editor-face-light.jpg
 
-![079-editor-slim-end.jpg](079-editor-slim-end.jpg)
+![079-editor-face-light.jpg](079-editor-face-light.jpg)
 
-### 080-editor-face-light.jpg
+### 080-editor-face-light-end.jpg
 
-![080-editor-face-light.jpg](080-editor-face-light.jpg)
+![080-editor-face-light-end.jpg](080-editor-face-light-end.jpg)
 
-### 081-editor-face-light-end.jpg
+### 081-editor-contour.jpg
 
-![081-editor-face-light-end.jpg](081-editor-face-light-end.jpg)
+![081-editor-contour.jpg](081-editor-contour.jpg)
 
-### 082-editor-contour.jpg
+### 082-editor-contour-end.jpg
 
-![082-editor-contour.jpg](082-editor-contour.jpg)
+![082-editor-contour-end.jpg](082-editor-contour-end.jpg)
 
-### 083-editor-contour-end.jpg
+### 083-editor-smooth-manual-empty.jpg
 
-![083-editor-contour-end.jpg](083-editor-contour-end.jpg)
+![083-editor-smooth-manual-empty.jpg](083-editor-smooth-manual-empty.jpg)
 
-### 084-editor-smooth-manual-empty.jpg
+### 084-editor-smooth-manual-painted.jpg
 
-![084-editor-smooth-manual-empty.jpg](084-editor-smooth-manual-empty.jpg)
+![084-editor-smooth-manual-painted.jpg](084-editor-smooth-manual-painted.jpg)
 
-### 085-editor-smooth-manual-painted.jpg
+### 085-editor-smooth-manual-erased.jpg
 
-![085-editor-smooth-manual-painted.jpg](085-editor-smooth-manual-painted.jpg)
+![085-editor-smooth-manual-erased.jpg](085-editor-smooth-manual-erased.jpg)
 
-### 086-editor-smooth-manual-erased.jpg
+### 086-editor-light-tab.jpg
 
-![086-editor-smooth-manual-erased.jpg](086-editor-smooth-manual-erased.jpg)
+![086-editor-light-tab.jpg](086-editor-light-tab.jpg)
 
-### 087-editor-light-tab.jpg
+### 087-editor-slider-exposure-end.jpg
 
-![087-editor-light-tab.jpg](087-editor-light-tab.jpg)
+![087-editor-slider-exposure-end.jpg](087-editor-slider-exposure-end.jpg)
 
-### 088-editor-slider-exposure-end.jpg
+### 088-editor-slider-contrast-end.jpg
 
-![088-editor-slider-exposure-end.jpg](088-editor-slider-exposure-end.jpg)
+![088-editor-slider-contrast-end.jpg](088-editor-slider-contrast-end.jpg)
 
-### 089-editor-slider-contrast-end.jpg
+### 089-editor-slider-highlights-end.jpg
 
-![089-editor-slider-contrast-end.jpg](089-editor-slider-contrast-end.jpg)
+![089-editor-slider-highlights-end.jpg](089-editor-slider-highlights-end.jpg)
 
-### 090-editor-slider-highlights-end.jpg
+### 090-editor-slider-shadows-end.jpg
 
-![090-editor-slider-highlights-end.jpg](090-editor-slider-highlights-end.jpg)
+![090-editor-slider-shadows-end.jpg](090-editor-slider-shadows-end.jpg)
 
-### 091-editor-slider-shadows-end.jpg
+### 091-editor-slider-whites-end.jpg
 
-![091-editor-slider-shadows-end.jpg](091-editor-slider-shadows-end.jpg)
+![091-editor-slider-whites-end.jpg](091-editor-slider-whites-end.jpg)
 
-### 092-editor-slider-whites-end.jpg
+### 092-editor-slider-blacks-end.jpg
 
-![092-editor-slider-whites-end.jpg](092-editor-slider-whites-end.jpg)
+![092-editor-slider-blacks-end.jpg](092-editor-slider-blacks-end.jpg)
 
-### 093-editor-slider-blacks-end.jpg
+### 093-editor-color-tab.jpg
 
-![093-editor-slider-blacks-end.jpg](093-editor-slider-blacks-end.jpg)
+![093-editor-color-tab.jpg](093-editor-color-tab.jpg)
 
-### 094-editor-color-tab.jpg
+### 094-editor-slider-temperature-end.jpg
 
-![094-editor-color-tab.jpg](094-editor-color-tab.jpg)
+![094-editor-slider-temperature-end.jpg](094-editor-slider-temperature-end.jpg)
 
-### 095-editor-slider-temperature-end.jpg
+### 095-editor-slider-tint-end.jpg
 
-![095-editor-slider-temperature-end.jpg](095-editor-slider-temperature-end.jpg)
+![095-editor-slider-tint-end.jpg](095-editor-slider-tint-end.jpg)
 
-### 096-editor-slider-tint-end.jpg
+### 096-editor-slider-vibrance-end.jpg
 
-![096-editor-slider-tint-end.jpg](096-editor-slider-tint-end.jpg)
+![096-editor-slider-vibrance-end.jpg](096-editor-slider-vibrance-end.jpg)
 
-### 097-editor-slider-vibrance-end.jpg
+### 097-editor-slider-saturation-end.jpg
 
-![097-editor-slider-vibrance-end.jpg](097-editor-slider-vibrance-end.jpg)
+![097-editor-slider-saturation-end.jpg](097-editor-slider-saturation-end.jpg)
 
-### 098-editor-slider-saturation-end.jpg
+### 098-editor-effects-tab.jpg
 
-![098-editor-slider-saturation-end.jpg](098-editor-slider-saturation-end.jpg)
+![098-editor-effects-tab.jpg](098-editor-effects-tab.jpg)
 
-### 099-editor-effects-tab.jpg
+### 099-editor-slider-texture-end.jpg
 
-![099-editor-effects-tab.jpg](099-editor-effects-tab.jpg)
+![099-editor-slider-texture-end.jpg](099-editor-slider-texture-end.jpg)
 
-### 100-editor-slider-texture-end.jpg
+### 100-editor-slider-texture-reset-second-try.jpg
 
-![100-editor-slider-texture-end.jpg](100-editor-slider-texture-end.jpg)
+![100-editor-slider-texture-reset-second-try.jpg](100-editor-slider-texture-reset-second-try.jpg)
 
-### 101-editor-slider-texture-reset-second-try.jpg
+### 101-editor-slider-clarity-end.jpg
 
-![101-editor-slider-texture-reset-second-try.jpg](101-editor-slider-texture-reset-second-try.jpg)
+![101-editor-slider-clarity-end.jpg](101-editor-slider-clarity-end.jpg)
 
-### 102-editor-slider-clarity-end.jpg
+### 102-editor-slider-dehaze-end.jpg
 
-![102-editor-slider-clarity-end.jpg](102-editor-slider-clarity-end.jpg)
+![102-editor-slider-dehaze-end.jpg](102-editor-slider-dehaze-end.jpg)
 
-### 103-editor-slider-dehaze-end.jpg
+### 103-editor-slider-vignette-end.jpg
 
-![103-editor-slider-dehaze-end.jpg](103-editor-slider-dehaze-end.jpg)
+![103-editor-slider-vignette-end.jpg](103-editor-slider-vignette-end.jpg)
 
-### 104-editor-slider-vignette-end.jpg
+### 104-editor-slider-grain-end.jpg
 
-![104-editor-slider-vignette-end.jpg](104-editor-slider-vignette-end.jpg)
+![104-editor-slider-grain-end.jpg](104-editor-slider-grain-end.jpg)
 
-### 105-editor-slider-grain-end.jpg
+### 105-editor-effects-children.jpg
 
-![105-editor-slider-grain-end.jpg](105-editor-slider-grain-end.jpg)
+![105-editor-effects-children.jpg](105-editor-effects-children.jpg)
 
-### 106-editor-effects-children.jpg
+### 106-editor-detail-tab.jpg
 
-![106-editor-effects-children.jpg](106-editor-effects-children.jpg)
+![106-editor-detail-tab.jpg](106-editor-detail-tab.jpg)
 
-### 107-editor-detail-tab.jpg
+### 107-editor-slider-sharpening-end.jpg
 
-![107-editor-detail-tab.jpg](107-editor-detail-tab.jpg)
+![107-editor-slider-sharpening-end.jpg](107-editor-slider-sharpening-end.jpg)
 
-### 108-editor-slider-sharpening-end.jpg
+### 108-editor-slider-noise_reduction-end.jpg
 
-![108-editor-slider-sharpening-end.jpg](108-editor-slider-sharpening-end.jpg)
+![108-editor-slider-noise_reduction-end.jpg](108-editor-slider-noise_reduction-end.jpg)
 
-### 109-editor-slider-noise_reduction-end.jpg
+### 109-editor-slider-color_noise-end.jpg
 
-![109-editor-slider-noise_reduction-end.jpg](109-editor-slider-noise_reduction-end.jpg)
+![109-editor-slider-color_noise-end.jpg](109-editor-slider-color_noise-end.jpg)
 
-### 110-editor-slider-color_noise-end.jpg
+### 110-editor-detail-children.jpg
 
-![110-editor-slider-color_noise-end.jpg](110-editor-slider-color_noise-end.jpg)
+![110-editor-detail-children.jpg](110-editor-detail-children.jpg)
 
-### 111-editor-detail-children.jpg
+### 111-editor-type-value.jpg
 
-![111-editor-detail-children.jpg](111-editor-detail-children.jpg)
+![111-editor-type-value.jpg](111-editor-type-value.jpg)
 
-### 112-editor-type-value.jpg
+### 112-editor-ai-tab.jpg
 
-![112-editor-type-value.jpg](112-editor-type-value.jpg)
+![112-editor-ai-tab.jpg](112-editor-ai-tab.jpg)
 
-### 113-editor-ai-tab.jpg
+### 113-editor-models-sheet.jpg
 
-![113-editor-ai-tab.jpg](113-editor-ai-tab.jpg)
+![113-editor-models-sheet.jpg](113-editor-models-sheet.jpg)
 
-### 114-editor-models-sheet.jpg
+### 114-editor-model-downloading.jpg
 
-![114-editor-models-sheet.jpg](114-editor-models-sheet.jpg)
+![114-editor-model-downloading.jpg](114-editor-model-downloading.jpg)
 
-### 115-editor-model-downloading.jpg
+### 115-editor-model-installed.jpg
 
-![115-editor-model-downloading.jpg](115-editor-model-downloading.jpg)
+![115-editor-model-installed.jpg](115-editor-model-installed.jpg)
 
-### 116-editor-model-installed.jpg
+### 116-editor-ai-denoise.jpg
 
-![116-editor-model-installed.jpg](116-editor-model-installed.jpg)
+![116-editor-ai-denoise.jpg](116-editor-ai-denoise.jpg)
 
-### 117-editor-ai-denoise.jpg
+### 117-editor-compare-split.jpg
 
-![117-editor-ai-denoise.jpg](117-editor-ai-denoise.jpg)
+![117-editor-compare-split.jpg](117-editor-compare-split.jpg)
 
-### 118-editor-compare-split.jpg
+### 118-editor-compare-split-dragged.jpg
 
-![118-editor-compare-split.jpg](118-editor-compare-split.jpg)
+![118-editor-compare-split-dragged.jpg](118-editor-compare-split-dragged.jpg)
 
-### 119-editor-compare-split-dragged.jpg
+### 119-editor-compare-side-by-side.jpg
 
-![119-editor-compare-split-dragged.jpg](119-editor-compare-split-dragged.jpg)
+![119-editor-compare-side-by-side.jpg](119-editor-compare-side-by-side.jpg)
 
-### 120-editor-compare-side-by-side.jpg
+### 120-editor-clipping-shown.jpg
 
-![120-editor-compare-side-by-side.jpg](120-editor-compare-side-by-side.jpg)
+![120-editor-clipping-shown.jpg](120-editor-clipping-shown.jpg)
 
-### 121-editor-clipping-shown.jpg
+### 121-editor-histogram-shown.jpg
 
-![121-editor-clipping-shown.jpg](121-editor-clipping-shown.jpg)
+![121-editor-histogram-shown.jpg](121-editor-histogram-shown.jpg)
 
-### 122-editor-histogram-shown.jpg
+### 122-editor-hold-before.jpg
 
-![122-editor-histogram-shown.jpg](122-editor-histogram-shown.jpg)
+![122-editor-hold-before.jpg](122-editor-hold-before.jpg)
 
-### 123-editor-hold-before.jpg
+### 123-editor-longpress-before.jpg
 
-![123-editor-hold-before.jpg](123-editor-hold-before.jpg)
+![123-editor-longpress-before.jpg](123-editor-longpress-before.jpg)
 
-### 124-editor-longpress-before.jpg
+### 124-editor-history.jpg
 
-![124-editor-longpress-before.jpg](124-editor-longpress-before.jpg)
+![124-editor-history.jpg](124-editor-history.jpg)
 
-### 125-editor-history.jpg
+### 125-editor-history-jumped.jpg
 
-![125-editor-history.jpg](125-editor-history.jpg)
+![125-editor-history-jumped.jpg](125-editor-history-jumped.jpg)
 
-### 126-editor-history-jumped.jpg
+### 126-editor-zoomed-detail.jpg
 
-![126-editor-history-jumped.jpg](126-editor-history-jumped.jpg)
+![126-editor-zoomed-detail.jpg](126-editor-zoomed-detail.jpg)
 
-### 127-editor-zoomed-detail.jpg
+### 127-editor-undo.jpg
 
-![127-editor-zoomed-detail.jpg](127-editor-zoomed-detail.jpg)
+![127-editor-undo.jpg](127-editor-undo.jpg)
 
-### 128-editor-undo.jpg
+### 128-editor-saved.jpg
 
-![128-editor-undo.jpg](128-editor-undo.jpg)
+![128-editor-saved.jpg](128-editor-saved.jpg)
 
-### 129-editor-saved.jpg
+### 129-editor-from-send.jpg
 
-![129-editor-saved.jpg](129-editor-saved.jpg)
+![129-editor-from-send.jpg](129-editor-from-send.jpg)
 
-### 130-editor-from-send.jpg
+### 130-editor-from-edit.jpg
 
-![130-editor-from-send.jpg](130-editor-from-send.jpg)
-
-### 131-editor-from-edit.jpg
-
-![131-editor-from-edit.jpg](131-editor-from-edit.jpg)
+![130-editor-from-edit.jpg](130-editor-from-edit.jpg)
 

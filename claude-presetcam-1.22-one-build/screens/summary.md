@@ -3,15 +3,17 @@
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Panorama, RAW HDR
 - Beauty: label not on screen, set directly
-- FAIL: Mode Beauty: IllegalStateException: Timed out after 90s waiting for photo saved
+- capture-beauty: saved 960×1280 in 35213 ms. Message: none
+- ok: Mode Beauty
 - Auto: label not on screen, set directly
-- capture-auto: saved 960×1280 in 68311 ms. Message: none
+- capture-auto: saved 960×1280 in 38843 ms. Message: none
 - ok: Mode Auto
-- capture-photo: saved 960×1280 in 25093 ms. Message: none
+- capture-photo: saved 960×1280 in 14475 ms. Message: none
 - ok: Mode Photo
 - Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
 - ok: Mode Video
-- capture-pro: saved 960×1280 in 26790 ms. Message: none
+- Pro: label not on screen, set directly
+- capture-pro: saved 960×1280 in 10276 ms. Message: none
 - ok: Mode Pro
 - Pro video: label not on screen, set directly
 - ok: Mode Pro video
@@ -19,14 +21,14 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Mode Panorama
 - RAW HDR: label not on screen, set directly
 - ok: Mode RAW HDR
-- capture-look-mono-red-teal: saved 960×1280 in 14434 ms. Message: none
+- capture-look-mono-red-teal: saved 960×1280 in 11171 ms. Message: none
 - ok: Looks panel
 - ok: Front camera
 - ok: Live sensor info
 - ok: Preset editor sheet
 - ok: Settings pages
 - ok: Camera Lab
-- capture-for-editor: saved 960×1280 in 3829 ms. Message: none
+- capture-for-editor: saved 960×1280 in 2520 ms. Message: none
 - Editor from the camera thumbnail: opened with 960x1280
 - ok: Gallery opens from the camera thumbnail, Edit opens the editor
 - ok: Editor opens from Settings
@@ -110,15 +112,15 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Effects Reset: Effects is default again: true
 - ok: Group Reset button
 - AI denoise without a model says: AI denoise needs a 63 MB download. It runs on the phone after that.; models sheet open: true
-- Denoise model downloaded from the app in 20 s
-- AI denoise preview took 191 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 5 min on this phone. It starts when you tap Apply and goes on while you edit
+- Denoise model downloaded from the app in 16 s
+- AI denoise preview took 91 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 3 min on this phone. It starts when you tap Apply and goes on while you edit
 - ok: AI tab: download the denoise model and run it
 - Compare mode now SIDE_BY_SIDE, against: Original
 - ok: Compare: before and after, side by side, off
 - Histogram shown: true; shadows clipped 0.08746852, highlights clipped 0.013054816
-- Clipping view on: true, label shown: true
+- Clipping view on: true, label shown: false
 - ok: Histogram and clipping
-- Long press on the photo shows: no Before label
+- Long press on the photo shows: Original
 - ok: Hold to compare (button and long press on the photo)
 - History: 115 entries (Colour noise 0, Sharpening 75, Exposure +1.25, Vignette -40, Grain 30, Reset Effects), at 114
 - Saved a version, jumped to step 57, restored the version: settings back to 5 changed sliders; versions [Test version]
@@ -138,4 +140,4 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Gallery Edit with PresetCam: editor opened 512x512
 - ok: Gallery Edit with PresetCam
 
-1 step(s) failed.
+0 step(s) failed.
