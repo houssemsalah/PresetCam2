@@ -1,2 +1,3 @@
 # Branches whose earlier perf results are the yardstick, after the branch being built (one per line).
+claude/lumora-ci-quality
 claude/presetcam-1.22-one-build

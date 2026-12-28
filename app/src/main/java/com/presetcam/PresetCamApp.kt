@@ -130,6 +130,7 @@ class PresetCamApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Thread.sleep(1000) // PROOF ONLY (ci-benchmarks.md): 1 s more to start
         container = AppContainer(this)
         container.diagnostics.install()
         container.startBackgroundCare()

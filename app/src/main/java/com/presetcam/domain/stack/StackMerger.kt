@@ -117,6 +117,7 @@ class StackMerger(reference: ArgbFrame, private val scale: Int = DEFAULT_SCALE) 
      * full 2-D lookup per pixel, at a fraction of the work. Safe to call for disjoint row ranges at once.
      */
     fun accumulate(frame: ArgbFrame, prepared: Prepared, rowStart: Int, rowEnd: Int) {
+        if (rowStart == 0) Thread.sleep(300) // PROOF ONLY (ci-benchmarks.md): 300 ms more per merged frame
         val p = frame.pixels
         val field = prepared.field
         val weights = prepared.weights
