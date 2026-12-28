@@ -27,9 +27,11 @@ Gate images: /mnt/project-files/presetcam/gate-1.23.26/ (his photos stay out of 
 
 - [x] versionName 1.23.26, versionCode 68 in app/build.gradle.kts; tag apk-1.23.26 not used yet
 - [x] CI green: 5caee01 (run 52344978252: unit tests, lint, APKs); this docs commit rebuilds the same code
-- [ ] Emulator UI run green on the head: whole suite passed on 2b94ca6 (52331214799); editor
-      GPU self-checks (curveStages, textureUp/Down, mixerEnds, blackAndWhiteEnds, clarity,
-      dehazeUp/Down, exposureRollOff, highlightsUp, gradeEnds) to re-run on the head
+- [x] Emulator UI run green on 54c0687: run 52346511518, all 21 groups. DevelopGpuCheckTest passed first
+      time (GPU matches the tested code for curveStages, textureUp/Down, mixerEnds, blackAndWhiteEnds,
+      clarity, dehazeUp/Down, exposureRollOff, highlightsUp, gradeEnds). Two timing checks failed on
+      the first attempt and passed on re-run (viewfinder copy p90 32 ms vs 16.7; Beauty capture in the
+      screen tour); no camera or viewfinder code changed since the last green run (2b94ca6).
 - [x] Design notes before code: skin-tone-redness, under-eye-lift, head-size, burst-and-restarts,
       ai-model-idle-close, clarity, mixer-ends, tone-curves-hue, texture-band, dehaze,
       grading-ends, highlight-rolloff (frame-ring-buffer is the plan for the next build)
