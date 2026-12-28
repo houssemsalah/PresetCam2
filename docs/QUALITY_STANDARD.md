@@ -80,12 +80,17 @@ Budgets are tightened as builds get faster, never loosened to make a build pass.
 
 ## 6. Image-quality plan (his order, Dec 25)
 
-First ship 1.23.26 (memory, beauty tools, no fake 25 MP). Then items 1 to 3, then measure against
+First ship 1.23.26 (memory, beauty tools, no fake 25 MP). Then items 1 to 3 (item 1 changed Dec 28, see below), then measure against
 S25 and iPhone shots before going further. Each item goes through the design note, budgets and gate.
 For each item, first check what the S25 Ultra actually exposes to apps, and say plainly where it
 doesn't.
 
-1. True 50 and 200 MP sensor modes, no forced 25 MP enlargement.
+1. RAW multi-frame super-resolution: several handheld 12 MP RAW frames, aligned to a fraction of a
+   pixel and merged, for real extra detail (as Pixel's Super Res Zoom does). Swapped in for "true
+   50 and 200 MP" on Dec 28 (his words: "Swap it in the plan"): the phone's probe of Dec 18 shows
+   Samsung gives apps at most 4080x3060 on every lens, RAW included, and its max-resolution map
+   offers only 1920x1080. One phone check confirms the 50 MP mode stays closed. Never a plain
+   enlargement presented as more detail.
 2. The phone's own Night, HDR and Bokeh processing (CameraX extensions) where it beats ours, with
    Lumora's looks on top.
 3. RAW multi-frame align-and-merge (HDR+ style) for noise and dynamic range.
