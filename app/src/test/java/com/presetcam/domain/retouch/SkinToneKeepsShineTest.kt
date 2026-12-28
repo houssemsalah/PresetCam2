@@ -19,6 +19,7 @@ class SkinToneKeepsShineTest {
     private val face = FaceLandmarks(Box(70f, 40f, 330f, 380f), PortraitFixture.contours())
     private val shineAt = Pt(200f, 225f)
     private val blotchAt = Pt(130f, 245f)
+    private val paleAt = Pt(268f, 250f)
 
     private fun portrait(): RgbImage {
         val image = PortraitFixture.portrait()
@@ -41,6 +42,14 @@ class SkinToneKeepsShineTest {
             val db = (sq(x - blotchAt.x) + sq(y - blotchAt.y)) / sq(9f)
             if (db < 1f) {
                 val t = 0.25f * (1f - db)
+                image.r.values[i] *= exp(t * SkinPigment.MELANIN[0])
+                image.g.values[i] *= exp(t * SkinPigment.MELANIN[1])
+                image.b.values[i] *= exp(t * SkinPigment.MELANIN[2])
+            }
+            // A paler patch: less melanin, well inside the fix's range.
+            val dp = (sq(x - paleAt.x) + sq(y - paleAt.y)) / sq(9f)
+            if (dp < 1f) {
+                val t = -0.15f * (1f - dp)
                 image.r.values[i] *= exp(t * SkinPigment.MELANIN[0])
                 image.g.values[i] *= exp(t * SkinPigment.MELANIN[1])
                 image.b.values[i] *= exp(t * SkinPigment.MELANIN[2])
@@ -99,5 +108,42 @@ class SkinToneKeepsShineTest {
         fun gap(im: RgbImage): Float = mean(im, 105, 245, 3) - mean(im, blotchAt.x.toInt(), blotchAt.y.toInt(), 3)
         assertTrue("the blotch is darker than the skin", gap(src) > 0.04f)
         assertTrue("Skin tone 100 left %.3f of a %.3f blotch".format(gap(out), gap(src)), gap(out) < gap(src) * 0.5f)
+    }
+
+    /**
+     * S3a (supervisor, 1.23.27 review): on his nose the shine's 99th-percentile brightness fell 5.3
+     * levels at Skin tone 50 and 100, as melanin was put back into a highlight. Shine is light off
+     * the surface, not missing pigment: it may move at most 3 levels.
+     */
+    @Test
+    fun theShineKeepsItsBrightness() {
+        val src = portrait()
+        fun p99(im: RgbImage): Float {
+            val v = ArrayList<Float>()
+            for (y in 195..255) for (x in 170..230) if (luma(src, x, y) >= 0.82f) v += luma(im, x, y)
+            v.sort()
+            return v[((v.size - 1) * 0.99).toInt()] * 255f
+        }
+        for (amount in listOf(50, 100)) {
+            val out = portrait()
+            PortraitTools.apply(out, face, EditStep(EditTool.SKIN_TONE, amount))
+            val drop = p99(src) - p99(out)
+            assertTrue("Skin tone $amount dimmed the shine by %.1f levels".format(drop), drop <= 3f)
+        }
+    }
+
+    @Test
+    fun aPalerPatchIsStillEvened() {
+        val src = portrait()
+        val out = portrait()
+        PortraitTools.apply(out, face, EditStep(EditTool.SKIN_TONE, 100))
+        fun mean(im: RgbImage, cx: Int, cy: Int, r: Int): Float {
+            var sum = 0f
+            for (y in cy - r..cy + r) for (x in cx - r..cx + r) sum += luma(im, x, y)
+            return sum / ((2 * r + 1) * (2 * r + 1))
+        }
+        fun gap(im: RgbImage): Float = mean(im, paleAt.x.toInt(), paleAt.y.toInt(), 3) - mean(im, 290, 250, 3)
+        assertTrue("the patch is paler than the skin (%.3f)".format(gap(src)), gap(src) > 0.02f)
+        assertTrue("Skin tone 100 left %.3f of a %.3f paler patch".format(gap(out), gap(src)), gap(out) < gap(src) * 0.5f)
     }
 }

@@ -390,8 +390,13 @@ object RetouchEngine {
             // opposite fixes and it turned speckled and pitted (second review of 1.23.26, B2: the
             // fine detail on his nose's shine rose 2.14 to 2.54 levels; now 2.13).
             val peak = exp(max(low[0].values[i], max(low[1].values[i], low[2].values[i])))
-            val clipped = if (t < 0f) Raster.smoothstep(EVEN_CLIP_FROM, 1f, peak) else 0f
-            take.values[i] = pull * softLimit(t, EVEN_LIMIT) * (1f - clipped)
+            // A specular highlight is light off the surface, not missing pigment: putting melanin
+            // back there dimmed the shine on his nose by 5 levels at its 99th percentile (S3a,
+            // second review of 1.23.26). A paler patch at the fix's limit is at most ~16% brighter
+            // than the skin around it; shine is much brighter, so it is held back from 1.2x.
+            val bright = exp((low[0].values[i] + low[1].values[i] + low[2].values[i] - typical[0].values[i] - typical[1].values[i] - typical[2].values[i]) / 3f)
+            val held = if (t < 0f) max(Raster.smoothstep(EVEN_CLIP_FROM, 1f, peak), Raster.smoothstep(EVEN_SHINE_FROM, EVEN_SHINE_FULL, bright)) else 0f
+            take.values[i] = pull * softLimit(t, EVEN_LIMIT) * (1f - held)
         }
         SkinPigment.remove(image, skin, take, SkinPigment.MELANIN)
         val ycc = Ycc.of(image)
@@ -860,6 +865,10 @@ object RetouchEngine {
     private const val OPEN_FEATHER: Float = 0.04f
     /** A paler patch is no longer evened as its brightest channel nears clipping, from here. */
     private const val EVEN_CLIP_FROM: Float = 0.985f
+    /** A paler patch this much brighter than the skin around it is shine, not pigment: held back from here... */
+    private const val EVEN_SHINE_FROM: Float = 1.12f
+    /** ...and fully at this brightness ratio. */
+    private const val EVEN_SHINE_FULL: Float = 1.3f
     private const val OPEN_NOSE_DROP: Float = 0.4f
     private const val OPEN_NOSE_WIDE: Float = 0.15f
     private const val OPEN_NOSE_TALL: Float = 0.48f
