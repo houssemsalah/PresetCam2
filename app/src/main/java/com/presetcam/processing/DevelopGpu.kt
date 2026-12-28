@@ -287,8 +287,8 @@ internal class DevelopGpu private constructor(
         srcTex = texture(GLES30.GL_RGBA8, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, tw, th)
         yccTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
         linTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
-        blurHTex = texture(GLES30.GL_RG16F, GLES30.GL_RG, GLES30.GL_HALF_FLOAT, tw, th)
-        blurTex = texture(GLES30.GL_RG16F, GLES30.GL_RG, GLES30.GL_HALF_FLOAT, tw, th)
+        blurHTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
+        blurTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
         regionW = tw
         regionH = th
         srcKey = null

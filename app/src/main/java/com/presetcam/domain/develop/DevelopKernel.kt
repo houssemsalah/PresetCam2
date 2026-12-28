@@ -43,6 +43,7 @@ object DevelopKernel {
         /** Perceptual luminance (Y^(1/2.2)) of that colour, and blurs of it. */
         var p: Float = 0f
         var textureBlur: Float = 0f
+        var textureFine: Float = 0f
         var sharpenBlur: Float = 0f
 
         /** Smallest and largest perceptual luminance in the 3×3 neighbourhood. */
@@ -154,7 +155,7 @@ object DevelopKernel {
         if (u.needDetail && inp.p > MIN_P) {
             var delta = 0f
             if (u.texture != 0f) {
-                val d = inp.p - inp.textureBlur
+                val d = inp.textureFine - inp.textureBlur
                 val gated = gate(d, TEXTURE_GATE)
                 val k = if (u.texture > 0f) TEXTURE_UP else TEXTURE_DOWN * exp(-(d / 0.12f) * (d / 0.12f))
                 delta += TEXTURE_LIMIT * tanh(u.texture * k * gated / TEXTURE_LIMIT)

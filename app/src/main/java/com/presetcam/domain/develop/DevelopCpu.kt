@@ -67,6 +67,7 @@ object DevelopCpu {
         val p: FloatArray,
         val textureBlur: FloatArray?,
         val sharpenBlur: FloatArray?,
+        val textureFine: FloatArray? = null,
     )
 
     fun detailPlanes(pixels: IntArray, w: Int, h: Int, u: DevelopUniforms): DetailPlanes {
@@ -92,8 +93,9 @@ object DevelopCpu {
             p[i] = max(ColorMath.luminance(r[i], g[i], b[i]), 0f).pow(DevelopKernel.INV_GAMMA)
         }
         val tex = if (u.texture != 0f) blur(p, w, h, u.textureKernel) else null
+        val fine = if (u.texture != 0f) blur(p, w, h, u.textureFineKernel) else null
         val sharp = if (u.sharpen > 0f) blur(p, w, h, u.sharpenKernel) else null
-        return DetailPlanes(w, h, r, g, b, p, tex, sharp)
+        return DetailPlanes(w, h, r, g, b, p, tex, sharp, fine)
     }
 
     private fun fill(d: DetailPlanes, x: Int, y: Int, u: DevelopUniforms, inp: DevelopKernel.Inputs) {
@@ -104,6 +106,7 @@ object DevelopCpu {
         inp.b = d.b[i]
         inp.p = d.p[i]
         inp.textureBlur = d.textureBlur?.get(i) ?: d.p[i]
+        inp.textureFine = d.textureFine?.get(i) ?: d.p[i]
         inp.sharpenBlur = d.sharpenBlur?.get(i) ?: d.p[i]
         if (d.sharpenBlur != null) {
             var lo = Float.MAX_VALUE

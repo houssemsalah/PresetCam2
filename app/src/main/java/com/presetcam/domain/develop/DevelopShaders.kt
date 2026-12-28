@@ -167,13 +167,17 @@ uniform int uTexTaps;
 uniform int uTexStride;
 uniform int uShTaps;
 uniform int uShStride;
+uniform int uFineTaps;
+uniform int uFineStride;
 uniform float uTexW[${BlurKernel.MAX_TAPS + 1}];
 uniform float uShW[${BlurKernel.MAX_TAPS + 1}];
+uniform float uFineW[${BlurKernel.MAX_TAPS + 1}];
 out vec4 outColor;
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     float tex = valueAt(p).x;
     float sh = valueAt(p).y;
+    float fine = valueAt(p).z;
     if (uTexOn == 1) {
         float sum = uTexW[0] * tex;
         for (int t = 1; t <= uTexTaps; t++) {
@@ -190,7 +194,15 @@ void main() {
         }
         sh = sum;
     }
-    outColor = vec4(tex, sh, 0.0, 0.0);
+    if (uTexOn == 1) {
+        float sum = uFineW[0] * fine;
+        for (int t = 1; t <= uFineTaps; t++) {
+            int d = t * uFineStride;
+            sum += uFineW[t] * (valueAt(at(p, -d, HORIZONTAL)).z + valueAt(at(p, d, HORIZONTAL)).z);
+        }
+        fine = sum;
+    }
+    outColor = vec4(tex, sh, fine, 0.0);
 }
 """
 
@@ -198,14 +210,14 @@ void main() {
     val BLUR_H: String = HEADER + """
 #define HORIZONTAL true
 uniform sampler2D uLin;
-vec2 valueAt(ivec2 p) { float v = texelFetch(uLin, p, 0).a; return vec2(v, v); }
+vec3 valueAt(ivec2 p) { float v = texelFetch(uLin, p, 0).a; return vec3(v, v, v); }
 """ + BLUR_BODY
 
     /** Pass 3b: vertical blurs. */
     val BLUR_V: String = HEADER + """
 #define HORIZONTAL false
 uniform sampler2D uBlurH;
-vec2 valueAt(ivec2 p) { return texelFetch(uBlurH, p, 0).rg; }
+vec3 valueAt(ivec2 p) { return texelFetch(uBlurH, p, 0).rgb; }
 """ + BLUR_BODY
 
     /** Pass 4: the develop kernel. Mirrors [DevelopKernel.develop] and [DevelopKernel.quantize]. */
@@ -801,9 +813,10 @@ void main() {
     ivec2 lp = ivec2(gl_FragCoord.xy) + uCore;
     ivec2 g = uOrigin + lp;
     vec4 base = texelFetch(uLin, lp, 0);
-    vec2 blurs = texelFetch(uBlur, lp, 0).rg;
+    vec3 blurs = texelFetch(uBlur, lp, 0).rgb;
     float ip = base.a;
     float textureBlur = uTexture != 0.0 ? blurs.x : ip;
+    float textureFine = uTexture != 0.0 ? blurs.z : ip;
     float sharpenBlur = uSharpen > 0.0 ? blurs.y : ip;
     float pMin = ip;
     float pMax = ip;
@@ -913,7 +926,7 @@ void main() {
     if (uNeedDetail == 1 && ip > MIN_P) {
         float delta = 0.0;
         if (uTexture != 0.0) {
-            float d = ip - textureBlur;
+            float d = textureFine - textureBlur;
             float gated = gate(d, TEXTURE_GATE);
             float k = uTexture > 0.0 ? TEXTURE_UP : TEXTURE_DOWN * exp(-(d / 0.12) * (d / 0.12));
             delta += TEXTURE_LIMIT * tanhSafe(uTexture * k * gated / TEXTURE_LIMIT);
@@ -1086,6 +1099,9 @@ vec4 $name(float gx, float gy) {
         i1("uShTaps", u.sharpenKernel.taps),
         i1("uShStride", u.sharpenKernel.stride),
         arr("uShW", u.sharpenKernel.weights),
+        i1("uFineTaps", u.textureFineKernel.taps),
+        i1("uFineStride", u.textureFineKernel.stride),
+        arr("uFineW", u.textureFineKernel.weights),
     )
 
     /** Whether the blur passes have anything to do. */

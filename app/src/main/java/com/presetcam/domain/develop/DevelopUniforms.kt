@@ -191,7 +191,15 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     val lumaKernel: BlurKernel = BlurKernel.gaussian(max(0.0006f * frame.photoLong * frame.scale, 0.7f).coerceAtMost(4f))
     val chromaKernel: BlurKernel = BlurKernel.gaussian(max(0.0025f * frame.photoLong * frame.scale, 1.2f).coerceAtMost(24f))
 
-    val textureKernel: BlurKernel = BlurKernel.gaussian(max(TEXTURE_RADIUS * frame.photoLong * frame.scale, 0.8f).coerceAtMost(16f))
+    private val textureSigma: Float = max(TEXTURE_RADIUS * frame.photoLong * frame.scale, 0.8f).coerceAtMost(16f)
+    val textureKernel: BlurKernel = BlurKernel.gaussian(textureSigma)
+
+    /**
+     * Texture works on a band, from this small blur to [textureKernel]'s, like a photo editor's
+     * Texture: the finest pixel-to-pixel band is left out, because on a phone photo it is mostly
+     * sensor noise, which Texture +100 used to turn into grain.
+     */
+    val textureFineKernel: BlurKernel = BlurKernel.gaussian(max(TEXTURE_FINE * textureSigma, 0.6f))
     val sharpenKernel: BlurKernel = BlurKernel.gaussian(max(eff[DevelopParam.SHARPEN_RADIUS] * frame.scale, 0.6f))
 
     /** Exposure's gain on perceptual brightness, to move the photo's own white level with it. */
@@ -260,6 +268,9 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
         val IDENTITY: FloatArray = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
 
         const val TEXTURE_RADIUS: Float = 0.0012f
+
+        /** [textureFineKernel]'s size as a share of Texture's own blur. */
+        const val TEXTURE_FINE: Float = 0.3f
         const val HIGHLIGHTS_UP: Float = 0.7f
         const val WHITES_UP: Float = 0.25f
         const val VIGNETTE_LIGHT: Float = 1.0f

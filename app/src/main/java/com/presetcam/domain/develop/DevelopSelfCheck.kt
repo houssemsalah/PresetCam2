@@ -175,6 +175,10 @@ object DevelopSelfCheck {
                 .with(CurveChannel.MASTER, listOf(CurvePoint(0.25f, 0.2f), CurvePoint(0.7f, 0.85f)))
                 .with(CurveChannel.BLUE, listOf(CurvePoint(0.5f, 0.56f))),
         ).with(Profile.LANDSCAPE),
+        // Texture's band (a fine blur and its own blur, both on the GPU's blur passes) at both
+        // ends, with sharpening sharing those passes (Dec 25: Texture +100 doubled the noise).
+        "textureUp" to DevelopSettings().with(mapOf(DevelopParam.TEXTURE to 100f, DevelopParam.SHARPENING to 80f)),
+        "textureDown" to DevelopSettings().with(mapOf(DevelopParam.TEXTURE to -100f, DevelopParam.NOISE_REDUCTION to 40f)),
         // A film preset's Calibration, folded into the white balance matrix (R-054).
         "calibration" to DevelopSettings().with(
             mapOf(
