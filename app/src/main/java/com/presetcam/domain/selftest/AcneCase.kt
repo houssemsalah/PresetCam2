@@ -15,8 +15,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Acne measured the way people use it. The portrait sample is enlarged four times, so the face is
- * about 370 px wide like a face in a phone photo, and six red spots of pimple size are planted on
+ * Acne measured the way people use it. The portrait's face is cut out and enlarged four times
+ * ([FaceStage]), so it is about 370 px wide like a face in a phone photo, and six red spots of pimple size are planted on
  * clean skin at known places. Each spot must be mostly gone, and the skin around it, the nostril
  * and the smile line kept. A tool that finds nothing, or only lightens the spots a little, fails.
  *
@@ -24,9 +24,6 @@ import kotlin.math.roundToInt
  * here means what that test means.
  */
 object AcneCase {
-    /** How much the 512 px sample is enlarged. */
-    const val SCALE = 4
-
     /** Spot radius as a share of the face width: a small pimple. */
     const val SPOT_SHARE = 0.012f
 
@@ -97,10 +94,10 @@ object AcneCase {
         out[3] = 0.5f * (t3 - t2)
     }
 
-    /** The six spot places on the enlarged sample, sized [SPOT_SHARE] of the face. */
-    fun spots(p: Picture): List<Spot> {
-        val r = ToolCases.SampleFace.width(p) * SPOT_SHARE
-        return ToolCases.SampleFace.SKIN_POINTS.map { (fx, fy) -> Spot(p.w * fx, p.h * fy, r) }
+    /** The six spot places on the staged face ([FaceStage]), sized [SPOT_SHARE] of the face. */
+    fun spots(): List<Spot> {
+        val r = FaceStage.faceWidth * SPOT_SHARE
+        return ToolCases.SampleFace.SKIN_POINTS.map { (fx, fy) -> Spot(FaceStage.x(fx), FaceStage.y(fy), r) }
     }
 
     /**
@@ -179,8 +176,8 @@ object AcneCase {
     suspend fun run(case: TestCase, mode: ToolMode, renderer: ToolRenderer, portrait: Picture): CaseOutcome {
         val timings = linkedMapOf<String, Long>()
         val t0 = System.nanoTime()
-        val clean = enlarged(portrait, SCALE)
-        val spots = spots(clean)
+        val clean = FaceStage.of(portrait)
+        val spots = spots()
         val spotted = planted(clean, spots)
         timings["prepare"] = (System.nanoTime() - t0) / 1_000_000
         val tool = EditTool.BLEMISHES
@@ -235,7 +232,7 @@ object AcneCase {
         removed.forEachIndexed { k, v -> metrics["spot${k + 1}_removed_pct"] = v * 100 }
         val how = if (mode == ToolMode.MANUAL) "tapped on each spot" else "at %d".format(Locale.US, tool.defaultIntensity)
         val actual = "Acne %s on a %d px face: %.0f%%-%.0f%% of each of %d spots removed (mean %.0f%%), skin around them changed at most %.1f levels".format(
-            Locale.US, how, ToolCases.SampleFace.width(clean).roundToInt(), removed.min() * 100, removed.max() * 100, spots.size, removed.average() * 100, damage.max(),
+            Locale.US, how, FaceStage.faceWidth.roundToInt(), removed.min() * 100, removed.max() * 100, spots.size, removed.average() * 100, damage.max(),
         )
         val j = Judgement(status, if (status == CaseStatus.PASS) null else case.severity, actual, problems, listOfNotNull("Ran on ${r.backend ?: "the editor"} in ${r.millis} ms", r.note), metrics)
         return CaseOutcome(j, timings, listOf(tiles(case, clean, spotted, r.pixels, spots)))

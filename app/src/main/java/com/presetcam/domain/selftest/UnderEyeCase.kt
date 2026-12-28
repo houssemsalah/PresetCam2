@@ -32,10 +32,11 @@ object UnderEyeCase {
 
     data class Eye(val x: Float, val y: Float, val width: Float)
 
-    fun eyes(p: Picture): List<Eye> {
+    /** Both eyes on a staged picture ([FaceStage]). */
+    fun eyes(): List<Eye> {
         val f = ToolCases.SampleFace
-        val w = f.EYE_WIDTH * p.w
-        return listOf(Eye(f.LEFT_EYE_X * p.w, f.LEFT_EYE_Y * p.h, w), Eye(f.RIGHT_EYE_X * p.w, f.RIGHT_EYE_Y * p.h, w))
+        val w = f.EYE_WIDTH * FaceStage.SAMPLE * FaceStage.SCALE
+        return listOf(Eye(FaceStage.x(f.LEFT_EYE_X), FaceStage.y(f.LEFT_EYE_Y), w), Eye(FaceStage.x(f.RIGHT_EYE_X), FaceStage.y(f.RIGHT_EYE_Y), w))
     }
 
     /** How strongly each pixel is in a dark circle, 0..1: a soft crescent under each eye, none on the eye. */
@@ -139,8 +140,8 @@ object UnderEyeCase {
     suspend fun run(case: TestCase, mode: ToolMode, renderer: ToolRenderer, portrait: Picture): CaseOutcome {
         val timings = linkedMapOf<String, Long>()
         val t0 = System.nanoTime()
-        val clean = AcneCase.enlarged(portrait, AcneCase.SCALE)
-        val eyes = eyes(clean)
+        val clean = FaceStage.of(portrait)
+        val eyes = eyes()
         val shadow = shadow(clean, eyes)
         val planted = planted(clean, shadow)
         timings["prepare"] = (System.nanoTime() - t0) / 1_000_000

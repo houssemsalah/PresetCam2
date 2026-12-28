@@ -39,7 +39,7 @@ class AcneCaseTest {
                 image.b.values[i] = (c and 0xFF) / 255f
             }
             val f = ToolCases.SampleFace
-            val face = FaceLandmarks(Box(f.LEFT * source.w, f.TOP * source.h, f.RIGHT * source.w, f.BOTTOM * source.h), null)
+            val face = FaceLandmarks(Box(FaceStage.x(f.LEFT), FaceStage.y(f.TOP), FaceStage.x(f.RIGHT), FaceStage.y(f.BOTTOM)), null)
             val step = steps.single()
             val result = if (step.mode == ToolMode.MANUAL) {
                 PortraitTools.applyPainted(image, BrushMask.rasterize(step.strokes, Frame.IDENTITY, source.w, source.h), step, face.bounds.width)
@@ -63,7 +63,7 @@ class AcneCaseTest {
     /** Fades each spot by a third: visible change, but the spots stay. */
     private object Faint : ToolRenderer {
         override suspend fun render(source: Picture, steps: List<EditStep>): ToolRender {
-            val clean = AcneCase.enlarged(sample, AcneCase.SCALE)
+            val clean = FaceStage.of(sample)
             val out = IntArray(source.px.size) { i ->
                 val a = source.px[i]
                 val c = clean.px[i]
@@ -108,11 +108,11 @@ class AcneCaseTest {
 
     @Test
     fun plantedSpotsAreAtThePlannedPlaces() {
-        val big = AcneCase.enlarged(portrait, AcneCase.SCALE)
-        val spots = AcneCase.spots(big)
+        val big = FaceStage.of(portrait)
+        val spots = AcneCase.spots()
         val spotted = AcneCase.planted(big, spots)
         spots.forEach { s -> assertTrue("spot at ${s.x},${s.y} not planted", AcneCase.away(spotted.px, big, s) > 20) }
-        assertEquals(2048, big.w)
+        assertEquals((FaceStage.X1 - FaceStage.X0) * FaceStage.SCALE, big.w)
     }
 
     private companion object {

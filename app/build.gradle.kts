@@ -136,6 +136,8 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = false
         unitTests.all { test ->
+            // The portrait and retouch tests hold several full-size float images at once.
+            test.maxHeapSize = "2g"
             // ConfigSchemaTest rewrites docs/presetcam-config.schema.json when asked to.
             test.systemProperty("presetcam.writeSchema", providers.gradleProperty("writeSchema").getOrElse("false"))
             test.inputs.file(rootProject.file("docs/presetcam-config.schema.json"))

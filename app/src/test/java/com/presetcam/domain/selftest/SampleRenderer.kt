@@ -13,14 +13,17 @@ import com.presetcam.domain.retouch.Pt
 import com.presetcam.domain.retouch.RgbImage
 
 /**
- * The editor's portrait path without Android, on the self-test sample: its face box, and face
- * outlines placed from the eyes and mouth measured on the sample (on the phone ML Kit gives them).
+ * The editor's portrait path without Android, on the staged self-test face ([FaceStage]): its face
+ * box, and face outlines placed from the eyes and mouth measured on the sample (on the phone ML
+ * Kit gives them).
  */
 object SampleRenderer : ToolRenderer {
-    /** Outlines of the sample face at [w] x [h], from shares of the picture measured on the 512 px sample. */
-    fun contours(w: Int, h: Int): FaceContours {
+    /** Outlines of the staged sample face ([FaceStage]), from shares measured on the 512 px sample. */
+    fun contours(): FaceContours {
         val f = ToolCases.SampleFace
-        fun p(x: Float, y: Float) = Pt(x * w, y * h)
+        val w = FaceStage.SAMPLE * FaceStage.SCALE
+        val h = w
+        fun p(x: Float, y: Float) = Pt(FaceStage.x(x), FaceStage.y(y))
         fun line(a: Pt, b: Pt, n: Int) = (0 until n).map { i -> a + (b - a) * (i / (n - 1f)) }
         val eyeRx = 0.5f * f.EYE_WIDTH * w
         val eyeRy = 0.2f * f.EYE_WIDTH * w
@@ -48,7 +51,7 @@ object SampleRenderer : ToolRenderer {
             image.b.values[i] = (c and 0xFF) / 255f
         }
         val f = ToolCases.SampleFace
-        val face = FaceLandmarks(Box(f.LEFT * source.w, f.TOP * source.h, f.RIGHT * source.w, f.BOTTOM * source.h), contours(source.w, source.h))
+        val face = FaceLandmarks(Box(FaceStage.x(f.LEFT), FaceStage.y(f.TOP), FaceStage.x(f.RIGHT), FaceStage.y(f.BOTTOM)), contours())
         val step = steps.single()
         val result = if (step.mode == ToolMode.MANUAL) {
             PortraitTools.applyPainted(image, BrushMask.rasterize(step.strokes, Frame.IDENTITY, source.w, source.h), step, face.bounds.width)

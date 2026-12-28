@@ -28,7 +28,7 @@ class UnderEyeCaseTest {
     /** Lifts each circle a fifth of the way: a visible change, but the circles stay. */
     private object Faint : ToolRenderer {
         override suspend fun render(source: Picture, steps: List<EditStep>): ToolRender {
-            val clean = AcneCase.enlarged(sample, AcneCase.SCALE)
+            val clean = FaceStage.of(sample)
             val out = IntArray(source.px.size) { i ->
                 val a = source.px[i]
                 val c = clean.px[i]
@@ -44,7 +44,7 @@ class UnderEyeCaseTest {
     /** Brightens the whole area under and over the eyes alike: circles go, but the eyes wash out. */
     private object Wash : ToolRenderer {
         override suspend fun render(source: Picture, steps: List<EditStep>): ToolRender {
-            val eyes = UnderEyeCase.eyes(source)
+            val eyes = UnderEyeCase.eyes()
             val out = source.px.copyOf()
             for (i in out.indices) {
                 val x = i % source.w
@@ -97,8 +97,8 @@ class UnderEyeCaseTest {
 
     @Test
     fun circlesArePlantedUnderTheEyesOnly() {
-        val big = AcneCase.enlarged(sample, AcneCase.SCALE)
-        val eyes = UnderEyeCase.eyes(big)
+        val big = FaceStage.of(sample)
+        val eyes = UnderEyeCase.eyes()
         val shadow = UnderEyeCase.shadow(big, eyes)
         eyes.forEach { e ->
             val core = UnderEyeCase.core(big, shadow, e)
