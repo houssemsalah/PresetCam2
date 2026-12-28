@@ -188,10 +188,13 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-  # The debug APK goes out only once every check of this commit has passed.
+  # The debug APK goes out only once every check of this commit has passed. A commit whose message
+  # has [hold] is a build for the second review (docs/QUALITY_STANDARD.md, release process): it is
+  # built and checked, and its APKs stay as this run's artifacts, but nothing is published until the
+  # reviewer's findings are fixed and a commit without [hold] is pushed.
   publish:
     needs: [unit-tests, lint, apks, release]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[hold]')
     runs-on: ubuntu-latest
     permissions:
       contents: write

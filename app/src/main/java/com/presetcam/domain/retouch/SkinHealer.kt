@@ -39,9 +39,12 @@ object SkinHealer {
     fun detect(image: RgbImage, skin: Plane, faceWidth: Float, sensitivity: Float): List<Spot> {
         val s = sensitivity.coerceIn(0f, 1f)
         val factor = max(1, (faceWidth / WORK_FACE_PX).roundToInt())
-        val ycc = RetouchEngine.Ycc.of(image)
-        val y = Raster.downsample(ycc.y, factor)
-        val cr = Raster.downsample(ycc.cr, factor)
+        // Reduce the colour channels first: Y and Cr are linear in R, G and B, so this gives the same
+        // planes as reducing Y and Cr, without three full-size planes on a large face.
+        val small = if (factor > 1) RgbImage(Raster.downsample(image.r, factor), Raster.downsample(image.g, factor), Raster.downsample(image.b, factor)) else image
+        val ycc = RetouchEngine.Ycc.of(small)
+        val y = ycc.y
+        val cr = ycc.cr
         val zone = zone(image, Raster.downsample(skin, factor), y, faceWidth / factor)
         val w = y.width
         val h = y.height
@@ -53,6 +56,7 @@ object SkinHealer {
 
         val bestQ = FloatArray(w * h)
         val bestScale = IntArray(w * h) { -1 }
+        val bestResponse = FloatArray(w * h)
         val centres = ArrayList<Plane>(SCALES.size)
         val surrounds = ArrayList<Plane>(SCALES.size)
         val redContrast = ArrayList<Plane>(SCALES.size)
@@ -67,14 +71,25 @@ object SkinHealer {
             val t = max(k * sigma, floor)
             val redC = RetouchEngine.maskedBlur(redSignal, zone, rc)
             val redS = RetouchEngine.maskedBlur(redSignal, zone, rs)
-            redContrast += Plane(w, h, FloatArray(w * h) { i -> redC.values[i] - redS.values[i] })
+            val red = FloatArray(w * h) { i -> redC.values[i] - redS.values[i] }
+            redContrast += Plane(w, h, red)
             centres += centre
             surrounds += surround
+            // Inflamed acne stands out by colour more than by darkness, so a spot clearly redder
+            // than its ring counts even when the light barely drops; pores and stubble are not red.
+            val tRed = max(k * robustSigma(red, zone), floor * RED_FLOOR_SHARE)
             for (i in 0 until w * h) {
                 if (zone.values[i] < 0.8f || cover.values[i] < INTERIOR) continue
-                val q = response[i] / t
-                if (q > bestQ[i]) {
-                    bestQ[i] = q
+                val q = if (response[i] > 0f) max(response[i] / t, red[i] / tRed) else response[i] / t
+                if (q > bestQ[i]) bestQ[i] = q
+                // The size is the scale where the spot stands out most in absolute terms (centre
+                // minus surround grows until the centre matches the spot), not where it beats the
+                // noise most: noise falls with scale too, which would pick a scale far too small for
+                // a large spot and then judge its own edge as a tail.
+                if (q > 1f && response[i] > bestResponse[i]) {
+                    bestResponse[i] = response[i]
+                    bestScale[i] = si
+                } else if (bestScale[i] < 0 && q > 0f && bestQ[i] == q) {
                     bestScale[i] = si
                 }
             }
@@ -111,13 +126,23 @@ object SkinHealer {
             // A profile much wider than the scale it was found at is a soft patch, not a spot,
             // unless it stands out clearly.
             if (profile > WIDE_PROFILE * rc && bestQ[i] < WIDE_MIN_SCORE) continue
-            if (hasTail(centres[si], xx, yy, max(TAIL_RING * rc, profile * TAIL_PAST_EDGE))) continue
-            val radius = profile * factor
             val red = redContrast[si].values[i] > RED_SPOT
+            // A red spot is judged on its redness: a fold or a nostril beside it is dark but not
+            // red, and would otherwise read as a tail. A red line (a lip edge, a vein) still does.
+            val shape = if (red) redContrast[si] else centres[si]
+            if (hasTail(shape, xx, yy, max(TAIL_RING * rc, profile * TAIL_PAST_EDGE))) continue
+            // A dark spot that is not red must stand clear on every side. The tail test allows for
+            // even shading across the face, and the end of a fold (beside the nose, under the eye)
+            // looks just like that, so here the darkness is judged as it is.
+            if (!red && attached(centres[si], xx, yy, max(TAIL_RING * rc, profile * TAIL_PAST_EDGE))) continue
+            val radius = profile * factor
             val mole = !red && si >= MOLE_SCALE && s < 0.9f
             if (mole) continue
-            val cx = (xx + 0.5f) * factor
-            val cy = (yy + 0.5f) * factor
+            // A red spot beside a fold or a nostril is found a little off towards the dark line, so its
+            // centre is moved to the middle of its redness, which the line does not have.
+            val (fx, fy) = if (red) rednessCentre(redContrast[si], xx, yy, max(rc.toFloat(), profile)) else Pair(xx + 0.5f, yy + 0.5f)
+            val cx = fx * factor
+            val cy = fy * factor
             if (accepted.any { hypot(it.x - cx, it.y - cy) < 0.9f * (it.radius + radius) }) continue
             accepted += Spot(cx, cy, radius, bestQ[i], red)
         }
@@ -127,7 +152,7 @@ object SkinHealer {
     /** Heals every spot in [spots]; [amount] 0..1 is how fully each one goes. */
     fun heal(image: RgbImage, skin: Plane, spots: List<Spot>, amount: Float) {
         if (amount <= 0f) return
-        spots.forEach { healOne(image, skin, it.x, it.y, it.radius, amount) }
+        spots.forEach { healOne(image, skin, it.x, it.y, it.radius, amount, keepLight = true, red = it.red) }
     }
 
     /** Auto mode: finds spots in [skin] and heals them. Returns how many were healed. */
@@ -330,45 +355,97 @@ object SkinHealer {
      * a hair or a crease, not an isolated spot.
      */
     private fun hasTail(centre: Plane, x: Int, y: Int, ringRadius: Float): Boolean {
-        val w = centre.width
-        val h = centre.height
-        val peak = centre.values[y * w + x]
-        var count = 0
-        var bestK = -1
-        var best = -Float.MAX_VALUE
-        val inside = ArrayList<Float>(TAIL_SAMPLES)
-        for (k in 0 until TAIL_SAMPLES) {
-            val t = 2.0 * Math.PI * k / TAIL_SAMPLES
-            val px = (x + ringRadius * kotlin.math.cos(t)).roundToInt()
-            val py = (y + ringRadius * kotlin.math.sin(t)).roundToInt()
-            if (px !in 0 until w || py !in 0 until h) continue
-            val v = centre.values[py * w + px]
-            inside += v
-            count++
-            if (v > best) { best = v; bestK = k }
-        }
-        if (count < TAIL_SAMPLES / 2 || bestK < 0) return false
-        inside.sort()
-        // Heights are measured against the ring itself, so a spot found at a finer scale than
-        // its size is judged by how it stands out, not by the scale's local surround.
-        val median = inside[inside.size / 2]
-        val height = peak - median
+        val peak = centre.values[y * centre.width + x]
+        val ring = Circle.of(centre, x, y, ringRadius) ?: return false
+        val height = peak - ring.median
         if (height <= 0f) return true
-        if (best - median <= TAIL_SHARE * height) return false
+        val bestK = ring.strongest
+        if (ring.excess(bestK) <= TAIL_SHARE * height) return false
         // A neighbouring spot or a feature sits apart from the spot; a line runs into it.
         // Walk from the spot towards the strongest ring sample: a tail stays raised all the way.
-        val t = 2.0 * Math.PI * bestK / TAIL_SAMPLES
-        val cx = kotlin.math.cos(t)
-        val cy = kotlin.math.sin(t)
+        // Each step is judged against its own circle with the even slope across it taken out, so
+        // the spot's own shoulder and the face's shading (a cheek darkening towards the side) cancel
+        // out, while a line or fold, narrow on every circle, stays raised at every radius.
         var lowest = Float.MAX_VALUE
         for (s in 1..TAIL_PATH_STEPS) {
             val r = ringRadius * (TAIL_PATH_START + (1f - TAIL_PATH_START) * s / TAIL_PATH_STEPS)
-            val px = (x + r * cx).roundToInt()
-            val py = (y + r * cy).roundToInt()
-            if (px !in 0 until w || py !in 0 until h) continue
-            lowest = min(lowest, centre.values[py * w + px])
+            // The slope is the ring's, scaled to this circle (a straight gradient grows with the
+            // radius); the level is a low share of the circle, because near the spot a line covers
+            // much of a small circle and would lift its median.
+            val circle = Circle.of(centre, x, y, r, slope = ring.slopeAt(r / ringRadius), level = PATH_LEVEL) ?: continue
+            lowest = min(lowest, circle.excess(bestK))
         }
-        return lowest - median > TAIL_PATH_SHARE * height
+        return lowest != Float.MAX_VALUE && lowest > TAIL_PATH_SHARE * height
+    }
+
+    /** True when some side of the circle around the spot is nearly as raised as the spot is. */
+    private fun attached(centre: Plane, x: Int, y: Int, ringRadius: Float): Boolean {
+        val peak = centre.values[y * centre.width + x]
+        val ring = Circle.of(centre, x, y, ringRadius, slope = floatArrayOf(0f, 0f)) ?: return false
+        val height = peak - ring.median
+        if (height <= 0f) return true
+        return ring.excess(ring.strongest) > ATTACHED_SHARE * height
+    }
+
+    /**
+     * [TAIL_SAMPLES] values of a plane on a circle, with the circle's even slope (its first harmonic,
+     * what a straight shading gradient gives) removed; [median] is the level of the rest.
+     */
+    private class Circle(private val residual: FloatArray, private val inside: BooleanArray, val median: Float, private val slope: FloatArray) {
+        /** The circle's slope as it would be on a circle [k] times as wide. */
+        fun slopeAt(k: Float): FloatArray = floatArrayOf(slope[0] * k, slope[1] * k)
+
+        /** How far sample [k] stands above the circle's level once the slope is removed. */
+        fun excess(k: Int): Float = if (inside[k]) residual[k] - median else -Float.MAX_VALUE
+
+        val strongest: Int get() = residual.indices.filter { inside[it] }.maxByOrNull { residual[it] } ?: 0
+
+        companion object {
+            /**
+             * [slope], when given, is taken out instead of the circle's own; [level] is the share of
+             * the sorted samples taken as the circle's level (a half is the median).
+             */
+            fun of(plane: Plane, x: Int, y: Int, r: Float, slope: FloatArray? = null, level: Float = 0.5f): Circle? {
+                val w = plane.width
+                val h = plane.height
+                val v = FloatArray(TAIL_SAMPLES)
+                val inside = BooleanArray(TAIL_SAMPLES)
+                var count = 0
+                var sum = 0f
+                for (k in 0 until TAIL_SAMPLES) {
+                    val t = 2.0 * Math.PI * k / TAIL_SAMPLES
+                    val px = (x + r * kotlin.math.cos(t)).roundToInt()
+                    val py = (y + r * kotlin.math.sin(t)).roundToInt()
+                    if (px !in 0 until w || py !in 0 until h) continue
+                    v[k] = plane.values[py * w + px]
+                    inside[k] = true
+                    sum += v[k]
+                    count++
+                }
+                if (count < TAIL_SAMPLES / 2) return null
+                val mean = sum / count
+                var bc = 0f
+                var bs = 0f
+                for (k in 0 until TAIL_SAMPLES) {
+                    if (!inside[k]) continue
+                    val t = 2.0 * Math.PI * k / TAIL_SAMPLES
+                    bc += (v[k] - mean) * kotlin.math.cos(t).toFloat()
+                    bs += (v[k] - mean) * kotlin.math.sin(t).toFloat()
+                }
+                bc *= 2f / count
+                bs *= 2f / count
+                if (slope != null) {
+                    bc = slope[0]
+                    bs = slope[1]
+                }
+                val residual = FloatArray(TAIL_SAMPLES) { k ->
+                    val t = 2.0 * Math.PI * k / TAIL_SAMPLES
+                    v[k] - bc * kotlin.math.cos(t).toFloat() - bs * kotlin.math.sin(t).toFloat()
+                }
+                val sorted = (0 until TAIL_SAMPLES).filter { inside[it] }.map { residual[it] }.sorted()
+                return Circle(residual, inside, sorted[((sorted.size - 1) * level).roundToInt()], floatArrayOf(bc, bs))
+            }
+        }
     }
 
     /** A spot is round: both Hessian eigenvalues curve the same way and neither dwarfs the other. */
@@ -394,7 +471,7 @@ object SkinHealer {
      * Heals one round spot at ([cx], [cy]) of [radius] pixels: the light and colour are filled in
      * from the skin ring around it and the pore texture comes from the cleanest nearby patch.
      */
-    private fun healOne(image: RgbImage, skin: Plane, cx: Float, cy: Float, radius: Float, amount: Float) {
+    private fun healOne(image: RgbImage, skin: Plane, cx: Float, cy: Float, radius: Float, amount: Float, keepLight: Boolean = false, red: Boolean = false) {
         val w = image.width
         val h = image.height
         val inner = radius * INNER
@@ -428,22 +505,162 @@ object SkinHealer {
                 plane.values[py * w + px]
             })
         }
-        for (ch in image.channels) {
-            val local = crop(ch, 0, 0)
+        val channels = image.channels
+        val locals = channels.map { crop(it, 0, 0) }
+        val den = Raster.softBlur(weight, fillR)
+        val fills = locals.map { local ->
             val num = Raster.softBlur(Plane(bw, bh, FloatArray(bw * bh) { local.values[it] * weight.values[it] }), fillR)
-            val den = Raster.softBlur(weight, fillR)
             val fill = Plane(bw, bh, FloatArray(bw * bh) { i -> if (den.values[i] > 1e-4f) num.values[i] / den.values[i] else local.values[i] })
-            val smoothFill = Raster.softBlur(fill, max(1, fillR / 2))
+            Raster.softBlur(fill, max(1, fillR / 2))
+        }
+        val textures = channels.map { ch ->
             val donor = crop(ch, ox, oy)
             val donorLow = Raster.softBlur(donor, poreR)
+            FloatArray(bw * bh) { donor.values[it] - donorLow.values[it] }
+        }
+        // A detected spot is darker and/or redder than the skin around it, never lighter. Where the
+        // skin under it is lighter than the skin around it (a highlight on the forehead or nose), a
+        // fill from around would leave a darker disc with a visible edge. So the brightness is
+        // rebuilt from the photo itself: for a red spot, the part of the brightness that has the
+        // spot's own redness profile is taken out (fitted against smooth skin shading), which keeps
+        // the highlight, the pores and any fold beside it; for a dark spot, brightness never drops
+        // below what the photo already has. The colour always comes from the skin around.
+        val lift = FloatArray(bw * bh)
+        val keepTexture = BooleanArray(bw * bh)
+        if (keepLight) {
+            val localY = FloatArray(bw * bh) { i -> luma(locals, i) }
+            val fillY = FloatArray(bw * bh) { i -> luma(fills, i) }
+            val under = if (red) underRedSpot(locals, fills, localY, crop(skin, 0, 0), bw, bh, cx - x0, cy - y0, radius) else null
+            for (i in 0 until bw * bh) {
+                if (under != null) {
+                    // The photo's own brightness without the spot: folds, pores and shading stay.
+                    lift[i] = under[i] - fillY[i]
+                    keepTexture[i] = true
+                } else if (localY[i] > fillY[i]) {
+                    lift[i] = localY[i] - fillY[i]
+                }
+            }
+        }
+        for (c in channels.indices) {
+            val ch = channels[c]
             for (i in 0 until bw * bh) {
                 val m = blend[i] * amount
                 if (m <= 0f) continue
-                val target = smoothFill.values[i] + (donor.values[i] - donorLow.values[i])
+                val target = fills[c].values[i] + lift[i] + if (keepTexture[i]) 0f else textures[c][i]
                 val gi = (y0 + i / bw) * w + x0 + i % bw
                 ch.values[gi] += m * (target - ch.values[gi])
             }
         }
+    }
+
+    /** Redness-weighted middle of the spot near ([x], [y]) within [reach], in work pixels. */
+    private fun rednessCentre(red: Plane, x: Int, y: Int, reach: Float): Pair<Float, Float> {
+        val r = ceil(reach).toInt()
+        var sx = 0f
+        var sy = 0f
+        var sw = 0f
+        for (yy in max(0, y - r)..min(red.height - 1, y + r)) {
+            for (xx in max(0, x - r)..min(red.width - 1, x + r)) {
+                if (hypot((xx - x).toFloat(), (yy - y).toFloat()) > reach) continue
+                val v = red.values[yy * red.width + xx]
+                if (v <= 0f) continue
+                sx += v * (xx + 0.5f)
+                sy += v * (yy + 0.5f)
+                sw += v
+            }
+        }
+        return if (sw > 0f) Pair(sx / sw, sy / sw) else Pair(x + 0.5f, y + 0.5f)
+    }
+
+    private fun luma(planes: List<Plane>, i: Int): Float =
+        LUMA_R * planes[0].values[i] + LUMA_G * planes[1].values[i] + LUMA_B * planes[2].values[i]
+
+    /**
+     * The brightness of the skin under a red spot. The spot's redness against the skin colour
+     * around it gives its exact shape; the brightness is modelled as smooth skin shading (a
+     * quadratic, which also follows a highlight) plus that shape times one darkening factor, fitted
+     * by least squares over the spot and a margin around it. Taking the fitted darkening out leaves
+     * the shading and pores that are really there. Null when the fit says the spot is not darker.
+     */
+    private fun underRedSpot(
+        locals: List<Plane>, fills: List<Plane>, localY: FloatArray, skin: Plane?,
+        bw: Int, bh: Int, cx: Float, cy: Float, radius: Float,
+    ): FloatArray? {
+        val n = bw * bh
+        val dist = FloatArray(n) { i -> hypot(i % bw + 0.5f - cx, i / bw + 0.5f - cy) }
+        // The spot's shape is its own redness against the skin colour around it (only its own: a
+        // nostril or lip close by is red too and must not count).
+        val redness = FloatArray(n) { i ->
+            val fillRed = fills[0].values[i] - luma(fills, i)
+            val localRed = locals[0].values[i] - localY[i]
+            max(0f, localRed - fillRed) * (1f - Raster.smoothstep(radius * OWN_RED_INNER, radius * OWN_RED_OUTER, dist[i]))
+        }
+        val reach = radius * UNDER_FIT
+        val inside = (0 until n).filter { dist[it] <= reach }
+        if (inside.size < 20) return null
+        val rows = inside.map { i ->
+            val dx = ((i % bw + 0.5f - cx) / reach).toDouble()
+            val dy = ((i / bw + 0.5f - cy) / reach).toDouble()
+            doubleArrayOf(1.0, dx, dy, dx * dx, dy * dy, dx * dy, redness[i].toDouble())
+        }
+        val weights = DoubleArray(inside.size) { k -> (skin?.values?.get(inside[k])?.toDouble() ?: 1.0).coerceAtLeast(0.05) }
+        var solved: DoubleArray? = null
+        // Least squares, then twice more with pixels that do not fit (a nostril's edge, a hair)
+        // weighed down, so they cannot pull the fit.
+        repeat(UNDER_ROUNDS) { round ->
+            if (round > 0) {
+                val fit = solved ?: return@repeat
+                val residual = DoubleArray(inside.size) { k -> localY[inside[k]] - rows[k].indices.sumOf { rows[k][it] * fit[it] } }
+                val sigma = max(1e-4, residual.map { abs(it) }.sorted()[residual.size / 2] * MAD_TO_SIGMA)
+                for (k in inside.indices) {
+                    val base = (skin?.values?.get(inside[k])?.toDouble() ?: 1.0).coerceAtLeast(0.05)
+                    val z = residual[k] / (2.0 * sigma)
+                    weights[k] = base / (1.0 + z * z)
+                }
+            }
+            val ata = Array(7) { DoubleArray(7) }
+            val atb = DoubleArray(7)
+            for (k in inside.indices) {
+                val row = rows[k]
+                val wk = weights[k]
+                for (p in 0 until 7) {
+                    atb[p] += wk * row[p] * localY[inside[k]]
+                    for (q in 0 until 7) ata[p][q] += wk * row[p] * row[q]
+                }
+            }
+            solved = solve(ata, atb) ?: return null
+        }
+        val darkening = solved?.get(6)?.toFloat() ?: return null
+        if (darkening >= 0f) return null
+        // Blood takes away green and blue: a spot loses about one unit of brightness per unit of
+        // redness, at most about 1.5. A fit beyond that is also fitting something else (a nostril or
+        // a fold right beside the spot), so the typical value is used, which keeps that fold.
+        val k = if (darkening < -MAX_DARKENING_PER_RED) -TYPICAL_DARKENING_PER_RED else darkening
+        // Never brighter than the light skin right around the spot: rebuilt skin is skin.
+        val around = (0 until n).filter { dist[it] > radius * 1.3f && dist[it] < radius * 2.5f }.map { localY[it] }.sorted()
+        if (around.isEmpty()) return null
+        val ceiling = around[(around.size * 0.9f).toInt().coerceAtMost(around.size - 1)]
+        return FloatArray(n) { i ->
+            val y = localY[i] - k * redness[i]
+            if (y > localY[i]) min(y, max(localY[i], ceiling)) else y
+        }
+    }
+
+    /** Solves the small symmetric system [a] x = [b] by Gaussian elimination; null if singular. */
+    private fun solve(a: Array<DoubleArray>, b: DoubleArray): DoubleArray? {
+        val size = b.size
+        val m = Array(size) { r -> DoubleArray(size + 1) { c -> if (c < size) a[r][c] else b[r] } }
+        for (col in 0 until size) {
+            val pivot = (col until size).maxByOrNull { kotlin.math.abs(m[it][col]) } ?: return null
+            if (kotlin.math.abs(m[pivot][col]) < 1e-12) return null
+            val t = m[col]; m[col] = m[pivot]; m[pivot] = t
+            for (r in 0 until size) {
+                if (r == col) continue
+                val f = m[r][col] / m[col][col]
+                for (c in col..size) m[r][c] -= f * m[col][c]
+            }
+        }
+        return DoubleArray(size) { m[it][size] / m[it][it] }
     }
 
     /**
@@ -507,10 +724,11 @@ object SkinHealer {
     /** Detection runs with the face about this wide, so scales mean the same on every photo. */
     private const val WORK_FACE_PX = 640f
     /** Spot sizes searched, as fractions of the face width (centre radius). */
-    private val SCALES = floatArrayOf(1f / 400f, 1f / 230f, 1f / 140f, 1f / 90f, 1f / 60f)
+    private val SCALES = floatArrayOf(1f / 400f, 1f / 230f, 1f / 140f, 1f / 90f, 1f / 60f, 1f / 42f, 1f / 30f)
     private const val MOLE_SCALE = 3
     private const val RED_WEIGHT = 1.6f
     private const val RED_SPOT = 0.006f
+    private const val RED_FLOOR_SHARE = 0.4f
     private const val THRESHOLD_STRICT = 6.5f
     private const val THRESHOLD_LOOSE = 3.2f
     private const val FLOOR_STRICT = 0.03f
@@ -533,6 +751,16 @@ object SkinHealer {
     private const val PAINTED = 0.15f
     private const val MAX_DAB = 0.05f
     private const val DAB_FIT = 0.9f
+    private const val LUMA_R = 0.299f
+    private const val LUMA_G = 0.587f
+    private const val LUMA_B = 0.114f
+    private const val UNDER_FIT = 2.2f
+    private const val UNDER_ROUNDS = 3
+    private const val OWN_RED_INNER = 1.3f
+    private const val OWN_RED_OUTER = 1.9f
+    /** At most this much brightness is put back per unit of redness (a deep red spot is also dark). */
+    private const val MAX_DARKENING_PER_RED = 1.5f
+    private const val TYPICAL_DARKENING_PER_RED = 1f
     private const val INNER = 1.0f
     private const val OUTER = 1.7f
     private const val HOLE = 1.35f
@@ -545,9 +773,11 @@ object SkinHealer {
     private const val TAIL_PAST_EDGE = 1.2f
     private const val TAIL_SAMPLES = 24
     private const val TAIL_SHARE = 0.45f
+    private const val ATTACHED_SHARE = 0.6f
     private const val TAIL_PATH_STEPS = 6
     private const val TAIL_PATH_START = 0.45f
     private const val TAIL_PATH_SHARE = 0.35f
+    private const val PATH_LEVEL = 0.3f
     private const val WIDE_PROFILE = 3.2f
     private const val WIDE_MIN_SCORE = 1.3f
 }

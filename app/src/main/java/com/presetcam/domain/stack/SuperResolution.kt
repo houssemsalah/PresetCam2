@@ -85,8 +85,15 @@ object SuperResolution {
      */
     const val MIN_AGREEMENT: Float = 0.75f
 
+    /**
+     * R 1.23.26 (phone run 20261225_202200): with memory short, the merge kept only one or two
+     * frames 26 times. Two frames sample the finer grid too sparsely, so most output pixels are
+     * interpolated and fine text breaks into blocks; such a merge stays at the frames' own size.
+     */
+    const val MIN_FRAMES: Int = 3
+
     /** True when [result] holds real extra detail at its larger size. */
-    fun keepsLargeSize(result: Result): Boolean = result.meanAgreement >= MIN_AGREEMENT
+    fun keepsLargeSize(result: Result): Boolean = result.framesUsed >= MIN_FRAMES && result.meanAgreement >= MIN_AGREEMENT
 
     /**
      * [frame] made [w]×[h] (smaller) by area averaging: every source pixel counts by how much of

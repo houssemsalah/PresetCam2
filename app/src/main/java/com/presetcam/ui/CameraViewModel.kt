@@ -1259,11 +1259,22 @@ class CameraViewModel(
     }
 
 
+    /** Whether a Hi-Res merge of [plan] adds detail on the lens that serves its zoom. */
+    private fun hiResDecision(plan: ExposurePlan): com.presetcam.domain.stack.HiResPolicy.Decision {
+        val zoom = plan.preset.zoomRatio
+        val serving = plan.lens ?: device.value.capabilities?.let { LensMap.servingLens(zoom, it.lenses) }
+        return com.presetcam.domain.stack.HiResPolicy.decide(edit.value.facing == LensFacing.FRONT, zoom, serving)
+            .also { if (it != com.presetcam.domain.stack.HiResPolicy.Decision.HI_RES) diagnostics.event("CameraViewModel", "Hi-Res off for this photo: ${it.note}") }
+    }
+
     /** The capture tags of one photo of [plan]; shared by the shutter and the photo self-test. */
     private fun photoTags(plan: ExposurePlan, settings: AssistantSettings, burstFrame: Boolean): CameraEngine.PhotoTags {
         // Hi-Res turns a plain or Smart JPEG into a Smart burst merged onto a finer grid; not a hold-burst frame.
-        val hiRes = settings.hiRes && !burstFrame && plan.preset.photoFormat == PhotoFormat.JPEG &&
+        val hiResAsked = settings.hiRes && !burstFrame && plan.preset.photoFormat == PhotoFormat.JPEG &&
             plan.preset.extension == ExtensionKind.NONE && (plan.multiFrame == MultiFrame.OFF || plan.multiFrame == MultiFrame.SMART)
+        // Hi-Res only where super-resolution can add detail: never on a digital crop, the
+        // ultra-wide or the front camera, which it only enlarged (garbled text, plastic selfies).
+        val hiRes = hiResAsked && hiResDecision(plan) == com.presetcam.domain.stack.HiResPolicy.Decision.HI_RES
         return CameraEngine.PhotoTags(
             presetName = plan.preset.name,
             location = if (settings.locationTags) locationTagger.current() else null,

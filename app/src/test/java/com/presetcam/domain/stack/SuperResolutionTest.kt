@@ -109,5 +109,6 @@ class SuperResolutionTest {
         val f = ArgbFrame(2, 2, IntArray(4))
         assertEquals(false, SuperResolution.keepsLargeSize(SuperResolution.Result(f, 3, 0.65f)))
         assertEquals(true, SuperResolution.keepsLargeSize(SuperResolution.Result(f, 3, 0.84f)))
+        assertEquals(false, SuperResolution.keepsLargeSize(SuperResolution.Result(f, 2, 0.98f)))
     }
 }
