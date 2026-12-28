@@ -42,7 +42,17 @@ interface CaseWatch {
     fun end(case: TestCase): WatchReport
 }
 
-data class WatchReport(val metrics: Map<String, Double>, val remarks: List<String>)
+/**
+ * What the app showed while one case ran. [errors] are the error lines it logged, [crashes] how
+ * many crashes it recorded: either fails the case, because a caught error that let the case pass
+ * (a tool that ran out of memory and quietly gave back the photo unchanged) hid real faults.
+ */
+data class WatchReport(
+    val metrics: Map<String, Double>,
+    val remarks: List<String>,
+    val errors: List<String> = emptyList(),
+    val crashes: Int = 0,
+)
 
 class FullTestRunner(
     private val plan: List<TestCase>,
@@ -270,7 +280,7 @@ class FullTestRunner(
         val paths = outcome.savedImages + outcome.images.mapNotNull { runCatching { store.saveImage(s0.info.runId, it) }.getOrNull() }
         val seen = runCatching { watch?.end(case) }.getOrNull()
         val result = outcome.toResult(case, started, clock() - started, paths).let { r ->
-            if (seen == null) r else r.copy(metrics = r.metrics + seen.metrics.filterValues { it.isFinite() }, remarks = r.remarks + seen.remarks)
+            if (seen == null) r else strict(case, r.copy(metrics = r.metrics + seen.metrics.filterValues { it.isFinite() }, remarks = r.remarks + seen.remarks), seen)
         }
         lock.withLock {
             runCatching { store.append(s0.info.runId, result) }
@@ -287,6 +297,30 @@ class FullTestRunner(
     }
 
     companion object {
+        /**
+         * A crash, or an error the app logged and carried on from, fails the case it happened in.
+         * Robustness cases break things on purpose (damaged files, a full disk, the camera taken
+         * away), so for them only a crash fails; the errors stay in the remarks.
+         */
+        fun strict(case: TestCase, result: CaseResult, seen: WatchReport): CaseResult {
+            val expectsErrors = case.exec in ERRORS_EXPECTED
+            val problems = buildList {
+                if (seen.crashes > 0) add("The app crashed ${seen.crashes} time${if (seen.crashes == 1) "" else "s"} during this case")
+                if (!expectsErrors && seen.errors.isNotEmpty()) {
+                    add("The app logged ${seen.errors.size} error${if (seen.errors.size == 1) "" else "s"} during this case and carried on: ${seen.errors.first()}")
+                }
+            }
+            if (problems.isEmpty() || result.status == CaseStatus.SKIP) return result
+            val failed = result.status == CaseStatus.PASS || result.status == CaseStatus.WARN
+            return result.copy(
+                status = if (failed) CaseStatus.FAIL else result.status,
+                severity = listOfNotNull(result.severity, Severity.P1).minBy { it.ordinal },
+                problems = result.problems + problems,
+            )
+        }
+
+        private val ERRORS_EXPECTED: Set<CaseExec> = setOf(CaseExec.ROBUST_SETTINGS, CaseExec.ROBUST_DAMAGED, CaseExec.ROBUST_INTERRUPT, CaseExec.ROBUST_STORAGE)
+
         /** Camera cases in a row that never reached the camera before the rest are left for later. */
         const val CAMERA_GIVE_UP: Int = 3
         const val CAMERA_LEFT: String = "Left for later because the camera stopped answering. Tap Retest problems to run it again."

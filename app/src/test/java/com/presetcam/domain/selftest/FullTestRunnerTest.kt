@@ -203,4 +203,37 @@ class FullTestRunnerTest {
         r.restore()
         assertTrue(r.pausedForAway())
     }
+
+    /** Dec 25 run: Retouch ran out of memory, logged it, returned the photo and the case passed. */
+    @Test
+    fun anErrorTheAppLoggedAndCarriedOnFromFailsTheCase() = runBlocking {
+        val store = MemoryStore()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val watch = object : CaseWatch {
+            override fun begin(case: TestCase) = Unit
+            override fun end(case: TestCase): WatchReport = if (case.id == plan[2].id) {
+                WatchReport(emptyMap(), emptyList(), errors = listOf("[PhotoEditor] SKIN_SMOOTH out of memory"))
+            } else if (case.id == plan[3].id) {
+                WatchReport(emptyMap(), emptyList(), crashes = 1)
+            } else WatchReport(emptyMap(), emptyList())
+        }
+        val r = FullTestRunner(plan, store, scope, { CaseExecutor { _, _ ->
+            CaseOutcome(Judgement(CaseStatus.PASS, null, "ok", emptyList(), emptyList(), emptyMap()))
+        } }, ::info, watch = watch)
+        r.startNew()
+        val end = withTimeout(5000) { r.snapshot.first { it?.phase == RunPhase.DONE } }!!
+        val byId = end.results.associateBy { it.id }
+        assertEquals(CaseStatus.FAIL, byId.getValue(plan[2].id).status)
+        assertTrue(byId.getValue(plan[2].id).problems.single().contains("out of memory"))
+        assertEquals(CaseStatus.FAIL, byId.getValue(plan[3].id).status)
+        assertEquals(CaseStatus.PASS, byId.getValue(plan[4].id).status)
+    }
+
+    @Test
+    fun robustnessCasesMayLogErrorsButNotCrash() {
+        val robust = FullTestPlan.cases.first { it.exec == CaseExec.ROBUST_DAMAGED }
+        val ok = CaseResult(robust.id, CaseStatus.PASS, "ok")
+        assertEquals(CaseStatus.PASS, FullTestRunner.strict(robust, ok, WatchReport(emptyMap(), emptyList(), errors = listOf("damaged file"))).status)
+        assertEquals(CaseStatus.FAIL, FullTestRunner.strict(robust, ok, WatchReport(emptyMap(), emptyList(), crashes = 1)).status)
+    }
 }

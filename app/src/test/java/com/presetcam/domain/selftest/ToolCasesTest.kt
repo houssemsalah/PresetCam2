@@ -57,6 +57,22 @@ class ToolCasesTest {
         assertTrue(bad.judgement.problems.any { "outside" in it })
     }
 
+    /** Dec 25 run: Contour moved one pixel and passed. A face tool that moves a speck fails. */
+    @Test
+    fun aFaceToolThatMovesOnlyASpeckFails() = runBlocking {
+        val speck = object : ToolRenderer {
+            override suspend fun render(source: Picture, steps: List<EditStep>): ToolRender {
+                val out = source.px.copyOf()
+                out[source.w * (source.h / 2) + source.w / 2] = 0xFF000000.toInt()
+                return ToolRender(out, applied = true, backend = "fake", millis = 3, faces = 1)
+            }
+            override fun modelReady(task: ModelTask): Boolean = false
+        }
+        val out = ToolCases.run(case(EditTool.CONTOUR, ToolMode.AUTO), speck, chart, chart, chart)
+        assertEquals(out.judgement.toString(), CaseStatus.FAIL, out.judgement.status)
+        assertTrue(out.judgement.problems.any { "under what anyone sees" in it })
+    }
+
     @Test
     fun aiToolWithoutModelIsSkipped() = runBlocking {
         val c = plan.first { it.area == TestArea.AI && it.config["kind"] == "AI" }

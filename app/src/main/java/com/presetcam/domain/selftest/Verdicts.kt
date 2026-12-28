@@ -82,8 +82,9 @@ object Verdicts {
         f.shutterToSavedMs?.let { ms ->
             metrics["shutter_to_saved_ms"] = ms.toDouble()
             when {
-                ms > f.budgetMs * 3 -> { problems += "Took $ms ms to save (aim under ${f.budgetMs} ms)"; flag(CaseStatus.FAIL, Severity.P1) }
-                ms > f.budgetMs -> { problems += "Took $ms ms to save (aim under ${f.budgetMs} ms)"; flag(CaseStatus.WARN, Severity.P2) }
+                // Over the mode's time limit is a fail (Dec 25: 4 to 9 s saves only warned, so they stayed).
+                ms > f.budgetMs * 2 -> { problems += "Took $ms ms to save, over twice the ${f.budgetMs} ms limit"; flag(CaseStatus.FAIL, Severity.P1) }
+                ms > f.budgetMs -> { problems += "Took $ms ms to save, over the ${f.budgetMs} ms limit"; flag(CaseStatus.FAIL, Severity.P2) }
             }
         }
         if (f.expectedZoom != null && f.actualZoom != null && f.actualZoom + 0.05f < f.expectedZoom) {

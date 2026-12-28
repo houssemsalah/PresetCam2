@@ -23,6 +23,7 @@ class CaseWatcher(private val context: android.content.Context, private val diag
     private val main = Handler(Looper.getMainLooper())
     private val lines: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private val stages: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val errors: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
     /** An info line that times a capture or processing stage, such as "RAW HDR: 8 frames merged in 21409 ms". */
     private fun isStage(line: String): Boolean =
@@ -61,7 +62,9 @@ class CaseWatcher(private val context: android.content.Context, private val diag
         crashesStart = diagnostics.counts.value.crashes
         chargeStart = charge()
         stages.clear()
+        errors.clear()
         diagnostics.listener = { level, line ->
+            if (level == DiagLevel.ERROR && errors.size < MAX_LINES) errors += line
             if (level != DiagLevel.INFO) {
                 if (lines.size < MAX_LINES) lines += "${level.name.lowercase()}: $line"
             } else if (stages.size < MAX_STAGES && isStage(line)) {
@@ -104,7 +107,7 @@ class CaseWatcher(private val context: android.content.Context, private val diag
             // Where the time went: the camera pipeline's own stage timings (merge, develop, save).
             synchronized(stages) { stages.forEach { add("Stage, $it") } }
         }
-        return WatchReport(metrics, remarks)
+        return WatchReport(metrics, remarks, synchronized(errors) { errors.toList() }, crashes)
     }
 
     private fun charge(): Long = runCatching {

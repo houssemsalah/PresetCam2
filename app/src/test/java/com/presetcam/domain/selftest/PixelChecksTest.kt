@@ -139,7 +139,9 @@ class PixelChecksTest {
         assertEquals(CaseStatus.FAIL, Verdicts.photo("x", PhotoFacts(saved = false, error = "bound failed"), Severity.P0).status)
         val black = PixelStats.summary(IntArray(chart.size) { TestChart.rgb(1, 1, 1) }, w, h)
         assertEquals(CaseStatus.FAIL, Verdicts.photo("x", PhotoFacts(saved = true, widthPx = 4000, heightPx = 3000, summary = black), Severity.P1).status)
-        assertEquals(CaseStatus.WARN, Verdicts.photo("x", PhotoFacts(saved = true, widthPx = 4000, heightPx = 3000, shutterToSavedMs = 2000), Severity.P1).status)
+        // Over the time limit fails (Dec 25: slow saves only warned and stayed slow).
+        assertEquals(CaseStatus.FAIL, Verdicts.photo("x", PhotoFacts(saved = true, widthPx = 4000, heightPx = 3000, shutterToSavedMs = 2000), Severity.P1).status)
+        assertEquals(CaseStatus.FAIL, Verdicts.photo("x", PhotoFacts(saved = true, widthPx = 4000, heightPx = 3000, shutterToSavedMs = 1600, budgetMs = 1500), Severity.P1).status)
     }
 
     @Test

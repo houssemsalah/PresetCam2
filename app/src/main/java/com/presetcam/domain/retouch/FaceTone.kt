@@ -306,8 +306,12 @@ object FaceTone {
     private const val REDNESS_REACH = 1f / 4f
     private const val LIGHT_SIGMA = 0.55f
     private const val LIGHT_GAIN = 0.28f
-    const val CONTOUR_SHADE: Float = 0.08f
-    const val CONTOUR_LIGHT: Float = 0.05f
+    /**
+     * At full strength. 0.08 and 0.05 changed the face by 1 to 2 levels at the default 35, under
+     * what anyone sees: on the phone (Dec 25 run) only one pixel moved by more than 3 levels.
+     */
+    const val CONTOUR_SHADE: Float = 0.22f
+    const val CONTOUR_LIGHT: Float = 0.12f
     private const val KNEE = 0.9f
 
     /** Under-eye: amount 0..1 to the share of the darkening lifted (55 lifts about 70%). */

@@ -160,6 +160,12 @@ object ToolCases {
             problems += "The face hardly changed (RMSE %.2f where it worked)".format(Locale.US, change)
             status = CaseStatus.FAIL
         }
+        // Dec 25 run: Contour passed with one pixel moved, because the change was measured only
+        // in the box of pixels that moved. A tool that works on the face moves a visible area.
+        if (workedShare * 100 < MIN_WORKED_PCT) {
+            problems += "Only %.3f%% of the photo changed by more than %d levels: under what anyone sees".format(Locale.US, workedShare * 100, MOVED_LEVELS)
+            status = CaseStatus.FAIL
+        }
         if (cornerChange > LEAK_RMSE) {
             problems += "The background away from the face changed too (RMSE %.2f)".format(Locale.US, cornerChange)
             if (status == CaseStatus.PASS) status = CaseStatus.WARN
@@ -237,6 +243,9 @@ object ToolCases {
     /** A short stroke across the middle of the picture (a cheek, on the portrait sample). */
     /** Below this many levels on every channel a pixel counts as untouched (dither, rounding). */
     private const val MOVED_LEVELS = 3
+
+    /** The least share of the photo, in percent, a face tool must visibly move (eyes alone are about 5%). */
+    const val MIN_WORKED_PCT: Double = 0.5
 
     /** The box around every pixel of [after] that differs from [pic] by more than [MOVED_LEVELS]. */
     fun changedBox(after: IntArray, pic: Picture): PixelRect? {

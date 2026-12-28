@@ -116,13 +116,17 @@ object CameraCases {
     /** ISO times seconds below this (ISO 100 at 1/500 s is 0.2) is an exposure for a bright subject. */
     internal const val BRIGHT_EXPOSURE: Double = 0.2
 
-    /** How long a save may take in each mode before it is worth a look. */
+    /**
+     * How long a mode may take from shutter to saved photo; over it the case fails. Smart Auto
+     * (several frames merged) 2.5 s, a plain photo 1 s, as agreed on Dec 25. Night, RAW HDR,
+     * Portrait and Beauty gather more frames or a depth map, so they get longer.
+     */
     fun budgetMs(mode: ShootingMode?): Long = when (mode) {
         ShootingMode.NIGHT -> 6_000
         ShootingMode.RAW_HDR -> 5_000
         ShootingMode.PORTRAIT, ShootingMode.BEAUTY -> 3_000
         ShootingMode.AUTO -> 2_500
-        else -> 1_500
+        else -> 1_000
     }
 
     suspend fun run(case: TestCase, host: CameraHost?): CaseOutcome {
