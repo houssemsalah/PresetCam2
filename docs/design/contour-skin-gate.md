@@ -87,3 +87,32 @@ inside the loop. Cost: one model run on the crop (about 50 ms), one guided filte
 - High-pass variance of the gain map at face width / 120 is under 10% of its mean (no pore print).
 - Tiles at 100% on face19 and on a side-lit face; the no-model fallback runs the same tests with
   looser limits written in the test.
+
+### 1.23.28 as built (commit e358c29) and measured
+
+Changes from the note above, found while building:
+- The hollow's start is the **skin's own edge** (walked out from the eye along the eye line), not the
+  outline point: an outline that overshoots the cheek put the start on the wall, where the edge
+  ramp cut it.
+- The start is at **tragus height** (a third of the way from the eye line to the mouth), not eye
+  level: from eye level the band sat on the cheekbone itself, right under the eye (face19).
+- The band runs **55%** of the way to the mouth corner (about the mid-pupil line), not 40%: the
+  first 10% of the face width from the edge is inside the silhouette ramp, which left only a short
+  blob at 40%.
+- The side-lit test uses **three stops** (an eighth of the light) on the far cheek. At one stop
+  1.23.27's gates did not bite on the synthetic face; at three they cut the shadow half to 34%.
+
+Measured (ContourProofTest, synthetic portrait with an outline a quarter wider than the skin):
+
+| Proof | Limit | 1.23.27 | 1.23.28 model | 1.23.28 fallback |
+|---|---|---|---|---|
+| Wall pixels moved > 3 levels | < 0.1% | 0.013-0.084% | 0% | 0% |
+| Side-lit, shadow vs lit cheek (stops) | ≤ 25% (fallback 35%) | shadow half 34% of lit half | -0.301 / -0.301 EV | -0.301 / -0.301 EV |
+| Silhouette ring vs hollow | ≤ 0.5 | 0.067 vs 0.053 EV (1.27) | 0.000 vs 0.301 EV | 0.000 vs 0.301 EV |
+| Pore print (high-pass / mean) | < 10% | 1.1-1.3% | 0.8% | 0.8-1.0% |
+
+face19 (fallback path, hand-placed landmarks; the model can't run off the phone): peak shade
+0.33 EV (1.23.27: 0.58), wall moved 0 of 130 833 px, pore print 1.2% (1.23.27: 3.9%); with the left
+side three stops down, the shadow side keeps its shade (1.23.27 lost 45% of it). Tiles:
+/mnt/project-files/presetcam/gate-1.23.28/contour-face19-plain-and-sidelit.jpg (not in the repo).
+The model path on real photos is checked on the emulator and the phone run.
