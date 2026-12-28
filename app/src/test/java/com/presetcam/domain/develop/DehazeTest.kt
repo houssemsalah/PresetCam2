@@ -52,9 +52,24 @@ class DehazeTest {
         assertTrue("+100 adds no contrast: ${std(clear)} to $last", last > std(clear) + 1.5)
     }
 
+    private fun p99(px: IntArray): Double {
+        val l = px.map { PixelStats.luma(it) }.sorted()
+        return l[(l.size * 0.99).toInt()]
+    }
+
+    /**
+     * Second review of 1.23.26 (B3): +100 took his clear photo PRE-SHOT-11 from mean 108 to 84
+     * (-23%) and its 99th percentile from 197 to 179, while the gate said it stayed bright. A clear
+     * photo keeps its brightness within a few percent and its lights where they were.
+     */
     @Test fun aClearPhotoKeepsItsBrightness() {
-        val drop = mean(clear) - mean(develop(clear, 100f))
-        assertTrue("+100 darkens a clear photo by $drop levels", drop <= 19.0)
+        for (a in listOf(50f, 100f)) {
+            val out = develop(clear, a)
+            val drop = (mean(clear) - mean(out)) / mean(clear) * 100.0
+            assertTrue("+${a.toInt()} darkens a clear photo by ${"%.1f".format(drop)}%", drop <= 6.0)
+            val top = (p99(clear) - p99(out)) / p99(clear) * 100.0
+            assertTrue("+${a.toInt()} lowers a clear photo's lights by ${"%.1f".format(top)}%", top <= 2.0)
+        }
     }
 
     @Test fun theGreyRampStaysSmooth() {

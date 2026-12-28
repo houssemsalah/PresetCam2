@@ -385,6 +385,9 @@ const float DEHAZE_BLACK = ${f(DevelopKernel.DEHAZE_BLACK)};
 const float DEHAZE_EVEN = ${f(DevelopKernel.DEHAZE_EVEN)};
 const float DEHAZE_SHADOW_KEEP = ${f(DevelopKernel.DEHAZE_SHADOW_KEEP)};
 const float DEHAZE_SOFT = ${f(DevelopKernel.DEHAZE_SOFT)};
+const float DEHAZE_CLEAR_VEIL = ${f(DevelopKernel.DEHAZE_CLEAR_VEIL)};
+const float DEHAZE_HAZY_VEIL = ${f(DevelopKernel.DEHAZE_HAZY_VEIL)};
+const float DEHAZE_CLEAR_DEPTH = ${f(DevelopKernel.DEHAZE_CLEAR_DEPTH)};
 const float DEHAZE_FLOOR = ${f(DevelopKernel.DEHAZE_FLOOR)};
 const float DEHAZE_FLOOR_SOFT = ${f(DevelopKernel.DEHAZE_FLOOR_SOFT)};
 const float DEHAZE_VEIL = ${f(DevelopKernel.DEHAZE_VEIL)};
@@ -589,7 +592,7 @@ float hazeBlack(float a, float t0) {
 
 float floorJoin(float v, float g) { return softMax((v - g) / (1.0 - g), 0.0, DEHAZE_FLOOR_SOFT); }
 
-float clearHaze(float y, float g, float b) {
+float clearHaze(float y, float g, float b, float k) {
     float v = max(y, 0.0);
     float q = v;
     if (g > 0.0) {
@@ -597,7 +600,9 @@ float clearHaze(float y, float g, float b) {
         q = (floorJoin(v, g) - s0) / (floorJoin(1.0, g) - s0);
     }
     float p = pow(max(q, 0.0), DH_INV_GAMMA);
-    return pow(max(softMax((p - b) / (1.0 - b), p * DEHAZE_SHADOW_KEEP, DEHAZE_SOFT) / softMax(1.0, DEHAZE_SHADOW_KEEP, DEHAZE_SOFT), 0.0), DH_GAMMA);
+    float level = (p - b) / (1.0 - b);
+    float depth = p - DEHAZE_CLEAR_DEPTH * b * (1.0 - p) * (1.0 - p) * (1.0 - p);
+    return pow(max(softMax(mix(depth, level, k), p * DEHAZE_SHADOW_KEEP, DEHAZE_SOFT) / softMax(1.0, DEHAZE_SHADOW_KEEP, DEHAZE_SOFT), 0.0), DH_GAMMA);
 }
 
 vec3 dehaze(float a, float t0, float skin, vec3 c) {
@@ -606,8 +611,9 @@ vec3 dehaze(float a, float t0, float skin, vec3 c) {
         float s = min(a, 1.0);
         float g = s * (2.0 - s) * DEHAZE_FLOOR * pow(max(uVeil, 0.0), DH_GAMMA) * (1.0 - DEHAZE_SKIN_KEEP * skin);
         float b = hazeBlack(a, t0) * (1.0 - uVeil);
-        float yd = clearHaze(y, g, b);
-        vec3 full = vec3(clearHaze(c.r, g, b), clearHaze(c.g, g, b), clearHaze(c.b, g, b));
+        float k = smoothstep(DEHAZE_CLEAR_VEIL, DEHAZE_HAZY_VEIL, uVeil);
+        float yd = clearHaze(y, g, b, k);
+        vec3 full = vec3(clearHaze(c.r, g, b, k), clearHaze(c.g, g, b, k), clearHaze(c.b, g, b, k));
         float fy = lum(full);
         float kf = fy > MIN_LUM ? yd / fy : 0.0;
         float kl = y > MIN_LUM ? yd / y : 0.0;

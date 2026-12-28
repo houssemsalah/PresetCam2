@@ -313,8 +313,9 @@ object DevelopKernel {
             // Skin is held back: a face filling the frame can itself be the darkest 2%.
             val g = hazeFloor(a, veil) * (1f - DEHAZE_SKIN_KEEP * skin)
             val b = hazeBlack(a, t0) * (1f - veil)
-            val yd = clearHaze(y, g, b)
-            for (i in 0..2) full[i] = clearHaze(c[i], g, b)
+            val k = hazeDepth(veil)
+            val yd = clearHaze(y, g, b, k)
+            for (i in 0..2) full[i] = clearHaze(c[i], g, b, k)
             val fy = ColorMath.luminance(full[0], full[1], full[2])
             val kf = if (fy > MIN_LUM) yd / fy else 0f
             val kl = if (y > MIN_LUM) yd / y else 0f
@@ -359,7 +360,16 @@ object DevelopKernel {
      */
     private fun floorJoin(v: Float, g: Float): Float = softMax((v - g) / (1f - g), 0f, DEHAZE_FLOOR_SOFT)
 
-    fun clearHaze(y: Float, g: Float, b: Float): Float {
+    /**
+     * How the local veil [b] is taken off: 1 on a hazy photo (its floor [veil] is high), a black
+     * level moved down the whole range, as haze adds the same light everywhere; 0 on a clear one,
+     * a depth curve that deepens the darks and holds the mid-tones and whites. Second review of
+     * 1.23.26 (B3): the black level alone took a clear photo (PRE-SHOT-11) from mean 108 to 84 and
+     * its 99th percentile from 197 to 179, and even lowered its contrast.
+     */
+    fun hazeDepth(veil: Float): Float = ColorMath.smoothstep(DEHAZE_CLEAR_VEIL, DEHAZE_HAZY_VEIL, veil)
+
+    fun clearHaze(y: Float, g: Float, b: Float, k: Float = 1f): Float {
         val v = max(y, 0f)
         // Each soft join is set so black stays black and white comes out exactly white.
         val q = if (g > 0f) {
@@ -369,7 +379,9 @@ object DevelopKernel {
             v
         }
         val p = max(q, 0f).pow(INV_GAMMA)
-        return (softMax((p - b) / (1f - b), p * DEHAZE_SHADOW_KEEP, DEHAZE_SOFT) / softMax(1f, DEHAZE_SHADOW_KEEP, DEHAZE_SOFT)).pow(GAMMA)
+        val level = (p - b) / (1f - b)
+        val depth = p - DEHAZE_CLEAR_DEPTH * b * (1f - p) * (1f - p) * (1f - p)
+        return (softMax(depth + (level - depth) * k, p * DEHAZE_SHADOW_KEEP, DEHAZE_SOFT) / softMax(1f, DEHAZE_SHADOW_KEEP, DEHAZE_SOFT)).pow(GAMMA)
     }
 
     fun softMax(a: Float, b: Float, k: Float): Float = 0.5f * (a + b + sqrt((a - b) * (a - b) + k * k))
@@ -631,6 +643,15 @@ object DevelopKernel {
 
     /** How much of the floor step skin is spared. */
     const val DEHAZE_SKIN_KEEP: Float = 0.7f
+
+    /** Haze floor (perceptual) at or below which a photo counts as clear for [hazeDepth]... */
+    const val DEHAZE_CLEAR_VEIL: Float = 0.1f
+
+    /** ...and at or above which it counts as hazy. */
+    const val DEHAZE_HAZY_VEIL: Float = 0.35f
+
+    /** On a clear photo the depth curve deepens the darks by this share of the veil at most. */
+    const val DEHAZE_CLEAR_DEPTH: Float = 0.55f
 
     /** How much thicker -100 lays the veil on than +100 takes it away. */
     const val DEHAZE_VEIL: Float = 1.4f

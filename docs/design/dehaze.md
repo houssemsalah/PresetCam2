@@ -40,7 +40,8 @@ The Dehaze headroom term was removed: Dehaze can no longer push anything past wh
 ## Proof
 - DehazeTest (CI-safe): six checks, all six fail on 1.23.25.
   - Contrast never falls as Dehaze rises on a clear chart, and +100 adds contrast.
-  - A clear chart loses at most 19 levels of mean at +100 (was 20.3; now 18.1).
+  - A clear chart keeps its mean within 6% and its 99th percentile within 2% at +50 and +100
+    (1.23.27; 1.23.26 lost 7.9% at +50).
   - The grey ramp's largest step is at most 2x at +50, +100 and -100 (was 5.41x and 6.65x).
   - The chart under real haze (linear, t = 0.55): +100 brings it from 92 to 21 levels RMSE from
     the clear chart (was 60), contrast back to 95% (std 69.9 of 73.6).
@@ -49,7 +50,22 @@ The Dehaze headroom term was removed: Dehaze can no longer push anything past wh
 - On your photo PRE-SHOT-11 (with haze added in linear light): +100 lands 22 levels RMSE from the
   clear original (old code: 69). Gate image: gate-1.23.26/dehaze-before-after.png.
 - Self-check cases dehazeUp and dehazeDown compare GPU to CPU at start-up. The self-check
-  analysis sets a haze floor of 0.45 so the floor step runs on the GPU too.
+  analysis sets a haze floor of 0.22 so the floor step and the blend of depth curve and black
+  level run on the GPU too.
+
+## 1.23.27: clear photos (second review of 1.23.26, B3)
+- Measured on PRE-SHOT-11 (clear, 1000 px wide): 1.23.26 at +100 took the mean from 108.4 to 84.3
+  (-22%), the 99th percentile from 197 to 179, and lowered contrast (std 58.9 to 57.8). The gate
+  text said a clear photo stayed bright; it did not.
+- Cause: the local veil was taken off as a black level, (p - b) / (1 - b) in perceptual units,
+  which lowers every tone below white by up to b (0.3 at +100). On a clear photo the haze map
+  still reads haze in bright flat areas, so b stayed large.
+- Fix: the photo's own haze floor decides how the veil comes off. Clear (floor 0.1 or less): a
+  depth curve p - 0.55 b (1 - p)^3 that deepens the darks and holds mid-tones and whites. Hazy
+  (0.35 or more): the black level as before. In between, a blend.
+- Result on PRE-SHOT-11 clear at +100: mean 102.4 (-5.5%), 99th percentile 196.8 (-0.2%), contrast
+  up (std 63.5). Hazy copy at +100 unchanged: 11.3 RMSE from the clear original.
+  Gate image: gate-1.23.27/dehaze-clear-and-hazy-orig-old100-new100.jpg.
 
 ## Limits
 - A photo whose darkest 2% is a dark grey on purpose (a faded matte look) loses that matte at +100.

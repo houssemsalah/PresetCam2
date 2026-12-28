@@ -291,8 +291,10 @@ object DevelopSelfCheck {
         }
 
     /**
-     * The test picture's analysis. Its haze floor is set to that of a hazy photo: the picture
-     * has true blacks, so it would read none, and Dehaze's floor step would go unchecked.
+     * The test picture's analysis. Its haze floor is set to that of a lightly hazy photo: the
+     * picture has true blacks, so it would read none, and Dehaze's floor step would go unchecked.
+     * At this floor Dehaze also blends its clear-photo depth curve with the haze black level
+     * ([DevelopKernel.hazeDepth]), so both run on the GPU too.
      */
     fun analysis(): DevelopAnalysis {
         val a = DevelopAnalysis.of(pixels(), WIDTH, HEIGHT)
@@ -302,7 +304,7 @@ object DevelopSelfCheck {
         )
     }
 
-    private const val CHECK_VEIL = 0.45f
+    private const val CHECK_VEIL = 0.22f
 
     /** How a GPU result compares: the share of channels more than 2 levels off, and the worst. */
     data class Result(val farShare: Float, val worst: Int) {
