@@ -16,7 +16,7 @@ def perf(measures: dict[str, tuple[float, float] | tuple[float, float, float]], 
     out = {}
     for name, values in measures.items():
         median, spread = values[0], values[1]
-        m = {"name": name, "median": median, "spread": spread, "version": "c2.v1"}
+        m = {"name": name, "median": median, "spread": spread, "version": "c2.v1", "machine": "cpu A, 4 cores"}
         if name.startswith("jvm."):
             m["unit"] = "ratio"
             m["median_ms"] = values[2] if len(values) > 2 else median * 100.0
@@ -123,6 +123,94 @@ class Judge(unittest.TestCase):
         self.assertEqual("slower", verdicts(perf({"device.java_heap_peak_mb": (260.0, 0.01)}), base)["device.java_heap_peak_mb"].status)
 
 
+class SameMachine(unittest.TestCase):
+    """The base build run on the same machine decides, whatever the earlier builds on other machines say."""
+
+    fast_machine_history = [perf({"jvm.merge": (2.0, 0.01, 200.0)}) for _ in range(3)]
+
+    @staticmethod
+    def run_ab(head1: float, head2: float, base1: float, base2: float, history=None, accepted=None) -> cp.Verdict:
+        def one(v: float) -> dict:
+            return perf({"jvm.merge": (v, 0.01, v * 100.0)})
+        base = one(base1)
+        base["commit"] = "a" * 40
+        out = cp.judge(one(head1), history or [], one(head2), accepted or {}, base, one(base2))
+        return {v.name: v for v in out}["jvm.merge"]
+
+    def test_a_slower_machine_does_not_fail_unchanged_code(self) -> None:
+        # Earlier builds ran on a faster machine (2.0); this machine runs both builds at 3.1.
+        v = self.run_ab(3.1, 3.12, 3.1, 3.08, history=self.fast_machine_history)
+        self.assertEqual("ok", v.status)
+        self.assertIn("same machine as build aaaaaaa", v.note)
+
+    def test_a_faster_machine_does_not_hide_a_slowdown(self) -> None:
+        # This machine is fast (1.4 for the base), and the new build is 20 % slower on it.
+        v = self.run_ab(1.68, 1.70, 1.4, 1.41, history=self.fast_machine_history)
+        self.assertEqual("slower", v.status)
+        self.assertIn("confirmed", v.note)
+
+    def test_both_rounds_must_be_slower(self) -> None:
+        v = self.run_ab(2.4, 2.02, 2.0, 2.0)
+        self.assertNotEqual("slower", v.status)
+        self.assertIn("not confirmed", v.note)
+
+    def test_an_accepted_slowdown_passes_on_the_same_machine(self) -> None:
+        accepted = {"jvm.merge": {"id": "a1", "measure": "jvm.merge", "max_change": 0.3, "reason": "better quality"}}
+        self.assertEqual("accepted", self.run_ab(2.4, 2.42, 2.0, 2.0, accepted=accepted).status)
+
+    def test_a_base_without_the_measure_falls_back_to_earlier_builds(self) -> None:
+        base = perf({"jvm.other": (1.0, 0.01, 100.0)})
+        cur = perf({"jvm.merge": (2.3, 0.01, 230.0), "jvm.other": (1.0, 0.01, 100.0)})
+        out = {v.name: v for v in cp.judge(cur, self.fast_machine_history, cur, {}, base, base)}
+        self.assertEqual("slower", out["jvm.merge"].status)
+        self.assertIn("compared with earlier builds", out["jvm.merge"].note)
+
+    def test_a_base_measured_another_way_is_not_compared(self) -> None:
+        base = perf({"jvm.merge": (1.0, 0.01, 100.0)})
+        base["measures"]["jvm.merge"]["version"] = "c1.v1"
+        cur = perf({"jvm.merge": (2.02, 0.01, 202.0)})
+        out = {v.name: v for v in cp.judge(cur, self.fast_machine_history, cur, {}, base, base)}
+        self.assertEqual("ok", out["jvm.merge"].status)
+
+
+class OtherMachines(unittest.TestCase):
+    """Without the base, only earlier builds on the same kind of machine count."""
+
+    def test_history_from_another_machine_is_not_compared(self) -> None:
+        history = [perf({"jvm.develop": (13.1, 0.01)}) for _ in range(3)]
+        for h in history:
+            h["measures"]["jvm.develop"]["machine"] = "cpu B, 4 cores"
+        out = {v.name: v for v in cp.judge(perf({"jvm.develop": (20.1, 0.01)}), history, None, {})}
+        self.assertEqual("unmatched", out["jvm.develop"].status)
+        self.assertIn("only the CI ceilings apply", out["jvm.develop"].note)
+
+    def test_only_the_same_machine_counts(self) -> None:
+        other = perf({"jvm.develop": (13.1, 0.01)})
+        other["measures"]["jvm.develop"]["machine"] = "cpu B, 4 cores"
+        same = [perf({"jvm.develop": (20.0, 0.01)}) for _ in range(2)]
+        cur = perf({"jvm.develop": (20.1, 0.01)})
+        out = {v.name: v for v in cp.judge(cur, [other, *same], cur, {})}
+        self.assertEqual("ok", out["jvm.develop"].status)
+        self.assertAlmostEqual(20.0, out["jvm.develop"].baseline)
+
+    def test_history_without_a_machine_is_not_compared(self) -> None:
+        old = perf({"jvm.develop": (20.0, 0.01)})
+        del old["measures"]["jvm.develop"]["machine"]
+        out = {v.name: v for v in cp.judge(perf({"jvm.develop": (20.1, 0.01)}), [old], None, {})}
+        self.assertEqual("unmatched", out["jvm.develop"].status)
+
+    def test_unmatched_does_not_fail_the_build(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            cur, hist = Path(d, "perf.json"), Path(d, "hist")
+            hist.mkdir()
+            cur.write_text(json.dumps(perf({"jvm.develop": (20.1, 0.01)}, passed=False)))
+            old = perf({"jvm.develop": (13.1, 0.01)})
+            old["measures"]["jvm.develop"]["machine"] = "cpu B, 4 cores"
+            Path(hist, "00-x.json").write_text(json.dumps(old))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, cp.compare(cur, hist, None, None, None, None, False))
+
+
 class Files(Quiet):
     def setUp(self) -> None:
         super().setUp()
@@ -171,6 +259,47 @@ class Files(Quiet):
 
     def test_collect_with_no_results_fails(self) -> None:
         self.assertEqual(1, cp.collect([self.dir / "nothing"], self.dir / "perf.json", "c", "b"))
+
+
+
+
+class Machine(Quiet):
+    def test_collect_records_the_machine_of_each_half(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            jvm, dev = Path(d, "jvm", "round1"), Path(d, "device", "round1")
+            jvm.mkdir(parents=True)
+            dev.mkdir(parents=True)
+            Path(d, "jvm", "machine.txt").write_text("Machine: AMD EPYC 7763, 4 cores\n")
+            (jvm / "jvm.merge.json").write_text(json.dumps({"name": "jvm.merge", "median": 2.0, "version": "c3.v1"}))
+            (dev / "device.x_ms.json").write_text(json.dumps({"name": "device.x_ms", "median": 9.0, "version": "d2"}))
+            out = Path(d, "perf.json")
+            self.assertEqual(0, cp.collect([jvm, dev], out, "c", "b"))
+            m = json.loads(out.read_text())["measures"]
+            self.assertEqual("AMD EPYC 7763, 4 cores", m["jvm.merge"]["machine"])
+            self.assertNotIn("machine", m["device.x_ms"])
+
+
+class Newest(Quiet):
+    def test_prints_the_newest_passed_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            for i, (commit, passed) in enumerate([("b" * 40, False), ("c" * 40, True), ("d" * 40, True)]):
+                data = perf({"jvm.merge": (2.0, 0.01)}, passed=passed)
+                data["commit"] = commit
+                Path(d, f"{i:02d}-x.json").write_text(json.dumps(data))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(0, cp.main(["newest", d]))
+            self.assertEqual("c" * 40, out.getvalue().strip())
+
+    def test_prints_nothing_without_a_usable_result(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            data = perf({"jvm.merge": (2.0, 0.01)})
+            data["commit"] = "local"
+            Path(d, "00-x.json").write_text(json.dumps(data))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(0, cp.main(["newest", d]))
+            self.assertEqual("", out.getvalue())
 
 
 if __name__ == "__main__":

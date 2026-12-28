@@ -237,18 +237,53 @@ jobs:
   # has [hold] is a build for the second review (docs/QUALITY_STANDARD.md, release process): it is
   # built and checked, and its APKs stay as this run's artifacts, but nothing is published until the
   # reviewer's findings are fixed and a commit without [hold] is pushed.
-  # Speed against earlier builds (docs/design/ci-benchmarks.md), in three jobs:
-  #  - perf-jvm: the processing after the shutter, timed on the JVM and normalised by a calibration
-  #    workload so the runner's speed cancels out, in two rounds;
+  # Speed against earlier builds (docs/design/ci-benchmarks.md), in four jobs:
+  #  - perf-base: fetches the results of the last builds that passed and names the newest, the base;
+  #  - perf-jvm: the processing after the shutter, timed on the JVM, normalised by a calibration
+  #    workload, in two rounds; the base runs on the same machine too (base, this, this, base),
+  #    because GitHub's machines differ more than the calibration cancels;
   #  - perf-device: the fast APK (the phone's build) on the emulator: shutter to saved, Smart
-  #    merge, slider render, cold start to preview, memory and errors, in two rounds;
-  #  - perf: a measure slower than the median of the last builds that passed, beyond its tolerance,
-  #    in both rounds fails the build; tools/perf/accepted.json lets a wanted slowdown through; the
-  #    CI ceilings of tools/perf/budgets.json are checked. The result is the "perf-results"
-  #    artifact, the next build's yardstick.
-  perf-jvm:
+  #    merge, slider render, cold start to preview, memory and errors, the same way;
+  #  - perf: a measure slower than the base on the same machine (or, for a measure the base did not
+  #    take, than the median of the earlier builds), beyond its tolerance, in both rounds fails the
+  #    build; tools/perf/accepted.json lets a wanted slowdown through; the CI ceilings of
+  #    tools/perf/budgets.json are checked. The result is the "perf-results" artifact, the next
+  #    build's yardstick.
+  perf-base:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.base.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Earlier results and the build to run beside this one
+        id: base
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          python3 -I tools/perf/compare_perf.py fetch --out "$RUNNER_TEMP/perf-baselines" $(bash tools/perf/branch-args.sh) || exit 1
+          sha=$(python3 -I tools/perf/compare_perf.py newest "$RUNNER_TEMP/perf-baselines")
+          # A re-run of this same commit has nothing to compare itself with on the same machine.
+          [ "$sha" = "$GITHUB_SHA" ] && sha=""
+          echo "Base build: ${sha:-none}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: perf-baselines
+          path: ${{ runner.temp }}/perf-baselines/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  perf-jvm:
+    needs: perf-base
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
 
@@ -263,14 +298,19 @@ jobs:
         with:
           cache-read-only: false
 
-      - name: JVM benchmarks, two rounds
+      - name: The base build, to run beside this one
+        if: needs.perf-base.outputs.sha != ''
+        env:
+          BASE_SHA: ${{ needs.perf-base.outputs.sha }}
         run: |
-          set -o pipefail
-          for round in 1 2; do
-            env -u GITHUB_SHA ./gradlew --no-daemon :app:testDebugUnitTest -Pbenchmarks=true 2>&1 | tee "$RUNNER_TEMP/bench$round.log" | grep -E '^PERF |FAILED|BUILD' || true
-            [ "${PIPESTATUS[0]}" = 0 ] || { echo "::error title=Benchmarks::JVM benchmarks failed in round $round"; tail -40 "$RUNNER_TEMP/bench$round.log"; exit 1; }
-            mkdir -p "perf-jvm/round$round" && mv app/build/perf/* "perf-jvm/round$round/"
-          done
+          if git fetch --no-tags --depth=1 origin "$BASE_SHA" && git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"; then
+            echo "BASE_DIR=$RUNNER_TEMP/base" >> "$GITHUB_ENV"
+          else
+            echo "::warning title=Benchmarks::could not check out the base build ${BASE_SHA:0:7}, so this build is compared with earlier builds only"
+          fi
+
+      - name: JVM benchmarks, two rounds of this build and two of the base
+        run: bash tools/perf/run-jvm-benchmarks.sh
 
       - uses: actions/upload-artifact@v5
         with:
@@ -280,8 +320,9 @@ jobs:
           retention-days: 3
 
   perf-device:
+    needs: perf-base
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v5
 
@@ -299,6 +340,28 @@ jobs:
       - name: Build the fast APK and its test APK
         # x86_64 for the emulator; the test APK is built against the fast build (-PtestBuildType).
         run: env -u GITHUB_SHA ./gradlew --no-daemon -PallAbis=true -PtestBuildType=fast -Ppresetcam.sideBySide=false :app:assembleFast :app:assembleFastAndroidTest
+
+      - name: The base build, to run beside this one
+        if: needs.perf-base.outputs.sha != ''
+        env:
+          BASE_SHA: ${{ needs.perf-base.outputs.sha }}
+        run: |
+          if git fetch --no-tags --depth=1 origin "$BASE_SHA" && git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"; then
+            echo "BASE_DIR=$RUNNER_TEMP/base" >> "$GITHUB_ENV"
+          else
+            echo "::warning title=Benchmarks::could not check out the base build ${BASE_SHA:0:7}, so this build is compared with earlier builds only"
+          fi
+
+      - name: Build the base build's fast APK and its test APK
+        if: env.BASE_DIR != ''
+        working-directory: ${{ env.BASE_DIR }}
+        run: |
+          if env -u GITHUB_SHA ./gradlew --no-daemon -PallAbis=true -PtestBuildType=fast -Ppresetcam.sideBySide=false :app:assembleFast :app:assembleFastAndroidTest; then
+            echo "BASE_FAST_APK=$BASE_DIR/app/build/outputs/apk/fast/app-fast.apk" >> "$GITHUB_ENV"
+            echo "BASE_TEST_APK=$BASE_DIR/app/build/outputs/apk/androidTest/fast/app-fast-androidTest.apk" >> "$GITHUB_ENV"
+          else
+            echo "::warning title=Benchmarks::the base build's APKs did not build, so the device measures are compared with earlier builds only"
+          fi
 
       - name: Enable KVM for the emulator
         run: |
@@ -333,7 +396,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene -camera-front emulated
           script: echo "Emulator snapshot created"
 
-      - name: Device benchmarks, two rounds
+      - name: Device benchmarks, two rounds of this build and two of the base
         uses: reactivecircus/android-emulator-runner@v2
         env:
           PERF_OUT: perf-device
@@ -360,12 +423,11 @@ jobs:
           retention-days: 3
 
   perf:
-    needs: [perf-jvm, perf-device]
+    needs: [perf-base, perf-jvm, perf-device]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read
     steps:
       - uses: actions/checkout@v5
         with:
@@ -382,25 +444,37 @@ jobs:
           path: raw/device
 
       - name: Earlier results
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          BRANCHES="--branch $GITHUB_REF_NAME"
-          [ -n "${GITHUB_BASE_REF:-}" ] && BRANCHES="$BRANCHES --branch $GITHUB_BASE_REF"
-          while read -r b; do case "$b" in ''|\#*) ;; *) BRANCHES="$BRANCHES --branch $b";; esac; done < tools/perf/baseline-branches.txt
-          python3 -I tools/perf/compare_perf.py fetch --out "$RUNNER_TEMP/perf/baselines" $BRANCHES
-          git show HEAD^:tools/perf/accepted.json > "$RUNNER_TEMP/perf/accepted-before.json" 2>/dev/null || echo '{"accepted": []}' > "$RUNNER_TEMP/perf/accepted-before.json"
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          name: perf-baselines
+          path: ${{ runner.temp }}/perf/baselines
 
-      - name: Compare with earlier builds and the CI ceilings
+      - name: Compare with the base, earlier builds and the CI ceilings
+        env:
+          BASE_SHA: ${{ needs.perf-base.outputs.sha }}
         run: |
           set -u
           P="$RUNNER_TEMP/perf"
+          mkdir -p "$P/baselines"
+          git show HEAD^:tools/perf/accepted.json > "$P/accepted-before.json" 2>/dev/null || echo '{"accepted": []}' > "$P/accepted-before.json"
           python3 -I tools/perf/compare_perf.py collect raw/jvm/round1 raw/device/round1 --out "$P/perf.json" || exit 1
           python3 -I tools/perf/compare_perf.py collect raw/jvm/round2 raw/device/round2 --out "$P/confirm.json" || exit 1
+          base=()
+          if [ -n "$BASE_SHA" ]; then
+            # Only the halves whose base ran both rounds; the other half falls back to earlier builds.
+            for r in 1 2; do
+              dirs=()
+              for half in jvm device; do
+                [ -d "raw/$half/base-round1" ] && [ -d "raw/$half/base-round2" ] && dirs+=("raw/$half/base-round$r")
+              done
+              [ ${#dirs[@]} -gt 0 ] && python3 -I tools/perf/compare_perf.py collect "${dirs[@]}" --commit "$BASE_SHA" --out "$P/base-round$r.json"
+            done
+            [ -f "$P/base-round1.json" ] && [ -f "$P/base-round2.json" ] && base=(--base "$P/base-round1.json" --base-confirm "$P/base-round2.json")
+          fi
           ok=0
           python3 -I tools/perf/compare_perf.py compare "$P/perf.json" --confirm "$P/confirm.json" --baselines "$P/baselines" \
-            --accepted tools/perf/accepted.json --accepted-before "$P/accepted-before.json" --report "$P/report.md" --mark-passed || ok=1
+            "${base[@]}" --accepted tools/perf/accepted.json --accepted-before "$P/accepted-before.json" --report "$P/report.md" --mark-passed || ok=1
           python3 -I tools/perf/check_budgets.py --ci "$P/perf.json" --report "$P/ceilings.md" || ok=1
           cat "$P/ceilings.md" >> "$GITHUB_STEP_SUMMARY" || true
           if [ "$ok" != 0 ]; then
@@ -420,6 +494,8 @@ jobs:
           path: |
             ${{ runner.temp }}/perf/perf.json
             ${{ runner.temp }}/perf/confirm.json
+            ${{ runner.temp }}/perf/base-round1.json
+            ${{ runner.temp }}/perf/base-round2.json
             ${{ runner.temp }}/perf/report.md
             ${{ runner.temp }}/perf/ceilings.md
           if-no-files-found: warn

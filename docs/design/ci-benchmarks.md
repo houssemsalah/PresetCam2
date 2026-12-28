@@ -47,22 +47,44 @@ and start-up benchmarks on every build that flag any build slower than the last.
 - **Two rounds.** Every measure is taken twice in the same run (two Gradle runs; two instrument
   runs on one emulator). A measure fails only when both rounds are slower than the reference, so
   one noisy round never fails a build and a real slowdown still fails on its first push.
-- **Reference.** `perf.json` (round 1) and `confirm.json` (round 2) are kept as the
-  `perf-results` artifact of every run (90 days). The next run fetches up to five earlier results
+- **Why the reference runs on the same machine.** The first design compared each build with the
+  median of earlier builds' results, on the theory that the calibration cancels the runner's speed.
+  The first runs showed it does not: on two consecutive builds with unchanged processing code, the
+  JVM ratios differed by 35 % (develop 20.09 against 13.1), 22 % (merge), 15 % (super-resolution)
+  and 7 % (retouch). GitHub hands out machines with different CPUs, and memory-bound and
+  compute-bound work shift by different amounts, so no single factor corrects it. Against an 8 %
+  tolerance that is a false failure waiting to happen, or, on a faster machine, a hidden slowdown.
+- **Reference: the base build on the same machine** (as built). A small job, `perf-base`, fetches
+  the earlier results (below) and names the newest one that passed: the base. `perf-jvm` and
+  `perf-device` check the base out next to this build (`git worktree`) and run both on the same
+  machine in the order base, this, this, base. Round 1 of this build is compared with base round
+  1, round 2 with base round 2, so a machine that slows down or warms up during the job affects
+  both builds alike (the order cancels a steady drift). The device job builds the base's fast APK
+  and test APK with the same flags and reinstalls between builds, compiled ahead of time each
+  time. Both builds measure with this build's scripts; a measure is compared only when both builds
+  took it the same way (same version). It costs about 4 minutes on the JVM job and about 12 on the
+  device job, which run in parallel with the other checks.
+- **Fallback when the base cannot run** (its commit cannot be checked out, does not build, or a
+  round fails: each says so as a warning): the earlier results, but only those measured on the
+  same kind of machine (each measure records the runner's CPU model and core count). With none,
+  the measure is reported as not compared and only the absolute ceilings apply to it, rather than
+  a comparison known to be wrong. A slow creep, each build a little slower than the last, is caught
+  by those ceilings, which the budgets gate only lets tighten.
+- **Earlier results.** `perf.json` (round 1) and `confirm.json` (round 2) are kept as the
+  `perf-results` artifact of every run (90 days). `perf-base` fetches up to five earlier results
   that passed, newest first, from this branch and then the branches in
-  `tools/perf/baseline-branches.txt`, and compares only with results measured the same way (each
-  measure carries a version that changes whenever its method changes). The reference is the median
-  of those medians. A result that cannot be downloaded or read fails the job rather than leaving a
-  measure without a reference.
+  `tools/perf/baseline-branches.txt`. A result that cannot be downloaded or read fails the job
+  rather than leaving a measure without a reference.
 - **Verdict per measure.** Fails when slower than the reference by more than its tolerance and an
-  absolute floor, in both rounds. Tolerance = min(25 %, max(start, 4 x the spread seen in the
-  reference runs)); start and floor: JVM 8 % and 5 ms, device times 15 % and 50 ms, memory 15 % and
+  absolute floor, in both rounds. Tolerance = min(25 %, max(start, 4 x the median spread of the
+  four rounds, or of the reference runs in the fallback)); start and floor: JVM 8 % and 5 ms, device times 15 % and 50 ms, memory 15 % and
   10 MB, error count 0. Over half the tolerance is a warning. A measure that disappears fails.
 - **Absolute ceilings** from `tools/perf/budgets.json` are checked on the same numbers (item 9).
 - **Accepted slowdowns.** Only an entry added in this push to `tools/perf/accepted.json` (measure,
   largest change, reason) lets a measure be slower, by at most that change. It never lifts a ceiling.
-- **Jobs.** `perf-jvm` and `perf-device` measure in parallel; `perf` compares and checks the
-  ceilings; `publish` needs `perf`. The report is in the job summary and the artifact.
+- **Jobs.** `perf-base` names the base; `perf-jvm` and `perf-device` measure in parallel; `perf`
+  compares and checks the ceilings; `publish` needs `perf`. The report is in the job summary and
+  the artifact.
 
 ## How it is proven
 
