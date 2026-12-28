@@ -14,6 +14,6 @@
 - ok: 10-video
 - ok: 13-viewer
 - ok: 08-looks
-- ok: 14-editor
+- FAIL: 14-editor: StaleObjectException: null
 - ok: 15-compare
 - ok: 17-settings

@@ -10,12 +10,12 @@ Change = mean RGB difference 0..255 inside the face box / outside it, against th
 - chelsea: no face found, skipped
 - coffee: no face found, skipped
 - rocket: no face found, skipped
-- artemis2-crew / Natural: change 6.82 / 0.56 (ok). Processed(note=null, rewritten=false)
+- artemis2-crew / Natural: change 6.81 / 0.56 (ok). Processed(note=null, rewritten=false)
 - artemis2-crew / Soft: change 12.27 / 0.66 (ok). Processed(note=null, rewritten=false)
 - artemis2-crew / Glam: change 14.14 / 0.69 (ok). Processed(note=null, rewritten=false)
 - wiseman-portrait / Natural: change 3.33 / 0.18 (ok). Processed(note=null, rewritten=false)
 - wiseman-portrait / Soft: change 6.07 / 0.18 (ok). Processed(note=null, rewritten=false)
-- wiseman-portrait / Glam: change 6.95 / 0.18 (ok). Processed(note=null, rewritten=false)
+- wiseman-portrait / Glam: change 6.94 / 0.18 (ok). Processed(note=null, rewritten=false)
 
 
 ### artemis2-crew-face.jpg

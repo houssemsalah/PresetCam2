@@ -10,14 +10,35 @@ INSTRUMENTATION_STATUS: class=com.presetcam.uitest.FullSelfTestTest
 INSTRUMENTATION_STATUS: current=1
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=1
-INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: No case ended in an error: [TRK-03] expected:<0> but was:<1>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at com.presetcam.uitest.FullSelfTestTest.runsPausesResumesAndExports(FullSelfTestTest.kt:141)
+
+INSTRUMENTATION_STATUS: stream=
+Error in runsPausesResumesAndExports(com.presetcam.uitest.FullSelfTestTest):
+java.lang.AssertionError: No case ended in an error: [TRK-03] expected:<0> but was:<1>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at com.presetcam.uitest.FullSelfTestTest.runsPausesResumesAndExports(FullSelfTestTest.kt:141)
+
 INSTRUMENTATION_STATUS: test=runsPausesResumesAndExports
-INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS_CODE: -2
 INSTRUMENTATION_RESULT: stream=
 
-Time: 861.78
+Time: 695.049
+There was 1 failure:
+1) runsPausesResumesAndExports(com.presetcam.uitest.FullSelfTestTest)
+java.lang.AssertionError: No case ended in an error: [TRK-03] expected:<0> but was:<1>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at com.presetcam.uitest.FullSelfTestTest.runsPausesResumesAndExports(FullSelfTestTest.kt:141)
 
-OK (1 test)
+FAILURES!!!
+Tests run: 1,  Failures: 1
 
 
 INSTRUMENTATION_CODE: -1

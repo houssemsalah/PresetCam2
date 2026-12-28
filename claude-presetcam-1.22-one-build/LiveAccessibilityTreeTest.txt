@@ -17,7 +17,7 @@ INSTRUMENTATION_STATUS: test=looksAndQuickBarReachable
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 19.978
+Time: 27.49
 
 OK (1 test)
 
