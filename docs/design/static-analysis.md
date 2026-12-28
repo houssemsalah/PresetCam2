@@ -52,8 +52,11 @@ the phone runs out of memory (1.23.24: native memory grew 420 MB over one self-t
   compiler errors during the analysis fail the job too, with none allowed. The first full run had
   151, all from one cause: detekt cannot run the kotlinx.serialization compiler plugin, so the
   `serializer()` it adds to each @Serializable class did not exist, and every value read through it
-  lost its type (76 calls, 75 follow-on errors). `tools/static/serializer_shim.py` copies the sources
-  to `app/build/detekt/shim` with `Type.serializer()` written as `serializer<Type>()`, the library's
+  lost its type (78 calls, 2 of them bare `serializer()` inside the class, and the follow-on errors).
+  `tools/static/serializer_shim.py` copies the sources
+  to `app/build/detekt/shim` with `Type.serializer()` written as `serializer<Type>()` and a bare
+  `serializer()` as `kotlinx.serialization.serializer()` (its type comes from where the value goes),
+  the library.s
   own lookup of the same serializer with the same type, on the same line; detekt runs on the copy
   with its root as base path, so paths in reports and the baseline read as the real files. A call it
   rewrites wrongly or misses stays a compiler error and fails the job. `PropertyUsedBeforeDeclaration`

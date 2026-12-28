@@ -27,10 +27,16 @@ from pathlib import Path
 # and so does one it misses, such as
 # `Foo.serializer(arg)` for a generic class.
 CALL = re.compile(r"(?<![\w.])((?:[a-z_][\w]*\.)*(?:[A-Z][\w]*\.)*[A-Z][\w]*)\.serializer\(\)")
+# A bare `serializer()` inside a @Serializable class or its companion calls the plugin's companion
+# function. The library's `serializer<T>()` infers the same T from where the value goes (for example
+# `encodeToString(serializer(), this)`), so only the package is added.
+BARE = re.compile(r"(?<![\w.>])serializer\(\)")
 
 
 def rewrite(text: str) -> tuple[str, int]:
-    return CALL.subn(lambda m: f"kotlinx.serialization.serializer<{m.group(1)}>()", text)
+    text, typed = CALL.subn(lambda m: f"kotlinx.serialization.serializer<{m.group(1)}>()", text)
+    text, bare = BARE.subn("kotlinx.serialization.serializer()", text)
+    return text, typed + bare
 
 
 def main(argv: list[str]) -> int:

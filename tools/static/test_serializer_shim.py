@@ -15,13 +15,14 @@ class Rewrite(unittest.TestCase):
             "decode(com.presetcam.domain.probe.BurstFormatReport.serializer(), t)":
                 "decode(kotlinx.serialization.serializer<com.presetcam.domain.probe.BurstFormatReport>(), t)",
             "x(Outer.Inner.serializer())": "x(kotlinx.serialization.serializer<Outer.Inner>())",
+            "JSON.encodeToString(serializer(), this)": "JSON.encodeToString(kotlinx.serialization.serializer(), this)",
         }
         for before, after in cases.items():
             self.assertEqual(shim.rewrite(before), (after, 1), before)
 
     def test_leaves_other_calls_alone(self):
         for text in ("list.first().serializer()", "Box.serializer(Item.serializer2())", "foo.serializer()",
-                     "serializer<Foo>()", "Foo.serializerFor()"):
+                     "serializer<Foo>()", "Foo.serializerFor()", "myserializer()"):
             self.assertEqual(shim.rewrite(text), (text, 0), text)
 
     def test_copies_tree_and_keeps_lines(self):
