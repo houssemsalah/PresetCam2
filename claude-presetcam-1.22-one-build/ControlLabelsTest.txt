@@ -6,7 +6,7 @@ INSTRUMENTATION_STATUS: stream=
 com.presetcam.uitest.ControlLabelsTest:
 INSTRUMENTATION_STATUS: test=everyControlHasAName
 INSTRUMENTATION_STATUS_CODE: 1
-INSTRUMENTATION_STATUS: control-labels=0 of 136 controls have no name (5 Settings pages read); 
+INSTRUMENTATION_STATUS: control-labels=0 of 249 controls have no name (16 Settings pages read); 
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ControlLabelsTest
 INSTRUMENTATION_STATUS: current=1
@@ -17,7 +17,7 @@ INSTRUMENTATION_STATUS: test=everyControlHasAName
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 49.347
+Time: 67.728
 
 OK (1 test)
 

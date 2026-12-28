@@ -6,7 +6,7 @@ INSTRUMENTATION_STATUS: stream=
 com.presetcam.uitest.VideoEditSaveTest:
 INSTRUMENTATION_STATUS: test=everyKindOfEditSaves
 INSTRUMENTATION_STATUS_CODE: 1
-INSTRUMENTATION_STATUS: video-save=trim: ok (2372 ms); speed 2x: ok (3098 ms); no sound: ok (71 ms); rotate: ok (2947 ms); crop 1:1: ok (2535 ms); colour: ok (3574 ms); brightness: ok (3092 ms); sharpen: ok (3380 ms); grain: ok (4104 ms); vignette: ok (3735 ms); everything: ok (3968 ms)
+INSTRUMENTATION_STATUS: video-save=trim: ok (2485 ms); speed 2x: ok (2937 ms); no sound: ok (43 ms); rotate: ok (2893 ms); crop 1:1: ok (2576 ms); colour: ok (3515 ms); brightness: ok (3468 ms); sharpen: ok (3741 ms); grain: ok (4738 ms); vignette: ok (3954 ms); everything: ok (3800 ms)
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=com.presetcam.uitest.VideoEditSaveTest
 INSTRUMENTATION_STATUS: current=1
@@ -17,7 +17,7 @@ INSTRUMENTATION_STATUS: test=everyKindOfEditSaves
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 35.287
+Time: 36.635
 
 OK (1 test)
 

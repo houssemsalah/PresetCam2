@@ -29,7 +29,7 @@ INSTRUMENTATION_STATUS: test=focusBoxStaysUnderTheFingerLeftToRight
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 4.289
+Time: 2.408
 
 OK (2 tests)
 

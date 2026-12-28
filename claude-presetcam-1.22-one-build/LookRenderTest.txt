@@ -15,7 +15,7 @@ INSTRUMENTATION_STATUS: test=everyLookOnTheGpuMatchesTheCpuReferenceOnFirstAndSe
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 85.148
+Time: 57.635
 
 OK (1 test)
 

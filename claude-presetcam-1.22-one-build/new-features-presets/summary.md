@@ -2,7 +2,7 @@
 
 | Check | Verdict | Detail |
 |---|---|---|
-- 'raw': 7 expected (builtin.daylight_raw, builtin.tripod_night_raw, builtin.golden_hour, builtin.landscape, builtin.architecture, builtin.concert…), on screen: builtin.daylight_raw, builtin.tripod_night_raw, builtin.golden_hour, builtin.landscape, builtin.architecture, builtin.concert, builtin.vlog_walk
+- 'raw': 7 expected (builtin.daylight_raw, builtin.tripod_night_raw, builtin.golden_hour, builtin.landscape, builtin.architecture, builtin.concert…), on screen: builtin.daylight_raw, builtin.tripod_night_raw, builtin.golden_hour, builtin.landscape, builtin.architecture
 | Search 'raw' shows only matching presets | PASS | - |
 - Tab Night: builtin.night, builtin.tripod_night_raw, builtin.concert, builtin.night_city, builtin.selfie_night, builtin.cinematic_night
 | A group tab lists only that group's presets | PASS | - |
