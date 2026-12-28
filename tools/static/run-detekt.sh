@@ -69,7 +69,8 @@ fi
 
 log="$REPORTS/console.txt"
 set +e
-java -Xmx4g -jar "$JAR" "${args[@]}" 2>&1 | tee "$log"
+# Findings name the real file (app/src/...), not the copy under the shim folder.
+java -Xmx4g -jar "$JAR" "${args[@]}" 2>&1 | sed -u "s#$PWD/$SHIM/##g" | tee "$log"
 code=${PIPESTATUS[0]}
 set -e
 
