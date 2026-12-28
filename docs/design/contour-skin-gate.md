@@ -32,3 +32,58 @@ contour-cheek-wall-zoom.png.
 ## Limits
 A wall or fabric of exactly skin's colour and brightness right next to the cheek can still take
 some shade. The beside-face check would flag it.
+
+## 1.23.28: Contour rebuilt (design note, before code)
+
+**Faults (supervisor, 1.23.27 review; rated a medium fix).**
+1. The darkness gate (`luma ≥ 0.55 × median skin luma`) switches Contour off on the shadow cheek of a
+   side-lit face, the face where contour matters most.
+2. The warmth gate (`warmth ≥ 0.35 × median warmth`) fails under mixed light (window on one cheek,
+   tungsten on the other).
+3. The gates are read at pore scale (box blur of face width / 120), so they flicker on pores and
+   stubble and print texture into the shade.
+4. The shade template peaks in the outer third of the face, i.e. at the silhouette, so the face
+   edge darkens against the background instead of the hollow under the cheekbone.
+
+**Options for the skin gate.**
+1. *Chosen: MediaPipe Selfie Multiclass, FACE_SKIN class (and BODY_SKIN for under the jaw).* Already
+   in the SegmentationCatalog (Apache 2.0, downloaded on first use like the People mask for Relight,
+   16.4 MB, about 50 ms on the S25). It is run on the face crop (wide margin), not on the whole
+   photo, so a face fills the 256×256 input instead of 40-60 px of it. The class map is refined with
+   the masks engine's guided filter at face width / 60 with the photo as guide, so it follows the
+   jaw and hairline at pixel level and is smooth at pore level. It knows hair, beard and background
+   from skin by learned appearance, not by brightness or warmth, so faults 1 and 2 go away.
+2. *Better colour gates* (chroma-normalised likelihood, smoothed). Kept only as the fallback when the
+   model can't be had (downloads off, no network): skin likelihood computed on a guided-smoothed copy
+   of the photo (face width / 60), a lenient darkness floor at 0.25 × the median skin luma (a 50%
+   side-light gradient stays well above it; dark hair is mostly below it), no warmth gate. The
+   fallback is reported in the step note so the self-test shows which path ran.
+3. *Landmark geometry alone* (oval polygon, no colour). Rejected: the oval reaches past the cheek
+   into hair and background by several percent of face width, which is exactly the wall fault of
+   1.23.26.
+
+**Shade template, from the ML Kit contours.**
+- Under the cheekbone: a band from the oval point level with the eye line on each side (by the ear)
+  toward the mouth corner, stopping 40% of the way, about 0.07 face widths wide, feathered over a
+  tenth of the face.
+- Under the jaw: a band on the neck just outside the lower oval (below the mouth line), BODY_SKIN
+  mask only.
+- Temples: the oval's sides between brow level and the hairline.
+- Inside the face, weight 0 in the outer 4% of face width from the oval, ramping to full by 10%, so
+  the silhouette against the background does not move.
+- The highlight strip (forehead centre, nose bridge, chin) stays, at a quarter of the shade strength.
+
+**How it is applied.** In linear light, as a multiplicative exposure on all three channels, so hue
+and saturation hold and a dark cheek and a lit cheek get the same change in stops:
+`gain = 2^(−0.35 · amount · shade · skin + 0.09 · amount · light · skin)`. No darkness or warmth term
+inside the loop. Cost: one model run on the crop (about 50 ms), one guided filter at the crop size.
+
+**Proof planned.**
+- Background next to the face (the self-test band) moves by more than 3 levels in under 0.1% of its
+  pixels (was 1.0%).
+- Side-lit face (50% shading gradient across the face): the shadow cheek's change in stops is within
+  25% of the lit cheek's. Fails on 1.23.27.
+- Silhouette ring (2% of face width inside the edge) changes at most half as much as the hollow band.
+- High-pass variance of the gain map at face width / 120 is under 10% of its mean (no pore print).
+- Tiles at 100% on face19 and on a side-lit face; the no-model fallback runs the same tests with
+  looser limits written in the test.
