@@ -108,6 +108,21 @@ doesn't.
 14. Proof every time: the same scenes on Lumora, the S25 camera and iPhone samples, scored, plus his
     blind pick.
 
+15. After the first round of this plan: a portrait quality round (his choice, Dec 28: "Only
+    portrait"): clean background-blur edges around hair and glasses, lens-like bokeh shapes, natural
+    light on faces. Same process: design note, tests, gate, S25/iPhone comparison. No video round.
+
+## 6a. Self-test zips: every finding is fixed (his words, Dec 28)
+
+"The zips amalysis and finding must fixe all problems , enhance, and analyse and make
+interperetation s and finding and do them". For every self-test zip he sends:
+- Every finding becomes a line in the requests ledger: each fail, warning and logged error with its
+  root cause, every interpretation drawn from the pictures, logs and timings, and every enhancement
+  idea, passed cases included.
+- Every line gets fixed or built, with the usual proof (design note, regression test that fails on
+  the old code, before/after on his photos, gate entry). Reporting a finding is not the end of it.
+- A line that cannot be done on this phone says why, with the evidence (for example the probe).
+
 ## 7. Engineering extras he approved (Dec 25)
 
 - Crash and freeze reports sent from the phone automatically. This needs a service account
