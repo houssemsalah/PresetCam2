@@ -270,7 +270,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Budget checker tests
         run: python3 -I -m unittest discover -s tools/perf -p 'test_*.py' -v
@@ -279,22 +279,23 @@ jobs:
         run: python3 -I tools/perf/check_budgets.py --doc docs/QUALITY_STANDARD.md
 
       - name: No budget loosened
-        env:
-          BEFORE: ${{ github.event.before }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -eu
-          BASE="${PR_BASE:-}"
-          if [ -z "$BASE" ] && [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then BASE="$BEFORE"; fi
-          if [ -z "$BASE" ]; then BASE=$(git rev-parse HEAD^); fi
-          git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BASE"
-          if ! git cat-file -e "$BASE:tools/perf/budgets.json" 2>/dev/null; then
-            echo "::notice title=Budgets::No tools/perf/budgets.json at $BASE, nothing to compare against"
-            exit 0
-          fi
-          git show "$BASE:tools/perf/budgets.json" > "$RUNNER_TEMP/budgets-before.json"
-          echo "Comparing with $BASE"
-          python3 -I tools/perf/check_budgets.py --no-loosen "$RUNNER_TEMP/budgets-before.json"
+          # Every earlier version of budgets.json, on this branch's history and on the branches listed
+          # in tools/perf/baseline-branches.txt: no limit may be above the strictest it ever was, so a
+          # loosened budget cannot pass on the commit after the one that failed.
+          OUT="$RUNNER_TEMP/budget-history"; mkdir -p "$OUT"
+          REFS="HEAD"
+          while read -r b; do case "$b" in ''|\#*) ;; *)
+            git fetch --no-tags --quiet origin "+refs/heads/$b:refs/remotes/origin/$b" && REFS="$REFS origin/$b" || echo "::warning title=Budgets::could not fetch $b";;
+          esac; done < tools/perf/baseline-branches.txt
+          n=0
+          for c in $(git log --format=%H $REFS -- tools/perf/budgets.json | sort -u); do
+            git show "$c:tools/perf/budgets.json" > "$OUT/$c.json" 2>/dev/null && n=$((n+1)) || rm -f "$OUT/$c.json"
+          done
+          if [ "$n" -eq 0 ]; then echo "::notice title=Budgets::no earlier budgets.json to compare with"; exit 0; fi
+          echo "Comparing with $n earlier version(s)"
+          python3 -I tools/perf/check_budgets.py --no-loosen "$OUT"/*.json
 
   publish:
     needs: [unit-tests, lint, apks, release, budgets, perf]

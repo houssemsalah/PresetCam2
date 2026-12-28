@@ -206,6 +206,17 @@ class NeverLoosened(unittest.TestCase):
         new["plain_photo_save"]["ci"]["max"] = 4000
         self.assertFalse(cb.check_no_loosen(self.old, new).failed)
 
+    def test_a_budget_loosened_two_commits_ago_still_fails(self) -> None:
+        # Commit A raised the budget (and failed); commit B on top must not pass by comparing with A.
+        loosened = copy.deepcopy(self.old)
+        loosened["plain_photo_save"]["phone"]["max_ms"] = 1500
+        self.assertTrue(cb.check_no_loosen([self.old, loosened], copy.deepcopy(loosened)).failed)
+
+    def test_tightened_then_raised_back_fails(self) -> None:
+        tight = copy.deepcopy(self.old)
+        tight["plain_photo_save"]["phone"]["max_ms"] = 800
+        self.assertTrue(cb.check_no_loosen([self.old, tight], copy.deepcopy(self.old)).failed)
+
 
 class CommandLine(unittest.TestCase):
     def test_exit_code_is_1_on_a_broken_budget_and_0_otherwise(self) -> None:

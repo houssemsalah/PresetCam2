@@ -5,7 +5,7 @@ Modes (any combination, each failure makes the exit code 1):
   --phone RUN_JSON      a phone self-test export (run.json) against the phone budgets
   --ci PERF_JSON        a CI benchmark result (tools/perf/compare_perf.py output) against the CI ceilings
   --doc STANDARD_MD     the budgets table in the standard must match budgets.json, row for row
-  --no-loosen OLD_JSON  no budget or ceiling in budgets.json may be higher than in OLD_JSON
+  --no-loosen OLD...    no budget or ceiling in budgets.json may be above its strictest value in OLD...
 
 Only the Python standard library is used, so it runs anywhere CI runs.
 """
@@ -259,21 +259,36 @@ def limits(budget: dict[str, Any]) -> Iterable[tuple[str, float]]:
                 yield f"{side}.{key}", float(value)
 
 
-def check_no_loosen(old: dict[str, dict[str, Any]], new: dict[str, dict[str, Any]]) -> Report:
+def check_no_loosen(old: dict[str, dict[str, Any]] | list[dict[str, dict[str, Any]]],
+                    new: dict[str, dict[str, Any]]) -> Report:
+    """Every limit in NEW must be at or under the strictest value it ever had in OLD.
+
+    OLD is one earlier budgets.json or every earlier version of it (the CI job passes the file at
+    each commit of its history). Comparing with the strictest value ever, not just the commit
+    before, closes the gap where a loosened budget fails once and the next commit, compared with
+    the already loosened one, passes.
+    """
+    versions = old if isinstance(old, list) else [old]
+    strictest: dict[str, dict[str, float]] = {}
+    for version in versions:
+        for bid, budget in version.items():
+            keys = strictest.setdefault(bid, {})
+            for key, value in limits(budget):
+                keys[key] = min(value, keys.get(key, value))
     report = Report("Budgets are only tightened")
-    for bid, before in old.items():
+    for bid, before in strictest.items():
         after = new.get(bid)
         if after is None:
             report.problems.append(f"budget '{bid}' was removed")
             continue
         now = dict(limits(after))
-        for key, value in limits(before):
+        for key, value in before.items():
             if key not in now:
                 report.problems.append(f"'{bid}' {key} was {value:g} and is now unset")
             elif now[key] > value:
-                report.problems.append(f"'{bid}' {key} went up from {value:g} to {now[key]:g}")
+                report.problems.append(f"'{bid}' {key} is {now[key]:g}, above its strictest earlier value {value:g}")
             else:
-                report.add(Finding(bid, key, f"{now[key]:g}", f"{value:g} before", True))
+                report.add(Finding(bid, key, f"{now[key]:g}", f"{value:g} strictest before", True))
     return report
 
 
@@ -283,7 +298,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--phone", type=Path)
     parser.add_argument("--ci", type=Path)
     parser.add_argument("--doc", type=Path)
-    parser.add_argument("--no-loosen", type=Path, dest="no_loosen")
+    parser.add_argument("--no-loosen", type=Path, dest="no_loosen", nargs="+", help="earlier budgets.json versions")
     parser.add_argument("--report", type=Path, help="also write the report here (Markdown)")
     args = parser.parse_args(argv)
     if not any((args.phone, args.ci, args.doc, args.no_loosen)):
@@ -294,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.doc:
         reports.append(check_doc(args.doc.read_text(encoding="utf-8"), budgets))
     if args.no_loosen:
-        reports.append(check_no_loosen(load_budgets(args.no_loosen), budgets))
+        reports.append(check_no_loosen([load_budgets(p) for p in args.no_loosen], budgets))
     if args.phone:
         reports.append(check_phone(json.loads(args.phone.read_text(encoding="utf-8")), budgets))
     if args.ci:
