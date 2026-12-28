@@ -16,7 +16,13 @@ internal object Bench {
     const val WARM_UP = 3
     const val RUNS = 9
 
-    class Measure(val name: String, val ratios: DoubleArray, val millis: DoubleArray) {
+    /**
+     * Raise when [calibrate] changes: results are compared only with earlier builds measured the
+     * same way (each measure's own version is raised when its input changes).
+     */
+    const val CALIBRATION_VERSION = 2
+
+    class Measure(val name: String, val version: Int, val ratios: DoubleArray, val millis: DoubleArray) {
         val median: Double get() = median(ratios)
         val medianMs: Double get() = median(millis)
 
@@ -33,7 +39,7 @@ internal object Bench {
      * Runs [setup] once per run (not timed), then [work] on what it returned, [WARM_UP] times
      * untimed and [RUNS] times timed, each timed run right after a calibration run.
      */
-    fun <T> measure(name: String, setup: () -> T, work: (T) -> Unit): Measure {
+    fun <T> measure(name: String, version: Int = 1, setup: () -> T, work: (T) -> Unit): Measure {
         repeat(WARM_UP) {
             calibrate()
             work(setup())
@@ -49,12 +55,12 @@ internal object Bench {
             millis[i] = ms
             ratios[i] = ms / calibration
         }
-        return Measure(name, ratios, millis).also { write(it) }
+        return Measure(name, version, ratios, millis).also { write(it) }
     }
 
     /**
      * A fixed mix of float maths and array traffic, like the image code it stands for, taking
-     * about 50 ms on a desktop core. Returns its time in milliseconds.
+     * about 50 ms on a GitHub runner core. Returns its time in milliseconds.
      */
     fun calibrate(): Double {
         val n = 1 shl 20
@@ -62,13 +68,13 @@ internal object Bench {
         val b = FloatArray(n)
         val start = System.nanoTime()
         var acc = 0f
-        for (pass in 0 until 12) {
+        for (pass in 0 until 48) {
             for (i in 1 until n - 1) {
                 val v = a[i - 1] * 0.25f + a[i] * 0.5f + a[i + 1] * 0.25f
                 b[i] = v * v + pass * 1e-3f
             }
             for (i in 0 until n) a[i] = b[(i * 7919) and (n - 1)]
-            acc += a[pass * 31]
+            acc += a[(pass * 31) and (n - 1)]
         }
         val ms = (System.nanoTime() - start) / 1e6
         sink = acc
@@ -90,8 +96,8 @@ internal object Bench {
         file.writeText(
             String.format(
                 Locale.US,
-                "{\"name\":\"jvm.%s\",\"unit\":\"ratio\",\"median\":%.5f,\"spread\":%.5f,\"median_ms\":%.2f,\"ratios\":[%s],\"ms\":[%s]}\n",
-                m.name, m.median, m.spread, m.medianMs, list(m.ratios), list(m.millis),
+                "{\"name\":\"jvm.%s\",\"version\":\"c%d.v%d\",\"unit\":\"ratio\",\"median\":%.5f,\"spread\":%.5f,\"median_ms\":%.2f,\"ratios\":[%s],\"ms\":[%s]}\n",
+                m.name, CALIBRATION_VERSION, m.version, m.median, m.spread, m.medianMs, list(m.ratios), list(m.millis),
             ),
         )
         println(String.format(Locale.US, "PERF jvm.%s median %.3f (%.1f ms), spread %.1f %%", m.name, m.median, m.medianMs, m.spread * 100))

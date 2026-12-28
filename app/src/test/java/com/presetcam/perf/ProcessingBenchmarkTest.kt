@@ -41,7 +41,7 @@ class ProcessingBenchmarkTest {
         val w = 1600
         val h = 1200
         val frames = listOf(frame(w, h, 0f, 0f, 1), frame(w, h, 2.4f, -1.3f, 2), frame(w, h, -3.1f, 2.2f, 3), frame(w, h, 0.6f, 4.7f, 4))
-        val m = Bench.measure("stack_merge_4_frames", { frames }) { input ->
+        val m = Bench.measure("stack_merge_4_frames", setup = { frames }) { input ->
             val merger = StackMerger(input[0])
             for (next in input.drop(1)) {
                 val prepared = merger.prepare(next)
@@ -62,7 +62,7 @@ class ProcessingBenchmarkTest {
         val others = listOf(0.5f to 0f, 0f to 0.5f, 0.5f to 0.5f).mapIndexed { i, (dx, dy) ->
             SuperResolution.Aligned(frame(w, h, dx, dy, 6 + i), OffsetField.uniform(-dx, -dy, w, h))
         }
-        val m = Bench.measure("super_resolution_2x", { reference }) { ref ->
+        val m = Bench.measure("super_resolution_2x", setup = { reference }) { ref ->
             Bench.consume(SuperResolution.merge(ref, others, 2f, noiseSigma = 2f, threads = 4).frame.pixels[w * h])
         }
         assertTrue(m.median > 0.0)
@@ -93,7 +93,7 @@ class ProcessingBenchmarkTest {
         val uniforms = DevelopUniforms(settings, DevelopFrame(1f, w.toFloat(), h.toFloat()))
         val analysis = DevelopAnalysis.of(px, w, h)
         val out = IntArray(w * h)
-        val m = Bench.measure("develop_cpu_1mp", { px }) { input ->
+        val m = Bench.measure("develop_cpu_1mp", setup = { px }) { input ->
             DevelopCpu.develop(input, w, h, 0, 0, uniforms, analysis, out)
             Bench.consume(out[w * h / 2])
         }
@@ -106,7 +106,7 @@ class ProcessingBenchmarkTest {
         val k = 3f
         val size = 1200
         val face = face(k)
-        val m = Bench.measure("retouch_portrait", { portrait(size, k) }) { image ->
+        val m = Bench.measure("retouch_portrait", setup = { portrait(size, k) }) { image ->
             RetouchEngine.retouch(image, face, RetouchSettings(enabled = true))
             Bench.consume((image.r.values[size * size / 2] * 255f).toInt())
         }

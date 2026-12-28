@@ -202,9 +202,12 @@ def judge(current: dict[str, Any], baselines: list[dict[str, Any]], confirm: dic
                                     "measured by earlier builds but not by this one"))
             continue
         kind = KINDS[kind_of(name, m)]
-        history = [b["measures"][name] for b in baselines if name in b["measures"]]
+        # Only earlier builds that measured it the same way (same calibration and input version).
+        history = [b["measures"][name] for b in baselines
+                   if name in b["measures"] and b["measures"][name].get("version") == m.get("version")]
         if not history:
-            verdicts.append(Verdict(name, "new", m["median"], None, None, kind["tolerance"], "no earlier build measured it"))
+            verdicts.append(Verdict(name, "new", m["median"], None, None, kind["tolerance"],
+                                    "no earlier build measured it this way (version " + str(m.get("version")) + ")"))
             continue
         base = statistics.median(h["median"] for h in history)
         base_floor_value = statistics.median(h.get(kind["floor_field"], h["median"]) for h in history)

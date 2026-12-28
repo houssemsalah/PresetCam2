@@ -14,7 +14,7 @@ def perf(measures: dict[str, tuple[float, float] | tuple[float, float, float]], 
     out = {}
     for name, values in measures.items():
         median, spread = values[0], values[1]
-        m = {"name": name, "median": median, "spread": spread}
+        m = {"name": name, "median": median, "spread": spread, "version": "c2.v1"}
         if name.startswith("jvm."):
             m["unit"] = "ratio"
             m["median_ms"] = values[2] if len(values) > 2 else median * 100.0
@@ -95,6 +95,11 @@ class Judge(unittest.TestCase):
         self.assertEqual("accepted", verdicts(current, self.base, None, accepted)["jvm.merge"].status)
         current = perf({"jvm.merge": (2.8, 0.01, 280.0), "device.cold_start_to_preview_ms": (900.0, 0.02)})
         self.assertEqual("slower", verdicts(current, self.base, None, accepted)["jvm.merge"].status)
+
+    def test_a_measure_taken_another_way_is_not_compared(self) -> None:
+        current = perf({"jvm.merge": (9.0, 0.01, 900.0), "device.cold_start_to_preview_ms": (900.0, 0.02)})
+        current["measures"]["jvm.merge"]["version"] = "c3.v1"
+        self.assertEqual("new", verdicts(current, self.base)["jvm.merge"].status)
 
     def test_memory_uses_a_megabyte_floor(self) -> None:
         base = [perf({"device.java_heap_peak_mb": (200.0, 0.01)})]
