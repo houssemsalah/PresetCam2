@@ -123,6 +123,26 @@ interperetation s and finding and do them". For every self-test zip he sends:
   the old code, before/after on his photos, gate entry). Reporting a finding is not the end of it.
 - A line that cannot be done on this phone says why, with the evidence (for example the probe).
 
+## 6b. The engineering bar and who checks it (his words, Dec 28)
+
+"All solution must be deeply ingenneered and a senior pro samsung iphone dev camera men" and "No
+mistakes allowed no week solution or medium solution". So every fix:
+- starts from a root cause proven from data (logs, measurements, his photos), not a guess;
+- has a design note naming two or three options and why the chosen one wins;
+- is measured on his photos and, for image work, against S25 and iPhone shots;
+- meets its budgets in section 3.
+
+A fix rated weak or medium is a release blocker, not a note: one that works only on test images,
+patches a symptom, misses a budget, or is not the best of the options considered.
+
+Who checks (his asks, Dec 28):
+- The supervisor ("Lumora supervisor: design and review") reviews each design note before code
+  and each finished fix before merge; a blocked fix is redesigned.
+- The image-quality expert reviewer judges each build's real photos (whole image, 100% and 200%
+  crops, every lens, mode and tool) against S25 and iPhone; an image regression it flags blocks
+  the release. It gets each build's emulator output and gate images, and every phone zip.
+- The pre-release reviewer still reviews each release against this file.
+
 ## 7. Engineering extras he approved (Dec 25)
 
 - Crash and freeze reports sent from the phone automatically. This needs a service account
