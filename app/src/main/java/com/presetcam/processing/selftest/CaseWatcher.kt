@@ -23,7 +23,8 @@ class CaseWatcher(private val context: android.content.Context, private val diag
     private val main = Handler(Looper.getMainLooper())
     private val lines: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private val stages: MutableList<String> = Collections.synchronizedList(mutableListOf())
-    private val errors: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    // One app-wide log: errors are sorted by case, so work a case left running is not blamed on the next.
+    private val blame = com.presetcam.domain.selftest.ErrorBlame(com.presetcam.domain.selftest.ErrorBlame.SETTLE_MS, MAX_LINES) { System.currentTimeMillis() }
 
     /** An info line that times a capture or processing stage, such as "RAW HDR: 8 frames merged in 21409 ms". */
     private fun isStage(line: String): Boolean =
@@ -62,10 +63,13 @@ class CaseWatcher(private val context: android.content.Context, private val diag
         crashesStart = diagnostics.counts.value.crashes
         chargeStart = charge()
         stages.clear()
-        errors.clear()
+        blame.begin(case.id)
+        // The listener stays on between cases, so an error from work still finishing is still seen.
         diagnostics.listener = { level, line ->
-            if (level == DiagLevel.ERROR && errors.size < MAX_LINES) errors += line
-            if (level != DiagLevel.INFO) {
+            if (level == DiagLevel.ERROR) blame.error(line)
+            if (!counting) {
+                // Between cases: only the error sorting above.
+            } else if (level != DiagLevel.INFO) {
                 if (lines.size < MAX_LINES) lines += "${level.name.lowercase()}: $line"
             } else if (stages.size < MAX_STAGES && isStage(line)) {
                 stages += line
@@ -82,7 +86,7 @@ class CaseWatcher(private val context: android.content.Context, private val diag
     override fun end(case: TestCase): WatchReport {
         counting = false
         main.post { Choreographer.getInstance().removeFrameCallback(callback) }
-        diagnostics.listener = null
+        val sorted = blame.end(case.exec in com.presetcam.domain.selftest.ErrorBlame.LEAVES_WORK)
         val rt = Runtime.getRuntime()
         val heap = rt.totalMemory() - rt.freeMemory()
         val native = Debug.getNativeHeapAllocatedSize()
@@ -107,7 +111,7 @@ class CaseWatcher(private val context: android.content.Context, private val diag
             // Where the time went: the camera pipeline's own stage timings (merge, develop, save).
             synchronized(stages) { stages.forEach { add("Stage, $it") } }
         }
-        return WatchReport(metrics, remarks, synchronized(errors) { errors.toList() }, crashes)
+        return WatchReport(metrics, remarks, sorted.own, crashes, sorted.carried, sorted.carriedFrom)
     }
 
     private fun charge(): Long = runCatching {

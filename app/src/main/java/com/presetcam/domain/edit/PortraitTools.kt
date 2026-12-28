@@ -208,11 +208,17 @@ object PortraitTools {
         val painted = Plane(paint.width, paint.height, FloatArray(paint.size) { if (paint.values[it] > 0f) 1f else 0f })
         val reach = Raster.softBlur(painted, max(2, (faceWidth * AROUND_PER_FACE).roundToInt()))
         val skin = skinPlane(image, faceWidth)
-        val logs = image.channels.map { p -> FloatArray(p.size) { ln(max(p.values[it], 1f / 512f)) } }
-        val typical = FloatArray(3) { c ->
-            val inside = (0 until paint.size).filter { paint.values[it] > 0f && skin.values[it] >= 0.5f }.map { logs[c][it] }
-            if (inside.isEmpty()) Float.NaN else inside.sorted()[inside.size / 2]
+        // The painted skin's median colour (in log RGB) from a histogram: no copies of the photo
+        // and no sorting, so a large painted area on a 200 MP photo stays light (second review S12).
+        val channels = image.channels
+        val hist = Array(3) { IntArray(LOG_BINS) }
+        var count = 0
+        for (i in 0 until paint.size) {
+            if (paint.values[i] <= 0f || skin.values[i] < 0.5f) continue
+            for (c in 0..2) hist[c][logBin(channels[c].values[i])]++
+            count++
         }
+        val typical = FloatArray(3) { c -> if (count == 0) Float.NaN else medianOf(hist[c], count) }
         return Plane(paint.width, paint.height, FloatArray(paint.size) { i ->
             if (reach.values[i] <= AROUND_MIN) {
                 0f
@@ -220,11 +226,30 @@ object PortraitTools {
                 skin.values[i]
             } else {
                 var far = 0f
-                for (c in 0..2) far += (logs[c][i] - typical[c]) * (logs[c][i] - typical[c])
+                for (c in 0..2) {
+                    val d = ln(max(channels[c].values[i], LOG_FLOOR)) - typical[c]
+                    far += d * d
+                }
                 skin.values[i] * exp(-far / (AROUND_LIKE * AROUND_LIKE))
             }
         })
     }
+
+    private fun logBin(v: Float): Int = ((ln(max(v, LOG_FLOOR)) - LOG_LOW) * LOG_BINS / -LOG_LOW).toInt().coerceIn(0, LOG_BINS - 1)
+
+    /** The value at rank count / 2 (the same pick as sorting), to within one bin (0.0015 in log). */
+    private fun medianOf(hist: IntArray, count: Int): Float {
+        var seen = 0
+        for (b in hist.indices) {
+            seen += hist[b]
+            if (seen > count / 2) return LOG_LOW + (b + 0.5f) * -LOG_LOW / LOG_BINS
+        }
+        return 0f
+    }
+
+    private const val LOG_FLOOR: Float = 1f / 512f
+    private val LOG_LOW: Float = ln(LOG_FLOOR)
+    private const val LOG_BINS: Int = 4096
 
     /** Skin-colour likelihood everywhere, for the healing brush's fill and donor choice. */
     private fun skinPlane(image: RgbImage, faceWidth: Float): Plane {

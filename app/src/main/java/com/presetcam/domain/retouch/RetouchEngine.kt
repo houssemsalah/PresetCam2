@@ -533,6 +533,9 @@ object RetouchEngine {
         val ycc = Ycc.of(image)
         val blurR = max(1, (eyeWidth / 16f).roundToInt())
         val yBlur = Raster.softBlur(ycc.y, blurR)
+        // Band-pass: the detail is taken from a lightly smoothed copy, so iris fibres and the
+        // lid line gain contrast while pixel noise and JPEG blocks do not (second review S9).
+        val ySmooth = Raster.softBlur(ycc.y, max(1, (eyeWidth / EYE_NOISE_SCALE).roundToInt()))
         for (i in 0 until feathered.size) {
             val m = feathered.values[i] * amount
             if (m <= 0f) continue
@@ -541,7 +544,7 @@ object RetouchEngine {
             val cr = ycc.cr.values[i]
             val chroma = sqrt(cb * cb + cr * cr)
             val white = Raster.smoothstep(0.38f, 0.6f, yBlur.values[i]) * (1f - Raster.smoothstep(0.07f, 0.14f, chroma))
-            val detail = y - yBlur.values[i]
+            val detail = ySmooth.values[i] - yBlur.values[i]
             // Darks take less added contrast, so lashes and pupils keep their depth instead of crushing.
             val limit = EYE_DETAIL_LIMIT * min(1f, (y + 0.02f) / 0.45f)
             val limited = limit * kotlin.math.tanh(detail / limit)
@@ -832,6 +835,9 @@ object RetouchEngine {
     private const val EYE_OPENING: Float = 0.92f
     private const val EYE_DETAIL_LIMIT: Float = 0.08f
     private const val EYE_CLARITY: Float = 1.3f
+
+    /** Detail finer than the eye's width over this (pixel noise, JPEG blocks) is not sharpened. */
+    private const val EYE_NOISE_SCALE: Float = 96f
     private const val EYE_WHITE_HOLD: Float = 0.9f
     private const val EYE_LIFT: Float = 0.25f
     private const val WHITE_LIFT: Float = 0.1f

@@ -1624,6 +1624,7 @@ class CameraViewModel(
                         format = plan.preset.photoFormat.name,
                         zoom = zoom,
                         note = listOfNotNull(outcome.note, perf.lastCaptureKind?.toString()).joinToString("; ").ifBlank { null },
+                        frames = perf.lastFrames ?: 0,
                     )
                 }
             }

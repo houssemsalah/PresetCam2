@@ -31,6 +31,22 @@ class CameraCasesTest {
         assertEquals(700L, o.timingsMs["shutter_to_saved"])
     }
 
+    /** Second review of 1.23.26 (S6): the time limit follows the frames merged, not the mode name. */
+    @Test
+    fun aMergedPhotoGetsTheMergedLimitInAnyMode() = runBlocking {
+        val photoMode = FullTestPlan.cases.first { it.exec == CaseExec.CAMERA_PHOTO && it.params["mode"] == ShootingMode.PHOTO.name && it.params["zoom"]?.toFloat() == 1f }
+        val slow = good.copy(timings = mapOf("shutter_to_saved" to 1_800L))
+        val merged = CameraCases.run(photoMode, FakeHost(slow.copy(frames = 4)))
+        assertTrue(merged.judgement.problems.toString(), merged.judgement.problems.none { "limit" in it })
+        val single = CameraCases.run(photoMode, FakeHost(slow.copy(frames = 1)))
+        assertEquals(CaseStatus.FAIL, single.judgement.status)
+        assertTrue(single.judgement.problems.any { "1000 ms limit" in it })
+        assertEquals(CameraCases.MERGED_MS, CameraCases.budgetMs(ShootingMode.PHOTO, frames = 4))
+        assertEquals(CameraCases.SINGLE_MS, CameraCases.budgetMs(ShootingMode.AUTO, frames = 1))
+        assertEquals("not reported: the mode decides", CameraCases.MERGED_MS, CameraCases.budgetMs(ShootingMode.AUTO))
+        assertEquals(6_000L, CameraCases.budgetMs(ShootingMode.NIGHT, frames = 1))
+    }
+
     @Test
     fun zoomsBeyondThePhoneAreSkipped() = runBlocking {
         val host = FakeHost(good, maxZoom = 10f)

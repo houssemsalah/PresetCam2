@@ -60,7 +60,7 @@ enum class EditTool(
     REDNESS("Redness", ToolKind.PORTRAIT, "Calms red patches toward the face's own tone", true, defaultIntensity = 50),
     DARK_CIRCLES("Dark circles", ToolKind.PORTRAIT, "Lifts shadows under the eyes", true, defaultIntensity = 55),
     TEETH("Whiten", ToolKind.PORTRAIT, "Removes yellow from teeth, never lips", true, defaultIntensity = 45),
-    EYES("Eyes", ToolKind.PORTRAIT, "Clearer, slightly brighter eyes", true, defaultIntensity = 40),
+    EYES("Eyes", ToolKind.PORTRAIT, "Clearer, slightly brighter eyes", true, defaultIntensity = 55),
     EYE_SIZE("Eye size", ToolKind.RESHAPE, "Makes the eyes slightly larger", false, defaultIntensity = 30),
     SLIM("Slim", ToolKind.RESHAPE, "Auto slims the jaw; Manual pushes what you drag", true, defaultIntensity = 35),
     FACE_LIGHT("Face light", ToolKind.PORTRAIT, "Soft fill light on the face", true, defaultIntensity = 40),

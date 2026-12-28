@@ -207,6 +207,8 @@ data class PerfStats(
     val processingMs: Long? = null,
     /** Which capture the timings here describe ("SMART 4 frames", "JPEG"). */
     val lastCaptureKind: String? = null,
+    /** Frames taken for the last photo (1 for a single frame), so its time limit can follow it. */
+    val lastFrames: Int? = null,
     /** Multi-frame only: decoding, aligning and merging the frames. */
     val mergeMs: Long? = null,
     /** Multi-frame only: encoding the merged photo (with its gain map) and writing it. */
@@ -2796,7 +2798,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val capturedAt = SystemClock.elapsedRealtime()
         val kind = fusion?.let { "RAW HDR ${it.dngs.size} frames" } ?: burst?.let { "${tags.multiFrame} ${it.size} frames" } ?: format.name
         _perf.update {
-            it.copy(framesCapturedMs = capturedAt - pressedAt, lastCaptureKind = kind)
+            it.copy(framesCapturedMs = capturedAt - pressedAt, lastCaptureKind = kind, lastFrames = fusion?.dngs?.size ?: burst?.size ?: 1)
         }
         onCaptured()
         // An earlier photo is still finishing: clear "Hold still" until this one's merge starts.

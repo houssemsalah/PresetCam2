@@ -38,6 +38,8 @@ data class PhotoShot(
     val format: String? = null,
     val zoom: Float? = null,
     val note: String? = null,
+    /** Frames the camera took for this photo; 0 when the camera did not say. */
+    val frames: Int = 0,
 )
 
 /** The report's copy of a saved photo: a small picture for the measurements and the saved file. */
@@ -117,17 +119,24 @@ object CameraCases {
     internal const val BRIGHT_EXPOSURE: Double = 0.2
 
     /**
-     * How long a mode may take from shutter to saved photo; over it the case fails. Smart Auto
-     * (several frames merged) 2.5 s, a plain photo 1 s, as agreed on Dec 25. Night, RAW HDR,
-     * Portrait and Beauty gather more frames or a depth map, so they get longer.
+     * How long a photo may take from shutter to saved photo; over it the case fails. As agreed on
+     * Dec 25: a merged photo (several frames) 2.5 s, a single frame 1 s. Night, RAW HDR, Portrait
+     * and Beauty gather more frames or a depth map, so they get longer. Second review of 1.23.26
+     * (S6): the limit follows the [frames] the camera took, not the mode name, so a Smart or Hi-Res
+     * merge in Photo mode is no longer held to 1 s. [frames] 0 (not reported) falls back to the mode.
      */
-    fun budgetMs(mode: ShootingMode?): Long = when (mode) {
-        ShootingMode.NIGHT -> 6_000
-        ShootingMode.RAW_HDR -> 5_000
-        ShootingMode.PORTRAIT, ShootingMode.BEAUTY -> 3_000
-        ShootingMode.AUTO -> 2_500
-        else -> 1_000
+    fun budgetMs(mode: ShootingMode?, frames: Int = 0): Long = when {
+        mode == ShootingMode.NIGHT -> 6_000
+        mode == ShootingMode.RAW_HDR -> 5_000
+        mode == ShootingMode.PORTRAIT || mode == ShootingMode.BEAUTY -> 3_000
+        frames > 1 -> MERGED_MS
+        frames == 1 -> SINGLE_MS
+        mode == ShootingMode.AUTO -> MERGED_MS
+        else -> SINGLE_MS
     }
+
+    const val MERGED_MS: Long = 2_500
+    const val SINGLE_MS: Long = 1_000
 
     suspend fun run(case: TestCase, host: CameraHost?): CaseOutcome {
         if (host == null) return CaseOutcome.skip("The camera screen was not open", "Open the camera once (camera permission) and run again")
@@ -217,12 +226,12 @@ object CameraCases {
                 "${FullTestPlan.zoomLabel(zoom)} is outside it",
             )
         }
-        return judgeShot(case, "${mode.label} at ${FullTestPlan.zoomLabel(zoom)}", host.photo(PhotoRequest(mode = mode, zoom = zoom, presetId = BASE_PRESET)), budgetMs(mode), zoom)
+        return judgeShot(case, "${mode.label} at ${FullTestPlan.zoomLabel(zoom)}", host.photo(PhotoRequest(mode = mode, zoom = zoom, presetId = BASE_PRESET)), { budgetMs(mode, it) }, zoom)
     }
 
     private suspend fun front(case: TestCase, host: CameraHost): CaseOutcome {
         if (!host.hasFront) return CaseOutcome.skip("No front camera found", "The phone reports no front lens")
-        return judgeShot(case, "Front camera", host.photo(PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f, front = true, presetId = BASE_PRESET)), budgetMs(ShootingMode.PHOTO), null)
+        return judgeShot(case, "Front camera", host.photo(PhotoRequest(mode = ShootingMode.PHOTO, zoom = 1f, front = true, presetId = BASE_PRESET)), { budgetMs(ShootingMode.PHOTO, it) }, null)
     }
 
     private suspend fun presetShot(case: TestCase, host: CameraHost): CaseOutcome {
@@ -233,7 +242,7 @@ object CameraCases {
                 ?: return CaseOutcome.skip("No video mode on this phone", "The phone offers no video mode")
             return judgeClip(case, preset.name, host.video(VideoRequest(mode, 2, presetId = id)))
         }
-        return judgeShot(case, preset.name, host.photo(PhotoRequest(presetId = id)), budgetMs(null).coerceAtLeast(2_500), null, brightExposure(preset.exposure))
+        return judgeShot(case, preset.name, host.photo(PhotoRequest(presetId = id)), { budgetMs(null, it).coerceAtLeast(MERGED_MS) }, null, brightExposure(preset.exposure))
     }
 
     /**
@@ -285,8 +294,9 @@ object CameraCases {
         return CaseOutcome(Judgement(status, sev, actual, problems, remarks, metrics), clip.timings)
     }
 
-    private fun judgeShot(case: TestCase, what: String, shot: PhotoShot, budget: Long, zoom: Float?, brightExposure: String? = null): CaseOutcome {
+    private fun judgeShot(case: TestCase, what: String, shot: PhotoShot, budgetFor: (Int) -> Long, zoom: Float?, brightExposure: String? = null): CaseOutcome {
         val pic = shot.picture
+        val budget = budgetFor(shot.frames)
         val facts = PhotoFacts(
             saved = shot.saved,
             error = shot.error,

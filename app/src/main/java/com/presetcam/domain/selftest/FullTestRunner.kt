@@ -52,6 +52,9 @@ data class WatchReport(
     val remarks: List<String>,
     val errors: List<String> = emptyList(),
     val crashes: Int = 0,
+    /** Errors that most likely belong to [carriedFrom], the case before (see [ErrorBlame]). */
+    val carried: List<String> = emptyList(),
+    val carriedFrom: String? = null,
 )
 
 class FullTestRunner(
@@ -310,9 +313,14 @@ class FullTestRunner(
                     add("The app logged ${seen.errors.size} error${if (seen.errors.size == 1) "" else "s"} during this case and carried on: ${seen.errors.first()}")
                 }
             }
-            if (problems.isEmpty() || result.status == CaseStatus.SKIP) return result
+            val carried = if (seen.carried.isEmpty()) emptyList() else listOf(
+                "The app logged ${seen.carried.size} error${if (seen.carried.size == 1) "" else "s"} as this case began, most likely from " +
+                    "${seen.carriedFrom ?: "the case before"} still finishing: ${seen.carried.first()}",
+            )
+            val withCarried = if (carried.isEmpty()) result else result.copy(remarks = result.remarks + carried)
+            if (problems.isEmpty() || result.status == CaseStatus.SKIP) return withCarried
             val failed = result.status == CaseStatus.PASS || result.status == CaseStatus.WARN
-            return result.copy(
+            return withCarried.copy(
                 status = if (failed) CaseStatus.FAIL else result.status,
                 severity = listOfNotNull(result.severity, Severity.P1).minBy { it.ordinal },
                 problems = result.problems + problems,
