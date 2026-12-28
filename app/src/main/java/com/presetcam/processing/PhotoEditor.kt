@@ -105,10 +105,39 @@ class PhotoEditor(
     /** False for the self-test, which promises never to download: a missing mask model is reported, not fetched. */
     private val allowDownloads: Boolean = true,
 ) : Closeable {
-    private val aiExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "presetcam-ai") }
+    private val aiExecutor = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "presetcam-ai") }
     private val aiThread = aiExecutor.asCoroutineDispatcher()
     private val openModels = mutableMapOf<String, LiteRtTileModel>()
     private val openErasers = mutableMapOf<String, LiteRtInpaintModel>()
+
+    /** Last time a model ran; read and written on the AI thread only. */
+    private var lastModelUse = 0L
+
+    /**
+     * Marks a model run and closes every open model once none has run for [MODEL_IDLE_MS]. An open
+     * model keeps its weights and GPU buffers: in the Dec 25 phone run the four AI tools added 226 MB
+     * of native memory that stayed for the remaining 400 cases. The compiled-program cache keeps
+     * the next open quick. Call on the AI thread.
+     */
+    private fun noteModelUse() {
+        lastModelUse = System.currentTimeMillis()
+        runCatching {
+            aiExecutor.schedule({
+                if (System.currentTimeMillis() - lastModelUse >= MODEL_IDLE_MS && (openModels.isNotEmpty() || openErasers.isNotEmpty())) {
+                    closeOpenModels()
+                    diagnostics.event(TAG, "AI models closed after ${MODEL_IDLE_MS / 1000} s unused")
+                }
+            }, MODEL_IDLE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** Closes every open model. Call on the AI thread. */
+    private fun closeOpenModels() {
+        openModels.values.forEach { runCatching { it.close() } }
+        openModels.clear()
+        openErasers.values.forEach { runCatching { it.close() } }
+        openErasers.clear()
+    }
 
     /** Compiled GPU programs, so a model's second open skips the slow shader build. */
     private val gpuCache = File(context.noBackupFilesDir, "gpu-cache")
@@ -693,6 +722,7 @@ class PhotoEditor(
         val started = System.currentTimeMillis()
         return try {
             withContext(aiThread) {
+                noteModelUse()
                 val eraser = openErasers.getOrPut(model.spec.id) { LiteRtInpaintModel(store.file(model), backend, gpuCache, cacheKey(model)) }
                 val outcome = Eraser.erase(bitmap, frame, step, eraser)
                 val millis = System.currentTimeMillis() - started
@@ -737,6 +767,7 @@ class PhotoEditor(
         var runStarted = started
         val (fidelity, backend) = try {
             withContext(aiThread) {
+                noteModelUse()
                 val runner = openModels.getOrPut(model.spec.id) {
                     LiteRtTileModel(store.file(model), model.spec.tile, scale, allowed.backend, model.spec.range, gpuCache, cacheKey(model))
                 }
@@ -957,6 +988,7 @@ class PhotoEditor(
             val plan = BlendTilePlan(bitmap.width, bitmap.height, model.spec.tile, model.spec.pad, BlendTilePlan.defaultOverlap(model.spec.tile, model.spec.pad))
             val weight = RegionMask(faces.map { it.bounds }, step.mask).weight(step.amount)
             val (fidelity, backend) = withContext(aiThread) {
+                noteModelUse()
                 val runner = openModels.getOrPut(model.spec.id) {
                     LiteRtTileModel(store.file(model), model.spec.tile, scale, allowed.backend, model.spec.range, gpuCache, cacheKey(model))
                 }
@@ -1028,24 +1060,14 @@ class PhotoEditor(
     }
 
     override fun close() {
-        aiExecutor.execute {
-            openModels.values.forEach { runCatching { it.close() } }
-            openModels.clear()
-            openErasers.values.forEach { runCatching { it.close() } }
-            openErasers.clear()
-        }
+        aiExecutor.execute { closeOpenModels() }
         aiExecutor.shutdown()
         faceFinder.close()
     }
 
     /** Closes loaded models (on their own thread) so their memory goes back, e.g. after a delete. */
     fun releaseModels() {
-        aiExecutor.execute {
-            openModels.values.forEach { runCatching { it.close() } }
-            openModels.clear()
-            openErasers.values.forEach { runCatching { it.close() } }
-            openErasers.clear()
-        }
+        aiExecutor.execute { closeOpenModels() }
     }
 
     companion object {
@@ -1075,6 +1097,9 @@ class PhotoEditor(
         /** How far beyond a drag the push can reach, in brush radii. */
         private const val LIQUIFY_REACH = 1.7f
         private const val JPEG_QUALITY = 95
+
+        /** How long an AI model stays open with nothing running: long enough for a run of edits on one photo. */
+        private const val MODEL_IDLE_MS = 90_000L
         private const val MAX_DESCRIPTION = 900
         /**
          * Photos are opened at full size, a 200 MP shot included. Only one bigger than Android can
