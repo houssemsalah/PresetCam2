@@ -81,7 +81,7 @@ max_errors=${DETEKT_MAX_COMPILER_ERRORS:-0}
 echo "detekt: $errors compiler error(s) during analysis (allowed: $max_errors)"
 if [ "$errors" -gt "$max_errors" ] && [ "$code" -ne 1 ] && [ "$code" -ne 3 ]; then
   echo "::error title=detekt::$errors compiler errors during analysis: the classpath is incomplete, so the type-based rules cannot be trusted"
-  java -Xmx4g -jar "$JAR" "${args[@]}" --debug 2>&1 | grep -iE "error|unresolved" | sort | uniq -c | sort -rn | head -40 || true
+  java -Xmx4g -jar "$JAR" "${args[@]}" --debug 2>&1 | grep -iE "error|unresolved" | sort | uniq -c | sort -rn | head -200 || true
   exit 1
 fi
 case "$code" in
