@@ -32,8 +32,9 @@ object PortraitTools {
      * Auto mode: the tool works on [face] through its own masks. [people] and [hair] are the
      * segmenter's person and hair coverage of the same crop, when the app has them: reshape
      * tools then lock everything outside the person, and Hair works on real hair only.
+     * [skin] is the segmenter's face and body skin of the crop, for Contour.
      */
-    fun apply(image: RgbImage, face: FaceLandmarks, step: EditStep, people: Plane? = null, hair: Plane? = null, minFactor: Int = 1): Result {
+    fun apply(image: RgbImage, face: FaceLandmarks, step: EditStep, people: Plane? = null, hair: Plane? = null, minFactor: Int = 1, skin: SkinParts? = null): Result {
         require(step.tool.kind == ToolKind.PORTRAIT || step.tool.kind == ToolKind.RESHAPE) { "${step.tool.label} is not a portrait tool" }
         val factor = workFactor(face, step, minFactor)
         if (factor > 1) {
@@ -41,10 +42,10 @@ object PortraitTools {
             // size ([ProxyRender]), so the photo's own pores stay and memory stays small.
             val k = 1f / factor
             return ProxyRender.run(image, factor) { small ->
-                applyAtSize(small, face.scaled(k), step, people?.let { Raster.downsample(it, factor) }, hair?.let { Raster.downsample(it, factor) })
+                applyAtSize(small, face.scaled(k), step, people?.let { Raster.downsample(it, factor) }, hair?.let { Raster.downsample(it, factor) }, skin?.downsampled(factor, small.width, small.height))
             }
         }
-        return applyAtSize(image, face, step, people, hair)
+        return applyAtSize(image, face, step, people, hair, skin)
     }
 
     /**
@@ -61,7 +62,16 @@ object PortraitTools {
         return ProxyRender.factorFor(faceWidth, minFactor)
     }
 
-    private fun applyAtSize(image: RgbImage, face: FaceLandmarks, step: EditStep, people: Plane?, hair: Plane?): Result {
+    /** The segmenter's face skin and body skin (Selfie Multiclass) of one crop. */
+    data class SkinParts(val face: Plane, val body: Plane?) {
+        /** Downsampled to [width]×[height] for a reduced work copy. */
+        fun downsampled(factor: Int, width: Int, height: Int): SkinParts? {
+            fun Plane.fit(): Plane? = Raster.downsample(this, factor).takeIf { it.width == width && it.height == height }
+            return SkinParts(face.fit() ?: return null, body?.fit())
+        }
+    }
+
+    private fun applyAtSize(image: RgbImage, face: FaceLandmarks, step: EditStep, people: Plane?, hair: Plane?, skinParts: SkinParts? = null): Result {
         val amount = step.amount
         if (amount == 0f) return Result(false, "Intensity is 0")
         PortraitExtra.of(step.tool.name)?.let { return applyExtra(image, face, it, amount, people, hair) }
@@ -85,7 +95,11 @@ object PortraitTools {
             EditTool.EYES -> RetouchEngine.brightenEyes(image, requireNotNull(contours), amount)
             EditTool.TEETH -> RetouchEngine.whitenTeeth(image, requireNotNull(contours), amount)
             EditTool.FACE_LIGHT -> FaceTone.faceLight(image, FaceTone.FaceRegion.of(image.width, image.height, face.bounds, contours), amount)
-            EditTool.CONTOUR -> FaceTone.contour(image, requireNotNull(contours), amount, skin)
+            EditTool.CONTOUR -> {
+                val path = FaceTone.contour(image, requireNotNull(contours), amount, skinParts?.face, skinParts?.body)
+                clamp(image)
+                return Result(true, path.note)
+            }
             EditTool.EYE_SIZE -> RetouchEngine.reshape(image, requireNotNull(contours), slim = 0f, enlarge = amount)
             EditTool.SLIM -> FaceReshaper.slim(image, requireNotNull(contours), amount, people.fitting(image))
             else -> error("Not a portrait tool")

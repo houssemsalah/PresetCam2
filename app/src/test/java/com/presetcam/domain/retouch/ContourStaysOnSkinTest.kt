@@ -78,8 +78,8 @@ class ContourStaysOnSkinTest {
             for (y in y0 until y1) for (x in x0 until x1) { s += img.g[x, y]; n++ }
             return s / n
         }
-        // The outer cheek below the eyes, inside the skin.
-        val side = mean(after, 95, 270, 110, 290) / mean(before, 95, 270, 110, 290)
-        assertTrue("cheek shade $side", side < 0.985f)
+        // The hollow under the cheekbone, inside the skin.
+        val side = mean(after, 105, 247, 113, 255) / mean(before, 105, 247, 113, 255)
+        assertTrue("cheek shade $side", side < 0.97f)
     }
 }

@@ -108,14 +108,18 @@ class PortraitToolsTest {
     }
 
     @Test
-    fun contourShadesTheSidesLightsTheCentreAndStaysSubtle() {
+    fun contourShadesTheCheekHollowsLightsTheCentreAndStaysSubtle() {
         val before = portrait()
         val after = portrait()
         PortraitTools.apply(after, face, EditStep(EditTool.CONTOUR, 100))
-        val side = mean(after.g, 95, 270, 110, 290) / mean(before.g, 95, 270, 110, 290)
+        // Under the cheekbones, on the line from the ear toward the mouth corner.
+        val left = mean(after.g, 105, 247, 113, 255) / mean(before.g, 105, 247, 113, 255)
+        val right = mean(after.g, 287, 247, 295, 255) / mean(before.g, 287, 247, 295, 255)
         val centre = mean(after.g, 195, 200, 205, 230) / mean(before.g, 195, 200, 205, 230)
-        assertTrue("side $side", side < 0.985f && side > 1f - FaceTone.CONTOUR_SHADE - 0.01f)
-        assertTrue("centre $centre", centre > 1.01f && centre < 1f + FaceTone.CONTOUR_LIGHT + 0.01f)
+        assertTrue("left hollow $left", left < 0.97f && left > 0.85f)
+        assertTrue("right hollow $right", right < 0.97f && right > 0.85f)
+        assertEquals("both hollows alike", left, right, 0.01f)
+        assertTrue("centre $centre", centre > 1.01f && centre < 1.05f)
         assertEquals(mean(before.g, 360, 0, 400, 40), mean(after.g, 360, 0, 400, 40), 1e-5f)
     }
 

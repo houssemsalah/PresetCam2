@@ -84,6 +84,18 @@ class SegmentationRunner(private val context: Context, private val diagnostics: 
     }
 
     /**
+     * Drops what is kept for the last photo, so a short-lived bitmap (a face crop) that is then
+     * recycled can never be mistaken for a later one of the same size.
+     */
+    suspend fun forget() = lock.withLock {
+        key = null
+        raw.clear()
+        refined.clear()
+        ran.clear()
+        guide = null
+    }
+
+    /**
      * Probability maps (0..1) for [kinds] over the whole of [photo], at [guideSize]. Kinds whose
      * model isn't on the phone are left out, so the caller can say so.
      */
