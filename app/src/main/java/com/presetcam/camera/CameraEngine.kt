@@ -724,7 +724,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * ([awaitFramesInFlight]): unbinding aborts every queued request, and the Dec 25 phone run lost
      * bursts that way ("Burst frame failed (code 3) Camera is closed", from bind's unbindAll).
      */
-    private val framesInFlight = java.util.concurrent.atomic.AtomicInteger(0)
+    private val framesInFlight = com.presetcam.domain.InFlightFrames()
+
+    /** Unbinds every use case; burst frames still asked for will not be answered, so they are forgotten. */
+    private fun unbindEverything(cameraProvider: ProcessCameraProvider) {
+        cameraProvider.unbindAll()
+        val dropped = framesInFlight.reset()
+        if (dropped > 0) diagnostics.warn(TAG, "Unbind dropped $dropped burst frame(s) still in flight; counter reset")
+    }
 
     @Volatile
     private var heldRotation: Int? = null
@@ -1352,17 +1359,19 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     /** Lets burst frames already asked for arrive before the camera is unbound, for at most [FRAMES_IN_FLIGHT_WAIT_MS]. */
     private suspend fun awaitFramesInFlight() {
-        if (framesInFlight.get() <= 0) return
+        if (framesInFlight.inFlight <= 0) return
         val started = SystemClock.elapsedRealtime()
         val drained = withTimeoutOrNull(FRAMES_IN_FLIGHT_WAIT_MS) {
-            while (framesInFlight.get() > 0) delay(SETTLE_POLL_MS)
+            while (framesInFlight.inFlight > 0) delay(SETTLE_POLL_MS)
             true
         } ?: false
         val waited = SystemClock.elapsedRealtime() - started
         if (drained) {
             diagnostics.event(TAG, "Rebind waited $waited ms for burst frames in flight")
         } else {
-            diagnostics.warn(TAG, "Rebind after $waited ms with ${framesInFlight.get()} burst frame(s) still in flight")
+            // A frame the camera will never answer must not make every later restart wait too.
+            val dropped = framesInFlight.reset()
+            diagnostics.warn(TAG, "Rebind after $waited ms with $dropped burst frame(s) still in flight; counter reset")
         }
     }
 
@@ -1377,7 +1386,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         awaitFramesInFlight()
         val previous = camera
         previous?.let { clearOverrides(it) }
-        cameraProvider.unbindAll()
+        unbindEverything(cameraProvider)
         camera = null
         awaitClosed(previous)
         lastBindAt = SystemClock.elapsedRealtime()
@@ -1580,7 +1589,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             var acceptSmaller = !extras.snapshots
             while (attempts.isNotEmpty()) {
                 val stills = attempts.removeFirst()
-                cameraProvider.unbindAll()
+                unbindEverything(cameraProvider)
                 val recorderBuilder = Recorder.Builder()
                     .setQualitySelector(QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality)))
                 if (key.recorder.videoBitrate > 0) recorderBuilder.setTargetVideoEncodingBitRate(key.recorder.videoBitrate)
@@ -1686,7 +1695,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             lifecycleOwner,
         )
         return try {
-            cameraProvider.unbindAll()
+            unbindEverything(cameraProvider)
             val concurrent = cameraProvider.bindToLifecycle(listOf(main, second))
             val primary = concurrent.cameras.firstOrNull() ?: return null
             videoCapture = capture
@@ -2020,7 +2029,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             diagnostics.warn(TAG, "No camera lists ${height}p at $fps fps for slow motion")
             return false
         }
-        provider?.unbindAll()
+        provider?.let { unbindEverything(it) }
         levelHorizon(false)
         camera = null
         imageCapture = null
@@ -3785,9 +3794,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     ): android.net.Uri? = suspendCancellableCoroutine { cont ->
         val uris = mutableListOf<android.net.Uri>()
         var callbacks = 0
-        val answered = java.util.concurrent.atomic.AtomicBoolean(false)
-        fun answer() { if (answered.compareAndSet(false, true)) framesInFlight.decrementAndGet() }
-        framesInFlight.incrementAndGet()
+        val frame = framesInFlight.begin()
+        fun answer() = frame.answer()
         capture.takePicture(
             raw,
             jpeg,
@@ -3832,9 +3840,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         spillTo: java.io.File? = null,
     ): StackProcessor.Shot? = suspendCancellableCoroutine { cont ->
         val (expectedRotation, heldUpright) = uprightContext()
-        val answered = java.util.concurrent.atomic.AtomicBoolean(false)
-        fun answer() { if (answered.compareAndSet(false, true)) framesInFlight.decrementAndGet() }
-        framesInFlight.incrementAndGet()
+        val frame = framesInFlight.begin()
+        fun answer() = frame.answer()
         capture.takePicture(
             burstExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
@@ -4373,7 +4380,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val cameraProvider = provider ?: return@withLock false
             if (activeRecording != null || key.session.mode != CaptureMode.PHOTO) return@withLock false
             camera?.let { clearOverrides(it) }
-            cameraProvider.unbindAll()
+            unbindEverything(cameraProvider)
             imageCapture = null
             val ratio = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(
@@ -4567,7 +4574,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         activeRecording?.stop()
         activeRecording = null
         camera?.let { clearOverrides(it) }
-        provider?.unbindAll()
+        provider?.let { unbindEverything(it) }
         camera = null
         adaptiveDetail = null
         imageCapture = null

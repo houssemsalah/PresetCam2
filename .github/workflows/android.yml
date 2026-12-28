@@ -208,8 +208,10 @@ jobs:
           path: apks
 
       # One pre-release per version, holding the debug APK as a single file: tap it on the phone and
-      # install, no zip to extract. A new version gets a new release, so an older link keeps its APK;
-      # a push that keeps the version replaces only that version's own release.
+      # install, no zip to extract. A published version is never replaced: a push that keeps the
+      # version fails here and publishes nothing, so every link keeps the APK it was sent with
+      # (Houssem, Dec 25: every push with a feature or fix gets a new version; second review of
+      # 1.23.26: this step used to delete and recreate the release).
       - name: Publish the debug APK
         env:
           GH_TOKEN: ${{ github.token }}
@@ -221,7 +223,10 @@ jobs:
           FAST="Lumora-$VERSION.apk"
           cp apks/debug/app-debug.apk "$RUNNER_TEMP/$FILE"
           cp apks/fast/app-fast.apk "$RUNNER_TEMP/$FAST"
-          gh release delete "$TAG" --cleanup-tag --yes || true
+          if gh release view "$TAG" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::$TAG is already published. Raise versionName and versionCode in app/build.gradle.kts; an existing APK is never replaced."
+            exit 1
+          fi
           gh release create "$TAG" "$RUNNER_TEMP/$FAST" "$RUNNER_TEMP/$FILE" --prerelease --target "$GITHUB_SHA" \
             --title "Lumora $VERSION debug ($BRANCH)" \
             --notes "Install $FAST: the same app with debugging off, so merges and edits run several times faster. $FILE is the debug build, for tests. Both are built from $BRANCH at ${GITHUB_SHA::7} and install over each other. Every debug build from 0.10.0 on is signed with the same key and installs over the previous one. Builds older than 0.10.0 used a different key each time: uninstall those once first."
