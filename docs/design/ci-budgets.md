@@ -13,7 +13,7 @@ that breaks every one still goes green in CI and can be published. The phone's l
 | Slider preview, 30 fps, no frame over 66 ms | ENG-05 slider render 82 ms average | fails |
 | App start to live preview, 1.5 s | not measured by the self-test | unknown |
 | Java heap under 400 MB | peak 472 MB | fails |
-| Native growth over a run, 150 MB | 272 MB at the first case, 691 MB peak: +420 MB | fails |
+| Native growth over a run, 150 MB | 272 MB at the first case, 568 MB at the last: +297 MB (peak 691 MB) | fails |
 | No caught error or crash in a case | per case, already a case failure | enforced by the self-test |
 
 So the gate is not a formality: from the day it is on, release builds stop until these are fixed.

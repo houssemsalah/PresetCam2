@@ -192,8 +192,43 @@ jobs:
   # has [hold] is a build for the second review (docs/QUALITY_STANDARD.md, release process): it is
   # built and checked, and its APKs stay as this run's artifacts, but nothing is published until the
   # reviewer's findings are fixed and a commit without [hold] is pushed.
+  # Hard budgets (docs/QUALITY_STANDARD.md section 3, numbers in tools/perf/budgets.json): the checker's
+  # own tests, the standard and the JSON saying the same thing, and no budget loosened against the
+  # commit before this push. No Gradle, so it finishes in seconds. Design: docs/design/ci-budgets.md.
+  budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - name: Budget checker tests
+        run: python3 -I -m unittest discover -s tools/perf -p 'test_*.py' -v
+
+      - name: Standard and budgets.json agree
+        run: python3 -I tools/perf/check_budgets.py --doc docs/QUALITY_STANDARD.md
+
+      - name: No budget loosened
+        env:
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          BASE="${PR_BASE:-}"
+          if [ -z "$BASE" ] && [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then BASE="$BEFORE"; fi
+          if [ -z "$BASE" ]; then BASE=$(git rev-parse HEAD^); fi
+          git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BASE"
+          if ! git cat-file -e "$BASE:tools/perf/budgets.json" 2>/dev/null; then
+            echo "::notice title=Budgets::No tools/perf/budgets.json at $BASE, nothing to compare against"
+            exit 0
+          fi
+          git show "$BASE:tools/perf/budgets.json" > "$RUNNER_TEMP/budgets-before.json"
+          echo "Comparing with $BASE"
+          python3 -I tools/perf/check_budgets.py --no-loosen "$RUNNER_TEMP/budgets-before.json"
+
   publish:
-    needs: [unit-tests, lint, apks, release]
+    needs: [unit-tests, lint, apks, release, budgets]
     if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[hold]')
     runs-on: ubuntu-latest
     permissions:
