@@ -237,6 +237,62 @@ object ToneCurves {
         return out
     }
 
+    /**
+     * The tone curves split into the three stages the engine applies, in order: the profile's base
+     * curve on each channel (part of the profile's look), the parametric sliders and the "All" curve
+     * on brightness with the colour kept, then the Red, Green and Blue curves on their channel.
+     * The middle stage used to run on each channel too, so Lights and Darks moved hues (skin went
+     * pink, greens brown: Dec 25 review, 5/10). Null when every curve is straight.
+     */
+    fun parts(settings: DevelopSettings, profile: Profile = settings.profile, profileAmount: Float = settings[DevelopParam.PROFILE_AMOUNT] / 100f): CurveParts? {
+        val h = settings[DevelopParam.CURVE_HIGHLIGHTS] / 100f
+        val l = settings[DevelopParam.CURVE_LIGHTS] / 100f
+        val d = settings[DevelopParam.CURVE_DARKS] / 100f
+        val s = settings[DevelopParam.CURVE_SHADOWS] / 100f
+        val parametricOn = h != 0f || l != 0f || d != 0f || s != 0f
+        val base = profile.look.curve.takeIf { it.isNotEmpty() && profileAmount != 0f }
+        val curves = settings.curve
+        val master = curves.master.takeIf { it.size >= 2 }?.let { Spline(it) }
+        val channel = arrayOf(curves.red, curves.green, curves.blue).map { pts -> pts.takeIf { it.size >= 2 }?.let { Spline(it) } }
+        if (!parametricOn && base == null && master == null && channel.all { it == null }) return null
+        val split1 = settings[DevelopParam.CURVE_SPLIT_SHADOWS] / 100f
+        val split2 = settings[DevelopParam.CURVE_SPLIT_MIDTONES] / 100f
+        val split3 = settings[DevelopParam.CURVE_SPLIT_HIGHLIGHTS] / 100f
+        val pre = base?.let { b ->
+            val spline = Spline(tidy(b))
+            FloatArray(SIZE) { i -> val x = i / (SIZE - 1f); (x + (spline.at(x) - x) * profileAmount).coerceIn(0f, 1f) }
+        }
+        val tone = if (parametricOn || master != null) {
+            FloatArray(SIZE) { i ->
+                var y = i / (SIZE - 1f)
+                if (parametricOn) y = parametric(h, l, d, s, split1, split2, split3, y)
+                if (master != null) y = master.at(y)
+                y
+            }.also { if (curves.master.zipWithNext().all { (a, b) -> b.y >= a.y }) nonDecreasing(it) }
+        } else {
+            null
+        }
+        val post = if (channel.any { it != null }) {
+            FloatArray(SIZE * 3) { k -> val x = (k / 3) / (SIZE - 1f); channel[k % 3]?.at(x) ?: x }
+        } else {
+            null
+        }
+        return CurveParts(pre, tone, post)
+    }
+
+    private fun nonDecreasing(v: FloatArray) {
+        var top = 0f
+        for (i in v.indices) if (v[i] < top) v[i] = top else top = v[i]
+    }
+
+    /** [table] (one value per input) at [e], interpolated. */
+    fun sample1(table: FloatArray, e: Float): Float {
+        val t = e.coerceIn(0f, 1f) * (SIZE - 1)
+        val i0 = min(floor(t).toInt(), SIZE - 2)
+        val f = t - i0
+        return table[i0] + (table[i0 + 1] - table[i0]) * f
+    }
+
     private fun isRising(curves: PointCurves): Boolean =
         CurveChannel.entries.all { ch -> curves[ch].zipWithNext().all { (a, b) -> b.y >= a.y } }
 
@@ -258,4 +314,40 @@ object ToneCurves {
         val src = lut ?: IDENTITY
         return FloatArray(SIZE * 4) { i -> if (i % 4 == 3) 1f else src[(i / 4) * 3 + i % 4] }
     }
+}
+
+/**
+ * The three curve stages of [ToneCurves.parts]: [pre] and [tone] hold one value per input,
+ * [post] r, g, b for each input; a null stage is straight and skipped.
+ */
+class CurveParts(val pre: FloatArray?, val tone: FloatArray?, val post: FloatArray?) {
+    /** RGBA texels for a SIZE x 3 float texture: the base curve, the brightness curve, the channel curves. */
+    fun texels(): FloatArray {
+        val n = ToneCurves.SIZE
+        val out = FloatArray(n * 3 * 4)
+        for (i in 0 until n) {
+            val x = i / (n - 1f)
+            val p = pre?.get(i) ?: x
+            val t = tone?.get(i) ?: x
+            for (c in 0..2) {
+                out[i * 4 + c] = p
+                out[(n + i) * 4 + c] = t
+                out[(2 * n + i) * 4 + c] = post?.get(i * 3 + c) ?: x
+            }
+            out[i * 4 + 3] = 1f
+            out[(n + i) * 4 + 3] = 1f
+            out[(2 * n + i) * 4 + 3] = 1f
+        }
+        return out
+    }
+
+    /** Which stages are on, as bits: 1 base, 2 brightness, 4 channels. */
+    val stages: Int get() = (if (pre != null) 1 else 0) or (if (tone != null) 2 else 0) or (if (post != null) 4 else 0)
+
+    override fun equals(other: Any?): Boolean = other is CurveParts &&
+        (pre?.contentEquals(other.pre) ?: (other.pre == null)) &&
+        (tone?.contentEquals(other.tone) ?: (other.tone == null)) &&
+        (post?.contentEquals(other.post) ?: (other.post == null))
+
+    override fun hashCode(): Int = (pre?.contentHashCode() ?: 0) * 31 * 31 + (tone?.contentHashCode() ?: 0) * 31 + (post?.contentHashCode() ?: 0)
 }

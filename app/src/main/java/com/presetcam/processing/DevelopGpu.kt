@@ -8,6 +8,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.opengl.GLES30
+import com.presetcam.domain.develop.CurveParts
 import com.presetcam.domain.develop.DevelopAnalysis
 import com.presetcam.domain.develop.DevelopSelfCheck
 import com.presetcam.domain.develop.DevelopShaders
@@ -64,7 +65,7 @@ internal class DevelopGpu private constructor(
     private var hazeTex = 0
     private var edgeTex = 0
     private var curveTex = 0
-    private var curveKey: FloatArray? = null
+    private var curveKey: CurveParts? = null
 
     private var srcKey: Any? = null
     private var detailKey: Any? = null
@@ -146,11 +147,11 @@ internal class DevelopGpu private constructor(
             analysisKey = analysis
         }
 
-        val lut = u.curveLut ?: ToneCurves.IDENTITY
-        if (curveTex == 0 || !lut.contentEquals(curveKey)) {
+        val curves = u.curves ?: STRAIGHT_CURVES
+        if (curveTex == 0 || curves != curveKey) {
             deleteTextures(curveTex)
-            curveTex = texture(GLES30.GL_RGBA32F, GLES30.GL_RGBA, GLES30.GL_FLOAT, ToneCurves.SIZE, 1, floats(ToneCurves.texels(lut)))
-            curveKey = lut.copyOf()
+            curveTex = texture(GLES30.GL_RGBA32F, GLES30.GL_RGBA, GLES30.GL_FLOAT, ToneCurves.SIZE, 3, floats(curves.texels()))
+            curveKey = curves
             check("upload curve")
         }
 
@@ -536,6 +537,8 @@ internal class DevelopGpu private constructor(
     }
 
     companion object {
+        /** Bound when no curve is on, so the shader always has a table. */
+        private val STRAIGHT_CURVES = CurveParts(null, null, null)
         private const val EGL_OPENGL_ES3_BIT = 0x40
 
         /** Starts the GPU engine and checks it against the Kotlin reference. */

@@ -228,12 +228,11 @@ object DevelopKernel {
         for (i in 0..2) c[i] = c[i].coerceIn(0f, 1f)
 
         // 6b. Tone curves, on sRGB brightness where they are drawn.
-        val lut = u.curveLut
-        if (lut != null) {
-            for (i in 0..2) {
-                val e = ToneCurves.sample(lut, i, ColorMath.linearToSrgbExact(c[i]))
-                c[i] = ColorMath.srgbToLinearExact(e)
-            }
+        val curves = u.curves
+        if (curves != null) {
+            curves.pre?.let { t -> for (i in 0..2) c[i] = ColorMath.srgbToLinearExact(ToneCurves.sample1(t, ColorMath.linearToSrgbExact(c[i]))) }
+            curves.tone?.let { t -> brightnessCurve(t, c) }
+            curves.post?.let { t -> for (i in 0..2) c[i] = ColorMath.srgbToLinearExact(ToneCurves.sample(t, i, ColorMath.linearToSrgbExact(c[i]))) }
         }
 
         // 7. Colour: black and white or the colour mixer, vibrance and saturation, then grading.
@@ -440,8 +439,45 @@ object DevelopKernel {
      */
     const val MIX_LIFT: Float = 0.766f
 
+    /** Where [brightnessCurve] starts rolling the brightest channel off toward white. */
+    const val CURVE_KNEE: Float = 0.85f
+
+    /** Where [brightnessCurve] starts letting a colour fade toward white to reach a bright target. */
+    const val CURVE_WHITE_FROM: Float = 0.8f
+
     /** B&W mix: [lighten] with 2^(stops * MONO_LIFT) gives the old 2^stops on 18% grey. */
     const val MONO_LIFT: Float = 1.41f
+
+    /**
+     * The parametric and "All" curve [table] on the pixel's brightness, colour kept: every channel
+     * gets the gain the curve gives its luminance, so hue and saturation stay (per channel they
+     * moved: Lights and Darks turned skin pink and greens brown). A grey gets exactly the curve.
+     * Where the gain would push a colour's brightest channel past white, it eases off from
+     * [CURVE_KNEE] instead of clipping that channel. Only as the curve's target nears white
+     * (from [CURVE_WHITE_FROM]) does the colour fade toward white to reach it, since only white
+     * is that bright.
+     */
+    fun brightnessCurve(table: FloatArray, c: FloatArray) {
+        val y = ColorMath.luminance(c[0], c[1], c[2])
+        if (y <= MIN_LUM) {
+            val y0 = max(y, 0f)
+            val add = ColorMath.srgbToLinearExact(ToneCurves.sample1(table, ColorMath.linearToSrgbExact(y0))) - y0
+            for (i in 0..2) c[i] = (c[i] + add).coerceIn(0f, 1f)
+            return
+        }
+        val y2 = ColorMath.srgbToLinearExact(ToneCurves.sample1(table, ColorMath.linearToSrgbExact(min(y, 1f))))
+        val top = max(c[0], max(c[1], c[2]))
+        var gain = y2 / y
+        val v = gain * top
+        val knee = max(y2, CURVE_KNEE)
+        if (v > knee) gain = if (knee < 0.999f) (knee + (1f - knee) * tanh((v - knee) / (1f - knee))) / top else 1f / top
+        for (i in 0..2) c[i] = (c[i] * gain).coerceIn(0f, 1f)
+        val yc = ColorMath.luminance(c[0], c[1], c[2])
+        if (yc < y2 && yc < 1f) {
+            val t = ColorMath.smoothstep(CURVE_WHITE_FROM, 1f, y2) * (y2 - yc) / (1f - yc)
+            for (i in 0..2) c[i] += (1f - c[i]) * t
+        }
+    }
 
     /** Differences smaller than [floor] are reduced (squared), larger ones pass. */
     fun gate(d: Float, floor: Float): Float = if (abs(d) < floor) d * abs(d) / floor else d

@@ -161,6 +161,20 @@ object DevelopSelfCheck {
                 DevelopParam.BW_BLUE to -100f,
             ),
         ),
+        // The brightness curve stage at its ends, with a channel curve and a profile curve around it
+        // (Dec 25: Lights and Darks moved hues; they now run on brightness with the colour kept).
+        "curveStages" to DevelopSettings().with(
+            mapOf(
+                DevelopParam.CURVE_HIGHLIGHTS to 100f,
+                DevelopParam.CURVE_LIGHTS to 100f,
+                DevelopParam.CURVE_DARKS to -100f,
+                DevelopParam.CURVE_SHADOWS to 60f,
+            ),
+        ).with(
+            PointCurves.NONE
+                .with(CurveChannel.MASTER, listOf(CurvePoint(0.25f, 0.2f), CurvePoint(0.7f, 0.85f)))
+                .with(CurveChannel.BLUE, listOf(CurvePoint(0.5f, 0.56f))),
+        ).with(Profile.LANDSCAPE),
         // A film preset's Calibration, folded into the white balance matrix (R-054).
         "calibration" to DevelopSettings().with(
             mapOf(

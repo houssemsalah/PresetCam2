@@ -339,6 +339,8 @@ const float CLARITY_LIMIT = ${f(DevelopKernel.CLARITY_LIMIT)};
 const float EDGE_CALM_FROM = ${f(DevelopKernel.EDGE_CALM_FROM)};
 const float EDGE_CALM_TO = ${f(DevelopKernel.EDGE_CALM_TO)};
 const float CLARITY_DETAIL = ${f(DevelopKernel.CLARITY_DETAIL)};
+const float CURVE_KNEE = ${f(DevelopKernel.CURVE_KNEE)};
+const float CURVE_WHITE_FROM = ${f(DevelopKernel.CURVE_WHITE_FROM)};
 const float MIX_LIFT = ${f(DevelopKernel.MIX_LIFT)};
 const float MONO_LIFT = ${f(DevelopKernel.MONO_LIFT)};
 const float CLARITY_CALM_FROM = ${f(DevelopKernel.CLARITY_CALM_FROM)};
@@ -452,6 +454,9 @@ uniform vec3 uGradeH;
 uniform vec3 uGradeG;
 uniform vec3 uGradeZones;
 uniform int uCurveOn;
+uniform int uCurvePre;
+uniform int uCurveTone;
+uniform int uCurvePost;
 uniform sampler2D uCurve;
 
 out vec4 outColor;
@@ -743,23 +748,53 @@ vec3 grade(vec3 c) {
     return clamp(outC, 0.0, 1.0);
 }
 
-// The tone curves: one table per channel in a SIZE x 1 float texture, read on sRGB brightness.
-float curveTap(float e, int ch) {
+// The tone curves: a SIZE x 3 float texture (base curve, brightness curve, channel curves), read on sRGB brightness.
+float curveTap(float e, int ch, int row) {
     float t = clamp(e, 0.0, 1.0) * ${ToneCurves.SIZE - 1}.0;
     int i0 = min(int(floor(t)), ${ToneCurves.SIZE - 2});
     float f = t - float(i0);
-    vec4 a = texelFetch(uCurve, ivec2(i0, 0), 0);
-    vec4 b = texelFetch(uCurve, ivec2(i0 + 1, 0), 0);
+    vec4 a = texelFetch(uCurve, ivec2(i0, row), 0);
+    vec4 b = texelFetch(uCurve, ivec2(i0 + 1, row), 0);
     float av = ch == 0 ? a.r : (ch == 1 ? a.g : a.b);
     float bv = ch == 0 ? b.r : (ch == 1 ? b.g : b.b);
     return av + (bv - av) * f;
 }
 
-vec3 applyCurve(vec3 c) {
+vec3 curveRow(vec3 c, int row) {
     return vec3(
-        srgbToLinear(curveTap(linearToSrgb(c.r), 0)),
-        srgbToLinear(curveTap(linearToSrgb(c.g), 1)),
-        srgbToLinear(curveTap(linearToSrgb(c.b), 2)));
+        srgbToLinear(curveTap(linearToSrgb(c.r), 0, row)),
+        srgbToLinear(curveTap(linearToSrgb(c.g), 1, row)),
+        srgbToLinear(curveTap(linearToSrgb(c.b), 2, row)));
+}
+
+// DevelopKernel.brightnessCurve: the curve's gain on luminance for every channel, colour kept.
+vec3 brightnessCurve(vec3 c) {
+    float y = lum(c);
+    if (y <= MIN_LUM) {
+        float y0 = max(y, 0.0);
+        float add = srgbToLinear(curveTap(linearToSrgb(y0), 0, 1)) - y0;
+        return clamp(c + vec3(add), 0.0, 1.0);
+    }
+    float y2 = srgbToLinear(curveTap(linearToSrgb(min(y, 1.0)), 0, 1));
+    float top = max(c.r, max(c.g, c.b));
+    float gain = y2 / y;
+    float v = gain * top;
+    float knee = max(y2, CURVE_KNEE);
+    if (v > knee) gain = knee < 0.999 ? (knee + (1.0 - knee) * tanhSafe((v - knee) / (1.0 - knee))) / top : 1.0 / top;
+    c = clamp(c * gain, 0.0, 1.0);
+    float yc = lum(c);
+    if (yc < y2 && yc < 1.0) {
+        float t = sstep(CURVE_WHITE_FROM, 1.0, y2) * (y2 - yc) / (1.0 - yc);
+        c += (vec3(1.0) - c) * t;
+    }
+    return c;
+}
+
+vec3 applyCurve(vec3 c) {
+    if (uCurvePre == 1) c = curveRow(c, 0);
+    if (uCurveTone == 1) c = brightnessCurve(c);
+    if (uCurvePost == 1) c = curveRow(c, 2);
+    return c;
 }
 
 void main() {
@@ -1140,6 +1175,9 @@ vec4 $name(float gx, float gy) {
             v3("uGradeG", u.gradeGlobal[0], u.gradeGlobal[1], u.gradeGlobal[2]),
             v3("uGradeZones", u.gradeLow, u.gradeHigh, u.gradeWidth),
             i1("uCurveOn", u.curveOn),
+            i1("uCurvePre", u.curves?.pre != null),
+            i1("uCurveTone", u.curves?.tone != null),
+            i1("uCurvePost", u.curves?.post != null),
         )
     }
 

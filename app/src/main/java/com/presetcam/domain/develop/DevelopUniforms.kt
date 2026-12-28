@@ -202,9 +202,9 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
     val needClarity: Boolean = clarity != 0f
     val needDetail: Boolean = texture != 0f || sharpen > 0f
     val needCurve: Boolean = contrast != 0f || whites != 0f || blacks != 0f
-    /** The tone curves (profile base, parametric, point) as one table per channel, or null when straight. */
-    val curveLut: FloatArray? = ToneCurves.lut(settings)
-    val curveOn: Boolean = curveLut != null
+    /** The tone curves in their three stages (see [ToneCurves.parts]), or null when straight. */
+    val curves: CurveParts? = ToneCurves.parts(settings)
+    val curveOn: Boolean = curves != null
 
     val needChroma: Boolean = vibrance != 0f || saturation != 0f || mixOn || mono
 
