@@ -45,6 +45,27 @@ limit and does not mind Google, US hosting and Firebase files in the repo.
   reports" (on by default for his test builds, with a line saying what is sent).
 - R8 mapping files uploaded from CI for the release build, so stack traces are readable.
 
+### Added Dec 28 (supervisor's review)
+
+- **Sentry settings, fixed in code:** `sendDefaultPii = false` (no IP, no user, no device name);
+  `attachScreenshot` and `attachViewHierarchy` off; breadcrumbs kept only for the app's own log
+  lines, lifecycle and camera state, each passed through the same scrubber as messages (file
+  paths, `content://` addresses, coordinates and anything that looks like a name or address are
+  removed before the event leaves the phone), with network and user-interaction breadcrumbs off
+  (a tap breadcrumb can carry a button's text, a network one a URL with a file name). A unit test
+  feeds the scrubber photo paths, content addresses and EXIF GPS lines and checks none survive.
+- **The key and upload token are CI secrets**, never in the repository: the DSN goes into the fast
+  and release builds from a secret; the auth token for mapping uploads is used only by the release
+  job. The repository is public, so a key in it would let anyone send into his account.
+- **The account is his:** he chooses the service and region, makes the account and adds the two
+  secrets in GitHub's settings; nothing is set up for him.
+- **Errors that never crash are reported too**, because they are what testers meet: a failed
+  capture, a failed save, a camera that would not open or closed with an error, and an AI model
+  that failed to load, each sent once per session as a handled error with its stage and the
+  camera's error code. A `CancellationException` is never reported or swallowed: it is rethrown
+  (the static analysis found 26 catches that swallowed it; see `docs/design/static-analysis.md`),
+  so a closed screen never shows up as an error or keeps work running.
+
 ## How it is proven
 
 - An emulator test starts the library with a dummy key, triggers a test crash, a native crash and

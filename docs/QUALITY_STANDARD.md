@@ -47,9 +47,35 @@ status and proof, is kept in `requests-ledger.md` in the project folder; this fi
 | Long-exposure photo (night, tripod, astro, brackets), work after the last frame | 2.5 s | self-test capture cases |
 | Preview while a slider moves | 30 fps, no frame over 66 ms | self-test editor cases |
 | App start to live preview | 1.5 s | self-test and CI benchmark |
+| Beauty tool preview, each tool on a portrait | 66 ms per render | self-test portrait cases, tool by tool |
+| AI tool (denoise, eraser, heal, remove, lens blur), tap to result | 1.5 s | self-test AI cases |
+| AI 2x upscale, tap to result | 3.0 s | self-test AI cases |
+| AI 4x upscale, tap to result | 10 s | self-test AI cases |
+| AI model load, first use | 1.0 s | self-test AI cases |
 | Java heap | under 400 MB | diagnostics |
 | Native memory | must not grow over a run by more than 150 MB | diagnostics |
+| Native memory peak | at most 300 MB over its level at the first case | diagnostics and CI benchmark |
 | Caught error or crash during a case | none | the case fails |
+
+### Budget debt
+
+Breaks the app is known to have, measured on the 1.23.24 phone run (Dec 25), each owned by a line of
+the requests ledger. On the phone a break inside its recorded value shows as debt; a new break, or one
+worse than its debt, fails. Debt only shrinks: CI fails a commit that adds an entry for an existing
+budget or raises one (`tools/perf/budgets.json`, `"debt"`; `docs/design/ci-budgets.md`).
+
+| Measure | Cases in debt | Worst | Ledger |
+|---|---|---|---|
+| Plain photo, shutter to saved | 11 | 3905 ms (PRE-SHOT-09) | BD1 |
+| SMART / multi-frame photo, shutter to saved | 42 | 16793 ms (CAM-MODE-07) | BD2 |
+| Long-exposure photo (night, tripod, astro, brackets), work after the last frame | 2 | 10917 ms (PRE-SHOT-50) | BD3 |
+| Preview while a slider moves | 2 | 112 ms (ENG-05 slowest) | BD4 |
+| App start to live preview | 1 | not measured | BD5 |
+| Beauty tool preview, each tool on a portrait | 1 | 305 ms (POR-30) | BD8 |
+| AI model load, first use | 1 | not measured | BD9 |
+| Java heap | 1 | 472 MB (peak) | BD6 |
+| Native memory | 1 | 297 MB (first to last case) | BD7 |
+| Native memory peak | 1 | 420 MB (peak over the first case) | BD10 |
 
 Budgets are tightened as builds get faster, never loosened to make a build pass.
 

@@ -82,13 +82,35 @@ max_errors=${DETEKT_MAX_COMPILER_ERRORS:-0}
 echo "detekt: $errors compiler error(s) during analysis (allowed: $max_errors)"
 if [ "$errors" -gt "$max_errors" ] && [ "$code" -ne 1 ] && [ "$code" -ne 3 ]; then
   echo "::error title=detekt::$errors compiler errors during analysis: the classpath is incomplete, so the type-based rules cannot be trusted"
+  [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "detekt: tool error, $errors compiler errors: type-based rules unreliable" >> "$GITHUB_STEP_SUMMARY"
+  echo "DETEKT-STATUS tool error, $errors compiler errors"
   java -Xmx4g -jar "$JAR" "${args[@]}" --debug 2>&1 | grep -iE "error|unresolved" | sort | uniq -c | sort -rn | head -40 || true
   exit 1
 fi
+# The job summary says which of three things happened, so a broken tool never reads as findings to
+# fix (or the other way round): passed, new findings, or the tool itself failed.
+status() { [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "detekt: $1" >> "$GITHUB_STEP_SUMMARY"; echo "DETEKT-STATUS $1"; }
+case "$code" in
+  0) status "passed, no new findings" ;;
+  2) $create || status "failed, new findings (see the list above)" ;;
+  1) status "tool error, detekt crashed (exit 1): nothing was checked" ;;
+  3) status "tool error, invalid configuration (exit 3): nothing was checked" ;;
+  *) status "tool error, exit code $code: nothing was checked" ;;
+esac
 case "$code" in
   0) echo "detekt: no new findings." ;;
   2) if $create; then echo "detekt: baseline written to $BASELINE"; code=0
-     else echo "::error title=detekt::new findings, listed above and in $REPORTS/detekt.md"; fi ;;
+     else
+       echo "::error title=detekt::new findings, listed above and in $REPORTS/detekt.md"
+       # Their baseline ids, for a rule being turned on (the only case in which they may enter the
+       # baseline: tools/static/check_baselines.py); any other new finding is fixed in the code.
+       fresh="$REPORTS/baseline-with-new.xml"
+       if java -Xmx4g -jar "$JAR" "${args[@]/#$BASELINE/$fresh}" --create-baseline >/dev/null 2>&1 && [ -f "$fresh" ]; then
+         grep -o '<ID>[^<]*</ID>' "$fresh" | sort > "$REPORTS/ids-new.txt"
+         grep -o '<ID>[^<]*</ID>' "$BASELINE" | sort > "$REPORTS/ids-old.txt"
+         comm -23 "$REPORTS/ids-new.txt" "$REPORTS/ids-old.txt" | sed 's/^/NEW-BASELINE-ID /'
+       fi
+     fi ;;
   3) echo "::error title=detekt::config/detekt/detekt.yml is invalid" ;;
   *) echo "::error title=detekt::detekt failed with exit code $code" ;;
 esac

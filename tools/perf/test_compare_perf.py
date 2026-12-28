@@ -70,15 +70,23 @@ class Judge(unittest.TestCase):
         v = verdicts(perf({"jvm.tiny": (0.12, 0.01, 12.0)}), base)
         self.assertEqual("ok", v["jvm.tiny"].status)
 
-    def test_a_noisy_measure_gets_a_wider_tolerance_capped_at_25_percent(self) -> None:
+    def test_a_noisy_measure_gets_a_wider_tolerance_up_to_twice_its_start(self) -> None:
+        base = [perf({"jvm.noisy": (2.0, 0.035, 200.0)}) for _ in range(3)]
+        v = verdicts(perf({"jvm.noisy": (2.26, 0.035, 226.0)}), base)
+        self.assertAlmostEqual(0.14, v["jvm.noisy"].tolerance)
+        self.assertEqual("warn", v["jvm.noisy"].status)  # +13 %: inside 14 %, past half of it
+
+    def test_a_measure_noisier_than_twice_its_start_fails_as_too_noisy(self) -> None:
+        # 4 x 5 % = 20 % is over twice the JVM start of 8 %: not judged on a 20 % tolerance (L6).
         base = [perf({"jvm.noisy": (2.0, 0.05, 200.0)}) for _ in range(3)]
-        v = verdicts(perf({"jvm.noisy": (2.36, 0.05, 236.0)}), base)
-        self.assertAlmostEqual(0.20, v["jvm.noisy"].tolerance)
-        self.assertEqual("warn", v["jvm.noisy"].status)  # +18 %: inside 20 %, past half of it
-        very = [perf({"jvm.noisy": (2.0, 0.5, 200.0)}) for _ in range(3)]
-        v = verdicts(perf({"jvm.noisy": (2.6, 0.5, 260.0)}), very)
-        self.assertEqual(cp.MAX_TOLERANCE, v["jvm.noisy"].tolerance)
-        self.assertEqual("slower", v["jvm.noisy"].status)
+        v = verdicts(perf({"jvm.noisy": (2.0, 0.05, 200.0)}), base)
+        self.assertEqual("noisy", v["jvm.noisy"].status)
+        self.assertIn("too noisy", v["jvm.noisy"].note)
+
+    def test_a_count_with_no_tolerance_is_never_too_noisy(self) -> None:
+        base = [perf({"device.errors_and_crashes": (0.0, 0.5)})]
+        v = verdicts(perf({"device.errors_and_crashes": (0.0, 0.5)}), base)
+        self.assertEqual("ok", v["device.errors_and_crashes"].status)
 
     def test_a_rerun_that_is_not_slower_clears_a_one_off(self) -> None:
         current = perf({"jvm.merge": (2.3, 0.01, 230.0), "device.cold_start_to_preview_ms": (900.0, 0.02)})
@@ -171,6 +179,80 @@ class SameMachine(unittest.TestCase):
         cur = perf({"jvm.merge": (2.02, 0.01, 202.0)})
         out = {v.name: v for v in cp.judge(cur, self.fast_machine_history, cur, {}, base, base)}
         self.assertEqual("ok", out["jvm.merge"].status)
+
+
+class ThirdPairAndRelease(Quiet):
+    """L9: a third pair decides when the first two disagree; the last release has a fixed limit."""
+
+    @staticmethod
+    def one(v: float) -> dict:
+        return perf({"jvm.merge": (v, 0.01, v * 100.0)})
+
+    def run3(self, heads: list[float], bases: list[float], release: bool = False) -> cp.Verdict:
+        h, b = [self.one(v) for v in heads], [self.one(v) for v in bases]
+        b[0]["commit"] = "e" * 40
+        third = (h[2], b[2]) if len(heads) > 2 else (None, None)
+        out = cp.judge(h[0], [], h[1], {}, b[0], b[1], third[0], third[1], release)
+        return {v.name: v for v in out}["jvm.merge"]
+
+    def test_two_pairs_that_disagree_are_undecided(self) -> None:
+        v = self.run3([2.4, 2.02], [2.0, 2.0])
+        self.assertTrue(v.undecided)
+        self.assertNotEqual("slower", v.status)
+
+    def test_the_third_pair_confirms_a_slowdown(self) -> None:
+        v = self.run3([2.4, 2.02, 2.4], [2.0, 2.0, 2.0])
+        self.assertEqual("slower", v.status)
+        self.assertIn("2 of 3 pairs over", v.note)
+        self.assertFalse(v.undecided)
+
+    def test_the_third_pair_clears_a_noisy_round(self) -> None:
+        v = self.run3([2.4, 2.02, 2.01], [2.0, 2.0, 2.0])
+        self.assertNotEqual("slower", v.status)
+
+    def test_the_release_limit_does_not_widen_with_spread(self) -> None:
+        def noisy(v: float) -> dict:
+            return perf({"jvm.merge": (v, 0.03, v * 100.0)})  # 4 x 3 % = 12 %: under twice 8 %
+        h, b = [noisy(2.2), noisy(2.2)], [noisy(2.0), noisy(2.0)]
+        step = {v.name: v for v in cp.judge(h[0], [], h[1], {}, b[0], b[1])}["jvm.merge"]
+        rel = {v.name: v for v in cp.judge(h[0], [], h[1], {}, b[0], b[1], release=True)}["jvm.merge"]
+        self.assertNotEqual("slower", step.status)  # +10 % inside the widened 12 %
+        self.assertEqual("slower", rel.status)  # but over the cumulative 8 % against the release
+        self.assertIn("the last release", rel.note)
+
+    def test_needs_third_names_only_the_undecided_measures(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            files = []
+            for i, data in enumerate([perf({"jvm.a": (2.4, 0.01), "jvm.b": (2.4, 0.01)}),
+                                      perf({"jvm.a": (2.02, 0.01), "jvm.b": (2.4, 0.01)}),
+                                      perf({"jvm.a": (2.0, 0.01), "jvm.b": (2.0, 0.01)}),
+                                      perf({"jvm.a": (2.0, 0.01), "jvm.b": (2.0, 0.01)})]):
+                f = Path(d, f"{i}.json")
+                f.write_text(json.dumps(data))
+                files.append(str(f))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(0, cp.main(["needs-third", *files]))
+            self.assertEqual(["jvm.a"], out.getvalue().split())
+
+    def test_a_build_to_publish_fails_without_the_base(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            cur = Path(d, "perf.json")
+            cur.write_text(json.dumps(perf({"jvm.merge": (2.0, 0.01)}, passed=False)))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, cp.compare(cur, None, None, None, None, None, False))
+                self.assertEqual(1, cp.compare(cur, None, None, None, None, None, False, require_base=True))
+
+    def test_a_noisy_measure_fails_the_build(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            cur, hist = Path(d, "perf.json"), Path(d, "hist")
+            hist.mkdir()
+            cur.write_text(json.dumps(perf({"jvm.merge": (2.0, 0.06)}, passed=False)))
+            Path(hist, "00-x.json").write_text(json.dumps(perf({"jvm.merge": (2.0, 0.06)})))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(1, cp.compare(cur, hist, None, None, None, None, False))
+            self.assertIn("too noisy", out.getvalue())
 
 
 class OtherMachines(unittest.TestCase):

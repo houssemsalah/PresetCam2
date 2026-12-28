@@ -197,10 +197,11 @@ potential-bugs:
   MissingSuperCall: {active: true}
   NullCheckOnMutableProperty: {active: true}
   NullableToStringCall: {active: false}
-  # Off: all 841 findings were functions reading a constant declared lower in the same object,
-  # which is this code's layout and runs correctly. A property initializer that reads a property
-  # declared after it is the real bug, and the Kotlin compiler already rejects that one.
-  PropertyUsedBeforeDeclaration: {active: false}
+  # On since Dec 28 (supervisor's review): its 841 findings when turned on were all functions reading
+  # a constant declared lower in the same object, which runs correctly; they sit in the baseline,
+  # accepted once because the rule was off in every earlier version (tools/static/check_baselines.py),
+  # and may only shrink. Any new one fails, so the code no longer adds that layout.
+  PropertyUsedBeforeDeclaration: {active: true}
   UnconditionalJumpStatementInLoop: {active: true}
   UnnamedParameterUse: {active: false}
   UnnecessaryNotNullCheck: {active: true}

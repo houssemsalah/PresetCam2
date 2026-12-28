@@ -18,11 +18,20 @@ internal object Bench {
 
     /**
      * Raise when [calibrate] changes: results are compared only with earlier builds measured the
-     * same way (each measure's own version is raised when its input changes).
+     * same way (each measure's own version is raised when its input changes). 4: the benchmark JVM
+     * has a fixed 3 GB heap with a 2 GB young generation (app/build.gradle.kts), so a timed run starts
+     * on an empty young generation and no collection lands inside it; before, Gradle's default 512 MB
+     * test heap collected a different number of times in each run of the retouch benchmark.
      */
-    const val CALIBRATION_VERSION = 3
+    const val CALIBRATION_VERSION = 4
 
-    class Measure(val name: String, val version: Int, val ratios: DoubleArray, val millis: DoubleArray) {
+    class Measure(
+        val name: String,
+        val version: Int,
+        val ratios: DoubleArray,
+        val millis: DoubleArray,
+        val gcMillis: DoubleArray,
+    ) {
         val median: Double get() = median(ratios)
         val medianMs: Double get() = median(millis)
 
@@ -46,17 +55,20 @@ internal object Bench {
         }
         val ratios = DoubleArray(RUNS)
         val millis = DoubleArray(RUNS)
+        val gcMillis = DoubleArray(RUNS)
         for (i in 0 until RUNS) {
             val input = setup()
             settle()
             val calibration = calibrate()
+            val gcBefore = gcTimeMs()
             val start = System.nanoTime()
             work(input)
             val ms = (System.nanoTime() - start) / 1e6
+            gcMillis[i] = (gcTimeMs() - gcBefore).toDouble()
             millis[i] = ms
             ratios[i] = ms / calibration
         }
-        return Measure(name, version, ratios, millis).also { write(it) }
+        return Measure(name, version, ratios, millis, gcMillis).also { write(it) }
     }
 
     /**
@@ -84,6 +96,16 @@ internal object Bench {
 
     @Volatile private var sink: Float = 0f
 
+    /** Time the JVM has spent collecting garbage so far, all collectors: written per timed run, so a
+     *  noisy measure shows whether a collection inside the timing is the cause. The unit tests compile
+     *  against android.jar, which has no java.lang.management, so it is reached by reflection on the
+     *  JVM that runs them (the public interface's methods, not the beans' internal classes). */
+    private val gcBeans: List<Any> =
+        Class.forName("java.lang.management.ManagementFactory")
+            .getMethod("getGarbageCollectorMXBeans").invoke(null).let { it as List<*> }.filterNotNull()
+    private val collectionTime = Class.forName("java.lang.management.GarbageCollectorMXBean").getMethod("getCollectionTime")
+    private fun gcTimeMs(): Long = gcBeans.sumOf { (collectionTime.invoke(it) as Long).coerceAtLeast(0L) }
+
     /**
      * Collects the garbage of the setup and the run before, outside the timing: the retouch and
      * merge benchmarks allocate hundreds of MB, and a collection landing inside one timed run but
@@ -109,11 +131,16 @@ internal object Bench {
         file.writeText(
             String.format(
                 Locale.US,
-                "{\"name\":\"jvm.%s\",\"version\":\"c%d.v%d\",\"unit\":\"ratio\",\"median\":%.5f,\"spread\":%.5f,\"median_ms\":%.2f,\"ratios\":[%s],\"ms\":[%s]}\n",
-                m.name, CALIBRATION_VERSION, m.version, m.median, m.spread, m.medianMs, list(m.ratios), list(m.millis),
+                "{\"name\":\"jvm.%s\",\"version\":\"c%d.v%d\",\"unit\":\"ratio\",\"median\":%.5f,\"spread\":%.5f,\"median_ms\":%.2f,\"ratios\":[%s],\"ms\":[%s],\"gc_ms\":[%s]}\n",
+                m.name, CALIBRATION_VERSION, m.version, m.median, m.spread, m.medianMs, list(m.ratios), list(m.millis), list(m.gcMillis),
             ),
         )
-        println(String.format(Locale.US, "PERF jvm.%s median %.3f (%.1f ms), spread %.1f %%", m.name, m.median, m.medianMs, m.spread * 100))
+        println(
+            String.format(
+                Locale.US, "PERF jvm.%s median %.3f (%.1f ms), spread %.1f %%, garbage collection in the timed runs %.0f ms",
+                m.name, m.median, m.medianMs, m.spread * 100, m.gcMillis.sum(),
+            ),
+        )
     }
 
     private fun median(values: DoubleArray): Double {

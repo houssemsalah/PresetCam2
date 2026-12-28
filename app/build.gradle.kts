@@ -161,6 +161,12 @@ android {
                 test.outputs.upToDateWhen { false }
                 test.outputs.cacheIf { false }
                 test.maxParallelForks = 1
+                // A fixed heap with a young generation larger than any timed run allocates: Bench.settle()
+                // empties it before each run, so no collection lands inside the timing. Gradle's default
+                // 512 MB test heap collected a different number of times in each retouch run.
+                test.minHeapSize = "3g"
+                test.maxHeapSize = "3g"
+                test.jvmArgs("-Xmn2g", "-XX:+UseParallelGC", "-XX:-UseAdaptiveSizePolicy", "-XX:+AlwaysPreTouch")
             } else {
                 test.filter.excludeTestsMatching("com.presetcam.perf.*")
             }

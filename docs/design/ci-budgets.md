@@ -65,9 +65,42 @@ So the gate is not a formality: from the day it is on, release builds stop until
   `Process.getStartElapsedRealtime()` to the existing first-frame event, and export it in the
   self-test. Until then the phone row reads "not measured" and the release gate box stays open.
 
+## Added Dec 28 (supervisor's review, L7)
+
+- **Beauty, tool by tool.** `beauty_tool_preview`: each portrait case (`POR-..`) on its own, the
+  engine's render for the slider preview (`render_ms`) at most 66 ms, the slider's frame budget,
+  since a Beauty slider drags like any other. One slow tool cannot hide in an average: on 1.23.24
+  every tool was 2 to 53 ms except Relight, 305 ms.
+- **AI tools.** `ai_tool_result`: denoise, eraser, heal, remove and lens blur, tap to result
+  (`timingsMs.render`) at most 1.5 s (1.23.24: 127 to 1302 ms). The upscales have their own rows,
+  `ai_upscale_2x` 3.0 s and `ai_upscale_4x` 10 s (1.23.24: 2.4 s and 9.0 s), set at the measured
+  time with about 10 % room so that they hold today's speed and tighten as the models get faster.
+- **AI model load.** `ai_model_load`: at most 1.0 s on first use. The self-test does not record it
+  yet (`metrics.model_load_ms` on the AI case that loads a model): it reads "not measured" and is
+  debt until the hub logs it.
+- **Native peak.** `native_peak_over_start`: the highest native heap of the run over its level at
+  the first case, at most 300 MB, beside first-to-last growth. Growth misses memory a capture takes
+  and gives back; the peak is what the system kills a camera app for. 300 MB holds an 8-frame
+  12 MP YUV burst (about 145 MB), the merged 12 MP output (48 MB), the JPEG encode and about 100 MB
+  of room; the tiled merge needs no full-size accumulators. 1.23.24: 272 MB at the first case,
+  691 MB at PRE-SHOT-41, so +420 MB. On CI the device benchmark measures it too
+  (`device.native_peak_over_start_mb`); its CI ceiling stays unset until its first numbers are in.
+- **Budget debt.** A budget the app breaks today cannot be left failing every phone check (a gate
+  that is always red is read past) or loosened (a budget that moves to the build is no budget).
+  `budgets.json` lists the debt case by case: budget, case, the value measured (rounded up), the
+  date and the ledger line that owns the fix (BD1 to BD10, one per budget). On the phone a break
+  inside its recorded debt is shown as **debt**, with its ledger line, and does not fail the run; a
+  break in a case with no debt, or worse than its debt, fails. The table was seeded once, from the
+  1.23.24 phone run (63 entries); from then on the `budgets` job fails a commit that adds an entry
+  for an existing budget, raises one, re-adds one that was paid off, or removes the table. A new
+  budget may come with its own debt in the commit that adds it. The standard's section 3 shows a
+  summary row per budget in debt (cases, worst, ledger lines), checked against `budgets.json`.
+
 ## How it is proven
 
-- The checker run on the 1.23.24 export must fail with the breaches in the table above.
+- The checker run on the 1.23.24 export must fail with the breaches in the table above (before the
+  debt table); with it, it shows 63 breaks as debt and fails on any case made slower than its debt
+  (unit tests `Debt`, `DebtShrinks`, `StandardDebt`, `ToolBudgets`).
 - A deliberate `[hold]` commit that adds a 2 s sleep before the plain save path must fail the CI
   ceiling and the slowdown check; a commit that keeps a 200 MB array alive in the app must fail
   the heap budget. Both are reverted after the failing runs are recorded here.
