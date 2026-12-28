@@ -32,21 +32,41 @@ and start-up benchmarks on every build that flag any build slower than the last.
   frames. Device (`PerfBenchmarkTest` plus `tools/perf/run-device-benchmarks.sh`, on the emulator):
   `cold_start_to_preview_ms` (launch intent to the engine's "First frame", 5 cold starts),
   `plain_shutter_to_saved_ms` (5 shots), `smart_shutter_to_saved_ms` and `smart_merge_ms`
-  (5 shots; the test fails if the planner did not merge, so the number is never a plain photo's),
-  `slider_render_ms` (15 develop steps on a preview-sized image), `java_heap_peak_mb`,
-  `native_growth_mb` and `errors_and_crashes`.
+  (9 shots; the test fails if the planner did not merge, so the number is never a plain photo's),
+  `slider_render_ms` (15 develop steps on a preview-sized image, with the camera stopped as in the
+  editor), `java_heap_peak_mb`, `native_growth_mb`, `native_peak_over_start_mb` (the highest native
+  heap after the camera opened, over its level then: the memory a capture takes and gives back,
+  which first-to-last growth misses and which is what ends in an out-of-memory kill on a phone)
+  and `errors_and_crashes`.
+- **What the emulator's numbers are for.** The emulator draws with SwiftShader, on the processor:
+  its slider and merge times are several times the phone's and its GPU paths are not the phone's
+  GPU. So they are used only to see a build get slower than another on the same machine, never as
+  a measure of the phone's speed; the phone's own numbers are the self-test's, against the phone
+  budgets (`docs/design/ci-budgets.md`).
 - **The fast build.** The device benchmarks run against the fast APK (`-PtestBuildType=fast`, so the
   test APK targets it); the script refuses a debuggable APK. In the full emulator suite, on the
   debug build, `PerfBenchmarkTest` skips itself.
 - **Noise control.** JVM: 3 warm-up and 9 timed runs, garbage collected outside the timing, each
   timed run divided by a calibration workload timed right before it in the same process, so a
   faster or slower runner cancels out; the median ratio and its spread (IQR / median) are kept.
+  The benchmark JVM has a fixed 3 GB heap with a 2 GB young generation (parallel collector, no
+  adaptive sizing, pages touched at start): the collection before each timed run empties the young
+  generation, and no timed run allocates enough to fill it, so no collection lands inside the
+  timing. Under Gradle's default 512 MB test heap the retouch benchmark (hundreds of MB per run)
+  was collected a different number of times in each run: its tolerance sat at the 25 % cap on the
+  first same-machine run. Each run's collection time inside the timing is written (`gc_ms`) and
+  printed, so a noisy measure shows whether that is the cause.
   Device: both APKs compiled ahead of time right after install (a fresh emulator otherwise compiles
   the app in the background and the first round ran up to 23 % slower), one untimed warm-up shot
-  per mode, then the median of the timed ones.
-- **Two rounds.** Every measure is taken twice in the same run (two Gradle runs; two instrument
-  runs on one emulator). A measure fails only when both rounds are slower than the reference, so
-  one noisy round never fails a build and a real slowdown still fails on its first push.
+  per mode, a garbage collection before each shot (Smart merges took either about 2.0 or about
+  2.6 s on one build, as a collection landed in them or not: spread 6.5 to 24.7 %), and the slider
+  renders with the camera stopped (the emulator's camera draws its 3D scene on the same processor;
+  with it running the renders varied 15 to 23 %); then the median of the timed ones.
+- **Two rounds, and a third when they disagree.** Every measure is taken twice in the same run (two
+  Gradle runs; two instrument runs on one emulator). A measure fails when both rounds are slower
+  than the reference. When exactly one is, the job runs a third pair (base, then this build:
+  `tools/perf/needs-third.sh` lists the measures in doubt) and two of three decide, so a single
+  noisy round neither fails a build nor lets a real slowdown through as "not confirmed".
 - **Why the reference runs on the same machine.** The first design compared each build with the
   median of earlier builds' results, on the theory that the calibration cancels the runner's speed.
   The first runs showed it does not: on two consecutive builds with unchanged processing code, the
@@ -76,15 +96,27 @@ and start-up benchmarks on every build that flag any build slower than the last.
   `tools/perf/baseline-branches.txt`. A result that cannot be downloaded or read fails the job
   rather than leaving a measure without a reference.
 - **Verdict per measure.** Fails when slower than the reference by more than its tolerance and an
-  absolute floor, in both rounds. Tolerance = min(25 %, max(start, 4 x the median spread of the
-  four rounds, or of the reference runs in the fallback)); start and floor: JVM 8 % and 5 ms, device times 15 % and 50 ms, memory 15 % and
-  10 MB, error count 0. Over half the tolerance is a warning. A measure that disappears fails.
+  absolute floor, in both rounds (or two of three). Tolerance = max(start, 4 x the median spread of
+  the rounds, or of the reference runs in the fallback), and it may grow only to twice the start:
+  a measure whose 4 x spread is over twice its start fails as **too noisy** (supervisor, L6), since
+  a benchmark that cannot see a slowdown of its own tolerance hides it; the fix is in the benchmark,
+  not a wider tolerance. Start and floor: JVM 8 % and 5 ms, device times 15 % and 50 ms, memory
+  15 % and 10 MB, error count 0 (never noisy). Over half the tolerance is a warning. A measure that
+  disappears fails. The report shows each measure's spread.
+- **Against the last release when publishing** (supervisor, L5/L9). Each step is judged against
+  the build before it, so ten builds each 5 % slower would pass one by one. A push that publishes
+  (no `[hold]`) therefore takes as its base the last release (the highest `apk-*` tag, once a
+  release has the benchmarks), run on the same machine in the same order, and judges it with the
+  cumulative limit: the start tolerance fixed, never widened by spread (JVM 8 %, device 15 %), and
+  only the slowdowns accepted since that release (entries of `accepted.json` that the release did
+  not have). A push that publishes also fails when the base did not run: nothing is published
+  without a same-machine comparison. `[hold]` pushes keep the newest passed build as their base.
 - **Absolute ceilings** from `tools/perf/budgets.json` are checked on the same numbers (item 9).
 - **Accepted slowdowns.** Only an entry added in this push to `tools/perf/accepted.json` (measure,
   largest change, reason) lets a measure be slower, by at most that change. It never lifts a ceiling.
-- **Jobs.** `perf-base` names the base; `perf-jvm` and `perf-device` measure in parallel; `perf`
-  compares and checks the ceilings; `publish` needs `perf`. The report is in the job summary and
-  the artifact.
+- **Jobs.** `perf-base` names the base (and whether it is the last release); `perf-jvm` and
+  `perf-device` measure in parallel; `perf` compares and checks the ceilings; `publish` needs
+  `perf`. The report is in the job summary and the artifact.
 
 ## How it is proven
 

@@ -110,7 +110,15 @@ jobs:
             kind="${pair%%:*}"; path="${pair#*:}"; out="$RUNNER_TEMP/history-$kind"
             n=$(tools/ci/file-versions.sh "$path" "$out")
             echo "$path: comparing with $n earlier version(s)"
-            python3 -I tools/static/check_baselines.py --kind "$kind" "$path" $(find "$out" -type f | sort)
+            configs=()
+            if [ "$kind" = detekt ]; then
+              # A rule turned on in this commit (off in every earlier detekt.yml) may bring its findings once.
+              cfg="$RUNNER_TEMP/history-detekt-config"
+              m=$(tools/ci/file-versions.sh config/detekt/detekt.yml "$cfg")
+              echo "config/detekt/detekt.yml: $m earlier version(s)"
+              configs=(--config config/detekt/detekt.yml --earlier-configs $(find "$cfg" -type f | sort))
+            fi
+            python3 -I tools/static/check_baselines.py --kind "$kind" "$path" $(find "$out" -type f | sort) "${configs[@]}"
           done
 
       - name: Lint
@@ -257,21 +265,43 @@ jobs:
       actions: read
     outputs:
       sha: ${{ steps.base.outputs.sha }}
+      release: ${{ steps.base.outputs.release }}
     steps:
       - uses: actions/checkout@v5
 
+      # The base: for a build that will be published, the last release (so slow drift over many
+      # builds is held to the cumulative limit, L5/L9), once a release has the benchmarks; otherwise
+      # the newest build that passed.
       - name: Earlier results and the build to run beside this one
         id: base
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[hold]') }}
         run: |
           set -u
           python3 -I tools/perf/compare_perf.py fetch --out "$RUNNER_TEMP/perf-baselines" $(bash tools/perf/branch-args.sh) || exit 1
           sha=$(python3 -I tools/perf/compare_perf.py newest "$RUNNER_TEMP/perf-baselines")
+          release=false
+          if [ "$PUBLISH" = true ]; then
+            tag=$(git ls-remote --tags origin 'refs/tags/apk-[0-9]*' | sed -E 's#.*refs/tags/##; s#\^\{\}$##' | sort -uV | tail -1)
+            if [ -n "$tag" ]; then
+              rsha=$(git ls-remote origin "refs/tags/$tag^{}" | cut -f1)
+              [ -n "$rsha" ] || rsha=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
+              if gh api "repos/$GITHUB_REPOSITORY/contents/tools/perf/run-jvm-benchmarks.sh?ref=$rsha" >/dev/null 2>&1; then
+                echo "Last release: $tag (${rsha:0:7}), which has the benchmarks: it is the base"
+                sha=$rsha
+                release=true
+              else
+                echo "Last release: $tag (${rsha:0:7}), from before the benchmarks: the newest passed build is the base"
+              fi
+            fi
+          fi
           # A re-run of this same commit has nothing to compare itself with on the same machine.
           [ "$sha" = "$GITHUB_SHA" ] && sha=""
           echo "Base build: ${sha:-none}"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v5
         with:
@@ -310,6 +340,8 @@ jobs:
           fi
 
       - name: JVM benchmarks, two rounds of this build and two of the base
+        env:
+          RELEASE: ${{ needs.perf-base.outputs.release }}
         run: bash tools/perf/run-jvm-benchmarks.sh
 
       - uses: actions/upload-artifact@v5
@@ -400,6 +432,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           PERF_OUT: perf-device
+          RELEASE: ${{ needs.perf-base.outputs.release }}
         with:
           api-level: "37.2"
           target: google_apis
@@ -453,11 +486,19 @@ jobs:
       - name: Compare with the base, earlier builds and the CI ceilings
         env:
           BASE_SHA: ${{ needs.perf-base.outputs.sha }}
+          RELEASE: ${{ needs.perf-base.outputs.release }}
+          PUBLISH: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[hold]') }}
         run: |
           set -u
           P="$RUNNER_TEMP/perf"
           mkdir -p "$P/baselines"
-          git show HEAD^:tools/perf/accepted.json > "$P/accepted-before.json" 2>/dev/null || echo '{"accepted": []}' > "$P/accepted-before.json"
+          # Accepted slowdowns count from the reference on: the commit before this push, or against
+          # the last release, every entry added since that release.
+          if [ "$RELEASE" = true ] && git fetch --no-tags --depth=1 origin "$BASE_SHA" 2>/dev/null; then
+            git show "$BASE_SHA:tools/perf/accepted.json" > "$P/accepted-before.json" 2>/dev/null || echo '{"accepted": []}' > "$P/accepted-before.json"
+          else
+            git show HEAD^:tools/perf/accepted.json > "$P/accepted-before.json" 2>/dev/null || echo '{"accepted": []}' > "$P/accepted-before.json"
+          fi
           python3 -I tools/perf/compare_perf.py collect raw/jvm/round1 raw/device/round1 --out "$P/perf.json" || exit 1
           python3 -I tools/perf/compare_perf.py collect raw/jvm/round2 raw/device/round2 --out "$P/confirm.json" || exit 1
           base=()
@@ -471,7 +512,19 @@ jobs:
               [ ${#dirs[@]} -gt 0 ] && python3 -I tools/perf/compare_perf.py collect "${dirs[@]}" --commit "$BASE_SHA" --out "$P/base-round$r.json"
             done
             [ -f "$P/base-round1.json" ] && [ -f "$P/base-round2.json" ] && base=(--base "$P/base-round1.json" --base-confirm "$P/base-round2.json")
+            # The third pair, where a half ran one because its first two pairs disagreed.
+            dirs=(); bdirs=()
+            for half in jvm device; do
+              if [ -d "raw/$half/round3" ] && [ -d "raw/$half/base-round3" ]; then dirs+=("raw/$half/round3"); bdirs+=("raw/$half/base-round3"); fi
+            done
+            if [ ${#dirs[@]} -gt 0 ] && [ ${#base[@]} -gt 0 ]; then
+              python3 -I tools/perf/compare_perf.py collect "${dirs[@]}" --out "$P/round3.json" &&
+                python3 -I tools/perf/compare_perf.py collect "${bdirs[@]}" --commit "$BASE_SHA" --out "$P/base-round3.json" &&
+                base+=(--third "$P/round3.json" --base-third "$P/base-round3.json")
+            fi
+            [ "$RELEASE" = true ] && base+=(--release)
           fi
+          [ "$PUBLISH" = true ] && base+=(--require-base)
           ok=0
           python3 -I tools/perf/compare_perf.py compare "$P/perf.json" --confirm "$P/confirm.json" --baselines "$P/baselines" \
             "${base[@]}" --accepted tools/perf/accepted.json --accepted-before "$P/accepted-before.json" --report "$P/report.md" --mark-passed || ok=1
@@ -496,6 +549,8 @@ jobs:
             ${{ runner.temp }}/perf/confirm.json
             ${{ runner.temp }}/perf/base-round1.json
             ${{ runner.temp }}/perf/base-round2.json
+            ${{ runner.temp }}/perf/round3.json
+            ${{ runner.temp }}/perf/base-round3.json
             ${{ runner.temp }}/perf/report.md
             ${{ runner.temp }}/perf/ceilings.md
           if-no-files-found: warn

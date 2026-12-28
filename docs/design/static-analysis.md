@@ -32,6 +32,10 @@ the phone runs out of memory (1.23.24: native memory grew 420 MB over one self-t
      the CLI with the app's compiled classpath, which Gradle writes to a file, so the analysis sees
      the same types the compiler does. The alpha is safe as a gate because it fails closed: a
      crash or config error fails the build (exit codes 1 and 3), only findings (2) are judged.
+     The job summary names which of three it was (supervisor's review): "passed", "failed, new
+     findings", or "tool error" (crash, invalid configuration, or compiler errors during analysis,
+     which leave the type-based rules resolving nothing), so a broken tool is never read as code to
+     fix, and a run where nothing was checked is never read as clean.
    - **LeakCanary 2.14 in the debug build**, with `leakcanary-android-instrumentation` in the
      emulator tests: `DetectLeaksAfterTestSuccess` on the screen tests, so a screen, view model,
      bitmap or camera object kept alive after its screen closes fails that test with the reference
@@ -59,9 +63,13 @@ the phone runs out of memory (1.23.24: native memory grew 420 MB over one self-t
   own lookup of the same serializer, with the same type, on the same line. detekt runs on the copy
   with its root as base path, so paths in reports and the baseline read as the real files. A call it
   rewrites wrongly or misses stays a compiler error and fails the job. `PropertyUsedBeforeDeclaration`
-  is off: its 841 findings were all functions reading a constant declared lower in the same object,
-  which runs correctly; the real bug (an initializer reading a property declared after it) is
-  already a compiler error ("variable 'b' must be initialized", checked with this detekt build).
+  is on (since Dec 28, supervisor's review): its 841 findings were all functions reading a constant
+  declared lower in the same object, which runs correctly, so they go in the baseline rather than
+  the rule being off; any new one fails. A baseline may only shrink, with one exception the check
+  enforces: findings of a rule that every earlier version of `detekt.yml` had explicitly off may
+  enter it in the commit that turns the rule on (`check_baselines.py --config --earlier-configs`).
+  When detekt finds new findings, `run-detekt.sh` prints their baseline ids (`NEW-BASELINE-ID`) for
+  that one case; any other new finding is fixed in the code.
   Maven Central refused CI downloads (HTTP 429), so the script falls back to Google's mirror of
   Central, checks the same SHA-256 and caches the jar between runs. LeakCanary 2.14 is a `debugImplementation`
   (the fast and release builds do not contain it); the 14 emulator tests that open the app have an
@@ -101,7 +109,8 @@ build thread, which owns the app code.
 | DoubleMutabilityForCollection | 1 | CurvePanel: `var` holding a mutable list; harmless |
 | CastNullableToNonNullableType | 1 | MainActivity: a crash if the cast value is ever null; check |
 
-`PropertyUsedBeforeDeclaration` (841 findings) is off, for the reason in detekt.yml. The light
+`PropertyUsedBeforeDeclaration` (841 findings) was off when this was measured; it is now on, with
+its findings in the baseline (above). The light
 analysis measured earlier had 175 SwallowedException; full analysis resolves more catch types and
 reports 131.
 

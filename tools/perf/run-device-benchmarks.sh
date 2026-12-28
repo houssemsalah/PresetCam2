@@ -12,7 +12,8 @@
 # emulator in the order base, this, this, base, so compare_perf.py can compare each round of this
 # build with the base round next to it (GitHub's machines differ too much for anything else).
 # Results: $OUT/round1, round2 and, when the base ran both times, base-round1 and base-round2, one
-# device.<measure>.json each. Exit 1 when this build fails; a base that fails only means no
+# device.<measure>.json each. When a measure's two pairs disagree, a third pair (base-round3, then
+# round3: the base is still installed) decides by two out of three. Exit 1 when this build fails; a base that fails only means no
 # same-machine comparison, and says so.
 set -uo pipefail
 
@@ -159,6 +160,20 @@ if $base; then
   if ! { install "$BASE_FAST_APK" "$BASE_TEST_APK" && measure base-round2 2; }; then
     echo "::warning title=Benchmarks::the base build's second round did not run, so no same-machine comparison"
     rm -rf "$OUT/base-round1" "$OUT/base-round2"
+    base=false
+  fi
+fi
+if $base; then
+  undecided=$(bash tools/perf/needs-third.sh "$OUT") || { echo "::error title=Benchmarks::could not read the rounds"; exit 1; }
+  if [ -n "$undecided" ]; then
+    echo "The two pairs disagree on: $undecided; running a third pair"
+    if measure base-round3 3; then
+      install "$FAST_APK" "$TEST_APK" || { echo "::error title=Benchmarks::could not install this build"; exit 1; }
+      run_this round3 3
+    else
+      echo "::warning title=Benchmarks::the base build's third round did not run; the two pairs stand"
+      rm -rf "$OUT/base-round3"
+    fi
   fi
 fi
 

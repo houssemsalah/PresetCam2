@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.os.Debug
 import android.os.SystemClock
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -99,7 +100,13 @@ class PerfBenchmarkTest {
             smart.mapNotNull { it.mergeMs?.toDouble() }.takeIf { it.size == smart.size }?.let { write("smart_merge_ms", "ms", it) }
                 ?: run { problems += "the app reported no merge time for some Smart photos" }
 
+            // The editor works with the camera stopped, as in the app: the emulator's camera renders its
+            // 3D scene on the same processor, and with it running the renders varied 15 to 23 %.
+            scenario.moveToState(Lifecycle.State.CREATED)
+            pause(2000)
             write("slider_render_ms", "ms", sliderRenders())
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            waitFor("camera ready again", 60_000) { camera().uiState.value.cameraReady }
 
             memory.mark()
             val countsAfter = camera().diagnosticsCounts.value
@@ -112,6 +119,7 @@ class PerfBenchmarkTest {
         }
         write("java_heap_peak_mb", "MB", listOf(memory.javaPeakMb))
         write("native_growth_mb", "MB", listOf(memory.nativeGrowthMb))
+        write("native_peak_over_start_mb", "MB", listOf(memory.nativePeakOverStartMb))
         assertTrue(problems.joinToString("; "), problems.isEmpty())
     }
 
@@ -127,6 +135,9 @@ class PerfBenchmarkTest {
 
     private fun shoot(): Shot {
         waitFor("camera ready to shoot", 60_000) { camera().uiState.value.cameraReady && !camera().uiState.value.busy }
+        // The garbage of the shot before is collected now, not during this one's merge: Smart merges
+        // took either about 2.0 or about 2.6 s on the same build, as a collection landed in them or not.
+        Runtime.getRuntime().gc()
         pause(SETTLE_MS)
         val before = camera().uiState.value.lastCapture
         val started = SystemClock.elapsedRealtime()
@@ -186,9 +197,17 @@ class PerfBenchmarkTest {
         @Volatile private var javaPeak = 0L
         @Volatile private var nativeFirst = -1L
         @Volatile private var nativeLast = 0L
+        @Volatile private var nativePeak = 0L
 
         val javaPeakMb: Double get() = javaPeak / MB
         val nativeGrowthMb: Double get() = (nativeLast - nativeFirst.coerceAtLeast(0L)) / MB
+
+        /**
+         * The highest native heap seen after the camera opened, over its level then. Growth from the first
+         * mark to the last misses memory that a capture takes and gives back; on the phone that peak is the
+         * one that ends in an out-of-memory kill (1.23.24: 271 MB at start, 691 MB during a pre-shot burst).
+         */
+        val nativePeakOverStartMb: Double get() = if (nativeFirst < 0) 0.0 else (nativePeak - nativeFirst).coerceAtLeast(0L) / MB
 
         fun start() {
             running.set(true)
@@ -204,7 +223,13 @@ class PerfBenchmarkTest {
         fun mark() {
             sample()
             val native = Debug.getNativeHeapAllocatedSize()
-            if (nativeFirst < 0) nativeFirst = native else nativeLast = native
+            if (nativeFirst < 0) {
+                nativeFirst = native
+                nativePeak = native
+            } else {
+                nativeLast = native
+                if (native > nativePeak) nativePeak = native
+            }
         }
 
         fun stop() {
@@ -217,6 +242,10 @@ class PerfBenchmarkTest {
             val rt = Runtime.getRuntime()
             val used = rt.totalMemory() - rt.freeMemory()
             if (used > javaPeak) javaPeak = used
+            if (nativeFirst >= 0) {
+                val native = Debug.getNativeHeapAllocatedSize()
+                if (native > nativePeak) nativePeak = native
+            }
         }
 
         private companion object {
@@ -281,11 +310,13 @@ class PerfBenchmarkTest {
     private companion object {
         /** Raise when what is measured changes, so the comparison starts again from this build. */
         // 2: the APKs are compiled ahead of time before measuring, and Smart takes 5 shots.
-        const val VERSION = 2
+        // 3: a garbage collection before each shot, 9 Smart shots, slider renders with the camera
+        //    stopped, and the native peak over the start.
+        const val VERSION = 3
         const val PLAIN_PRESET = "builtin.daily"
         const val SMART_PRESET = "builtin.smart_photo"
         const val PLAIN_TRIES = 5
-        const val SMART_TRIES = 5
+        const val SMART_TRIES = 9
         const val SETTLE_MS = 1500L
         // A short poll: the wall time is press to the first poll that sees the photo saved.
         const val POLL_MS = 20L

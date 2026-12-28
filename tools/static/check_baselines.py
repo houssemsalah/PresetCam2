@@ -7,7 +7,14 @@ So the current baseline may hold only entries that were in every earlier version
 removed once (because the code was fixed) can never come back, and nothing new can be added.
 
     check_baselines.py --kind lint   app/lint-baseline.xml     earlier/*.xml
-    check_baselines.py --kind detekt config/detekt/baseline.xml earlier/*.xml
+    check_baselines.py --kind detekt config/detekt/baseline.xml earlier/*.xml \
+        [--config config/detekt/detekt.yml --earlier-configs earlier-configs/*.yml]
+
+One exception, for detekt only: when a rule is turned on that every earlier version of detekt.yml
+had off, the findings it brings may enter the baseline in that commit (they were in the code before;
+the rule only starts looking now). From the next commit on, that rule's entries may only shrink like
+the rest. A rule is "off before" only if every earlier config says `active: false` for it; a rule an
+earlier config does not name counts as on (detekt's default for most rules), so no entry slips in.
 
 Exit 0 when the current baseline is within every earlier version, 1 when it is not or a file
 cannot be read. With no earlier versions the current file is the first one and is accepted.
@@ -21,6 +28,7 @@ go down too.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -60,6 +68,48 @@ def detekt_entries(path: Path) -> Counter[Key]:
 
 READERS = {"lint": lint_entries, "detekt": detekt_entries}
 
+RULE_INLINE = re.compile(r"^  ([A-Za-z]+):\s*\{[^}]*\bactive:\s*(true|false)\b")
+RULE_BLOCK = re.compile(r"^  ([A-Za-z]+):\s*$")
+ACTIVE_LINE = re.compile(r"^    active:\s*(true|false)\b")
+
+
+def detekt_rules(text: str) -> dict[str, bool]:
+    """Rule name to its 'active' value in a detekt.yml (rules sit two spaces in, under their rule set)."""
+    rules: dict[str, bool] = {}
+    pending: str | None = None
+    for line in text.splitlines():
+        if line.lstrip().startswith("#") or not line.strip():
+            continue
+        m = RULE_INLINE.match(line)
+        if m:
+            rules[m.group(1)] = m.group(2) == "true"
+            pending = None
+            continue
+        m = RULE_BLOCK.match(line)
+        if m:
+            pending = m.group(1)
+            continue
+        m = ACTIVE_LINE.match(line)
+        if m and pending:
+            rules[pending] = m.group(1) == "true"
+            pending = None
+            continue
+        if not line.startswith("    "):
+            pending = None
+    return rules
+
+
+def newly_on(now: dict[str, bool], earlier: list[dict[str, bool]]) -> set[str]:
+    """Rules on now that every earlier config had explicitly off."""
+    if not earlier:
+        return set()
+    return {rule for rule, on in now.items() if on and all(cfg.get(rule) is False for cfg in earlier)}
+
+
+def rule_of(key: Key) -> str:
+    """The rule of a detekt baseline entry: its id starts with the rule name and a colon."""
+    return key[-1].split(":", 1)[0]
+
 
 def allowed(earlier: list[Counter[Key]]) -> Counter[Key]:
     """What every earlier version agrees on: each entry at its lowest count."""
@@ -69,12 +119,14 @@ def allowed(earlier: list[Counter[Key]]) -> Counter[Key]:
     return result
 
 
-def problems(current: Counter[Key], earlier: list[Counter[Key]]) -> list[str]:
+def problems(current: Counter[Key], earlier: list[Counter[Key]], seeding: set[str] | None = None) -> list[str]:
     if not earlier:
         return []
     limit = allowed(earlier)
     out = []
     for key, count in sorted(current.items()):
+        if seeding and rule_of(key) in seeding:
+            continue
         if count > limit[key]:
             extra = count - limit[key]
             where = " | ".join(part for part in key if part)
@@ -87,15 +139,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--kind", choices=sorted(READERS), required=True)
     parser.add_argument("current", type=Path)
     parser.add_argument("earlier", type=Path, nargs="*")
+    parser.add_argument("--config", type=Path, help="detekt.yml now (detekt only)")
+    parser.add_argument("--earlier-configs", type=Path, nargs="*", default=[], help="every earlier detekt.yml")
     args = parser.parse_args(argv)
     read = READERS[args.kind]
     try:
         current = read(args.current)
         earlier = [read(p) for p in args.earlier]
+        seeding: set[str] = set()
+        if args.kind == "detekt" and args.config:
+            seeding = newly_on(detekt_rules(args.config.read_text(encoding="utf-8")),
+                               [detekt_rules(p.read_text(encoding="utf-8")) for p in args.earlier_configs])
     except (OSError, ET.ParseError, ValueError) as e:
         print(f"::error title=Baseline unreadable::{e}")
         return 1
-    found = problems(current, earlier)
+    for rule in sorted(seeding):
+        n = sum(c for k, c in current.items() if rule_of(k) == rule)
+        print(f"::notice title=detekt rule turned on::{rule} is on in this commit and was off in every earlier "
+              f"detekt.yml: its {n} baseline entries are accepted once, and may only shrink from the next commit on")
+    found = problems(current, earlier, seeding)
     total = sum(current.values())
     if found:
         for line in found:

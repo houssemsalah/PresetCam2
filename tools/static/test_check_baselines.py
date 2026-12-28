@@ -96,5 +96,39 @@ class Baselines(unittest.TestCase):
         self.assertEqual(cb.main(["--kind", "detekt", cur, old]), 0)
 
 
+OFF = "style:\n  PropertyUsedBeforeDeclaration: {active: false}\n  MagicNumber:\n    active: true\n"
+ON = "style:\n  PropertyUsedBeforeDeclaration: {active: true}\n  MagicNumber:\n    active: true\n"
+PUBD = "PropertyUsedBeforeDeclaration:A.kt$A$fun f()"
+MAGIC = "MagicNumber:A.kt$A$42"
+
+
+class RuleTurnedOn(Baselines):
+    def run_detekt(self, current: list[str], earlier: list[list[str]], config: str, earlier_configs: list[str]) -> int:
+        cur = self.file("current.xml", detekt_xml(*current))
+        old = [self.file(f"old{i}.xml", detekt_xml(*ids)) for i, ids in enumerate(earlier)]
+        cfg = self.file("detekt.yml", config)
+        olds = [self.file(f"old{i}.yml", c) for i, c in enumerate(earlier_configs)]
+        return cb.main(["--kind", "detekt", cur, *old, "--config", cfg, "--earlier-configs", *olds])
+
+    def test_reads_inline_and_block_rules(self) -> None:
+        self.assertEqual({"PropertyUsedBeforeDeclaration": False, "MagicNumber": True}, cb.detekt_rules(OFF))
+
+    def test_a_rule_turned_on_brings_its_findings_into_the_baseline_once(self) -> None:
+        self.assertEqual(0, self.run_detekt([MAGIC, PUBD], [[MAGIC]], ON, [OFF]))
+
+    def test_its_entries_shrink_like_the_rest_from_the_next_commit(self) -> None:
+        self.assertEqual(1, self.run_detekt([MAGIC, PUBD, PUBD + "2"], [[MAGIC], [MAGIC, PUBD]], ON, [OFF, ON]))
+
+    def test_other_rules_still_may_not_grow_in_that_commit(self) -> None:
+        self.assertEqual(1, self.run_detekt([MAGIC, MAGIC + "2", PUBD], [[MAGIC]], ON, [OFF]))
+
+    def test_a_rule_an_earlier_config_did_not_name_counts_as_on(self) -> None:
+        unnamed = "style:\n  MagicNumber:\n    active: true\n"
+        self.assertEqual(1, self.run_detekt([MAGIC, PUBD], [[MAGIC]], ON, [unnamed]))
+
+    def test_a_rule_still_off_cannot_take_entries(self) -> None:
+        self.assertEqual(1, self.run_detekt([MAGIC, PUBD], [[MAGIC]], OFF, [OFF]))
+
+
 if __name__ == "__main__":
     unittest.main()

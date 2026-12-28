@@ -15,10 +15,6 @@ import check_budgets as cb
 # checks the live standard and budgets.json with --doc and --no-loosen.
 FIXTURE_BUDGETS = Path(__file__).resolve().parent / "testdata" / "budgets.json"
 FIXTURE_STANDARD = Path(__file__).resolve().parent / "testdata" / "standard.md"
-# The tests judge frozen copies, so they test the checker, not today's numbers: the CI budgets job
-# checks the live standard and budgets.json with --doc and --no-loosen.
-FIXTURE_BUDGETS = Path(__file__).resolve().parent / "testdata" / "budgets.json"
-FIXTURE_STANDARD = Path(__file__).resolve().parent / "testdata" / "standard.md"
 
 
 def case(cid: str, total: int | None = None, frames: int | None = None, merge: bool = False,
@@ -239,12 +235,244 @@ class CommandLine(Quiet):
         with tempfile.TemporaryDirectory() as d:
             good = Path(d) / "good.json"
             good.write_text(json.dumps(good_run()))
-            self.assertEqual(cb.main(["--phone", str(good)]), 0)
+            self.assertEqual(cb.main(["--budgets", str(FIXTURE_BUDGETS), "--phone", str(good)]), 0)
             bad_run = good_run()
             bad_run["results"][0] = case("CAM-01", total=5000)
             bad = Path(d) / "bad.json"
             bad.write_text(json.dumps(bad_run))
-            self.assertEqual(cb.main(["--phone", str(bad)]), 1)
+            self.assertEqual(cb.main(["--budgets", str(FIXTURE_BUDGETS), "--phone", str(bad)]), 1)
+
+
+# ---------------------------------------------------------------------------------------------
+# L7: Beauty and AI tools, model load, native peak, and the budget debt
+
+TOOL_BUDGETS = [
+    {"id": "beauty_tool_preview", "doc_measure": "Beauty tool preview, each tool on a portrait",
+     "doc_budget": "66 ms per render", "phone": {"max_ms": 66}, "ci": None},
+    {"id": "ai_tool_result", "doc_measure": "AI tool, tap to result", "doc_budget": "1.5 s",
+     "phone": {"max_ms": 1500}, "ci": None},
+    {"id": "ai_upscale_2x", "doc_measure": "AI 2x upscale", "doc_budget": "3.0 s", "phone": {"max_ms": 3000}, "ci": None},
+    {"id": "ai_upscale_4x", "doc_measure": "AI 4x upscale", "doc_budget": "10 s", "phone": {"max_ms": 10000}, "ci": None},
+    {"id": "ai_model_load", "doc_measure": "AI model load", "doc_budget": "1.0 s", "phone": {"max_ms": 1000}, "ci": None},
+    {"id": "native_peak_over_start", "doc_measure": "Native memory peak", "doc_budget": "300 MB",
+     "phone": {"max_mb": 300}, "ci": {"measure": "device.native_peak_over_start_mb", "max": None}},
+]
+
+
+def tool_budgets() -> dict:
+    budgets = cb.load_budgets(FIXTURE_BUDGETS)
+    for b in copy.deepcopy(TOOL_BUDGETS):
+        budgets[b["id"]] = b
+    return budgets
+
+
+def tool_case(cid: str, actual: str, render: float | None = None, render_ms: float | None = None, **metrics) -> dict:
+    c = case(cid, **metrics)
+    c["actual"] = actual
+    if render is not None:
+        c["timingsMs"]["render"] = render
+    if render_ms is not None:
+        c["metrics"]["render_ms"] = render_ms
+    return c
+
+
+def tool_run() -> dict:
+    run = good_run()
+    run["results"] += [
+        tool_case("POR-01", "Smooth at 55 on 1 face(s): change 2.8", render=80, render_ms=27),
+        tool_case("POR-30", "Relight at 50 on 1 face(s): change 8.6", render=120, render_ms=60),
+        tool_case("AI-01", "AI denoise ran in 432 ms, change 4.2", render=1300, render_ms=432, model_load_ms=400),
+        tool_case("AI-02", "AI 2x detail ran in 2085 ms, change 4.9", render=2400),
+        tool_case("AI-03", "AI 4x detail ran in 8593 ms, change 6.5", render=9000),
+        tool_case("AI-05", "Heal painted at 100: change 72.7 inside", render=130),
+    ]
+    return run
+
+
+def debt_entry(budget: str, where: str, value: float | None, ledger: str = "BD1") -> dict:
+    return {"budget": budget, "where": where, "value": value, "unit": "ms", "since": "2026-12-25", "ledger": ledger}
+
+
+def as_debt(*entries: dict) -> dict:
+    return {(e["budget"], e["where"]): e for e in entries}
+
+
+class ToolBudgets(unittest.TestCase):
+    def setUp(self) -> None:
+        self.budgets = tool_budgets()
+
+    def test_a_run_within_the_tool_budgets_passes(self) -> None:
+        report = cb.check_phone(tool_run(), self.budgets)
+        self.assertFalse(report.failed, report.render())
+
+    def test_each_beauty_tool_is_judged_on_its_own_render(self) -> None:
+        run = tool_run()
+        run["results"][-5]["metrics"]["render_ms"] = 305
+        report = cb.check_phone(run, self.budgets)
+        self.assertEqual({("beauty_tool_preview", "POR-30")}, {(f.budget, f.where) for f in report.findings if not f.ok})
+
+    def test_a_beauty_case_without_a_render_time_is_not_met(self) -> None:
+        run = tool_run()
+        del run["results"][-6]["metrics"]["render_ms"]
+        self.assertIn("beauty_tool_preview", broken(cb.check_phone(run, self.budgets)))
+
+    def test_the_upscales_have_their_own_budgets(self) -> None:
+        run = tool_run()
+        run["results"][-3]["timingsMs"]["render"] = 3100  # 2x over 3 s
+        run["results"][-2]["timingsMs"]["render"] = 9900  # 4x under 10 s
+        self.assertEqual({"ai_upscale_2x"}, broken(cb.check_phone(run, self.budgets)))
+
+    def test_an_ai_tool_over_its_budget_breaks_it(self) -> None:
+        run = tool_run()
+        run["results"][-1]["timingsMs"]["render"] = 1600
+        self.assertEqual({"ai_tool_result"}, broken(cb.check_phone(run, self.budgets)))
+
+    def test_a_model_load_that_is_not_recorded_is_not_met(self) -> None:
+        run = tool_run()
+        del run["results"][-4]["metrics"]["model_load_ms"]
+        self.assertEqual({"ai_model_load"}, broken(cb.check_phone(run, self.budgets)))
+
+    def test_native_peak_is_the_highest_level_over_the_first_case(self) -> None:
+        run = tool_run()
+        run["results"][1]["metrics"]["memory_native_mb"] = 300 + 301  # first case is at 300
+        report = cb.check_phone(run, self.budgets)
+        self.assertEqual({"native_peak_over_start"}, broken(report))
+        run["results"][1]["metrics"]["memory_native_mb"] = 300 + 300
+        self.assertFalse(cb.check_phone(run, self.budgets).failed)
+
+    def test_no_ai_case_is_a_problem(self) -> None:
+        run = tool_run()
+        run["results"] = [r for r in run["results"] if not r["id"].startswith("AI-")]
+        self.assertTrue(cb.check_phone(run, self.budgets).failed)
+
+
+class Debt(unittest.TestCase):
+    def setUp(self) -> None:
+        self.budgets = tool_budgets()
+
+    def slow_run(self) -> dict:
+        run = tool_run()
+        run["results"][0] = case("CAM-01", total=1400)
+        run["results"][-5]["metrics"]["render_ms"] = 305
+        return run
+
+    def test_a_break_inside_its_debt_does_not_fail_but_shows(self) -> None:
+        debt = as_debt(debt_entry("plain_photo_save", "CAM-01", 1400), debt_entry("beauty_tool_preview", "POR-30", 305, "BD8"))
+        report = cb.check_phone(self.slow_run(), self.budgets, debt)
+        self.assertFalse(report.failed, report.render())
+        self.assertIn("| debt |", report.render())
+        self.assertIn("BD8", report.render())
+
+    def test_a_break_worse_than_its_debt_fails(self) -> None:
+        debt = as_debt(debt_entry("plain_photo_save", "CAM-01", 1300), debt_entry("beauty_tool_preview", "POR-30", 305))
+        report = cb.check_phone(self.slow_run(), self.budgets, debt)
+        self.assertEqual({"plain_photo_save"}, broken(report))
+        self.assertIn("worse than its recorded debt", report.render())
+
+    def test_a_new_break_in_another_case_fails(self) -> None:
+        debt = as_debt(debt_entry("plain_photo_save", "CAM-09", 5000), debt_entry("beauty_tool_preview", "POR-30", 305))
+        self.assertEqual({"plain_photo_save"}, broken(cb.check_phone(self.slow_run(), self.budgets, debt)))
+
+    def test_not_measured_debt_fails_once_measured_over_the_budget(self) -> None:
+        debt = as_debt(debt_entry("ai_model_load", "run", None, "BD9"))
+        run = tool_run()
+        del run["results"][-4]["metrics"]["model_load_ms"]
+        self.assertFalse(cb.check_phone(run, self.budgets, debt).failed)
+        run = tool_run()
+        run["results"][-4]["metrics"]["model_load_ms"] = 1400
+        report = cb.check_phone(run, self.budgets, debt)
+        self.assertEqual({"ai_model_load"}, broken(report))
+
+    def test_paid_and_shrunk_debt_is_pointed_out(self) -> None:
+        debt = as_debt(debt_entry("plain_photo_save", "CAM-01", 2000), debt_entry("beauty_tool_preview", "POR-30", 305),
+                       debt_entry("plain_photo_save", "CAM-02", 1500))
+        text = cb.check_phone(self.slow_run(), self.budgets, debt).render()
+        self.assertIn("can go down to it", text)
+
+    def test_the_live_debt_has_a_date_and_a_ledger_line_for_every_entry(self) -> None:
+        debt = cb.load_debt()
+        self.assertIsNotNone(debt)
+        for key, e in debt.items():
+            self.assertTrue(str(e["ledger"]).startswith("BD"), key)
+            self.assertTrue(e["since"].startswith("2026-"), key)
+
+    def test_an_entry_without_a_ledger_line_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            data = json.loads(FIXTURE_BUDGETS.read_text())
+            data["debt"] = [{"budget": "java_heap", "where": "peak", "value": 450, "since": "2026-12-25", "ledger": ""}]
+            p = Path(d, "b.json")
+            p.write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                cb.load_debt(p)
+
+
+class DebtShrinks(unittest.TestCase):
+    def setUp(self) -> None:
+        self.old = cb.load_budgets(FIXTURE_BUDGETS)
+        self.debt = as_debt(debt_entry("plain_photo_save", "CAM-01", 1400), debt_entry("java_heap", "peak", 470))
+
+    def test_the_first_table_seeds_the_debt(self) -> None:
+        self.assertFalse(cb.check_debt_shrinks([(self.old, None)], self.old, self.debt).failed)
+
+    def test_unchanged_lower_and_removed_entries_pass(self) -> None:
+        lower = copy.deepcopy(self.debt)
+        lower[("plain_photo_save", "CAM-01")]["value"] = 1200
+        del lower[("java_heap", "peak")]
+        self.assertFalse(cb.check_debt_shrinks([(self.old, self.debt)], self.old, lower).failed)
+
+    def test_a_raised_entry_fails(self) -> None:
+        raised = copy.deepcopy(self.debt)
+        raised[("java_heap", "peak")]["value"] = 480
+        self.assertTrue(cb.check_debt_shrinks([(self.old, self.debt)], self.old, raised).failed)
+
+    def test_a_new_entry_for_an_existing_budget_fails(self) -> None:
+        more = copy.deepcopy(self.debt)
+        more[("plain_photo_save", "CAM-02")] = debt_entry("plain_photo_save", "CAM-02", 1100)
+        self.assertTrue(cb.check_debt_shrinks([(self.old, self.debt)], self.old, more).failed)
+
+    def test_paid_off_debt_cannot_come_back(self) -> None:
+        paid = copy.deepcopy(self.debt)
+        del paid[("java_heap", "peak")]
+        history = [(self.old, self.debt), (self.old, paid)]
+        self.assertTrue(cb.check_debt_shrinks(history, self.old, self.debt).failed)
+
+    def test_a_new_budget_comes_with_its_debt(self) -> None:
+        new = tool_budgets()
+        more = copy.deepcopy(self.debt)
+        more[("beauty_tool_preview", "POR-30")] = debt_entry("beauty_tool_preview", "POR-30", 305, "BD8")
+        self.assertFalse(cb.check_debt_shrinks([(self.old, self.debt)], new, more).failed)
+
+    def test_removing_the_table_fails(self) -> None:
+        self.assertTrue(cb.check_debt_shrinks([(self.old, self.debt)], self.old, None).failed)
+
+
+class StandardDebt(unittest.TestCase):
+    def doc(self, rows: str) -> str:
+        text = FIXTURE_STANDARD.read_text(encoding="utf-8")
+        table = ("\n### Budget debt\n\n| Measure | Cases in debt | Worst | Ledger |\n|---|---|---|---|\n" + rows + "\n")
+        anchor = "\nBudgets are tightened"
+        self.assertIn(anchor, text)
+        return text.replace(anchor, table + anchor, 1)
+
+    def setUp(self) -> None:
+        self.budgets = cb.load_budgets(FIXTURE_BUDGETS)
+        self.debt = as_debt(debt_entry("plain_photo_save", "CAM-01", 1400), debt_entry("plain_photo_save", "CAM-02", 1200),
+                            debt_entry("java_heap", "peak", 470, "BD6"))
+
+    def test_a_matching_debt_table_passes(self) -> None:
+        text = self.doc("| Plain photo, shutter to saved | 2 | 1400 ms (CAM-01) | BD1 |\n| Java heap | 1 | 470 MB (peak) | BD6 |")
+        report = cb.check_doc(text, self.budgets, self.debt)
+        self.assertFalse(report.failed, report.render())
+
+    def test_a_wrong_count_or_missing_row_is_caught(self) -> None:
+        text = self.doc("| Plain photo, shutter to saved | 1 | 1400 ms (CAM-01) | BD1 |\n| Java heap | 1 | 470 MB (peak) | BD6 |")
+        self.assertTrue(cb.check_doc(text, self.budgets, self.debt).failed)
+        text = self.doc("| Plain photo, shutter to saved | 2 | 1400 ms (CAM-01) | BD1 |")
+        self.assertTrue(cb.check_doc(text, self.budgets, self.debt).failed)
+
+    def test_no_debt_table_with_debt_is_caught(self) -> None:
+        text = FIXTURE_STANDARD.read_text(encoding="utf-8")
+        self.assertTrue(cb.check_doc(text, self.budgets, self.debt).failed)
 
 
 if __name__ == "__main__":

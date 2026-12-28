@@ -201,12 +201,31 @@ def newest(d: Path) -> int:
 @dataclass
 class Verdict:
     name: str
-    status: str  # ok, warn, slower, new, accepted, gone
+    status: str  # ok, warn, slower, noisy, new, accepted, gone, unmatched
     current: float
     baseline: float | None
     change: float | None
     tolerance: float
     note: str = ""
+    # Same machine only: the pairs (this round against the base round next to it) disagreed, so a
+    # third pair decides (run-jvm-benchmarks.sh and run-device-benchmarks.sh run one).
+    undecided: bool = False
+
+
+def _tolerance(kind: dict[str, Any], spreads: list[float], fixed: bool) -> tuple[float, bool]:
+    """The tolerance of a measure and whether it is too noisy to judge.
+
+    Tolerance starts at the kind's value and grows to 4x the median spread of the rounds, but only up
+    to twice the start (L6, supervisor Dec 28): a measure noisier than that is not judged on a wider
+    tolerance, it fails as too noisy, because a benchmark that cannot see its own budget's slowdowns
+    hides them. FIXED (the cumulative limit against the last release) never grows.
+    """
+    start = kind["tolerance"]
+    noise = 4.0 * statistics.median(spreads) if spreads else 0.0
+    noisy = start > 0 and noise > 2.0 * start
+    if fixed:
+        return start, noisy
+    return min(MAX_TOLERANCE, max(start, noise)), noisy
 
 
 def _load_baselines(d: Path | None) -> list[dict[str, Any]]:
@@ -242,15 +261,28 @@ def _accepted(current: Path | None, before: Path | None) -> dict[str, dict[str, 
     return new
 
 
-def _same_machine(name: str, m: dict[str, Any], confirm: dict[str, Any] | None, base: dict[str, Any] | None,
-                  base_confirm: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]] | None:
-    """The base build's two rounds and this build's second round of NAME, when all were taken the same way."""
-    if base is None or base_confirm is None or confirm is None:
-        return None
-    parts = [confirm["measures"].get(name), base["measures"].get(name), base_confirm["measures"].get(name)]
-    if any(x is None or x.get("version") != m.get("version") for x in parts):
-        return None
-    return parts[0], parts[1], parts[2]
+def _same_machine(name: str, m: dict[str, Any], rounds: list[dict[str, Any] | None],
+                  base_rounds: list[dict[str, Any] | None]) -> list[tuple[dict[str, Any], dict[str, Any]]] | None:
+    """The pairs (this build's round, the base round next to it) of NAME taken the same way, or None.
+
+    ROUNDS are this build's rounds 2 and 3 (round 1 is M), BASE_ROUNDS the base's rounds 1 to 3. The
+    first two pairs are required; the third counts only when both of its rounds have the measure.
+    """
+    mine = [m, *rounds]
+    pairs = []
+    for i, (cur_run, base_run) in enumerate(zip(mine, base_rounds)):
+        if cur_run is None or base_run is None:
+            if i < 2:
+                return None
+            continue
+        cur = cur_run if i == 0 else cur_run["measures"].get(name)
+        ref = base_run["measures"].get(name)
+        if cur is None or ref is None or cur.get("version") != m.get("version") or ref.get("version") != m.get("version"):
+            if i < 2:
+                return None
+            continue
+        pairs.append((cur, ref))
+    return pairs
 
 
 def _over(cur: dict[str, Any], ref: dict[str, Any], kind: dict[str, Any], tolerance: float) -> tuple[bool, float, float]:
@@ -274,30 +306,54 @@ def _verdict(name: str, over: bool, change: float, floor_delta: float, cur: floa
     return Verdict(name, "ok", cur, base_value, change, tolerance, note)
 
 
-def _judge_same_machine(name: str, m: dict[str, Any], pair: tuple[dict[str, Any], dict[str, Any], dict[str, Any]],
-                        kind: dict[str, Any], accepted: dict[str, dict[str, Any]], base: dict[str, Any] | None) -> Verdict:
-    cm, b1, b2 = pair
-    spreads = [x.get("spread", 0.0) for x in (m, cm, b1, b2)]
-    tolerance = min(MAX_TOLERANCE, max(kind["tolerance"], 4.0 * statistics.median(spreads)))
-    over1, change1, floor1 = _over(m, b1, kind, tolerance)
-    over2, change2, floor2 = _over(cm, b2, kind, tolerance)
+def _judge_same_machine(name: str, pairs: list[tuple[dict[str, Any], dict[str, Any]]], kind: dict[str, Any],
+                        accepted: dict[str, dict[str, Any]], base: dict[str, Any] | None, release: bool) -> Verdict:
+    m, b1 = pairs[0]
+    spreads = [x.get("spread", 0.0) for pair in pairs for x in pair]
+    tolerance, noisy = _tolerance(kind, spreads, fixed=release)
+    results = [_over(cur, ref, kind, tolerance) for cur, ref in pairs]
+    overs = [r[0] for r in results]
+    changes = sorted(r[1] for r in results)
+    floors = sorted(r[2] for r in results)
     commit = str((base or {}).get("commit", ""))[:7]
-    note = (f"same machine as build {commit}; tolerance {tolerance * 100:.0f} %, floor {kind['floor']:g} "
-            f"{kind['floor_unit']}".rstrip() + f"; round 2 {change2 * 100:+.1f} %")
-    over = over1 and over2
-    if over1 and not over2:
-        note += ", so not confirmed"
-    elif over:
-        note += ", confirmed"
-    # The smaller of the two rounds' changes is the one both rounds agree on.
-    change = min(change1, change2)
-    floor_delta = min(floor1, floor2)
-    return _verdict(name, over, change, floor_delta, m["median"], b1["median"], tolerance, kind, note, accepted)
+    who = f"the last release, build {commit}" if release else f"build {commit}"
+    limit = "cumulative limit" if release else "tolerance"
+    note = (f"same machine as {who}; {limit} {tolerance * 100:.0f} %, floor {kind['floor']:g} "
+            f"{kind['floor_unit']}".rstrip() + f"; spread {statistics.median(spreads) * 100:.1f} %"
+            + "; rounds " + ", ".join(f"{r[1] * 100:+.1f} %" for r in results))
+    # Two pairs: slower only when both are. Three pairs (the third run because the first two
+    # disagreed): slower when at least two are. The change shown is the one those rounds agree on.
+    if len(pairs) >= 3:
+        over = sum(overs) >= 2
+        change, floor_delta = changes[1], floors[1]
+        note += f"; {sum(overs)} of 3 pairs over"
+        undecided = False
+    else:
+        over = all(overs)
+        change, floor_delta = changes[0], floors[0]
+        undecided = any(overs) and not over
+        if undecided:
+            note += "; the two pairs disagree, so not confirmed"
+        elif over:
+            note += "; both pairs over, confirmed"
+    if noisy:
+        return Verdict(name, "noisy", m["median"], b1["median"], change, tolerance,
+                       note + f"; too noisy to judge: 4x its spread ({4 * statistics.median(spreads) * 100:.0f} %) is over "
+                       f"twice its start tolerance ({kind['tolerance'] * 100:.0f} %)")
+    v = _verdict(name, over, change, floor_delta, m["median"], b1["median"], tolerance, kind, note, accepted)
+    v.undecided = undecided
+    return v
 
 
 def judge(current: dict[str, Any], baselines: list[dict[str, Any]], confirm: dict[str, Any] | None,
           accepted: dict[str, dict[str, Any]], base: dict[str, Any] | None = None,
-          base_confirm: dict[str, Any] | None = None) -> list[Verdict]:
+          base_confirm: dict[str, Any] | None = None, third: dict[str, Any] | None = None,
+          base_third: dict[str, Any] | None = None, release: bool = False) -> list[Verdict]:
+    """Verdicts for every measure of CURRENT (round 1); CONFIRM is round 2 and THIRD round 3.
+
+    BASE, BASE_CONFIRM and BASE_THIRD are the base build's rounds on the same machine. RELEASE: the base
+    is the last release, so its limit is the kind's start tolerance, fixed (cumulative, against drift).
+    """
     verdicts: list[Verdict] = []
     names = sorted(set(current["measures"]) | {n for b in baselines for n in b["measures"]}
                    | (set(base["measures"]) if base else set()))
@@ -308,9 +364,11 @@ def judge(current: dict[str, Any], baselines: list[dict[str, Any]], confirm: dic
                                     "measured by earlier builds but not by this one"))
             continue
         kind = KINDS[kind_of(name, m)]
-        pair = _same_machine(name, m, confirm, base, base_confirm)
-        if pair is not None:
-            verdicts.append(_judge_same_machine(name, m, pair, kind, accepted, base))
+        pairs = None
+        if base is not None and base_confirm is not None and confirm is not None:
+            pairs = _same_machine(name, m, [confirm, third], [base, base_confirm, base_third])
+        if pairs is not None:
+            verdicts.append(_judge_same_machine(name, pairs, kind, accepted, base, release))
             continue
         # Only earlier builds that measured it the same way (same calibration and input version).
         history = [b["measures"][name] for b in baselines
@@ -332,12 +390,13 @@ def judge(current: dict[str, Any], baselines: list[dict[str, Any]], confirm: dic
         base_value = statistics.median(h["median"] for h in history)
         base_floor_value = statistics.median(h.get(kind["floor_field"], h["median"]) for h in history)
         spreads = [h.get("spread", 0.0) for h in history] + [m.get("spread", 0.0)]
-        tolerance = min(MAX_TOLERANCE, max(kind["tolerance"], 4.0 * statistics.median(spreads)))
+        tolerance, noisy = _tolerance(kind, spreads, fixed=False)
         cur = m["median"]
         change = (cur - base_value) / base_value if base_value else (float("inf") if cur > 0 else 0.0)
         floor_delta = m.get(kind["floor_field"], cur) - base_floor_value
         over = change > tolerance and floor_delta > kind["floor"]
-        note = f"tolerance {tolerance * 100:.0f} %, floor {kind['floor']:g} {kind['floor_unit']}".strip()
+        note = (f"tolerance {tolerance * 100:.0f} %, floor {kind['floor']:g} {kind['floor_unit']}".strip()
+                + f"; spread {statistics.median(spreads) * 100:.1f} %")
         if over and confirm is not None:
             cm = confirm["measures"].get(name)
             if cm is not None:
@@ -350,15 +409,21 @@ def judge(current: dict[str, Any], baselines: list[dict[str, Any]], confirm: dic
                     note += f"; re-run confirmed it at {c_change * 100:+.1f} %"
         if base is not None:
             note += "; the base build did not measure it this way, so compared with earlier builds"
+        if noisy:
+            verdicts.append(Verdict(name, "noisy", cur, base_value, change, tolerance,
+                                    note + "; too noisy to judge: 4x its spread is over twice its start tolerance"))
+            continue
         verdicts.append(_verdict(name, over, change, floor_delta, cur, base_value, tolerance, kind, note, accepted))
     return verdicts
 
 
-def report(verdicts: list[Verdict], n_baselines: int, base_commit: str | None = None) -> str:
+def report(verdicts: list[Verdict], n_baselines: int, base_commit: str | None = None, release: bool = False) -> str:
     head = []
     if base_commit:
-        head.append(f"Baseline: build {base_commit[:7]}, the newest that passed, run on the same machine in this job "
-                    "(order: base, this, this, base). Measures it did not take the same way use earlier builds.")
+        which = "the last release" if release else "the newest build that passed"
+        head.append(f"Baseline: build {base_commit[:7]}, {which}, run on the same machine in this job "
+                    "(order: base, this, this, base, and a third pair where the first two disagree). "
+                    "Measures it did not take the same way use earlier builds.")
     head.append(f"Earlier builds: median of {n_baselines} that passed." if n_baselines else
                 "No earlier build to compare with: this run becomes the first baseline.")
     lines = ["## Speed against the last builds that passed", "", *head, "",
@@ -381,18 +446,24 @@ def _load_optional(p: Path | None) -> dict[str, Any] | None:
 
 def compare(current_path: Path, baselines_dir: Path | None, confirm_path: Path | None,
             accepted_path: Path | None, accepted_before: Path | None, report_path: Path | None,
-            mark_passed: bool, base_path: Path | None = None, base_confirm_path: Path | None = None) -> int:
+            mark_passed: bool, base_path: Path | None = None, base_confirm_path: Path | None = None,
+            third_path: Path | None = None, base_third_path: Path | None = None, release: bool = False,
+            require_base: bool = False) -> int:
     current = json.loads(current_path.read_text())
     baselines = _load_baselines(baselines_dir)
     confirm = json.loads(confirm_path.read_text()) if confirm_path else None
     accepted = _accepted(accepted_path, accepted_before)
     base = _load_optional(base_path)
     base_confirm = _load_optional(base_confirm_path)
+    third = _load_optional(third_path)
+    base_third = _load_optional(base_third_path)
     if (base is None) != (base_confirm is None):
         print("::warning title=Benchmarks::only one round of the base build ran, so no same-machine comparison")
         base = base_confirm = None
-    verdicts = judge(current, baselines, confirm, accepted, base, base_confirm)
-    text = report(verdicts, len(baselines), str(base.get("commit")) if base else None)
+    if (third is None) != (base_third is None):
+        third = base_third = None
+    verdicts = judge(current, baselines, confirm, accepted, base, base_confirm, third, base_third, release)
+    text = report(verdicts, len(baselines), str(base.get("commit")) if base else None, release)
     print(text)
     if report_path:
         report_path.write_text(text)
@@ -400,23 +471,40 @@ def compare(current_path: Path, baselines_dir: Path | None, confirm_path: Path |
     if summary:
         with open(summary, "a") as f:
             f.write(text)
-    slower = [v for v in verdicts if v.status == "slower"]
-    gone = [v for v in verdicts if v.status == "gone"]
+    failing = [v for v in verdicts if v.status in ("slower", "gone", "noisy")]
     for v in verdicts:
         if v.status == "unmatched":
             print(f"::warning title=Benchmark not compared::{v.name}: {v.note}")
         if v.status == "warn":
             print(f"::warning title=Slower build::{v.name} {v.change * 100:+.1f} % (fails at {v.tolerance * 100:.0f} %)")
-    for v in slower:
-        against = "the base build" if v.note.startswith("same machine") else "earlier builds"
-        print(f"::error title=Slower build::{v.name} {v.change * 100:+.1f} % against {against} ({v.note})")
-    for v in gone:
-        print(f"::error title=Benchmark missing::{v.name} {v.note}")
-    failed = bool(slower or gone)
+    for v in failing:
+        if v.status == "slower":
+            against = ("the last release" if release else "the base build") if v.note.startswith("same machine") \
+                else "earlier builds"
+            print(f"::error title=Slower build::{v.name} {v.change * 100:+.1f} % against {against} ({v.note})")
+        elif v.status == "noisy":
+            print(f"::error title=Benchmark too noisy::{v.name}: {v.note}")
+        else:
+            print(f"::error title=Benchmark missing::{v.name} {v.note}")
+    failed = bool(failing)
+    if require_base and base is None:
+        # L9 (supervisor, Dec 28): a build that is published must have been compared on the same machine.
+        print("::error title=Benchmarks::this build would be published, but the base build did not run on the "
+              "same machine, so its speed was not compared; nothing is published without that comparison")
+        failed = True
     if mark_passed and not failed:
         current["passed"] = True
         current_path.write_text(json.dumps(current, indent=2, sort_keys=True) + "\n")
     return 1 if failed else 0
+
+
+def needs_third(paths: list[Path], release: bool) -> int:
+    """Prints the measures whose two same-machine pairs disagree: the jobs then run a third pair."""
+    current, confirm, base, base_confirm = (json.loads(p.read_text()) for p in paths)
+    for v in judge(current, [], confirm, {}, base, base_confirm, release=release):
+        if v.undecided:
+            print(v.name)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -442,11 +530,23 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("--mark-passed", action="store_true", help="set passed=true in CURRENT when it passes")
     k.add_argument("--base", type=Path, help="round 1 of the base build, run on the same machine")
     k.add_argument("--base-confirm", type=Path, help="round 2 of the base build, run on the same machine")
+    k.add_argument("--third", type=Path, help="round 3 of this build, run when the first two pairs disagreed")
+    k.add_argument("--base-third", type=Path, help="round 3 of the base build")
+    k.add_argument("--release", action="store_true", help="the base is the last release: fixed cumulative limit")
+    k.add_argument("--require-base", action="store_true", help="fail when the base did not run (a build to publish)")
+    t = sub.add_parser("needs-third")
+    t.add_argument("current", type=Path)
+    t.add_argument("confirm", type=Path)
+    t.add_argument("base", type=Path)
+    t.add_argument("base_confirm", type=Path)
+    t.add_argument("--release", action="store_true")
     n = sub.add_parser("newest")
     n.add_argument("dir", type=Path)
     a = p.parse_args(argv)
     if a.cmd == "newest":
         return newest(a.dir)
+    if a.cmd == "needs-third":
+        return needs_third([a.current, a.confirm, a.base, a.base_confirm], a.release)
     if a.cmd == "collect":
         return collect(a.dirs, a.out, a.commit, a.branch)
     if a.cmd == "fetch":
@@ -456,7 +556,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return fetch(a.out, a.repo, a.branch, token, a.exclude_run)
     return compare(a.current, a.baselines, a.confirm, a.accepted, a.accepted_before, a.report, a.mark_passed,
-                   a.base, a.base_confirm)
+                   a.base, a.base_confirm, a.third, a.base_third, a.release, a.require_base)
 
 
 if __name__ == "__main__":
