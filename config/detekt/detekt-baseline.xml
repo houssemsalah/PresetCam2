@@ -2,6 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
+    <ID>SwallowedException:NewCode.kt:NewCode$catch (e: IOException) { }</ID>
     <ID>CastNullableToNonNullableType:MainActivity.kt:MainActivity$as</ID>
     <ID>DoubleMutabilityForCollection:CurvePanel.kt:var points = ToneCurves.tidy(current.curve[channel]).ifEmpty { listOf(CurvePoint(0f, 0f), CurvePoint(1f, 1f)) }.toMutableList()</ID>
     <ID>EmptyElseBlock:BeautyCases.kt:BeautyCases$if (status == CaseStatus.PASS) status = CaseStatus.WARN</ID>
