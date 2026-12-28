@@ -14,6 +14,6 @@
 - ok: 10-video
 - ok: 13-viewer
 - ok: 08-looks
-- FAIL: 14-editor: IllegalStateException: no Grading on the Colour row
+- ok: 14-editor
 - ok: 15-compare
 - ok: 17-settings

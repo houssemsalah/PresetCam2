@@ -15,7 +15,7 @@ INSTRUMENTATION_STATUS: test=settingsPersistAndTakeEffect
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 811.877
+Time: 1,092.585
 
 OK (1 test)
 

@@ -15,7 +15,7 @@ INSTRUMENTATION_STATUS: test=runsPausesResumesAndExports
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 764.779
+Time: 861.78
 
 OK (1 test)
 

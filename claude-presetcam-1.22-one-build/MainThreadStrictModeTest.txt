@@ -17,7 +17,7 @@ INSTRUMENTATION_STATUS: test=theCameraScreenDoesNoDiskOrNetworkWorkOnTheMainThre
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 22.756
+Time: 17.595
 
 OK (1 test)
 
