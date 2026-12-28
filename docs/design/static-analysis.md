@@ -42,8 +42,8 @@ the phone runs out of memory (1.23.24: native memory grew 420 MB over one self-t
   baseline holds an entry that is not in every earlier version of it (history from
   `tools/ci/file-versions.sh`, as for the budgets), so an entry fixed once can never come back and
   nothing new can be added; entries are matched without line numbers. A missing baseline fails
-  too. Each baseline entry is triaged in this note's appendix: bug, intentional (suppressed in code
-  with a reason) or false alarm.
+  too. The appendix sorts the baseline entries by rule, with the verdict for each: bug,
+  intentional (to be suppressed in code with a reason) or false alarm.
 - **As built.** All of it runs in the `lint` job, which `publish` needs: the baseline checker's tests,
   "Baselines present", "Baselines only shrink", `lintDebug` (findings printed in the log, SARIF and
   HTML in the artifact), then `:app:writeDetektClasspath` and `tools/static/run-detekt.sh`. The
@@ -72,7 +72,52 @@ the phone runs out of memory (1.23.24: native memory grew 420 MB over one self-t
 
 182 findings with the chosen rules: 175 SwallowedException, 2 ExplicitGarbageCollectionCall,
 2 EmptyElseBlock, 1 UnconditionalJumpStatementInLoop, 1 RethrowCaughtException, 1 ForEachOnRange.
-The full analysis in CI adds the type-based rules; its counts go here once measured.
+
+## Appendix: what the baselines hold (full analysis on CI, Dec 28, code of 1.23.27)
+
+The baselines are the to-do list of findings that were in the code before the gate. Nothing may
+be added to them; each entry leaves when its code is fixed, or is suppressed in the code with a
+reason. They are sorted here by rule, with the verdict for each; the per-file list went to the
+build thread, which owns the app code.
+
+**detekt, 253 entries, 0 analysis errors**
+
+| Rule | Entries | Verdict |
+|---|---|---|
+| SwallowedException | 131 | Mostly intentional fallbacks (a camera call that may fail on some phones, a file that may be gone), but the exception is dropped without a log line, so a failure on a tester's phone leaves no trace. Fix: log it to `DiagnosticsLog`, or suppress with the reason where the fallback is the whole point |
+| MissingUseCall | 57 | Mixed: output streams and image readers opened without `use` are real leaks when a write throws; camera device and session objects are closed in their own callbacks (false alarm, suppress with reason) |
+| SuspendFunSwallowedCancellation | 32 | Bugs, 26 of them: `catch (IllegalStateException)` (10), `runCatching` (10) and `catch (Exception)` or `RuntimeException` (6) around suspend calls also catch `CancellationException` (a subclass of IllegalStateException), so a closed screen's work keeps running. The other 6 handle it correctly (rethrow, or `ensureActive()` first): false alarms |
+| UnnecessaryNotNullOperator | 11 | Harmless; remove the `!!` |
+| SuspendFunInFinallySection | 4 | Bugs: a suspend call in `finally` does not run when the coroutine was cancelled (CameraEngine `await` and `guarded`, RobustSettingsProbe `close`, VendorLabRunner `delay`); wrap in `withContext(NonCancellable)` |
+| ForbiddenMethodCall | 3 | `System.gc()` twice (FullTestHub, StackProcessor) and `Thread.sleep` in ProAudioRecorder: blocks a thread and forces full collections |
+| UnnecessarySafeCall | 3 | Harmless |
+| ExplicitGarbageCollectionCall | 2 | Same two `gc()` calls as above |
+| NullCheckOnMutableProperty | 2 | CameraEngine `highSpeedConfig` and `meteringOverride`: another thread may change them between the check and the use; read them once into a local |
+| EmptyElseBlock | 2 | BeautyCases, GallerySearch: an `if` used as an expression with no else; harmless, unclear |
+| UnconditionalJumpStatementInLoop | 1 | LineSegments: the inner loop always leaves at its first pass; check that merging only the first neighbour is meant |
+| RethrowCaughtException | 1 | FullTestRunner: catches and rethrows unchanged; harmless |
+| IgnoredReturnValue | 1 | CameraEngine `get()` on a future, result unused; harmless |
+| ForEachOnRange | 1 | SuperResolution: a new thread pool per call is the real waste here |
+| DoubleMutabilityForCollection | 1 | CurvePanel: `var` holding a mutable list; harmless |
+| CastNullableToNonNullableType | 1 | MainActivity: a crash if the cast value is ever null; check |
+
+`PropertyUsedBeforeDeclaration` (841 findings) is off, for the reason in detekt.yml. The light
+analysis measured earlier had 175 SwallowedException; full analysis resolves more catch types and
+reports 131.
+
+**lint, 81 entries**
+
+| Issue | Entries | Verdict |
+|---|---|---|
+| UseKtx | 47 | Style: a Kotlin extension exists for the call |
+| InlinedApi | 6 | Constants newer than minSdk 29, used behind version checks: false alarm |
+| VisibleForTests | 5 | Production code calls a test-only function: check |
+| UnusedResources | 5 | Dead resources: remove |
+| AutoboxingStateCreation | 5 | `mutableStateOf` with a number: boxes on every change; use `mutableIntStateOf` and friends |
+| ModifierParameter | 4 | Compose: `modifier` not the first optional parameter |
+| ConfigurationScreenWidthHeight | 2 | Reads screen size from `Configuration` instead of the window: wrong in split screen |
+| StaticFieldLeak (error) | 1 | `EditorViewModel(context)`: its factory passes the application context, so no leak today; typing the parameter as `Application` would make it impossible |
+| UseOfNonLambdaOffsetOverload, ReportShortcutUsage, ObsoleteSdkInt, LocalContextResourcesRead, DiscouragedApi, ChromeOsAbiSupport | 1 each | Minor |
 
 ## How it is proven
 

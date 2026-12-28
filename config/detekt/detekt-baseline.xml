@@ -1,0 +1,259 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CastNullableToNonNullableType:MainActivity.kt:MainActivity$as</ID>
+    <ID>DoubleMutabilityForCollection:CurvePanel.kt:var points = ToneCurves.tidy(current.curve[channel]).ifEmpty { listOf(CurvePoint(0f, 0f), CurvePoint(1f, 1f)) }.toMutableList()</ID>
+    <ID>EmptyElseBlock:BeautyCases.kt:BeautyCases$if (status == CaseStatus.PASS) status = CaseStatus.WARN</ID>
+    <ID>EmptyElseBlock:GallerySearch.kt:GallerySearch$if (acc.none { it.equals(part, ignoreCase = true) }) acc += part</ID>
+    <ID>ExplicitGarbageCollectionCall:FullTestHub.kt:FullTestHub.&lt;no name provided>$gc()</ID>
+    <ID>ExplicitGarbageCollectionCall:StackProcessor.kt:StackProcessor$gc()</ID>
+    <ID>ForEachOnRange:SuperResolution.kt:SuperResolution$(0 until n).map { i -> pool.submit(Callable { rows(i * step, min(h, (i + 1) * step)) }) }</ID>
+    <ID>ForbiddenMethodCall:FullTestHub.kt:FullTestHub.&lt;no name provided>$gc()</ID>
+    <ID>ForbiddenMethodCall:ProAudioRecorder.kt:ProAudioRecorder$sleep(POLL_MS)</ID>
+    <ID>ForbiddenMethodCall:StackProcessor.kt:StackProcessor$gc()</ID>
+    <ID>IgnoredReturnValue:CameraEngine.kt:CameraEngine$get()</ID>
+    <ID>MissingUseCall:AppExtractor.kt:AppExtractor$openOutputStream(target, "wt")</ID>
+    <ID>MissingUseCall:BackupManager.kt:BackupManager$openOutputStream(target, "wt")</ID>
+    <ID>MissingUseCall:BatchEditor.kt:BatchEditor$PhotoEditor(context, store, DeviceProfiler(context), diagnostics)</ID>
+    <ID>MissingUseCall:BurstFormatRunner.kt:BurstFormatRunner$configure(device, listOf(reader.surface), executor)</ID>
+    <ID>MissingUseCall:BurstFormatRunner.kt:BurstFormatRunner$newInstance(width, height, format, MAX_IMAGES)</ID>
+    <ID>MissingUseCall:BurstFormatRunner.kt:BurstFormatRunner$open(manager, cameraId, handler)</ID>
+    <ID>MissingUseCall:CameraEngine.kt:CameraEngine$MediaMetadataRetriever()</ID>
+    <ID>MissingUseCall:CameraEngine.kt:CameraEngine$start(mainExecutor) { event -> when (event) { is VideoRecordEvent.Start -> hook?.onStarted() is VideoRecordEvent.Status -> { _recording.value = RecordingState.Recording(event.recordingStats.recordedDurationNanos) hook?.onAudioAmplitude(event.recordingStats.audioStats.audioAmplitude) } is VideoRecordEvent.Finalize -> { // Only the number goes through format(): the URI and the cause are free text. val duration = String.format(java.util.Locale.US, "%.1f s", event.recordingStats.recordedDurationNanos / 1_000_000_000.0) val stoppedBy = recordingStopSource val reason = RecordingStopPolicy.finalizeErrorName(event.error) // A recording the app did not ask to stop ended by itself: say why, so an early // end (R18: two ten-minute takes ended at 305 s) is never silent again. val cause = stoppedBy?.let { "stopped by ${it.label}" } ?: "ended by the recorder ($reason)" if (event.hasError()) { diagnostics.error(TAG, "Recording finalized with error ${event.error} ($reason) after $duration, $cause", event.cause) // A stop the person did not ask for is never silent (R-060). The heat stop and // the camera's release say why themselves. val saved = event.outputResults.outputUri != android.net.Uri.EMPTY if (stoppedBy == null) RecordingStopPolicy.finalizeMessage(event.error, saved)?.let { _notices.tryEmit(it) } } else { diagnostics.event(TAG, "Recording saved ${event.outputResults.outputUri} after $duration, $cause") } if (stoppedBy == null &amp;&amp; !event.hasError()) { diagnostics.warn(TAG, "Recording ended without a stop request after $duration") } val output = event.outputResults.outputUri lastRecordingKept = output != android.net.Uri.EMPTY // Gallery recordings only: a pro-audio take's cache file is remuxed and deleted right away. if (timeLapseFile == null &amp;&amp; proFile == null &amp;&amp; plannedQuality != null &amp;&amp; plannedFps != null &amp;&amp; output != android.net.Uri.EMPTY) { ioScope.launch { readBackVideo(output, plannedQuality, plannedFps) } } recordingStartedBy = null recordingStopSource = null activeRecording = null _recording.value = RecordingState.Idle if (timeLapseFile != null) { val extras = extrasHook if (!event.hasError() || timeLapseFile.length() > 0L) { extras?.finishTimeLapse(timeLapseFile, displayName, location) ?: timeLapseFile.delete() } else { timeLapseFile.delete() } } else { hook?.finishProTake(proFile, displayName, location) } finished.complete(Unit) } else -> Unit } }</ID>
+    <ID>MissingUseCall:CaptureFinisher.kt:CaptureFinisher$getClient( FaceDetectorOptions.Builder() .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST) .setMinFaceSize(MIN_FACE_FRACTION) .build(), )</ID>
+    <ID>MissingUseCall:ClipJoinScreen.kt:MediaMetadataRetriever()</ID>
+    <ID>MissingUseCall:ClipJoiner.kt:ClipJoiner.Companion$MediaMetadataRetriever()</ID>
+    <ID>MissingUseCall:ConfigTransfer.kt:ConfigTransfer$openOutputStream(target, "wt")</ID>
+    <ID>MissingUseCall:DevelopGpu.kt:DevelopGpu.Companion$DevelopGpu(dispatcher) { executor.execute { gpu.releaseGl() } executor.shutdown() }</ID>
+    <ID>MissingUseCall:DevelopGpu.kt:DevelopGpu.Companion$asCoroutineDispatcher()</ID>
+    <ID>MissingUseCall:DeviceProfiler.kt:DeviceProfiler$CompatibilityList()</ID>
+    <ID>MissingUseCall:DiagnosticsLog.kt:DiagnosticsLog$PrintWriter(it)</ID>
+    <ID>MissingUseCall:EditorViewModel.kt:EditorViewModel.Companion$PhotoEditor(app, store, profiler, diagnostics)</ID>
+    <ID>MissingUseCall:FullTestHub.kt:FullTestHub$PhotoEditor(context, models, DeviceProfiler(context), diagnostics, allowDownloads = false)</ID>
+    <ID>MissingUseCall:FullTestStore.kt:FullTestStore$Base64OutputStream(object : java.io.FilterOutputStream(out) { override fun close() = flush() }, android.util.Base64.NO_WRAP)</ID>
+    <ID>MissingUseCall:FullTestStore.kt:FullTestStore$buffered()</ID>
+    <ID>MissingUseCall:HighSpeedRecorder.kt:HighSpeedRecorder$openFileDescriptor(uri, "w")</ID>
+    <ID>MissingUseCall:ImportViewModel.kt:ImportViewModel$query( children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null, )</ID>
+    <ID>MissingUseCall:LensConsistencyRunner.kt:LensConsistencyRunner$configure(device, listOf(reader.surface), executor)</ID>
+    <ID>MissingUseCall:LensConsistencyRunner.kt:LensConsistencyRunner$newInstance(size.width, size.height, ImageFormat.YUV_420_888, MAX_IMAGES)</ID>
+    <ID>MissingUseCall:LensConsistencyRunner.kt:LensConsistencyRunner$open(manager, cameraId, handler)</ID>
+    <ID>MissingUseCall:LiteRtSession.kt:LiteRtSession$Interpreter(file, Interpreter.Options().addDelegate(d))</ID>
+    <ID>MissingUseCall:LiteRtSession.kt:LiteRtSession$Interpreter(file, Interpreter.Options().setNumThreads(CPU_THREADS).setUseXNNPACK(true))</ID>
+    <ID>MissingUseCall:LiteRtSession.kt:LiteRtSession$create(cacheDir?.let { File(it, "npu") }, cacheKey)</ID>
+    <ID>MissingUseCall:LiteRtSession.kt:LiteRtSession$openAccelerated(file, cacheDir, cacheKey)</ID>
+    <ID>MissingUseCall:LiteRtSession.kt:LiteRtSession.Companion$CompatibilityList()</ID>
+    <ID>MissingUseCall:LiteRtSession.kt:LiteRtSession.Companion$GpuDelegate(options)</ID>
+    <ID>MissingUseCall:LookCopySaver.kt:LookCopySaver$openInputStream(original)</ID>
+    <ID>MissingUseCall:LookCopySaver.kt:LookCopySaver$openOutputStream(uri)</ID>
+    <ID>MissingUseCall:MotionPhotoRecorder.kt:MotionPhotoRecorder$MediaMetadataRetriever()</ID>
+    <ID>MissingUseCall:MotionPhotoRecorder.kt:MotionPhotoRecorder$getClient( FaceDetectorOptions.Builder() .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE) .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL) .setMinFaceSize(MIN_FACE) .build(), )</ID>
+    <ID>MissingUseCall:MotionPhotoRecorder.kt:MotionPhotoRecorder$getInputImage(index)</ID>
+    <ID>MissingUseCall:MotionPhotoView.kt:MotionPhotos$MediaMetadataRetriever()</ID>
+    <ID>MissingUseCall:NrBenchmarkRunner.kt:NrBenchmarkRunner$configure(device, listOf(reader.surface), executor)</ID>
+    <ID>MissingUseCall:NrBenchmarkRunner.kt:NrBenchmarkRunner$newInstance(size.width, size.height, ImageFormat.YUV_420_888, MAX_IMAGES)</ID>
+    <ID>MissingUseCall:NrBenchmarkRunner.kt:NrBenchmarkRunner$open(manager, cameraId, handler)</ID>
+    <ID>MissingUseCall:PhotoComparer.kt:PhotoComparer$openInputStream(uri)</ID>
+    <ID>MissingUseCall:PhotoEditor.kt:PhotoEditor$LiteRtInpaintModel(store.file(model), backend, gpuCache, cacheKey(model))</ID>
+    <ID>MissingUseCall:PhotoEditor.kt:PhotoEditor$LiteRtTileModel(store.file(model), model.spec.tile, scale, allowed.backend, model.spec.range, gpuCache, cacheKey(model))</ID>
+    <ID>MissingUseCall:PhotoFilter.kt:PhotoFilter$CaptureFinisher(diagnostics)</ID>
+    <ID>MissingUseCall:PhotoRetoucher.kt:PhotoRetoucher$getClient( FaceDetectorOptions.Builder() .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE) .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL) .setMinFaceSize(MIN_FACE_FRACTION) .build(), )</ID>
+    <ID>MissingUseCall:SceneProbe.kt:SceneProbe$getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(LABEL_FLOOR).build())</ID>
+    <ID>MissingUseCall:SceneSensors.kt:SceneSensors$getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(SceneLabels.MIN_CONFIDENCE).build())</ID>
+    <ID>MissingUseCall:ShareSheet.kt:ShareSheet$MediaMetadataRetriever()</ID>
+    <ID>MissingUseCall:ShareSheet.kt:ShareSheet$openInputStream(source)</ID>
+    <ID>MissingUseCall:SmartCamera.kt:SmartCameraController$getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(LABEL_FLOOR).build())</ID>
+    <ID>MissingUseCall:StackProcessor.kt:StackProcessor$start()</ID>
+    <ID>MissingUseCall:SubjectFinder.kt:SubjectFinder$getClient( ObjectDetectorOptions.Builder() .setDetectorMode(ObjectDetectorOptions.STREAM_MODE) .enableMultipleObjects() .build(), )</ID>
+    <ID>MissingUseCall:VendorLabRunner.kt:VendorLabRunner$configure(device, listOf(reader.surface), executor, builder.build())</ID>
+    <ID>MissingUseCall:VendorLabRunner.kt:VendorLabRunner$newInstance(size.width, size.height, ImageFormat.YUV_420_888, MAX_IMAGES)</ID>
+    <ID>MissingUseCall:VendorLabRunner.kt:VendorLabRunner$open(manager, cameraId, handler)</ID>
+    <ID>MissingUseCall:VideoEditorScreen.kt:MediaMetadataRetriever()</ID>
+    <ID>MissingUseCall:XmpPresetParser.kt:XmpPresetParser$StringReader(xml)</ID>
+    <ID>NullCheckOnMutableProperty:CameraEngine.kt:CameraEngine$if (highSpeedConfig != null) { val (zoom, ev, torch) = highSpeedControls(plan, assistant, caps) highSpeedConfig = highSpeedConfig?.copy(zoomRatio = zoom, evThirds = ev, torch = torch) highSpeed.updateControls(zoom, ev, torch) return@withLock ApplyResult.Applied }</ID>
+    <ID>NullCheckOnMutableProperty:CameraEngine.kt:CameraEngine$if (meteringOverride != null || newSession) { meteringOverride = null _meteringEpoch.update { it + 1 } }</ID>
+    <ID>RethrowCaughtException:FullTestRunner.kt:FullTestRunner$throw e</ID>
+    <ID>SuspendFunInFinallySection:CameraEngine.kt:CameraEngine$await</ID>
+    <ID>SuspendFunInFinallySection:CameraEngine.kt:CameraEngine$guarded</ID>
+    <ID>SuspendFunInFinallySection:RobustProbes.kt:RobustSettingsProbe$close</ID>
+    <ID>SuspendFunInFinallySection:VendorLabRunner.kt:VendorLabRunner$delay</ID>
+    <ID>SuspendFunSwallowedCancellation:BatchEditor.kt:BatchEditor$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:BurstFormatRunner.kt:BurstFormatRunner$catch (e: IllegalStateException) { BurstFormatTrial(name, width, height, BurstFormats.BURST, 0, 0L, false, nr, error = e.message ?: "camera error") }</ID>
+    <ID>SuspendFunSwallowedCancellation:CameraLabViewModel.kt:CameraLabViewModel$catch (e: IllegalStateException) { BenchState.Failed(e.message.orEmpty()) }</ID>
+    <ID>SuspendFunSwallowedCancellation:CameraLabViewModel.kt:CameraLabViewModel$catch (e: IllegalStateException) { LabState.Failed("Probe failed: ${e.message.orEmpty()}") }</ID>
+    <ID>SuspendFunSwallowedCancellation:CameraLabViewModel.kt:CameraLabViewModel$catch (e: IllegalStateException) { VendorLabState.Failed(e.message.orEmpty()) }</ID>
+    <ID>SuspendFunSwallowedCancellation:CameraViewModel.kt:CameraViewModel$catch (e: kotlinx.coroutines.CancellationException) { stopped = "cancelled" throw e }</ID>
+    <ID>SuspendFunSwallowedCancellation:ClipJoiner.kt:ClipJoiner$catch (e: RuntimeException) { // A setup the Media3 version refuses must end as a message, never close the app. diagnostics.warn(TAG, "Join couldn't be set up: ${e.javaClass.simpleName} ${e.message.orEmpty()}") "The videos couldn't be joined" }</ID>
+    <ID>SuspendFunSwallowedCancellation:DevelopEngine.kt:DevelopEngine$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:DevelopGpu.kt:DevelopGpu.Companion$catch (e: Throwable) { runCatching { gpu.close() } if (e is kotlinx.coroutines.CancellationException) throw e Setup.Failed(e.message ?: e.javaClass.simpleName) }</ID>
+    <ID>SuspendFunSwallowedCancellation:EditorLooks.kt:EditorLookRender$catch (e: IllegalStateException) { // The preview was recycled while it was being read: a newer one is on its way. false }</ID>
+    <ID>SuspendFunSwallowedCancellation:EditorLooks.kt:EditorLookRender$catch (e: IllegalStateException) { false }</ID>
+    <ID>SuspendFunSwallowedCancellation:EditorViewModel.kt:EditorViewModel$catch (e: CancellationException) { currentCoroutineContext().ensureActive() null }</ID>
+    <ID>SuspendFunSwallowedCancellation:EditorViewModel.kt:EditorViewModel$catch (e: CancellationException) { pendingShare = null _state.update { it.copy(saving = false, busy = null, progress = null) } throw e }</ID>
+    <ID>SuspendFunSwallowedCancellation:EditorViewModel.kt:EditorViewModel$catch (e: CancellationException) { updateRow(id) { it.copy(downloaded = null) } throw e }</ID>
+    <ID>SuspendFunSwallowedCancellation:EditorViewModel.kt:EditorViewModel$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:FullTestHub.kt:FullTestHub$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:FullTestScreen.kt:runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:GalleryViewModel.kt:GalleryViewModel$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:LookCopySaver.kt:LookCopySaver$catch (e: Exception) { diagnostics.warn(TAG, "Copy not created: ${e.message.orEmpty()}") return Outcome.Failed(e.message ?: "Could not create the copy") }</ID>
+    <ID>SuspendFunSwallowedCancellation:LookCopySaver.kt:LookCopySaver$catch (e: Exception) { discard(copy) diagnostics.warn(TAG, "Look copy failed: ${e.message.orEmpty()}") Outcome.Failed(e.message ?: "Could not save the copy") }</ID>
+    <ID>SuspendFunSwallowedCancellation:MotionPhotoRecorder.kt:MotionPhotoRecorder$catch (e: IllegalStateException) { diagnostics.error(TAG, "Motion photo muxing failed; kept the plain photo", e) MotionResult(false) }</ID>
+    <ID>SuspendFunSwallowedCancellation:PhotoEditor.kt:PhotoEditor$catch (e: CancellationException) { output.recycle() throw e }</ID>
+    <ID>SuspendFunSwallowedCancellation:PhotoEditor.kt:PhotoEditor$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:PhotoFilter.kt:PhotoFilter$catch (e: IllegalStateException) { diagnostics.error(TAG, "GPU look render failed; applying it on the CPU", e) null }</ID>
+    <ID>SuspendFunSwallowedCancellation:PhotoFilter.kt:PhotoFilter$catch (e: IllegalStateException) { diagnostics.event(TAG, "Photo processing failed", e) Result.Skipped("Photo processing failed: ${e.message}") }</ID>
+    <ID>SuspendFunSwallowedCancellation:RobustProbes.kt:RobustSettingsProbe$catch (e: Exception) { DamagedOpen(opened = false, error = "${e.javaClass.simpleName}: ${e.message}") }</ID>
+    <ID>SuspendFunSwallowedCancellation:RobustProbes.kt:RobustSettingsProbe$catch (e: Exception) { RoundTrip(null, null, "${e.javaClass.simpleName}: ${e.message}") }</ID>
+    <ID>SuspendFunSwallowedCancellation:SegmentationRunner.kt:SegmentationRunner$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:ShareSheet.kt:ShareSheet$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:SmartCases.kt:SmartCases$runCatching</ID>
+    <ID>SuspendFunSwallowedCancellation:VendorLabRunner.kt:VendorLabRunner$catch (e: IllegalStateException) { VendorTrial(key = name, type = type, error = "Session failed: ${e.message.orEmpty()}") }</ID>
+    <ID>SuspendFunSwallowedCancellation:VideoExporter.kt:VideoExporter$catch (e: RuntimeException) { // A setup the Media3 version refuses must end as a message, never close the app. diagnostics.warn(TAG, "Video export couldn't be set up: ${e.javaClass.simpleName} ${e.message.orEmpty()}") "The video couldn't be saved" }</ID>
+    <ID>SwallowedException:AppExtractor.kt:AppExtractor$e: SecurityException</ID>
+    <ID>SwallowedException:BackupArchive.kt:BackupArchive$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:BackupArchive.kt:BackupArchive$e: SerializationException</ID>
+    <ID>SwallowedException:BackupArchive.kt:BackupArchive$e: ZipException</ID>
+    <ID>SwallowedException:BackupManager.kt:BackupManager$e: FileNotFoundException</ID>
+    <ID>SwallowedException:BackupManager.kt:BackupManager$e: IOException</ID>
+    <ID>SwallowedException:BackupManager.kt:BackupManager$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:BackupManager.kt:BackupManager$e: SecurityException</ID>
+    <ID>SwallowedException:BackupManager.kt:BackupManager$e: SerializationException</ID>
+    <ID>SwallowedException:BackupViewModel.kt:BackupViewModel$e: IOException</ID>
+    <ID>SwallowedException:BackupViewModel.kt:BackupViewModel$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:BackupViewModel.kt:BackupViewModel$e: SecurityException</ID>
+    <ID>SwallowedException:BatchEditor.kt:BatchEditor$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:CameraControls.kt:e: IOException</ID>
+    <ID>SwallowedException:CameraEngine.kt:CameraEngine$e: Exception</ID>
+    <ID>SwallowedException:CameraEngine.kt:CameraEngine$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:CameraEngine.kt:CameraEngine$e: IllegalStateException</ID>
+    <ID>SwallowedException:CameraEngine.kt:CameraEngine$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:CameraEngine.kt:CameraEngine$e: SecurityException</ID>
+    <ID>SwallowedException:CameraEngine.kt:CameraEngine$e: java.io.IOException</ID>
+    <ID>SwallowedException:CameraEngine.kt:CameraEngine$e: java.util.concurrent.CancellationException</ID>
+    <ID>SwallowedException:CameraEngine.kt:CameraEngine.&lt;no name provided>$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:CameraLabViewModel.kt:CameraLabViewModel$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:CameraScreen.kt:e: ActivityNotFoundException</ID>
+    <ID>SwallowedException:CameraViewModel.kt:CameraViewModel$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:CarePreferences.kt:CarePreferences.Companion$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:CarePreferences.kt:CarePreferences.Companion$e: SerializationException</ID>
+    <ID>SwallowedException:ClipJoinScreen.kt:e: RuntimeException</ID>
+    <ID>SwallowedException:ClipJoiner.kt:ClipJoiner.Companion$e: RuntimeException</ID>
+    <ID>SwallowedException:ConfigCodec.kt:ConfigCodec$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:ConfigCodec.kt:ConfigCodec$e: SerializationException</ID>
+    <ID>SwallowedException:ConfigTransfer.kt:ConfigTransfer$e: FileNotFoundException</ID>
+    <ID>SwallowedException:ConfigTransfer.kt:ConfigTransfer$e: SecurityException</ID>
+    <ID>SwallowedException:DiagnosticsLog.kt:DiagnosticsLog$e: IOException</ID>
+    <ID>SwallowedException:EditProvenance.kt:JpegXmp$e: com.presetcam.domain.motion.MotionPhotoWriter.NotAJpeg</ID>
+    <ID>SwallowedException:EditorLooks.kt:EditorLookRender$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:EditorLooks.kt:EditorLookRender$e: IllegalStateException</ID>
+    <ID>SwallowedException:EditorLooks.kt:EditorLookRender$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:EditorLooks.kt:EditorLookRender$e: RuntimeException</ID>
+    <ID>SwallowedException:EditorViewModel.kt:EditorViewModel$e: CancellationException</ID>
+    <ID>SwallowedException:EditorViewModel.kt:EditorViewModel$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:EditorViewModel.kt:EditorViewModel$e: Throwable</ID>
+    <ID>SwallowedException:FaceFinder.kt:FaceFinder$e: Exception</ID>
+    <ID>SwallowedException:FinishingPhotosService.kt:FinishingPhotosService$e: IllegalStateException</ID>
+    <ID>SwallowedException:FinishingPhotosService.kt:FinishingPhotosService.Companion$e: IllegalStateException</ID>
+    <ID>SwallowedException:FinishingPhotosService.kt:FinishingPhotosService.Companion$e: SecurityException</ID>
+    <ID>SwallowedException:FullTestScreen.kt:e: ActivityNotFoundException</ID>
+    <ID>SwallowedException:FullTestStore.kt:FullTestStore$e: IOException</ID>
+    <ID>SwallowedException:FullTestStore.kt:FullTestStore$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:FullTestStore.kt:FullTestStore$e: SecurityException</ID>
+    <ID>SwallowedException:HighSpeedRecorder.kt:HighSpeedRecorder$e: Exception</ID>
+    <ID>SwallowedException:HighSpeedRecorder.kt:HighSpeedRecorder$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:HighSpeedRecorder.kt:HighSpeedRecorder.Companion$e: Exception</ID>
+    <ID>SwallowedException:ImportArchive.kt:ImportArchive$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:ImportViewModel.kt:ImportViewModel$e: FileNotFoundException</ID>
+    <ID>SwallowedException:ImportViewModel.kt:ImportViewModel$e: IOException</ID>
+    <ID>SwallowedException:ImportViewModel.kt:ImportViewModel$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:ImportViewModel.kt:ImportViewModel$e: RuntimeException</ID>
+    <ID>SwallowedException:ImportViewModel.kt:ImportViewModel$e: SecurityException</ID>
+    <ID>SwallowedException:LightroomPresetImporter.kt:LightroomPresetImporter$e: CharacterCodingException</ID>
+    <ID>SwallowedException:LightroomPresetImporter.kt:LightroomPresetImporter$e: IndexOutOfBoundsException</ID>
+    <ID>SwallowedException:LiteRtSession.kt:LiteRtSession$e: Throwable</ID>
+    <ID>SwallowedException:LocationTagger.kt:LocationTagger$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:LocationTagger.kt:LocationTagger$e: SecurityException</ID>
+    <ID>SwallowedException:LooksSwipeView.kt:e: OutOfMemoryError</ID>
+    <ID>SwallowedException:MediaLibrary.kt:MediaLibrary$e: Exception</ID>
+    <ID>SwallowedException:MediaLibrary.kt:MediaLibrary$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:MediaLibrary.kt:MediaLibrary$e: SecurityException</ID>
+    <ID>SwallowedException:ModelStore.kt:ModelStore$e: IOException</ID>
+    <ID>SwallowedException:ModelStore.kt:ModelStore$e: MalformedModel</ID>
+    <ID>SwallowedException:ModelStore.kt:ModelStore$e: NotPublishedError</ID>
+    <ID>SwallowedException:MotionPhotoReader.kt:MotionPhotoReader$e: MotionPhotoWriter.NotAJpeg</ID>
+    <ID>SwallowedException:MotionPhotoView.kt:MotionPhotos$e: IOException</ID>
+    <ID>SwallowedException:MotionPhotoView.kt:MotionPhotos$e: MotionPhotoWriter.NotAJpeg</ID>
+    <ID>SwallowedException:MotionPhotoView.kt:MotionPhotos$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:MotionPhotoView.kt:MotionPhotos$e: RuntimeException</ID>
+    <ID>SwallowedException:MotionPhotoView.kt:MotionPhotos$e: SecurityException</ID>
+    <ID>SwallowedException:NpuSupport.kt:NpuSupport$e: Throwable</ID>
+    <ID>SwallowedException:PhotoDetails.kt:PhotoDetailsReader$e: Exception</ID>
+    <ID>SwallowedException:PhotoEditor.kt:PhotoEditor$e: CancelledUpscale</ID>
+    <ID>SwallowedException:PhotoEditor.kt:PhotoEditor$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:PhotoFilter.kt:PhotoFilter$e: IOException</ID>
+    <ID>SwallowedException:PhotoFilter.kt:PhotoFilter$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:PresetCodec.kt:PresetCodec$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:PresetCodec.kt:PresetCodec$e: SerializationException</ID>
+    <ID>SwallowedException:PresetOverrides.kt:PresetOverrides$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:PresetOverrides.kt:PresetOverrides$e: SerializationException</ID>
+    <ID>SwallowedException:PresetRepository.kt:PresetStore$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:PresetRepository.kt:PresetStore$e: SerializationException</ID>
+    <ID>SwallowedException:ProAudioRecorder.kt:ProAudioRecorder$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:ProAudioRecorder.kt:ProAudioRecorder$e: IllegalStateException</ID>
+    <ID>SwallowedException:ProAudioRecorder.kt:ProAudioRecorder$e: UnsupportedOperationException</ID>
+    <ID>SwallowedException:ProAudioRecorder.kt:ProAudioRecorder.TakeWriter$e: IllegalStateException</ID>
+    <ID>SwallowedException:ProVideoRepository.kt:ProVideoRepository$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:ProVideoRepository.kt:ProVideoRepository$e: SerializationException</ID>
+    <ID>SwallowedException:QrCodes.kt:QrCodes$e: ChecksumException</ID>
+    <ID>SwallowedException:QrCodes.kt:QrCodes$e: FormatException</ID>
+    <ID>SwallowedException:QrCodes.kt:QrCodes$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:QrCodes.kt:QrCodes$e: NotFoundException</ID>
+    <ID>SwallowedException:QrCodes.kt:QrCodes$e: WriterException</ID>
+    <ID>SwallowedException:QrScanner.kt:PictureDecoder$e: IOException</ID>
+    <ID>SwallowedException:QrScanner.kt:PictureDecoder$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:QrScanner.kt:PictureDecoder$e: SecurityException</ID>
+    <ID>SwallowedException:QrScanner.kt:e: IllegalArgumentException</ID>
+    <ID>SwallowedException:QrScanner.kt:e: IllegalStateException</ID>
+    <ID>SwallowedException:QrScanner.kt:e: java.util.concurrent.ExecutionException</ID>
+    <ID>SwallowedException:RewriteJournal.kt:RewriteJournal$e: java.io.IOException</ID>
+    <ID>SwallowedException:SelfTestFiles.kt:SelfTestFiles$e: IOException</ID>
+    <ID>SwallowedException:SelfTestFiles.kt:SelfTestFiles$e: SecurityException</ID>
+    <ID>SwallowedException:SettingsRepository.kt:SettingsRepository$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:SettingsRepository.kt:SettingsRepository$e: SerializationException</ID>
+    <ID>SwallowedException:SettingsScreen.kt:e: ActivityNotFoundException</ID>
+    <ID>SwallowedException:SettingsScreen.kt:e: SecurityException</ID>
+    <ID>SwallowedException:SettingsScreen.kt:e: java.io.IOException</ID>
+    <ID>SwallowedException:ShareCode.kt:ShareCode$e: DataFormatException</ID>
+    <ID>SwallowedException:ShareSheet.kt:ShareSheet$e: ActivityNotFoundException</ID>
+    <ID>SwallowedException:StackProcessor.kt:StackProcessor$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:StackProcessor.kt:StackProcessor$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:StyleImporter.kt:StyleImporter$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:StyleRepository.kt:StyleRepository$e: IOException</ID>
+    <ID>SwallowedException:StyleRepository.kt:StyleRepository$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:StyleRepository.kt:StyleRepository$e: SerializationException</ID>
+    <ID>SwallowedException:VideoEditorScreen.kt:e: RuntimeException</ID>
+    <ID>SwallowedException:VideoRemuxer.kt:VideoRemuxer$e: IOException</ID>
+    <ID>SwallowedException:VideoRemuxer.kt:VideoRemuxer$e: IllegalStateException</ID>
+    <ID>SwallowedException:VideoSettings.kt:VideoEncoders$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:VideoSettings.kt:VideoEncoders$e: RuntimeException</ID>
+    <ID>SwallowedException:ViewerScreen.kt:e: ActivityNotFoundException</ID>
+    <ID>SwallowedException:ViewfinderCopier.kt:ViewfinderCopier$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:XmpPresetParser.kt:XmpPresetParser$e: java.io.IOException</ID>
+    <ID>SwallowedException:XmpPresetParser.kt:XmpPresetParser$e: org.xml.sax.SAXException</ID>
+    <ID>UnconditionalJumpStatementInLoop:LineSegments.kt:LineSegmentDetector$for (j in i + 1 until segs.size) { val m = tryMerge(segs[i], segs[j], maxGap) ?: continue segs[i] = m segs.removeAt(j) changed = true break@outer }</ID>
+    <ID>UnnecessaryNotNullOperator:BrushMasks.kt:BrushMasks$lab!!</ID>
+    <ID>UnnecessaryNotNullOperator:CaptureFinish.kt:CaptureFinish$crSmooth!!</ID>
+    <ID>UnnecessaryNotNullOperator:EditorViewModel.kt:EditorViewModel$reading!!</ID>
+    <ID>UnnecessaryNotNullOperator:FullTestPlan.kt:FullTestPlan$tool.modelTask!!</ID>
+    <ID>UnnecessaryNotNullOperator:LensProfile.kt:LensModel.Companion$profile!!</ID>
+    <ID>UnnecessaryNotNullOperator:LooksSwipeView.kt:neighbourLook!!</ID>
+    <ID>UnnecessaryNotNullOperator:RawDevelop.kt:RawDevelop$cm2!!</ID>
+    <ID>UnnecessaryNotNullOperator:RawDevelop.kt:RawDevelop$t1!!</ID>
+    <ID>UnnecessaryNotNullOperator:RawDevelop.kt:RawDevelop$t2!!</ID>
+    <ID>UnnecessaryNotNullOperator:StackPipeline.kt:StackPipeline$nextIndex!!</ID>
+    <ID>UnnecessaryNotNullOperator:Upright.kt:UprightAnalysis.Companion$best!!</ID>
+    <ID>UnnecessarySafeCall:CameraControls.kt:holdState?.progress</ID>
+    <ID>UnnecessarySafeCall:EditorScreen.kt:compared?.let { drawPhoto(it, rect) }</ID>
+    <ID>UnnecessarySafeCall:LiteRtSession.kt:LiteRtSession$gpuDelegate?.close()</ID>
+  </CurrentIssues>
+</SmellBaseline>

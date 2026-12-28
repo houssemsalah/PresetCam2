@@ -1,3 +1,5 @@
+import contextlib
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -31,7 +33,8 @@ class Rewrite(unittest.TestCase):
             (src / "a" / "b").mkdir(parents=True)
             (src / "a" / "b" / "X.kt").write_text("val s = X.serializer()\nval t = 1\n")
             (src / "a" / "res.txt").write_text("keep")
-            self.assertEqual(shim.main([str(src), str(out)]), 0)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(shim.main([str(src), str(out)]), 0)
             self.assertEqual((out / "a" / "b" / "X.kt").read_text(),
                              "val s = kotlinx.serialization.serializer<X>()\nval t = 1\n")
             self.assertEqual((out / "a" / "res.txt").read_text(), "keep")
@@ -39,7 +42,9 @@ class Rewrite(unittest.TestCase):
 
     def test_missing_source_fails(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(shim.main([str(Path(d, "none")), str(Path(d, "out"))]), 1)
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(shim.main([str(Path(d, "none")), str(Path(d, "out"))]), 1)
+            self.assertIn("is not a folder", err.getvalue())
 
 
 if __name__ == "__main__":
