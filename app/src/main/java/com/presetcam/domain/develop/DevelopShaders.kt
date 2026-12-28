@@ -379,6 +379,7 @@ ${mixCentres()}
 const float SKIN_HUE = ${f(DevelopKernel.SKIN_HUE)};
 const float MIN_TRANSMISSION = ${f(DevelopKernel.MIN_TRANSMISSION)};
 const float DEHAZE_COLOUR = ${f(DevelopKernel.DEHAZE_COLOUR)};
+const float HIGHLIGHTS_UP_TOP = ${f(DevelopKernel.HIGHLIGHTS_UP_TOP)};
 const float GRADE_ROOM = ${f(DevelopColour.GRADE_ROOM)};
 const float DEHAZE_BLACK = ${f(DevelopKernel.DEHAZE_BLACK)};
 const float DEHAZE_EVEN = ${f(DevelopKernel.DEHAZE_EVEN)};
@@ -460,7 +461,7 @@ uniform int uNeedChroma;
 uniform int uShoulderOn;
 uniform float uKnee;
 uniform float uHeadroom;
-uniform float uShoulderPower;
+uniform float uShoulderWidth;
 uniform int uClipping;
 uniform int uMono;
 uniform int uMonoMixOn;
@@ -641,8 +642,8 @@ vec3 shoulder(vec3 c) {
     float peak = max(c.r, max(c.g, c.b));
     if (peak <= uKnee) return c;
     float range = 1.0 - uKnee;
-    float s = clamp((peak - uKnee) / (uHeadroom - uKnee), 0.0, 1.0);
-    float compressed = uKnee + range * (1.0 - pow(1.0 - s, uShoulderPower));
+    float x = clamp((peak - uKnee) / range, 0.0, uShoulderWidth);
+    float compressed = uKnee + range * x * (1.0 + x / (uShoulderWidth * uShoulderWidth)) / (1.0 + x);
     float k = compressed / peak;
     float whiten = clamp((peak - 1.0) / (uHeadroom - 1.0), 0.0, 1.0) * 0.6;
     vec3 v = c * k;
@@ -920,7 +921,7 @@ void main() {
             float detail = clamp(logY - toneBase, -1.0, 1.0);
             stops += uHighlights * HIGHLIGHTS_DOWN * w - uHighlights * 0.25 * w * detail;
         } else if (uHighlights > 0.0) {
-            float w = sstep(0.45, 0.85, p) * (1.0 - 0.6 * sstep(0.9, 1.0, p));
+            float w = sstep(0.45, 0.85, p) * (1.0 - HIGHLIGHTS_UP_TOP * sstep(0.8, 1.0, p));
             stops += uHighlights * HIGHLIGHTS_UP * w;
         }
         if (uShadows != 0.0) {
@@ -1202,7 +1203,7 @@ vec4 $name(float gx, float gy) {
             i1("uShoulderOn", u.shoulderOn),
             fl("uKnee", u.knee),
             fl("uHeadroom", u.headroom),
-            fl("uShoulderPower", u.shoulderPower),
+            fl("uShoulderWidth", u.shoulderWidth),
             i1("uClipping", u.clipping),
             i1("uMono", u.mono),
             i1("uMonoMixOn", u.monoMixOn),

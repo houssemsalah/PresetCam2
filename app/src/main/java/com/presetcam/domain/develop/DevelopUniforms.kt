@@ -220,17 +220,25 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
      * How far past white the sliders can push a colour, and the shoulder that rolls it back in
      * smoothly. It is exactly 1 (no shoulder) at default, so an untouched photo is unchanged.
      */
-    val headroom: Float = run {
-        var push = 1f
-        if (ev > 0f) push *= expGain
-        if (highlights > 0f) push *= 2f.pow(highlights * HIGHLIGHTS_UP)
-        if (whites > 0f) push *= (1f + WHITES_UP * whites).pow(2.2f)
-        if (vignette > 0f) push *= 2f.pow(vignette * VIGNETTE_LIGHT)
-        if (push <= 1.0001f) 1f else push * (1f + 0.25f * min(1f, (push - 1f) * 4f))
+    private val push: Float = run {
+        var p = 1f
+        if (ev > 0f) p *= expGain
+        // Highlights + lifts white itself by its eased top weight, the most it lifts any tone.
+        if (highlights > 0f) p *= 2f.pow(highlights * HIGHLIGHTS_UP * (1f - DevelopKernel.HIGHLIGHTS_UP_TOP))
+        if (whites > 0f) p *= (1f + WHITES_UP * whites).pow(2.2f)
+        if (vignette > 0f) p *= 2f.pow(vignette * VIGNETTE_LIGHT)
+        p
     }
+    val headroom: Float = if (push <= 1.0001f) 1f else push * (1f + 0.25f * min(1f, (push - 1f) * 4f))
     val shoulderOn: Boolean = headroom > 1.0001f
     val knee: Float = 1f - 0.3f * min(1f, headroom - 1f)
-    val shoulderPower: Float = if (shoulderOn) (headroom - knee) / (1f - knee) else 1f
+
+    /**
+     * The shoulder's length past the knee, in units of the room left below white: the brightest
+     * value the sliders can make ([push], white times every gain) lands exactly on white, and
+     * everything between the knee and it keeps its gradation (an extended Reinhard curve).
+     */
+    val shoulderWidth: Float = if (shoulderOn) max(push - knee, 1e-4f) / (1f - knee) else 1f
 
     /** Everything the detail passes depend on; when this is unchanged they need not run again. */
     val detailKey: List<Any> = listOf(

@@ -182,6 +182,15 @@ object DevelopSelfCheck {
         // Dehaze both ends: the haze floor and local veil, and the perceptual veil (Dec 25 review).
         "dehazeUp" to DevelopSettings().with(mapOf(DevelopParam.DEHAZE to 100f)),
         "dehazeDown" to DevelopSettings().with(mapOf(DevelopParam.DEHAZE to -100f)),
+        // The highlight roll-off (DevelopKernel.rollOff and its GLSL mirror) and Highlights + top.
+        "exposureRollOff" to DevelopSettings().with(mapOf(DevelopParam.EXPOSURE to 2.5f)),
+        "highlightsUp" to DevelopSettings().with(mapOf(DevelopParam.HIGHLIGHTS to 100f, DevelopParam.WHITES to 40f)),
+        "gradeEnds" to DevelopSettings().with(
+            mapOf(
+                DevelopParam.GRADE_SHADOW_HUE to 200f, DevelopParam.GRADE_SHADOW_SAT to 100f,
+                DevelopParam.GRADE_HIGH_HUE to 40f, DevelopParam.GRADE_HIGH_SAT to 100f,
+            ),
+        ),
         // A film preset's Calibration, folded into the white balance matrix (R-054).
         "calibration" to DevelopSettings().with(
             mapOf(

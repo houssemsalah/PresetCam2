@@ -128,7 +128,9 @@ object DevelopKernel {
                 val detail = (logY - toneBase).coerceIn(-1f, 1f)
                 stops += u.highlights * HIGHLIGHTS_DOWN * w - u.highlights * 0.25f * w * detail
             } else if (u.highlights > 0f) {
-                val w = ColorMath.smoothstep(0.45f, 0.85f, p) * (1f - 0.6f * ColorMath.smoothstep(0.9f, 1f, p))
+                // The very top is pushed a little less, gently enough that a brighter pixel never
+                // ends up darker than a dimmer one (0.6 over 0.9..1 used to turn white below 240).
+                val w = ColorMath.smoothstep(0.45f, 0.85f, p) * (1f - HIGHLIGHTS_UP_TOP * ColorMath.smoothstep(0.8f, 1f, p))
                 stops += u.highlights * DevelopUniforms.HIGHLIGHTS_UP * w
             }
             if (u.shadows != 0f) {
@@ -392,12 +394,20 @@ object DevelopKernel {
         return u.vignette * (if (u.vignette < 0f) VIGNETTE_DARK else DevelopUniforms.VIGNETTE_LIGHT) * f
     }
 
+    /**
+     * Extended Reinhard on [x] (past the knee, in units of the room left): slope 1 at 0, exactly 1
+     * at [width], and still rising there, so bright detail keeps its steps instead of clipping.
+     */
+    fun rollOff(x: Float, width: Float): Float {
+        val v = x.coerceIn(0f, width)
+        return v * (1f + v / (width * width)) / (1f + v)
+    }
+
     private fun shoulder(u: DevelopUniforms, c: FloatArray) {
         val peak = max(c[0], max(c[1], c[2]))
         if (peak <= u.knee) return
         val range = 1f - u.knee
-        val s = ((peak - u.knee) / (u.headroom - u.knee)).coerceIn(0f, 1f)
-        val compressed = u.knee + range * (1f - (1f - s).pow(u.shoulderPower))
+        val compressed = u.knee + range * rollOff((peak - u.knee) / range, u.shoulderWidth)
         val k = compressed / peak
         val whiten = ((peak - 1f) / (u.headroom - 1f)).coerceIn(0f, 1f) * 0.6f
         for (i in 0..2) {
@@ -597,6 +607,9 @@ object DevelopKernel {
     const val GAMUT_STEPS: Int = 10
     const val SKIN_HUE: Float = 55f
     const val MIN_TRANSMISSION: Float = 0.25f
+
+    /** How much less the very top is lifted by Highlights +; small enough to keep the tone order. */
+    const val HIGHLIGHTS_UP_TOP: Float = 0.3f
 
     /** The veil dehaze removes (or adds) at 100 where the haze map is thickest, in perceptual units. */
     const val DEHAZE_BLACK: Float = 0.3f
