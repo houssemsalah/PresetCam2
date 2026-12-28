@@ -134,6 +134,15 @@ android {
         warningsAsErrors = false
         abortOnError = true
         checkReleaseBuilds = true
+        // app/lint.xml raises the leak, thread and unsafe-call checks to errors. Findings that were in
+        // the code before that are listed in lint-baseline.xml, which may only shrink (CI checks it
+        // with tools/static/check_baselines.py); a missing baseline fails lint instead of hiding them.
+        lintConfig = file("lint.xml")
+        baseline = file("lint-baseline.xml")
+        textReport = true
+        textOutput = file("stdout")
+        xmlReport = true
+        sarifReport = true
     }
 
     testOptions {
@@ -172,6 +181,35 @@ kotlin {
         jvmTarget.set(JvmTarget.JVM_17)
         allWarningsAsErrors.set(false)
         freeCompilerArgs.add("-Xjsr305=strict")
+    }
+}
+
+// detekt's full analysis (docs/design/static-analysis.md) runs from its CLI, so it is given the classes
+// the compiler sees: android.jar, the debug compile classpath as plain jars, the R classes and
+// BuildConfig. Without them its type-based rules (cancellation, resources, ignored results) would
+// resolve nothing and pass everything.
+val writeDetektClasspath by tasks.registering {
+    description = "Writes the debug compile classpath for detekt's full analysis to build/detekt/classpath.txt."
+    val jars = configurations.named("debugCompileClasspath").map { cfg ->
+        cfg.incoming.artifactView {
+            attributes { attribute(Attribute.of("artifactType", String::class.java), "android-classes-jar") }
+        }.files
+    }
+    val boot = androidComponents.sdkComponents.bootClasspath
+    val javaClasses = tasks.named<JavaCompile>("compileDebugJavaWithJavac").flatMap { it.destinationDirectory }
+    val rJar = layout.buildDirectory.file(
+        "intermediates/compile_and_runtime_not_namespaced_r_class_jar/debug/processDebugResources/R.jar",
+    )
+    val out = layout.buildDirectory.file("detekt/classpath.txt")
+    dependsOn("compileDebugJavaWithJavac", "processDebugResources")
+    inputs.files(jars)
+    outputs.file(out)
+    doLast {
+        val r = rJar.get().asFile
+        check(r.isFile) { "R classes not found at $r; the AGP layout changed, update writeDetektClasspath" }
+        val entries = boot.get().map { it.asFile } + jars.get().files + javaClasses.get().asFile + r
+        out.get().asFile.apply { parentFile.mkdirs() }.writeText(entries.joinToString(File.pathSeparator))
+        logger.lifecycle("detekt classpath: ${entries.size} entries")
     }
 }
 
@@ -235,4 +273,8 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // Leak checks (docs/design/static-analysis.md): LeakCanary watches the debug build only, so the
+    // fast and release builds the phone runs carry none of it; the screen tests fail on a leak.
+    debugImplementation(libs.leakcanary.android)
+    androidTestImplementation(libs.leakcanary.android.instrumentation)
 }

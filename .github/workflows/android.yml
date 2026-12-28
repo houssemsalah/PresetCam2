@@ -68,10 +68,15 @@ jobs:
             app/build/test-results/
 
   lint:
+    # Strict code checks (docs/design/static-analysis.md): Android lint with the leak, thread and
+    # unsafe-call checks raised to errors, detekt in full analysis mode, and both baselines may only
+    # shrink. Any new finding fails this job, and publish needs it.
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -86,11 +91,40 @@ jobs:
         with:
           cache-read-only: false
 
+      - name: Baseline checker tests
+        run: python3 -I -m unittest discover -s tools/static -p 'test_*.py' -v
+
+      - name: Baselines present
+        # Without its baseline, lint would write a new one listing every finding; detekt would check
+        # nothing old. Neither may happen silently.
+        run: |
+          set -eu
+          for f in app/lint-baseline.xml config/detekt/detekt-baseline.xml; do
+            [ -f "$f" ] || { echo "::error title=Baseline missing::$f"; exit 1; }
+          done
+
+      - name: Baselines only shrink
+        run: |
+          set -eu
+          for pair in lint:app/lint-baseline.xml detekt:config/detekt/detekt-baseline.xml; do
+            kind="${pair%%:*}"; path="${pair#*:}"; out="$RUNNER_TEMP/history-$kind"
+            n=$(tools/ci/file-versions.sh "$path" "$out")
+            echo "$path: comparing with $n earlier version(s)"
+            python3 -I tools/static/check_baselines.py --kind "$kind" "$path" $(find "$out" -type f | sort)
+          done
+
       - name: Lint
         # No commit stamp, as in the unit tests: lint reuses cached outputs from commit to commit.
         run: env -u GITHUB_SHA ./gradlew --no-daemon :app:lintDebug
 
-      - name: Upload lint report
+      - name: detekt (full analysis)
+        if: success() || failure()
+        run: |
+          set -eu
+          env -u GITHUB_SHA ./gradlew --no-daemon :app:writeDetektClasspath
+          tools/static/run-detekt.sh
+
+      - name: Upload lint and detekt reports
         if: always()
         uses: actions/upload-artifact@v5
         with:
@@ -403,15 +437,8 @@ jobs:
           # Every earlier version of budgets.json, on this branch's history and on the branches listed
           # in tools/perf/baseline-branches.txt: no limit may be above the strictest it ever was, so a
           # loosened budget cannot pass on the commit after the one that failed.
-          OUT="$RUNNER_TEMP/budget-history"; mkdir -p "$OUT"
-          REFS="HEAD"
-          while read -r b; do case "$b" in ''|\#*) ;; *)
-            git fetch --no-tags --quiet origin "+refs/heads/$b:refs/remotes/origin/$b" && REFS="$REFS origin/$b" || echo "::warning title=Budgets::could not fetch $b";;
-          esac; done < tools/perf/baseline-branches.txt
-          n=0
-          for c in $(git log --format=%H $REFS -- tools/perf/budgets.json | sort -u); do
-            git show "$c:tools/perf/budgets.json" > "$OUT/$c.json" 2>/dev/null && n=$((n+1)) || rm -f "$OUT/$c.json"
-          done
+          OUT="$RUNNER_TEMP/budget-history"
+          n=$(tools/ci/file-versions.sh tools/perf/budgets.json "$OUT")
           if [ "$n" -eq 0 ]; then echo "::notice title=Budgets::no earlier budgets.json to compare with"; exit 0; fi
           echo "Comparing with $n earlier version(s)"
           python3 -I tools/perf/check_budgets.py --no-loosen "$OUT"/*.json

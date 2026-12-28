@@ -21,6 +21,7 @@ import com.presetcam.ui.CameraViewModel
 import java.io.ByteArrayOutputStream
 import java.io.StringReader
 import java.util.regex.Pattern
+import leakcanary.DetectLeaksAfterTestSuccess
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,6 +39,10 @@ import org.xmlpull.v1.XmlPullParser
  */
 @RunWith(AndroidJUnit4::class)
 class ControlLabelsTest {
+    /** Fails the test when a screen, view model or camera object outlives it (docs/design/static-analysis.md). */
+    @get:Rule(order = Int.MIN_VALUE)
+    val leaks = DetectLeaksAfterTestSuccess()
+
     @get:Rule
     val permissions: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
 

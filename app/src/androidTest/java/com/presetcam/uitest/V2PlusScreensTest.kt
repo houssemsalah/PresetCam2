@@ -19,6 +19,7 @@ import com.presetcam.domain.ShootingMode
 import com.presetcam.ui.CameraViewModel
 import java.util.regex.Pattern
 import kotlinx.coroutines.flow.MutableStateFlow
+import leakcanary.DetectLeaksAfterTestSuccess
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -32,6 +33,10 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class V2PlusScreensTest {
+    /** Fails the test when a screen, view model or camera object outlives it (docs/design/static-analysis.md). */
+    @get:Rule(order = Int.MIN_VALUE)
+    val leaks = DetectLeaksAfterTestSuccess()
+
     @get:Rule
     val permissions: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
 

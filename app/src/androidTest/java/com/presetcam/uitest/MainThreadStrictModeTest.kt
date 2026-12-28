@@ -11,8 +11,10 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.presetcam.MainActivity
+import leakcanary.DetectLeaksAfterTestSuccess
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -27,6 +29,9 @@ import java.util.concurrent.Executors
  */
 @RunWith(AndroidJUnit4::class)
 class MainThreadStrictModeTest {
+    /** Fails the test when a screen, view model or camera object outlives it (docs/design/static-analysis.md). */
+    @get:Rule(order = Int.MIN_VALUE)
+    val leaks = DetectLeaksAfterTestSuccess()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 

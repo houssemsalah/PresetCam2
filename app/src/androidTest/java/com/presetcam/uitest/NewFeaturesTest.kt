@@ -48,6 +48,7 @@ import java.io.File
 import java.util.regex.Pattern
 import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
+import leakcanary.DetectLeaksAfterTestSuccess
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -73,6 +74,10 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class NewFeaturesTest {
+    /** Fails the test when a screen, view model or camera object outlives it (docs/design/static-analysis.md). */
+    @get:Rule(order = Int.MIN_VALUE)
+    val leaks = DetectLeaksAfterTestSuccess()
+
     @get:Rule
     val permissions: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
 

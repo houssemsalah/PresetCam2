@@ -18,8 +18,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import leakcanary.DetectLeaksAfterTestSuccess
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
@@ -36,6 +38,9 @@ import kotlin.math.abs
  */
 @RunWith(AndroidJUnit4::class)
 class ViewfinderFrameCostTest {
+    /** Fails the test when a screen, view model or camera object outlives it (docs/design/static-analysis.md). */
+    @get:Rule(order = Int.MIN_VALUE)
+    val leaks = DetectLeaksAfterTestSuccess()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
