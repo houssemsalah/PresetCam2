@@ -49,6 +49,8 @@ claude/presetcam-1.22-one-build, every commit marked [hold]. Gate images:
       errors logged after a case that leaves work running go to that case as a remark, not a fail
       of the next case; a photo's time limit follows the frames merged
 - [x] Publish job refuses a tag or release that already exists (no delete)
+- [x] Found on the 1.23.27 emulator run: TRK-03 (fast tracking) crashed with a format error when the
+      emulator was slow ("5%" in a message); fixed, SmartCasesTest checks every tracking message
 - [ ] Reviewer findings: second review fixed; third review pending
 - [x] Ledger updated with each item, its proof and status
 - [ ] Not published: held for review

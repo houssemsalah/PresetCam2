@@ -43,4 +43,15 @@ class SmartCasesTest {
         assertEquals(CaseStatus.PASS, good.judgement.status)
         assertTrue(good.judgement.remarks.first().contains("Dog 95%"))
     }
+
+    @Test
+    fun `a slow, lost or off-target tracking run is reported, never crashes the case`() {
+        // 1.23.26 threw IllegalFormatConversionException here on a slow emulator (TRK-03, Dec 28).
+        val all = SmartCases.trackProblems(lostAt = 40, frames = 90, msP95 = 20.0, meanError = 0.5)
+        assertEquals(3, all.size)
+        assertEquals("Lost the subject at frame 40 of 90", all[0])
+        assertEquals("Slowest 5% of updates took 20.0 ms; 30 updates a second need under 8 ms", all[1])
+        assertEquals("Box centre off by 50% of the subject on average (aim under 35%)", all[2])
+        assertTrue(SmartCases.trackProblems(lostAt = null, frames = 90, msP95 = 3.0, meanError = 0.1).isEmpty())
+    }
 }

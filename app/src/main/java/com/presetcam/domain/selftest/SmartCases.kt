@@ -87,10 +87,7 @@ object SmartCases {
             "error_box_mean" to r.meanError, "error_box_max" to r.maxError,
             "speed_width_per_s" to speed * 30.0, "frames" to r.frames.toDouble(),
         )
-        val problems = mutableListOf<String>()
-        if (r.lostAt != null) problems += "Lost the subject at frame ${r.lostAt} of ${r.frames}"
-        if (r.msP95 > TRACK_BUDGET_MS) problems += "Slowest 5% of updates took %.1f ms; 30 updates a second need under %.0f ms".format(Locale.US, r.msP95, TRACK_BUDGET_MS)
-        if (r.meanError > TRACK_ERROR) problems += "Box centre off by %.0f%% of the subject on average (aim under %.0f%%)".format(Locale.US, r.meanError * 100, TRACK_ERROR * 100)
+        val problems = trackProblems(r.lostAt, r.frames, r.msP95, r.meanError)
         val actual = "$name: box within %.0f%% of the subject on average (worst %.0f%%), %.1f ms per update (slowest 5%%: %.1f ms)"
             .format(Locale.US, r.meanError * 100, r.maxError * 100, r.msMedian, r.msP95)
         val remarks = listOf(
@@ -106,6 +103,19 @@ object SmartCases {
     }
 
     /** A still subject: the box must not shake. */
+    /**
+     * What a tracking run did wrong. Kept apart so every message is tested: 1.23.26 wrote "5%" in
+     * the slow-update message, a format error that only showed when the emulator ran slow and
+     * turned the case into a crash (TRK-03, Dec 28).
+     */
+    internal fun trackProblems(lostAt: Int?, frames: Int, msP95: Double, meanError: Double): List<String> {
+        val problems = mutableListOf<String>()
+        if (lostAt != null) problems += "Lost the subject at frame $lostAt of $frames"
+        if (msP95 > TRACK_BUDGET_MS) problems += "Slowest 5%% of updates took %.1f ms; 30 updates a second need under %.0f ms".format(Locale.US, msP95, TRACK_BUDGET_MS)
+        if (meanError > TRACK_ERROR) problems += "Box centre off by %.0f%% of the subject on average (aim under %.0f%%)".format(Locale.US, meanError * 100, TRACK_ERROR * 100)
+        return problems
+    }
+
     fun trackingStill(): CaseOutcome {
         val r = trackRun(0f)
         val metrics = linkedMapOf("jitter_box_max" to r.maxError, "update_ms_median" to r.msMedian)
