@@ -58,6 +58,8 @@ object ToolCases {
                     // The sample's skin is clean, so Acne gets planted spots on an enlarged face and
                     // is judged spot by spot.
                     tool == EditTool.BLEMISHES -> AcneCase.run(case, mode, renderer, pic)
+                    // Likewise dark circles under both eyes for Under-eye.
+                    tool == EditTool.DARK_CIRCLES -> UnderEyeCase.run(case, mode, renderer, pic)
                     mode == ToolMode.MANUAL -> painted(case, tool, renderer, pic, cheekStroke(pic))
                     else -> portraitAuto(case, tool, renderer, pic)
                 }
@@ -311,6 +313,13 @@ object ToolCases {
             0.381f to 0.250f, 0.393f to 0.272f, 0.497f to 0.250f,
             0.486f to 0.274f, 0.427f to 0.168f, 0.460f to 0.172f,
         )
+
+        /** Eye centres (the pupils) and the eye width, measured on the sample. */
+        const val LEFT_EYE_X = 0.3975f
+        const val LEFT_EYE_Y = 0.1953f
+        const val RIGHT_EYE_X = 0.4834f
+        const val RIGHT_EYE_Y = 0.1992f
+        const val EYE_WIDTH = 0.034f
 
         /** The left cheek, for a manual stroke. */
         const val CHEEK_X = 0.385f

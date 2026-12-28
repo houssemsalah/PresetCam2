@@ -132,24 +132,81 @@ object FaceTone {
     }
 
     /**
-     * Dark circles by hand: inside [area], brightness is lifted toward that of the skin just
-     * around it, and its colour cast is pulled toward the surrounding skin's colour. Only what
-     * is darker than the surroundings moves, so painting over already-bright skin does nothing.
+     * Dark circles by hand: inside [area], the shadow is lifted to the skin just around the paint
+     * (see [liftShadow]). Only what is darker than that skin moves, so painting over already
+     * bright skin does nothing, and lashes or brows the brush touches are not taken as skin.
      */
     fun liftArea(image: RgbImage, area: Plane, faceWidth: Float, amount: Float) {
-        val ring = surroundings(area, faceWidth)
+        if (amount <= 0f) return
+        val ring = surroundings(area, max(2, (faceWidth / PAINT_RING_PER_FACE).roundToInt()))
+        val strength = min(1f, amount * SHADOW_CURVE)
+        liftShadow(
+            image, area, ring,
+            detail = max(1, (faceWidth / 40f).roundToInt()),
+            reach = max(2, (faceWidth / PAINT_REACH_PER_FACE).roundToInt()),
+            strength = strength,
+            colour = strength * SHADOW_COLOUR,
+        )
+    }
+
+    /**
+     * Lifts a shadow inside [area] (0..1) to the skin around it, the way a retoucher paints a
+     * dark circle out on a low-frequency layer.
+     *
+     * The skin the shadow should match is estimated at every pixel by normalised interpolation of
+     * [ring] (skin around the shadow, 0..1) within [reach] pixels, so it follows the light across
+     * the face and serves two separate circles at once; one mean for the whole face lifted one
+     * eye toward a cheek in shade (R 1.23.26). Lashes, brows, the iris and nostrils in the ring
+     * are dropped by a brightness gate. Where no ring is near, a wider interpolation fills in.
+     * Brightness and colour move at the scale of [detail] only, so pores and fine lines stay.
+     * [strength] is the share of the darkening lifted, [colour] the share of the colour cast removed.
+     */
+    internal fun liftShadow(image: RgbImage, area: Plane, ring: Plane, detail: Int, reach: Int, strength: Float, colour: Float) {
+        if (strength <= 0f && colour <= 0f) return
+        val w = image.width
+        val h = image.height
         val ycc = RetouchEngine.Ycc.of(image)
-        val r = max(1, (faceWidth / 60f).roundToInt())
-        val yLow = Raster.softBlur(ycc.y, r)
-        val reference = Raster.weightedMean(yLow, ring, Raster.weightedMean(yLow, area, 0.5f))
-        val meanCb = Raster.weightedMean(ycc.cb, ring, 0f)
-        val meanCr = Raster.weightedMean(ycc.cr, ring, 0f)
-        for (i in 0 until area.size) {
+        val yLow = Raster.softBlur(ycc.y, detail)
+        val cbLow = Raster.softBlur(ycc.cb, detail)
+        val crLow = Raster.softBlur(ycc.cr, detail)
+        // Skin in the ring that is in shade (the side of the nose, a face turning away from the
+        // light) is as dark as the circle and would hold it there, and lashes and brows are
+        // darker still: only the lit skin of the ring, near its upper quartile, is matched.
+        val skinLevel = upperQuartile(yLow, ring) ?: Raster.weightedMean(yLow, area, 0.5f)
+        val weight = Plane(w, h, FloatArray(w * h) { i ->
+            val r = ring.values[i]
+            if (r <= 0f) 0f else r * Raster.smoothstep(skinLevel * SKIN_GATE_LOW, skinLevel * SKIN_GATE_HIGH, yLow.values[i])
+        })
+        // The skin to match is low frequency: interpolate on a small grid, then upsample.
+        val factor = max(1, reach / GRID_PER_REACH)
+        val r = max(1, reach / factor)
+        val ws = Raster.downsample(weight, factor)
+        val ys = Raster.downsampleOf(w, h, factor) { yLow.values[it] * weight.values[it] }
+        val cbs = Raster.downsampleOf(w, h, factor) { cbLow.values[it] * weight.values[it] }
+        val crs = Raster.downsampleOf(w, h, factor) { crLow.values[it] * weight.values[it] }
+        val cbFallback = Raster.weightedMean(cbLow, weight, 0f)
+        val crFallback = Raster.weightedMean(crLow, weight, 0f)
+        val near = listOf(ws, ys, cbs, crs).map { Raster.softBlur(it, r) }
+        val far = listOf(ws, ys, cbs, crs).map { Raster.softBlur(it, r * WIDE_REACH) }
+        fun expected(k: Int, fallback: Float) = Plane(ws.width, ws.height, FloatArray(ws.size) { i ->
+            val dn = near[0].values[i]
+            val df = far[0].values[i]
+            val wide = if (df > 1e-4f) far[k].values[i] / df else fallback
+            if (dn <= 1e-4f) wide else {
+                val t = Raster.smoothstep(NEAR_MIN, NEAR_FULL, dn)
+                t * (near[k].values[i] / dn) + (1f - t) * wide
+            }
+        })
+        val expY = Raster.upsample(expected(1, skinLevel), w, h)
+        val expCb = Raster.upsample(expected(2, cbFallback), w, h)
+        val expCr = Raster.upsample(expected(3, crFallback), w, h)
+        for (i in 0 until w * h) {
             val m = area.values[i]
             if (m <= 0f) continue
-            ycc.y.values[i] += max(0f, reference - yLow.values[i]) * amount * 0.85f * m
-            ycc.cb.values[i] += (meanCb - ycc.cb.values[i]) * amount * 0.45f * m
-            ycc.cr.values[i] += (meanCr - ycc.cr.values[i]) * amount * 0.45f * m
+            val lift = min(SHADOW_MAX_LIFT, max(0f, expY.values[i] - yLow.values[i]))
+            ycc.y.values[i] += m * strength * lift
+            ycc.cb.values[i] += m * colour * (expCb.values[i] - cbLow.values[i])
+            ycc.cr.values[i] += m * colour * (expCr.values[i] - crLow.values[i])
         }
         ycc.writeTo(image, area)
     }
@@ -187,8 +244,21 @@ object FaceTone {
     }
 
     /** A soft ring just outside [area]: where "the skin around it" is measured. */
-    private fun surroundings(area: Plane, faceWidth: Float): Plane {
-        val wide = Raster.softBlur(area, max(2, (faceWidth / 12f).roundToInt()))
+    /** The upper quartile of [plane] where [ring] is over a half, or null when there is no ring. */
+    private fun upperQuartile(plane: Plane, ring: Plane): Float? {
+        var n = 0
+        for (v in ring.values) if (v > 0.5f) n++
+        if (n < MIN_RING_PIXELS) return null
+        val values = FloatArray(n)
+        var k = 0
+        for (i in 0 until plane.size) if (ring.values[i] > 0.5f) values[k++] = plane.values[i]
+        values.sort()
+        return values[(n * 3) / 4]
+    }
+
+    /** A soft band about [radius] pixels wide around [area], without the area itself. */
+    private fun surroundings(area: Plane, radius: Int): Plane {
+        val wide = Raster.softBlur(area, radius)
         return Plane(area.width, area.height, FloatArray(area.size) { i -> (wide.values[i] - area.values[i]).coerceAtLeast(0f) })
     }
 
@@ -241,4 +311,24 @@ object FaceTone {
     const val CONTOUR_SHADE: Float = 0.08f
     const val CONTOUR_LIGHT: Float = 0.05f
     private const val KNEE = 0.9f
+
+    /** Under-eye: amount 0..1 to the share of the darkening lifted (55 lifts about 70%). */
+    internal const val SHADOW_CURVE = 1.3f
+    internal const val SHADOW_COLOUR = 0.85f
+    private const val SHADOW_MAX_LIFT = 0.2f
+
+    /** Ring pixels darker than this share of the lit skin (shade, lashes, brows, nostrils) aren't skin to match. */
+    private const val SKIN_GATE_LOW = 0.86f
+    private const val SKIN_GATE_HIGH = 0.96f
+    private const val MIN_RING_PIXELS = 16
+
+    /** Grid cells per reach for the interpolation, and the wider reach where no ring is near. */
+    private const val GRID_PER_REACH = 6
+    private const val WIDE_REACH = 3
+    private const val NEAR_MIN = 0.01f
+    private const val NEAR_FULL = 0.08f
+
+    /** Painted under-eye: ring width and reach as a share of the face width. */
+    private const val PAINT_RING_PER_FACE = 16f
+    private const val PAINT_REACH_PER_FACE = 9f
 }

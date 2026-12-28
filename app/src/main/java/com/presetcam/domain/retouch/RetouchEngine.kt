@@ -314,47 +314,78 @@ object RetouchEngine {
         }
     }
 
-    /** Lifts dark circles toward the brightness of the surrounding skin and removes their colour cast. */
+    /**
+     * Lifts dark circles to the skin right around them and removes their colour cast. The hollow
+     * under each eye is the area; a band of skin around it, without the eyes, is what it must
+     * match, interpolated across the hollow so light falling across the face is kept
+     * ([FaceTone.liftShadow]). A cheek patch for both eyes left one circle when that cheek was
+     * in shade (R 1.23.26, self-test Under-eye case).
+     */
     fun liftUnderEyes(image: RgbImage, skin: Plane, c: FaceContours, amount: Float) {
         if (amount <= 0f) return
         val frames = eyeFrames(c)
         val eyeWidth = frames.maxOf { it.width }
         val w = image.width
         val h = image.height
-        // The hollow under each eye, and the cheek just below it as the reference: the shadow
-        // is lifted to the cheek's own brightness and colour, never to the forehead's.
         val hollow = Plane(w, h)
-        val cheek = Plane(w, h)
+        val around = Plane(w, h)
         val eyes = Plane(w, h)
+        val eyesWide = Plane(w, h)
         frames.forEach { f ->
             // Deep circles reach about an eye width below the eye centre; the darkest crease sat
             // on the rim of the old hollow and was left as a dark line (R 1.23.16, his S25 frame).
-            Raster.fillPolygon(hollow, FaceContours.ellipse(f.center + f.down * (0.62f * f.width), 0.62f * f.width, 0.42f * f.width, f.angle), 1f)
-            Raster.fillPolygon(cheek, FaceContours.ellipse(f.center + f.down * (1.4f * f.width), 0.5f * f.width, 0.22f * f.width, f.angle), 1f)
+            val centre = f.center + f.down * (0.62f * f.width)
+            Raster.fillPolygon(hollow, FaceContours.ellipse(centre, 0.62f * f.width, 0.42f * f.width, f.angle), 1f)
+            markBelowEye(around, f, centre)
         }
         Raster.fillPolygon(eyes, FaceContours.scaled(c.leftEyePolygon(), 1.15f), 1f)
         Raster.fillPolygon(eyes, FaceContours.scaled(c.rightEyePolygon(), 1.15f), 1f)
+        Raster.fillPolygon(eyesWide, FaceContours.scaled(c.leftEyePolygon(), RING_EYE_GAP), 1f)
+        Raster.fillPolygon(eyesWide, FaceContours.scaled(c.rightEyePolygon(), RING_EYE_GAP), 1f)
         val feather = max(1, (eyeWidth * 0.16f).roundToInt())
         val hollowSoft = Raster.softBlur(hollow, feather)
         val eyesSoft = Raster.softBlur(eyes, max(1, (eyeWidth * 0.05f).roundToInt()))
-        val cheekSkin = Plane(w, h, FloatArray(w * h) { i -> cheek.values[i] * skin.values[i] })
-        val ycc = Ycc.of(image)
-        val yLow = Raster.softBlur(ycc.y, max(1, (eyeWidth * 0.12f).roundToInt()))
-        val fallback = Raster.weightedMean(yLow, skin, 0.5f)
-        val reference = Raster.weightedMean(yLow, cheekSkin, fallback)
-        val cbRef = Raster.weightedMean(ycc.cb, cheekSkin, Raster.weightedMean(ycc.cb, skin, 0f))
-        val crRef = Raster.weightedMean(ycc.cr, cheekSkin, Raster.weightedMean(ycc.cr, skin, 0f))
-        for (i in 0 until w * h) {
-            val m = hollowSoft.values[i] * min(1f, skin.values[i] * 2f) * (1f - eyesSoft.values[i])
-            if (m <= 0f) continue
-            val k = m * min(1f, amount * DARK_CURVE)
-            // The low-frequency lift leaves pores and fine lines exactly as they were.
-            val lift = min(DARK_MAX_LIFT, max(0f, reference - yLow.values[i]))
-            ycc.y.values[i] += k * DARK_LIFT * lift
-            ycc.cb.values[i] += k * DARK_COLOUR * (cbRef - ycc.cb.values[i])
-            ycc.cr.values[i] += k * DARK_COLOUR * (crRef - ycc.cr.values[i])
+        val area = Plane(w, h, FloatArray(w * h) { i ->
+            val m = hollowSoft.values[i]
+            if (m <= 0f) 0f else m * min(1f, skin.values[i] * 2f) * (1f - eyesSoft.values[i])
+        })
+        // The skin around the hollow: outside its feathered edge, inside the outer band, off the eyes.
+        val ring = Plane(w, h, FloatArray(w * h) { i ->
+            if (around.values[i] <= 0f || eyesWide.values[i] > 0f) 0f
+            else skin.values[i] * (1f - Raster.smoothstep(0.02f, 0.3f, hollowSoft.values[i]))
+        })
+        val strength = min(1f, amount * FaceTone.SHADOW_CURVE) * DARK_LIFT
+        FaceTone.liftShadow(
+            image, area, ring,
+            detail = max(1, (eyeWidth * 0.12f).roundToInt()),
+            reach = max(2, (eyeWidth * RING_REACH).roundToInt()),
+            strength = strength,
+            colour = strength * FaceTone.SHADOW_COLOUR,
+        )
+    }
+
+    /**
+     * The cheek skin an under-eye circle is matched to: a band [RING_WIDE] times as wide as the hollow and [RING_TALL] times as tall,
+     * only below the lower lid (the lid corners and lashes beside the eye are not under-eye skin;
+     * they read 30 to 40 levels darker on the sample and held the lift back).
+     */
+    private fun markBelowEye(out: Plane, f: EyeFrame, centre: Pt) {
+        val rx = RING_WIDE * 0.62f * f.width
+        val ry = RING_TALL * 0.42f * f.width
+        val reach = max(rx, ry).toInt() + 1
+        val across = Pt(-f.down.y, f.down.x)
+        for (y in max(0, centre.y.toInt() - reach)..min(out.height - 1, centre.y.toInt() + reach)) {
+            for (x in max(0, centre.x.toInt() - reach)..min(out.width - 1, centre.x.toInt() + reach)) {
+                val dx = x - centre.x
+                val dy = y - centre.y
+                val u = (dx * across.x + dy * across.y) / rx
+                val v = (dx * f.down.x + dy * f.down.y) / ry
+                if (u * u + v * v > 1f) continue
+                // Below the lower lid: further down than RING_BELOW_LID eye widths from the eye centre.
+                val down = (x - f.center.x) * f.down.x + (y - f.center.y) * f.down.y
+                if (down >= RING_BELOW_LID * f.width) out.values[y * out.width + x] = 1f
+            }
         }
-        ycc.writeTo(image, hollowSoft)
     }
 
     /**
@@ -684,10 +715,14 @@ object RetouchEngine {
     private const val EVEN_LUMA_LIMIT: Float = 0.12f
     private const val SMOOTH_BASE_GROW: Float = 1f / 40f
     private const val SMOOTH_EDGE_GROW: Float = 0.04f
-    private const val DARK_CURVE: Float = 1.3f
     private const val DARK_LIFT: Float = 1.0f
-    private const val DARK_MAX_LIFT: Float = 0.2f
-    private const val DARK_COLOUR: Float = 0.85f
+
+    /** The band of skin an under-eye circle is matched to, as a multiple of the hollow, and its gap to the eye. */
+    private const val RING_WIDE: Float = 1.5f
+    private const val RING_TALL: Float = 1.9f
+    private const val RING_EYE_GAP: Float = 1.6f
+    private const val RING_REACH: Float = 0.45f
+    private const val RING_BELOW_LID: Float = 0.3f
     private const val TEETH_LIFT: Float = 0.35f
     private const val TEETH_YELLOW: Float = 0.85f
     private const val TEETH_RED: Float = 0.5f
