@@ -47,9 +47,21 @@ the phone runs out of memory (1.23.24: native memory grew 420 MB over one self-t
 - **As built.** All of it runs in the `lint` job, which `publish` needs: the baseline checker's tests,
   "Baselines present", "Baselines only shrink", `lintDebug` (findings printed in the log, SARIF and
   HTML in the artifact), then `:app:writeDetektClasspath` and `tools/static/run-detekt.sh`. The
-  script downloads detekt from Maven Central and checks its pinned SHA-256. A wrong classpath does
+  script downloads detekt and checks its pinned SHA-256. A wrong classpath does
   not crash detekt; it reports compiler errors and its type-based rules then pass everything, so
-  compiler errors during the analysis fail the job too. LeakCanary 2.14 is a `debugImplementation`
+  compiler errors during the analysis fail the job too, with none allowed. The first full run had
+  151, all from one cause: detekt cannot run the kotlinx.serialization compiler plugin, so the
+  `serializer()` it adds to each @Serializable class did not exist, and every value read through it
+  lost its type (76 calls, 75 follow-on errors). `tools/static/serializer_shim.py` copies the sources
+  to `app/build/detekt/shim` with `Type.serializer()` written as `serializer<Type>()`, the library's
+  own lookup of the same serializer with the same type, on the same line; detekt runs on the copy
+  with its root as base path, so paths in reports and the baseline read as the real files. A call it
+  rewrites wrongly or misses stays a compiler error and fails the job. `PropertyUsedBeforeDeclaration`
+  is off: its 841 findings were all functions reading a constant declared lower in the same object,
+  which runs correctly; the real bug (an initializer reading a property declared after it) is
+  already a compiler error ("variable 'b' must be initialized", checked with this detekt build).
+  Maven Central refused CI downloads (HTTP 429), so the script falls back to Google's mirror of
+  Central, checks the same SHA-256 and caches the jar between runs. LeakCanary 2.14 is a `debugImplementation`
   (the fast and release builds do not contain it); the 14 emulator tests that open the app have an
   outermost `DetectLeaksAfterTestSuccess` rule, and `LeakCheckCoversScreenTestsTest` (unit test)
   lists any test that opens the app without it.

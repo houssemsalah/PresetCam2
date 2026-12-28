@@ -41,16 +41,21 @@ if [ ! -f "$JAR" ] || ! echo "$SHA256  $JAR" | sha256sum -c --status; then
 fi
 
 mkdir -p "$REPORTS"
+# detekt cannot run the kotlinx.serialization compiler plugin, so it analyses a copy where
+# Type.serializer() reads serializer<Type>() (same serializer, same type, same line). The base path
+# is the copy's root, so report and baseline paths read as the real files'.
+SHIM=app/build/detekt/shim
+python3 -I tools/static/serializer_shim.py app/src/main/java "$SHIM/app/src/main/java" || exit 1
 args=(
   --analysis-mode full
-  --input app/src/main/java
+  --input "$SHIM/app/src/main/java"
   --config config/detekt/detekt.yml
   --classpath "$(cat "$CLASSPATH_FILE")"
   --jdk-home "$JAVA_HOME"
   --jvm-target 17
   --api-version 2.2
   --language-version 2.2
-  --base-path "$PWD"
+  --base-path "$PWD/$SHIM"
   --report "md:$REPORTS/detekt.md"
   --report "sarif:$REPORTS/detekt.sarif"
   --report "checkstyle:$REPORTS/detekt.xml"
