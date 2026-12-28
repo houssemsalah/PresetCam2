@@ -23,3 +23,10 @@ The next phone run's log now says so; the change is planned from that, not guess
 ## Proof
 Compiles in CI. The phone run is the check: no "Camera is closed" burst failures, and a
 "Rebind waited" line where one would have happened.
+
+## 1.23.27: the wait that stuck (second review, should-fix 2)
+The count of frames in flight was only lowered by frame callbacks. When unbindAll dropped queued
+requests, their callbacks never came, the count stayed above zero and every later bind waited the
+full 4 s. The count now lives in InFlightFrames; every unbind goes through one function that resets it, as does a
+wait that times out, and a late answer from a frame asked before the reset no longer counts. InFlightFramesTest covers answered frames, a frame never answered and a late answer after a reset. Still to prove
+on the phone: no "Camera is closed" burst failure and no 4 s waits in a row.

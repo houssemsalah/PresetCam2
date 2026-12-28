@@ -16,3 +16,12 @@ The compiled GPU program cache keeps the next open quick.
 ## Proof
 Compiles in CI. Phone run: the "AI models closed after 90 s unused" line after the AI cases, and
 native memory back down for the cases after them.
+
+## 1.23.27: counted from the end of a run (second review, should-fix 4)
+1.23.26 stamped the time when a model run started and queued a new check after each run, so a
+run longer than 90 s could be closed under itself on the next check, and checks piled up.
+IdleClose now marks a run's start and end; the 90 s count starts at the end, a check during a run
+does nothing, and only one check is ever pending (it reschedules itself for the time left). The
+executor drops delayed checks on shutdown. IdleCloseTest covers the 90 s counted from the last end, a run longer than 90 s and
+a check during a run. The memory figures above explain about 358 MB of the 533 MB growth;
+the rest is still to be traced on the phone run.

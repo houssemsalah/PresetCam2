@@ -20,6 +20,53 @@ ticked with proof blocks the release. Rules are in `docs/QUALITY_STANDARD.md`.
 - [ ] Release published (normal + debug APK)
 ```
 
+## 1.23.27 (versionCode 69)
+
+Fixes from the second review of 1.23.26 (reviews/Lumora-1.23.26-second-review.md). Branch
+claude/presetcam-1.22-one-build, every commit marked [hold]. Gate images:
+/mnt/project-files/presetcam/gate-1.23.27/ (his photos stay out of the repo).
+
+- [x] versionName 1.23.27, versionCode 69; tag apk-1.23.27 not used. 1.23.26 (68) was never published.
+- [ ] CI green: run on the final docs commit (filled in the report)
+- [ ] Emulator UI run green: run on the final commit (filled in the report)
+- [x] Design notes: contour-skin-gate, eyes-iris-noise (new); dehaze, skin-tone-redness,
+      burst-and-restarts, ai-model-idle-close (each has a 1.23.27 section)
+- [x] Regression tests, each fails on 1.23.26: ContourStaysOnSkinTest, SkinToneKeepsShineTest,
+      DehazeTest.aClearPhotoKeepsItsBrightness, InFlightFramesTest (3), IdleCloseTest (3),
+      ExifTurnTest (2, all 8 EXIF orientations), ToolCasesTest.aSkinToolThatDarkensBesideTheFaceFails,
+      CameraCasesTest.aMergedPhotoGetsTheMergedLimitInAnyMode, ErrorBlameTest (3), EyesKeepIrisNoiseTest
+- [x] Domain suite locally: 1620 tests, only the 16 that fail outside CI (PublishedManifest x5,
+      LookLutTest x4, GalaxyS25UltraProfileTest x7: files this checkout lacks); CI runs them all
+- [x] Shown working on his photos (gate folder):
+      - Contour 100 on face19: wall pixels moved by more than 3 levels 26,960 -> 1
+      - Skin tone 100, nose tip fine detail: before 2.14, 1.23.26 2.54, now 2.13
+      - Dehaze on a clear photo (PRE-SHOT-11): mean at +50 95.7 -> 104.9, at +100 84.3 -> 102.4
+        (original 108.4); hazy copy at +100 still 11.3 RMSE from the clear original
+      - Eyes: iris fine-noise ratio at 100 x1.49 -> x1.10; new default 55 changes the eyes 4.89
+        levels on average (old default 40: 3.74)
+- [ ] Shown working on the phone: needs his self-test run of the 1.23.27 APK
+- [x] Self-test strict: non-skin beside the face moving fails a skin tool (over 1% of the band);
+      errors logged after a case that leaves work running go to that case as a remark, not a fail
+      of the next case; a photo's time limit follows the frames merged
+- [x] Publish job refuses a tag or release that already exists (no delete)
+- [ ] Reviewer findings: second review fixed; third review pending
+- [x] Ledger updated with each item, its proof and status
+- [ ] Not published: held for review
+
+Correction to 1.23.26 above: "a clear photo keeps white at 255" was true, but its mean fell 22% at
++100; that line read as "stays bright" and was wrong. Fixed here (see dehaze.md).
+
+Known gaps, not in this build:
+- Live Beauty preview (FilterShaders) has no Skin tone, Redness or Contour; the saved photo has them.
+- Beauty got slower in 1.23.26: Smooth 160 -> 205 ms, Skin tone 200 -> 250 ms (painted sampling in
+  this build no longer sorts or copies the photo; not re-timed yet, the phone run will say).
+- Emulator timing flakes on 1.23.26 run 52346511518 attempt 1: viewfinder copy p90 32 ms, max 153 ms
+  (re-run: p90 1.0, max 4.1, same code); screen tour "Mode Beauty" step (passed on re-run). Both are
+  the shared emulator's CPU; the budgets are left as they are.
+- Memory: about 358 MB of the 533 MB native growth is explained (AI 226, Beauty face models 132).
+- Head size default 50 too strong; 2x shot saved at the lens size (phone check); Teeth with
+  incomplete contours.
+
 ## 1.23.26 (versionCode 68)
 
 Branch claude/presetcam-1.22-one-build, every commit marked [hold] (built, not published).

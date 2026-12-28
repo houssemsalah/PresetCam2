@@ -196,3 +196,11 @@ luma and 1.1 of chroma, so neither adds a cast to skin that has no flaw. Smooth 
 66 to 75% gone, pores kept 73% (sample face). Gate tiles: /mnt/project-files/presetcam/gate-1.23.26/ (personal photo, not in the repo).
 
 At Smooth 100 the nose shine is softened but kept; at 100 the whole face is strongly smoothed by design.
+
+## 1.23.27: the nose shine (second review, blocker 2)
+At 100, Skin tone speckled the shine on his nose: fine detail on the tip went from 2.14 (before)
+to 2.54. The guard that fades the correction near clipping read each pixel's raw colour, so pores
+in the shine flickered between "near clip" and "not". It now reads the softened colour (the same
+2 px softening the blotch measure uses), so the fade is smooth across the highlight. Nose fine
+detail at 100: 2.13 (the original's level). SkinToneKeepsShineTest fails on 1.23.26.
+Gate image: gate-1.23.27/nose-before-old100-new50-new100.png.
