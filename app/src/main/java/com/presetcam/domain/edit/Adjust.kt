@@ -89,7 +89,12 @@ internal class Guide(val a: Plane, val b: Plane, val factor: Int) {
 }
 
 /** Dehaze: the haze's colour and how much of the scene comes through, on a coarse grid. */
-internal class Haze(val transmission: Plane, val factor: Int, val air: FloatArray) {
+/**
+ * [veil] is the photo's haze floor: the 2nd percentile of the dark channel, perceptual (0..1).
+ * A clear photo has true blacks somewhere, so it reads near 0; haze lifts even the darkest
+ * parts, and this is how far.
+ */
+internal class Haze(val transmission: Plane, val factor: Int, val air: FloatArray, val veil: Float = 0f) {
     fun at(x: Int, y: Int): Float = transmission.sample((x + 0.5f) / factor - 0.5f, (y + 0.5f) / factor - 0.5f)
 }
 
@@ -526,7 +531,8 @@ object Adjust {
         val t = Raster.minFilter(normalised, patch)
         for (i in 0 until n) t.values[i] = 1f - DEHAZE_OMEGA * t.values[i]
         val luma = Plane(w, h, FloatArray(n) { ColorMath.luminance(enc[0][it], enc[1][it], enc[2][it]) })
-        return Haze(guided(luma, t, max(2, patch * 2), 1e-3f), factor, air)
+        val floor = dark.values.copyOf().also { it.sort() }[((n - 1) * DEHAZE_FLOOR_PERCENTILE).toInt()]
+        return Haze(guided(luma, t, max(2, patch * 2), 1e-3f), factor, air, floor)
     }
 
     private fun whiteBalance(tool: EditTool, a: Float): FloatArray {
@@ -713,6 +719,7 @@ object Adjust {
     private const val DEHAZE_GRID = 360
     private const val DEHAZE_PATCH = 0.012f
     private const val DEHAZE_OMEGA = 0.95f
+    private const val DEHAZE_FLOOR_PERCENTILE = 0.02f
     private const val MIN_TRANSMISSION = 0.12f
     private const val HAZE_ADD = 0.5f
 

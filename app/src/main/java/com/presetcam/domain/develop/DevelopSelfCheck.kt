@@ -179,6 +179,9 @@ object DevelopSelfCheck {
         // ends, with sharpening sharing those passes (Dec 25: Texture +100 doubled the noise).
         "textureUp" to DevelopSettings().with(mapOf(DevelopParam.TEXTURE to 100f, DevelopParam.SHARPENING to 80f)),
         "textureDown" to DevelopSettings().with(mapOf(DevelopParam.TEXTURE to -100f, DevelopParam.NOISE_REDUCTION to 40f)),
+        // Dehaze both ends: the haze floor and local veil, and the perceptual veil (Dec 25 review).
+        "dehazeUp" to DevelopSettings().with(mapOf(DevelopParam.DEHAZE to 100f)),
+        "dehazeDown" to DevelopSettings().with(mapOf(DevelopParam.DEHAZE to -100f)),
         // A film preset's Calibration, folded into the white balance matrix (R-054).
         "calibration" to DevelopSettings().with(
             mapOf(
@@ -278,7 +281,19 @@ object DevelopSelfCheck {
             "%06x/%06x".format(ref[i] and 0xFFFFFF, gpu[i] and 0xFFFFFF)
         }
 
-    fun analysis(): DevelopAnalysis = DevelopAnalysis.of(pixels(), WIDTH, HEIGHT)
+    /**
+     * The test picture's analysis. Its haze floor is set to that of a hazy photo: the picture
+     * has true blacks, so it would read none, and Dehaze's floor step would go unchecked.
+     */
+    fun analysis(): DevelopAnalysis {
+        val a = DevelopAnalysis.of(pixels(), WIDTH, HEIGHT)
+        return DevelopAnalysis(
+            a.toneA, a.toneB, a.clarityA, a.clarityB, a.guideCellsX, a.guideCellsY,
+            a.haze, a.hazeCellsX, a.hazeCellsY, a.air, a.top, a.clarityEdge, veil = CHECK_VEIL,
+        )
+    }
+
+    private const val CHECK_VEIL = 0.45f
 
     /** How a GPU result compares: the share of channels more than 2 levels off, and the worst. */
     data class Result(val farShare: Float, val worst: Int) {

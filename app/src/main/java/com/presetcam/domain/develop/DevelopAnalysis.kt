@@ -51,6 +51,8 @@ class DevelopAnalysis(
      * the guided base still leans across the edge and Clarity drew a halo.
      */
     val clarityEdge: Plane = clarityA,
+    /** The haze floor (perceptual): how far haze lifts even the darkest parts. See [Haze.veil]. */
+    val veil: Float = 0f,
 ) {
     /** Bilinear read of [plane] at photo position ([u], [v]) with [cellsX]×[cellsY] cells per unit. */
     fun sample(plane: Plane, cellsX: Float, cellsY: Float, u: Float, v: Float): Float =
@@ -124,6 +126,7 @@ class DevelopAnalysis(
                 air = neutralAir(FloatArray(3) { ColorMath.srgbToLinearExact(haze.air[it]) }),
                 top = topOf(guideLinear),
                 clarityEdge = nearbyMax(clarity.a, max(2, (CLARITY_RADIUS * long / guideFactor).roundToInt())),
+                veil = haze.veil,
             )
         }
 

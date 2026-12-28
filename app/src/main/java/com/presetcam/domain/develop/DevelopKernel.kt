@@ -110,7 +110,7 @@ object DevelopKernel {
         // 2. Dehaze.
         if (u.dehaze != 0f) {
             val t = a.sample(a.haze, a.hazeCellsX, a.hazeCellsY, inp.u, inp.v)
-            dehaze(u.dehaze, t, a.air, skin, c, s.tmp)
+            dehaze(u.dehaze, t, a.air, a.veil, skin, c, s.tmp)
         }
 
         // 3. Highlights, shadows, clarity: stops of gain from the base layers.
@@ -295,20 +295,28 @@ object DevelopKernel {
         return hueW * chromaW * lightW
     }
 
-    private fun dehaze(a: Float, t0: Float, air: FloatArray, skin: Float, c: FloatArray, full: FloatArray) {
-        val t = t0.coerceIn(MIN_TRANSMISSION, 1f)
+    /**
+     * Dehaze. +[a] takes haze away in two parts (see [clearHaze]): the photo's own haze floor
+     * [veil], in linear light as haze adds light, and a local veil from the haze map ([hazeBlack]),
+     * in perceptual units, which also gives a clear photo some depth. White stays white and
+     * shadows keep at least [DEHAZE_SHADOW_KEEP] of their brightness. -[a] lays a perceptual veil
+     * of the haze colour on. Dec 25 review: the old model darkened a clear photo by a third,
+     * lowered its contrast past +50, broke smooth gradients into steps, and -100 buried the photo
+     * under a milky veil.
+     */
+    private fun dehaze(a: Float, t0: Float, air: FloatArray, veil: Float, skin: Float, c: FloatArray, full: FloatArray) {
         val y = ColorMath.luminance(c[0], c[1], c[2])
         if (a > 0f) {
-            val tt = transmission(a * (1f - t))
-            val airY = ColorMath.luminance(air[0], air[1], air[2])
-            // Dehaze lifts contrast; it may darken a little, never turn a face murky. The floor
-            // is joined smoothly, so a soft backdrop doesn't break into contours.
-            val yd = max(softMax((y - airY) / tt + airY, y * (1f - DEHAZE_DARKEN * a), 0.05f * y), 0f)
-            for (i in 0..2) full[i] = max((c[i] - air[i]) / tt + air[i], 0f)
+            // Where the photo's own floor already takes most haze away, the local veil does less on top.
+            // Skin is held back: a face filling the frame can itself be the darkest 2%.
+            val g = hazeFloor(a, veil) * (1f - DEHAZE_SKIN_KEEP * skin)
+            val b = hazeBlack(a, t0) * (1f - veil)
+            val yd = clearHaze(y, g, b)
+            for (i in 0..2) full[i] = clearHaze(c[i], g, b)
             val fy = ColorMath.luminance(full[0], full[1], full[2])
             val kf = if (fy > MIN_LUM) yd / fy else 0f
             val kl = if (y > MIN_LUM) yd / y else 0f
-            val m = 0.5f * (1f - 0.8f * skin)
+            val m = DEHAZE_COLOUR_SHARE * (1f - 0.8f * skin)
             for (i in 0..2) {
                 val lumOnly = c[i] * kl
                 // Colour may follow the haze model only so far: a coloured light in the frame
@@ -317,24 +325,51 @@ object DevelopKernel {
                 c[i] = v.coerceIn(lumOnly * (1f - DEHAZE_COLOUR), lumOnly * (1f + DEHAZE_COLOUR))
             }
         } else {
-            val veil = -a * HAZE_ADD * (0.35f + 0.65f * (1f - t))
-            for (i in 0..2) c[i] += (air[i] - c[i]) * veil
+            val cover = min(hazeBlack(a, t0) * DEHAZE_VEIL, DEHAZE_VEIL_MAX)
+            for (i in 0..2) {
+                val p = max(c[i], 0f).pow(INV_GAMMA)
+                val pa = max(air[i], 0f).pow(INV_GAMMA)
+                c[i] = (p + (pa - p) * cover).pow(GAMMA)
+            }
         }
     }
 
-    /**
-     * The transmission dehaze divides by for a haze depth [d] (strength times one minus the
-     * map's transmission): one minus [d] for light haze, then easing toward [DEHAZE_MAX], so
-     * +100 on a bright backdrop that the map reads as thick haze lifts contrast about twice,
-     * not four times, and doesn't break the backdrop into blotches.
-     */
-    fun transmission(d: Float): Float {
-        if (d <= DEHAZE_KNEE) return 1f - d
-        val room = DEHAZE_MAX - DEHAZE_KNEE
-        return 1f - (DEHAZE_KNEE + room * (1f - exp(-(d - DEHAZE_KNEE) / room)))
+    /** The veil's black level for strength [a] where the haze map reads [t0]. */
+    fun hazeBlack(a: Float, t0: Float): Float {
+        val t = t0.coerceIn(MIN_TRANSMISSION, 1f)
+        return DEHAZE_BLACK * abs(a) * (DEHAZE_EVEN + (1f - DEHAZE_EVEN) * (1f - t))
     }
 
-    /** max([a], [b]) with the corner rounded over [k]. */
+    /**
+     * The haze +[a] takes away everywhere, in linear light: a share of the photo's own floor
+     * [veil] (perceptual), eased so +50 already takes three quarters of it.
+     */
+    fun hazeFloor(a: Float, veil: Float): Float {
+        val s = a.coerceIn(0f, 1f)
+        return s * (2f - s) * DEHAZE_FLOOR * veil.pow(GAMMA)
+    }
+
+    /**
+     * Linear [y] cleared of haze: first the photo's floor [g] is taken away in linear light, as
+     * haze adds light (nothing in a hazy photo is darker than its floor, so this can go almost to
+     * black, softly); then a local veil of [b] in perceptual units, kept smooth where the shadow floor
+     * takes over. White stays white.
+     */
+    private fun floorJoin(v: Float, g: Float): Float = softMax((v - g) / (1f - g), 0f, DEHAZE_FLOOR_SOFT)
+
+    fun clearHaze(y: Float, g: Float, b: Float): Float {
+        val v = max(y, 0f)
+        // Each soft join is set so black stays black and white comes out exactly white.
+        val q = if (g > 0f) {
+            val s0 = floorJoin(0f, g)
+            (floorJoin(v, g) - s0) / (floorJoin(1f, g) - s0)
+        } else {
+            v
+        }
+        val p = max(q, 0f).pow(INV_GAMMA)
+        return (softMax((p - b) / (1f - b), p * DEHAZE_SHADOW_KEEP, DEHAZE_SOFT) / softMax(1f, DEHAZE_SHADOW_KEEP, DEHAZE_SOFT)).pow(GAMMA)
+    }
+
     fun softMax(a: Float, b: Float, k: Float): Float = 0.5f * (a + b + sqrt((a - b) * (a - b) + k * k))
 
     private fun vignetteStops(u: DevelopUniforms, px: Float, py: Float): Float {
@@ -498,6 +533,7 @@ object DevelopKernel {
     const val MIN_LUM: Float = 1e-4f
     const val MIN_P: Float = 0.0155f
     const val INV_GAMMA: Float = 1f / 2.2f
+    const val GAMMA: Float = 2.2f
     private const val INV_LN2 = 1.442695f
 
     const val HIGHLIGHTS_DOWN: Float = 1.25f
@@ -561,14 +597,36 @@ object DevelopKernel {
     const val GAMUT_STEPS: Int = 10
     const val SKIN_HUE: Float = 55f
     const val MIN_TRANSMISSION: Float = 0.25f
-    const val DEHAZE_DARKEN: Float = 0.35f
-    const val HAZE_ADD: Float = 0.5f
 
-    /** Haze depth up to which dehaze follows the haze model exactly. */
-    const val DEHAZE_KNEE: Float = 0.3f
+    /** The veil dehaze removes (or adds) at 100 where the haze map is thickest, in perceptual units. */
+    const val DEHAZE_BLACK: Float = 0.3f
 
-    /** The most haze depth dehaze ever removes. */
-    const val DEHAZE_MAX: Float = 0.55f
+    /** The share of that veil applied even where the map reads no haze. */
+    const val DEHAZE_EVEN: Float = 0.35f
+
+    /** Dehaze never takes shadows below this share of their perceptual brightness. */
+    const val DEHAZE_SHADOW_KEEP: Float = 0.55f
+
+    /** How soft the join to the shadow floor is. */
+    const val DEHAZE_SOFT: Float = 0.04f
+
+    /** The share of a hazy photo's own floor +100 takes away. */
+    const val DEHAZE_FLOOR: Float = 0.98f
+
+    /** How soft the join at the haze floor is, in linear light. */
+    const val DEHAZE_FLOOR_SOFT: Float = 0.005f
+
+    /** How much of the floor step skin is spared. */
+    const val DEHAZE_SKIN_KEEP: Float = 0.7f
+
+    /** How much thicker -100 lays the veil on than +100 takes it away. */
+    const val DEHAZE_VEIL: Float = 1.4f
+
+    /** The most of the haze colour -100 ever lays on. */
+    const val DEHAZE_VEIL_MAX: Float = 0.6f
+
+    /** How much of the per-channel (colour) result dehaze blends in. */
+    const val DEHAZE_COLOUR_SHARE: Float = 0.5f
 
     /** How far dehaze may move a channel from the luminance-only result, as a share of it. */
     const val DEHAZE_COLOUR: Float = 0.2f

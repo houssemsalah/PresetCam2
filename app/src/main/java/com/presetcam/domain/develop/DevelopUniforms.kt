@@ -225,7 +225,6 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
         if (ev > 0f) push *= expGain
         if (highlights > 0f) push *= 2f.pow(highlights * HIGHLIGHTS_UP)
         if (whites > 0f) push *= (1f + WHITES_UP * whites).pow(2.2f)
-        if (dehaze > 0f) push *= 1f + 0.3f * dehaze
         if (vignette > 0f) push *= 2f.pow(vignette * VIGNETTE_LIGHT)
         if (push <= 1.0001f) 1f else push * (1f + 0.25f * min(1f, (push - 1f) * 4f))
     }

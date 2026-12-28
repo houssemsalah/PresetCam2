@@ -378,11 +378,19 @@ const int GAMUT_STEPS = ${DevelopKernel.GAMUT_STEPS};
 ${mixCentres()}
 const float SKIN_HUE = ${f(DevelopKernel.SKIN_HUE)};
 const float MIN_TRANSMISSION = ${f(DevelopKernel.MIN_TRANSMISSION)};
-const float DEHAZE_DARKEN = ${f(DevelopKernel.DEHAZE_DARKEN)};
-const float HAZE_ADD = ${f(DevelopKernel.HAZE_ADD)};
 const float DEHAZE_COLOUR = ${f(DevelopKernel.DEHAZE_COLOUR)};
-const float DEHAZE_KNEE = ${f(DevelopKernel.DEHAZE_KNEE)};
-const float DEHAZE_MAX = ${f(DevelopKernel.DEHAZE_MAX)};
+const float DEHAZE_BLACK = ${f(DevelopKernel.DEHAZE_BLACK)};
+const float DEHAZE_EVEN = ${f(DevelopKernel.DEHAZE_EVEN)};
+const float DEHAZE_SHADOW_KEEP = ${f(DevelopKernel.DEHAZE_SHADOW_KEEP)};
+const float DEHAZE_SOFT = ${f(DevelopKernel.DEHAZE_SOFT)};
+const float DEHAZE_FLOOR = ${f(DevelopKernel.DEHAZE_FLOOR)};
+const float DEHAZE_FLOOR_SOFT = ${f(DevelopKernel.DEHAZE_FLOOR_SOFT)};
+const float DEHAZE_VEIL = ${f(DevelopKernel.DEHAZE_VEIL)};
+const float DEHAZE_SKIN_KEEP = ${f(DevelopKernel.DEHAZE_SKIN_KEEP)};
+const float DEHAZE_VEIL_MAX = ${f(DevelopKernel.DEHAZE_VEIL_MAX)};
+const float DEHAZE_COLOUR_SHARE = ${f(DevelopKernel.DEHAZE_COLOUR_SHARE)};
+const float DH_GAMMA = ${f(DevelopKernel.GAMMA)};
+const float DH_INV_GAMMA = ${f(DevelopKernel.INV_GAMMA)};
 const float GRAIN_STRENGTH = ${f(DevelopKernel.GRAIN_STRENGTH)};
 const float DITHER = ${f(DevelopKernel.DITHER)};
 const float WHITES_LIFT = ${f(DevelopKernel.WHITES_LIFT)};
@@ -406,6 +414,7 @@ uniform vec2 uPhoto;
 uniform vec2 uGuideCells;
 uniform vec2 uHazeCells;
 uniform vec3 uAir;
+uniform float uVeil;
 uniform float uTopNow;
 
 uniform int uWbOn;
@@ -569,32 +578,46 @@ float contrastCurve(float v, float a) {
     return c + a * (s - c);
 }
 
-float hazeTransmission(float d) {
-    if (d <= DEHAZE_KNEE) return 1.0 - d;
-    float room = DEHAZE_MAX - DEHAZE_KNEE;
-    return 1.0 - (DEHAZE_KNEE + room * (1.0 - exp(-(d - DEHAZE_KNEE) / room)));
-}
-
 float softMax(float a, float b, float k) { return 0.5 * (a + b + sqrt((a - b) * (a - b) + k * k)); }
 
-vec3 dehaze(float a, float t0, float skin, vec3 c) {
+float hazeBlack(float a, float t0) {
     float t = clamp(t0, MIN_TRANSMISSION, 1.0);
+    return DEHAZE_BLACK * abs(a) * (DEHAZE_EVEN + (1.0 - DEHAZE_EVEN) * (1.0 - t));
+}
+
+float floorJoin(float v, float g) { return softMax((v - g) / (1.0 - g), 0.0, DEHAZE_FLOOR_SOFT); }
+
+float clearHaze(float y, float g, float b) {
+    float v = max(y, 0.0);
+    float q = v;
+    if (g > 0.0) {
+        float s0 = floorJoin(0.0, g);
+        q = (floorJoin(v, g) - s0) / (floorJoin(1.0, g) - s0);
+    }
+    float p = pow(max(q, 0.0), DH_INV_GAMMA);
+    return pow(max(softMax((p - b) / (1.0 - b), p * DEHAZE_SHADOW_KEEP, DEHAZE_SOFT) / softMax(1.0, DEHAZE_SHADOW_KEEP, DEHAZE_SOFT), 0.0), DH_GAMMA);
+}
+
+vec3 dehaze(float a, float t0, float skin, vec3 c) {
     float y = lum(c);
     if (a > 0.0) {
-        float tt = hazeTransmission(a * (1.0 - t));
-        float airY = lum(uAir);
-        float yd = max(softMax((y - airY) / tt + airY, y * (1.0 - DEHAZE_DARKEN * a), 0.05 * y), 0.0);
-        vec3 full = max((c - uAir) / tt + uAir, vec3(0.0));
+        float s = min(a, 1.0);
+        float g = s * (2.0 - s) * DEHAZE_FLOOR * pow(max(uVeil, 0.0), DH_GAMMA) * (1.0 - DEHAZE_SKIN_KEEP * skin);
+        float b = hazeBlack(a, t0) * (1.0 - uVeil);
+        float yd = clearHaze(y, g, b);
+        vec3 full = vec3(clearHaze(c.r, g, b), clearHaze(c.g, g, b), clearHaze(c.b, g, b));
         float fy = lum(full);
         float kf = fy > MIN_LUM ? yd / fy : 0.0;
         float kl = y > MIN_LUM ? yd / y : 0.0;
-        float m = 0.5 * (1.0 - 0.8 * skin);
+        float m = DEHAZE_COLOUR_SHARE * (1.0 - 0.8 * skin);
         vec3 lumOnly = c * kl;
         vec3 o = lumOnly + (full * kf - lumOnly) * m;
         return clamp(o, lumOnly * (1.0 - DEHAZE_COLOUR), lumOnly * (1.0 + DEHAZE_COLOUR));
     }
-    float veil = -a * HAZE_ADD * (0.35 + 0.65 * (1.0 - t));
-    return c + (uAir - c) * veil;
+    float cover = min(hazeBlack(a, t0) * DEHAZE_VEIL, DEHAZE_VEIL_MAX);
+    vec3 p = pow(max(c, vec3(0.0)), vec3(DH_INV_GAMMA));
+    vec3 pa = pow(max(uAir, vec3(0.0)), vec3(DH_INV_GAMMA));
+    return pow(max(p + (pa - p) * cover, vec3(0.0)), vec3(DH_GAMMA));
 }
 
 float vignetteStops(float px, float py) {
@@ -1132,6 +1155,7 @@ vec4 $name(float gx, float gy) {
             v2("uGuideCells", a.guideCellsX, a.guideCellsY),
             v2("uHazeCells", a.hazeCellsX, a.hazeCellsY),
             v3("uAir", a.air[0], a.air[1], a.air[2]),
+            fl("uVeil", a.veil),
             fl("uTopNow", a.top * u.expGainP),
             i1("uWbOn", u.wbOn),
             v3("uWb0", w[0], w[1], w[2]),
