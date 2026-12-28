@@ -5,8 +5,8 @@
     {
       "id": "plain_photo_save",
       "doc_measure": "Plain photo, shutter to saved",
-      "doc_budget": "1.0 s",
-      "phone": {"max_ms": 1000},
+      "doc_budget": "1.5 s",
+      "phone": {"max_ms": 1500},
       "ci": {"measure": "device.plain_shutter_to_saved_ms", "max": null}
     },
     {

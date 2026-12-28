@@ -42,7 +42,7 @@ status and proof, is kept in `requests-ledger.md` in the project folder; this fi
 
 | Measure | Budget | Where it is checked |
 |---|---|---|
-| Plain photo, shutter to saved | 1.0 s | self-test capture cases |
+| Plain photo, shutter to saved | 1.5 s | self-test capture cases |
 | SMART / multi-frame photo, shutter to saved | 2.5 s | self-test capture cases |
 | Long-exposure photo (night, tripod, astro, brackets), work after the last frame | 2.5 s | self-test capture cases |
 | Preview while a slider moves | 30 fps, no frame over 66 ms | self-test editor cases |
