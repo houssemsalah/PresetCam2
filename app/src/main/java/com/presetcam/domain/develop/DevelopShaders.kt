@@ -236,12 +236,13 @@ void main() {
     /**
      * Start-up diagnosis only: writes the analysis values the kernel reads at each pixel, so a GPU
      * that reads the guide or haze textures wrongly shows up apart from the kernel's arithmetic.
-     * [kind] 0 writes the tone slope, tone offset and clarity slope; 1 the clarity offset and haze.
+     * [kind] 0 writes the tone slope, tone offset and clarity slope; 1 the clarity offset, haze and clarity edge.
      * Offsets are written as 0.5 + v / 16. [probeExpected] is the same on the CPU.
      */
     fun probe(kind: Int): String = HEADER + """
 uniform sampler2D uGuide;
 uniform sampler2D uHaze;
+uniform sampler2D uEdge;
 uniform ivec2 uOrigin;
 uniform ivec2 uCore;
 uniform float uScale;
@@ -273,7 +274,8 @@ void main() {
     float pv = (float(g.y) + 0.5) / uScale / uPhoto.y;
     vec4 gd = bilinear4(uGuide, pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
     float t = bilinear4(uHaze, pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5).x;
-    vec3 v = ${if (kind == 0) "vec3(gd.x, 0.5 + gd.y / 16.0, gd.z)" else "vec3(0.5 + gd.w / 16.0, t, 0.0)"};
+    float e = bilinear4(uEdge, pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5).x;
+    vec3 v = ${if (kind == 0) "vec3(gd.x, 0.5 + gd.y / 16.0, gd.z)" else "vec3(0.5 + gd.w / 16.0, t, e)"};
     outColor = vec4(floor(clamp(v, 0.0, 1.0) * 255.0 + 0.5) / 255.0, 1.0);
 }
 """
@@ -287,7 +289,7 @@ void main() {
             val v = if (kind == 0) {
                 floatArrayOf(guide(a.toneA), 0.5f + guide(a.toneB) / 16f, guide(a.clarityA))
             } else {
-                floatArrayOf(0.5f + guide(a.clarityB) / 16f, DevelopAnalysis.bilinear(a.haze, pu * a.hazeCellsX - 0.5f, pv * a.hazeCellsY - 0.5f), 0f)
+                floatArrayOf(0.5f + guide(a.clarityB) / 16f, DevelopAnalysis.bilinear(a.haze, pu * a.hazeCellsX - 0.5f, pv * a.hazeCellsY - 0.5f), guide(a.clarityEdge))
             }
             val q = IntArray(3) { kotlin.math.floor(v[it].coerceIn(0f, 1f) * 255f + 0.5f).toInt() }
             (0xFF shl 24) or (q[0] shl 16) or (q[1] shl 8) or q[2]
@@ -334,9 +336,11 @@ const float SHADOWS_DOWN = ${f(DevelopKernel.SHADOWS_DOWN)};
 const float CLARITY_UP = ${f(DevelopKernel.CLARITY_UP)};
 const float CLARITY_DOWN = ${f(DevelopKernel.CLARITY_DOWN)};
 const float CLARITY_LIMIT = ${f(DevelopKernel.CLARITY_LIMIT)};
-const float EDGE_CALM = ${f(DevelopKernel.EDGE_CALM)};
 const float EDGE_CALM_FROM = ${f(DevelopKernel.EDGE_CALM_FROM)};
 const float EDGE_CALM_TO = ${f(DevelopKernel.EDGE_CALM_TO)};
+const float CLARITY_DETAIL = ${f(DevelopKernel.CLARITY_DETAIL)};
+const float CLARITY_CALM_FROM = ${f(DevelopKernel.CLARITY_CALM_FROM)};
+const float CLARITY_CALM_TO = ${f(DevelopKernel.CLARITY_CALM_TO)};
 const float TONE_EDGE = ${f(DevelopKernel.TONE_EDGE)};
 const float TEXTURE_UP = ${f(DevelopKernel.TEXTURE_UP)};
 const float TEXTURE_DOWN = ${f(DevelopKernel.TEXTURE_DOWN)};
@@ -378,6 +382,7 @@ uniform sampler2D uLin;
 uniform sampler2D uBlur;
 uniform sampler2D uGuide;
 uniform sampler2D uHaze;
+uniform sampler2D uEdge;
 uniform ivec2 uOrigin;
 uniform ivec2 uCore;
 uniform float uScale;
@@ -470,6 +475,7 @@ float valueNoise(float x, float y) {
 
 ${bilinearFor("guideAt", "uGuide")}
 ${bilinearFor("hazeAt", "uHaze")}
+${bilinearFor("edgeAt", "uEdge")}
 
 // tanh(x) on some GPUs is (e^2x - 1) / (e^2x + 1), which turns into inf / inf, NaN and then black
 // once x is large. Past 10, tanh is 1 to float precision, so the clamp changes nothing else.
@@ -786,6 +792,7 @@ void main() {
     // (Highlights, Shadows, Clarity and Dehaze were off while the same reads outside one were exact).
     vec4 guideHere = guideAt(pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
     float hazeHere = hazeAt(pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5).x;
+    float edgeHere = edgeAt(pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5).x;
 
     vec3 c = base.rgb;
     // 1. White balance and exposure.
@@ -811,7 +818,7 @@ void main() {
         }
         if (uNeedClarity == 1) {
             clarityBase = gd.z * logY + gd.w + uEv * (1.0 - gd.z);
-            clarityEdge = gd.z;
+            clarityEdge = edgeHere;
         }
     }
 #endif
@@ -846,8 +853,9 @@ void main() {
         float p = perceptual(clarityBase);
         float mid = sstep(0.02, 0.2, p) * (1.0 - sstep(0.8, 0.98, p));
         float k = uClarity > 0.0 ? CLARITY_UP : CLARITY_DOWN;
-        float boost = uClarity * k * (logY - clarityBase) * mid
-            * (1.0 - EDGE_CALM * sstep(EDGE_CALM_FROM, EDGE_CALM_TO, clarityEdge));
+        float detail = CLARITY_DETAIL * tanhSafe((logY - clarityBase) / CLARITY_DETAIL);
+        float boost = uClarity * k * detail * mid
+            * (1.0 - sstep(CLARITY_CALM_FROM, CLARITY_CALM_TO, clarityEdge));
         stops += CLARITY_LIMIT * tanhSafe(boost / CLARITY_LIMIT);
     }
 #endif

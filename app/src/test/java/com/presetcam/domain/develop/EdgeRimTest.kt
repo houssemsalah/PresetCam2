@@ -85,7 +85,9 @@ class EdgeRimTest {
     @Test
     fun theShaderUsesTheSameEdgeRules() {
         val src = DevelopShaders.MAIN
-        assertTrue(src.contains("EDGE_CALM * sstep(EDGE_CALM_FROM, EDGE_CALM_TO, clarityEdge)"))
+        assertTrue(src.contains("1.0 - sstep(CLARITY_CALM_FROM, CLARITY_CALM_TO, clarityEdge)"))
+        assertTrue(src.contains("clarityEdge = edgeHere;"))
+        assertTrue(src.contains("CLARITY_DETAIL * tanhSafe((logY - clarityBase) / CLARITY_DETAIL)"))
         assertTrue(src.contains("TONE_EDGE * sstep(EDGE_CALM_FROM, EDGE_CALM_TO, gd.x)"))
     }
 

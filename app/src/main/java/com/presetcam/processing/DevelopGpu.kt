@@ -62,6 +62,7 @@ internal class DevelopGpu private constructor(
     private var outH = 0
     private var guideTex = 0
     private var hazeTex = 0
+    private var edgeTex = 0
     private var curveTex = 0
     private var curveKey: FloatArray? = null
 
@@ -162,6 +163,7 @@ internal class DevelopGpu private constructor(
         bind(main, "uGuide", 2, guideTex)
         bind(main, "uHaze", 3, hazeTex)
         bind(main, "uCurve", 4, curveTex)
+        bind(main, "uEdge", 5, edgeTex)
         set(main, DevelopShaders.mainUniforms(u, analysis, w, h, originX, originY, coreLeft, coreTop))
         draw()
 
@@ -322,10 +324,11 @@ internal class DevelopGpu private constructor(
     }
 
     private fun uploadAnalysis(a: DevelopAnalysis) {
-        deleteTextures(guideTex, hazeTex)
+        deleteTextures(guideTex, hazeTex, edgeTex)
         val guide = DevelopShaders.guideTexels(a)
         guideTex = texture(GLES30.GL_RGBA32F, GLES30.GL_RGBA, GLES30.GL_FLOAT, a.toneA.width, a.toneA.height, floats(guide))
         hazeTex = texture(GLES30.GL_R32F, GLES30.GL_RED, GLES30.GL_FLOAT, a.haze.width, a.haze.height, floats(a.haze.values))
+        edgeTex = texture(GLES30.GL_R32F, GLES30.GL_RED, GLES30.GL_FLOAT, a.clarityEdge.width, a.clarityEdge.height, floats(a.clarityEdge.values))
         check("upload analysis")
     }
 
@@ -398,7 +401,7 @@ internal class DevelopGpu private constructor(
      */
     private fun uniformReadback(uniforms: List<GlUniform>): String {
         val wrong = ArrayList<String>()
-        val samplers = listOf("uLin" to 0, "uBlur" to 1, "uGuide" to 2, "uHaze" to 3)
+        val samplers = listOf("uLin" to 0, "uBlur" to 1, "uGuide" to 2, "uHaze" to 3, "uCurve" to 4, "uEdge" to 5)
         val f = FloatArray(16)
         val i = IntArray(16)
         for ((name, unit) in samplers) {
@@ -490,7 +493,7 @@ internal class DevelopGpu private constructor(
     private fun releaseGl() {
         if (display == EGL14.EGL_NO_DISPLAY) return
         runCatching {
-            deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, outTex, guideTex, hazeTex, curveTex)
+            deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, outTex, guideTex, hazeTex, edgeTex, curveTex)
             listOf(noiseH, noiseV, decode, blurH, blurV, main).filter { it != 0 }.forEach { GLES30.glDeleteProgram(it) }
             if (fbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
             if (vao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
@@ -564,7 +567,7 @@ internal class DevelopGpu private constructor(
             }.getOrElse { "failed: ${it.message}" }
             // The analysis values as the GPU reads them, against the CPU's.
             val probes = runCatching {
-                listOf("tone slope/offset, clarity slope", "clarity offset, haze").mapIndexed { kind, name ->
+                listOf("tone slope/offset, clarity slope", "clarity offset, haze, clarity edge").mapIndexed { kind, name ->
                     val expected = DevelopShaders.probeExpected(
                         kind, analysis, DevelopSelfCheck.WIDTH, DevelopSelfCheck.HEIGHT,
                         DevelopSelfCheck.frame.scale, DevelopSelfCheck.frame.photoWidth, DevelopSelfCheck.frame.photoHeight,

@@ -103,7 +103,7 @@ object DevelopKernel {
             val ca = a.sample(a.clarityA, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
             val cb = a.sample(a.clarityB, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
             clarityBase = ca * logY + cb + u.ev * (1f - ca)
-            clarityEdge = ca
+            clarityEdge = a.sample(a.clarityEdge, a.guideCellsX, a.guideCellsY, inp.u, inp.v)
         }
 
         // 2. Dehaze.
@@ -139,7 +139,8 @@ object DevelopKernel {
             val p = perceptual(clarityBase)
             val mid = ColorMath.smoothstep(0.02f, 0.2f, p) * (1f - ColorMath.smoothstep(0.8f, 0.98f, p))
             val k = if (u.clarity > 0f) CLARITY_UP else CLARITY_DOWN
-            val boost = u.clarity * k * (logY - clarityBase) * mid * edgeCalm(clarityEdge)
+            val detail = CLARITY_DETAIL * tanh((logY - clarityBase) / CLARITY_DETAIL)
+            val boost = u.clarity * k * detail * mid * clarityCalm(clarityEdge)
             stops += CLARITY_LIMIT * tanh(boost / CLARITY_LIMIT)
         }
         if (stops != 0f) {
@@ -450,20 +451,28 @@ object DevelopKernel {
     const val HIGHLIGHTS_TOP: Float = 0.4f
     const val SHADOWS_UP: Float = 2.2f
     const val SHADOWS_DOWN: Float = 1.2f
-    const val CLARITY_UP: Float = 2.3f
+    const val CLARITY_UP: Float = 4.5f
     const val CLARITY_DOWN: Float = 1.1f
     const val CLARITY_LIMIT: Float = 1.4f
 
     /**
-     * Clarity near a strong edge (dark hair against a light wall). The guided filter's slope
-     * there is close to 1, and its averaging smears that across the edge, so the base drifts
-     * from the wall's own level and local contrast would paint a bright or dark rim along the
-     * outline. Easing clarity off where the slope says "big edge" keeps texture punchy and
-     * outlines clean, the way Lightroom's Clarity behaves.
+     * Clarity's ease-off near a big edge (dark hair against a light wall), where the base layer
+     * leans across the outline and local contrast would paint a bright or dark rim. [slope] is
+     * [DevelopAnalysis.clarityEdge]: the guided filter's slope at its highest nearby, so it is
+     * still high a radius or two off the edge, where the rim was drawn. Plain texture never
+     * gets that high (about 0.3 to 0.45 on the sample photos, against 0.75 for a two-stop
+     * step), so it keeps full strength. The old guard read the slope here, which is also high on
+     * texture: it cut clarity by three quarters on most pixels and +100 added 3% local contrast
+     * (Dec 25 run, DEV-073 87 to 90).
      */
-    fun edgeCalm(slope: Float): Float = 1f - EDGE_CALM * ColorMath.smoothstep(EDGE_CALM_FROM, EDGE_CALM_TO, slope)
+    fun clarityCalm(slope: Float): Float = 1f - ColorMath.smoothstep(CLARITY_CALM_FROM, CLARITY_CALM_TO, slope)
 
-    const val EDGE_CALM: Float = 0.95f
+    /** Clarity works on local differences up to about this many stops; a step bigger than that is an edge, and its spill is what makes a halo. */
+    const val CLARITY_DETAIL: Float = 0.35f
+
+    const val CLARITY_CALM_FROM: Float = 0.5f
+    const val CLARITY_CALM_TO: Float = 0.75f
+
     const val EDGE_CALM_FROM: Float = 0.08f
     const val EDGE_CALM_TO: Float = 0.45f
 

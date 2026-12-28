@@ -6,12 +6,14 @@ import com.presetcam.domain.edit.ColorMath
 import com.presetcam.domain.edit.Frame
 import com.presetcam.domain.edit.GridAverager
 import com.presetcam.domain.image.Plane
+import com.presetcam.domain.image.Raster
 import com.presetcam.domain.retouch.RgbImage
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * What the local tools need to know about the whole photo, worked out once when it opens (or
@@ -43,6 +45,12 @@ class DevelopAnalysis(
      * brightest parts too instead of only the top of the absolute scale.
      */
     val top: Float = 1f,
+    /**
+     * Clarity's edge guard: the clarity slope's largest value nearby (out to twice the filter's
+     * radius), smoothed. The slope alone is low a radius or two off a big edge, which is where
+     * the guided base still leans across the edge and Clarity drew a halo.
+     */
+    val clarityEdge: Plane = clarityA,
 ) {
     /** Bilinear read of [plane] at photo position ([u], [v]) with [cellsX]×[cellsY] cells per unit. */
     fun sample(plane: Plane, cellsX: Float, cellsY: Float, u: Float, v: Float): Float =
@@ -55,7 +63,7 @@ class DevelopAnalysis(
         /** Grid cell size, from the finest radius, so the base layers stay smooth. */
         private const val GRID_RADIUS: Float = 0.015f
         private const val TONE_EPS = 0.12f
-        private const val CLARITY_EPS = 0.25f
+        private const val CLARITY_EPS = 1.0f
         private const val GUIDE_CELLS = 8f
         private const val MAX_GRID = 1024
         private const val HAZE_GRID = 360
@@ -115,7 +123,16 @@ class DevelopAnalysis(
                 hazeCellsY = height / hazeFactor.toFloat(),
                 air = neutralAir(FloatArray(3) { ColorMath.srgbToLinearExact(haze.air[it]) }),
                 top = topOf(guideLinear),
+                clarityEdge = nearbyMax(clarity.a, max(2, (CLARITY_RADIUS * long / guideFactor).roundToInt())),
             )
+        }
+
+        /** [a]'s largest value within twice [r] cells, box-smoothed over [r]: see [clarityEdge]. */
+        internal fun nearbyMax(a: Plane, r: Int): Plane {
+            val negated = Plane(a.width, a.height, FloatArray(a.size) { -a.values[it] })
+            val dilated = Raster.minFilter(negated, 2 * r)
+            for (i in 0 until dilated.size) dilated.values[i] = -dilated.values[i]
+            return Raster.boxBlur(dilated, r)
         }
 
         /** The 99.5th percentile of perceptual brightness over [grid] (linear RGB). */
@@ -145,7 +162,7 @@ class DevelopAnalysis(
         fun flat(): DevelopAnalysis {
             val one = Plane(1, 1, floatArrayOf(1f))
             val zero = Plane(1, 1, floatArrayOf(0f))
-            return DevelopAnalysis(one, zero, one, zero, 1f, 1f, Plane(1, 1, floatArrayOf(1f)), 1f, 1f, floatArrayOf(1f, 1f, 1f))
+            return DevelopAnalysis(one, zero, one, zero, 1f, 1f, Plane(1, 1, floatArrayOf(1f)), 1f, 1f, floatArrayOf(1f, 1f, 1f), clarityEdge = zero)
         }
     }
 }
