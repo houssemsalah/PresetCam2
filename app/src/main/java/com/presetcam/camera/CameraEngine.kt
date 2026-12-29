@@ -116,6 +116,8 @@ import com.presetcam.domain.capture.RawJpegPair
 import com.presetcam.domain.capture.stopsFrom
 import com.presetcam.domain.quality.FinishSettings
 import com.presetcam.domain.raw.RawMerge
+import com.presetcam.domain.raw.RawNightRender
+import com.presetcam.domain.image.MemoryBudget
 import com.presetcam.domain.raw.DngColour
 import com.presetcam.domain.ManualWhiteBalance
 import com.presetcam.domain.MeteringMode
@@ -2414,6 +2416,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         return calibration.colour ?: caps.wbCalibration
     }
 
+    /**
+     * The physical sensor a capture comes from: the locked lens, else the one the logical camera
+     * reports streaming. CameraX describes every DNG with the logical camera's sensor, so a DNG from
+     * another lens gets that lens's own layout and calibration written in ([DngLensFix], IQ1).
+     */
+    private fun streamingLensId(): String? = boundKey?.lockedLensId ?: _live3A.value.activeLensId
+
+    private val dngLensFix by lazy { DngLensFix(appContext, diagnostics) }
+
     /** One lens's colour calibration, read once; [colour] null = the lens has none. */
     private class LensCalibration(val colour: DngColour?)
 
@@ -3103,14 +3114,20 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         hold: Pair<Int?, Boolean>? = null,
     ): CaptureOutcome {
         // A RAW night stack merges its DNGs into the kept one first, so the gallery's DNG is the clean one.
-        val rawNote = if (keptRaw != null) {
+        val raw = if (keptRaw != null) {
             mergeRawFrames(keptRaw, rawFrames)
         } else {
             discardRawFrames(rawFrames)
             null
         }
+        val rawNote = raw?.note
+        // A RAW night stack's JPEG is that merged RAW developed at full size (IQ4); the JPEG frames
+        // are merged only when it can't be.
+        val developedNight = raw?.takeMerged()?.let { rawMerge ->
+            if (burst != null && RawNightRender.fromMergedRaw(tags.multiFrame, merged = true)) developRawNight(rawMerge, burst, tags, stamp) else null
+        }
         // The merge runs outside the session lock: the viewfinder keeps running while frames merge.
-        val merged = burst?.let { shots ->
+        val merged = developedNight ?: burst?.let { shots ->
             mergeBurst(shots, tags, stamp) ?: return keptRaw?.let { CaptureOutcome.Saved(listOf(it), "The merge failed, so only the RAW was saved") }
                 ?: CaptureOutcome.Failed("The merged photo could not be saved")
         }
@@ -3557,8 +3574,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     /**
      * Captures a night stack while the camera is set up for RAW+JPEG. The first frame's DNG goes
-     * to [rawOptions] (the gallery); every frame's JPEG goes to a cache file, is read back for the
-     * merge and deleted, and the other frames' DNGs stay in the cache for [mergeRawFrames]. Null
+     * to [rawOptions] (the gallery); every frame's JPEG stays in a cache file (a file-backed shot,
+     * read only if the JPEG stack is needed: 16 JPEGs held in the heap took the room a full-size
+     * merge needs, IQ4), and the other frames' DNGs stay in the cache for [mergeRawFrames]. Null
      * when no frame was captured.
      */
     private suspend fun captureRawBurst(
@@ -3570,8 +3588,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val frames = mode.frames(onTripod)
         val dir = java.io.File(java.io.File(appContext.cacheDir, "raw_stack"), SystemClock.elapsedRealtimeNanos().toString()).apply { mkdirs() }
         val shots = mutableListOf<StackProcessor.Shot>()
+        val keptJpegs = mutableSetOf<java.io.File>()
         val extraDngs = mutableListOf<java.io.File>()
         var dng: android.net.Uri? = null
+        var handedOver = false
         try {
             for (n in 0 until frames) {
                 _stackProgress.value = "Hold still ${n + 1}/$frames"
@@ -3582,23 +3602,36 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 if (n == 0) dng = saved.takeIf { it != android.net.Uri.EMPTY }
                 if (n > 0 && rawFile.length() > 0L) extraDngs += rawFile
                 shots += readFrame(jpegFile) ?: break
-                jpegFile.delete()
+                keptJpegs += jpegFile
             }
             diagnostics.event(TAG, "RAW burst $mode: ${shots.size} frames, dng=${dng != null}, ${extraDngs.size} DNGs to merge")
+            handedOver = shots.isNotEmpty()
             return if (shots.isEmpty()) null else RawBurst(dng, shots, if (dng != null) extraDngs.toList() else emptyList())
         } finally {
-            dir.listFiles()?.filter { it.extension == "jpg" }?.forEach { it.delete() }
-            if (shots.isEmpty() || dng == null) discardRawFrames(dir.listFiles()?.toList().orEmpty())
+            // The kept frames' JPEGs belong to their shots once handed over (deleted by Shot.discard);
+            // any other goes, and all of them when the capture was cancelled or failed midway.
+            if (!handedOver) shots.forEach { it.discard() }
+            dir.listFiles()?.filter { it.extension == "jpg" && (!handedOver || it !in keptJpegs) }?.forEach { it.delete() }
+            if (!handedOver || dng == null) discardRawFrames(dir.listFiles()?.filter { it.extension == "dng" }.orEmpty())
             if (shots.isEmpty()) _stackProgress.value = null
         }
     }
 
     /**
-     * Merges a night burst's other DNGs into the gallery's DNG at [uri] (see [RawMerge]) and
-     * deletes them. Returns a note for the photo when the DNG stays a single frame, else null.
+     * The gallery DNG of a RAW burst after [mergeRawFrames]: [merged] is the merge written into it
+     * (null when it stayed a single frame), [note] says why it did.
      */
-    private suspend fun mergeRawFrames(uri: android.net.Uri, frames: List<java.io.File>): String? {
-        if (frames.isEmpty()) return null
+    private class RawMergeOutcome(val note: String?, private var merged: RawMerge.Result?) {
+        /** The merge, handed over once: its 25 MB file is not held past its use. */
+        fun takeMerged(): RawMerge.Result? = merged.also { merged = null }
+    }
+
+    /**
+     * Merges a night burst's other DNGs into the gallery's DNG at [uri] (see [RawMerge]) and
+     * deletes them. The merge stays in memory for the night RAW's JPEG ([developRawNight]).
+     */
+    private suspend fun mergeRawFrames(uri: android.net.Uri, frames: List<java.io.File>): RawMergeOutcome {
+        if (frames.isEmpty()) return RawMergeOutcome(null, null)
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val started = SystemClock.elapsedRealtime()
             try {
@@ -3608,7 +3641,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 val result = reference?.let { bytes -> RawMerge.merge(bytes, frames.map { file -> { file.takeIf { it.exists() }?.readBytes() } }) }
                 if (result == null) {
                     diagnostics.warn(TAG, "RAW merge skipped: the DNGs were not plain Bayer files")
-                    return@withContext RAW_MERGE_FAILED_NOTE
+                    return@withContext RawMergeOutcome(RAW_MERGE_FAILED_NOTE, null)
                 }
                 val written = com.presetcam.processing.SafeRewrite.write(appContext, uri, result.bytes)
                 diagnostics.event(
@@ -3616,21 +3649,84 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                     "RAW merge: ${result.frames} frames, weight ${String.format(Locale.US, "%.2f", result.meanWeight)}, x${result.scale} " +
                         "in ${SystemClock.elapsedRealtime() - started} ms, written=$written",
                 )
-                if (written) null else RAW_MERGE_FAILED_NOTE
+                if (written) RawMergeOutcome(null, result) else RawMergeOutcome(RAW_MERGE_FAILED_NOTE, null)
             } catch (e: java.io.IOException) {
                 diagnostics.warn(TAG, "RAW merge failed: ${e.message.orEmpty()}")
-                RAW_MERGE_FAILED_NOTE
+                RawMergeOutcome(RAW_MERGE_FAILED_NOTE, null)
             } catch (e: SecurityException) {
                 diagnostics.warn(TAG, "RAW merge not allowed: ${e.message.orEmpty()}")
-                RAW_MERGE_FAILED_NOTE
+                RawMergeOutcome(RAW_MERGE_FAILED_NOTE, null)
             } catch (e: OutOfMemoryError) {
                 // A full-size Bayer frame is large; when memory runs out the single-frame DNG stays.
                 diagnostics.warn(TAG, "RAW merge ran out of memory")
-                RAW_MERGE_FAILED_NOTE
+                RawMergeOutcome(RAW_MERGE_FAILED_NOTE, null)
             } finally {
                 keepBurstIfAsked(frames)
                 discardRawFrames(frames)
             }
+        }
+    }
+
+    /**
+     * IQ4: the JPEG of a RAW night stack (Tripod night RAW) developed from the burst's merged DNG
+     * ([merge], the file now in the gallery) at the sensor's full size, with the developer RAW HDR
+     * uses, as Expert RAW and ProRAW render their photo from the merged RAW. The JPEG frames'
+     * merge needed seven full planes (333 MB at 12.5 MP) and fell to half size with 317 MB free
+     * (3.1 MP, run 20261225_202200); this needs about four. Null when it can't be done (out of
+     * memory, unreadable): the caller merges the JPEG frames instead. [shots] gives the EXIF and
+     * the preview; they are discarded when the photo is saved.
+     */
+    private suspend fun developRawNight(
+        merge: RawMerge.Result,
+        shots: List<StackProcessor.Shot>,
+        tags: PhotoTags,
+        stamp: String,
+    ): CaptureOutcome.Saved? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val started = SystemClock.elapsedRealtime()
+        try {
+            if (!sessionLock.isLocked) _stackProgress.value = "Developing"
+            shots.firstOrNull()?.let { first -> previewOf(first)?.let { _mergePreview.value = it } }
+            val dng = com.presetcam.domain.raw.RawDng.parse(merge.bytes) ?: return@withContext null
+            val heap = MemoryBudget.Heap.runtime()
+            diagnostics.event(
+                TAG,
+                "NIGHT RAW develop: ${dng.width}x${dng.height}, needs about ${MemoryBudget.mb(RawNightRender.developBytes(dng.width, dng.height))} MB, " +
+                    "free ${MemoryBudget.mb(heap.free)} MB",
+            )
+            val settings = com.presetcam.domain.raw.RawDevelop.Settings(effectiveFrames = merge.effectiveFrames)
+            val developed = com.presetcam.domain.raw.RawDevelop.develop(dng, settings) ?: return@withContext null
+            val developedAt = SystemClock.elapsedRealtime()
+            if (tags.mirror && boundKey?.facing == LensFacing.FRONT) mirrorRows(developed.argb, developed.width, developed.height)
+            val encoded = java.io.ByteArrayOutputStream().use { out ->
+                val bitmap = Bitmap.createBitmap(developed.argb, developed.width, developed.height, Bitmap.Config.ARGB_8888)
+                bitmap.compress(Bitmap.CompressFormat.JPEG, RAW_FUSION_JPEG_QUALITY, out)
+                bitmap.recycle()
+                out.toByteArray()
+            }
+            val exif = shots.firstOrNull()?.jpeg?.let { com.presetcam.processing.JpegExif.extract(it) }
+            val bytes = exif?.let { com.presetcam.processing.JpegExif.insert(encoded, it) } ?: encoded
+            val uri = writeGalleryJpeg("PC_$stamp", bytes, developed.width, developed.height) ?: return@withContext null
+            val savedAt = SystemClock.elapsedRealtime()
+            _perf.update { it.copy(mergeMs = developedAt - started, saveMs = savedAt - developedAt) }
+            diagnostics.event(
+                TAG,
+                "NIGHT RAW: ${merge.frames} frames (${String.format(Locale.US, "%.1f", merge.effectiveFrames)} effective) developed " +
+                    "${developed.width}x${developed.height} in ${developedAt - started} ms, saved in ${savedAt - developedAt} ms",
+            )
+            shots.forEach { it.discard() }
+            CaptureOutcome.Saved(listOf(uri))
+        } catch (e: java.io.IOException) {
+            diagnostics.warn(TAG, "NIGHT RAW develop failed, merging the JPEG frames: ${e.message.orEmpty()}")
+            null
+        } catch (e: SecurityException) {
+            diagnostics.warn(TAG, "NIGHT RAW not saved, merging the JPEG frames: ${e.message.orEmpty()}")
+            null
+        } catch (e: OutOfMemoryError) {
+            diagnostics.warn(TAG, "NIGHT RAW develop ran out of memory, merging the JPEG frames")
+            null
+        } finally {
+            _mergePreview.value = null
+            if (!sessionLock.isLocked) _stackProgress.value = null
         }
     }
 
@@ -3874,12 +3970,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         )
     }
 
-    /** A burst frame's JPEG read back from [file], with its rotation from EXIF. */
+    /** A burst frame's JPEG in [file], read when needed, with its rotation from EXIF. */
     private suspend fun readFrame(file: java.io.File): StackProcessor.Shot? =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             try {
+                if (file.length() <= 0L) return@withContext null
                 val rotation = ExifInterface(file).rotationDegrees
-                StackProcessor.Shot(file.readBytes(), rotation, 0f)
+                StackProcessor.Shot.inFile(file, rotation, 0f)
             } catch (e: java.io.IOException) {
                 diagnostics.warn(TAG, "RAW burst frame not readable: ${e.message.orEmpty()}")
                 null
@@ -4066,6 +4163,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private val startedAt: Long,
         private val onSaved: (ImageCapture.OutputFileResults) -> Unit,
         private val onFailed: (ImageCaptureException) -> Unit,
+        /** The sensor streaming at the shutter press: a DNG saved by this capture is from it (IQ1). */
+        private val lensId: String? = streamingLensId(),
     ) : ImageCapture.OnImageSavedCallback {
         override fun onCaptureStarted() {
             val now = SystemClock.elapsedRealtime()
@@ -4093,6 +4192,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             _captureProgress.value = null
             _postview.value = null
             diagnostics.event(TAG, "Saved ${outputFileResults.savedUri ?: "(no uri)"} in $elapsed ms (lag ${_perf.value.shutterLagMs} ms)")
+            // Before anyone reads it: a DNG says which sensor's layout and colours its pixels have.
+            outputFileResults.savedUri?.let { dngLensFix.fix(it, lensId) }
             onSaved(outputFileResults)
         }
 
