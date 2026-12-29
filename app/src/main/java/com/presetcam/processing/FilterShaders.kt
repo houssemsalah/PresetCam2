@@ -3,8 +3,8 @@ package com.presetcam.processing
 /**
  * GLSL ES 1.00 sources for the GPU colour stage (look LUT + filter). The look itself is a baked
  * 33-point 3D LUT ([com.presetcam.domain.look.LutBaker]) stored as a 2D atlas on texture unit 1
- * and read with manual trilinear filtering (two bilinear reads blended across blue slices),
- * which works on every GLES 2.0 GPU and for both the camera's external texture and photos. One fragment body serves the camera stream
+ * and read with manual tetrahedral filtering (four texel-centre reads mixed in float, as
+ * [com.presetcam.domain.look.LutBaker.sample] does on the CPU), which works on every GLES 2.0 GPU and for both the camera's external texture and photos. One fragment body serves the camera stream
  * (external OES texture) and still photos (2D texture), so preview, video and the saved
  * photo get identical maths.
  *
@@ -169,17 +169,35 @@ float toneCurve(float x) {
 }
 
 // The look's 3D LUT: n blue slices of n x n side by side in an (n*n) x n atlas. RGB is the
-// graded colour, alpha how much the input colour is skin.
+// graded colour, alpha how much the input colour is skin. Read tetrahedrally, as
+// LutBaker.sample does on the CPU: the four corners of the tetrahedron the colour falls in,
+// each read at its texel centre so the texture filter adds nothing, mixed in full float. A grey
+// reads only grey-axis lattice points and stays as neutral as the look made it.
+vec4 lutAt(vec3 p) {
+    float n = uLutSize;
+    return texture2D(sLut, vec2((p.r + 0.5) / (n * n) + p.b / n, (p.g + 0.5) / n));
+}
+
 vec4 lookLut(vec3 c) {
     float n = uLutSize;
     vec3 s = clamp(c, 0.0, 1.0) * (n - 1.0);
-    float b0 = floor(s.b);
-    float b1 = min(b0 + 1.0, n - 1.0);
-    float x = (s.r + 0.5) / (n * n);
-    float y = (s.g + 0.5) / n;
-    vec4 c0 = texture2D(sLut, vec2(x + b0 / n, y));
-    vec4 c1 = texture2D(sLut, vec2(x + b1 / n, y));
-    return mix(c0, c1, s.b - b0);
+    vec3 p0 = min(floor(s), vec3(n - 2.0));
+    vec3 f = s - p0;
+    vec3 d1;
+    vec3 d2;
+    if (f.r >= f.g) {
+        if (f.g >= f.b) { d1 = vec3(1.0, 0.0, 0.0); d2 = vec3(1.0, 1.0, 0.0); }
+        else if (f.r >= f.b) { d1 = vec3(1.0, 0.0, 0.0); d2 = vec3(1.0, 0.0, 1.0); }
+        else { d1 = vec3(0.0, 0.0, 1.0); d2 = vec3(1.0, 0.0, 1.0); }
+    } else {
+        if (f.b > f.g) { d1 = vec3(0.0, 0.0, 1.0); d2 = vec3(0.0, 1.0, 1.0); }
+        else if (f.b > f.r) { d1 = vec3(0.0, 1.0, 0.0); d2 = vec3(0.0, 1.0, 1.0); }
+        else { d1 = vec3(0.0, 1.0, 0.0); d2 = vec3(1.0, 1.0, 0.0); }
+    }
+    float hi = dot(f, d1);
+    float mid = dot(f, d2) - hi;
+    float lo = f.r + f.g + f.b - hi - mid;
+    return (1.0 - hi) * lutAt(p0) + (hi - mid) * lutAt(p0 + d1) + (mid - lo) * lutAt(p0 + d2) + lo * lutAt(p0 + vec3(1.0));
 }
 
 // Film-like grain: smooth value noise at the grain size plus a finer octave, so it clumps like
