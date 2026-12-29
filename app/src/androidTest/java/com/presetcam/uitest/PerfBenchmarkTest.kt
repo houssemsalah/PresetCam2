@@ -102,11 +102,20 @@ class PerfBenchmarkTest {
 
             // The editor works with the camera stopped, as in the app: the emulator's camera renders its
             // 3D scene on the same processor, and with it running the renders varied 15 to 23 %.
-            scenario.moveToState(Lifecycle.State.CREATED)
+            // Home, as a person leaving the camera: the activity stops and the camera closes with it.
+            // (ActivityScenario.moveToState(CREATED) could not stop it on the emulator: its empty
+            // activity from the test APK never covered the app's task.)
+            device.pressHome()
+            waitFor("camera closed", 30_000) { scenario.state == Lifecycle.State.CREATED }
             pause(2000)
             write("slider_render_ms", "ms", sliderRenders())
-            scenario.moveToState(Lifecycle.State.RESUMED)
-            waitFor("camera ready again", 60_000) { camera().uiState.value.cameraReady }
+            // Back as from the launcher icon: the same task comes to the front, no new activity. Started
+            // from the shell, since Android does not let an app in the background start an activity.
+            device.executeShellCommand(
+                "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
+                    "-n ${Gallery.target.packageName}/${MainActivity::class.java.name}",
+            )
+            waitFor("camera ready again", 60_000) { scenario.state == Lifecycle.State.RESUMED && camera().uiState.value.cameraReady }
 
             memory.mark()
             val countsAfter = camera().diagnosticsCounts.value
