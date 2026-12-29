@@ -205,15 +205,118 @@ class NoiseAdaptiveDetailTest {
     }
 
     @Test
-    fun sharpenCrispsEdgesWithoutGrowingGrain() {
-        for (levels in floatArrayOf(1f, 2.5f, 8f)) {
+    fun noiseReductionKeepsLetteringInHeavyNoise() {
+        // Ledger T1 third round (image reviewer IQ19): on the noisiest gate crop (dark lettering
+        // in heavy, slightly blotchy noise) the second rebuild kept 86% of structure at 40 and 69%
+        // at 100. The strokes are 8-16 px wide, so their detail sits at the coarsest level, which
+        // had no coarser level to guard it. This scene is such strokes in such noise, measured
+        // the way the reviewer measures: structure kept on the strongest smoothed gradients, and
+        // grain left on the flattest pixels.
+        val s = size
+        val clean = strokes(s)
+        val rnd = Random(21)
+        val field = Raster.boxBlur(Plane(s, s, FloatArray(s * s) { rnd.nextGaussian().toFloat() }), 1)
+        val fsd = sqrt(field.values.sumOf { (it * it).toDouble() } / field.size).toFloat()
+        val n = FloatArray(s * s) { clean[it] + STROKE_NOISE / 255f * field.values[it] / fsd }
+        val at40 = run(EditTool.NOISE_REDUCTION, 0.4f, n)
+        val at100 = run(EditTool.NOISE_REDUCTION, 1f, n)
+        val (e40, f40) = structureAndGrain(n, at40)
+        val (e100, f100) = structureAndGrain(n, at100)
+        report("lettering: 40 keeps ${pct(e40)} (grain ${pct(f40)}), 100 keeps ${pct(e100)} (grain ${pct(f100)})")
+        assertTrue("structure kept at 40: ${pct(e40)} (second rebuild ${pct(OLD_STROKES_40)})", e40 >= STROKES_AT_40)
+        assertTrue("structure kept at 100: ${pct(e100)} (second rebuild ${pct(OLD_STROKES_100)})", e100 >= STROKES_AT_100)
+        assertTrue("grain left at 40: ${pct(f40)}", f40 <= GRAIN_AT_40)
+        assertTrue("grain left at 100: ${pct(f100)}", f100 <= GRAIN_AT_100)
+    }
+
+    /** Dark strokes 8-16 px wide, anti-aliased, at random angles on a light ground. */
+    private fun strokes(s: Int): FloatArray {
+        val rnd = Random(7)
+        val v = FloatArray(s * s) { 0.62f }
+        repeat(14) {
+            val x0 = rnd.nextFloat() * s
+            val y0 = rnd.nextFloat() * s
+            val ang = rnd.nextFloat() * Math.PI.toFloat()
+            val len = 40f + rnd.nextFloat() * 80f
+            val half = (8 + rnd.nextInt(9)) / 2f
+            val dx = kotlin.math.cos(ang)
+            val dy = kotlin.math.sin(ang)
+            for (y in 0 until s) for (x in 0 until s) {
+                val t = ((x - x0) * dx + (y - y0) * dy).coerceIn(0f, len)
+                val d = hypot(x - (x0 + t * dx), y - (y0 + t * dy))
+                val cover = (half + 0.5f - d).coerceIn(0f, 1f)
+                val i = y * s + x
+                v[i] = minOf(v[i], 0.62f - 0.25f * cover)
+            }
+        }
+        return v
+    }
+
+    /**
+     * The reviewer's two numbers on a grey image: mean gradient of the output (smoothed about
+     * 2.5 px) over the input's on the input's strongest 3% of smoothed gradients, and the grain
+     * (detail under 2 px) left on the input's flattest 40%, output over input.
+     */
+    private fun structureAndGrain(input: FloatArray, out: FloatArray): Pair<Double, Double> {
+        val s = size
+        fun blur(a: FloatArray, passes: Int): FloatArray {
+            var p = Plane(s, s, a)
+            repeat(passes) { p = Raster.boxBlur(p, 2) }
+            return p.values
+        }
+        fun grad(a: FloatArray) = FloatArray(s * s) { i ->
+            val x = i % s
+            val y = i / s
+            if (x < 1 || y < 1 || x >= s - 1 || y >= s - 1) 0f else hypot(a[i + 1] - a[i - 1], a[i + s] - a[i - s])
+        }
+        val inEdge = grad(blur(input, 3))
+        val gi = grad(blur(input, 2))
+        val go = grad(blur(out, 2))
+        val edgeCut = inEdge.sorted()[(inEdge.size * 0.97).toInt()]
+        var num = 0.0
+        var den = 0.0
+        for (i in gi.indices) if (inEdge[i] >= edgeCut) { num += go[i]; den += gi[i] }
+        val flatCut = inEdge.sorted()[(inEdge.size * 0.4).toInt()]
+        val hi = blur(input, 1)
+        val ho = blur(out, 1)
+        var a = 0.0
+        var b = 0.0
+        for (i in gi.indices) if (inEdge[i] <= flatCut) {
+            a += (out[i] - ho[i]).let { it * it }
+            b += (input[i] - hi[i]).let { it * it }
+        }
+        return Pair(num / den, sqrt(a / b))
+    }
+
+    @Test
+    fun sharpenAtThirtyIsAModerateCrispWithoutHalos() {
+        // Ledger T1 third round (image reviewer IQ19): 30 should read as +15-20% on real edges,
+        // with no visible halo. On this chart the second rebuild gave +44-46% and a halo on 6-10%
+        // of edge pixels; on the gate crops +24-40% and a halo on 9-45% of near-edge pixels.
+        val results = floatArrayOf(1f, 2.5f, 8f).map { levels ->
             val n = noisy(levels)
             val out = run(EditTool.SHARPEN, 0.3f, n)
-            val grain = flatNoiseLeft(n, out) - 1
-            val edges = edgeKept(out) - 1
-            assertTrue("noise $levels: flat-area grain grew ${pct(grain)} (old 23-53%, first rebuild 3-6%)", grain <= 0.02)
-            assertTrue("noise $levels: edges only ${pct(edges)} crisper (first rebuild 27-29%)", edges >= 0.38)
+            val r = doubleArrayOf(flatNoiseLeft(n, out) - 1, edgeKept(out) - 1, haloShare(n, out))
+            report("Sharpen 30 at $levels levels: edges +${pct(r[1])}, grain ${pct(r[0])}, halo ${pct(r[2])}")
+            levels to r
         }
+        for ((levels, r) in results) {
+            val (grain, edges, halo) = r.toList()
+            assertTrue("noise $levels: flat-area grain grew ${pct(grain)} (old 23-53%)", grain <= 0.02)
+            assertTrue("noise $levels: edges +${pct(edges)} crisper, want +6% to +30% (second rebuild +44-46%)", edges in 0.06..0.30)
+            assertTrue("noise $levels: halo past the local range on ${pct(halo)} of edge pixels (second rebuild 6-10%)", halo <= 0.02)
+        }
+    }
+
+    @Test
+    fun sharpenKeepsItsFullStrengthAtTheTopOfTheSlider() {
+        val n = noisy(2.5f)
+        val at30 = edgeKept(run(EditTool.SHARPEN, 0.3f, n)) - 1
+        val at60 = edgeKept(run(EditTool.SHARPEN, 0.6f, n)) - 1
+        val at100 = edgeKept(run(EditTool.SHARPEN, 1f, n)) - 1
+        report("Sharpen edges: 30 +${pct(at30)}, 60 +${pct(at60)}, 100 +${pct(at100)}")
+        assertTrue("slider must order: 30 +${pct(at30)}, 60 +${pct(at60)}, 100 +${pct(at100)}", at30 < at60 && at60 < at100)
+        assertTrue("100 gives only +${pct(at100)}", at100 >= 0.6)
     }
 
     @Test
@@ -248,10 +351,43 @@ class NoiseAdaptiveDetailTest {
         }
     }
 
+    /**
+     * Share of edge pixels (and the 2 px around them) pushed more than 6 levels past the input's
+     * own 5x5 range: the overshoot that reads as a halo.
+     */
+    private fun haloShare(input: FloatArray, out: FloatArray): Double {
+        val s = size
+        val lo = Raster.minFilter(Plane(s, s, input), 2).values
+        val hi = Raster.maxFilter(Plane(s, s, input), 2).values
+        var count = 0
+        var over = 0
+        for (y in 2 until s - 2) for (x in 2 until s - 2) {
+            var near = false
+            for (dy in -2..2) for (dx in -2..2) if (chart.edge[(y + dy) * s + x + dx]) near = true
+            if (!near) continue
+            val i = y * s + x
+            count++
+            if (out[i] > hi[i] + HALO_LEVELS / 255f || out[i] < lo[i] - HALO_LEVELS / 255f) over++
+        }
+        return over.toDouble() / count
+    }
+
+    private fun report(line: String) {
+        if (System.getProperty("t1.report") != null) println(line)
+    }
+
     private fun pct(x: Double) = "%.0f%%".format(x * 100)
 
     private companion object {
         /** Deviation of a bilinear 2x upscale of unit noise: weights 0.75 and 0.25 on each axis. */
         const val UPSCALE_DEVIATION = 0.625f
+        const val HALO_LEVELS = 6f
+        const val STROKE_NOISE = 14f
+        const val STROKES_AT_40 = 0.79
+        const val STROKES_AT_100 = 0.67
+        const val OLD_STROKES_40 = 0.75
+        const val OLD_STROKES_100 = 0.57
+        const val GRAIN_AT_40 = 0.22
+        const val GRAIN_AT_100 = 0.12
     }
 }

@@ -102,6 +102,68 @@ The first rebuild left three problems, each measured on the chart or his photos.
    halo clamp to the 3x3 range ± 30%. Chart: edges +44-46%, flat grain +0-2%. His photos:
    +18-32% edge contrast, flat noise 102-111% of the photo.
 
+## Third round (image reviewer IQ19, review of f83b109)
+
+The image reviewer measured the second rebuild on four gate crops (photo smoothed, top 3% of
+gradients as structure, 40% flattest pixels for grain, overshoot past the photo's 5x5 range
+by more than 6 levels near edges) and asked for two changes. I rebuilt that measurement and
+match its numbers on f83b109 to the decimal.
+
+1. **Noise reduction loses lettering in heavy noise.** On the 5x crop (dark lettering, heavy
+   slightly blotchy noise) it kept 85.8% of structure at 40 and 69.2% at 100; the bar is 90%
+   and 80%, with no more grain and the other crops no worse.
+   Root cause: the strokes are 8-16 px wide, so their detail sits mostly in the coarsest
+   wavelet level. The inter-scale guard protects a level through its parent, and the coarsest
+   level has none, so at 100 its Wiener gain removed stroke detail with the noise. A scene of
+   such strokes in such noise reproduces it (old: 75% / 57%).
+   Options (crop numbers are jeff at 40 / 100, grain in brackets; f83b109 85.8 [32.3] / 69.2 [19.4]):
+   - Grandparent guard on level 0 plus a weaker local pass at edges plus a lower guard step:
+     92.4 [46.1] / 80.3 [39.6]. Meets the edge bar but leaves twice the grain. Rejected.
+   - Guard every level with the base's slope: 93.3 [32.9] / 86.3 [20.8], but the test chart
+     showed it keeps grain on any brightness ramp (a sky gradient: 31% left at 100 against 10%),
+     because a slope is not an edge. Rejected.
+   - **Give the coarsest level the base's next wavelet level as its parent** (step-8 blur of the
+     base, local energy over 9x9, against 0.9 x the coarsest level's noise, same `smooth(2, 5)`
+     step). A ramp has no energy at that level, so gradients are still cleaned; strokes and
+     broad edges do. Chosen: 92.0 [32.9] / 86.0 [20.8]. The noise threshold was swept
+     (0.25-2.0 x): lower keeps grain, higher gives back the edge loss.
+   Cost: the render band reads 20 more rows of context; Noise 40 takes 317 ms on 3 MP (300
+   before), Noise 100 362 ms (267).
+2. **Sharpen 30 too strong, with halos.** +24-40% structure and overshoot on 9-45% of near-edge
+   pixels; the bar is +15-20%, overshoot at most 5% (the bricks no worse than c2c59b4's 28%),
+   grain at most +10%, and full strength kept at the top of the slider.
+   Root cause: the halo allowance (30% of the 3x3 range) was the same at every slider
+   position, so even 30 could push edges past their own range; the finest level also added
+   most of the edge crunch at low settings.
+   Options (crops at 30, edge / overshoot):
+   - Strength curve `a^1.5` alone: +14-29% / 3-35%. Halos stay. Rejected.
+   - No allowance at all plus a weaker finest level: +12-21% / 0-7.5%, but 100 loses its bite
+     (+25-32% instead of +39-54%). Rejected: full strength must stay.
+   - 5x5 range for the clamp: +14-23% / 0-10%, and 100 grows to +58-74% with more halo. Rejected.
+   - **Halo allowance that grows with the slider (`a³`) and finest-level weight 0.4 (was 0.6).**
+     Chosen: at 30 +15.9 / +22.2 / +15.1 / +19.2% with overshoot 0.1 / 0.4 / 0.0 / 6.4% (bricks
+     well under 28%), grain 97.5-108.4%; at 100 the same as before (+39-54%).
+
+| Gate crop (reviewer's measures) | f83b109 | Now | Bar |
+|---|---|---|---|
+| jeff Noise 40, structure / grain | 85.8% / 32.3% | 92.0% / 32.9% | ≥ 90% |
+| jeff Noise 100 | 69.2% / 19.4% | 86.0% / 20.8% | ≥ 80% |
+| text Noise 40 / 100, structure (grain) | 94.3 (39.0) / 83.1 (26.3) | 97.7 (40.0) / 92.4 (29.4) | no worse |
+| portrait Noise 40 / 100 | 100 (52.0) / 99.1 (40.3) | 100 (52.4) / 99.8 (41.0) | no worse |
+| bricks Noise 40 / 100 | 100 (99.7) / 100 (98.7) | 100 (99.8) / 100 (99.5) | no worse |
+| Sharpen 30 structure, jeff / text / portrait / bricks | +24 / +38 / +29 / +40% | +16 / +22 / +15 / +19% | +15-20% |
+| Sharpen 30 overshoot | 9.2 / 34.4 / 24.7 / 44.7% | 0.1 / 0.4 / 0.0 / 6.4% | ≤ 5% (bricks ≤ 28%) |
+| Sharpen 30 grain | 103-146% | 98-108% | ≤ 110% |
+| Sharpen 60 structure / overshoot | +36-49% / 22-52% | +21-31% / 0-25% | |
+| Sharpen 100 structure | +39-54% | +39-54% | full strength kept |
+
+Text at +22% is two points over the +20% top; the other three sit inside. Text keeps 3 points
+more grain at Noise 100 (29.4% against 26.3%) because its strokes are now kept with their
+texture; its structure rises 83% → 92%.
+
+Sheets (200%, photo / f83b109 / now, for Noise 40 and 100 and Sharpen 30, 60 and 100) are
+`t1r3_*` in `/mnt/project-files/presetcam/gate-1.24.0/tools/`.
+
 ## Colour noise
 
 Problem: the old tool smeared colour across same-brightness edges (a red-on-green edge with
@@ -174,3 +236,11 @@ columns, fails), colour noise and blotchy colour noise are removed inside each c
 clean colour-texture chart keeps its colours (old 14.0 levels, fails). 200% sheets of photo,
 previous and new for Noise reduction 40/100, Sharpen 30 and Colour noise 50/100 on the 5x text,
 Jeff, portrait and night shots: `gate-1.24.0/tools/t1_*.jpg`.
+
+Third round: `noiseReductionKeepsLetteringInHeavyNoise` draws 8-16 px strokes in 14-level
+blotchy noise and measures them the reviewer's way; it needs 79% / 67% structure at 40 / 100
+(f83b109: 75% / 57%, fails) with grain no higher than before. `sharpenAtThirtyIsAModerateCrispWithoutHalos`
+needs +6% to +30% edges and a halo past the local 5x5 range on at most 2% of edge pixels at
+σ 1/2.5/8 (f83b109: +44-46% and 6-10%, fails). `sharpenKeepsItsFullStrengthAtTheTopOfTheSlider`
+needs 30 < 60 < 100 and at least +60% at 100. The ramp failure of the rejected slope guard was
+caught by the existing `noiseReductionAtFullStrengthStillRemovesMoreThanAtDefault`.

@@ -189,7 +189,7 @@ object Adjust {
             // Sharpen and noise reduction work at fixed pixel scales: three wavelet levels and their
             // energy, plus the 3x3 range Sharpen limits its overshoot to.
             EditTool.SHARPEN -> Wavelet.CONTEXT + 2
-            EditTool.NOISE_REDUCTION -> Wavelet.CONTEXT + LUMA_NR_LOCAL_RADIUS + 1
+            EditTool.NOISE_REDUCTION -> Wavelet.CONTEXT + BASE_GUARD_CONTEXT + LUMA_NR_LOCAL_RADIUS + 1
             else -> 2 * r + 1
         }
     }
@@ -360,7 +360,9 @@ object Adjust {
                 // Overshoot past the local range is what reads as a halo: allow a little, no more.
                 val lo = requireNotNull(pre.localMin).values[i]
                 val hi = requireNotNull(pre.localMax).values[i]
-                val slack = HALO_SLACK * (hi - lo) + 0.01f
+                // The halo allowance grows with the slider (a³), so low settings stay inside the
+                // edge's own range and only the top of the slider is allowed a visible bite.
+                val slack = (HALO_SLACK * (hi - lo) + 0.01f) * a * a * a
                 headroom(target.coerceIn(lo - slack, hi + slack) - v, rgb)
             }
             EditTool.NOISE_REDUCTION -> (requireNotNull(pre.smooth).values[i] - v) * min(1f, a / LUMA_NR_FULL_AT)
@@ -568,6 +570,7 @@ object Adjust {
         val guide = d.smooth0.values
         val out = d.base.values.copyOf()
         val energies = Array(Wavelet.LEVELS) { Wavelet.energy(d.levels[it], it).values }
+        val baseGuard = baseStructure(d.base, guide, noise)
         for (l in 0 until Wavelet.LEVELS) {
             val c = d.levels[l].values
             val e = energies[l]
@@ -581,6 +584,10 @@ object Adjust {
                 val s = k * noise.level(l, g0)
                 val energy = e[i]
                 var g = if (energy > 0f) max(0f, energy - s * s) / energy else 0f
+                // The coarsest level has no parent here, so it takes the base's next level as one:
+                // broad edges, like a jaw line or a sleeve in shade, keep their mid-scale detail in
+                // heavy noise. A smooth ramp has no energy there, so a sky gradient is still cleaned.
+                if (l == Wavelet.LEVELS - 1) g += (1f - g) * baseGuard[i]
                 if (parent != null) {
                     val sp = noise.level(l + 1, g0)
                     g += (1f - g) * smooth(NR_STRUCTURE_LO, NR_STRUCTURE_HI, parent[i] / (sp * sp))
@@ -872,8 +879,37 @@ object Adjust {
     private const val SHARPEN_GATE_LO = 1.2f
     private const val SHARPEN_GATE_HI = 3f
     /** Weight of each wavelet level, finest first, in the detail Sharpen adds. */
-    private val SHARPEN_LEVEL_WEIGHTS = floatArrayOf(0.6f, 1f, 1f)
+    private val SHARPEN_LEVEL_WEIGHTS = floatArrayOf(0.4f, 1f, 1f)
     private const val HALO_SLACK = 0.3f
+    private const val BASE_GUARD_STEP = 8
+    private const val BASE_GUARD_ENERGY_RADIUS = 4
+    /**
+     * Noise deviation taken for the base's next level, against the coarsest decomposed level's.
+     * Set on the gate crops (see docs/design/noise-adaptive-detail.md): lower keeps grain on soft
+     * shading, higher lets heavy noise take broad edges again.
+     */
+    private const val BASE_GUARD_NOISE = 0.9f
+    /** Rows the base guard reads beyond the decomposition's own context: the step-8 blur and its energy. */
+    private const val BASE_GUARD_CONTEXT = 2 * BASE_GUARD_STEP + BASE_GUARD_ENERGY_RADIUS
+
+    /**
+     * How strongly each pixel sits on structure one scale above the decomposition: the base's own
+     * next wavelet level (step 8, about 16 to 32 px), whose local energy is held against that
+     * level's noise through the same smooth step as the inter-scale guard. A smooth ramp, like a
+     * sky gradient, has no energy there, so it is not taken for an edge.
+     */
+    private fun baseStructure(base: Plane, guide: FloatArray, noise: NoiseProfile): FloatArray {
+        val b = base.values
+        val coarse = Wavelet.blur(base, BASE_GUARD_STEP).values
+        val detail = Plane(base.width, base.height, FloatArray(b.size) { val c = b[it] - coarse[it]; c * c })
+        val energy = Raster.boxBlur(detail, BASE_GUARD_ENERGY_RADIUS).values
+        val top = Wavelet.LEVELS - 1
+        return FloatArray(b.size) { i ->
+            val sl = BASE_GUARD_NOISE * noise.level(top, guide[i])
+            smooth(NR_STRUCTURE_LO, NR_STRUCTURE_HI, energy[i] / (sl * sl))
+        }
+    }
+
 
     private const val LUMA_NR_RADIUS = 0.0006f
     /** Noise reduction removes detail up to k noise deviations at each scale; k = 0.8 + 1.4 * amount. */
