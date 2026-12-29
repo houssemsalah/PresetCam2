@@ -1,5 +1,6 @@
 package com.presetcam.domain.retouch
 
+import com.presetcam.domain.edit.ColorMath
 import com.presetcam.domain.image.Plane
 import com.presetcam.domain.image.Raster
 import kotlin.math.abs
@@ -354,7 +355,7 @@ object RetouchEngine {
      * fine texture stay. 50 is a natural even complexion, 100 a clearly uniform one. In painted
      * mode [skin] is the painted skin and [reference] the skin around it.
      */
-    fun evenTone(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float, reference: Plane = skin) {
+    fun evenTone(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float, reference: Plane = skin, edgeOf: Plane = skin) {
         if (amount <= 0f) return
         val a = amount.coerceIn(0f, 1f)
         val near = max(2, (faceWidth * EVEN_NEAR).roundToInt())
@@ -370,43 +371,119 @@ object RetouchEngine {
         // way; only a very large difference (a mole, a brow) is held back by [EVEN_LIMIT]. The
         // slider reaches the full fix at 50; above that the zones also even out (below).
         val around = max(near + 1, (faceWidth * EVEN_BLOTCH).roundToInt())
-        val low = SkinPigment.LogRgb(image).channels.map { maskedBlur(it, reference, near) }
-        val typical = SkinPigment.typicalAround(low, reference, around)
-        val pull = min(1f, EVEN_PULL * a)
-        val take = Plane(skin.width, skin.height)
+        fun soften(im: RgbImage) = SkinPigment.LogRgb(im).channels.map { maskedBlur(it, reference, near) }
+        var low = soften(image)
+        var typical = SkinPigment.typicalAround(low, reference, around)
+        // Where a channel is clipped its real value is unknown (higher): putting melanin back
+        // there lowers red that was never measured, and the shine on a nose turned green-yellow
+        // (real selfie, Dec 28). On his photo the core of his nose's shine is clipped (a softened
+        // top channel of 0.995). So a paler reading is left alone on clipped skin and within
+        // [EVEN_CLIP_REACH] of it, the clipped core's surroundings, not the pixel's own level, so
+        // a blotch, which lowers the level it sits on, can't move the held zone. A darker reading,
+        // whose colour is measured, is still evened. The level is read from the softened photo as
+        // taken: read per pixel from the noisy photo, neighbours on the shine got opposite fixes
+        // and it turned speckled and pitted (second review of 1.23.26, B2).
+        val clipped = Plane(skin.width, skin.height)
         for (i in 0 until skin.size) {
             if (skin.values[i] <= 0f) continue
-            val t = SkinPigment.colourShare(
-                low[0].values[i] - typical[0].values[i],
-                low[1].values[i] - typical[1].values[i],
-                low[2].values[i] - typical[2].values[i],
-                SkinPigment.MELANIN,
-            )
-            // Where a channel is clipped its real value is unknown (higher): putting melanin back
-            // there lowers red that was never measured, and the shine on a nose turned
-            // green-yellow (real selfie, Dec 28). A paler patch is left alone as it nears clipping;
-            // a darker one, whose colour is measured, is still evened. The level is read from the
-            // softened colour: read per pixel from the noisy photo, neighbours on the shine got
-            // opposite fixes and it turned speckled and pitted (second review of 1.23.26, B2: the
-            // fine detail on his nose's shine rose 2.14 to 2.54 levels; now 2.13).
-            val peak = exp(max(low[0].values[i], max(low[1].values[i], low[2].values[i])))
-            // A specular highlight is light off the surface, not missing pigment: putting melanin
-            // back there dimmed the shine on his nose by 5 levels at its 99th percentile (S3a,
-            // second review of 1.23.26). Shine is told from a paler patch by the part of the
-            // difference that melanin doesn't explain: the equal shift left after taking out the
-            // melanin share's own brightness. A paler patch has almost none of it however pale it
-            // is; shine has a lot. (Reading total brightness held back a pale patch on a lit
-            // cheekbone, supervisor on 943d7ec.) Held back from 1.07x of that light, fully at
-            // 1.12x: on his photo the nose shine reads 1.10 to 1.18x, a pale patch at the fix's
-            // limit on a broad 1.10x lit zone 1.06x. The shine's brightest core whitens toward the
-            // light's colour, which points the same way as less melanin and leaves no light over;
-            // the clip guard covers it, fading the fix from a softened top channel of 0.94.
-            val equal = (low[0].values[i] + low[1].values[i] + low[2].values[i] - typical[0].values[i] - typical[1].values[i] - typical[2].values[i]) / 3f
-            val light = exp(equal - t * MELANIN_MEAN)
-            val held = if (t < 0f) max(Raster.smoothstep(EVEN_CLIP_FROM, 1f, peak), Raster.smoothstep(EVEN_SHINE_FROM, EVEN_SHINE_FULL, light)) else 0f
-            take.values[i] = pull * softLimit(t, EVEN_LIMIT) * (1f - held)
+            clipped.values[i] = Raster.smoothstep(EVEN_CLIP_FROM, 1f, exp(max(low[0].values[i], max(low[1].values[i], low[2].values[i]))))
         }
-        SkinPigment.remove(image, skin, take, SkinPigment.MELANIN)
+        val reach = max(1, (faceWidth * EVEN_CLIP_REACH).roundToInt())
+        val held = Raster.softBlur(Raster.maxFilter(clipped, reach), max(1, reach / 2))
+        // A specular highlight is white light reflected off the surface, on top of the light that
+        // went into the skin and came back coloured by its pigment (the dichromatic model). Read
+        // as pigment it looks like less melanin: putting melanin back dimmed the shine on his nose
+        // by 5 levels (S3a) and, on a highlight made in linear light, by 18 levels (S3d). So the
+        // shine's white is taken off the whole skin first, as one smooth field ([shineWhite]),
+        // the skin's own colour under it is evened exactly as matte skin is, and the same white
+        // is put back on top unchanged. The field is read over regions, not per pixel: per
+        // pixel, a gain, added white and less melanin point almost the same way in linear light,
+        // so a blotch on the shine moved its own white estimate (0.241 to 0.185) and the fix
+        // stopped being linear in the blotch (Dec 29, v10).
+        // Less melanin also lets more light back out, by a set amount for each unit of it
+        // ([MELANIN_LIGHT]): a pale patch is lighter by about that much and no more, and how much
+        // lighter skin is than its pigment explains ([lightBeyond]) doesn't change with melanin.
+        // Skin well past that is lit skin ([EVEN_LIT_FROM] to [EVEN_LIT_TO]): the side of his nose
+        // facing the window (PRE-SHOT-23) read 0.07 paler but 0.21 (ln) lighter than that
+        // explains, its colour the cooler daylight's against the warmer light on his cheek.
+        // Putting melanin back there dimmed the lit side of his nose by 4.3 levels and his
+        // forehead by 3.2 (top 5% of the skin, p99). Holding the paler reading on lit skin fixed
+        // that but also held a blotch on the lit side, whose reading is the blotch plus the
+        // light's paler colour (fixture: kept 77 to 100%). So on lit skin the light's own colour
+        // is measured from the paler readings of the lit skin around each pixel
+        // ([EVEN_LIT_REACH], wider than a blotch, narrower than the side of a nose); a paler
+        // reading more than [EVEN_LIT_SPREAD] darker than the first measure is left out, so the
+        // edge of a blotch can't shift it. The rim along the outline and the shine are left out of
+        // that measure too: the rim light by the wall read far paler than the daylight on his
+        // nose, and counted in, it took melanin out of a sharp-edged patch of the lit side, up to
+        // 8 levels brighter (PRE-SHOT-23 at 100%, Dec 29). The light's colour is taken off the
+        // reading, and what is left, a blotch or a pale patch on the lit skin, is evened against
+        // the lit skin around it.
+        // (Fitting the light's colour as a slope against the extra light everywhere, shade
+        // included, was tried: on the astronaut sample it also took 20 to 40 points off the
+        // planted blotches, which sit where the light changes, Dec 29.)
+        fun melaninTake(low: List<Plane>, typical: List<Plane>, pull: Float, outline: Plane): Plane {
+            val pigment = Plane(skin.width, skin.height)
+            val lit = Plane(skin.width, skin.height)
+            val paler = Plane(skin.width, skin.height)
+            val palerWeight = Plane(skin.width, skin.height)
+            for (i in 0 until skin.size) {
+                if (skin.values[i] <= 0f) continue
+                val dr = low[0].values[i] - typical[0].values[i]
+                val dg = low[1].values[i] - typical[1].values[i]
+                val db = low[2].values[i] - typical[2].values[i]
+                val p = SkinPigment.colourShare(dr, dg, db, SkinPigment.MELANIN)
+                val e = lightBeyond(dr, dg, db, p)
+                val l = Raster.smoothstep(EVEN_LIT_FROM, EVEN_LIT_TO, e)
+                pigment.values[i] = p
+                lit.values[i] = l
+                if (p < 0f) {
+                    paler.values[i] = p
+                    palerWeight.values[i] = l * skin.values[i] * (1f - outline.values[i]) * (1f - min(1f, held.values[i]))
+                }
+            }
+            val litReach = max(1, (faceWidth * EVEN_LIT_REACH).roundToInt())
+            val first = maskedBlur(paler, palerWeight, litReach)
+            for (i in 0 until skin.size) {
+                if (palerWeight.values[i] > 0f) palerWeight.values[i] *= 1f - Raster.smoothstep(0f, EVEN_LIT_SPREAD, paler.values[i] - first.values[i])
+            }
+            val light = maskedBlur(paler, palerWeight, litReach)
+            val litWeight = Raster.softBlur(palerWeight, litReach)
+            val take = Plane(skin.width, skin.height)
+            for (i in 0 until skin.size) {
+                if (skin.values[i] <= 0f) continue
+                val own = if (litWeight.values[i] > 1e-3f) lit.values[i] * min(0f, light.values[i]) else 0f
+                val p = pigment.values[i] - own
+                val h = if (p < 0f) min(1f, max(held.values[i], outline.values[i])) else 0f
+                take.values[i] = pull * softLimit(p, EVEN_LIMIT) * (1f - h)
+            }
+            return take
+        }
+        // Along the face's outline the light is the scene's: rim light wrapping round from a bright
+        // background and the background's own colour in the edge pixels are pale and nearly
+        // colourless, and read as skin with less melanin. Evened, they turned into a warm, darker
+        // rim along his nose against the wall (PRE-SHOT-23). So within [EVEN_OUTLINE] of where
+        // the skin ends ([outline]) a paler reading is held, and a darker one (a blotch) is still
+        // evened. The band is also left out of the shine's white field: a rim light 5 pixels wide
+        // was read as white over cells reaching 14 pixels in, and the skin there came out 7 levels
+        // bluer (fixture, Dec 29).
+        val outline = outline(edgeOf, faceWidth)
+        val inside = Plane(skin.width, skin.height, FloatArray(skin.size) { skin.values[it] * (1f - outline.values[it]) })
+        val white = shineWhite(low, typical, inside, faceWidth)
+        val taken = if (white != null) {
+            val off = SkinPigment.takeWhite(image, skin, white)
+            low = soften(image)
+            typical = SkinPigment.typicalAround(low, reference, around)
+            off
+        } else null
+        // The mask is feathered by a blur, so it reaches a few pixels past the face's edge onto
+        // whatever is behind it. The melanin model and the colour pull below only make sense on
+        // skin: on his profile against a pale wall, melanin was put back on the wall beside his
+        // nose and beard (blue down up to 17 levels, a warm rim along the face, PRE-SHOT-23).
+        // So each pixel is also weighted by how skin-like its own colour is ([ownSkin]), read
+        // after the shine's white is off, so a shine counts by the skin under it.
+        val onSkin = ownSkin(image, skin)
+        SkinPigment.remove(image, onSkin, melaninTake(low, typical, min(1f, EVEN_PULL * a), outline), SkinPigment.MELANIN)
         val ycc = Ycc.of(image)
         val cbNear = maskedBlur(ycc.cb, reference, near)
         val crNear = maskedBlur(ycc.cr, reference, near)
@@ -419,15 +496,428 @@ object RetouchEngine {
         val meanCb = Raster.weightedMean(cbFar, reference, 0f)
         val meanCr = Raster.weightedMean(crFar, reference, 0f)
         for (i in 0 until skin.size) {
-            val m = skin.values[i]
+            val m = onSkin.values[i]
             if (m <= 0f) continue
             ycc.cb.values[i] -= m * (fine * (ycc.cb.values[i] - cbNear.values[i]) + unify * (cbFar.values[i] - meanCb))
             ycc.cr.values[i] -= m * (fine * (ycc.cr.values[i] - crNear.values[i]) + unify * (crFar.values[i] - meanCr))
         }
-        ycc.writeTo(image, skin)
+        ycc.writeTo(image, onSkin)
+        if (taken != null) SkinPigment.putWhite(image, skin, taken)
+    }
+
+    /**
+     * 1 within [EVEN_OUTLINE] of the face's outline (where [mask] ends: the face's edge, the brows,
+     * eyes, lips and beard), falling to 0 inside: a min filter of the mask over that reach, so a
+     * pixel counts as inside only when all skin around it does, softened so the band has no edge.
+     */
+    private fun outline(mask: Plane, faceWidth: Float): Plane {
+        val reach = max(1, (faceWidth * EVEN_OUTLINE).roundToInt())
+        val inner = Raster.softBlur(Raster.minFilter(mask, reach), max(1, reach / 2))
+        return Plane(mask.width, mask.height, FloatArray(mask.size) { 1f - Raster.smoothstep(OUTLINE_INNER_FROM, OUTLINE_INNER_TO, inner.values[it]) })
+    }
+
+    /**
+     * [mask] times how skin-like each pixel's own colour is ([skinLikelihood], reaching full at
+     * [OWN_SKIN_FULL]): full on skin, zero on a background, hair or cloth the feathered mask reaches
+     * past the face's edge, and a mixed pixel on the edge by its share of skin colour. The pixel is
+     * read alone, not with its neighbours, so a wall pixel beside the face isn't counted as part
+     * skin; skin's likelihood sits far from the ends of its ranges, so sensor noise can't flicker it.
+     */
+    private fun ownSkin(image: RgbImage, mask: Plane): Plane {
+        val out = Plane(mask.width, mask.height)
+        for (i in 0 until mask.size) {
+            val m = mask.values[i]
+            if (m <= 0f) continue
+            out.values[i] = m * Raster.smoothstep(0f, OWN_SKIN_FULL, skinLikelihood(image.r.values[i], image.g.values[i], image.b.values[i]))
+        }
+        return out
     }
 
     private fun softLimit(v: Float, limit: Float): Float = limit * tanh(v / limit)
+
+    /**
+     * How much lighter (ln, mean of the channels) a colour difference (dr, dg, db) from the
+     * typical skin is than its melanin share [pigment] explains: about 0 for a pale patch or a
+     * blotch, whatever its melanin, and the extra light where skin is lit more than around it.
+     */
+    private fun lightBeyond(dr: Float, dg: Float, db: Float, pigment: Float): Float = (dr + dg + db) / 3f - pigment * MELANIN_LIGHT
+
+    /**
+     * The white shine on the skin, in linear light per pixel (null where there is none), from
+     * the softened skin [low] and the typical skin around it [typical] (both ln sRGB).
+     *
+     * 1. On a grid of cells about [WHITE_CELL] of the face across, each cell is fitted as the
+     *    skin around it with its own level and its own melanin, plus equal white ([jointWhite]).
+     *    Fitted with a level and white alone, a blotch on the shine pulled its white down
+     *    (0.219 to 0.170) and left the blotch half evened; with the blotch's melanin as its own
+     *    unknown the white under it stays the shine's (fixture forehead 42% to 54% removed,
+     *    Dec 29). The white is read only where the light melanin doesn't explain is at least
+     *    [WHITE_LIGHT], and trusted only where the cell's pale signature ([paleSignature]) is
+     *    at most [PALE_TRUST_FROM]..[PALE_TRUST_TO]: a paler patch fits white too, but leaves
+     *    colour across both, and is a hole.
+     * 2. Holes are filled as a membrane stretched over the trusted white around them.
+     * 3. A grey closing [WHITE_CLOSE] across lifts a valley narrower than that (a blotch left on
+     *    the shine) to the white around it; a closing never lowers a peak.
+     * 4. The field is smoothed by a local quadratic fit over [WHITE_SMOOTH] of the face
+     *    ([localQuadratic]), except near its local peak ([WHITE_PEAK_FROM] to [WHITE_PEAK_TO] of
+     *    the brightest cell within [WHITE_PEAK_REACH]), where a cell keeps its own value. Read
+     *    cell by cell the white follows a blotch's edge and the skin's noise; a blur took that
+     *    out but halved a small highlight (0.125 for 0.248), so a blotch on it kept 38% where
+     *    the same blotch on matte skin kept 21%. The quadratic keeps the dome (0.207): 25%
+     *    against 21% (SkinToneLinearityTest, Dec 29).
+     * 5. The white that [WHITE_SHEEN] of the face's skin reaches is the skin's ordinary surface
+     *    sheen, which a level and white also fit; it is the zero a highlight is read from and is
+     *    taken off the whole field (the fixture's lit cheek read 0.12 white with no highlight).
+     * 6. Each connected region of white is kept by its median pale signature, fully to
+     *    [REGION_PALE_FROM], none from [REGION_PALE_TO]: a broad paler zone fits white
+     *    everywhere and is not shine.
+     */
+    internal fun shineWhite(low: List<Plane>, typical: List<Plane>, skin: Plane, faceWidth: Float): Plane? {
+        val w = skin.width
+        val h = skin.height
+        val g = max(1, (faceWidth * WHITE_CELL).roundToInt())
+        val gw = (w + g - 1) / g
+        val gh = (h + g - 1) / g
+        val cells = gw * gh
+        val sum = FloatArray(cells * 6)
+        val weight = FloatArray(cells)
+        val clippedWeight = FloatArray(cells * 3)
+        for (y in 0 until h) {
+            val row = (y / g) * gw
+            for (x in 0 until w) {
+                val i = y * w + x
+                val m = skin.values[i]
+                if (m <= 0f) continue
+                val c = row + x / g
+                weight[c] += m
+                for (k in 0..2) {
+                    sum[c * 6 + k] += m * low[k].values[i]
+                    sum[c * 6 + 3 + k] += m * typical[k].values[i]
+                    if (low[k].values[i] >= LN_CLIP) clippedWeight[c * 3 + k] += m
+                }
+            }
+        }
+        val value = Plane(gw, gh)
+        val trust = Plane(gw, gh)
+        val pale = FloatArray(cells) { Float.NaN }
+        val cover = FloatArray(cells)
+        val full = (g * g).toFloat()
+        val p = FloatArray(3)
+        val q = FloatArray(3)
+        val unclipped = FloatArray(3)
+        var any = false
+        for (c in 0 until cells) {
+            val m = weight[c]
+            if (m < WHITE_MIN_COVER * full) continue
+            for (k in 0..2) {
+                p[k] = ColorMath.toLinear(exp(sum[c * 6 + k] / m))
+                q[k] = ColorMath.toLinear(exp(sum[c * 6 + 3 + k] / m))
+                unclipped[k] = 1f - clippedWeight[c * 3 + k] / m
+            }
+            // Grey skin has no colour direction to tell white from a level by.
+            if (colourless(q)) continue
+            pale[c] = paleSignature(p, q)
+            cover[c] = min(1f, m / full)
+            val white = jointWhite(p, q, unclipped)
+            if (white.isNaN()) continue
+            val d0 = (sum[c * 6] - sum[c * 6 + 3]) / m
+            val d1 = (sum[c * 6 + 1] - sum[c * 6 + 4]) / m
+            val d2 = (sum[c * 6 + 2] - sum[c * 6 + 5]) / m
+            val t = SkinPigment.colourShare(d0, d1, d2, SkinPigment.MELANIN)
+            val light = exp((d0 + d1 + d2) / 3f - t * MELANIN_MEAN)
+            // Signed, so noise on matte skin averages out instead of adding up to a white.
+            value.values[c] = white * Raster.smoothstep(1f, WHITE_LIGHT, light)
+            val sig = if (pale[c].isNaN()) 0f else pale[c]
+            trust.values[c] = cover[c] * (1f - Raster.smoothstep(PALE_TRUST_FROM, PALE_TRUST_TO, sig))
+            if (white > WHITE_REGION_MIN) any = true
+        }
+        if (!any) return null
+        // Trusted cells are softened among themselves a little (noise); the holes are filled as
+        // a membrane stretched over the trusted white around them (Laplace fill, by
+        // over-relaxation), which follows a slope across a blotch on the shine's flank: an
+        // average of the cells around it fell short there (0.219 to 0.170, Dec 29).
+        val known = Plane(gw, gh, FloatArray(cells) { trust.values[it] * value.values[it] })
+        val num = Raster.softBlur(known, 1)
+        val den = Raster.softBlur(trust, 1)
+        val soft = FloatArray(cells) { if (den.values[it] > 1e-3f) num.values[it] / den.values[it] else 0f }
+        val filled = Plane(gw, gh, FloatArray(cells) { soft[it] * trust.values[it] })
+        val f = filled.values
+        for (pass in 0 until WHITE_FILL_PASSES) {
+            for (cy in 0 until gh) for (cx in 0 until gw) {
+                val c = cy * gw + cx
+                val t = trust.values[c]
+                if (t >= 1f) continue
+                var sum4 = 0f
+                var n4 = 0
+                if (cx > 0) { sum4 += f[c - 1]; n4++ }
+                if (cx < gw - 1) { sum4 += f[c + 1]; n4++ }
+                if (cy > 0) { sum4 += f[c - gw]; n4++ }
+                if (cy < gh - 1) { sum4 += f[c + gw]; n4++ }
+                val target = t * soft[c] + (1f - t) * sum4 / n4
+                f[c] += WHITE_FILL_RELAX * (target - f[c])
+            }
+        }
+        val close = max(1, (faceWidth * WHITE_CLOSE / g).roundToInt())
+        val closedCells = Raster.minFilter(Raster.maxFilter(filled, close), close)
+        // Smoothed by a local quadratic fit, which keeps a highlight's dome where a blur halves a
+        // small one (0.125 for a true 0.248, Dec 29), except near the local peak, where the cell
+        // keeps its own value: the core of a highlight must keep its height.
+        val smooth = localQuadratic(closedCells, faceWidth * WHITE_SMOOTH / g)
+        val peak = Raster.maxFilter(closedCells, max(1, (faceWidth * WHITE_PEAK_REACH / g).roundToInt()))
+        val closed = Plane(gw, gh, FloatArray(cells) {
+            val local = closedCells.values[it]
+            val keep = if (peak.values[it] > 1e-4f) Raster.smoothstep(WHITE_PEAK_FROM, WHITE_PEAK_TO, local / peak.values[it]) else 0f
+            max(smooth.values[it], keep * local + (1f - keep) * smooth.values[it])
+        })
+        val onSkin = ArrayList<Float>()
+        for (c in 0 until cells) if (cover[c] > 0.5f) onSkin += closed.values[c]
+        if (onSkin.isNotEmpty()) {
+            onSkin.sort()
+            val sheen = onSkin[((onSkin.size - 1) * WHITE_SHEEN).toInt()]
+            for (c in 0 until cells) closed.values[c] = max(0f, closed.values[c] - sheen)
+        }
+        // Regions of white, kept or dropped by their median pale signature.
+        val label = IntArray(cells) { -1 }
+        val stack = IntArray(cells)
+        val gate = FloatArray(cells)
+        var keptAny = false
+        val members = ArrayList<Float>()
+        val region = ArrayList<Int>()
+        for (start in 0 until cells) {
+            if (label[start] >= 0 || closed.values[start] <= WHITE_REGION_MIN) continue
+            members.clear()
+            region.clear()
+            var top = 0
+            stack[top++] = start
+            label[start] = start
+            while (top > 0) {
+                val c = stack[--top]
+                region += c
+                if (!pale[c].isNaN()) members += pale[c]
+                val cx = c % gw
+                val cy = c / gw
+                for (n in 0..3) {
+                    val nx = cx + if (n == 0) -1 else if (n == 1) 1 else 0
+                    val ny = cy + if (n == 2) -1 else if (n == 3) 1 else 0
+                    if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue
+                    val nc = ny * gw + nx
+                    if (label[nc] >= 0 || closed.values[nc] <= WHITE_REGION_MIN) continue
+                    label[nc] = start
+                    stack[top++] = nc
+                }
+            }
+            if (members.isEmpty()) continue
+            members.sort()
+            val keep = 1f - Raster.smoothstep(REGION_PALE_FROM, REGION_PALE_TO, members[members.size / 2])
+            if (keep > 0f) keptAny = true
+            for (c in region) gate[c] = keep
+        }
+        if (!keptAny) return null
+        val out = Plane(w, h)
+        for (y in 0 until h) {
+            val fy = ((y + 0.5f) / g - 0.5f).coerceIn(0f, (gh - 1).toFloat())
+            val y0 = fy.toInt()
+            val y1 = min(gh - 1, y0 + 1)
+            val ty = fy - y0
+            for (x in 0 until w) {
+                val i = y * w + x
+                if (skin.values[i] <= 0f) continue
+                val fx = ((x + 0.5f) / g - 0.5f).coerceIn(0f, (gw - 1).toFloat())
+                val x0 = fx.toInt()
+                val x1 = min(gw - 1, x0 + 1)
+                val tx = fx - x0
+                fun at(cx: Int, cy: Int): Float = max(0f, closed.values[cy * gw + cx]) * gate[cy * gw + cx]
+                val top = at(x0, y0) + tx * (at(x1, y0) - at(x0, y0))
+                val bottom = at(x0, y1) + tx * (at(x1, y1) - at(x0, y1))
+                out.values[i] = top + ty * (bottom - top)
+            }
+        }
+        return out
+    }
+
+    /**
+     * [v] smoothed by a local quadratic fit: at each cell, a + b x + c y + d x^2 + e xy + f y^2 is
+     * fitted by least squares to the cells around it, weighted by a Gaussian of [sigma] cells
+     * (to 2.5 sigma, cells outside the grid left out), and its value there taken, at least 0. A
+     * quadratic follows a smooth dome or slope exactly, so a highlight keeps its height and
+     * shape, while noise and anything narrower than the window is averaged out. The window's
+     * moments are separable, so each is two 1-D passes.
+     */
+    internal fun localQuadratic(v: Plane, sigma: Float): Plane {
+        val gw = v.width
+        val gh = v.height
+        val r = max(1, (2.5f * sigma).roundToInt())
+        val kernel = FloatArray(2 * r + 1) { val d = (it - r).toFloat(); exp(-d * d / (2f * sigma * sigma)) }
+        // Along rows: sum of kernel x (dx / sigma)^a, alone (a to 4) and times the value (a to 2).
+        val rowWeight = Array(5) { FloatArray(gw * gh) }
+        val rowValue = Array(3) { FloatArray(gw * gh) }
+        for (y in 0 until gh) for (x in 0 until gw) {
+            val c = y * gw + x
+            for (d in -r..r) {
+                val xx = x + d
+                if (xx < 0 || xx >= gw) continue
+                val value = v.values[y * gw + xx]
+                var power = kernel[d + r]
+                for (a in 0..4) {
+                    rowWeight[a][c] += power
+                    if (a <= 2) rowValue[a][c] += power * value
+                    power *= d / sigma
+                }
+            }
+        }
+        val out = Plane(gw, gh)
+        val weight = Array(5) { DoubleArray(5) }
+        val valued = Array(3) { DoubleArray(3) }
+        val m = Array(6) { DoubleArray(7) }
+        for (y in 0 until gh) for (x in 0 until gw) {
+            val c = y * gw + x
+            for (row in weight) java.util.Arrays.fill(row, 0.0)
+            for (row in valued) java.util.Arrays.fill(row, 0.0)
+            for (d in -r..r) {
+                val yy = y + d
+                if (yy < 0 || yy >= gh) continue
+                val cc = yy * gw + x
+                var power = kernel[d + r].toDouble()
+                for (b in 0..4) {
+                    for (a in 0..4 - b) weight[a][b] += power * rowWeight[a][cc]
+                    if (b <= 2) for (a in 0..2 - b) valued[a][b] += power * rowValue[a][cc]
+                    power *= d / sigma
+                }
+            }
+            for (i in 0..5) {
+                for (j in 0..5) m[i][j] = weight[POWER_X[i] + POWER_X[j]][POWER_Y[i] + POWER_Y[j]]
+                m[i][6] = valued[POWER_X[i]][POWER_Y[i]]
+                m[i][i] += 1e-9
+            }
+            out.values[c] = solveFirst(m)?.let { max(0.0, it).toFloat() } ?: v.values[c]
+        }
+        return out
+    }
+
+    /** The first unknown of the 6 x 6 system [m] (augmented, changed in place), null when singular. */
+    private fun solveFirst(m: Array<DoubleArray>): Double? {
+        for (col in 0..5) {
+            var pivot = col
+            for (r in col + 1..5) if (abs(m[r][col]) > abs(m[pivot][col])) pivot = r
+            val swap = m[col]
+            m[col] = m[pivot]
+            m[pivot] = swap
+            if (abs(m[col][col]) < 1e-12) return null
+            for (r in 0..5) {
+                if (r == col) continue
+                val f = m[r][col] / m[col][col]
+                for (k in col..6) m[r][k] -= f * m[col][k]
+            }
+        }
+        return m[0][6] / m[0][0]
+    }
+
+    /**
+     * The white in a cell's linear colour [p] over the skin around it [q]: [p] is fitted as
+     * level x [q] x exp(t x melanin) + white, by weighted least squares in linear light. For each
+     * melanin difference t the level and the white have a closed form; t, which a blotch or a
+     * paler patch moves and a shine doesn't, is found by a golden-section search over
+     * +-[JOINT_MELANIN_RANGE] ln units. [unclipped] is each channel's unclipped share: a channel
+     * counts with that weight, and its clipped part only where the fit falls below the clip
+     * level (its real value is somewhere above). NaN when fewer than two channels are mostly
+     * unclipped, as two unknowns need two measured channels.
+     */
+    internal fun jointWhite(p: FloatArray, q: FloatArray, unclipped: FloatArray): Float {
+        var measured = 0
+        for (k in 0..2) if (unclipped[k] >= 0.5f) measured++
+        if (measured < 2) return Float.NaN
+        val clipLin = ColorMath.toLinear(EVEN_CLIP_FROM)
+        val b = FloatArray(3)
+        var white = 0f
+        fun cost(t: Float): Float {
+            for (k in 0..2) b[k] = q[k] * exp(t * SkinPigment.MELANIN[k])
+            var s0 = 0f
+            var sb = 0f
+            var sbb = 0f
+            var sp = 0f
+            var sbp = 0f
+            for (k in 0..2) {
+                val wk = unclipped[k]
+                s0 += wk
+                sb += wk * b[k]
+                sbb += wk * b[k] * b[k]
+                sp += wk * p[k]
+                sbp += wk * b[k] * p[k]
+            }
+            val det = s0 * sbb - sb * sb
+            if (abs(det) < 1e-12f) {
+                white = 0f
+                return Float.MAX_VALUE
+            }
+            val level = (s0 * sbp - sb * sp) / det
+            white = (sbb * sp - sb * sbp) / det
+            var r = 0f
+            for (k in 0..2) {
+                val fit = level * b[k] + white
+                val e = p[k] - fit
+                r += unclipped[k] * e * e
+                val under = clipLin - fit
+                if (under > 0f) r += (1f - unclipped[k]) * under * under
+            }
+            return r
+        }
+        var lo = -JOINT_MELANIN_RANGE
+        var hi = JOINT_MELANIN_RANGE
+        var x1 = hi - GOLDEN * (hi - lo)
+        var x2 = lo + GOLDEN * (hi - lo)
+        var f1 = cost(x1)
+        var f2 = cost(x2)
+        repeat(JOINT_STEPS) {
+            if (f1 < f2) {
+                hi = x2
+                x2 = x1
+                f2 = f1
+                x1 = hi - GOLDEN * (hi - lo)
+                f1 = cost(x1)
+            } else {
+                lo = x1
+                x1 = x2
+                f1 = f2
+                x2 = lo + GOLDEN * (hi - lo)
+                f2 = cost(x2)
+            }
+        }
+        cost((lo + hi) / 2f)
+        return white
+    }
+
+    /** True when the skin colour [k] is grey: no colour direction is left to read white from. */
+    private fun colourless(k: FloatArray): Boolean {
+        val n0 = k[1] - k[2]
+        val n1 = k[2] - k[0]
+        val n2 = k[0] - k[1]
+        return sqrt(n0 * n0 + n1 * n1 + n2 * n2) < 1e-6f
+    }
+
+    /**
+     * How a linear pixel [p] departs from "the skin around it [k] times a level plus equal white"
+     * (two unknowns, three channels): the leftover along the one direction both leave out, over
+     * the pixel's distance from that skin. 0 for a true specular (white added in linear light),
+     * about +0.10 to +0.15 for less melanin, negative for more. NaN when the skin's colour is
+     * grey (no direction is left) or the pixel is the skin itself.
+     */
+    internal fun paleSignature(p: FloatArray, k: FloatArray): Float {
+        val n0 = k[1] - k[2]
+        val n1 = k[2] - k[0]
+        val n2 = k[0] - k[1]
+        val nn = sqrt(n0 * n0 + n1 * n1 + n2 * n2)
+        if (nn < 1e-6f) return Float.NaN
+        // Less melanin lifts each linear channel in proportion to melanin's own ln weight in it.
+        val towardPaler = -(SkinPigment.MELANIN[0] * k[0] * n0 + SkinPigment.MELANIN[1] * k[1] * n1 + SkinPigment.MELANIN[2] * k[2] * n2)
+        val sign = if (towardPaler >= 0f) 1f else -1f
+        val e0 = p[0] - k[0]
+        val e1 = p[1] - k[1]
+        val e2 = p[2] - k[2]
+        val far = sqrt(e0 * e0 + e1 * e1 + e2 * e2)
+        val floor = PALE_FLOOR * sqrt(k[0] * k[0] + k[1] * k[1] + k[2] * k[2])
+        if (far < floor) return Float.NaN
+        return sign * (p[0] * n0 + p[1] * n1 + p[2] * n2) / nn / far
+    }
 
     // --- Eyes and mouth ---------------------------------------------------------------------
 
@@ -872,13 +1362,56 @@ object RetouchEngine {
     private const val OPEN_CHIN_TALL: Float = 0.22f
     private const val OPEN_FEATHER: Float = 0.04f
     /** A paler patch is no longer evened as its brightest channel nears clipping, from here (fully at 1). */
-    private const val EVEN_CLIP_FROM: Float = 0.94f
+    private const val EVEN_CLIP_FROM: Float = 0.985f
+    private val LN_CLIP: Float = kotlin.math.ln(EVEN_CLIP_FROM)
+    /** ...nor within this share of the face width of clipped skin: a highlight's unclipped edge. */
+    private const val EVEN_CLIP_REACH: Float = 0.03f
     /** Melanin's own brightness per unit (mean of its ln RGB direction). */
     private val MELANIN_MEAN: Float = (SkinPigment.MELANIN[0] + SkinPigment.MELANIN[1] + SkinPigment.MELANIN[2]) / 3f
-    /** A paler patch with this much more light than melanin explains is shine, not pigment: held back from here... */
-    private const val EVEN_SHINE_FROM: Float = 1.07f
-    /** ...and fully at this ratio of unexplained light. */
-    private const val EVEN_SHINE_FULL: Float = 1.12f
+    /** [shineWhite]'s grid: cells this share of the face across. */
+    private const val WHITE_CELL: Float = 1f / 120f
+    /** Share of a cell that must be skin for its colour to be read. */
+    private const val WHITE_MIN_COVER: Float = 0.25f
+    /** Light melanin doesn't explain from which a cell's white is read (fully from here, none at 1). */
+    private const val WHITE_LIGHT: Float = 1.03f
+    /** A cell's white is trusted up to this pale signature... */
+    private const val PALE_TRUST_FROM: Float = 0.045f
+    /** ...and not at all from this one (less melanin, about +0.10 to +0.15). */
+    private const val PALE_TRUST_TO: Float = 0.06f
+    /** [jointWhite] looks for a cell's melanin difference within this many ln units either way
+     *  (a dark blotch reads about +0.1 to +0.3, a paler patch about -0.1). */
+    private const val JOINT_MELANIN_RANGE: Float = 0.6f
+    /** Golden-section steps: 40 narrow the range by 0.618^40, far below a level of colour. */
+    private const val JOINT_STEPS: Int = 40
+    private const val GOLDEN: Float = 0.618034f
+    /** Below this share of the skin's own distance, a cell is the skin itself and has no signature. */
+    private const val PALE_FLOOR: Float = 0.01f
+    /** Passes of the membrane fill over the holes in the white, and its over-relaxation. */
+    private const val WHITE_FILL_PASSES: Int = 120
+    private const val WHITE_FILL_RELAX: Float = 1.8f
+    /** Valleys in the white narrower than about twice this share of the face (a blotch on the shine) are lifted. */
+    private const val WHITE_CLOSE: Float = 0.04f
+    /** The white is smoothed by a local quadratic fit over a Gaussian of this share of the face,
+     *  so it no longer follows a blotch's edge or the skin's noise. At 0.04 it added texture to a
+     *  shine (3.57 to 3.70 levels), at 0.07 a small highlight read 0.195 for 0.248 (Dec 29). */
+    private const val WHITE_SMOOTH: Float = 0.06f
+    /** A cell keeps its own white where it reaches [WHITE_PEAK_FROM] of the brightest white within
+     *  this share of the face (fully from [WHITE_PEAK_TO]), so a highlight keeps its core. */
+    private const val WHITE_PEAK_REACH: Float = 0.10f
+    private const val WHITE_PEAK_FROM: Float = 0.8f
+    private const val WHITE_PEAK_TO: Float = 0.95f
+    /** The white this share of the face's skin reaches is its ordinary surface sheen, the zero
+     *  that a highlight is read from, taken off the whole field. From 0.9 a linear-light shine
+     *  dimmed 3.1 levels; 0.8 left the forehead blotch at 59%, 0.85 at 60% (Dec 29). */
+    private const val WHITE_SHEEN: Float = 0.85f
+    private val POWER_X = intArrayOf(0, 1, 0, 2, 1, 0)
+    private val POWER_Y = intArrayOf(0, 0, 1, 0, 1, 2)
+    /** White (linear) a cell must reach to belong to a region of shine. */
+    private const val WHITE_REGION_MIN: Float = 0.01f
+    /** A region of white is shine up to this median pale signature... */
+    private const val REGION_PALE_FROM: Float = 0.05f
+    /** ...and not from this one. */
+    private const val REGION_PALE_TO: Float = 0.09f
     private const val OPEN_NOSE_DROP: Float = 0.4f
     private const val OPEN_NOSE_WIDE: Float = 0.15f
     private const val OPEN_NOSE_TALL: Float = 0.48f
@@ -907,6 +1440,32 @@ object RetouchEngine {
     private const val EVEN_FAR: Float = 1f / 9f
     /** Share of a blotch's melanin difference taken out per unit of the slider (all of it at 50). */
     private const val EVEN_PULL: Float = 2f
+
+    /** Skin likelihood of a pixel's own colour at which [ownSkin] lets the even-tone fix through in full. */
+    private const val OWN_SKIN_FULL: Float = 0.5f
+
+    /** Band, in face widths inside the skin's outline, where a paler reading is held (rim light, edge pixels). */
+    private const val EVEN_OUTLINE: Float = 0.015f
+
+    /** Least skin weight within [EVEN_OUTLINE] from which a paler reading starts to be evened, and is evened in full. */
+    private const val OUTLINE_INNER_FROM: Float = 0.5f
+    private const val OUTLINE_INNER_TO: Float = 0.9f
+    /**
+     * Light (mean ln of the three channels) one unit of [SkinPigment.MELANIN] absorbs: a paler
+     * reading of p (p < 0) is lighter by -p times this and no more when the light is the same.
+     */
+    private val MELANIN_LIGHT: Float = (SkinPigment.MELANIN[0] + SkinPigment.MELANIN[1] + SkinPigment.MELANIN[2]) / 3f
+
+    /** How much lighter (ln) than its pigment explains ([lightBeyond]) skin is when it starts to count as lit skin, and counts in full. */
+    private const val EVEN_LIT_FROM: Float = 0.12f
+    private const val EVEN_LIT_TO: Float = 0.2f
+
+    /** Reach, in face widths, over which the light's own paler colour is measured on lit skin: wider than a blotch, narrower than the side of a nose. */
+    private const val EVEN_LIT_REACH: Float = 1f / 30f
+
+    /** How much darker (ln, along melanin) than the lit skin's colour around it a paler reading is when it stops counting toward that colour: part blotch. */
+    private const val EVEN_LIT_SPREAD: Float = 0.03f
+
     /** Melanin difference (ln) past which the fix stops growing: a mole or a brow, not a blotch. */
     private const val EVEN_LIMIT: Float = 0.25f
     private const val EVEN_FINE: Float = 0.5f

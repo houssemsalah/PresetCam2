@@ -1,5 +1,6 @@
 package com.presetcam.domain.retouch
 
+import com.presetcam.domain.edit.ColorMath
 import com.presetcam.domain.image.Plane
 import com.presetcam.domain.image.Raster
 import kotlin.math.abs
@@ -180,6 +181,40 @@ internal object SkinPigment {
         }
     }
 
+    /**
+     * Takes the white [shine] (per pixel, linear light, the same in all channels: light reflected
+     * off the surface, which carries no pigment) off [image] where [mask] is set, so what is left
+     * is the skin's own colour. At most [UNDER_SHARE] of the pixel's darkest linear channel goes,
+     * so some skin colour is always left to work on. Returns the white actually taken, which
+     * [putWhite] puts back unchanged.
+     */
+    fun takeWhite(image: RgbImage, mask: Plane, shine: Plane): Plane {
+        val planes = image.channels
+        val taken = Plane(mask.width, mask.height)
+        for (i in 0 until mask.size) {
+            val s = shine.values[i]
+            if (mask.values[i] <= 0f || s <= 0f) continue
+            var darkest = Float.MAX_VALUE
+            for (c in 0..2) darkest = min(darkest, ColorMath.toLinear(planes[c].values[i]))
+            val white = min(s, UNDER_SHARE * darkest)
+            if (white <= 0f) continue
+            taken.values[i] = white
+            for (c in 0..2) planes[c].values[i] = ColorMath.toSrgb(max(0f, ColorMath.toLinear(planes[c].values[i]) - white))
+        }
+        return taken
+    }
+
+    /** Puts the white that [takeWhite] took back on top of [image], in linear light. */
+    fun putWhite(image: RgbImage, mask: Plane, taken: Plane) {
+        val planes = image.channels
+        for (i in 0 until mask.size) {
+            val white = taken.values[i]
+            if (white <= 0f) continue
+            for (c in 0..2) planes[c].values[i] = ColorMath.toSrgb(min(1f, ColorMath.toLinear(min(1f, planes[c].values[i])) + white))
+        }
+    }
+
+    private const val UNDER_SHARE = 0.9f
     private const val FLOOR = 1f / 512f
     private const val MEDIAN_SAMPLES = 20_000
     /** Summed ln difference at which a pixel counts half toward the typical skin around it. */

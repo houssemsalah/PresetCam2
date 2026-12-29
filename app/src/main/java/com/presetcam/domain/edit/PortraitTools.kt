@@ -175,7 +175,9 @@ object PortraitTools {
                 clamp(image)
                 return Result(true, spotNote(healed))
             }
-            EditTool.SKIN_TONE -> RetouchEngine.evenTone(image, skinArea, faceWidth, amount, reference = around)
+            // The edge band (rim light, a backdrop's colour) is where the face's skin ends, not
+            // where the brush stopped on a cheek: the skin around the paint counts too.
+            EditTool.SKIN_TONE -> RetouchEngine.evenTone(image, skinArea, faceWidth, amount, reference = around, edgeOf = Plane(image.width, image.height, FloatArray(skinArea.size) { max(skinArea.values[it], around.values[it]) }))
             EditTool.REDNESS -> FaceTone.reduceRedness(image, skinArea, faceWidth, amount, reference = around)
             EditTool.DARK_CIRCLES -> FaceTone.liftArea(image, paint, faceWidth, amount)
             EditTool.TEETH -> RetouchEngine.whiten(image, teethPaint(image, paint, face), amount)

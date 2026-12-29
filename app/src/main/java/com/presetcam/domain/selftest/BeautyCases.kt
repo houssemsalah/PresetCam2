@@ -39,9 +39,6 @@ object BeautyCases {
     private const val SHAPE_WARN = 1.5
     private const val SHAPE_FAIL = 3.0
 
-    /** Debug only (BEAUTY_DEBUG set): clean, flawed, after and the clean face's result, of the last case. */
-    @Volatile
-    internal var debugFrames: List<Picture>? = null
 
     val TOOLS = setOf(EditTool.REDNESS, EditTool.SKIN_TONE, EditTool.SKIN_SMOOTH, EditTool.TEETH, EditTool.EYES, EditTool.FACE_LIGHT)
 
@@ -397,7 +394,6 @@ object BeautyCases {
             val t2 = System.nanoTime()
             renderer.render(clean, listOf(step)).also { timings["render_clean"] = (System.nanoTime() - t2) / 1_000_000 }.pixels
         } else clean.px
-        if (System.getenv("BEAUTY_DEBUG") != null) debugFrames = listOf(clean, flawed, flawed.withPixels("after", after), flawed.withPixels("reference", reference))
         val checks = mutableListOf<Check>()
         val lipsMask = lipsMask(clean)
         val eyes = listOf(eyeL(), eyeR())
