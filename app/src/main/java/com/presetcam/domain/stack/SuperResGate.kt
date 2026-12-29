@@ -10,14 +10,19 @@ import kotlin.math.abs
  * on the 3x and front). A larger photo is only worth saving where multi-frame super-resolution adds
  * detail a plain enlargement does not, and that is proven on a chart, per lens and per kind of
  * input, by [com.presetcam.domain.raw.superres] 's chart harness (app/src/test, SuperResChartTest):
- * all of the reviewer's bar must hold, (a) slanted-edge MTF50 at least 15% over the single frame and
- * over its Lanczos upscale, (b) a Siemens star resolved to a smaller radius with no false colour,
- * (c) closer to a higher-resolution reference than the Lanczos upscale, and (d) text the upscale
- * cannot read becomes readable, with no halo. Everywhere else the photo is saved at the lens's own
- * size. The chart test fails when this list claims a lens the harness does not pass, or leaves out
+ * all of the reviewer's bar must hold, on three bursts, (a) slanted-edge MTF50 at least 15% over the
+ * single frame's Lanczos upscale, both measured before any sharpening (sharpening alone moves MTF50
+ * as much as the bar), (b) a Siemens star resolved to a smaller radius, (c) closer to a
+ * higher-resolution reference than the Lanczos upscale, and (d) smaller text read and no line read
+ * worse, with no more halo, noise or false colour than the shipped single photo. Everywhere else the
+ * photo is saved at the lens's own size (docs/design/raw-superres.md). The chart test fails when this list claims a lens the harness does not pass, or leaves out
  * one it passes, so the list and the measurement cannot drift apart.
  */
 object SuperResGate {
+    private const val UM_PER_MM = 1000f
+    private const val ZOOM_TOLERANCE = 0.15f
+    private const val APERTURE_TOLERANCE = 0.15f
+
     /** What the merge starts from. */
     enum class Input {
         /** The camera's own JPEGs: demosaiced, denoised and sharpened before the merge sees them. */
@@ -77,8 +82,4 @@ object SuperResGate {
         if (raw != null && !(maxOf(raw.width, raw.height) == lens.rawWidth && minOf(raw.width, raw.height) == lens.rawHeight)) return null
         return lens
     }
-
-    private const val UM_PER_MM = 1000f
-    private const val ZOOM_TOLERANCE = 0.15f
-    private const val APERTURE_TOLERANCE = 0.15f
 }

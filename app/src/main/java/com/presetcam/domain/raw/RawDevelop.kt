@@ -315,9 +315,51 @@ object RawDevelop {
 
     /** Develops [dng] to upright 8-bit ARGB; null when it carries no usable colour data. */
     fun develop(dng: RawDng, settings: Settings = Settings()): Result? {
+        val p = prepare(dng, settings) ?: return null
+        val mosaic = p.mosaic
+        val w = p.width
+        val h = p.height
+        val cfa = p.cfa
+        val denoise = p.denoise
+        val chroma = denoise?.chroma(mosaic, w, h, cfa, p.neutral)
+        return finish(p, settings, w, h) { x, y, px ->
+            demosaicPixel(mosaic, w, h, cfa, x, y, px)
+            if (chroma != null) denoise.chromaAt(chroma, x, y, px)
+        }
+    }
+
+    /** One pixel of camera RGB (balanced, linear, 1 = the sensor's white) at output (x, y). */
+    internal fun interface PixelSource {
+        fun read(x: Int, y: Int, out: FloatArray)
+    }
+
+    /**
+     * A DNG's mosaic made ready to demosaic or merge: (raw - black) / (white - black), hot photosites
+     * removed, smoothed ([smooth], the camera's own photosite noise reduction), lens shading applied
+     * and balanced (each photosite divided by its colour's [neutral]).
+     */
+    internal class Prepared(
+        val dng: RawDng,
+        val width: Int,
+        val height: Int,
+        val cfa: IntArray,
+        val neutral: DoubleArray,
+        val toSrgb: DoubleArray,
+        val mosaic: FloatArray,
+        val denoise: RawDenoise?,
+        val shading: List<GainMap>,
+    )
+
+    /**
+     * [dng]'s mosaic as [Prepared]; null when it carries no usable colour data. [neutral] overrides the
+     * white balance (a burst is balanced with its reference's). [smooth] false keeps every photosite's
+     * own value, as a super-resolution merge needs: smoothing first would blur away the very aliasing
+     * the merge turns back into detail.
+     */
+    internal fun prepare(dng: RawDng, settings: Settings, neutral: DoubleArray? = null, smooth: Boolean = true): Prepared? {
         val colour = dng.colour
-        val neutral = settings.neutral ?: colour.asShotNeutral ?: doubleArrayOf(1.0, 1.0, 1.0)
-        val toSrgb = cameraToSrgb(colour, neutral) ?: return null
+        val balance = neutral ?: settings.neutral ?: colour.asShotNeutral ?: doubleArrayOf(1.0, 1.0, 1.0)
+        val toSrgb = cameraToSrgb(colour, balance) ?: return null
         val w = dng.width
         val h = dng.height
         val raw = dng.pixels()
@@ -338,15 +380,38 @@ object RawDevelop {
         }
         val denoise = if (settings.denoise) RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile, settings.effectiveFrames) else null
         denoise?.removeHotPixels(mosaic, w, h)
-        denoise?.smoothPhotosites(mosaic, w, h, colour.cfa)
+        if (smooth) denoise?.smoothPhotosites(mosaic, w, h, colour.cfa)
         val shading = if (settings.lensShading) dng.gainMaps else emptyList()
         if (shading.isNotEmpty()) GainMap.applyTo(shading, mosaic, w, h)
-        val inv = FloatArray(4) { k -> (1.0 / neutral[colour.cfa[k]]).toFloat() }
+        val inv = FloatArray(4) { k -> (1.0 / balance[colour.cfa[k]]).toFloat() }
         for (y in 0 until h) {
             val row = y * w
             for (x in 0 until w) mosaic[row + x] *= inv[(y and 1) * 2 + (x and 1)]
         }
-        val chroma = denoise?.chroma(mosaic, w, h, colour.cfa, neutral)
+        return Prepared(dng, w, h, colour.cfa, balance, toSrgb, mosaic, denoise, shading)
+    }
+
+    /**
+     * Tone, colour and finish of [p] into an [outW] x [outH] photo whose camera RGB comes from
+     * [source]: the demosaic for a plain develop, or a super-resolution merge at a finer grid. What
+     * reads the neighbourhood of a pixel (clip guard, local tone) reads the reference's own mosaic at
+     * the matching place, so the finish is the same at any size.
+     */
+    internal fun finish(p: Prepared, settings: Settings, outW: Int, outH: Int, source: PixelSource): Result {
+        val colour = p.dng.colour
+        val neutral = p.neutral
+        val toSrgb = p.toSrgb
+        val mosaic = p.mosaic
+        val denoise = p.denoise
+        val shading = p.shading
+        val sw = p.width
+        val sh = p.height
+        val w = outW
+        val h = outH
+        // Output pixel -> reference photosite, for the reads of the reference's own mosaic.
+        val fx = sw.toFloat() / w
+        val fy = sh.toFloat() / h
+        val native = w == sw && h == sh
         // Where shading lifted a photosite, its clip level rose with it.
         val shadingAt = shading.firstOrNull()
         val dv = 1.0 / max(1, h - 1)
@@ -360,8 +425,8 @@ object RawDevelop {
         val px = FloatArray(3)
         val argb = IntArray(w * h)
         val m = toSrgb.map { it.toFloat() }.toFloatArray()
-        val tone = if (settings.localTone) LocalTone.plan(mosaic, w, h, colour.cfa, m, gain) else null
-        val relNoise = (denoise ?: RawDenoise.of(mosaic, w, h, colour.cfa, dng.noiseProfile, settings.effectiveFrames)).sigma(MID_GREY) / MID_GREY
+        val tone = if (settings.localTone) LocalTone.plan(mosaic, sw, sh, colour.cfa, m, gain) else null
+        val relNoise = (denoise ?: RawDenoise.of(mosaic, sw, sh, colour.cfa, p.dng.noiseProfile, settings.effectiveFrames)).sigma(MID_GREY) / MID_GREY
         val sat = (settings.saturation ?: saturationFor(relNoise)).toDouble()
         // Linear rows are kept three at a time, so the tone curve can follow each pixel's
         // neighbourhood (see [curveBase]).
@@ -371,14 +436,15 @@ object RawDevelop {
         fun linearRow(y: Int) {
             val out = lin[y % 3]
             val ly = lum[y % 3]
+            val my = if (native) y else min(sh - 1, (y * fy).toInt())
             for (x in 0 until w) {
-                demosaicPixel(mosaic, w, h, colour.cfa, x, y, px)
-                if (chroma != null) denoise.chromaAt(chroma, x, y, px)
+                source.read(x, y, px)
+                val mx = if (native) x else min(sw - 1, (x * fx).toInt())
                 // Near a channel's clip, pull the colour towards white at the brightest channel, so
                 // blown highlights go white instead of magenta or cyan. The photosites the demosaic
                 // read count too: their edge otherwise left pink and green dots around blown lights.
                 val lift = shadingAt?.gainAt(y * dv, x * du) ?: 1f
-                val nearClip = max(max(px[0] / clip[0], max(px[1] / clip[1], px[2] / clip[2])), clipAround(mosaic, w, h, colour.cfa, neutral32, x, y)) / lift
+                val nearClip = max(max(px[0] / clip[0], max(px[1] / clip[1], px[2] / clip[2])), clipAround(mosaic, sw, sh, colour.cfa, neutral32, mx, my)) / lift
                 if (nearClip > CLIP_KNEE) {
                     val t = min(1f, (nearClip - CLIP_KNEE) / (1f - CLIP_KNEE))
                     val peak = max(px[0], max(px[1], px[2]))
@@ -400,7 +466,7 @@ object RawDevelop {
                     }
                 }
                 if (tone != null) {
-                    val t = tone.gainAt(x, y, 0.2126 * r + 0.7152 * g + 0.0722 * b)
+                    val t = tone.gainAt(mx, my, 0.2126 * r + 0.7152 * g + 0.0722 * b)
                     r *= t
                     g *= t
                     b *= t
