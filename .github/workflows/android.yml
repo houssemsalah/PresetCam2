@@ -115,6 +115,9 @@ jobs:
               # A rule turned on in this commit (off in every earlier detekt.yml) may bring its findings once.
               cfg="$RUNNER_TEMP/history-detekt-config"
               m=$(tools/ci/file-versions.sh config/detekt/detekt.yml "$cfg")
+              # file-versions.sh lists every commit that changed the file, this one included: the
+              # rule must have been off before this commit, so this commit's own version is left out.
+              if [ -f "$cfg/$(git rev-parse HEAD).yml" ]; then rm "$cfg/$(git rev-parse HEAD).yml"; m=$((m - 1)); fi
               echo "config/detekt/detekt.yml: $m earlier version(s)"
               configs=(--config config/detekt/detekt.yml --earlier-configs $(find "$cfg" -type f | sort))
             fi
