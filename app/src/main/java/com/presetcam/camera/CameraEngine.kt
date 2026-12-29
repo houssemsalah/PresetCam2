@@ -96,6 +96,7 @@ import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.FaceTools
 import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.FocusCalibration
+import com.presetcam.domain.FocusReadiness
 import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.GradeParams
 import com.presetcam.domain.LensMap
@@ -165,6 +166,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -691,6 +693,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     @Volatile
     private var tapFocusUntil: Long = 0L
     private var frameCounter: Int = 0
+
+    /** Whether the lens has settled since the last bind, lens change or AF-mode change (IQ6); fed per frame. */
+    private val focusReadiness = FocusReadiness()
+    /** Set by a bind; the camera thread resets [focusReadiness] on its next frame (it alone touches it). */
+    @Volatile private var focusResetPending: Boolean = true
+    private val focusReady = MutableStateFlow(false)
 
     val autoMetering: SceneMetering? get() = lastAutoMetering
 
@@ -1511,6 +1519,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         var progress = false
         var boundFps: Int? = null
         bindStartedAt = SystemClock.elapsedRealtime()
+        focusResetPending = true
+        focusReady.value = false
         com.presetcam.diagnostics.recorder.CrashRecorder.current?.previewOpened()
         rejectedCombinations.clear()
         val boundCamera: Camera? = when (key.session.mode) {
@@ -2761,6 +2771,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val ultraHdr: Boolean = false,
         /** Wait for autofocus to lock on the centre before the photo (setting "Focus before each photo"). */
         val focusFirst: Boolean = false,
+        /**
+         * Without focus-first, wait (briefly) for continuous AF to finish a scan before the photo
+         * (IQ6). Off for the later frames of a hold-burst, which must keep their pace.
+         */
+        val focusGate: Boolean = true,
         /** Auto ISO limit for a single photo in auto exposure; 0 = none. */
         val autoIsoMax: Int = 0,
         /** Slowest shutter auto exposure may use for a single photo, in ns; 0 = none. */
@@ -2801,6 +2816,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
         // 35 mm-equivalent focal length of the 1x lens, for the read-back's zoom check.
         var oneXEquivalentMm: Float? = null
+        var shotLenses: List<PhysicalLens> = emptyList()
         if (!tags.focusFirst) _perf.update { it.copy(focusWaitMs = null) }
         var filter: GradeParams? = null
         var finishing = FinishSettings.NONE
@@ -2826,8 +2842,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 diagnostics.warn(TAG, "Capture not sent: the camera reports an error and is not open")
                 return@withLock CaptureOutcome.Failed(CAMERA_RESTARTING)
             }
-            if (tags.focusFirst) camera?.let { focusBeforeShot(it) }
-            oneXEquivalentMm = lensCache[boundKey?.facing ?: LensFacing.BACK]?.minByOrNull { kotlin.math.abs(it.zoomBase - 1f) }?.equivalentFocalMm
+            if (tags.focusFirst) camera?.let { focusBeforeShot(it) } else if (tags.focusGate) camera?.let { awaitFocusReady(it) }
+            shotLenses = lensCache[boundKey?.facing ?: LensFacing.BACK].orEmpty()
+            oneXEquivalentMm = shotLenses.minByOrNull { kotlin.math.abs(it.zoomBase - 1f) }?.equivalentFocalMm
             downscale = PhotoResolutions.downscale(boundKey?.photoSize, _active.value?.photoSize)
             val ultraHdr = boundKey?.ultraHdr == true
             // Photos get the filter when the viewfinder showed it, or when the plan moved the look
@@ -2874,14 +2891,14 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val processing = SystemClock.elapsedRealtime() - capturedAt
             val stats = _perf.updateAndGet { it.copy(processingMs = processing) }
             val stages = listOfNotNull(
-                stats.focusWaitMs?.takeIf { tags.focusFirst }?.let { "focus wait $it ms" },
+                stats.focusWaitMs?.takeIf { it > 0L }?.let { "focus wait $it ms" },
                 stats.mergeMs?.let { "merge $it ms" },
                 stats.saveMs?.let { "save $it ms" },
                 stats.lookMs?.let { "look $it ms" },
             )
             val detail = if (stages.isEmpty()) "" else " (${stages.joinToString(", ")})"
             diagnostics.event(TAG, "Photo $kind: frames in ${capturedAt - pressedAt} ms, finished in $processing ms$detail")
-            val warning = tags.planned?.let { recordReadback(it, actual, finished, oneXEquivalentMm) }
+            val warning = tags.planned?.let { recordReadback(it, actual, finished, oneXEquivalentMm, shotLenses) }
             if (warning != null && finished is CaptureOutcome.Saved) {
                 finished.copy(note = listOfNotNull(finished.note, warning).joinToString(". "))
             } else {
@@ -2900,7 +2917,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
      * lens's [oneXEquivalentMm], R24) and whether it carries a gain map (R7). Returns the difference to
      * show on screen, or null when the photo is as planned.
      */
-    private suspend fun recordReadback(planned: PlannedCapture, atShutter: ActualCapture, outcome: CaptureOutcome, oneXEquivalentMm: Float?): String? {
+    private suspend fun recordReadback(
+        planned: PlannedCapture,
+        atShutter: ActualCapture,
+        outcome: CaptureOutcome,
+        oneXEquivalentMm: Float?,
+        lenses: List<PhysicalLens>,
+    ): String? {
         val saved = outcome as? CaptureOutcome.Saved ?: return null
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val resolver = appContext.contentResolver
@@ -2908,10 +2931,19 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val contents = jpegs.associateWith { uri -> readOrNull(uri) }
             // The last JPEG is the photo itself (a merge's result follows any kept frames).
             val photo = jpegs.lastOrNull()?.let { contents[it] }
+            // The sensor that really took the photo: the file's own focal length names it (IQ2: a 3x
+            // photo with 6.3 mm in EXIF came from the main sensor), the camera's live report otherwise.
+            val byFocal = photo?.let { LensMap.lensByFocalLength(focalLengthMm(it), lenses) }
+            val lensId = byFocal?.id ?: atShutter.lensId
             val actual = atShutter.copy(
+                lensId = lensId,
+                lensZoom = lenses.firstOrNull { it.id == lensId }?.zoomBase,
                 effectiveZoom = photo?.let { effectiveZoom(it, oneXEquivalentMm) },
                 gainMap = photo?.let { com.presetcam.domain.hdr.GainMapDetector.present(it) },
             )
+            if (byFocal != null && atShutter.lensId != null && byFocal.id != atShutter.lensId) {
+                diagnostics.event(TAG, "Read-back lens: file focal length says lens ${byFocal.id}, live report said ${atShutter.lensId}")
+            }
             val differences = CaptureReadback.differences(planned, actual)
             diagnostics.event(
                 TAG,
@@ -2947,6 +2979,15 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         null
     } catch (e: SecurityException) {
         diagnostics.warn(TAG, "Read-back could not read $uri: ${e.message.orEmpty()}")
+        null
+    }
+
+    /** The saved JPEG's EXIF FocalLength (real, not 35 mm-equivalent) in mm; null when absent. */
+    private fun focalLengthMm(jpeg: ByteArray): Float? = try {
+        ExifInterface(java.io.ByteArrayInputStream(jpeg))
+            .getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, 0.0)
+            .takeIf { it > 0.0 }?.toFloat()
+    } catch (e: java.io.IOException) {
         null
     }
 
@@ -4693,6 +4734,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val focus = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
             lastFocusDiopters = focus
             watchCloseUp(activeLens, afState, focus)
+            trackFocusReadiness(result, activeLens)
             frameCounter = (frameCounter + 1) % LIVE_STATE_EVERY_N_FRAMES
             if (frameCounter != 0) return
             trackOis(result, activeLens)
@@ -4723,6 +4765,50 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             _perf.update { it.copy(previewFps = fps) }
             fpsWindowStart = now
             fpsWindowFrames = 0
+        }
+    }
+
+    /**
+     * Feeds [focusReadiness] from the lens that really makes the photo: a locked lens's own result
+     * where the camera reports it per physical lens (its AF runs there), the logical result otherwise.
+     */
+    private fun trackFocusReadiness(result: TotalCaptureResult, activeLens: String?) {
+        if (focusResetPending) {
+            focusResetPending = false
+            focusReadiness.reset()
+        }
+        val locked = boundKey?.lockedLensId
+        val physical = if (locked != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) result.physicalCameraTotalResults[locked] else null
+        val source: CaptureResult = physical ?: result
+        val afState = source.get(CaptureResult.CONTROL_AF_STATE) ?: result.get(CaptureResult.CONTROL_AF_STATE)
+        val lensMoving = (source.get(CaptureResult.LENS_STATE) ?: result.get(CaptureResult.LENS_STATE)) == CaptureResult.LENS_STATE_MOVING
+        focusReadiness.onFrame(result.get(CaptureResult.CONTROL_AF_MODE), afState, lensMoving, activeLens)
+        val ready = focusReadiness.isReady()
+        if (focusReady.value != ready) focusReady.value = ready
+    }
+
+    /**
+     * IQ6: a photo waits (up to [FOCUS_GATE_WAIT_MS]) for continuous autofocus to settle on a lens
+     * that just started, so the first shot after a lens switch is not taken mid-scan. Still focusing
+     * after that: one centre scan (focus-first) decides. Nothing to wait for with manual focus or a
+     * tap lock; a settled camera costs nothing.
+     */
+    private suspend fun awaitFocusReady(target: Camera) {
+        if (!afIsAuto || afLockDiopters != null || SystemClock.elapsedRealtime() < tapFocusUntil) return
+        if (focusReady.value) {
+            _perf.update { it.copy(focusWaitMs = 0L) }
+            diagnostics.event(TAG, "Focus gate: settled at the shutter (${focusReadiness.summary()})")
+            return
+        }
+        val started = SystemClock.elapsedRealtime()
+        val settled = withTimeoutOrNull(FOCUS_GATE_WAIT_MS) { focusReady.first { it } } != null
+        val waited = SystemClock.elapsedRealtime() - started
+        _perf.update { it.copy(focusWaitMs = waited) }
+        if (settled) {
+            diagnostics.event(TAG, "Focus gate: lens settled after $waited ms (${focusReadiness.summary()})")
+        } else {
+            diagnostics.event(TAG, "Focus gate: still focusing after $waited ms (${focusReadiness.summary()}), scanning the centre")
+            focusBeforeShot(target)
         }
     }
 
@@ -4916,6 +5002,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         private const val FOCUS_TOLERANCE_DIOPTERS = 0.05f
         /** Longest focus-first wait before the photo is taken anyway. */
         private const val FOCUS_FIRST_TIMEOUT_MS = 1_200L
+        /** How long a photo waits for continuous AF to settle before scanning itself (IQ6). */
+        private const val FOCUS_GATE_WAIT_MS = 700L
         private const val CURVE_POINTS = 64
         private val HELD_ELSEWHERE_ERRORS: Set<Int> = setOf(
             CameraState.ERROR_MAX_CAMERAS_IN_USE,

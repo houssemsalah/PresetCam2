@@ -47,12 +47,18 @@ class ExposurePlannerHardwareTest {
     }
 
     @Test
-    fun `a lens without Ultra HDR is unlocked unless the preset insists on the lock`() {
+    fun `a zoom lens without Ultra HDR stays locked, the 1x lens is released for it`() {
+        // IQ2: released, the logical camera served "3x" from a main-sensor crop (EXIF 6.3 mm).
         val tele = DefaultPresets.DAILY.copy(zoomRatio = 3f, look = Look.NONE)
         val follow = ExposurePlanner.plan(tele, caps, context = PlanContext(ultraHdrWanted = true))
-        assertNull(follow.lens)
-        assertTrue(follow.ultraHdr)
-        assertTrue(follow.warnings.contains(PlanWarning.LensUnlockedForUltraHdr(2.74f)))
+        assertEquals("6", follow.lens?.id)
+        assertFalse(follow.ultraHdr)
+        assertTrue(follow.warnings.contains(PlanWarning.UltraHdrNotOnLens(2.74f)))
+        assertFalse(follow.warnings.any { it is PlanWarning.LensUnlockedForUltraHdr })
+
+        val main = ExposurePlanner.plan(tele.copy(zoomRatio = 1f), caps, context = PlanContext(ultraHdrWanted = true))
+        assertNull(main.lens)
+        assertTrue(main.ultraHdr)
 
         val locked = ExposurePlanner.plan(tele.copy(lens = LensChoice.LOCK), caps, context = PlanContext(ultraHdrWanted = true))
         assertEquals("6", locked.lens?.id)
@@ -147,17 +153,19 @@ class ExposurePlannerHardwareTest {
         assertFalse(global.ultraHdr)
         assertTrue(global.warnings.contains(PlanWarning.UltraHdrNotOnLens(2.74f)))
 
-        // A preset's own choice wins over the global one, both ways.
+        // A preset's own choice wins over the global one, both ways: Ultra HDR first releases the 1x lens
+        // only; a zoom lens stays locked whatever the priority (IQ2).
         val presetHdr = tele.copy(options = PresetOptions(ultraHdrPriority = UltraHdrPriority.ULTRA_HDR))
-        assertNull(ExposurePlanner.plan(presetHdr, caps, context = lensFirst).lens)
+        assertEquals("6", ExposurePlanner.plan(presetHdr, caps, context = lensFirst).lens?.id)
+        assertNull(ExposurePlanner.plan(presetHdr.copy(zoomRatio = 1f), caps, context = lensFirst).lens)
         val presetLens = tele.copy(options = PresetOptions(ultraHdrPriority = UltraHdrPriority.LENS))
         val kept = ExposurePlanner.plan(presetLens, caps, context = PlanContext(ultraHdrWanted = true))
         assertEquals("6", kept.lens?.id)
-        // Releasing the lens never changes the zoom: "3x" snaps to the 2.74x tele either way.
-        val released = ExposurePlanner.plan(tele, caps, context = PlanContext(ultraHdrWanted = true))
-        assertNull(released.lens)
-        assertEquals(global.preset.zoomRatio, released.preset.zoomRatio, 0.001f)
-        assertEquals(2.74f, released.preset.zoomRatio, 0.001f)
+        assertEquals("5", ExposurePlanner.plan(presetLens.copy(zoomRatio = 1f), caps, context = PlanContext(ultraHdrWanted = true)).lens?.id)
+        // The zoom is never changed: "3x" snaps to the 2.74x tele.
+        val follow = ExposurePlanner.plan(tele, caps, context = PlanContext(ultraHdrWanted = true))
+        assertEquals(global.preset.zoomRatio, follow.preset.zoomRatio, 0.001f)
+        assertEquals(2.74f, follow.preset.zoomRatio, 0.001f)
     }
 
     @Test

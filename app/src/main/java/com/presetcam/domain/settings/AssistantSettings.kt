@@ -34,9 +34,12 @@ data class AssistantSettings(
     /** ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR (JPEG + gain map) for JPEG presets when supported. */
     val autoHdr: Boolean = true,
     /**
-     * What wins when the locked lens can't save Ultra HDR: ULTRA_HDR releases the lens lock so
-     * the logical camera keeps Ultra HDR at the same zoom (it may use another sensor); LENS keeps
-     * the lens and saves a standard JPEG. Presets may override it. The zoom never changes.
+     * What wins when the locked lens can't save the camera's own Ultra HDR: ULTRA_HDR releases the
+     * lock where the logical camera serves the framing from that same sensor (the 1x lens and
+     * wider), so the camera writes Ultra HDR; LENS keeps every lock. A longer lens (3x, 5x) is
+     * always kept: released, the logical camera served the 3x framing from a main-sensor crop
+     * (IQ2). Locked photos get Lumora's highlight gain map. Presets may override it. The zoom
+     * never changes.
      */
     val ultraHdrPriority: UltraHdrPriority = UltraHdrPriority.ULTRA_HDR,
     /**

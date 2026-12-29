@@ -62,6 +62,13 @@ data class ExposurePlan(
     val warnings: List<PlanWarning>,
     /** The physical lens the session locks, or null when the logical camera picks the lens. */
     val lens: PhysicalLens? = null,
+    /**
+     * The lens that should take a photo at the planned zoom, locked or not ([LensMap.servingLens]:
+     * the lens of a lens stop, the lens a crop zoom is cut from). The read-back compares the saved
+     * photo's lens with it, so a photo the camera took from another sensor (close-up, or the
+     * logical camera's own choice, IQ2) is never silent. Null for video and without lens data.
+     */
+    val opticalLens: PhysicalLens? = null,
     /** Photos are saved as Ultra HDR (JPEG + gain map). */
     val ultraHdr: Boolean = false,
     /** The GPU colour stage (look grade, filter) runs. */
@@ -136,14 +143,14 @@ sealed interface PlanWarning {
     data class Underexposed(val stops: Float) : PlanWarning
     /** Even the lowest ISO overexposes at this shutter: an ND filter of about [stops] is needed. */
     data class Overexposed(val stops: Float) : PlanWarning
-    /** The locked lens cannot save Ultra HDR; photos are standard JPEG. */
+    /** The locked lens cannot save the camera's own Ultra HDR; photos get Lumora's highlight gain map instead. */
     data class UltraHdrNotOnLens(val lensZoom: Float) : PlanWarning
     /**
      * The locked lens cannot stream RAW through the camera library (its own RAW size is not one the
      * logical camera offers), so the photo is JPEG only, from that lens (R3: a 3x RAW preset saved a 1x DNG).
      */
     data class RawNotOnLens(val lensZoom: Float) : PlanWarning
-    /** The lens is not locked so photos keep Ultra HDR, which the lens of this stop cannot save. */
+    /** The lens (1x or wider) is left to the logical camera, which saves Ultra HDR from the same sensor. */
     data class LensUnlockedForUltraHdr(val lensZoom: Float) : PlanWarning
     /** Requested stabilisation is not available on this camera; [applied] is used. */
     data class StabilizationUnavailable(val requested: VideoStabilization, val applied: VideoStabilization) : PlanWarning
@@ -289,6 +296,7 @@ object ExposurePlanner {
             equivalentFocalMm = focalMm,
             warnings = warnings,
             lens = lens,
+            opticalLens = if (isPhoto) LensMap.servingLens(resolved.zoomRatio, caps.lenses) else null,
             ultraHdr = ultraHdr,
             gpuGrade = gpu,
             hdrVideo = hdrVideo,
@@ -408,7 +416,16 @@ object ExposurePlanner {
         }
         // A vendor extension that ignores the zoom ratio would save a 1x photo for a zoomed preset:
         // the optical lens of that zoom (locked like any photo) matters more than the vendor processing.
-        if (abs(preset.zoomRatio - 1f) > EXTENSION_ZOOM_TOLERANCE && preset.extension !in caps.zoomableExtensions) {
+        val zoomed = abs(preset.zoomRatio - 1f) > EXTENSION_ZOOM_TOLERANCE
+        if (zoomed && preset.extension !in caps.zoomableExtensions) {
+            warnings += PlanWarning.ExtensionDroppedForZoom(preset.extension, preset.zoomRatio)
+            return preset.copy(extension = ExtensionKind.NONE)
+        }
+        // An extension that honours the zoom still runs on the logical camera, which can't be locked
+        // to a lens: at a tele framing it crops the main sensor (Portrait 3x on the S25 Ultra: Bokeh
+        // at 2.74x saved a main-lens crop, EXIF 6.3 mm). The tele itself wins over the vendor blur.
+        val optical = LensMap.servingLens(LensMap.snapNominal(preset.zoomRatio, caps.lenses), caps.lenses)
+        if (zoomed && optical != null && !LensMap.logicalCameraServes(optical)) {
             warnings += PlanWarning.ExtensionDroppedForZoom(preset.extension, preset.zoomRatio)
             return preset.copy(extension = ExtensionKind.NONE)
         }
@@ -493,8 +510,12 @@ object ExposurePlanner {
 
     /**
      * Which physical lens to lock. Photos only, never with a vendor extension. A FOLLOW_SETTING
-     * preset gives the lock up when the lens cannot save Ultra HDR (the gain map matters more
-     * than avoiding a lens jump); a LOCK preset keeps the lock and loses Ultra HDR instead.
+     * preset with Ultra HDR first gives the lock up when the lens cannot save the camera's own
+     * Ultra HDR, but only where the logical camera then serves the framing from that same sensor
+     * ([LensMap.logicalCameraServes]: the 1x lens and wider). A longer lens always keeps its lock:
+     * released, the S25 Ultra's logical camera served "3x" from a 1.4 MP crop of the main sensor
+     * (IQ2), while the locked lens still gets Lumora's highlight gain map, so nothing is gained by
+     * releasing it. A LOCK preset or Lens priority keeps every lock.
      */
     private fun resolveLens(
         preset: CameraPreset,
@@ -521,7 +542,8 @@ object ExposurePlanner {
         if (ultraHdrPossible && !lens.supportsUltraHdr) {
             // The zoom ratio is never changed here: releasing the lock only lets the logical camera
             // pick the sensor that serves the same framing with Ultra HDR.
-            val keepLens = preset.lens == LensChoice.LOCK || ultraHdrPriority(preset, context) == UltraHdrPriority.LENS
+            val keepLens = preset.lens == LensChoice.LOCK || ultraHdrPriority(preset, context) == UltraHdrPriority.LENS ||
+                !LensMap.logicalCameraServes(lens)
             return if (keepLens) {
                 warnings += PlanWarning.UltraHdrNotOnLens(lens.zoomBase)
                 lens

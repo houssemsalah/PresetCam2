@@ -18,7 +18,7 @@ fun PlanWarning.describe(): String = when (this) {
     is PlanWarning.ExtensionUnavailable -> "${kind.label()} processing isn't offered on this camera, so a standard photo is taken"
     PlanWarning.ExtensionIgnoredForVideo -> "Night, Portrait and HDR processing are for photos only, so this video records normally"
     is PlanWarning.ExtensionDroppedForZoom ->
-        "${kind.label()} processing on this camera works at 1x only, so this ${zoom(this.zoom)} photo is taken with the ${zoom(this.zoom)} lens without it"
+        "${kind.label()} processing can't take this ${zoom(this.zoom)} photo on the right lens here, so it is taken without that processing"
     PlanWarning.RawDroppedForExtension -> "Night and Portrait processing save JPEG only, so RAW is off"
     PlanWarning.ManualIgnoredWithExtension -> "Night and Portrait processing set the exposure themselves, so your ISO and shutter are not used"
     PlanWarning.RawUnsupported -> "This camera doesn't give RAW to apps, so a JPEG is saved"
@@ -61,15 +61,15 @@ fun PlanWarning.describe(): String = when (this) {
         "Too dark for these settings: the photo will be about ${stops(stops)} dark. Use a tripod preset or Night"
     is PlanWarning.Overexposed ->
         "Too bright for this shutter: about ${stops(stops)} too much light. An ND filter of ${ndStrength(stops)} keeps the motion look"
-    // The camera's own pipeline may still add a gain map on this lens (C04: locked 1x and 3x photos
-    // carried one), so the app does not promise a standard JPEG; the read-back records which it was.
+    // Photos from a lens without the camera's own Ultra HDR get Lumora's highlight gain map
+    // (CameraEngine.finish for single photos, the merge for bursts), so the photo stays HDR.
     is PlanWarning.UltraHdrNotOnLens ->
-        "Ultra HDR is decided by the camera on the ${zoom(lensZoom)} lens: Lumora keeps this lens, and the photo may be saved with or without HDR"
+        "The ${zoom(lensZoom)} lens can't save the camera's own Ultra HDR: Lumora keeps this lens and adds its own HDR gain map"
     is PlanWarning.RawNotOnLens ->
         "The ${zoom(lensZoom)} lens can't give RAW to apps here, so this photo is JPEG only, taken with that lens"
     is PlanWarning.LensUnlockedForUltraHdr ->
-        "The ${zoom(lensZoom)} lens can't save Ultra HDR. Ultra HDR comes first here, so at the same zoom " +
-            "the camera may use another sensor. Set Ultra HDR priority to Lens to keep this lens"
+        "Ultra HDR comes first: the ${zoom(lensZoom)} lens is left to the camera, which saves its own Ultra HDR " +
+            "from the same sensor. Set Ultra HDR priority to Lens to lock the lens"
     is PlanWarning.StabilizationUnavailable ->
         "${requested.label()} stabilisation isn't available on this camera, so ${applied.label().lowercase(Locale.US)} is used" +
             if (applied == VideoStabilization.OFF) ": hold the phone steady or use a gimbal" else ""

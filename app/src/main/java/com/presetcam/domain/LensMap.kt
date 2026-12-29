@@ -63,6 +63,49 @@ object LensMap {
         lensAt(zoom, lenses) ?: lenses.filter { it.zoomBase <= zoom }.maxByOrNull { it.zoomBase } ?: lenses.minByOrNull { it.zoomBase }
 
     /**
+     * True when the logical camera, left to choose its own sensor (no physical lock, or a vendor
+     * extension that binds the logical camera), serves [lens]'s framing from [lens] itself: the
+     * reference lens (logical zoom 1.0 is its full view) and anything wider, which no other sensor
+     * can frame. A longer lens is the HAL's choice: it switches to a tele only past its own
+     * threshold, which needs margin for the spatial alignment between sensors and also depends on
+     * light and focus distance. On the S25 Ultra the logical camera served the 2.74x tele framing
+     * from a 1.4 MP crop of the main sensor in every phone run (CAM-ZOOM-04 on 1.22.1, 1.23.2 and
+     * 1.23.24: EXIF focal length 6.3 mm, 63 mm equivalent), and Portrait 3x (Bokeh) did the same.
+     */
+    fun logicalCameraServes(lens: PhysicalLens): Boolean = lens.zoomBase <= 1f + LOCK_TOLERANCE
+
+    /**
+     * The sensor a photo at [zoom] can be counted on to come from, before it is taken: the locked
+     * lens; in close-up (the focus enhancer released the lock) the lens that focuses nearer; and
+     * with no lock, the serving lens only where the logical camera is sure to use it
+     * ([logicalCameraServes]). Past 1x an unlocked framing may be a crop of the 1x lens (IQ2), so
+     * the 1x lens is assumed: what decides whether a merge can add detail must not count on a
+     * telephoto the camera may not use.
+     */
+    fun likelySource(zoom: Float, locked: PhysicalLens?, closeUp: Boolean, lenses: List<PhysicalLens>): PhysicalLens? {
+        if (locked != null) return locked
+        val serving = servingLens(zoom, lenses) ?: return null
+        if (closeUp) return closeFocusFallback(lenses, serving) ?: serving
+        if (logicalCameraServes(serving)) return serving
+        return lenses.filter { logicalCameraServes(it) }.maxByOrNull { it.zoomBase } ?: serving
+    }
+
+    /**
+     * The physical lens that took a photo, from the focal length the file itself reports (EXIF
+     * FocalLength, written by the camera for the frame it delivered). More direct than the live
+     * active-lens id, which is sampled every few preview frames. Null when no lens matches within
+     * [FOCAL_MATCH_TOLERANCE] or two lenses share that focal length.
+     */
+    fun lensByFocalLength(focalMm: Float?, lenses: List<PhysicalLens>): PhysicalLens? {
+        if (focalMm == null || focalMm <= 0f) return null
+        val matches = lenses.filter { it.focalLengthMm > 0f && abs(it.focalLengthMm - focalMm) <= it.focalLengthMm * FOCAL_MATCH_TOLERANCE }
+        return matches.singleOrNull()
+    }
+
+    /** EXIF stores focal length as a rational rounded to 0.1 mm; 4% covers that on a 2.2 mm lens. */
+    private const val FOCAL_MATCH_TOLERANCE: Float = 0.04f
+
+    /**
      * A preset asking for the nominal value of a lens ("3" for the 2.74x tele, "5" for 5.06x,
      * "0.6" for 0.599x) means that lens: returns its exact base, otherwise [zoom] unchanged.
      */

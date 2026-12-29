@@ -21,6 +21,12 @@ data class PlannedCapture(
     val look: String,
     /** The plan promised an Ultra HDR photo (gain map). */
     val ultraHdr: Boolean = false,
+    /** The lens that should take the photo ([ExposurePlan.opticalLens]), locked or not. */
+    val opticalLensId: String? = null,
+    /** That lens's zoom base, for naming it ("3x"). */
+    val opticalLensZoom: Float? = null,
+    /** The focus enhancer released the lock: the subject is nearer than the optical lens focuses. */
+    val closeUp: Boolean = false,
 ) {
     companion object {
         fun of(plan: ExposurePlan): PlannedCapture = PlannedCapture(
@@ -32,6 +38,9 @@ data class PlannedCapture(
             zoom = plan.preset.zoomRatio,
             look = plan.preset.look.name,
             ultraHdr = plan.ultraHdr,
+            opticalLensId = plan.opticalLens?.id,
+            opticalLensZoom = plan.opticalLens?.zoomBase,
+            closeUp = plan.closeUp,
         )
     }
 }
@@ -47,6 +56,8 @@ data class ActualCapture(
     val shutterNanos: Long?,
     val effectiveZoom: Float? = null,
     val gainMap: Boolean? = null,
+    /** Zoom base of [lensId]'s lens, for naming it ("1x"); null when unknown. */
+    val lensZoom: Float? = null,
 )
 
 object CaptureReadback {
@@ -71,14 +82,14 @@ object CaptureReadback {
      * and not saved.
      */
     fun visibleWarning(planned: PlannedCapture, actual: ActualCapture): String? =
-        findings(planned, actual).firstOrNull { it.visible }?.let { "Saved differently from the preset: ${it.text}" }
+        findings(planned, actual).firstOrNull { it.visible }?.let { if (it.expected) it.text else "Saved differently from the preset: ${it.text}" }
 
-    private class Finding(val text: String, val visible: Boolean)
+    /** [expected]: a fallback the camera had to make (close-up), told plainly, not as a fault. */
+    private class Finding(val text: String, val visible: Boolean, val expected: Boolean = false)
 
     private fun findings(planned: PlannedCapture, actual: ActualCapture): List<Finding> = buildList {
-        if (planned.lensId != null && actual.lensId != null && planned.lensId != actual.lensId) {
-            add(Finding("Lens ${actual.lensId} was in use instead of the planned lens ${planned.lensId}", visible = true))
-        }
+        val wantedLens = planned.lensId ?: planned.opticalLensId
+        if (wantedLens != null && actual.lensId != null && actual.lensId != wantedLens) add(otherSensor(planned, actual))
         actual.effectiveZoom?.let { zoom ->
             if (planned.zoom > 0f && abs(zoom / planned.zoom - 1f) > ZOOM_TOLERANCE) {
                 add(Finding(String.format(Locale.US, "Framed at %.1fx instead of %.1fx", zoom, planned.zoom), visible = true))
@@ -110,6 +121,25 @@ object CaptureReadback {
         }
     }
 
+    /**
+     * Another sensor than the planned one took the photo (locked or not). In close-up that is the
+     * focus enhancer's own fallback (the optical lens can't focus that near): said plainly, as a
+     * fact. Otherwise it is the IQ2 fault (3x served as a main-sensor crop) and is shown as one.
+     */
+    private fun otherSensor(planned: PlannedCapture, actual: ActualCapture): Finding {
+        val wantedId = planned.lensId ?: planned.opticalLensId
+        val wanted = planned.opticalLensZoom?.let { "the ${LensMap.label(it)}x lens" } ?: "lens $wantedId"
+        val used = actual.lensZoom?.let { "the ${LensMap.label(it)}x lens" } ?: "lens ${actual.lensId}"
+        val crop = actual.lensZoom != null && planned.opticalLensZoom != null && actual.lensZoom < planned.opticalLensZoom
+        return if (planned.closeUp) {
+            val how = if (crop) ", cropped to the same framing" else ""
+            Finding("Close-up: the subject was nearer than $wanted can focus, so $used took this photo$how", visible = true, expected = true)
+        } else {
+            val how = if (crop) " (a crop)" else ""
+            Finding("Taken with $used$how instead of $wanted", visible = true)
+        }
+    }
+
     private fun stops(a: Double, b: Double): Double = if (a <= 0.0 || b <= 0.0) 0.0 else abs(ln(a / b) / ln(2.0))
 
     const val NS: String = "https://github.com/houssemsalah/PresetCam2/ns/capture/1.0/"
@@ -130,6 +160,8 @@ object CaptureReadback {
             append(attr("MultiFrame", planned.multiFrame.name))
             append(attr("Zoom", String.format(Locale.US, "%.2f", planned.zoom)))
             append(attr("Look", planned.look))
+            append(attr("OpticalLens", planned.opticalLensId))
+            append(attr("CloseUp", planned.closeUp.takeIf { it }))
             append(attr("ActualLens", actual.lensId))
             append(attr("ActualIso", actual.iso))
             append(attr("ActualShutterNs", actual.shutterNanos))

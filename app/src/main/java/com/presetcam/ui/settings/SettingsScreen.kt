@@ -307,9 +307,9 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                             label = ::ultraHdrPriorityLabel,
                             description = {
                                 if (it == UltraHdrPriority.LENS) {
-                                    "When the chosen lens can't save Ultra HDR, keep that lens and save a standard JPEG. Presets can set their own"
+                                    "Every lens stays locked; where it can't save the camera's own Ultra HDR, Lumora adds its HDR gain map. Presets can set their own"
                                 } else {
-                                    "When the chosen lens can't save Ultra HDR, the camera may use another sensor at the same zoom. Presets can set their own"
+                                    "At 1x the camera saves its own Ultra HDR. Zoom lenses always stay locked, with Lumora's HDR gain map. Presets can set their own"
                                 }
                             },
                             enabled = settings.autoHdr && caps?.supportsUltraHdr == true,

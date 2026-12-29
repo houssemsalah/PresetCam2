@@ -29,7 +29,7 @@ class CaptureReadbackTest {
     fun `a swapped lens and changed exposure are reported`() {
         val diff = CaptureReadback.differences(planned, ActualCapture("2", 400, 1_000_000_000L / 60))
         assertEquals(3, diff.size)
-        assertTrue(diff[0].contains("Lens 2"))
+        assertEquals("Taken with lens 2 instead of lens 6", diff[0])
         assertTrue(diff[1].contains("ISO 400"))
         assertTrue(diff[2].contains("1/60 s"))
     }

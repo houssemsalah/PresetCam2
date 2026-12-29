@@ -180,9 +180,16 @@ class ExposurePlannerTest {
     }
 
     @Test
-    fun `a zoomed portrait keeps the extension where it honours zoom, and 1x portraits keep it everywhere`() {
-        val zoomable = ExposurePlanner.plan(DefaultPresets.PORTRAIT_3X, s25UltraRear().copy(zoomableExtensions = setOf(ExtensionKind.BOKEH)))
-        assertEquals(ExtensionKind.BOKEH, zoomable.preset.extension)
+    fun `a zoomable extension is kept at crop zooms of the main lens, never at a tele framing, and 1x portraits keep it`() {
+        val zoomableCaps = s25UltraRear().copy(zoomableExtensions = setOf(ExtensionKind.BOKEH))
+        // Portrait 3x: Bokeh on the logical camera at 2.74x saved a main-sensor crop (EXIF 6.3 mm).
+        val tele = ExposurePlanner.plan(DefaultPresets.PORTRAIT_3X, zoomableCaps)
+        assertEquals(ExtensionKind.NONE, tele.preset.extension)
+        assertEquals("6", tele.lens?.id)
+        assertTrue(tele.warnings.any { it is PlanWarning.ExtensionDroppedForZoom })
+        // 2x is a crop of the main sensor whatever runs it: the extension honours it.
+        val crop = ExposurePlanner.plan(DefaultPresets.PORTRAIT_3X.copy(zoomRatio = 2f), zoomableCaps)
+        assertEquals(ExtensionKind.BOKEH, crop.preset.extension)
         val oneX = ExposurePlanner.plan(DefaultPresets.PORTRAIT_3X.copy(zoomRatio = 1f), caps)
         assertEquals(ExtensionKind.BOKEH, oneX.preset.extension)
     }

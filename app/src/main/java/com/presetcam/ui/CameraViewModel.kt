@@ -1262,7 +1262,8 @@ class CameraViewModel(
     /** Whether a Hi-Res merge of [plan] adds detail on the lens that serves its zoom. */
     private fun hiResDecision(plan: ExposurePlan): com.presetcam.domain.stack.HiResPolicy.Decision {
         val zoom = plan.preset.zoomRatio
-        val serving = plan.lens ?: device.value.capabilities?.let { LensMap.servingLens(zoom, it.lenses) }
+        // The sensor the frames will surely come from: an unlocked 3x may be a main-sensor crop (IQ2).
+        val serving = device.value.capabilities?.let { LensMap.likelySource(zoom, plan.lens, plan.closeUp, it.lenses) } ?: plan.lens
         return com.presetcam.domain.stack.HiResPolicy.decide(edit.value.facing == LensFacing.FRONT, zoom, serving)
             .also { if (it != com.presetcam.domain.stack.HiResPolicy.Decision.HI_RES) diagnostics.event("CameraViewModel", "Hi-Res off for this photo: ${it.note}") }
     }
@@ -1287,6 +1288,7 @@ class CameraViewModel(
             onTripod = plan.preset.onTripod,
             ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
             focusFirst = com.presetcam.domain.capture.BurstPolicy.focusFirst(settings.focusFirst, burstFrame),
+            focusGate = !burstFrame,
             autoIsoMax = settings.autoIsoMax,
             autoSlowestNanos = com.presetcam.domain.TeleShutter.slowestAutoNanos(
                 plan.equivalentFocalMm,
