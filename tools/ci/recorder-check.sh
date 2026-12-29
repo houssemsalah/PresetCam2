@@ -23,8 +23,15 @@ dump() {
   code=$?
   [ "$code" -eq 0 ] && return
   echo "::group::[recorder-check] what the phone said (exit $code)"
-  adb shell pidof "$PKG" || echo "(not running)"
-  adb exec-out run-as "$PKG" sh -c 'ls -la files files/diagnostics/recorder 2>&1; cat files/recorder-check.step 2>&1' || true
+  p=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+  echo "pid: ${p:-(not running)}"
+  adb exec-out "run-as $PKG sh -c 'ls -la files files/diagnostics/recorder; echo --- step; cat files/recorder-check.step; echo --- stacks; cat files/recorder-check.stacks' 2>&1" || true
+  if [ -n "$p" ]; then
+    echo "--- threads (name, state)"
+    adb exec-out "run-as $PKG sh -c 'for t in /proc/$p/task/*; do echo \$(cat \$t/comm) \$(cut -d\" \" -f3 \$t/stat); done; grep -i \"^State\" /proc/$p/status'" 2>&1 | head -120 || true
+    echo "--- the system's view of the process"
+    adb shell dumpsys activity processes 2>/dev/null | grep -iE -A4 "ProcessRecord.*presetcam|frozen" | head -40 || true
+  fi
   adb logcat -d -v brief 2>/dev/null | grep -iE "presetcam|AndroidRuntime|Recorder|FATAL|DEBUG +:|ActivityTaskManager|am_crash|ANR" | tail -250 || true
   echo "::endgroup::"
 }

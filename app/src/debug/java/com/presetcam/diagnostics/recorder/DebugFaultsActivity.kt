@@ -53,6 +53,19 @@ class DebugFaultsActivity : Activity() {
                     done.writeText(ok.exceptionOrNull()?.toString() ?: "ok")
                     runOnUiThread { finish() }
                 }, "RecorderCheckExport").start()
+                // If the export has not ended in 20 s, every thread's stack, again every 20 s, for the check's log.
+                Thread({
+                    val stacks = File(filesDir, "recorder-check.stacks").also { it.delete() }
+                    while (!done.exists()) {
+                        SystemClock.sleep(STACKS_AFTER_MS)
+                        if (done.exists()) break
+                        stacks.writeText(
+                            Thread.getAllStackTraces().entries.sortedBy { it.key.name }.joinToString("\n") { (t, frames) ->
+                                "\"${t.name}\" ${t.state}\n" + frames.take(STACK_FRAMES).joinToString("") { "\tat $it\n" }
+                            },
+                        )
+                    }
+                }, "RecorderCheckStacks").apply { isDaemon = true }.start()
             }
             "plant-start-crash" -> {
                 File(filesDir, DebugStartCrashProvider.FILE).writeText("2")
@@ -65,5 +78,7 @@ class DebugFaultsActivity : Activity() {
     private companion object {
         const val FREEZE_MS = 4_000L
         const val ANR_MS = 30_000L
+        const val STACKS_AFTER_MS = 20_000L
+        const val STACK_FRAMES = 40
     }
 }
