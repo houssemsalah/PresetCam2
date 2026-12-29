@@ -37,7 +37,7 @@ object DevelopCpu {
         coreWidth: Int = width,
         coreHeight: Int = height,
     ) {
-        val detail = detailPlanes(pixels, width, height, u)
+        val detail = detailPlanes(pixels, width, height, u, originX, originY)
         val inp = DevelopKernel.Inputs()
         val scratch = DevelopKernel.Scratch()
         val e = FloatArray(3)
@@ -68,9 +68,14 @@ object DevelopCpu {
         val textureBlur: FloatArray?,
         val sharpenBlur: FloatArray?,
         val textureFine: FloatArray? = null,
+        val dehazeBase: FloatArray? = null,
+        /** Linear colour blurred to Dehaze's base scale, the neighbourhood's own colour for [DevelopKernel.capDetail]. */
+        val dehazeR: FloatArray? = null,
+        val dehazeG: FloatArray? = null,
+        val dehazeB: FloatArray? = null,
     )
 
-    fun detailPlanes(pixels: IntArray, w: Int, h: Int, u: DevelopUniforms): DetailPlanes {
+    fun detailPlanes(pixels: IntArray, w: Int, h: Int, u: DevelopUniforms, originX: Int = 0, originY: Int = 0): DetailPlanes {
         val n = w * h
         val er = FloatArray(n)
         val eg = FloatArray(n)
@@ -81,6 +86,8 @@ object DevelopCpu {
             eg[i] = ((c shr 8) and 0xFF) / 255f
             eb[i] = (c and 0xFF) / 255f
         }
+        val grid = u.frame.blocks
+        if (u.deblock && grid != null) Deblock.apply(er, eg, eb, w, h, originX, originY, grid)
         if (u.nrOn) reduceNoise(er, eg, eb, w, h, u)
         val r = FloatArray(n)
         val g = FloatArray(n)
@@ -95,7 +102,11 @@ object DevelopCpu {
         val tex = if (u.texture != 0f) blur(p, w, h, u.textureKernel) else null
         val fine = if (u.texture != 0f) blur(p, w, h, u.textureFineKernel) else null
         val sharp = if (u.sharpen > 0f) blur(p, w, h, u.sharpenKernel) else null
-        return DetailPlanes(w, h, r, g, b, p, tex, sharp, fine)
+        val haze = if (u.dehaze > 0f) blur(p, w, h, u.dehazeKernel) else null
+        val hr = if (u.dehaze > 0f) blur(r, w, h, u.dehazeKernel) else null
+        val hg = if (u.dehaze > 0f) blur(g, w, h, u.dehazeKernel) else null
+        val hb = if (u.dehaze > 0f) blur(b, w, h, u.dehazeKernel) else null
+        return DetailPlanes(w, h, r, g, b, p, tex, sharp, fine, haze, hr, hg, hb)
     }
 
     private fun fill(d: DetailPlanes, x: Int, y: Int, u: DevelopUniforms, inp: DevelopKernel.Inputs) {
@@ -108,6 +119,10 @@ object DevelopCpu {
         inp.textureBlur = d.textureBlur?.get(i) ?: d.p[i]
         inp.textureFine = d.textureFine?.get(i) ?: d.p[i]
         inp.sharpenBlur = d.sharpenBlur?.get(i) ?: d.p[i]
+        inp.dehazeBase = d.dehazeBase?.get(i) ?: d.p[i]
+        inp.dehazeR = d.dehazeR?.get(i) ?: d.r[i]
+        inp.dehazeG = d.dehazeG?.get(i) ?: d.g[i]
+        inp.dehazeB = d.dehazeB?.get(i) ?: d.b[i]
         if (d.sharpenBlur != null) {
             var lo = Float.MAX_VALUE
             var hi = -Float.MAX_VALUE

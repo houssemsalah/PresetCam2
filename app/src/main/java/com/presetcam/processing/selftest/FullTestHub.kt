@@ -311,6 +311,50 @@ class FullTestHub(
 
         override suspend fun develop(source: Picture, settings: DevelopSettings): IntArray = gpu.develop(source, settings)
 
+        override suspend fun dehazeTimed(w: Int, h: Int): Map<String, Long> {
+            develop.start()
+            val clean = withContext(Dispatchers.Default) {
+                val small = TestChart.render(CHART_W, CHART_H)
+                val src = Bitmap.createBitmap(small, CHART_W, CHART_H, Bitmap.Config.ARGB_8888)
+                Bitmap.createScaledBitmap(src, w, h, true).also { if (it !== src) src.recycle() }
+            }
+            // A messaging app's recompression: quality 40 leaves a block grid to find and smooth.
+            val jpeg = withContext(Dispatchers.Default) {
+                val bytes = java.io.ByteArrayOutputStream()
+                clean.compress(Bitmap.CompressFormat.JPEG, 40, bytes)
+                val b = bytes.toByteArray()
+                BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inMutable = false })
+            }
+            val settings = DevelopSettings().with(com.presetcam.domain.develop.DevelopParam.DEHAZE, 100f)
+            val times = linkedMapOf<String, Long>()
+            try {
+                val preview = withContext(Dispatchers.Default) { Bitmap.createScaledBitmap(jpeg, 1440, 1080, true) }
+                var t = System.nanoTime()
+                val analysis = develop.analyse(preview)
+                times["analysis"] = (System.nanoTime() - t) / 1_000_000
+                t = System.nanoTime()
+                withContext(Dispatchers.Default) {
+                    com.presetcam.domain.develop.BlockGrid.detect(w, h, 0, 0) { y, row -> jpeg.getPixels(row, 0, w, 0, y, w, 1) }
+                }
+                times["detect"] = (System.nanoTime() - t) / 1_000_000
+                t = System.nanoTime()
+                develop.develop(jpeg, settings, analysis, w, h, tile = LARGE_TILE).recycle()
+                times["full"] = (System.nanoTime() - t) / 1_000_000
+                t = System.nanoTime()
+                develop.develop(clean, settings, analysis, w, h, tile = LARGE_TILE).recycle()
+                times["full_no_blocks"] = (System.nanoTime() - t) / 1_000_000
+                t = System.nanoTime()
+                develop.develop(preview, settings, analysis, w, h).recycle()
+                times["preview"] = (System.nanoTime() - t) / 1_000_000
+                preview.recycle()
+            } finally {
+                jpeg.recycle()
+                clean.recycle()
+                develop.trim()
+            }
+            return times
+        }
+
         override fun usedMemory(): Long {
             val rt = Runtime.getRuntime()
             System.gc()

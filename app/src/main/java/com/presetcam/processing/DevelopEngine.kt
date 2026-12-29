@@ -3,6 +3,7 @@ package com.presetcam.processing
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.domain.develop.BlockGrid
 import com.presetcam.domain.develop.DevelopAnalysis
 import com.presetcam.domain.develop.DevelopCpu
 import com.presetcam.domain.develop.DevelopFrame
@@ -99,7 +100,9 @@ class DevelopEngine(private val diagnostics: DiagnosticsLog?) {
         tile: Int = PREVIEW_TILE,
         target: Bitmap? = null,
     ): Bitmap {
-        val u = DevelopUniforms(settings, frame, clipping)
+        val plain = DevelopUniforms(settings, frame, clipping)
+        val framed = withBlocks(region, originX, originY, frame, plain.dehaze > 0f)
+        val u = if (framed === frame) plain else DevelopUniforms(settings, framed, clipping)
         val w = region.width
         val h = region.height
         val out = target?.takeIf { it.width == w && it.height == h && it.isMutable && it.config == Bitmap.Config.ARGB_8888 }
@@ -132,6 +135,33 @@ class DevelopEngine(private val diagnostics: DiagnosticsLog?) {
         }
         return out
     }
+
+    /**
+     * [frame] with the JPEG block grid of [region] when Dehaze runs on the photo's own pixels, so
+     * [com.presetcam.domain.develop.Deblock] can smooth it first. Found once per bitmap (about
+     * 2 million pixel reads on a 12 MP photo, every 64th band of rows) and kept for the next call.
+     */
+    private suspend fun withBlocks(region: Bitmap, originX: Int, originY: Int, frame: DevelopFrame, dehaze: Boolean): DevelopFrame {
+        if (frame.blocks != null || !dehaze) return frame
+        if (kotlin.math.abs(frame.scale - 1f) >= DevelopUniforms.DEBLOCK_SCALE_TOLERANCE) return frame
+        val cached = blockCache
+        val grid = if (cached != null && cached.matches(region, originX, originY)) {
+            cached.grid
+        } else {
+            withContext(Dispatchers.Default) {
+                val w = region.width
+                BlockGrid.detect(w, region.height, originX, originY) { y, row -> region.getPixels(row, 0, w, 0, y, w, 1) }
+            }.also { blockCache = FoundBlocks(java.lang.ref.WeakReference(region), region.generationId, originX, originY, it) }
+        }
+        return if (grid == null) frame else frame.copy(blocks = grid)
+    }
+
+    /** The last grid found, for the bitmap it was found on (held weakly: a full-size photo is large). */
+    private class FoundBlocks(val bitmap: java.lang.ref.WeakReference<Bitmap>, val generation: Int, val originX: Int, val originY: Int, val grid: BlockGrid?) {
+        fun matches(b: Bitmap, x: Int, y: Int): Boolean = bitmap.get() === b && b.generationId == generation && x == originX && y == originY
+    }
+
+    @Volatile private var blockCache: FoundBlocks? = null
 
     private suspend fun developTile(
         piece: Bitmap,

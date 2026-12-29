@@ -94,7 +94,27 @@ internal class Guide(val a: Plane, val b: Plane, val factor: Int) {
  * A clear photo has true blacks somewhere, so it reads near 0; haze lifts even the darkest
  * parts, and this is how far.
  */
-internal class Haze(val transmission: Plane, val factor: Int, val air: FloatArray, val veil: Float = 0f) {
+/**
+ * The haze per region (1.23.28). At a pixel whose perceptual luma is Y (see [Adjust.veilGuide]):
+ * the haze floor is [veilA]·Y + [veilB] and the sky share is [skyA]·Y + [skyB], so both change at
+ * the skyline, not a grid cell away from it. [evidence] (0..1) is how sure the analysis is that a
+ * raised floor there is haze and not a pale surface; see docs/design/dehaze.md.
+ */
+internal class Haze(
+    val transmission: Plane,
+    val factor: Int,
+    val air: FloatArray,
+    val veil: Float = 0f,
+    val veilA: Plane? = null,
+    val veilB: Plane? = null,
+    val evidence: Plane? = null,
+    val skyA: Plane? = null,
+    val skyB: Plane? = null,
+    /** The airlight for the physical model (sRGB): read off the sky at the horizon, or the floor's colour without one. */
+    val skyAir: FloatArray? = null,
+    /** True when [skyAir] was read off a sky at the horizon, not taken from the floor's colour. */
+    val skyRead: Boolean = false,
+) {
     fun at(x: Int, y: Int): Float = transmission.sample((x + 0.5f) / factor - 0.5f, (y + 0.5f) / factor - 0.5f)
 }
 
@@ -516,13 +536,19 @@ object Adjust {
         return Plane(guide.width, guide.height, FloatArray(guide.size) { ga.values[it] * guide.values[it] + gb.values[it] })
     }
 
-    internal fun haze(analysis: RgbImage, factor: Int, geometry: AdjustGeometry): Haze {
+    /**
+     * The dark-channel haze map of [analysis] (a coarse grid of linear colour, [factor] photo pixels
+     * a cell), the haze colour, the photo's floor, and the floor per region. [sky], when given, is a
+     * sky share per grid cell from the scene model; without it the sky is found by [skyByFill].
+     */
+    internal fun haze(analysis: RgbImage, factor: Int, geometry: AdjustGeometry, sky: Plane? = null): Haze {
         val w = analysis.width
         val h = analysis.height
         val n = w * h
         val enc = Array(3) { c -> FloatArray(n) { ColorMath.toSrgb(analysis.channels[c].values[it]) } }
         val patch = max(1, (geometry.px(DEHAZE_PATCH) / factor).roundToInt())
-        val dark = Raster.minFilter(Plane(w, h, FloatArray(n) { min(enc[0][it], min(enc[1][it], enc[2][it])) }), patch)
+        val raw = Plane(w, h, FloatArray(n) { min(enc[0][it], min(enc[1][it], enc[2][it])) })
+        val dark = Raster.minFilter(raw, patch)
         // Airlight: the colour of the haziest tenth of a percent, not the single brightest pixel.
         val count = max(1, n / 1000)
         val order = (0 until n).sortedByDescending { dark.values[it] }.take(count)
@@ -532,7 +558,627 @@ object Adjust {
         for (i in 0 until n) t.values[i] = 1f - DEHAZE_OMEGA * t.values[i]
         val luma = Plane(w, h, FloatArray(n) { ColorMath.luminance(enc[0][it], enc[1][it], enc[2][it]) })
         val floor = dark.values.copyOf().also { it.sort() }[((n - 1) * DEHAZE_FLOOR_PERCENTILE).toInt()]
-        return Haze(guided(luma, t, max(2, patch * 2), 1e-3f), factor, air, floor)
+        val transmission = guided(luma, t, max(2, patch * 2), 1e-3f)
+        val skyShare = sky?.takeIf { it.width == w && it.height == h } ?: skyByFill(enc, raw, luma, min(air[0], min(air[1], air[2])))
+        val guide = Plane(w, h, FloatArray(n) { veilGuide(analysis.r.values[it], analysis.g.values[it], analysis.b.values[it]) })
+        val top = Plane(w, h, FloatArray(n) { max(enc[0][it], max(enc[1][it], enc[2][it])) })
+        val region = localVeil(guide, raw, top, dark, skyShare, floor, min(air[0], min(air[1], air[2])), factor, geometry)
+        val skyR = max(1, (DEHAZE_SKY_EDGE_PX / factor).roundToInt())
+        val (skyA, skyB) = guidedCoefficients(guide, skyShare, skyR, DEHAZE_SKY_EPS)
+        // Haze only ever adds the airlight, so no region's floor can sit above it: a "sky" darker than
+        // the palest land floor is a grey wall or a cloud bank, not the horizon.
+        val skyAir = horizonAir(enc, raw, skyShare)?.takeIf { min(it[0], min(it[1], it[2])) >= region.landFloor - DEHAZE_SKY_AIR_SLACK }
+        return Haze(
+            transmission, factor, air, floor, region.veilA, region.veilB, region.evidence, skyA, skyB,
+            skyAir ?: floorAir(enc, Plane(w, h, FloatArray(n) { region.veilA.values[it] * guide.values[it] + region.veilB.values[it] }), skyShare, air),
+            skyRead = skyAir != null,
+        )
+    }
+
+    /**
+     * The airlight without a sky to read it from: its brightness from the dark channel's
+     * brightest cells ([air]), its colour from the floors of the haziest land. The brightest
+     * cells are hazy land, and their colour is partly the land's (a sunlit field reads warm); the
+     * darkest values of each channel where the land's floor [floor] stands highest (its top
+     * tenth, by region, not by cell: a cell's own dark channel is highest on the brightest land,
+     * which would bring its colour back in) are almost only haze, as
+     * haze adds (1 − t)A to every channel while the land's own darkest values stay near black,
+     * so their colour is the airlight's. Under thick haze, where an airlight's colour matters
+     * most (an error in it is divided by t), this colour is the most exact.
+     */
+    private fun floorAir(enc: Array<FloatArray>, floor: Plane, sky: Plane, air: FloatArray): FloatArray {
+        val n = floor.size
+        val land = (0 until n).filter { sky.values[it] < 0.5f }
+        if (land.size < 16) return air
+        val cut = land.map { floor.values[it] }.sorted()[((land.size - 1) * 0.9f).toInt()]
+        val hazy = land.filter { floor.values[it] >= cut }
+        val floorLin = FloatArray(3) { c ->
+            val v = hazy.map { enc[c][it] }.sorted()
+            ColorMath.toLinear(v[((v.size - 1) * DEHAZE_FLOOR_PERCENTILE).toInt()])
+        }
+        val fy = ColorMath.luminance(floorLin[0], floorLin[1], floorLin[2])
+        if (fy <= 0.02f) return air
+        val airLin = FloatArray(3) { ColorMath.toLinear(air[it]) }
+        val y = ColorMath.luminance(airLin[0], airLin[1], airLin[2])
+        return FloatArray(3) { ColorMath.toSrgb((y * floorLin[it] / fy).coerceIn(0f, 1f)) }
+    }
+
+    /**
+     * The airlight as the sky shows it (Koschmieder: a sky at the horizon is the airlight itself,
+     * the colour any distant object fades to). The dark channel's brightest patches miss it: a
+     * patch straddling the horizon takes the darker hazy land under it, so they settle on paler
+     * sky higher up or on a bright warm roof.
+     *
+     * Per column the sky's lowest [DEHAZE_SKY_AIR_ROWS] cells are fitted with a line per channel
+     * (a sky pales steadily toward the horizon) and read where the sky meets the land, the first
+     * cell under it. The fill takes the sky down to its last row above the land, so the line is
+     * carried one cell at most; it keeps a sky that still pales in its last rows from reading darker
+     * than the horizon. On the test skies (pale, blue, deep blue, overcast over air 0.88, 0.9, 0.93
+     * linear) the reading is within 2 levels of the truth.
+     * The reading is held between that column's palest sky cell and 1. The median over the columns
+     * stands, robust to a cloud or a sunlit wall in some of them. Null when fewer than
+     * [DEHAZE_SKY_AIR_COLUMNS] columns show enough sky.
+     */
+    private fun horizonAir(enc: Array<FloatArray>, raw: Plane, sky: Plane): FloatArray? {
+        val w = raw.width
+        val h = raw.height
+        val reads = Array(3) { ArrayList<Float>() }
+        for (x in 0 until w) {
+            var bottom = -1
+            for (y in 0 until h) if (sky.values[y * w + x] >= 0.5f) bottom = y else if (bottom >= 0) break
+            if (bottom + 1 < DEHAZE_SKY_AIR_ROWS || bottom >= h - 1) continue
+            val edge = (bottom + 1..h - 1).firstOrNull { sky.values[it * w + x] < 0.5f && raw.values[it * w + x] < raw.values[bottom * w + x] } ?: continue
+            val ys = (bottom - DEHAZE_SKY_AIR_ROWS + 1..bottom).toList()
+            val my = ys.average()
+            val vy = ys.sumOf { (it - my) * (it - my) }
+            for (c in 0..2) {
+                val vals = ys.map { enc[c][it * w + x].toDouble() }
+                val mv = vals.average()
+                val slope = ys.indices.sumOf { (ys[it] - my) * (vals[it] - mv) } / vy
+                val read = (mv + slope * (edge - my)).toFloat()
+                // A line carried one cell is held to the reach of its own slope past the cells it was
+                // fitted to (a channel may fall toward the horizon too: blue under a low sun).
+                val reach = abs(slope) * (edge - bottom)
+                reads[c].add(read.coerceIn((vals.min() - reach).toFloat(), (vals.max() + reach).toFloat()).coerceIn(0f, 1f))
+            }
+        }
+        if (reads[0].size < max(DEHAZE_SKY_AIR_COLUMNS, w / 8)) return null
+        return FloatArray(3) { c -> reads[c].sorted()[reads[c].size / 2].coerceIn(0.4f, 1f) }
+    }
+
+    /**
+     * Square min or max filter of [src] with radius [r], for the small tile grid. Cells outside
+     * repeat the nearest edge cell, so an opening keeps a floor that keeps rising to the edge (haze
+     * thickening toward a horizon at the frame's top) instead of cutting [r] tiles off it.
+     */
+    private fun rankFilter(src: Plane, r: Int, min: Boolean): Plane {
+        val w = src.width
+        val h = src.height
+        return Plane(w, h, FloatArray(w * h) { i ->
+            val x = i % w
+            val y = i / w
+            var v = src.values[i]
+            for (yy in y - r..y + r) for (xx in x - r..x + r) {
+                val o = src.values[yy.coerceIn(0, h - 1) * w + xx.coerceIn(0, w - 1)]
+                v = if (min) min(v, o) else max(v, o)
+            }
+            v
+        })
+    }
+
+    /**
+     * Opening ([rankFilter] min, then max) of [src] over a window of radius [r]. Above the frame and
+     * beside it the edge repeats, as haze keeps thickening toward the horizon; below it, where the
+     * foreground is, the photo's own floor [below] stands, so a pale patch on the bottom edge is no
+     * larger for touching it.
+     */
+    private fun opening(src: Plane, r: Int, below: Float): Plane {
+        val w = src.width
+        val h = src.height
+        val pad = 2 * r
+        val big = Plane(w + 2 * pad, h + 2 * pad, FloatArray((w + 2 * pad) * (h + 2 * pad)) { i ->
+            val x = (i % (w + 2 * pad) - pad).coerceIn(0, w - 1)
+            val y = i / (w + 2 * pad) - pad
+            if (y >= h) below else src.values[y.coerceIn(0, h - 1) * w + x]
+        })
+        val opened = rankFilter(rankFilter(big, r, min = true), r, min = false)
+        return Plane(w, h, FloatArray(w * h) { i -> opened.values[(i / w + pad) * (w + 2 * pad) + i % w + pad] })
+    }
+
+    /**
+     * A tile's 2nd percentile is where the tile is least hazy, not its centre: across haze that
+     * thickens with distance it reads the floor half a tile nearer than the tile stands, which on a
+     * depth ramp clears every tile too little. With the step to the next tile toward the haze (the
+     * 3×3 maximum) and from the one away from it (the 3×3 minimum), the floor moves up by half the
+     * smaller of the two: exactly half a tile's rise on a steady ramp, and nothing at an edge or a
+     * peak, where one side shows no rise (the minmod slope limiter of numerical schemes).
+     */
+    private fun centred(floor: Plane): Plane {
+        val hi = rankFilter(floor, 1, min = false)
+        val lo = rankFilter(floor, 1, min = true)
+        return Plane(floor.width, floor.height, FloatArray(floor.size) { i ->
+            val v = floor.values[i]
+            v + 0.5f * min(hi.values[i] - v, v - lo.values[i])
+        })
+    }
+
+    /** The guide the local haze floor and sky are fitted to and read back with: perceptual luma of linear [r], [g], [b]. */
+    fun veilGuide(r: Float, g: Float, b: Float): Float = ColorMath.toSrgb(ColorMath.luminance(r, g, b).coerceIn(0f, 1f))
+
+    /**
+     * The sky without the scene model (supervisor, 1.23.27 review: a sky test keyed on the
+     * transmission fails, as a blue sky's dark channel is its red channel and reads half hazy).
+     *
+     * A flood fill from the top edge over cells that look like sky: blue (blue over the larger of
+     * red and green by [DEHAZE_SKY_BLUE]), or pale and grey (the channels within [DEHAZE_SKY_GREY]
+     * of each other and luma over [DEHAZE_SKY_PALE], an overcast sky or the white of haze); and
+     * smooth, by curvature (a cell's departure from the line through its two neighbours, across
+     * and down, read with straight-line ends at the frame's edge), so a sky's own gradient is
+     * smooth however steep, in luma and in the darkest channel alike ([DEHAZE_SKY_FLAT],
+     * [DEHAZE_SKY_DETAIL]). Two thresholds, as in hysteresis edge tracing: a cell that is clearly
+     * sky-coloured, with nothing rough within 5×5 cells, seeds the fill; it spreads through cells
+     * that only lean that way and are smooth themselves, so it reaches the sky's last row above
+     * the land. A pale wall that does not touch the sky across smooth cells is never reached.
+     *
+     * Smooth is not enough on its own: distant land under thick haze, or a whole frame in fog, is
+     * smooth and pale too, and taking it for sky clears none of it. Each region the fill reaches is
+     * kept as sky only if one of these holds:
+     * - most of it is clearly blue (hazy land never is, and a blue sky keeps its clouds);
+     * - its detail-to-room ratio ([structure]: haze scales the land's detail and the room under the
+     *   airlight alike, so the ratio stays what the clear land's was; a sky has none but its noise)
+     *   is under [DEHAZE_SKY_STRUCTURE] and it ends in a step down to the land ([horizonStep] at
+     *   least [DEHAZE_SKY_STEP]: a sky is brighter than any land under it, while smooth hazy land
+     *   runs on into more land with no step);
+     * - it ends in no land at all and is blank ([DEHAZE_SKY_BLANK]): a frame of fog with nothing to
+     *   clear, held as sky so its pale floor is not taken for a veil and pulled down.
+     * And it must vary down the frame at least as much as across it ([alongHeight]): a sky pales
+     * toward the horizon, while a horizontal grey ramp or a lit wall runs across.
+     *
+     * A kept region takes the row under it too where that row still leans sky-coloured and drops
+     * toward the land by half a step or more (the horizon's own row, which the 3×3 curvature
+     * flags as rough), and is closed by one cell, so the matte meets the land with no gap.
+     * [enc] is the grid in sRGB, [raw] its darkest channel.
+     */
+    internal fun skyByFill(enc: Array<FloatArray>, raw: Plane, luma: Plane, airMin: Float): Plane {
+        val w = raw.width
+        val h = raw.height
+        val n = w * h
+        val span = 2
+        // Both read as curvature, which a sky's straight gradient lacks (to the frame's edge too),
+        // so a steep gradient (deep blue to a pale horizon) is smooth while an edge is not. A seed
+        // keeps [span] cells clear of any edge; the fill itself only needs its own cell smooth, so
+        // it reaches the horizon.
+        val curve = curvature(luma)
+        val rawCurve = curvature(raw)
+        val rough = Raster.maxFilter(curve, span)
+        val rawRough = Raster.maxFilter(rawCurve, span)
+        fun blue(i: Int, loose: Float) = enc[2][i] - max(enc[0][i], enc[1][i]) > DEHAZE_SKY_BLUE * loose && luma.values[i] > DEHAZE_SKY_BLUE_LUMA
+        fun pale(i: Int, loose: Float): Boolean {
+            val spread = max(enc[0][i], max(enc[1][i], enc[2][i])) - min(enc[0][i], min(enc[1][i], enc[2][i]))
+            return spread < DEHAZE_SKY_GREY / loose && luma.values[i] > DEHAZE_SKY_LUMA + (DEHAZE_SKY_PALE - DEHAZE_SKY_LUMA) * loose
+        }
+        // The fill spreads through cells that only lean sky: bluish, or bright in any hue (a sky
+        // lit warm toward a low sun runs from blue through orange to the horizon).
+        fun leans(i: Int) = blue(i, DEHAZE_SKY_LOOSE) || luma.values[i] > DEHAZE_SKY_LUMA
+        val seed = BooleanArray(n) {
+            (blue(it, 1f) || pale(it, 1f)) && rough.values[it] < DEHAZE_SKY_FLAT && rawRough.values[it] < DEHAZE_SKY_DETAIL
+        }
+        val like = BooleanArray(n) {
+            seed[it] || leans(it) &&
+                curve.values[it] < DEHAZE_SKY_FLAT && rawCurve.values[it] < DEHAZE_SKY_DETAIL
+        }
+        val detail = structure(luma, raw, airMin)
+        val out = FloatArray(n)
+        val queue = IntArray(n)
+        val label = IntArray(n) { -1 }
+        val bottom = IntArray(w)
+        for (x0 in 0 until w) {
+            if (!seed[x0] || label[x0] >= 0) continue
+            // One region of the fill: every cell it reaches from this seed.
+            var head = 0
+            var tail = 0
+            label[x0] = x0
+            queue[tail++] = x0
+            while (head < tail) {
+                val i = queue[head++]
+                val x = i % w
+                val y = i / w
+                for (d in 0 until 4) {
+                    val xx = x + intArrayOf(1, -1, 0, 0)[d]
+                    val yy = y + intArrayOf(0, 0, 1, -1)[d]
+                    if (xx !in 0 until w || yy !in 0 until h) continue
+                    val j = yy * w + xx
+                    if (label[j] < 0 && like[j]) { label[j] = x0; queue[tail++] = j }
+                }
+            }
+            val values = FloatArray(tail) { detail.values[queue[it]] }.also { it.sort() }
+            val blueShare = (0 until tail).count { blue(queue[it], 1f) } / tail.toFloat()
+            val step = horizonStep(luma, label, x0, queue, tail, bottom)
+            // A region with no land under it (the frame is all of it) is sky only if it has no
+            // detail at all: a blank overcast or a featureless grey, where dehaze has nothing to
+            // bring back and would only darken it; fog over land keeps the land's faint texture.
+            val blank = step.isNaN() && values[tail / 2] < DEHAZE_SKY_BLANK
+            val sky = blank || blueShare >= 0.5f || values[tail / 2] < DEHAZE_SKY_STRUCTURE && step >= DEHAZE_SKY_STEP
+            if (sky && !alongHeight(luma, label, x0, queue, tail)) continue
+            if (sky) {
+                for (k in 0 until tail) out[queue[k]] = 1f
+                // The horizon's own cells bend (the land starts under them), so the fill stops one
+                // short; each is taken where it still looks like sky and is brighter than the cell
+                // under it, as the sky is brighter than the land.
+                for (k in 0 until tail) {
+                    val j = queue[k] + w
+                    if (j + w >= n || label[j] == x0 || out[j] > 0f) continue
+                    if (leans(j) && luma.values[j] - luma.values[j + w] >= DEHAZE_SKY_STEP / 2f) out[j] = 1f
+                }
+            }
+        }
+        // The sky's detail (a bird, a wire, the edge of a cloud) is part of it.
+        return Raster.minFilter(Raster.maxFilter(Plane(w, h, out), 1), 1)
+    }
+
+    /**
+     * How far each cell of [p] leaves the straight line through its neighbours, across or down,
+     * whichever is more: 0 on any linear gradient, the frame's edge included (the missing
+     * neighbour is the line carried on), so only bends and edges read.
+     */
+    private fun curvature(p: Plane): Plane {
+        val w = p.width
+        val h = p.height
+        val v = p.values
+        return Plane(w, h, FloatArray(w * h) { i ->
+            val x = i % w
+            val y = i / w
+            fun bend(a: Float?, c: Float?): Float {
+                val m = v[i]
+                val l = a ?: c?.let { 2f * m - it } ?: m
+                val r = c ?: (2f * m - l)
+                return abs(m - 0.5f * (l + r))
+            }
+            max(
+                bend(if (x > 0) v[i - 1] else null, if (x < w - 1) v[i + 1] else null),
+                bend(if (y > 0) v[i - w] else null, if (y < h - 1) v[i + w] else null),
+            )
+        })
+    }
+
+    /**
+     * Whether a region's brightness changes down its height rather than across it, as a sky's
+     * does (it pales toward the horizon, and is even across); a pale smooth band whose brightness
+     * runs sideways (a grey ramp, a lit wall) is not sky, whatever its colour. Medians of the
+     * absolute central differences inside the region; a region flat both ways passes.
+     */
+    private fun alongHeight(luma: Plane, label: IntArray, id: Int, queue: IntArray, tail: Int): Boolean {
+        val w = luma.width
+        val v = luma.values
+        val across = ArrayList<Float>(tail)
+        val down = ArrayList<Float>(tail)
+        for (k in 0 until tail) {
+            val i = queue[k]
+            val x = i % w
+            if (x > 0 && x < w - 1 && label[i - 1] == id && label[i + 1] == id) across.add(abs(v[i + 1] - v[i - 1]) * 0.5f)
+            if (i - w >= 0 && i + w < v.size && label[i - w] == id && label[i + w] == id) down.add(abs(v[i + w] - v[i - w]) * 0.5f)
+        }
+        if (across.isEmpty()) return true
+        across.sort()
+        val a = across[across.size / 2]
+        val d = if (down.isEmpty()) 0f else down.also { it.sort() }[down.size / 2]
+        return a < DEHAZE_SKY_ACROSS || a <= 2f * d
+    }
+
+    /**
+     * How much brighter a region of the sky fill is than what lies under it: the median, over
+     * the columns where the region ends above other cells, of perceptual luma at its lowest cell
+     * less the median of the cells 3 to 10 below (past the soft edge). A sky meets the land along
+     * a line it is brighter than, haze or none (haze lifts the land toward the sky, never past
+     * it); smooth hazy land the fill reached from the top fades into more of the same, so it
+     * reads about 0, or below. NaN for a region with too little under it to tell (a frame of fog).
+     * [bottom] is scratch, one entry per column.
+     */
+    private fun horizonStep(luma: Plane, label: IntArray, id: Int, queue: IntArray, tail: Int, bottom: IntArray): Float {
+        val w = luma.width
+        val h = luma.height
+        bottom.fill(-1)
+        for (k in 0 until tail) {
+            val i = queue[k]
+            val x = i % w
+            if (i / w > bottom[x]) bottom[x] = i / w
+        }
+        val steps = ArrayList<Float>(w)
+        val below = FloatArray(8)
+        for (x in 0 until w) {
+            val y0 = bottom[x]
+            if (y0 < 0) continue
+            var m = 0
+            for (y in y0 + 3..min(h - 1, y0 + 10)) if (label[y * w + x] != id) below[m++] = luma.values[y * w + x]
+            if (m < 3) continue
+            below.sort(0, m)
+            steps.add(luma.values[y0 * w + x] - below[m / 2])
+        }
+        if (steps.size < max(DEHAZE_SKY_AIR_COLUMNS, w / 8)) return Float.NaN
+        steps.sort()
+        return steps[steps.size / 2]
+    }
+
+    /**
+     * Detail against the room haze leaves (see [skyByFill]): the band of perceptual luma between
+     * 3×3 and 7×7 cells (above the noise of one cell, below the size of a sky's gradient, which a
+     * box filter keeps exactly), its local mean over 9×9 cells less the noise (the frame's
+     * smoothest 5%, taken as noise alone), over the mean room between the darkest channel and the
+     * airlight. Clear land and land under any haze read about 0.02 or more; a sky, under 0.01.
+     */
+    private fun structure(luma: Plane, raw: Plane, airMin: Float): Plane {
+        val n = luma.size
+        val small = Raster.boxBlur(luma, 1)
+        val large = Raster.boxBlur(luma, 3)
+        val band = Raster.boxBlur(Plane(luma.width, luma.height, FloatArray(n) { abs(small.values[it] - large.values[it]) }), 4)
+        val noise = band.values.copyOf().also { it.sort() }[((n - 1) * 0.05f).toInt()]
+        val room = Raster.boxBlur(Plane(luma.width, luma.height, FloatArray(n) { max(airMin - raw.values[it], DEHAZE_ROOM_MIN) }), 4)
+        return Plane(luma.width, luma.height, FloatArray(n) {
+            val b = band.values[it]
+            kotlin.math.sqrt(max(0f, b * b - noise * noise)) / room.values[it]
+        })
+    }
+
+    /**
+     * The share of the variance of [v]'s first [m] values that the least-squares plane over
+     * ([x], [y]) explains (R²): 1 for a straight gradient, near 0 for texture. 0 for a flat tile.
+     */
+    internal fun planeShare(v: FloatArray, x: FloatArray, y: FloatArray, m: Int): Float {
+        if (m < 3) return 0f
+        var sx = 0.0; var sy = 0.0; var sv = 0.0
+        for (i in 0 until m) { sx += x[i]; sy += y[i]; sv += v[i] }
+        val mx = sx / m; val my = sy / m; val mv = sv / m
+        var xx = 0.0; var yy = 0.0; var xy = 0.0; var xv = 0.0; var yv = 0.0; var vv = 0.0
+        for (i in 0 until m) {
+            val dx = x[i] - mx; val dy = y[i] - my; val dv = v[i] - mv
+            xx += dx * dx; yy += dy * dy; xy += dx * dy; xv += dx * dv; yv += dy * dv; vv += dv * dv
+        }
+        if (vv < 1e-12) return 0f
+        val det = xx * yy - xy * xy
+        if (det <= 1e-9 * (xx * yy + 1e-12)) return 0f
+        val cx = (xv * yy - yv * xy) / det
+        val cy = (yv * xx - xv * xy) / det
+        return ((cx * xv + cy * yv) / vv).toFloat().coerceIn(0f, 1f)
+    }
+
+    /** The value at share [p] of a histogram of [total] counts over 0..1. */
+    private fun percentileOf(hist: IntArray, total: Int, p: Float): Float {
+        if (total <= 0) return 0f
+        val target = ((total - 1) * p).toInt()
+        var acc = 0
+        for (q in hist.indices) {
+            acc += hist[q]
+            if (acc > target) return q / (hist.size - 1f)
+        }
+        return 1f
+    }
+
+    /** The floor per region on the haze grid (guided coefficients) and the evidence that it is haze. */
+    internal class RegionVeil(val veilA: Plane, val veilB: Plane, val evidence: Plane, val landFloor: Float)
+
+    /**
+     * The haze floor per region (1.23.28, supervisor's review of 1.23.27): the 2nd percentile of
+     * the dark channel [dark] over the sky-free cells of tiles of max(32 px, short side / 16), with
+     * its evidence: how much the darkest channel [raw] spreads there (90th less 2nd percentile)
+     * against the room left below the airlight. Haze scales a scene's darks and lights toward the
+     * airlight together, so that ratio does not change with how hazy a region is: a textured
+     * scene keeps it under any haze, while a pale wall, flat fog over water or a field, or a grey
+     * sky reads near 0, and there the photo's own floor [global] is used. A raised floor smaller
+     * than the opening is a surface, not haze. A sky tile takes the floor and evidence of the
+     * nearest land below it, so the floor at the skyline is the horizon's. The floor is fitted to
+     * [guide] with the guided filter and kept as its coefficients, so each full-size pixel reads
+     * A·Y + B.
+     */
+    private fun localVeil(guide: Plane, raw: Plane, top: Plane, dark: Plane, sky: Plane, global: Float, airMin: Float, factor: Int, geometry: AdjustGeometry): RegionVeil {
+        val w = guide.width
+        val h = guide.height
+        val short = min(geometry.photoWidth, geometry.photoHeight) * geometry.frame.scale
+        val tile = max(2, (max(DEHAZE_TILE_MIN_PX, short / DEHAZE_TILES) / factor).roundToInt())
+        // A part tile at the right or bottom edge joins the one before it: a strip one or two cells
+        // wide (whose last cell averages fewer photo pixels, so is noisier) read as texture there.
+        val tx = max(1, w / tile)
+        val ty = max(1, h / tile)
+        fun xEnd(k: Int) = if (k == tx - 1) w else (k + 1) * tile
+        fun yEnd(j: Int) = if (j == ty - 1) h else (j + 1) * tile
+        val floors = FloatArray(tx * ty) { Float.NaN }
+        val spread = FloatArray(tx * ty) { Float.NaN }
+        val bins = DEHAZE_BINS
+        val hist = Array(tx * ty) { IntArray(bins) }
+        val buf = FloatArray(4 * tile * tile)
+        val rbuf = FloatArray(4 * tile * tile)
+        val cbuf = FloatArray(4 * tile * tile)
+        val xbuf = FloatArray(4 * tile * tile)
+        val ybuf = FloatArray(4 * tile * tile)
+        val own = FloatArray(tx * ty)
+        // Per tile, before the photo's noise is known: the darkest channel's spread and room
+        // (linear), its colour spread, its level and its own noise (from neighbouring cells).
+        val tileSpread = FloatArray(tx * ty)
+        val tileRoom = FloatArray(tx * ty)
+        val tileColour = FloatArray(tx * ty)
+        val tileLevel = FloatArray(tx * ty) { Float.NaN }
+        val tileNoise = FloatArray(tx * ty)
+        val dbuf = FloatArray(8 * tile * tile)
+        // The spread is judged in linear light, where haze scales a region's darkest channel toward
+        // the airlight's: with I = tJ + A(1 - t), (p90 - p2) / (A - p2) = (J90 - J2) / (A - J2)
+        // whatever t is (supervisor, 1.23.28). In sRGB the same land read 0.5 clear and 0.23 under
+        // t 0.4, so hazier land had less evidence, the wrong way round.
+        val airLin = ColorMath.toLinear(airMin)
+        for (j in 0 until ty) for (k in 0 until tx) {
+            var m = 0
+            var all = 0
+            val hh = hist[j * tx + k]
+            for (y in j * tile until yEnd(j)) for (x in k * tile until xEnd(k)) {
+                all++
+                val i = y * w + x
+                if (sky.values[i] >= 0.5f) continue
+                buf[m] = dark.values[i]
+                rbuf[m] = raw.values[i]
+                xbuf[m] = (x - k * tile).toFloat()
+                ybuf[m] = (y - j * tile).toFloat()
+                val rl = ColorMath.toLinear(raw.values[i])
+                cbuf[m] = (ColorMath.toLinear(top.values[i]) - rl) / max(airLin - rl, DEHAZE_ROOM_MIN)
+                m++
+                hh[(raw.values[i].coerceIn(0f, 1f) * (bins - 1)).roundToInt()]++
+            }
+            if (m < DEHAZE_LAND_SHARE * all || m < 4) {
+                hh.fill(0)
+                continue
+            }
+            val planar = planeShare(rbuf, xbuf, ybuf, m)
+            // The tile's noise: neighbouring cells of the darkest channel differ by noise alone on a
+            // flat surface (median |difference| x 1.05 is the standard deviation of one cell).
+            var nd = 0
+            for (y in j * tile until yEnd(j)) for (x in k * tile until xEnd(k)) {
+                val i = y * w + x
+                if (sky.values[i] >= 0.5f) continue
+                val v = ColorMath.toLinear(raw.values[i])
+                if (x + 1 < xEnd(k) && sky.values[i + 1] < 0.5f) dbuf[nd++] = abs(ColorMath.toLinear(raw.values[i + 1]) - v)
+                if (y + 1 < yEnd(j) && sky.values[i + w] < 0.5f) dbuf[nd++] = abs(ColorMath.toLinear(raw.values[i + w]) - v)
+            }
+            java.util.Arrays.sort(buf, 0, m)
+            java.util.Arrays.sort(rbuf, 0, m)
+            java.util.Arrays.sort(cbuf, 0, m)
+            val ti = j * tx + k
+            floors[ti] = buf[((m - 1) * DEHAZE_FLOOR_PERCENTILE).toInt()]
+            val lo = ColorMath.toLinear(rbuf[((m - 1) * DEHAZE_FLOOR_PERCENTILE).toInt()])
+            // A tile that is one straight gradient (a grey ramp, a lit wall, a smooth sky running
+            // into the land) has no texture of its own: its floor is only where the gradient ends.
+            tileSpread[ti] = (ColorMath.toLinear(rbuf[((m - 1) * DEHAZE_SPREAD_PERCENTILE).toInt()]) - lo) *
+                ColorMath.smoothstep(DEHAZE_PLANE_HIGH, DEHAZE_PLANE_LOW, planar)
+            tileRoom[ti] = max(airLin - lo, DEHAZE_ROOM_MIN)
+            // Colour counts as structure too: haze pulls a coloured patch toward the airlight but
+            // keeps its channels' spread against the room below the airlight, as it keeps texture.
+            tileColour[ti] = cbuf[(m - 1) / 2]
+            tileLevel[ti] = rbuf[(m - 1) / 2]
+            if (nd > 0) {
+                java.util.Arrays.sort(dbuf, 0, nd)
+                tileNoise[ti] = DEHAZE_MAD_SIGMA * dbuf[(nd - 1) / 2]
+            }
+        }
+        // What noise alone spreads (1.23.28, edge rim): on a flat wall near the airlight the room
+        // below it is small, and a +-2% grain read as texture there (spread 0.36 against a room of
+        // 0.05: full evidence on a blank surface). The photo's noise at a tile's level is the
+        // lower tenth of its tiles' own at that level (texture only raises a tile's), and it comes
+        // off the spread in quadrature: a Gaussian's 2nd to 90th percentile spans 3.3 sigma (4.2 with
+        // margin), and the median channel spread of three about 1.6 sigma (2.0).
+        val noiseAt = noiseByLevel(tileLevel, tileNoise)
+        for (ti in 0 until tx * ty) {
+            if (tileLevel[ti].isNaN()) continue
+            val sigma = noiseAt[levelBin(tileLevel[ti])]
+            val texture = sqrt(max(0f, tileSpread[ti] * tileSpread[ti] - (DEHAZE_NOISE_SPREAD * sigma).pow(2))) / tileRoom[ti]
+            val colour = sqrt(max(0f, tileColour[ti] * tileColour[ti] - (DEHAZE_NOISE_COLOUR * sigma / tileRoom[ti]).pow(2)))
+            own[ti] = max(texture, colour)
+        }
+        // The spread is read over the opening's window, the size haze is judged at: a single tile
+        // of a textured scene can be one flat patch.
+        val open = max(1, (DEHAZE_OPEN_SHARE * DEHAZE_TILES).roundToInt())
+        val window = IntArray(bins)
+        for (j in 0 until ty) for (k in 0 until tx) {
+            if (floors[j * tx + k].isNaN()) continue
+            window.fill(0)
+            var total = 0
+            for (jj in max(0, j - open)..min(ty - 1, j + open)) for (kk in max(0, k - open)..min(tx - 1, k + open)) {
+                val hh = hist[jj * tx + kk]
+                for (q in 0 until bins) { window[q] += hh[q]; total += hh[q] }
+            }
+            // Percentiles pass through the sRGB curve unchanged, so the histogram (perceptual) is read
+            // back in linear light, where haze keeps the ratio (see above).
+            val lo = ColorMath.toLinear(percentileOf(window, total, DEHAZE_FLOOR_PERCENTILE))
+            val hi = ColorMath.toLinear(percentileOf(window, total, DEHAZE_SPREAD_PERCENTILE))
+            // Both must hold: the region is textured at the opening's size, and this tile itself has
+            // texture or colour (a flat grey or white surface inside a textured scene has neither).
+            spread[j * tx + k] = min((hi - lo) / max(airLin - lo, DEHAZE_ROOM_MIN), own[j * tx + k])
+        }
+        // A tile's floor counts only as far as its own evidence goes: where the tile has no texture
+        // of its own (a grey ramp, a wall, a blank patch) its floor is the surface, not the haze,
+        // so it takes the floor its textured neighbours read (their evidence-weighted mean over the
+        // opening's window), falling back to the photo's floor where none has evidence.
+        val trust = FloatArray(tx * ty) { if (floors[it].isNaN()) 0f else ColorMath.smoothstep(DEHAZE_TEXTURE_LOW, DEHAZE_TEXTURE_HIGH, spread[it]) }
+        val measured = floors.copyOf()
+        for (j in 0 until ty) for (k in 0 until tx) {
+            val i = j * tx + k
+            if (measured[i].isNaN() || trust[i] >= 1f) continue
+            var sw = 0f
+            var sf = 0f
+            for (jj in max(0, j - open)..min(ty - 1, j + open)) for (kk in max(0, k - open)..min(tx - 1, k + open)) {
+                val o = jj * tx + kk
+                if (o == i || trust[o] <= 0f) continue
+                sw += trust[o]
+                sf += trust[o] * measured[o]
+            }
+            val near = if (sw > 0f) sf / sw else global
+            floors[i] = trust[i] * measured[i] + (1f - trust[i]) * near
+        }
+        val landFloor = floors.filter { !it.isNaN() }.maxOrNull() ?: global
+        // Sky tiles take the land below them, the haze still thickening toward the horizon by the
+        // step the land's top two tiles show (so the land's top tile reads as part of a ramp, not
+        // a plateau, below); a column of sky alone takes the photo's own floor.
+        for (k in 0 until tx) {
+            var below = Float.NaN
+            var step = 0f
+            var belowSpread = 0f
+            for (j in ty - 1 downTo 0) {
+                val i = j * tx + k
+                if (floors[i].isNaN()) {
+                    floors[i] = if (below.isNaN()) global else min(below + step, airMin)
+                    if (!below.isNaN()) below = floors[i]
+                    spread[i] = if (below.isNaN()) 0f else belowSpread
+                } else {
+                    step = if (below.isNaN() || j == ty - 1 || floors[i + tx].isNaN()) 0f else max(0f, floors[i] - floors[i + tx])
+                    below = floors[i]
+                    belowSpread = spread[i]
+                }
+            }
+        }
+        // Haze thickening toward the top keeps its thickest rows (see [opening]); a pale surface the
+        // opening keeps is held back by the evidence, which needs texture or colour in its own tile.
+        val floorPlane = centred(opening(Plane(tx, ty, floors), open, global))
+        val evidenceTiles = Plane(tx, ty, FloatArray(tx * ty) { ColorMath.smoothstep(DEHAZE_TEXTURE_LOW, DEHAZE_TEXTURE_HIGH, spread[it]) })
+        val evidencePlane = Raster.boxBlur(evidenceTiles, 1)
+        val cells = FloatArray(w * h)
+        val evidence = FloatArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            val gx = (x + 0.5f) / tile - 0.5f
+            val gy = (y + 0.5f) / tile - 0.5f
+            val e = evidencePlane.sample(gx, gy).coerceIn(0f, 1f)
+            evidence[i] = e
+            // The floor as measured: the kernel weighs it by the evidence (the old curve by the
+            // evidence-weighted floor, the physical model by its share of the result), so a flat
+            // pale surface clears nothing while hazy land is read at its full floor.
+            cells[i] = floorPlane.sample(gx, gy)
+        }
+        val (a, b) = guidedCoefficients(guide, Plane(w, h, cells), tile, DEHAZE_VEIL_EPS)
+        return RegionVeil(a, b, Plane(w, h, evidence), landFloor)
+    }
+
+    /** One of [DEHAZE_NOISE_BINS] equal slices of perceptual level 0..1. */
+    private fun levelBin(level: Float): Int = (level.coerceIn(0f, 1f) * DEHAZE_NOISE_BINS).toInt().coerceAtMost(DEHAZE_NOISE_BINS - 1)
+
+    /**
+     * The photo's noise (linear standard deviation of one analysis cell) by level: the
+     * lower tenth of the tiles' own noise [noise] in each slice of their median level [level] (NaN:
+     * no land). An empty slice takes the nearest filled one; with none at all, 0.
+     */
+    private fun noiseByLevel(level: FloatArray, noise: FloatArray): FloatArray {
+        val slices = Array(DEHAZE_NOISE_BINS) { ArrayList<Float>() }
+        for (i in level.indices) if (!level[i].isNaN()) slices[levelBin(level[i])].add(noise[i])
+        val out = FloatArray(DEHAZE_NOISE_BINS) { Float.NaN }
+        for (b in slices.indices) if (slices[b].isNotEmpty()) {
+            val sorted = slices[b].sorted()
+            out[b] = sorted[((sorted.size - 1) * DEHAZE_NOISE_QUANTILE).toInt()]
+        }
+        for (b in out.indices) if (out[b].isNaN()) {
+            var best = Float.NaN
+            for (d in 1 until DEHAZE_NOISE_BINS) {
+                val lo = b - d
+                val hi = b + d
+                if (lo >= 0 && !out[lo].isNaN()) { best = out[lo]; break }
+                if (hi < DEHAZE_NOISE_BINS && !out[hi].isNaN()) { best = out[hi]; break }
+            }
+            out[b] = if (best.isNaN()) 0f else best
+        }
+        return out
     }
 
     private fun whiteBalance(tool: EditTool, a: Float): FloatArray {
@@ -720,6 +1366,89 @@ object Adjust {
     private const val DEHAZE_PATCH = 0.012f
     private const val DEHAZE_OMEGA = 0.95f
     private const val DEHAZE_FLOOR_PERCENTILE = 0.02f
+    /** The local haze floor is measured in tiles of the short side over this, ... */
+    private const val DEHAZE_TILES = 16f
+    /** ...and at least this many photo pixels. */
+    private const val DEHAZE_TILE_MIN_PX = 32f
+    /** A grid cell is sky-blue when blue exceeds red and green by this much (sRGB)... */
+    private const val DEHAZE_SKY_BLUE = 0.08f
+    /** ...and it is this bright (perceptual luma). */
+    private const val DEHAZE_SKY_BLUE_LUMA = 0.25f
+    /** Perceptual luma a cell needs to lean pale-sky in the fill (a seed needs [DEHAZE_SKY_PALE]). */
+    private const val DEHAZE_SKY_LUMA = 0.45f
+
+    /** Perceptual luma a grey cell needs to seed the sky fill (it grows down to [DEHAZE_SKY_LUMA]). */
+    private const val DEHAZE_SKY_PALE = 0.6f
+
+    /** Most a pale (not blue) sky cell's channels may spread, in sRGB, to seed the fill. */
+    private const val DEHAZE_SKY_GREY = 0.1f
+
+    /** Least sideways change of perceptual luma per cell (median) that marks a region as running across, not down: see [alongHeight]. */
+    private const val DEHAZE_SKY_ACROSS = 0.001f
+
+    /** Most detail ([structure], median) a region filling the whole frame may have to count as blank sky. */
+    private const val DEHAZE_SKY_BLANK = 0.005f
+
+    /** Least a sky region must be brighter than the land under it, in perceptual luma: see [horizonStep]. */
+    private const val DEHAZE_SKY_STEP = 0.02f
+    /** Sky is smooth: perceptual luma leaves its local mean by less than this within 5×5 grid cells... */
+    /** Above this median [structure] a smooth pale region is land under haze, not sky. */
+    private const val DEHAZE_SKY_STRUCTURE = 0.015f
+
+    /** The fill's looser threshold, as a share of the seed's blueness and paleness: see [skyByFill]. */
+    private const val DEHAZE_SKY_LOOSE = 0.5f
+
+    /** How far under the palest land floor the sky's airlight may sit and still be trusted. */
+    private const val DEHAZE_SKY_AIR_SLACK = 0.02f
+
+    /** The sky cells per column [horizonAir] fits the paling toward the horizon over. */
+    private const val DEHAZE_SKY_AIR_ROWS = 6
+
+    /** The fewest columns (and at least an eighth of the width) [horizonAir] reads the airlight from. */
+    private const val DEHAZE_SKY_AIR_COLUMNS = 8
+
+    private const val DEHAZE_SKY_FLAT = 0.006f
+    /** ...and has nothing this much darker within reach. */
+    private const val DEHAZE_SKY_DETAIL = 0.02f
+    /** The sky is fitted to the luma over this many photo pixels, so its edge is the skyline's. */
+    private const val DEHAZE_SKY_EDGE_PX = 4f
+    private const val DEHAZE_SKY_EPS = 2e-3f
+    /** Histogram bins for the spread of the darkest channel. */
+    private const val DEHAZE_BINS = 256
+    /** A tile with less land than this share is a sky tile. */
+    private const val DEHAZE_LAND_SHARE = 0.25f
+    /** The evidence of haze is the darkest channel's spread up to this percentile... */
+    private const val DEHAZE_SPREAD_PERCENTILE = 0.9f
+    /** ...against the room left below the airlight, never less than this. */
+    private const val DEHAZE_ROOM_MIN = 0.05f
+    /** Standard deviation of one value from the median absolute difference of neighbours (1.4826 / sqrt 2). */
+    private const val DEHAZE_MAD_SIGMA = 1.0483f
+    /**
+     * What noise alone spreads a tile's darkest channel, 2nd to 90th percentile, in standard
+     * deviations: 3.33 for Gaussian noise, with a quarter more for the scatter of one tile's
+     * reading (a few hundred cells) and of the noise estimate itself.
+     */
+    private const val DEHAZE_NOISE_SPREAD = 4.2f
+    /** The median spread (largest less smallest) of three channels of Gaussian noise, 1.6 standard deviations, with the same margin. */
+    private const val DEHAZE_NOISE_COLOUR = 2.0f
+    /** Level slices the photo's noise is read in for the evidence. */
+    private const val DEHAZE_NOISE_BINS = 8
+    /** The share of a slice's tiles whose noise is at or below the photo's: texture only adds, and most land tiles of a hazy view carry some. */
+    private const val DEHAZE_NOISE_QUANTILE = 0.1f
+    /**
+     * A tile whose variation a single plane explains to this share (R²) or more has no texture of
+     * its own; below [DEHAZE_PLANE_LOW] its texture counts in full. The chart's grey ramp reads
+     * 0.99+; [HazeScene.land]'s rock at tile size reads well under (see DehazeTest).
+     */
+    private const val DEHAZE_PLANE_HIGH = 0.97f
+    private const val DEHAZE_PLANE_LOW = 0.85f
+    /** No evidence at this spread, full evidence at this. */
+    private const val DEHAZE_TEXTURE_LOW = 0.05f
+    private const val DEHAZE_TEXTURE_HIGH = 0.15f
+    /** Opening of the local floor: radius as a share of the tile count across the short side (short side / 8). */
+    private const val DEHAZE_OPEN_SHARE = 0.125f
+    /** Guided-filter regulariser for the local floor (linear dark-channel units squared). */
+    private const val DEHAZE_VEIL_EPS = 3e-2f
     private const val MIN_TRANSMISSION = 0.12f
     private const val HAZE_ADD = 0.5f
 

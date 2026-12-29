@@ -120,3 +120,57 @@ per tile, under 5 ms on the phone; one extra pow per pixel in the shader.
   is ≤ 2 px wide.
 - Existing tests stay green: clear photo keeps its brightness, uniform haze, GPU vs CPU check.
 - A real landscape with distance haze at 100%: tiles at the skyline and in the distance.
+
+## 1.23.28: as built (supervisor's Dehaze bar)
+
+**Model.** Per-region veil with the fast guided filter, `(A, B)` stored on the haze grid (RGBA32F,
+read with texelFetch), so each pixel's veil is `A·Y + B` from its own luma. Haze evidence `E` is a
+smoothstep of the normalised spread `(p90 − p2) / (A_Y − p2)` of the linear dark channel, with the
+airlight's smallest channel as `A_Y`. The photo's own noise comes off that spread first (in
+quadrature, 4.2 σ for the 2nd to 90th percentile span and 2.0 σ for the colour spread), with σ per
+brightness slice read from the analysis grid itself: the lower tenth of the tiles' neighbour-
+difference noise in that slice. Without it, grain on a flat pale wall near the airlight (little
+room below it) read as full evidence, the wall was taken for haze, and the clearing changed across
+it: EdgeRimTest's dark hair against a light wall got a 7.4-level rim (now 2.9; limit 4). A part
+tile at the right or bottom edge joins the one before it, since its last cell averages fewer photo
+pixels and is noisier. The physical inverse (`clearByModel`) is used only in
+proportion to `E`; with no evidence the gentle depth curve does the work, so a clear photo is left
+nearly as it is.
+
+**Noise.** Noise is measured per brightness bin (8 bins) at analysis. The detail Dehaze adds is
+capped at `G = max(BUDGET / σ, 1.4)` times the noise of that bin, and the base's own noise (the
+part its σ4 blur leaves) is lifted by the base's clearing slope `kb`, read by a finite difference
+0.02 up the base's tone. The two add as variances, so the detail gain is
+`sqrt(max(G² − (kb · share)², 1))`: the base's noise takes its share of the budget first.
+
+**JPEG blocks (DEV-MIX-07).** At frame scale 1 with Dehaze on, `BlockGrid.detect` reads bands of
+11 rows every 64 rows and finds the 8×8 grid's phase per axis from the gradient-corrected step
+over flat ground; `Deblock` then spreads each step up to 6 levels as a ramp over the 8 pixels
+across the edge, only where both sides are flat (slopes up to 4 levels). It runs on the encoded
+pixels before noise reduction and everything else, in passes DEBLOCK_H and DEBLOCK_V on the GPU
+(reusing two textures that are only written after decode), and the start-up check has a case for
+it at grid phase (3, 5). Photos without a grid (any never-compressed source, resampled previews,
+any frame scale but 1) skip it.
+
+**Proof (JVM, CPU reference; the GPU is held to the same pixels by the start-up check).**
+
+| Check | Bar | 1.23.28 |
+|---|---|---|
+| Depth-graded haze, top third recovered | ≥ 70% | 70.6% |
+| Clear bottom third, mean drop | ≤ 6% | 2.5% |
+| Blue skies (90,150,230) and (40,110,220), pale, deep | recovered ≥ 70% | 82.6 to 84.2% |
+| Overcast / sunset | ≥ 70% | 81.4% / 72.9% |
+| Dense fog t 0.15 / t 0.3 | ≥ 70% | 74.8% / 86.2% |
+| Grey ramp at E 0, 0.25, 0.5, 0.75, 1: largest 8-column step | ≤ 2× mean, never falling | 1.25× to 1.29×, never falling |
+| Flat hazy noise, dark region (luma / perceptual / red−green) | ≤ 1.5× | 1.36–1.44 / 1.35–1.37 / 0.83–1.22 |
+| Flat hazy noise, bright region | ≤ 1.5× | 1.31–1.33 / 1.21–1.24 / 0.89–0.91 |
+| Noise on texture | grows no more than the texture | passes |
+| Noisy photo, haze cleared | ≥ 60% and ≥ 0.75× clean | 63.8–72.0% (clean 72.4–88.0%) |
+| JPEG q0.3 sky blockiness before / after Dehaze +100 | cut ≥ 60% | 0.50 → 0.07 / 1.36 → 0.12 levels |
+| Texture moved by block smoothing | < 0.5 levels | 0.03 levels |
+| Camera-quality JPEG (q95) moved | < 0.3 levels | 0.17 levels |
+| Sharp edge, dark against light, flat sides (EdgeRimTest) | rim < 4 levels | 2.9 levels (was 7.4 before the noise fix) |
+| Grain on a flat pale wall (DehazeByRegionTest) | evidence < 0.05 | passes (0.85 without the noise fix) |
+
+Phone timings come from self-test case ENG-06 (haze analysis, block search at 12 MP, full-size
+develop with and without smoothing, preview develop) on the next phone run.

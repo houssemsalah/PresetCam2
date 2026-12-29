@@ -25,4 +25,18 @@ class DevelopSelfCheckTest {
             assertFalse("$name leaves the test picture as it is", r.passed)
         }
     }
+
+    @Test
+    fun theDeblockCaseSmoothsItsSkyAndLeavesItsStripes() {
+        // The GPU's pass 0 is only checked if the case gives it work: the grid must change the sky.
+        val analysis = DevelopSelfCheck.deblockAnalysis()
+        val smoothed = DevelopSelfCheck.deblockReference(analysis)
+        val plain = DevelopSelfCheck.deblockReference(analysis, blocks = false)
+        val w = DevelopSelfCheck.WIDTH
+        var skyMoved = 0
+        var stripesMoved = 0
+        for (i in smoothed.indices) if (smoothed[i] != plain[i]) if (i / w < 56) skyMoved++ else stripesMoved++
+        assertTrue("sky pixels moved: $skyMoved", skyMoved > 56 * w / 3)
+        assertTrue("stripe pixels moved: $stripesMoved", stripesMoved <= w)
+    }
 }

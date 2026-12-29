@@ -438,6 +438,14 @@ interface EngineProbe {
 
     /** Encodes [w] x [h] pixels as [format] at [quality] and decodes them again. */
     suspend fun encode(source: Picture, format: String, quality: Int): Encoded?
+
+    /**
+     * Dehaze +100 timings in ms on a [w] x [h] photo saved as a JPEG: "analysis" (the haze
+     * analysis of the preview), "detect" (finding the JPEG block grid at full size), "full" (the
+     * full-size develop with block smoothing), "full_no_blocks" (the same photo never compressed,
+     * so no smoothing runs) and "preview" (a 1440 x 1080 develop). Empty where it can't be run.
+     */
+    suspend fun dehazeTimed(w: Int, h: Int): Map<String, Long> = emptyMap()
 }
 
 data class Encoded(val bytes: Long, val encodeMs: Long, val decodeMs: Long, val decoded: IntArray?)
@@ -456,7 +464,7 @@ object EngineCases {
 
     suspend fun run(case: TestCase, probe: EngineProbe, chart: Picture, photo: Picture?): CaseOutcome = when (case.exec) {
         CaseExec.ENGINE_GPU -> gpu(probe, chart)
-        CaseExec.ENGINE_LARGE -> large(probe)
+        CaseExec.ENGINE_LARGE -> if (case.params["dehaze"] == "true") dehaze(probe) else large(probe)
         CaseExec.ENGINE_REPEAT -> if (case.params["preview"] == "true") preview(probe) else repeat(probe, chart)
         CaseExec.ENGINE_MEMORY -> memory(probe)
         CaseExec.EXPORT_FORMAT -> export(case, probe, photo ?: chart)
@@ -489,6 +497,24 @@ object EngineCases {
         val grew = (probe.usedMemory() - before) / 1_048_576.0
         val j = Verdicts.timing("12 MP develop", ms.toDouble(), 2500.0, 5000.0, Severity.P1)
         return CaseOutcome(j.copy(metrics = j.metrics + ("memory_growth_mb" to grew), remarks = j.remarks + "Memory grew by %.0f MB".format(Locale.US, grew)), mapOf("develop_12mp" to ms))
+    }
+
+    /** ENG-06: Dehaze +100 at full size on a JPEG, step by step (1.23.28 supervisor's bar). */
+    private suspend fun dehaze(probe: EngineProbe): CaseOutcome {
+        val t = probe.dehazeTimed(4000, 3000)
+        val full = t["full"] ?: return CaseOutcome(Verdicts.timing("Dehaze +100 at 12 MP", Double.NaN, 3000.0, 6000.0, Severity.P2))
+        val j = Verdicts.timing("Dehaze +100 at 12 MP with JPEG block smoothing", full.toDouble(), 3000.0, 6000.0, Severity.P2)
+        val smoothing = t["full_no_blocks"]?.let { full - it }
+        val remarks = listOfNotNull(
+            t["analysis"]?.let { "Haze analysis of the preview: $it ms" },
+            t["detect"]?.let { "Finding the JPEG block grid at 12 MP: $it ms" },
+            smoothing?.let { "Block smoothing and grid search add $it ms to the full-size develop" },
+            t["preview"]?.let { "Preview develop at 1440 x 1080: $it ms" },
+        )
+        return CaseOutcome(
+            j.copy(metrics = j.metrics + t.mapValues { it.value.toDouble() }, remarks = j.remarks + remarks),
+            t,
+        )
     }
 
     private suspend fun repeat(probe: EngineProbe, chart: Picture): CaseOutcome {

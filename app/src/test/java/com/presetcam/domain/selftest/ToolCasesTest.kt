@@ -136,4 +136,18 @@ class ToolCasesTest {
         assertEquals(CaseStatus.WARN, gpu.judgement.status)
         assertEquals(DevelopParam.EXPOSURE, DevelopParam.valueOf("EXPOSURE"))
     }
+
+    @Test
+    fun dehazeSpeedCaseReportsEveryStep() = runBlocking {
+        val probe = object : EngineProbe by CpuProbe {
+            override suspend fun dehazeTimed(w: Int, h: Int) =
+                mapOf("analysis" to 40L, "detect" to 30L, "full" to 2100L, "full_no_blocks" to 1900L, "preview" to 90L)
+        }
+        val out = EngineCases.run(plan.first { it.id == "ENG-06" }, probe, chart, null)
+        assertEquals(CaseStatus.PASS, out.judgement.status)
+        assertEquals(2100L, out.timingsMs["full"])
+        assertTrue(out.judgement.remarks.toString(), out.judgement.remarks.any { "add 200 ms" in it })
+        // A probe that can't time it skips the case rather than failing it.
+        assertEquals(CaseStatus.SKIP, EngineCases.run(plan.first { it.id == "ENG-06" }, CpuProbe, chart, null).judgement.status)
+    }
 }

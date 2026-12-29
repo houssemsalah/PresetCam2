@@ -45,8 +45,12 @@ internal class DevelopGpu private constructor(
     private var noiseH = 0
     private var noiseV = 0
     private var decode = 0
+    private var deblockH = 0
+    private var deblockV = 0
     private var blurH = 0
     private var blurV = 0
+    private var blurRgbH = 0
+    private var blurRgbV = 0
     private var main = 0
     private var vao = 0
     private var fbo = 0
@@ -58,11 +62,14 @@ internal class DevelopGpu private constructor(
     private var linTex = 0
     private var blurHTex = 0
     private var blurTex = 0
+    private var hazeRgbHTex = 0
+    private var hazeRgbTex = 0
     private var outTex = 0
     private var outW = 0
     private var outH = 0
     private var guideTex = 0
     private var hazeTex = 0
+    private var skyTex = 0
     private var edgeTex = 0
     private var curveTex = 0
     private var curveKey: CurveParts? = null
@@ -137,9 +144,12 @@ internal class DevelopGpu private constructor(
             srcKey = key
             detailKey = null
         }
-        val dKey = listOf(u.detailKey, u.nrOn, u.texture != 0f, u.sharpen > 0f)
+        // Dehaze turned on needs its base blurs too: without it in the key, moving Dehaze up from 0
+        // left them as the plain pixel, so its detail and noise caps saw no detail until another
+        // detail setting changed.
+        val dKey = listOf(u.detailKey, u.nrOn, u.texture != 0f, u.sharpen > 0f, u.dehaze > 0f, u.deblock, if (u.deblock) originX else 0, if (u.deblock) originY else 0)
         if (dKey != detailKey) {
-            detailPasses(u, w, h)
+            detailPasses(u, w, h, originX, originY)
             detailKey = dKey
         }
         if (analysis !== analysisKey) {
@@ -163,8 +173,10 @@ internal class DevelopGpu private constructor(
         bind(main, "uBlur", 1, blurTex)
         bind(main, "uGuide", 2, guideTex)
         bind(main, "uHaze", 3, hazeTex)
+        bind(main, "uSky", 6, skyTex)
         bind(main, "uCurve", 4, curveTex)
         bind(main, "uEdge", 5, edgeTex)
+        bind(main, "uHazeRgb", 7, hazeRgbTex)
         set(main, DevelopShaders.mainUniforms(u, analysis, w, h, originX, originY, coreLeft, coreTop))
         draw()
 
@@ -186,18 +198,50 @@ internal class DevelopGpu private constructor(
         override fun hashCode(): Int = System.identityHashCode(bitmap) * 31 + generation
     }
 
-    private fun detailPasses(u: DevelopUniforms, w: Int, h: Int) {
+    /**
+     * Pass 0 ([Deblock]): returns the texture passes 1 and 2 read, [srcTex] when there is no grid
+     * to smooth. Its two textures are ones that are only written after pass 2 ([hazeRgbHTex],
+     * [blurHTex]), so it needs no memory of its own.
+     */
+    private fun deblockPasses(u: DevelopUniforms, w: Int, h: Int, originX: Int, originY: Int): Int {
+        if (!u.deblock) return srcTex
+        var src = srcTex
+        GLES30.glViewport(0, 0, w, h)
+        val across = DevelopShaders.deblockUniforms(u, w, h, originX, originY, horizontal = true)
+        if (across != null) {
+            attach(hazeRgbHTex)
+            GLES30.glUseProgram(deblockH)
+            bind(deblockH, "uSrc", 0, src)
+            set(deblockH, across)
+            draw()
+            src = hazeRgbHTex
+        }
+        val down = DevelopShaders.deblockUniforms(u, w, h, originX, originY, horizontal = false)
+        if (down != null) {
+            attach(blurHTex)
+            GLES30.glUseProgram(deblockV)
+            bind(deblockV, "uSrc", 0, src)
+            set(deblockV, down)
+            draw()
+            src = blurHTex
+        }
+        check("deblock")
+        return src
+    }
+
+    private fun detailPasses(u: DevelopUniforms, w: Int, h: Int, originX: Int, originY: Int) {
         val noise = DevelopShaders.noiseUniforms(u, w, h)
+        val src = deblockPasses(u, w, h, originX, originY)
         if (u.nrOn) {
             attach(yccTex)
             GLES30.glViewport(0, 0, w, h)
             GLES30.glUseProgram(noiseH)
-            bind(noiseH, "uSrc", 0, srcTex)
+            bind(noiseH, "uSrc", 0, src)
             set(noiseH, noise)
             draw()
             attach(linTex)
             GLES30.glUseProgram(noiseV)
-            bind(noiseV, "uSrc", 0, srcTex)
+            bind(noiseV, "uSrc", 0, src)
             bind(noiseV, "uYcc", 1, yccTex)
             set(noiseV, noise)
             draw()
@@ -205,7 +249,7 @@ internal class DevelopGpu private constructor(
             attach(linTex)
             GLES30.glViewport(0, 0, w, h)
             GLES30.glUseProgram(decode)
-            bind(decode, "uSrc", 0, srcTex)
+            bind(decode, "uSrc", 0, src)
             set(decode, noise)
             draw()
         }
@@ -220,6 +264,20 @@ internal class DevelopGpu private constructor(
             GLES30.glUseProgram(blurV)
             bind(blurV, "uBlurH", 0, blurHTex)
             set(blurV, blur)
+            draw()
+        }
+        if (u.dehaze > 0f) {
+            // Passes 3c and 3d: the neighbourhood's own colour, for Dehaze's colour-noise cap.
+            val blur = DevelopShaders.blurUniforms(u, w, h)
+            attach(hazeRgbHTex)
+            GLES30.glUseProgram(blurRgbH)
+            bind(blurRgbH, "uLin", 0, linTex)
+            set(blurRgbH, blur)
+            draw()
+            attach(hazeRgbTex)
+            GLES30.glUseProgram(blurRgbV)
+            bind(blurRgbV, "uHazeRgbH", 0, hazeRgbHTex)
+            set(blurRgbV, blur)
             draw()
         }
         check("detail passes")
@@ -259,8 +317,12 @@ internal class DevelopGpu private constructor(
         noiseH = link(DevelopShaders.NOISE_H)
         noiseV = link(DevelopShaders.NOISE_V_DECODE)
         decode = link(DevelopShaders.DECODE)
+        deblockH = link(DevelopShaders.DEBLOCK_H)
+        deblockV = link(DevelopShaders.DEBLOCK_V)
         blurH = link(DevelopShaders.BLUR_H)
         blurV = link(DevelopShaders.BLUR_V)
+        blurRgbH = link(DevelopShaders.BLUR_RGB_H)
+        blurRgbV = link(DevelopShaders.BLUR_RGB_V)
         main = link(DevelopShaders.MAIN)
         val ids = IntArray(1)
         GLES30.glGenVertexArrays(1, ids, 0)
@@ -283,12 +345,14 @@ internal class DevelopGpu private constructor(
         if (w <= regionW && h <= regionH && srcTex != 0) return
         val tw = max(w, regionW)
         val th = max(h, regionH)
-        deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex)
+        deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, hazeRgbHTex, hazeRgbTex)
         srcTex = texture(GLES30.GL_RGBA8, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, tw, th)
         yccTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
         linTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
         blurHTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
         blurTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
+        hazeRgbHTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
+        hazeRgbTex = texture(GLES30.GL_RGBA16F, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, tw, th)
         regionW = tw
         regionH = th
         srcKey = null
@@ -325,10 +389,11 @@ internal class DevelopGpu private constructor(
     }
 
     private fun uploadAnalysis(a: DevelopAnalysis) {
-        deleteTextures(guideTex, hazeTex, edgeTex)
+        deleteTextures(guideTex, hazeTex, edgeTex, skyTex)
         val guide = DevelopShaders.guideTexels(a)
         guideTex = texture(GLES30.GL_RGBA32F, GLES30.GL_RGBA, GLES30.GL_FLOAT, a.toneA.width, a.toneA.height, floats(guide))
-        hazeTex = texture(GLES30.GL_R32F, GLES30.GL_RED, GLES30.GL_FLOAT, a.haze.width, a.haze.height, floats(a.haze.values))
+        hazeTex = texture(GLES30.GL_RGBA32F, GLES30.GL_RGBA, GLES30.GL_FLOAT, a.haze.width, a.haze.height, floats(DevelopShaders.hazeTexels(a)))
+        skyTex = texture(GLES30.GL_RG32F, GLES30.GL_RG, GLES30.GL_FLOAT, a.haze.width, a.haze.height, floats(DevelopShaders.skyTexels(a)))
         edgeTex = texture(GLES30.GL_R32F, GLES30.GL_RED, GLES30.GL_FLOAT, a.clarityEdge.width, a.clarityEdge.height, floats(a.clarityEdge.values))
         check("upload analysis")
     }
@@ -402,7 +467,7 @@ internal class DevelopGpu private constructor(
      */
     private fun uniformReadback(uniforms: List<GlUniform>): String {
         val wrong = ArrayList<String>()
-        val samplers = listOf("uLin" to 0, "uBlur" to 1, "uGuide" to 2, "uHaze" to 3, "uCurve" to 4, "uEdge" to 5)
+        val samplers = listOf("uLin" to 0, "uBlur" to 1, "uGuide" to 2, "uHaze" to 3, "uCurve" to 4, "uEdge" to 5, "uSky" to 6, "uHazeRgb" to 7)
         val f = FloatArray(16)
         val i = IntArray(16)
         for ((name, unit) in samplers) {
@@ -494,8 +559,8 @@ internal class DevelopGpu private constructor(
     private fun releaseGl() {
         if (display == EGL14.EGL_NO_DISPLAY) return
         runCatching {
-            deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, outTex, guideTex, hazeTex, edgeTex, curveTex)
-            listOf(noiseH, noiseV, decode, blurH, blurV, main).filter { it != 0 }.forEach { GLES30.glDeleteProgram(it) }
+            deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, hazeRgbHTex, hazeRgbTex, outTex, guideTex, hazeTex, edgeTex, skyTex, curveTex)
+            listOf(noiseH, noiseV, decode, deblockH, deblockV, blurH, blurV, blurRgbH, blurRgbV, main).filter { it != 0 }.forEach { GLES30.glDeleteProgram(it) }
             if (fbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
             if (vao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
         }
@@ -508,12 +573,14 @@ internal class DevelopGpu private constructor(
 
     /** Frees the region textures (they are rebuilt on the next call), keeping the shaders. */
     suspend fun trim() = withContext(dispatcher) {
-        deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, outTex)
+        deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, hazeRgbHTex, hazeRgbTex, outTex)
         srcTex = 0
         yccTex = 0
         linTex = 0
         blurHTex = 0
         blurTex = 0
+        hazeRgbHTex = 0
+        hazeRgbTex = 0
         outTex = 0
         regionW = 0
         regionH = 0
@@ -612,6 +679,20 @@ internal class DevelopGpu private constructor(
                 "; kernel uniforms at defaults: $uniforms"
         }
 
+        /** The JPEG block smoothing case ([DevelopSelfCheck.deblockFrame]): null when the GPU matches. */
+        private fun deblockFailure(gpu: DevelopGpu): String? {
+            val pixels = DevelopSelfCheck.deblockPixels()
+            val bitmap = Bitmap.createBitmap(pixels, DevelopSelfCheck.WIDTH, DevelopSelfCheck.HEIGHT, Bitmap.Config.ARGB_8888)
+            return try {
+                val analysis = DevelopSelfCheck.deblockAnalysis()
+                val u = DevelopUniforms(DevelopSelfCheck.deblockSettings, DevelopSelfCheck.deblockFrame)
+                val r = DevelopSelfCheck.compare(DevelopSelfCheck.deblockReference(analysis), gpu.developPixels(bitmap, u, analysis))
+                if (r.passed) null else "deblock ${"%.2f".format(r.farShare * 100)}% off, worst ${r.worst}"
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
         suspend fun create(): Setup {
             val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "develop-gpu") }
             val dispatcher = executor.asCoroutineDispatcher()
@@ -635,7 +716,7 @@ internal class DevelopGpu private constructor(
                             gpu.developPixels(bitmap, DevelopUniforms(settings, DevelopSelfCheck.frame), analysis),
                         )
                         if (r.passed) null else "$name ${"%.2f".format(r.farShare * 100)}% off, worst ${r.worst}"
-                    }
+                    } ?: if (!result.passed) null else deblockFailure(gpu)
                     // On a mismatch, find where it comes from while the GL context and the test image still
                     // exist: each slider alone, and the shader built without one stage at a time.
                     val diagnosis = when {

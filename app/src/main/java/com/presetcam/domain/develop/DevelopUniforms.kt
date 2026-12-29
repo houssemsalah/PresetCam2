@@ -19,6 +19,8 @@ data class DevelopFrame(
     val photoHeight: Float,
     /** The part of the photo the vignette frames: the crop once one is set (R-030). */
     val vignette: VignetteWindow = VignetteWindow.full(photoWidth, photoHeight),
+    /** The JPEG block grid of the photo's own pixels, when [Deblock] is to smooth it (frame scale 1, Dehaze on). */
+    val blocks: BlockGrid? = null,
 ) {
     init {
         require(scale > 0f && photoWidth > 0f && photoHeight > 0f) { "Bad develop frame" }
@@ -200,6 +202,12 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
      * sensor noise, which Texture +100 used to turn into grain.
      */
     val textureFineKernel: BlurKernel = BlurKernel.gaussian(max(TEXTURE_FINE * textureSigma, 0.6f))
+    /**
+     * Dehaze's base scale: the blur that splits the photo's large tones, which Dehaze clears in
+     * full, from noise-sized detail, which it lifts no more than the noise ceiling
+     * ([DevelopKernel.capDetail]). Measured in the photo's own pixels, where its noise lives.
+     */
+    val dehazeKernel: BlurKernel = BlurKernel.gaussian(max(DEHAZE_BASE_SIGMA * frame.scale, 0.8f).coerceAtMost(8f))
     val sharpenKernel: BlurKernel = BlurKernel.gaussian(max(eff[DevelopParam.SHARPEN_RADIUS] * frame.scale, 0.6f))
 
     /** Exposure's gain on perceptual brightness, to move the photo's own white level with it. */
@@ -245,8 +253,15 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
         frame, lumaNoise, colorNoise, lumaRange, chromaRange, eff[DevelopParam.SHARPEN_RADIUS],
     )
 
+    /**
+     * JPEG block steps are smoothed first ([Deblock]): only with Dehaze on, which is what lifts
+     * them into view, and only in the photo's own pixels, where the blocks are.
+     */
+    val deblock: Boolean = dehaze > 0f && kotlin.math.abs(frame.scale - 1f) < DEBLOCK_SCALE_TOLERANCE && frame.blocks?.any == true
+
     /** Rows and columns of context a tile needs on each side. */
-    val pad: Int = max(lumaKernel.extent, chromaKernel.extent) + max(textureKernel.extent, sharpenKernel.extent) + 2
+    val pad: Int = max(lumaKernel.extent, chromaKernel.extent) + maxOf(textureKernel.extent, sharpenKernel.extent, dehazeKernel.extent) + 2 +
+        if (deblock) Deblock.REACH else 0
 
     private fun gradeZone(z: GradeZone): FloatArray {
         val sat = n(z.saturationParam)
@@ -275,6 +290,12 @@ class DevelopUniforms(val settings: DevelopSettings, val frame: DevelopFrame, va
         val IDENTITY: FloatArray = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
 
         const val TEXTURE_RADIUS: Float = 0.0012f
+
+        /** [dehazeKernel]'s sigma in full-size photo pixels: noise to 1/8 of its size. */
+        const val DEHAZE_BASE_SIGMA: Float = 4f
+
+        /** How near 1 the frame scale must be for the photo's own pixels, and so its blocks, to be what is developed. */
+        const val DEBLOCK_SCALE_TOLERANCE: Float = 1e-3f
 
         /** [textureFineKernel]'s size as a share of Texture's own blur. */
         const val TEXTURE_FINE: Float = 0.3f

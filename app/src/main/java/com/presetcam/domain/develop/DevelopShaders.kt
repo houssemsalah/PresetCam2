@@ -20,10 +20,13 @@ class GlUniform(val name: String, val kind: Kind, val floats: FloatArray = FLOAT
  * same constants (written in from the Kotlin ones, so they can't drift), same edge handling.
  *
  * Passes, all on images in pixel coordinates (row 0 is the top row of the image):
+ * 0. [DEBLOCK_H], [DEBLOCK_V] (Dehaze at full size on a JPEG with a block grid only): [Deblock]'s
+ *    smoothing of block steps, in encoded colour; passes 1 and 2 then read its result.
  * 1. [NOISE_H]: horizontal edge-aware noise filter on encoded luma and colour difference.
  * 2. [NOISE_V_DECODE] (or [DECODE] when noise reduction is off): vertical filter, blend with the
  *    original, decode to linear light; alpha holds perceptual luminance.
  * 3. [BLUR_H], [BLUR_V]: the texture and sharpening blurs of perceptual luminance (R and G).
+ *    [BLUR_RGB_H], [BLUR_RGB_V] (Dehaze only): the linear colour blurred to Dehaze's base scale.
  * 4. [MAIN]: [DevelopKernel] per pixel, rounded to 8 bits with dither.
  *
  * Passes 1 to 3 only depend on [DevelopUniforms.detailKey], so moving a tone or colour slider
@@ -128,6 +131,54 @@ void main() {
 }
 """
 
+    private val DEBLOCK_BODY = """
+uniform sampler2D uSrc;
+uniform int uOffset;
+const float DB_STEP_MAX = ${f(Deblock.STEP_MAX_LEVELS / 255f)};
+const float DB_FLAT_MAX = ${f(Deblock.FLAT_MAX_LEVELS / 255f)};
+float dbStep(float a, float b, float c, float d) { return clamp((c - b) - ((b - a) + (d - c)) * 0.5, -DB_STEP_MAX, DB_STEP_MAX); }
+out vec4 outColor;
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    vec3 c = texelFetch(uSrc, p, 0).rgb;
+    int coord = HORIZONTAL ? p.x : p.y;
+    int size = HORIZONTAL ? uSize.x : uSize.y;
+    int j = (coord + uOffset + ${Deblock.BLOCK / 2}) % ${Deblock.BLOCK} - ${Deblock.BLOCK / 2};
+    int e = coord - j;
+    if (e - 2 >= 0 && e + 1 <= size - 1) {
+        ivec2 d = HORIZONTAL ? ivec2(1, 0) : ivec2(0, 1);
+        ivec2 q = HORIZONTAL ? ivec2(e, p.y) : ivec2(p.x, e);
+        vec3 p1 = texelFetch(uSrc, q - 2 * d, 0).rgb;
+        vec3 p0 = texelFetch(uSrc, q - d, 0).rgb;
+        vec3 q0 = texelFetch(uSrc, q, 0).rgb;
+        vec3 q1 = texelFetch(uSrc, q + d, 0).rgb;
+        float lp1 = lum(p1);
+        float lp0 = lum(p0);
+        float lq0 = lum(q0);
+        float lq1 = lum(q1);
+        float sp = lp0 - lp1;
+        float sq = lq1 - lq0;
+        float dl = (lq0 - lp0) - (sp + sq) * 0.5;
+        float w = (1.0 - sstep(DB_STEP_MAX * 0.5, DB_STEP_MAX, abs(dl))) * (1.0 - sstep(DB_FLAT_MAX * 0.5, DB_FLAT_MAX, max(abs(sp), abs(sq))));
+        if (w > 0.0) {
+            float ramp = w * ((float(j) + 0.5) / ${f(Deblock.BLOCK.toFloat())} + 0.5 - (j >= 0 ? 1.0 : 0.0));
+            c += ramp * vec3(dbStep(p1.r, p0.r, q0.r, q1.r), dbStep(p1.g, p0.g, q0.g, q1.g), dbStep(p1.b, p0.b, q0.b, q1.b));
+        }
+    }
+    outColor = vec4(c, 1.0);
+}
+"""
+
+    /** Pass 0a: [Deblock] across the block edges between columns. */
+    val DEBLOCK_H: String = HEADER + """
+#define HORIZONTAL true
+""" + DEBLOCK_BODY
+
+    /** Pass 0b: [Deblock] across the block edges between rows, on pass 0a's result. */
+    val DEBLOCK_V: String = HEADER + """
+#define HORIZONTAL false
+""" + DEBLOCK_BODY
+
     /** Pass 1: horizontal noise filter from the sRGB source to (Y, Cb, Cr) in a float texture. */
     val NOISE_H: String = HEADER + """
 #define HORIZONTAL true
@@ -172,12 +223,17 @@ uniform int uFineStride;
 uniform float uTexW[${BlurKernel.MAX_TAPS + 1}];
 uniform float uShW[${BlurKernel.MAX_TAPS + 1}];
 uniform float uFineW[${BlurKernel.MAX_TAPS + 1}];
+uniform int uHzOn;
+uniform int uHzTaps;
+uniform int uHzStride;
+uniform float uHzW[${BlurKernel.MAX_TAPS + 1}];
 out vec4 outColor;
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     float tex = valueAt(p).x;
     float sh = valueAt(p).y;
     float fine = valueAt(p).z;
+    float hz = valueAt(p).w;
     if (uTexOn == 1) {
         float sum = uTexW[0] * tex;
         for (int t = 1; t <= uTexTaps; t++) {
@@ -202,23 +258,61 @@ void main() {
         }
         fine = sum;
     }
-    outColor = vec4(tex, sh, fine, 0.0);
+    if (uHzOn == 1) {
+        float sum = uHzW[0] * hz;
+        for (int t = 1; t <= uHzTaps; t++) {
+            int d = t * uHzStride;
+            sum += uHzW[t] * (valueAt(at(p, -d, HORIZONTAL)).w + valueAt(at(p, d, HORIZONTAL)).w);
+        }
+        hz = sum;
+    }
+    outColor = vec4(tex, sh, fine, hz);
 }
 """
 
-    /** Pass 3a: horizontal blurs of perceptual luminance (alpha of the decoded image). */
+    /** Pass 3a: horizontal blurs of perceptual luminance (alpha of the decoded image): Texture's (R), Sharpen's (G), Texture's fine band (B) and Dehaze's base (A). */
     val BLUR_H: String = HEADER + """
 #define HORIZONTAL true
 uniform sampler2D uLin;
-vec3 valueAt(ivec2 p) { float v = texelFetch(uLin, p, 0).a; return vec3(v, v, v); }
+vec4 valueAt(ivec2 p) { float v = texelFetch(uLin, p, 0).a; return vec4(v, v, v, v); }
 """ + BLUR_BODY
 
     /** Pass 3b: vertical blurs. */
     val BLUR_V: String = HEADER + """
 #define HORIZONTAL false
 uniform sampler2D uBlurH;
-vec3 valueAt(ivec2 p) { return texelFetch(uBlurH, p, 0).rgb; }
+vec4 valueAt(ivec2 p) { return texelFetch(uBlurH, p, 0); }
 """ + BLUR_BODY
+
+    private val BLUR_RGB_BODY = """
+uniform int uHzTaps;
+uniform int uHzStride;
+uniform float uHzW[${BlurKernel.MAX_TAPS + 1}];
+out vec4 outColor;
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    vec3 sum = uHzW[0] * valueAt(p);
+    for (int t = 1; t <= uHzTaps; t++) {
+        int d = t * uHzStride;
+        sum += uHzW[t] * (valueAt(at(p, -d, HORIZONTAL)) + valueAt(at(p, d, HORIZONTAL)));
+    }
+    outColor = vec4(sum, 1.0);
+}
+"""
+
+    /** Pass 3c: horizontal blur of the linear colour at Dehaze's base scale, the neighbourhood's own colour. */
+    val BLUR_RGB_H: String = HEADER + """
+#define HORIZONTAL true
+uniform sampler2D uLin;
+vec3 valueAt(ivec2 p) { return texelFetch(uLin, p, 0).rgb; }
+""" + BLUR_RGB_BODY
+
+    /** Pass 3d: its vertical blur. */
+    val BLUR_RGB_V: String = HEADER + """
+#define HORIZONTAL false
+uniform sampler2D uHazeRgbH;
+vec3 valueAt(ivec2 p) { return texelFetch(uHazeRgbH, p, 0).rgb; }
+""" + BLUR_RGB_BODY
 
     /** Pass 4: the develop kernel. Mirrors [DevelopKernel.develop] and [DevelopKernel.quantize]. */
     /**
@@ -396,6 +490,24 @@ const float DEHAZE_VEIL_MAX = ${f(DevelopKernel.DEHAZE_VEIL_MAX)};
 const float DEHAZE_COLOUR_SHARE = ${f(DevelopKernel.DEHAZE_COLOUR_SHARE)};
 const float DH_GAMMA = ${f(DevelopKernel.GAMMA)};
 const float DH_INV_GAMMA = ${f(DevelopKernel.INV_GAMMA)};
+const float DEHAZE_CLEAR_DARK = ${f(DevelopKernel.DEHAZE_CLEAR_DARK)};
+const float DEHAZE_T_MIN = ${f(DevelopKernel.DEHAZE_T_MIN)};
+const float DEHAZE_MODEL_SOFT = ${f(DevelopKernel.DEHAZE_MODEL_SOFT)};
+const float DEHAZE_KNEE = ${f(DevelopKernel.DEHAZE_KNEE)};
+const float DEHAZE_SKIN_HAZE_LOW = ${f(DevelopKernel.DEHAZE_SKIN_HAZE_LOW)};
+const float DEHAZE_SKIN_HAZE_HIGH = ${f(DevelopKernel.DEHAZE_SKIN_HAZE_HIGH)};
+const float DEHAZE_DETAIL_LOW = ${f(DevelopKernel.DEHAZE_DETAIL_LOW)};
+const float DEHAZE_DETAIL_HIGH = ${f(DevelopKernel.DEHAZE_DETAIL_HIGH)};
+const float DEHAZE_DETAIL_BUDGET = ${f(DevelopKernel.DEHAZE_DETAIL_BUDGET)};
+const float DEHAZE_DETAIL_GAIN_MIN = ${f(DevelopKernel.DEHAZE_DETAIL_GAIN_MIN)};
+const float DEHAZE_STEP = ${f(DevelopKernel.DEHAZE_STEP)};
+const float DEHAZE_COLOUR_LOW = ${f(DevelopKernel.DEHAZE_COLOUR_LOW)};
+const float DEHAZE_COLOUR_HIGH = ${f(DevelopKernel.DEHAZE_COLOUR_HIGH)};
+const float DEHAZE_COLOUR_NOISE = ${f(DevelopKernel.DEHAZE_COLOUR_NOISE)};
+const float DEHAZE_COLOUR_P_MIN = ${f(DevelopKernel.DEHAZE_COLOUR_P_MIN)};
+const float DETAIL_EPS = ${f(DevelopKernel.DETAIL_EPS)};
+const float SKY_MATTE_LO = ${f(DevelopAnalysis.SKY_MATTE_LO)};
+const float SKY_MATTE_HI = ${f(DevelopAnalysis.SKY_MATTE_HI)};
 const float GRAIN_STRENGTH = ${f(DevelopKernel.GRAIN_STRENGTH)};
 const float DITHER = ${f(DevelopKernel.DITHER)};
 const float WHITES_LIFT = ${f(DevelopKernel.WHITES_LIFT)};
@@ -411,7 +523,9 @@ uniform sampler2D uLin;
 uniform sampler2D uBlur;
 uniform sampler2D uGuide;
 uniform sampler2D uHaze;
+uniform sampler2D uSky;
 uniform sampler2D uEdge;
+uniform sampler2D uHazeRgb;
 uniform ivec2 uOrigin;
 uniform ivec2 uCore;
 uniform float uScale;
@@ -420,6 +534,13 @@ uniform vec2 uGuideCells;
 uniform vec2 uHazeCells;
 uniform vec3 uAir;
 uniform float uVeil;
+uniform vec3 uClearAir;
+uniform float uPeak;
+uniform float uSkinAir;
+uniform float uDehazeGain;
+uniform float uNoiseGain;
+uniform float uBaseShare;
+uniform float uSigmaBins[8];
 uniform float uTopNow;
 
 uniform int uWbOn;
@@ -508,6 +629,7 @@ float valueNoise(float x, float y) {
 
 ${bilinearFor("guideAt", "uGuide")}
 ${bilinearFor("hazeAt", "uHaze")}
+${bilinearFor("skyMatteAt", "uSky")}
 ${bilinearFor("edgeAt", "uEdge")}
 
 // tanh(x) on some GPUs is (e^2x - 1) / (e^2x + 1), which turns into inf / inf, NaN and then black
@@ -605,22 +727,151 @@ float clearHaze(float y, float g, float b, float k) {
     return pow(max(softMax(mix(depth, level, k), p * DEHAZE_SHADOW_KEEP, DEHAZE_SOFT) / softMax(1.0, DEHAZE_SHADOW_KEEP, DEHAZE_SOFT), 0.0), DH_GAMMA);
 }
 
-vec3 dehaze(float a, float t0, float skin, vec3 c) {
-    float y = lum(c);
+float hazeFloor(float a, float veil) {
+    float s = clamp(a, 0.0, 1.0);
+    return s * (2.0 - s) * DEHAZE_FLOOR * pow(max(veil, 0.0), DH_GAMMA);
+}
+
+float airMin(vec3 air) { return max(min(air.r, min(air.g, air.b)), 0.05); }
+
+float veilShare(float veil, vec3 air) { return srgbToLinear(clamp(veil, 0.0, 1.0)) / airMin(air); }
+
+float modelTransmission(float s, float veil) {
+    float d = veilShare(veil, uClearAir);
+    float d0 = min(min(srgbToLinear(clamp(uVeil, 0.0, 1.0)), DEHAZE_CLEAR_DARK) / airMin(uClearAir), 0.5);
+    float t = clamp((1.0 - d) / (1.0 - d0), 0.0, 1.0);
+    return max(1.0 - clamp(s, 0.0, 1.0) * (1.0 - t), max(DEHAZE_T_MIN, 1.0 / max(uDehazeGain, 1.0)));
+}
+
+float clearByModel(float v, float air, float ta) {
+    if (ta >= 1.0) return v;
+    float haze = air * (1.0 - ta);
+    float j = softMax((v - haze) / ta, 0.0, DEHAZE_MODEL_SOFT);
+    float top = softMax((max(uPeak, air) - haze) / ta, 0.0, DEHAZE_MODEL_SOFT);
+    if (top <= 1.0) return j;
+    float knee = min(DEHAZE_KNEE, max(0.0, 2.0 - top));
+    if (j <= knee) return j;
+    if (j >= top) return 1.0 + (j - top);
+    float x = (j - knee) / (top - knee);
+    float m = (top - knee) / (1.0 - knee);
+    return knee + (1.0 - knee) * (1.0 - pow(1.0 - x, m));
+}
+
+vec3 clearColour(vec3 c, vec3 full, float kl, float kf, float m, float e, float ta) {
+    vec3 lumOnly = c * kl;
+    vec3 v = lumOnly + (full * kf - lumOnly) * m;
+    vec3 curve = clamp(v, lumOnly * (1.0 - DEHAZE_COLOUR), lumOnly * (1.0 + DEHAZE_COLOUR));
+    if (e > 0.0) {
+        vec3 model = vec3(clearByModel(c.r, uClearAir.r, ta), clearByModel(c.g, uClearAir.g, ta), clearByModel(c.b, uClearAir.b, ta));
+        return curve + (model - curve) * e;
+    }
+    return curve;
+}
+
+float lumP(float y) { return pow(max(y, 0.0), DH_INV_GAMMA); }
+
+// Mirrors DevelopKernel.dehazeSigma: the noise where the photo's neighbourhood reads [p].
+float sigmaAt(float p) {
+    float x = clamp(clamp(p, 0.0, 1.0) * 8.0 - 0.5, 0.0, 7.0);
+    int k = min(int(x), 6);
+    return uSigmaBins[k] + (uSigmaBins[k + 1] - uSigmaBins[k]) * (x - float(k));
+}
+
+vec3 capDetail(vec3 c, vec3 b, float detail, float sigma, float gain) {
+    if (abs(detail) < DETAIL_EPS) return c;
+    float pc = lumP(lum(c));
+    float pb = lumP(lum(b));
+    float slope = (pc - pb) / detail;
+    if (slope <= gain) return c;
+    float keep = sstep(DEHAZE_DETAIL_LOW * sigma, DEHAZE_DETAIL_HIGH * sigma, abs(detail));
+    float target = pb + detail * (gain + (slope - gain) * keep);
+    float yc = lum(c);
+    if (yc <= MIN_LUM) return c;
+    return c * (pow(max(target, 0.0), DH_GAMMA) / yc);
+}
+
+// Mirrors DevelopKernel.capColour: [c0] and [b0] are the pixel's and the neighbourhood's colour before clearing.
+vec3 capColour(vec3 c, vec3 b, vec3 c0, vec3 b0, float sigma, float p) {
+    float yin = lum(c0);
+    float ybin = lum(b0);
+    float yo = lum(c);
+    float ybo = lum(b);
+    if (yin <= MIN_LUM || ybin <= MIN_LUM || yo <= MIN_LUM || ybo <= MIN_LUM) return c;
+    vec3 d = c0 / yin - b0 / ybin;
+    float din = length(d);
+    if (din < DETAIL_EPS) return c;
+    vec3 q = b / ybo;
+    vec3 e = c / yo - q;
+    float slope = length(e) / din;
+    float gain = max(DEHAZE_DETAIL_BUDGET / sigma, DEHAZE_DETAIL_GAIN_MIN);
+    if (slope <= gain) return c;
+    float noise = DEHAZE_COLOUR_NOISE * sigma / max(p, DEHAZE_COLOUR_P_MIN);
+    float keep = sstep(DEHAZE_COLOUR_LOW * noise, DEHAZE_COLOUR_HIGH * noise, din);
+    vec3 r = max(q + e * ((gain + (slope - gain) * keep) / slope), vec3(0.0));
+    float yr = lum(r);
+    if (yr <= MIN_LUM) return c;
+    return r * (yo / yr);
+}
+
+// Mirrors DevelopKernel.dehaze: [veil], [sky] and [e] are the region's floor, sky share and
+// evidence at this pixel, [shift] its neighbourhood's perceptual brightness over its own.
+vec3 dehaze(float a, float t0, float skin, vec3 c, float veil, float sky, float e, float shift, float near, vec3 nearC) {
     if (a > 0.0) {
-        float s = min(a, 1.0);
-        float g = s * (2.0 - s) * DEHAZE_FLOOR * pow(max(uVeil, 0.0), DH_GAMMA) * (1.0 - DEHAZE_SKIN_KEEP * skin);
-        float b = hazeBlack(a, t0) * (1.0 - uVeil);
-        float k = smoothstep(DEHAZE_CLEAR_VEIL, DEHAZE_HAZY_VEIL, uVeil);
+        float s = a * (1.0 - sky);
+        if (s <= 0.0) return c;
+        float y = lum(c);
+        float cv = uVeil + (veil - uVeil) * e;
+        float skinHere = skin;
+        if (skin > 0.0 && e > 0.0) {
+            float t1 = modelTransmission(s, veil);
+            vec3 j = vec3(clearByModel(c.r, uClearAir.r, t1), clearByModel(c.g, uClearAir.g, t1), clearByModel(c.b, uClearAir.b, t1));
+            skinHere = skin + (min(skin, skinWeight(j)) - skin) * e;
+        }
+        float hold = DEHAZE_SKIN_KEEP * skinHere * (1.0 - uSkinAir * e * sstep(DEHAZE_SKIN_HAZE_LOW, DEHAZE_SKIN_HAZE_HIGH, veilShare(veil, uClearAir)));
+        float g = hazeFloor(s, cv) * (1.0 - hold);
+        float b = hazeBlack(s, t0) * (1.0 - cv);
+        float k = sstep(DEHAZE_CLEAR_VEIL, DEHAZE_HAZY_VEIL, cv);
         float yd = clearHaze(y, g, b, k);
         vec3 full = vec3(clearHaze(c.r, g, b, k), clearHaze(c.g, g, b, k), clearHaze(c.b, g, b, k));
         float fy = lum(full);
         float kf = fy > MIN_LUM ? yd / fy : 0.0;
         float kl = y > MIN_LUM ? yd / y : 0.0;
-        float m = DEHAZE_COLOUR_SHARE * (1.0 - 0.8 * skin);
-        vec3 lumOnly = c * kl;
-        vec3 o = lumOnly + (full * kf - lumOnly) * m;
-        return clamp(o, lumOnly * (1.0 - DEHAZE_COLOUR), lumOnly * (1.0 + DEHAZE_COLOUR));
+        float m = DEHAZE_COLOUR_SHARE * (1.0 - 0.8 * skinHere);
+        float ta = e > 0.0 ? modelTransmission(s * (1.0 - hold), veil) : 1.0;
+        float yb = pow(max(lumP(y) + shift, 0.0), DH_GAMMA);
+        float share = y > MIN_LUM ? yb / y : 1.0;
+        float ny = lum(nearC);
+        bool hasNear = uDehaze > 0.0 && ny > MIN_LUM;
+        vec3 cb = hasNear ? max(nearC, vec3(0.0)) * (yb / ny) : c * share;
+        vec3 o = clearColour(c, full, kl, kf, m, e, ta);
+        if (uNoiseGain < 1.0e37 && y > MIN_LUM) {
+            vec3 cb0 = cb;
+            float ydb = clearHaze(yb, g, b, k);
+            vec3 fullB = vec3(clearHaze(cb.r, g, b, k), clearHaze(cb.g, g, b, k), clearHaze(cb.b, g, b, k));
+            float fyb = lum(fullB);
+            float kfb = fyb > MIN_LUM ? ydb / fyb : 0.0;
+            float klb = yb > MIN_LUM ? ydb / yb : 0.0;
+            vec3 bc = clearColour(cb, fullB, klb, kfb, m, e, ta);
+            // Mirrors DevelopKernel.dehaze: the base's own noise, lifted by its clearing slope,
+            // takes its share of the budget first.
+            float sg = sigmaAt(near);
+            float ng = max(DEHAZE_DETAIL_BUDGET / sg, DEHAZE_DETAIL_GAIN_MIN);
+            float dg = ng;
+            if (yb > MIN_LUM) {
+                float pbOut = lumP(lum(bc));
+                float ys = pow(lumP(yb) + DEHAZE_STEP, DH_GAMMA);
+                vec3 cs = cb0 * (ys / yb);
+                float yds = clearHaze(ys, g, b, k);
+                vec3 fullS = vec3(clearHaze(cs.r, g, b, k), clearHaze(cs.g, g, b, k), clearHaze(cs.b, g, b, k));
+                float fys = lum(fullS);
+                vec3 sc = clearColour(cs, fullS, ys > MIN_LUM ? yds / ys : 0.0, fys > MIN_LUM ? yds / fys : 0.0, m, e, ta);
+                float rb = max(lumP(lum(sc)) - pbOut, 0.0) / DEHAZE_STEP * uBaseShare;
+                dg = sqrt(max(ng * ng - rb * rb, 1.0));
+            }
+            o = capDetail(o, bc, lumP(y) - lumP(yb), sg, dg);
+            if (hasNear) o = capColour(o, bc, c, cb0, sigmaAt(near), near);
+        }
+        return o;
     }
     float cover = min(hazeBlack(a, t0) * DEHAZE_VEIL, DEHAZE_VEIL_MAX);
     vec3 p = pow(max(c, vec3(0.0)), vec3(DH_INV_GAMMA));
@@ -846,7 +1097,7 @@ void main() {
     ivec2 lp = ivec2(gl_FragCoord.xy) + uCore;
     ivec2 g = uOrigin + lp;
     vec4 base = texelFetch(uLin, lp, 0);
-    vec3 blurs = texelFetch(uBlur, lp, 0).rgb;
+    vec4 blurs = texelFetch(uBlur, lp, 0);
     float ip = base.a;
     float textureBlur = uTexture != 0.0 ? blurs.x : ip;
     float textureFine = uTexture != 0.0 ? blurs.z : ip;
@@ -877,7 +1128,15 @@ void main() {
     // the Android emulator's GLSL translator returned wrong values for these reads made inside a branch
     // (Highlights, Shadows, Clarity and Dehaze were off while the same reads outside one were exact).
     vec4 guideHere = guideAt(pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
-    float hazeHere = hazeAt(pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5).x;
+    vec4 hazeHere = hazeAt(pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5);
+    vec4 skyHere = skyMatteAt(pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5);
+    // The region's floor and sky are read off the photo's own pixel, before white balance and exposure.
+    float guideY = linearToSrgb(clamp(lum(base.rgb), 0.0, 1.0));
+    float veilHere = clamp(hazeHere.z * guideY + hazeHere.w, 0.0, 1.0);
+    float skyShare = sstep(SKY_MATTE_LO, SKY_MATTE_HI, skyHere.x * guideY + skyHere.y);
+    float hazeShift = (uDehaze > 0.0 ? blurs.w : ip) - ip;
+    // The neighbourhood's own colour at Dehaze's base scale (passes 3c and 3d), read outside any branch.
+    vec3 nearC = texelFetch(uHazeRgb, lp, 0).rgb;
     float edgeHere = edgeAt(pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5).x;
 
     vec3 c = base.rgb;
@@ -885,8 +1144,10 @@ void main() {
 #ifndef NO_EXPOSURE
     if (uWbOn == 1) {
         c = liftNegative(vec3(dot(uWb0, c), dot(uWb1, c), dot(uWb2, c)));
+        nearC = liftNegative(vec3(dot(uWb0, nearC), dot(uWb1, nearC), dot(uWb2, nearC)));
     }
     c *= uExpGain;
+    nearC *= uExpGain;
 #endif
 
     float skin = uNeedSkin == 1 ? skinWeight(c) : 0.0;
@@ -912,8 +1173,7 @@ void main() {
     // 2. Dehaze.
 #ifndef NO_DEHAZE
     if (uDehaze != 0.0) {
-        float t = hazeHere;
-        c = dehaze(uDehaze, t, skin, c);
+        c = dehaze(uDehaze, hazeHere.x, skin, c, veilHere, skyShare, clamp(hazeHere.y, 0.0, 1.0), hazeShift, ip + hazeShift, nearC);
     }
 #endif
 
@@ -1104,6 +1364,18 @@ vec4 $name(float gx, float gy) {
     private fun i1(name: String, v: Boolean) = i1(name, if (v) 1 else 0)
     private fun iv2(name: String, a: Int, b: Int) = GlUniform(name, GlUniform.Kind.IVEC2, ints = intArrayOf(a, b))
 
+    /**
+     * Uniforms for [DEBLOCK_H] ([horizontal]) or [DEBLOCK_V] on a region [width]×[height] whose
+     * pixel (0, 0) is pixel ([originX], [originY]) of the photo; null when that axis has no grid.
+     */
+    fun deblockUniforms(u: DevelopUniforms, width: Int, height: Int, originX: Int, originY: Int, horizontal: Boolean): List<GlUniform>? {
+        val grid = u.frame.blocks ?: return null
+        val phase = if (horizontal) grid.phaseX else grid.phaseY
+        if (!u.deblock || phase < 0) return null
+        val offset = Math.floorMod((if (horizontal) originX else originY) - phase, Deblock.BLOCK)
+        return listOf(iv2("uSize", width, height), i1("uOffset", offset))
+    }
+
     /** Uniforms for [NOISE_H], [NOISE_V_DECODE] and [DECODE], on a region [width]×[height]. */
     fun noiseUniforms(u: DevelopUniforms, width: Int, height: Int): List<GlUniform> = listOf(
         iv2("uSize", width, height),
@@ -1135,10 +1407,14 @@ vec4 $name(float gx, float gy) {
         i1("uFineTaps", u.textureFineKernel.taps),
         i1("uFineStride", u.textureFineKernel.stride),
         arr("uFineW", u.textureFineKernel.weights),
+        i1("uHzOn", u.dehaze > 0f),
+        i1("uHzTaps", u.dehazeKernel.taps),
+        i1("uHzStride", u.dehazeKernel.stride),
+        arr("uHzW", u.dehazeKernel.weights),
     )
 
     /** Whether the blur passes have anything to do. */
-    fun needsBlur(u: DevelopUniforms): Boolean = u.texture != 0f || u.sharpen > 0f
+    fun needsBlur(u: DevelopUniforms): Boolean = u.texture != 0f || u.sharpen > 0f || u.dehaze > 0f
 
     /**
      * Uniforms for [MAIN]. The region is [width]×[height]; its pixel (0, 0) is pixel
@@ -1166,6 +1442,13 @@ vec4 $name(float gx, float gy) {
             v2("uHazeCells", a.hazeCellsX, a.hazeCellsY),
             v3("uAir", a.air[0], a.air[1], a.air[2]),
             fl("uVeil", a.veil),
+            v3("uClearAir", a.clearAir[0], a.clearAir[1], a.clearAir[2]),
+            fl("uPeak", a.peak),
+            fl("uSkinAir", a.skinAir),
+            fl("uDehazeGain", DevelopKernel.dehazeGain(a, u)),
+            fl("uNoiseGain", DevelopKernel.dehazeNoiseGain(a, u)),
+            fl("uBaseShare", DevelopKernel.baseNoiseShare(u.dehazeKernel)),
+            eight("uSigmaBins", DevelopKernel.dehazeSigmaBins(a, u)),
             fl("uTopNow", a.top * u.expGainP),
             i1("uWbOn", u.wbOn),
             v3("uWb0", w[0], w[1], w[2]),
@@ -1232,6 +1515,40 @@ vec4 $name(float gx, float gy) {
     }
 
     /** The guide planes packed for one RGBA float texture: tone A, tone B, clarity A, clarity B. */
+    /**
+     * The haze grid as RGBA texels for [MAIN]'s uHaze: the transmission, the evidence of haze, and
+     * the region floor's slope and offset ([DevelopAnalysis.veilAt]). Without regions the floor is
+     * the photo's own everywhere (slope 0, offset [DevelopAnalysis.veil]) and the evidence 0.
+     */
+    fun hazeTexels(a: DevelopAnalysis): FloatArray {
+        val n = a.haze.size
+        for (p in listOfNotNull(a.evidence, a.veilA, a.veilB)) require(p.size == n) { "haze planes must share the haze grid" }
+        val out = FloatArray(n * 4)
+        for (i in 0 until n) {
+            out[i * 4] = a.haze.values[i]
+            out[i * 4 + 1] = a.evidence?.values?.get(i) ?: 0f
+            val regions = a.veilA != null && a.veilB != null
+            out[i * 4 + 2] = if (regions) a.veilA!!.values[i] else 0f
+            out[i * 4 + 3] = if (regions) a.veilB!!.values[i] else a.veil
+        }
+        return out
+    }
+
+    /** The sky matte's slope and offset on the haze grid ([DevelopAnalysis.skyAt]) as RG texels; zero without a sky. */
+    fun skyTexels(a: DevelopAnalysis): FloatArray {
+        val n = a.haze.size
+        val sa = a.skyA
+        val sb = a.skyB
+        val out = FloatArray(n * 2)
+        if (sa == null || sb == null) return out
+        require(sa.size == n && sb.size == n) { "sky planes must share the haze grid" }
+        for (i in 0 until n) {
+            out[i * 2] = sa.values[i]
+            out[i * 2 + 1] = sb.values[i]
+        }
+        return out
+    }
+
     fun guideTexels(a: DevelopAnalysis): FloatArray {
         val n = a.toneA.size
         val out = FloatArray(n * 4)

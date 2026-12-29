@@ -46,6 +46,15 @@ object DevelopKernel {
         var textureFine: Float = 0f
         var sharpenBlur: Float = 0f
 
+        /** Perceptual luminance blurred to Dehaze's base scale ([DevelopUniforms.dehazeKernel]). */
+        var dehazeBase: Float = 0f
+
+        /** Linear colour blurred to the same scale: the neighbourhood's own colour. */
+        var dehazeR: Float = 0f
+        var dehazeG: Float = 0f
+        var dehazeB: Float = 0f
+
+
         /** Smallest and largest perceptual luminance in the 3×3 neighbourhood. */
         var pMin: Float = 0f
         var pMax: Float = 0f
@@ -67,6 +76,9 @@ object DevelopKernel {
         val rgb = FloatArray(3)
         val lab = FloatArray(3)
         val tmp = FloatArray(3)
+        val hazeBase = FloatArray(3)
+        val hazeNear = FloatArray(3)
+        val hazeStep = FloatArray(3)
         val band = IntArray(1)
     }
 
@@ -110,7 +122,20 @@ object DevelopKernel {
         // 2. Dehaze.
         if (u.dehaze != 0f) {
             val t = a.sample(a.haze, a.hazeCellsX, a.hazeCellsY, inp.u, inp.v)
-            dehaze(u.dehaze, t, a.air, a.veil, skin, c, s.tmp)
+            // The floor and the sky are read from the photo's own pixel, before white balance and exposure.
+            val veil = a.veilAt(inp.u, inp.v, inp.r, inp.g, inp.b)
+            val sky = a.skyAt(inp.u, inp.v, inp.r, inp.g, inp.b)
+            // The neighbourhood's colour through the same white balance and exposure as the pixel's.
+            val near = s.hazeNear
+            near[0] = inp.dehazeR
+            near[1] = inp.dehazeG
+            near[2] = inp.dehazeB
+            if (u.wbOn) {
+                ColorMath.applyMatrix(u.wb, near)
+                ColorMath.liftNegative(near)
+            }
+            for (i in 0..2) near[i] *= u.expGain
+            dehaze(u.dehaze, t, a.air, veil, skin, c, s.tmp, sky, a.evidenceAt(inp.u, inp.v), a.veil, dehazeGain(a, u), a.clearAir, a.peak, a.skinAir, dehazeNoiseGain(a, u, inp.dehazeBase), s.hazeBase, inp.dehazeBase - inp.p, dehazeSigma(a, u, inp.dehazeBase), near, inp.dehazeBase, s.hazeStep, baseNoiseShare(u.dehazeKernel))
         }
 
         // 3. Highlights, shadows, clarity: stops of gain from the base layers.
@@ -287,14 +312,21 @@ object DevelopKernel {
 
     /** How much a linear colour looks like skin, 0..1: hue, colourfulness and lightness. */
     fun skinWeight(c: FloatArray, lab: FloatArray): Float {
+        val hueW = skinHue(c, lab)
+        if (hueW <= 0f) return 0f
+        val lightW = ColorMath.smoothstep(0.25f, 0.4f, lab[0]) * (1f - ColorMath.smoothstep(0.92f, 0.99f, lab[0]))
+        return hueW * lightW
+    }
+
+    /** How far linear [c]'s hue and chroma are skin's (0..1), whatever its lightness; [lab] is scratch and keeps its OKLab. */
+    fun skinHue(c: FloatArray, lab: FloatArray): Float {
         ColorMath.linearToOklab(max(c[0], 0f), max(c[1], 0f), max(c[2], 0f), lab)
         val chroma = sqrt(lab[1] * lab[1] + lab[2] * lab[2])
         if (chroma < 1e-4f) return 0f
         val hue = Math.toDegrees(atan2(lab[2], lab[1]).toDouble()).toFloat()
         val hueW = 1f - ColorMath.smoothstep(14f, 34f, ColorMath.hueDistance(hue, SKIN_HUE))
         val chromaW = ColorMath.smoothstep(0.02f, 0.05f, chroma) * (1f - ColorMath.smoothstep(0.18f, 0.26f, chroma))
-        val lightW = ColorMath.smoothstep(0.25f, 0.4f, lab[0]) * (1f - ColorMath.smoothstep(0.92f, 0.99f, lab[0]))
-        return hueW * chromaW * lightW
+        return hueW * chromaW
     }
 
     /**
@@ -306,26 +338,114 @@ object DevelopKernel {
      * lowered its contrast past +50, broke smooth gradients into steps, and -100 buried the photo
      * under a milky veil.
      */
-    private fun dehaze(a: Float, t0: Float, air: FloatArray, veil: Float, skin: Float, c: FloatArray, full: FloatArray) {
-        val y = ColorMath.luminance(c[0], c[1], c[2])
+    private fun dehaze(
+        a: Float,
+        t0: Float,
+        air: FloatArray,
+        veil: Float,
+        skin: Float,
+        c: FloatArray,
+        full: FloatArray,
+        sky: Float = 0f,
+        evidence: Float = 0f,
+        global: Float = veil,
+        gain: Float = DEHAZE_GAIN_MAX,
+        clearAir: FloatArray = air,
+        peak: Float = 1f,
+        skinAir: Float = 0f,
+        noiseGain: Float = Float.MAX_VALUE,
+        base: FloatArray = FloatArray(3),
+        baseShift: Float = 0f,
+        sigma: Float = 0f,
+        near: FloatArray? = null,
+        nearP: Float = 0f,
+        step: FloatArray = FloatArray(3),
+        baseShare: Float = 1f,
+    ) {
         if (a > 0f) {
+            // A sky has nothing behind it to bring back: clearing it only darkens and saturates it.
+            val s = a * (1f - sky)
+            if (s <= 0f) return
+            val y = ColorMath.luminance(c[0], c[1], c[2])
             // Where the photo's own floor already takes most haze away, the local veil does less on top.
             // Skin is held back: a face filling the frame can itself be the darkest 2%.
-            val g = hazeFloor(a, veil) * (1f - DEHAZE_SKIN_KEEP * skin)
-            val b = hazeBlack(a, t0) * (1f - veil)
-            val k = hazeDepth(veil)
+            // The curve reads the floor only as far as the evidence says it is haze ([veil] is the
+            // floor as measured, for the physical model, which the evidence weighs afterwards).
+            val cv = global + (veil - global) * evidence
+            // Skin is told by its colour, and golden-hour haze shares it: an orange airlight makes
+            // green and grey land under it read as skin. Two checks, both needed on the sunset
+            // scene (66% of its haze cleared with the first alone, 73% with both). Where there is
+            // evidence of haze, skin is judged again on the colour with the haze taken off (the
+            // model's J, in [base] for now): a face is still skin there, most land is not; skin is
+            // never raised by it. And where the airlight read off the sky is itself skin-coloured
+            // ([skinAir]: a low sun's orange) and the region's floor reads as thick haze, that
+            // colour is the haze's. Under a blue or grey air a skin colour is the surface's own,
+            // and without a sky (a face filling the frame sets the airlight itself) skin is held.
+            var skinHere = skin
+            if (skin > 0f && evidence > 0f) {
+                val t1 = modelTransmission(s, veil, global, clearAir, gain)
+                for (i in 0..2) base[i] = clearByModel(c[i], clearAir[i], t1, peak)
+                skinHere = skin + (min(skin, skinWeight(base, full)) - skin) * evidence
+            }
+            val hold = DEHAZE_SKIN_KEEP * skinHere * (1f - skinAir * evidence * ColorMath.smoothstep(DEHAZE_SKIN_HAZE_LOW, DEHAZE_SKIN_HAZE_HIGH, veilShare(veil, clearAir)))
+            val g = hazeFloor(s, cv) * (1f - hold)
+            val b = hazeBlack(s, t0) * (1f - cv)
+            val k = hazeDepth(cv)
             val yd = clearHaze(y, g, b, k)
             for (i in 0..2) full[i] = clearHaze(c[i], g, b, k)
             val fy = ColorMath.luminance(full[0], full[1], full[2])
             val kf = if (fy > MIN_LUM) yd / fy else 0f
             val kl = if (y > MIN_LUM) yd / y else 0f
-            val m = DEHAZE_COLOUR_SHARE * (1f - 0.8f * skin)
-            for (i in 0..2) {
-                val lumOnly = c[i] * kl
-                // Colour may follow the haze model only so far: a coloured light in the frame
-                // (street lamps at night) would otherwise paint the sky around it.
-                val v = lumOnly + (full[i] * kf - lumOnly) * m
-                c[i] = v.coerceIn(lumOnly * (1f - DEHAZE_COLOUR), lumOnly * (1f + DEHAZE_COLOUR))
+            val m = DEHAZE_COLOUR_SHARE * (1f - 0.8f * skinHere)
+            val ta = if (evidence > 0f) modelTransmission(s * (1f - hold), veil, global, clearAir, gain) else 1f
+            // The same clearing, run on the neighbourhood's own colour ([near]) at its brightness
+            // ([baseShift]), gives the photo's large tones and colours: they are cleared in full.
+            // Without the neighbourhood's colour the pixel's own stands in, and its colour noise
+            // goes through as colour, uncapped (1.23.28 measure: 1.6x to 2.1x colour noise).
+            val yb = (lumP(y) + baseShift).coerceAtLeast(0f).pow(GAMMA)
+            val ny = if (near != null) ColorMath.luminance(near[0], near[1], near[2]) else 0f
+            val nearShare = if (ny > MIN_LUM) yb / ny else 0f
+            val share = if (y > MIN_LUM) yb / y else 1f
+            for (i in 0..2) base[i] = if (near != null && ny > MIN_LUM) max(near[i], 0f) * nearShare else c[i] * share
+            val c0 = c[0]
+            val c1 = c[1]
+            val c2 = c[2]
+            val b0 = base[0]
+            val b1 = base[1]
+            val b2 = base[2]
+            clearColour(c, full, kl, kf, m, evidence, clearAir, ta, peak)
+            if (noiseGain < Float.MAX_VALUE && y > MIN_LUM) {
+                val ydb = clearHaze(yb, g, b, k)
+                for (i in 0..2) full[i] = clearHaze(base[i], g, b, k)
+                val fyb = ColorMath.luminance(full[0], full[1], full[2])
+                val kfb = if (fyb > MIN_LUM) ydb / fyb else 0f
+                val klb = if (yb > MIN_LUM) ydb / yb else 0f
+                clearColour(base, full, klb, kfb, m, evidence, clearAir, ta, peak)
+                // The base carries the noise its blur leaves ([baseShare] of the photo's), lifted
+                // with the large tones: in a bright hazy area clearing lifts them up to ten times
+                // (perceptual), so that share came to 0.57 of the input noise on the 3-level
+                // fixture, on top of the pixel's capped detail. The two add as variances: the
+                // detail gets what of the budget the base leaves. The base's slope is read off the
+                // same clearing one step up its tone ([DEHAZE_STEP]).
+                var detailGain = noiseGain
+                if (yb > MIN_LUM) {
+                    val pbIn = lumP(yb)
+                    val pbOut = lumP(ColorMath.luminance(base[0], base[1], base[2]))
+                    val ys = (pbIn + DEHAZE_STEP).pow(GAMMA)
+                    val sh = ys / yb
+                    step[0] = b0 * sh
+                    step[1] = b1 * sh
+                    step[2] = b2 * sh
+                    val yds = clearHaze(ys, g, b, k)
+                    for (i in 0..2) full[i] = clearHaze(step[i], g, b, k)
+                    val fys = ColorMath.luminance(full[0], full[1], full[2])
+                    clearColour(step, full, if (ys > MIN_LUM) yds / ys else 0f, if (fys > MIN_LUM) yds / fys else 0f, m, evidence, clearAir, ta, peak)
+                    val kb = max(lumP(ColorMath.luminance(step[0], step[1], step[2])) - pbOut, 0f) / DEHAZE_STEP
+                    val rb = kb * baseShare
+                    detailGain = sqrt(max(noiseGain * noiseGain - rb * rb, 1f))
+                }
+                capDetail(c, base, lumP(y) - lumP(yb), detailGain, sigma)
+                if (near != null && ny > MIN_LUM) capColour(c, base, c0, c1, c2, b0, b1, b2, noiseGain, sigma, nearP)
             }
         } else {
             val cover = min(hazeBlack(a, t0) * DEHAZE_VEIL, DEHAZE_VEIL_MAX)
@@ -335,6 +455,198 @@ object DevelopKernel {
                 c[i] = (p + (pa - p) * cover).pow(GAMMA)
             }
         }
+    }
+
+    /**
+     * The curve's and the haze model's clearing of colour [c] in place: [full] holds [c] cleared
+     * by the curve per channel, [kl] and [kf] take luminance to the curve's, [m] is how far colour
+     * may follow, and the model takes over by [evidence].
+     */
+    private fun clearColour(c: FloatArray, full: FloatArray, kl: Float, kf: Float, m: Float, evidence: Float, clearAir: FloatArray, ta: Float, peak: Float) {
+        for (i in 0..2) {
+            val lumOnly = c[i] * kl
+            // Colour may follow the haze model only so far: a coloured light in the frame
+            // (street lamps at night) would otherwise paint the sky around it.
+            val v = lumOnly + (full[i] * kf - lumOnly) * m
+            val curve = v.coerceIn(lumOnly * (1f - DEHAZE_COLOUR), lumOnly * (1f + DEHAZE_COLOUR))
+            c[i] = if (evidence > 0f) curve + (clearByModel(c[i], clearAir[i], ta, peak) - curve) * evidence else curve
+        }
+    }
+
+    /**
+     * Clearing haze stretches a thin band of tones back to its full range, and every step of that
+     * stretch lifts the photo's noise with it: under dense fog, ten times or more to the eye. A
+     * photo editor's Dehaze turns that noise into grain. Here the photo is split, by brightness, into
+     * its large tones ([base], cleared in full) and what sits on them, [detail] (perceptual, the
+     * pixel's brightness over its neighbourhood's). Detail the size of the noise ([sigma], also
+     * perceptual) may grow by no more than the noise ceiling [gain]; detail well above it (an edge,
+     * a branch against the fog) keeps the clearing's full contrast. [c] is taken to that brightness,
+     * its colour kept.
+     */
+    fun capDetail(c: FloatArray, base: FloatArray, detail: Float, gain: Float, sigma: Float) {
+        if (abs(detail) < DETAIL_EPS) return
+        val pc = lumP(ColorMath.luminance(c[0], c[1], c[2]))
+        val pb = lumP(ColorMath.luminance(base[0], base[1], base[2]))
+        val slope = (pc - pb) / detail
+        if (slope <= gain) return
+        val keep = ColorMath.smoothstep(DEHAZE_DETAIL_LOW * sigma, DEHAZE_DETAIL_HIGH * sigma, abs(detail))
+        val target = pb + detail * (gain + (slope - gain) * keep)
+        val yc = ColorMath.luminance(c[0], c[1], c[2])
+        if (yc <= MIN_LUM) return
+        val f = target.coerceAtLeast(0f).pow(GAMMA) / yc
+        for (i in 0..2) c[i] *= f
+    }
+
+    /**
+     * The colour twin of [capDetail]: the most clearing may lift colour detail the size of the
+     * noise. Colour is read relative to luminance (x / Y, three channels), so it does not move
+     * with brightness; the pixel's colour detail is its relative colour less its neighbourhood's
+     * ([c0]..[c2] against [b0]..[b2], before clearing), and the clearing's is the same of [c]
+     * against [base] after it. Where the clearing lifts colour detail more than [gain] and the
+     * detail is within [DEHAZE_COLOUR_LOW]..[DEHAZE_COLOUR_HIGH] of the colour noise (from the
+     * luma noise [sigma] at perceptual luminance [p]: independent channels, 1/0.75 of the luma's
+     * each, and 2.2 times larger in linear light relative to the value), it is brought back to
+     * [gain]. The pixel's luminance is kept as [capDetail] left it.
+     */
+    fun capColour(c: FloatArray, base: FloatArray, c0: Float, c1: Float, c2: Float, b0: Float, b1: Float, b2: Float, gain: Float, sigma: Float, p: Float) {
+        val yin = ColorMath.luminance(c0, c1, c2)
+        val ybin = ColorMath.luminance(b0, b1, b2)
+        val yo = ColorMath.luminance(c[0], c[1], c[2])
+        val ybo = ColorMath.luminance(base[0], base[1], base[2])
+        if (yin <= MIN_LUM || ybin <= MIN_LUM || yo <= MIN_LUM || ybo <= MIN_LUM) return
+        val d0 = c0 / yin - b0 / ybin
+        val d1 = c1 / yin - b1 / ybin
+        val d2 = c2 / yin - b2 / ybin
+        val din = sqrt(d0 * d0 + d1 * d1 + d2 * d2)
+        if (din < DETAIL_EPS) return
+        val q0 = base[0] / ybo
+        val q1 = base[1] / ybo
+        val q2 = base[2] / ybo
+        val e0 = c[0] / yo - q0
+        val e1 = c[1] / yo - q1
+        val e2 = c[2] / yo - q2
+        val dout = sqrt(e0 * e0 + e1 * e1 + e2 * e2)
+        val slope = dout / din
+        if (slope <= gain) return
+        val noise = DEHAZE_COLOUR_NOISE * sigma / max(p, DEHAZE_COLOUR_P_MIN)
+        val keep = ColorMath.smoothstep(DEHAZE_COLOUR_LOW * noise, DEHAZE_COLOUR_HIGH * noise, din)
+        val f = (gain + (slope - gain) * keep) / slope
+        val r = max(q0 + e0 * f, 0f)
+        val g = max(q1 + e1 * f, 0f)
+        val b = max(q2 + e2 * f, 0f)
+        val yr = ColorMath.luminance(r, g, b)
+        if (yr <= MIN_LUM) return
+        val k = yo / yr
+        c[0] = r * k
+        c[1] = g * k
+        c[2] = b * k
+    }
+
+    /** The floor [veil] (perceptual) as a share of the airlight [air]'s darkest channel, in linear light. */
+    fun veilShare(veil: Float, air: FloatArray): Float =
+        ColorMath.toLinear(veil.coerceIn(0f, 1f)) / max(min(air[0], min(air[1], air[2])), 0.05f)
+
+    /**
+     * The transmission +[s] clears down to where the evidence says the raised floor is haze
+     * (1.23.28): haze adds the airlight [air] in proportion to 1 - t, so a region whose darkest
+     * channel sits at [veil] (perceptual) where a clear scene's would sit at its own dark floor
+     * has t = (1 - d) / (1 - d0) with both floors as shares of the airlight. [global] (the photo's
+     * floor) or [DEHAZE_CLEAR_DARK], whichever is darker, stands for the clear scene's. Never below
+     * [DEHAZE_T_MIN], nor below 1/[gain], the noise ceiling ([dehazeGain]).
+     */
+    fun modelTransmission(s: Float, veil: Float, global: Float, air: FloatArray, gain: Float): Float {
+        val am = max(min(air[0], min(air[1], air[2])), 0.05f)
+        val d = veilShare(veil, air)
+        val d0 = min(min(ColorMath.toLinear(global.coerceIn(0f, 1f)), DEHAZE_CLEAR_DARK) / am, 0.5f)
+        val t = ((1f - d) / (1f - d0)).coerceIn(0f, 1f)
+        return max(1f - s.coerceIn(0f, 1f) * (1f - t), max(DEHAZE_T_MIN, 1f / max(gain, 1f)))
+    }
+
+    /**
+     * One linear channel [v] with the haze of colour [air] taken away at transmission [ta]:
+     * J = (I - A(1 - t)) / t, the haze model turned round, joined softly to black. Haze lifts
+     * the whites too, so the photo's brightest channel value [peak] may come out above 1; then
+     * from [DEHAZE_KNEE] up the range is rolled back into white with a curve that starts at the
+     * model's own slope, so the brightest stays white and the order of the tones is kept. A photo
+     * with no white (dense fog tops out near the airlight) has nothing to roll back, and its
+     * tones keep the model's full stretch. Increasing in [v] at any [ta].
+     */
+    fun clearByModel(v: Float, air: Float, ta: Float, peak: Float = 1f): Float {
+        if (ta >= 1f) return v
+        val haze = air * (1f - ta)
+        val j = softMax((v - haze) / ta, 0f, DEHAZE_MODEL_SOFT)
+        val top = softMax((max(peak, air) - haze) / ta, 0f, DEHAZE_MODEL_SOFT)
+        if (top <= 1f) return j
+        val knee = min(DEHAZE_KNEE, max(0f, 2f - top))
+        if (j <= knee) return j
+        if (j >= top) return 1f + (j - top)
+        val x = (j - knee) / (top - knee)
+        val m = (top - knee) / (1f - knee)
+        return knee + (1f - knee) * (1f - (1f - x).pow(m))
+    }
+
+    /**
+     * The most clearing may lift detail the size of the noise, to the eye ([capDetail]), where
+     * the photo's neighbourhood reads perceptual luma [p] ([DEHAZE_DETAIL_BUDGET] over the
+     * noise there, [dehazeSigma]), never less than [DEHAZE_DETAIL_GAIN_MIN]. Unlike [dehazeGain] it
+     * has no fixed top. [p] below 0: the photo's noise as a whole.
+     */
+    fun dehazeNoiseGain(a: DevelopAnalysis, u: DevelopUniforms, p: Float = -1f): Float {
+        if (a.analysedLong <= 0) return Float.MAX_VALUE
+        return max(DEHAZE_DETAIL_BUDGET / dehazeSigma(a, u, p), DEHAZE_DETAIL_GAIN_MIN)
+    }
+
+    /**
+     * The photo's noise where its neighbourhood reads perceptual luma [p], at the size it is
+     * drawn (spatially correlated phone noise falls with the square root of the scale, not in
+     * step with it), perceptual, never under an 8-bit step's (1/255/√12, so a clean photo's
+     * shadows under dense fog are not lifted into steps). Read between the centres of
+     * [DevelopAnalysis.noiseByLuma]'s slices; [p] below 0, or no slices: the photo's noise.
+     */
+    fun dehazeSigma(a: DevelopAnalysis, u: DevelopUniforms, p: Float = -1f): Float {
+        if (a.analysedLong <= 0) return DEHAZE_QUANT_NOISE
+        return max(noiseAt(a, p) * sqrt(drawnRatio(a, u)), DEHAZE_QUANT_NOISE)
+    }
+
+    /** [dehazeSigma] for each of [DevelopAnalysis.noiseByLuma]'s slices, for the GPU to read between. */
+    fun dehazeSigmaBins(a: DevelopAnalysis, u: DevelopUniforms): FloatArray =
+        FloatArray(DevelopAnalysis.NOISE_BINS) { dehazeSigma(a, u, (it + 0.5f) / DevelopAnalysis.NOISE_BINS) }
+
+    private fun drawnRatio(a: DevelopAnalysis, u: DevelopUniforms): Float =
+        (u.frame.photoLong * u.frame.scale / a.analysedLong).coerceIn(0.25f, 16f)
+
+    private fun noiseAt(a: DevelopAnalysis, p: Float): Float {
+        val bins = a.noiseByLuma ?: return a.noise
+        if (p < 0f) return a.noise
+        val x = (p.coerceIn(0f, 1f) * bins.size - 0.5f).coerceIn(0f, bins.size - 1f)
+        val k = min(x.toInt(), bins.size - 2)
+        return bins[k] + (bins[k + 1] - bins[k]) * (x - k)
+    }
+
+    /**
+     * The most the physical model may lift (its transmission floor, 1 over this). It lifts the
+     * photo's large tones, the neighbourhood its base blur ([DevelopUniforms.dehazeKernel]) reads:
+     * the pixel-sized noise is held by [capDetail] and [capColour], so the floor is set by the
+     * noise left in that base, [baseNoiseShare] of the photo's. 1.23.27 set it by the pixel's own
+     * noise, before the caps existed: a photo with 3 levels of noise had its haze floor held at
+     * 1/1.5 and got back 17% of a t 0.4 haze where the same photo clean got back 86%.
+     */
+    fun dehazeGain(a: DevelopAnalysis, u: DevelopUniforms): Float {
+        if (a.noise <= 0f || a.analysedLong <= 0) return DEHAZE_GAIN_MAX
+        val sigma = a.noise * sqrt(drawnRatio(a, u)) * baseNoiseShare(u.dehazeKernel)
+        return (DEHAZE_NOISE_BUDGET / sigma).coerceIn(DEHAZE_GAIN_MIN, DEHAZE_GAIN_MAX)
+    }
+
+    /**
+     * The share of white noise a separable blur [k] leaves (its 2-D weights' root sum of
+     * squares, the 1-D sum of squares), never under [DEHAZE_BASE_NOISE_MIN]: a phone's noise is
+     * not white (demosaicing and its own noise filter spread each grain over a few pixels), and a
+     * blur takes less of a spread grain away.
+     */
+    fun baseNoiseShare(k: BlurKernel): Float {
+        var q = k.weights[0] * k.weights[0]
+        for (t in 1..k.taps) q += 2f * k.weights[t] * k.weights[t]
+        return max(q, DEHAZE_BASE_NOISE_MIN)
     }
 
     /** The veil's black level for strength [a] where the haze map reads [t0]. */
@@ -541,6 +853,9 @@ object DevelopKernel {
     fun gate(d: Float, floor: Float): Float = if (abs(d) < floor) d * abs(d) / floor else d
 
     /** log2 luminance to perceptual 0..1. */
+    /** Perceptual luminance (Y^(1/2.2)) of linear luminance [y], as [Inputs.p] holds it. */
+    fun lumP(y: Float): Float = max(y, 0f).pow(INV_GAMMA)
+
     fun perceptual(logY: Float): Float = 2f.pow(logY * INV_GAMMA).coerceIn(0f, 1f)
 
     fun hash(x: Int, y: Int): Float {
@@ -643,6 +958,14 @@ object DevelopKernel {
 
     /** How much of the floor step skin is spared. */
     const val DEHAZE_SKIN_KEEP: Float = 0.7f
+    /**
+     * Skin is held back fully up to a floor at this share of the airlight ([veilShare])... A face's
+     * own floor is its darkest feature, near black; the skin of a face filling the frame without
+     * features within reach reads its own darkest channel, about a fifth of a neutral airlight.
+     */
+    const val DEHAZE_SKIN_HAZE_LOW: Float = 0.3f
+    /** ...and let go from this share up, a floor only haze lifts so far (land at t 0.5 reads 0.5). */
+    const val DEHAZE_SKIN_HAZE_HIGH: Float = 0.45f
 
     /** Haze floor (perceptual) at or below which a photo counts as clear for [hazeDepth]... */
     const val DEHAZE_CLEAR_VEIL: Float = 0.1f
@@ -664,6 +987,74 @@ object DevelopKernel {
 
     /** How far dehaze may move a channel from the luminance-only result, as a share of it. */
     const val DEHAZE_COLOUR: Float = 0.2f
+
+    /** Where there is evidence of haze, +100 clears down to no less than this transmission... */
+    const val DEHAZE_T_MIN: Float = 0.1f
+
+    /** ...a clear scene's darkest parts are taken to be at most this dark (linear)... */
+    const val DEHAZE_CLEAR_DARK: Float = 0.004f
+
+    /** ...the model's join to black is this soft (linear)... */
+    const val DEHAZE_MODEL_SOFT: Float = 0.004f
+
+    /** ...and lights above this (linear) are rolled back into white. */
+    const val DEHAZE_KNEE: Float = 0.8f
+
+    /**
+     * The least share of the photo's noise taken to be left in Dehaze's base ([baseNoiseShare]):
+     * twice white noise's under the 4-pixel blur (0.07), for grain spread over about two pixels.
+     */
+    const val DEHAZE_BASE_NOISE_MIN: Float = 0.15f
+
+    /** Noise (perceptual luma) dehaze may leave in a cleared region... */
+    const val DEHAZE_NOISE_BUDGET: Float = 0.012f
+
+    /**
+     * ...and the noise detail the size of the noise may be lifted to ([dehazeNoiseGain]): a
+     * little over one 8-bit level, about the least grain the eye finds in a flat sky. Any photo
+     * whose own noise is visible (over 0.003, three quarters of a level) is held to
+     * [DEHAZE_DETAIL_GAIN_MIN]; a clean one may have its fine detail lifted further, to this.
+     */
+    const val DEHAZE_DETAIL_BUDGET: Float = 0.0045f
+
+    /**
+     * ...never less than this: under the 1.5x the review allows noise to grow, with room for the
+     * noise the base carries ([dehaze] takes its share of the budget first) and for what passes the
+     * caps' ramps. 1.23.28, DehazeNoiseTest: flat dark hazy regions 1.36-1.44x sRGB luma,
+     * 1.35-1.37x perceptual, 0.84-1.22x colour; flat bright 1.31-1.32x, 1.22-1.24x, 0.91x.
+     */
+    const val DEHAZE_DETAIL_GAIN_MIN: Float = 1.4f
+
+    /** The step up a base's perceptual tone that its clearing slope is read over ([dehaze]). */
+    const val DEHAZE_STEP: Float = 0.02f
+
+    /** ...within this much gain at least and at most. */
+    const val DEHAZE_GAIN_MIN: Float = 1.5f
+    /** The noise of an 8-bit step, 1/255/√12: no photo is cleaner than its quantisation. */
+    const val DEHAZE_QUANT_NOISE: Float = 0.00113f
+    /**
+     * Detail under this many noise sigmas grows no more than the noise ceiling ([capDetail]):
+     * Gaussian noise passes 4 sigmas in one pixel of 16,000, so the noise is all held...
+     */
+    const val DEHAZE_DETAIL_LOW: Float = 4f
+    /** Colour detail under this many colour-noise sigmas grows no more than the noise ceiling ([capColour])... */
+    const val DEHAZE_COLOUR_LOW: Float = 4f
+    /** ...and over this many keeps the clearing's full colour. */
+    const val DEHAZE_COLOUR_HIGH: Float = 8f
+    /**
+     * Relative colour noise (the size of x / Y's three-channel difference) per unit of perceptual
+     * luma noise at perceptual luminance 1: channels 1/0.75 of the luma's noise each, 2.2 times
+     * larger relative in linear light, over √2 of the difference's three channels (one of them
+     * tied to the other two by luminance).
+     */
+    const val DEHAZE_COLOUR_NOISE: Float = 2.2f / 0.75f * 1.41f
+    /** Perceptual luminance under which colour noise is read as at this level, so black is not all noise. */
+    const val DEHAZE_COLOUR_P_MIN: Float = 0.1f
+    /** ...and detail over this many (an edge, a branch, a window frame) keeps the clearing's full contrast. */
+    const val DEHAZE_DETAIL_HIGH: Float = 8f
+    /** Perceptual detail too small to have a slope ([capDetail]). */
+    const val DETAIL_EPS: Float = 1e-5f
+    const val DEHAZE_GAIN_MAX: Float = 10f
     const val GRAIN_STRENGTH: Float = 0.09f
     const val DITHER: Float = 0.4f / 255f
     const val CLIP_HIGH: Float = 254.5f / 255f

@@ -1,6 +1,7 @@
 package com.presetcam.domain.develop
 
 import com.presetcam.domain.edit.ColorMath
+import com.presetcam.domain.image.Plane
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -182,6 +183,9 @@ object DevelopSelfCheck {
         // Dehaze both ends: the haze floor and local veil, and the perceptual veil (Dec 25 review).
         "dehazeUp" to DevelopSettings().with(mapOf(DevelopParam.DEHAZE to 100f)),
         "dehazeDown" to DevelopSettings().with(mapOf(DevelopParam.DEHAZE to -100f)),
+        // Dehaze through white balance and exposure: the neighbourhood's colour (passes 3c, 3d)
+        // goes through them as the pixel does, and its colour-noise cap reads both (1.23.28).
+        "dehazeWarm" to DevelopSettings().with(mapOf(DevelopParam.DEHAZE to 100f, DevelopParam.TEMPERATURE to 30f, DevelopParam.EXPOSURE to 0.5f)),
         // The highlight roll-off (DevelopKernel.rollOff and its GLSL mirror) and Highlights + top.
         "exposureRollOff" to DevelopSettings().with(mapOf(DevelopParam.EXPOSURE to 2.5f)),
         "highlightsUp" to DevelopSettings().with(mapOf(DevelopParam.HIGHLIGHTS to 100f, DevelopParam.WHITES to 40f)),
@@ -204,6 +208,41 @@ object DevelopSelfCheck {
             ),
         ),
     )
+
+    /**
+     * Pass 0 ([Deblock], 1.23.28): a hazy sky made of 8×8 blocks a level or two apart at grid
+     * phase (3, 5), over a band of fine stripes it must leave alone, developed at full size with
+     * Dehaze +100. Checks the GPU's DEBLOCK_H and DEBLOCK_V passes against [Deblock.apply],
+     * including a grid whose phase is not 0 and the region's edges, where neither touches a pixel.
+     */
+    val deblockFrame: DevelopFrame = DevelopFrame(1f, WIDTH.toFloat(), HEIGHT.toFloat(), blocks = BlockGrid(3, 5))
+
+    val deblockSettings: DevelopSettings = DevelopSettings().with(DevelopParam.DEHAZE, 100f)
+
+    fun deblockPixels(): IntArray = IntArray(WIDTH * HEIGHT) { i ->
+        val x = i % WIDTH
+        val y = i / WIDTH
+        val fy = y / (HEIGHT - 1f)
+        val block = (hash(Math.floorDiv(x - 3, 8) + 17, Math.floorDiv(y - 5, 8) + 29) - 0.5f) * 5f / 255f
+        val rgb = if (y >= 56) {
+            val s = if ((x / 2) % 2 == 0) 0.62f else 0.38f
+            floatArrayOf(s, s * 0.92f, s * 0.8f)
+        } else {
+            floatArrayOf(0.58f + 0.16f * fy + block, 0.66f + 0.11f * fy + block, 0.8f + 0.05f * fy + block * 0.7f)
+        }
+        fun enc(v: Float) = (v.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+        (0xFF shl 24) or (enc(rgb[0]) shl 16) or (enc(rgb[1]) shl 8) or enc(rgb[2])
+    }
+
+    fun deblockAnalysis(): DevelopAnalysis = DevelopAnalysis.of(deblockPixels(), WIDTH, HEIGHT)
+
+    /** The Kotlin reference for the deblock case; [blocks] false develops it with no grid. */
+    fun deblockReference(analysis: DevelopAnalysis = deblockAnalysis(), blocks: Boolean = true): IntArray {
+        val out = IntArray(WIDTH * HEIGHT)
+        val frame = if (blocks) deblockFrame else deblockFrame.copy(blocks = null)
+        DevelopCpu.develop(deblockPixels(), WIDTH, HEIGHT, 0, 0, DevelopUniforms(deblockSettings, frame), analysis, out)
+        return out
+    }
 
     /** The Kotlin reference result for [settings] (by default the check's own). */
     fun reference(analysis: DevelopAnalysis = analysis(), settings: DevelopSettings = this.settings): IntArray {
@@ -291,20 +330,43 @@ object DevelopSelfCheck {
         }
 
     /**
-     * The test picture's analysis. Its haze floor is set to that of a lightly hazy photo: the
-     * picture has true blacks, so it would read none, and Dehaze's floor step would go unchecked.
-     * At this floor Dehaze also blends its clear-photo depth curve with the haze black level
-     * ([DevelopKernel.hazeDepth]), so both run on the GPU too.
+     * The test picture's analysis, set so every part of Dehaze runs on the GPU too. Its haze floor
+     * is that of a lightly hazy photo: the picture has true blacks, so it would read none, and
+     * Dehaze's floor step would go unchecked; at this floor Dehaze also blends its clear-photo depth
+     * curve with the haze black level ([DevelopKernel.hazeDepth]). The haze regions (1.23.28) are
+     * set across the picture rather than read from it: the floor rises down the rows, the evidence
+     * runs from none at the left edge to full at the right, a sky fades out over the top third
+     * through the matte's soft band, the airlight is a low sun's orange (so skin is let go under
+     * it), the white sits past 1 (the model's roll-off) and the noise is a phone's, more in the
+     * shadows than the highlights (read per brightness bin), so the noise ceiling caps detail.
      */
     fun analysis(): DevelopAnalysis {
         val a = DevelopAnalysis.of(pixels(), WIDTH, HEIGHT)
+        val gw = a.haze.width
+        val gh = a.haze.height
+        fun plane(f: (Float, Float) -> Float) = Plane(gw, gh, FloatArray(gw * gh) { i -> f((i % gw + 0.5f) / gw, (i / gw + 0.5f) / gh) })
         return DevelopAnalysis(
             a.toneA, a.toneB, a.clarityA, a.clarityB, a.guideCellsX, a.guideCellsY,
             a.haze, a.hazeCellsX, a.hazeCellsY, a.air, a.top, a.clarityEdge, veil = CHECK_VEIL,
+            veilA = plane { _, _ -> CHECK_VEIL_SLOPE },
+            veilB = plane { _, v -> CHECK_VEIL - 0.08f + 0.16f * v },
+            evidence = plane { u, _ -> u },
+            skyA = plane { _, _ -> 0f },
+            skyB = plane { _, v -> 1f - 3f * v },
+            noise = CHECK_NOISE,
+            noiseByLuma = FloatArray(DevelopAnalysis.NOISE_BINS) { CHECK_NOISE * (1.6f - 0.15f * it) },
+            analysedLong = maxOf(WIDTH, HEIGHT),
+            modelAir = CHECK_AIR.copyOf(),
+            peak = CHECK_PEAK,
+            skyRead = true,
         )
     }
 
     private const val CHECK_VEIL = 0.22f
+    private const val CHECK_VEIL_SLOPE = 0.05f
+    private const val CHECK_NOISE = 0.004f
+    private const val CHECK_PEAK = 1.1f
+    private val CHECK_AIR = floatArrayOf(0.9f, 0.6f, 0.4f)
 
     /** How a GPU result compares: the share of channels more than 2 levels off, and the worst. */
     data class Result(val farShare: Float, val worst: Int) {

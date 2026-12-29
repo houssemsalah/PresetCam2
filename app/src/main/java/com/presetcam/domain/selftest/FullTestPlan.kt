@@ -652,6 +652,16 @@ object FullTestPlan {
             "Under 120 ms each on average", CaseExec.ENGINE_REPEAT, Severity.P2,
             params = mapOf("preview" to "true"),
         ),
+        TestCase(
+            "ENG-06", TestArea.ENGINE, TestKind.PERFORMANCE, "Dehaze speed at full size",
+            listOf(
+                "Save a 12 MP picture as a JPEG and open it again",
+                "Time the haze analysis, the JPEG block search, the full-size develop at Dehaze +100 and a preview develop",
+            ),
+            "Full-size develop under 3 s; each step's time in the report", CaseExec.ENGINE_LARGE, Severity.P2,
+            config = mapOf("size" to "4000 x 3000", "dehaze" to "+100"),
+            params = mapOf("dehaze" to "true"),
+        ),
     ) + logicCases()
 
     /** App rules checked with no camera: photo orientation, motion photos, Settings search, Original. */

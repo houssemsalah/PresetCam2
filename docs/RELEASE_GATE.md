@@ -114,7 +114,8 @@ Measured editor fixes (Dec 25 review scores in brackets):
   at white (was 111); Highlights +100 keeps white at 255 and tone order.
 - Stress mix DEV-MIX-07: white clipping on the chart 13% (was 24%). The sky blocks are the
   sample JPEG's 8x8 compression made visible by +2 EV, +100 contrast, clarity and dehaze;
-  removing them needs a deblocking step before strong local contrast (not in this build).
+  removing them needs a deblocking step before strong local contrast (1.23.28 adds it for
+  Dehaze at frame scale 1: see the 1.23.28 block and docs/design/dehaze.md).
 
 Open: processing-only settings still restart the camera (needs the next run's log), slow-motion
 half frames, Motion Photo with use cases rejected, AI removal smear, 2x/3x zoom garbling, merge
