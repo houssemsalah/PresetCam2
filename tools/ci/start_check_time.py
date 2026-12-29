@@ -25,6 +25,9 @@ def judge(lines):
     text = f"{starts} starts, mean {mean / 1000:.2f} ms"
     if fast is not None:
         text += f", slowest from starts.bin {fast / 1000:.2f} ms (limit {LIMIT_US / 1000:.0f} ms)"
+    parts = [(k, c[f"start_check_{k}_us_max"]) for k in ("read", "write", "cpu") if f"start_check_{k}_us_max" in c]
+    if parts:
+        text += " (slowest " + ", ".join(f"{k} {us / 1000:.2f} ms" for k, us in parts) + ")"
     if asked:
         text += f", {asked} asked Android, slowest {c.get('start_check_asked_us_max', 0) / 1000:.2f} ms"
     if fast is None:

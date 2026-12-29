@@ -91,6 +91,13 @@ class CrashLoopTest {
     }
 
     @Test
+    fun versionNamesAreMadeSafeWithoutARegularExpression() {
+        assertEquals("1.23.28_beta__+x-y", VersionKey.safe("1.23.28 beta/\u00e9+x-y"))
+        assertEquals("_", VersionKey.safe(""))
+        assertEquals(60, VersionKey.safe("a".repeat(100)).length)
+    }
+
+    @Test
     fun aBrokenFileReadsAsNoStarts() {
         val dir = kotlin.io.path.createTempDirectory("loop").toFile()
         try {

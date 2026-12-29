@@ -65,8 +65,10 @@ class CrashRecorder private constructor(private val app: Application) {
     @Volatile private var firstFrame = false
 
     private val startLog = StartLog(File(root, StartLog.NAME))
+    private val shortVersion = StartEntry.shortName(version)
     private var earlierStarts: List<StartEntry> = emptyList()
     @Volatile private var startCheckMicros = 0L
+    @Volatile private var startCheckParts = emptyMap<String, Int>()
     @Volatile private var startCheckAsked = false
     @Volatile private var left = false
     private val _crashLoop = MutableStateFlow(false)
@@ -132,10 +134,15 @@ class CrashRecorder private constructor(private val app: Application) {
      */
     private fun startCheck() {
         val t0 = SystemClock.elapsedRealtimeNanos()
+        val cpu0 = Debug.threadCpuTimeNanos()
+        var readNanos = 0L
+        var writeNanos = 0L
         _crashLoop.value = runCatching {
-            val earlier = startLog.begin(StartEntry.of(session, version, startWall))
+            val earlier = startLog.begin(StartEntry.of(session, version, startWall, shortVersion))
+            readNanos = startLog.lastReadNanos
+            writeNanos = startLog.lastWriteNanos
             earlierStarts = earlier
-            when (val v = CrashLoop.verdict(version, earlier)) {
+            when (val v = CrashLoop.verdict(version, earlier, shortVersion)) {
                 CrashLoop.Verdict.Loop -> true
                 CrashLoop.Verdict.NoLoop -> false
                 is CrashLoop.Verdict.Ask -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -149,6 +156,12 @@ class CrashRecorder private constructor(private val app: Application) {
             }
         }.getOrDefault(false)
         startCheckMicros = (SystemClock.elapsedRealtimeNanos() - t0) / NANOS_PER_MICRO
+        // Where the time went, for the counts: the file's read and write, and this thread's own CPU (the rest is waiting).
+        startCheckParts = mapOf(
+            "start_check_read_us_max" to (readNanos / NANOS_PER_MICRO).toInt(),
+            "start_check_write_us_max" to (writeNanos / NANOS_PER_MICRO).toInt(),
+            "start_check_cpu_us_max" to ((Debug.threadCpuTimeNanos() - cpu0) / NANOS_PER_MICRO).toInt(),
+        )
     }
 
     /** The "Lumora stopped" screen is on show. */
@@ -247,6 +260,7 @@ class CrashRecorder private constructor(private val app: Application) {
         runCatching {
             store.bumpAll(version, mapOf("start_checks" to 1, "start_check_us_total" to startCheckMicros.toInt(), "start_check_asked_android" to if (startCheckAsked) 1 else 0))
             store.raise(version, if (startCheckAsked) "start_check_asked_us_max" else "start_check_file_us_max", startCheckMicros.toInt())
+            if (!startCheckAsked) startCheckParts.forEach { (k, us) -> store.raise(version, k, us) }
             File(root, "starts.tsv").delete() // the older, longer marks file, now starts.bin
         }
         if (_crashLoop.value) crumb('W', "The last two starts of ${version.label} crashed within a minute: stopped screen")

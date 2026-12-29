@@ -19,7 +19,18 @@ data class VersionKey(val code: Long, val name: String) {
             return VersionKey(m.groupValues[1].toLongOrNull() ?: return null, m.groupValues[2])
         }
 
-        internal fun safe(s: String): String = s.replace(Regex("[^A-Za-z0-9._+-]"), "_").take(60).ifEmpty { "_" }
+        /** Letters a-z and A-Z, digits and ._+- kept, anything else "_", at most 60 (no regular expression: it runs at start). */
+        internal fun safe(s: String): String {
+            val out = StringBuilder(minOf(s.length, MAX_SAFE))
+            for (c in s) {
+                if (out.length == MAX_SAFE) break
+                val keep = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '.' || c == '_' || c == '+' || c == '-'
+                out.append(if (keep) c else '_')
+            }
+            return out.toString().ifEmpty { "_" }
+        }
+
+        private const val MAX_SAFE = 60
     }
 }
 

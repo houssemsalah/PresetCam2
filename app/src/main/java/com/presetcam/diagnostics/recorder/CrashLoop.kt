@@ -1,6 +1,8 @@
 package com.presetcam.diagnostics.recorder
 
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
 
 /**
@@ -10,7 +12,8 @@ import java.io.IOException
 data class StartEntry(val session: String, val code: Long, val name: String, val startWall: Long, val fate: Set<Char>) {
     fun line(): String = listOf(session, code, name, startWall, fate.sorted().joinToString("")).joinToString("\t")
 
-    fun of(v: VersionKey): Boolean = code == v.code && name == shortName(v)
+    /** [short] is [shortName] of the version, worked out once per process (no regular expression on the start path). */
+    fun of(code: Long, short: String): Boolean = this.code == code && name == short
 
     companion object {
         const val ID_CHARS = 16
@@ -22,9 +25,10 @@ data class StartEntry(val session: String, val code: Long, val name: String, val
             return StartEntry(p[0], p[1].toLongOrNull() ?: return null, p[2], p[3].toLongOrNull() ?: return null, p[4].toSet())
         }
 
-        fun of(session: String, v: VersionKey, startWall: Long) = StartEntry(session.take(ID_CHARS), v.code, shortName(v), startWall, emptySet())
+        fun of(session: String, v: VersionKey, startWall: Long, short: String = shortName(v)) =
+            StartEntry(session.take(ID_CHARS), v.code, short, startWall, emptySet())
 
-        private fun shortName(v: VersionKey) = VersionKey.safe(v.name).take(NAME_CHARS)
+        fun shortName(v: VersionKey) = VersionKey.safe(v.name).take(NAME_CHARS)
     }
 }
 
@@ -34,11 +38,33 @@ data class StartEntry(val session: String, val code: Long, val name: String, val
  * reads and writes it once on the main thread, so the crash-loop check needs no wait.
  */
 class StartLog(private val file: File) {
+    private val tmp = File(file.parentFile, file.name + ".tmp")
+
+    /** Bytes read and written by the last call, and the time each took (the start check's counts). */
+    @Volatile var lastReadNanos = 0L
+        private set
+    @Volatile var lastWriteNanos = 0L
+        private set
+
     @Synchronized
-    fun read(): List<StartEntry> = try {
-        if (!file.exists()) emptyList() else file.readText().lineSequence().drop(1).mapNotNull { StartEntry.parse(it) }.toList()
-    } catch (ignored: IOException) {
-        emptyList()
+    fun read(): List<StartEntry> {
+        val t0 = System.nanoTime()
+        val text = try {
+            FileInputStream(file).use { input ->
+                val buf = ByteArray(MAX_BYTES)
+                var n = 0
+                while (n < buf.size) {
+                    val got = input.read(buf, n, buf.size - n)
+                    if (got < 0) break
+                    n += got
+                }
+                String(buf, 0, n, Charsets.ISO_8859_1)
+            }
+        } catch (ignored: IOException) {
+            "" // none yet (first start), or unreadable: no earlier starts
+        }
+        lastReadNanos = System.nanoTime() - t0
+        return text.split('\n').drop(1).mapNotNull { StartEntry.parse(it) }
     }
 
     /** Puts this start on file and returns the earlier ones on file. */
@@ -61,23 +87,32 @@ class StartLog(private val file: File) {
     }
 
     private fun write(entries: List<StartEntry>) {
+        val t0 = System.nanoTime()
+        val bytes = entries.joinToString("", prefix = "$HEADER\n") { it.line() + "\n" }.toByteArray(Charsets.ISO_8859_1)
         try {
-            file.parentFile?.mkdirs()
-            val text = entries.joinToString("", prefix = "$HEADER\n") { it.line() + "\n" }
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(text)
-            if (!tmp.renameTo(file)) {
-                file.writeText(text)
-                tmp.delete()
+            if (bytes.size <= MAX_BYTES) {
+                try {
+                    FileOutputStream(tmp).use { it.write(bytes) }
+                } catch (ignored: IOException) {
+                    // The folder is made once, on the first start only.
+                    file.parentFile?.mkdirs()
+                    FileOutputStream(tmp).use { it.write(bytes) }
+                }
+                if (!tmp.renameTo(file)) {
+                    FileOutputStream(file).use { it.write(bytes) }
+                    tmp.delete()
+                }
             }
         } catch (ignored: IOException) {
             // Without the line the next start may miss a loop; it never stops the app.
         }
+        lastWriteNanos = System.nanoTime() - t0
     }
 
     companion object {
         const val KEEP = 3
         const val NAME = "starts.bin"
+        const val MAX_BYTES = 1024
         private const val HEADER = "lumora-starts 1"
     }
 }
@@ -128,14 +163,14 @@ object CrashLoop {
     }
 
     /** The last two starts of [version] before this one, newest first, less those that only showed the stopped screen. */
-    fun lastTwo(version: VersionKey, earlier: List<StartEntry>): List<StartEntry> = earlier
-        .filter { it.of(version) }
+    fun lastTwo(version: VersionKey, earlier: List<StartEntry>, short: String = StartEntry.shortName(version)): List<StartEntry> = earlier
+        .filter { it.of(version.code, short) }
         .sortedByDescending { it.startWall }
         .filterNot { SCREEN in it.fate && RETRY !in it.fate }
         .take(2)
 
-    fun verdict(version: VersionKey, earlier: List<StartEntry>): Verdict {
-        val last = lastTwo(version, earlier)
+    fun verdict(version: VersionKey, earlier: List<StartEntry>, short: String = StartEntry.shortName(version)): Verdict {
+        val last = lastTwo(version, earlier, short)
         if (last.size < 2) return Verdict.NoLoop
         // A start that lived or was left is no early crash, even if it crashed later in its minute.
         if (last.any { SURVIVED in it.fate || (SYSTEM_OTHER in it.fate && JAVA !in it.fate) }) return Verdict.NoLoop
