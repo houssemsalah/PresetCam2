@@ -1,0 +1,453 @@
+--------- beginning of main
+12-29 11:08:55.130   506   506 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-G' '16M''
+12-29 11:08:55.224   506   506 I adbd    : adbd service requested 'shell,v2,raw:am instrument -w -r -e class com.presetcam.uitest.CrashLoopScreenTest com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner'
+12-29 11:08:55.234  5435  5435 W libprocessgroup: A JoinCgroup action in the SystemMemoryProcess profile is used for controller memory in the cgroup v2 hierarchy and will be ignored
+12-29 11:08:55.235  5435  5435 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/cpuctl/top-app/tasks: Permission denied
+12-29 11:08:55.235  5435  5435 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/blkio/tasks: Permission denied
+12-29 11:08:55.235  5435  5435 E libprocessgroup: set_timerslack_ns write failed: Operation not permitted
+12-29 11:08:55.281  5433  5433 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 11:08:55.283  5433  5433 I AndroidRuntime: Using default boot image
+12-29 11:08:55.283  5433  5433 I AndroidRuntime: Leaving lock profiling enabled
+12-29 11:08:55.284  5433  5433 I app_process: Core platform API enforcement reporting only by runtime option
+12-29 11:08:55.285  5433  5433 I app_process: Using generational CollectorTypeCMC GC.
+12-29 11:08:55.323  5433  5433 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-29 11:08:55.330  5433  5433 D nativeloader: Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-29 11:08:55.330  5433  5433 D app_process: u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/10/icu") succeeded. 
+12-29 11:08:55.330  5433  5433 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt78l.dat
+12-29 11:08:55.330  5433  5433 D nativeloader: Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-29 11:08:55.331  5433  5433 D nativeloader: Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-29 11:08:55.332  5433  5433 I app_process: Priority-to-niceness mapping: 19, 16, 13, 10, 0, -2, -4, -5, -6, -8
+12-29 11:08:55.332  5433  5433 W app_process: Unexpected CPU variant for x86: x86_64.
+12-29 11:08:55.332  5433  5433 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-29 11:08:55.345  5433  5433 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-29 11:08:55.345  5433  5433 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-29 11:08:55.346  5433  5433 I AconfigPackage: android.media.swcodec.flags is mapped to com.android.media.swcodec
+12-29 11:08:55.346  5433  5433 I AconfigPackage: com.android.permission.flags is mapped to com.android.permission
+12-29 11:08:55.346  5433  5433 I AconfigPackage: com.android.permissioncontroller.flags is mapped to com.android.permission
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.google.android.widevine.flags is mapped to com.google.android.widevine
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.icu is mapped to com.android.i18n
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.appsearch.flags is mapped to com.android.appsearch
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.uprobestats.flags is mapped to com.android.uprobestats
+12-29 11:08:55.347  5433  5433 I AconfigPackage: android.uprobestats.mainline.flags is mapped to com.android.uprobestats
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.crashrecovery.flags is mapped to com.android.crashrecovery
+12-29 11:08:55.347  5433  5433 I AconfigPackage: android.provider.flags is mapped to com.android.configinfrastructure
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.server.deviceconfig is mapped to com.android.configinfrastructure
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.art.flags is mapped to com.android.art
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.art.rw.flags is mapped to com.android.art
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.libcore is mapped to com.android.art
+12-29 11:08:55.347  5433  5433 I AconfigPackage: android.telecom.flags is mapped to com.android.telephonycore
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.internal.telecom.flags is mapped to com.android.telephonycore
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.telephony.flags is mapped to com.android.telephonycore
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.media.extractor.flags is mapped to com.android.media
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.media.metrics.flags is mapped to com.android.media
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.media.mainline.flags is mapped to com.android.media
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.wifi.flags is mapped to com.android.wifi
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.org.conscrypt.flags is mapped to com.android.conscrypt
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.org.conscrypt.net.flags is mapped to com.android.conscrypt
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.healthfitness.flags is mapped to com.android.healthfitness
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.healthfitness.beta is mapped to com.android.healthfitness
+12-29 11:08:55.347  5433  5433 I AconfigPackage: com.android.ipsec.flags is mapped to com.android.ipsec
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.nfc.module.flags is mapped to com.android.nfcservices
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.nfc.module.nonexported.flags is mapped to com.android.nfcservices
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.scheduling.flags is mapped to com.android.scheduling
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.adbd.flags is mapped to com.android.adbd
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.bluetooth.beta.flags is mapped to com.android.bt
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.bluetooth.flags is mapped to com.android.bt
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.devicelock.flags is mapped to com.android.devicelock
+12-29 11:08:55.348  5433  5433 I AconfigPackage: android.os.profiling is mapped to com.android.profiling
+12-29 11:08:55.348  5433  5433 I AconfigPackage: android.os.profiling.anomaly.beta.flags is mapped to com.android.profiling
+12-29 11:08:55.348  5433  5433 I AconfigPackage: android.os.profiling.anomaly.flags is mapped to com.android.profiling
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.os.statsd.flags is mapped to com.android.os.statsd
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.webapp.flags is mapped to com.android.webapp
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.rkpd.flags is mapped to com.android.rkpd
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.cellbroadcastreceiver.flags is mapped to com.android.cellbroadcast
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.adservices.flags is mapped to com.android.adservices
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.sdksandbox.flags is mapped to com.android.adservices
+12-29 11:08:55.348  5433  5433 I AconfigPackage: android.app.sdksandbox.flags is mapped to com.android.adservices
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.uwb.flags is mapped to com.android.uwb
+12-29 11:08:55.348  5433  5433 I AconfigPackage: com.android.ranging.flags is mapped to com.android.uwb
+12-29 11:08:55.349  5433  5433 I AconfigPackage: com.android.npumanager is mapped to com.android.npumanager
+12-29 11:08:55.349  5433  5433 I AconfigPackage: com.android.signature.flags is mapped to com.android.mediaprovider
+12-29 11:08:55.349  5433  5433 I AconfigPackage: com.android.providers.media.flags is mapped to com.android.mediaprovider
+12-29 11:08:55.349  5433  5433 I AconfigPackage: android.graphics.pdf.flags is mapped to com.android.mediaprovider
+12-29 11:08:55.349  5433  5433 I AconfigPackage: android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
+12-29 11:08:55.349  5433  5433 I AconfigPackage: com.android.tethering.mainline.beta is mapped to com.android.tethering
+12-29 11:08:55.349  5433  5433 I AconfigPackage: android.net.http is mapped to com.android.tethering
+12-29 11:08:55.349  5433  5433 I AconfigPackage: com.android.tethering.readonly.flags is mapped to com.android.tethering
+12-29 11:08:55.349  5433  5433 I AconfigPackage: android.net.vcn is mapped to com.android.tethering
+12-29 11:08:55.349  5433  5433 I AconfigPackage: com.android.net.flags is mapped to com.android.tethering
+12-29 11:08:55.349  5433  5433 I AconfigPackage: com.android.tethering.flags is mapped to com.android.tethering
+12-29 11:08:55.349  5433  5433 I AconfigPackage: com.android.tethering.beta.test is mapped to com.android.tethering
+12-29 11:08:55.349  5433  5433 I AconfigPackage: com.android.nearby.flags is mapped to com.android.tethering
+12-29 11:08:55.349  5433  5433 I AconfigPackage: com.android.net.thread.flags is mapped to com.android.tethering
+12-29 11:08:55.349  5433  5433 I AconfigPackage: android.net.http.flags is mapped to com.android.tethering
+12-29 11:08:55.349  5433  5433 I AconfigPackage: com.android.system.virtualmachine.flags is mapped to com.android.virt
+12-29 11:08:55.349  5433  5433 E FeatureFlagsImplExport: android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
+12-29 11:08:55.351  5433  5433 D UiAutomationConnection: Created on user UserHandle{0}
+--------- beginning of system
+12-29 11:08:55.351   637  2004 I ActivityManager: Force stopping com.presetcam.debug appid=10237 user=0: start instr
+12-29 11:08:55.353   637  2004 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 10237, packageName = null, attributionTag = null, token = android.os.Binder@519abe9, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-29 11:08:55.359   429   429 D Zygote  : Forked child process 5445
+12-29 11:08:55.359   637   668 I ActivityManager: Start proc 5445:com.presetcam.debug/u0a237 for added application com.presetcam.debug
+12-29 11:08:55.361  5445  5445 I libprocessgroup: Created cgroup /sys/fs/cgroup/apps/uid_10237/pid_5445
+12-29 11:08:55.371  5445  5445 I Zygote  : Process 5445 created for com.presetcam.debug
+12-29 11:08:55.371  5445  5445 I presetcam.debug: Late-enabling -Xcheck:jni
+12-29 11:08:55.382  5445  5445 I presetcam.debug: Using generational CollectorTypeCMC GC.
+12-29 11:08:55.382  5445  5445 W presetcam.debug: Unexpected CPU variant for x86: x86_64.
+12-29 11:08:55.382  5445  5445 W presetcam.debug: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-29 11:08:55.384   506   538 I adbd    : jdwp connection from 5445
+12-29 11:08:55.388  5445  5445 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-29 11:08:55.407  5445  5445 W ActivityThread: Package uses different ABI(s) than its instrumentation: package[com.presetcam.debug]: x86_64, null instrumentation[com.presetcam.debug.test]: null, null
+12-29 11:08:55.413  5445  5445 W presetcam.debug: ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]} | PCL[])
+12-29 11:08:55.414  5445  5445 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187])
+12-29 11:08:55.416  5445  5445 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796])
+12-29 11:08:55.674  5445  5445 D nativeloader: Configuring clns-9 for other apk /system/framework/android.test.runner.jar:/system/framework/android.test.mock.jar:/system/framework/android.test.base.jar:/data/app/~~dXx_CAPMUZR-CnetA86S1Q==/com.presetcam.debug.test-vp0INs8xfA0xkS0136sJCA==/base.apk:/data/app/~~7Eivml1FtTajyFMNYlKhoQ==/com.presetcam.debug-BM5dI30gPWdmyi1voh_PpQ==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~dXx_CAPMUZR-CnetA86S1Q==/com.presetcam.debug.test-vp0INs8xfA0xkS0136sJCA==/lib/x86_64:/data/app/~~7Eivml1FtTajyFMNYlKhoQ==/com.presetcam.debug-BM5dI30gPWdmyi1voh_PpQ==/lib/x86_64:/data/app/~~dXx_CAPMUZR-CnetA86S1Q==/com.presetcam.debug.test-vp0INs8xfA0xkS0136sJCA==/base.apk!/lib/x86_64:/data/app/~~7Eivml1FtTajyFMNYlKhoQ==/com.presetcam.debug-BM5dI30gPWdmyi1voh_PpQ==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.presetcam.debug
+12-29 11:08:55.678  5445  5445 D ActivityThread: Set OS env TMPDIR to /data/user/0/com.presetcam.debug/cache
+12-29 11:08:55.679  5445  5445 V GraphicsEnvironment: Currently set values for:
+12-29 11:08:55.679  5445  5445 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-29 11:08:55.679  5445  5445 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-29 11:08:55.679  5445  5445 V GraphicsEnvironment: com.presetcam.debug is not listed in per-application setting
+12-29 11:08:55.679  5445  5445 V GraphicsEnvironment: No special selections for ANGLE, returning default driver choice
+12-29 11:08:55.680  5445  5445 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-29 11:08:55.681  5445  5445 D ApplicationLoaders: Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-29 11:08:55.682  5445  5445 D nativeloader: Configuring clns-10 for other apk /system/framework/android.test.mock.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~dXx_CAPMUZR-CnetA86S1Q==/com.presetcam.debug.test-vp0INs8xfA0xkS0136sJCA==/lib/x86_64:/data/app/~~7Eivml1FtTajyFMNYlKhoQ==/com.presetcam.debug-BM5dI30gPWdmyi1voh_PpQ==/lib/x86_64, permitted_path=/data:/mnt/expand
+12-29 11:08:55.682  5445  5445 D ApplicationLoaders: Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-29 11:08:55.683  5445  5445 D nativeloader: Configuring clns-11 for other apk /system/framework/android.test.runner.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~dXx_CAPMUZR-CnetA86S1Q==/com.presetcam.debug.test-vp0INs8xfA0xkS0136sJCA==/lib/x86_64:/data/app/~~7Eivml1FtTajyFMNYlKhoQ==/com.presetcam.debug-BM5dI30gPWdmyi1voh_PpQ==/lib/x86_64, permitted_path=/data:/mnt/expand
+12-29 11:08:55.684  5445  5445 W presetcam.debug: ClassLoaderContext shared library size mismatch. Expected=2, found=3 (PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]} | PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~dXx_CAPMUZR-CnetA86S1Q==/com.presetcam.debug.test-vp0INs8xfA0xkS0136sJCA==/base.apk*1594984804:/data/app/~~7Eivml1FtTajyFMNYlKhoQ==/com.presetcam.debug-BM5dI30gPWdmyi1voh_PpQ==/base.apk*3351189042])
+12-29 11:08:55.685  5445  5445 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~dXx_CAPMUZR-CnetA86S1Q==/com.presetcam.debug.test-vp0INs8xfA0xkS0136sJCA==/base.apk*1594984804:/data/app/~~7Eivml1FtTajyFMNYlKhoQ==/com.presetcam.debug-BM5dI30gPWdmyi1voh_PpQ==/base.apk*3351189042])
+12-29 11:08:55.686  5445  5445 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~dXx_CAPMUZR-CnetA86S1Q==/com.presetcam.debug.test-vp0INs8xfA0xkS0136sJCA==/base.apk*1594984804:/data/app/~~7Eivml1FtTajyFMNYlKhoQ==/com.presetcam.debug-BM5dI30gPWdmyi1voh_PpQ==/base.apk*3351189042])
+12-29 11:08:55.897  5408  5408 E libnfc_nci: Timeout waiting for NFC AIDL service (future).
+12-29 11:08:55.897  5408  5408 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: Failed to retrieve the NFC AIDL!
+12-29 11:08:55.897  5408  5408 E libnfc_nci: Exit current process to recover.
+12-29 11:08:55.904  5445  5445 I AndroidJUnitRunner: newApplication com.presetcam.PresetCamApp
+12-29 11:08:55.904   637  2067 I ActivityManager: Process com.google.android.nfc (pid 5408) has died: pers PER 
+12-29 11:08:55.905   637  2067 W ActivityManager: Re-adding persistent process ProcessRecord{958d3a8 5408:com.google.android.nfc/1027}
+12-29 11:08:55.905   637  2067 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 1027, packageName = null, attributionTag = null, token = android.os.Binder@519abe9, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-29 11:08:55.906   429   429 I Zygote  : Process 5408 exited cleanly (0)
+12-29 11:08:55.909   637   669 I libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1027/pid_5408
+12-29 11:08:55.915   429   429 D Zygote  : Forked child process 5460
+12-29 11:08:55.916  5460  5460 I libprocessgroup: Created cgroup /sys/fs/cgroup/system/uid_1027/pid_5460
+12-29 11:08:55.917   637   668 I ActivityManager: Start proc 5460:com.google.android.nfc/1027 for restart com.google.android.nfc
+12-29 11:08:55.928  5460  5460 I Zygote  : Process 5460 created for com.google.android.nfc
+12-29 11:08:55.928  5460  5460 I gle.android.nfc: Using generational CollectorTypeCMC GC.
+12-29 11:08:55.928  5460  5460 W gle.android.nfc: Unexpected CPU variant for x86: x86_64.
+12-29 11:08:55.928  5460  5460 W gle.android.nfc: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-29 11:08:55.930  5445  5445 D WM-WrkMgrInitializer: Initializing WorkManager with default configuration.
+12-29 11:08:55.931  5460  5460 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-29 11:08:55.935  5460  5460 D CompatChangeReporter: Compat change id reported: 333566037; UID 1027; state: ENABLED
+12-29 11:08:55.936  5460  5460 D nativeloader: Configuring clns-shared-9 for other apk /apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/NfcNciApexGoogle.apk. target_sdk_version=37, uses_libraries=, library_path=/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/lib/x86_64:/system/lib64:/system_ext/lib64, permitted_path=/data:/mnt/expand:/data/user_de/0/com.google.android.nfc:/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100:/system/lib64:/system_ext/lib64
+12-29 11:08:55.936  5460  5460 D nativeloader: InitApexLibraries:
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_adservices: libhpke_jni.so:libtflite_support_classifiers_native.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_appsearch: libappsearchservice.so:libicing_anywhere.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_art: libartservice.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_bt: libbluetooth_jni.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_conscrypt: libjavacrypto.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_mediaprovider: libpdfclient.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_nfcservices: libnfc_nci_jni.so:libnfc_rust_jni.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_npumanager: libnpumanager_service_jni.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_ondevicepersonalization: libfcp_cpp_dep_jni.so:libfcp_hpke_jni.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_os_statsd: libstats_jni.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_profiling: libanomaly_detector_service_jni.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_tethering: libandroid_net_connectivity_com_android_net_module_util_jni.so:libandroid_net_connectivity_com_android_net_module_util_jni_CommonConnectivityJni.so:libcrypto_httpengine.so:libframework-connectivity-jni.so:libframework-connectivity-tiramisu-jni.so:libhttpengine.so:libservice-connectivity.so:libservice-thread-jni.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_android_uwb: libuwb_uci_jni_rust.so
+12-29 11:08:55.936  5460  5460 D nativeloader:   com_andr
+12-29 11:08:55.938  5460  5460 D ActivityThread: Set OS env TMPDIR to /data/user_de/0/com.google.android.nfc/cache
+12-29 11:08:55.938  5460  5460 V GraphicsEnvironment: Currently set values for:
+12-29 11:08:55.938  5460  5460 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-29 11:08:55.938  5460  5460 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-29 11:08:55.938  5460  5460 V GraphicsEnvironment: com.google.android.nfc is not listed in per-application setting
+12-29 11:08:55.938  5460  5460 V GraphicsEnvironment: No special selections for ANGLE, returning default driver choice
+12-29 11:08:55.938  5460  5460 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-29 11:08:55.939  5460  5460 D CompatChangeReporter: Compat change id reported: 407952621; UID 1027; state: ENABLED
+12-29 11:08:55.939  5460  5460 D CompatChangeReporter: Compat change id reported: 419020719; UID 1027; state: ENABLED
+12-29 11:08:55.946  5460  5460 I RegisteredComponentCache: generateComponentsList: New Components => 
+12-29 11:08:55.947  5460  5460 I RegisteredComponentCache: ComponentInfo: ResolveInfo{7358eb6 com.google.android.tag/com.android.apps.tag.TagViewer m=0x108000 userHandle=UserHandle{0}}, techs: android.nfc.tech.Ndef, 
+12-29 11:08:55.947  5460  5460 I RegisteredComponentCache: generateComponentsList: Removed Components => 
+12-29 11:08:55.949  5460  5474 D CompatChangeReporter: Compat change id reported: 458413887; UID 1027; state: ENABLED
+12-29 11:08:55.950  5460  5474 I NfcEventLog: readListFromLogFile: No NFC events found in log file
+12-29 11:08:55.952  5460  5460 I NfcService: Starting NFC service
+12-29 11:08:55.952  5460  5460 I NativeNfcManager: Loading C NFC Support
+12-29 11:08:55.956  5460  5460 D nativeloader: Load libnfc_nci_jni.so using class loader ns clns-shared-9 (caller=/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/NfcNciApexGoogle.apk): ok
+12-29 11:08:55.956  5460  5460 I libnfc_nci: JNI_OnLoad: NFC Service: loading nci JNI
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - Parsing file '/apex/com.android.nfcservices/etc/libnfc-nci.conf'
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [NFC_DEBUG_ENABLED] = 0
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [NFA_STORAGE] = "/data/nfc"
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [PRESERVE_STORAGE] = 0x01
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [POLLING_TECH_MASK] = 0x0F
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [UICC_LISTEN_TECH_MASK] = 0x07
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [NFA_MAX_EE_SUPPORTED] = 0x02
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [AID_FOR_EMPTY_SELECT] = {08:A0:00:00:01:51:00:00:00}
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [AID_MATCHING_MODE] = 0x01
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [NCI_RESET_TYPE] = 0x00
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [PRESENCE_CHECK_RETRY_COUNT] = 0
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [EUICC_MEP_MODE] = 0x03
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [NFCEE_EVENT_RF_DISCOVERY_OPTION] = 0x00
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [OPTIMIZE_ROUTING_TABLE_UPDATE] = 0x00
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [NFA_EE_ROUTE_DEBOUNCE_TIMER] = 0x01
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [KOVIO_PRESENCE_CHECK_TYPE] = 0x00
+12-29 11:08:55.960  5460  5460 I libnfc_nci: ConfigFile - [RECOVERY_OPTION] = 1
+12-29 11:08:55.960  5460  5460 I libnfc_nci: NfcAdaptation:440
+12-29 11:08:55.960  5460  5460 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: INfc::getService()
+12-29 11:08:55.960   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.2::INfc/default in either framework or device VINTF manifest.
+12-29 11:08:55.961   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.1::INfc/default in either framework or device VINTF manifest.
+12-29 11:08:55.961   275   275 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.0::INfc/default in either framework or device VINTF manifest.
+--------- beginning of kernel
+12-29 11:08:56.120     0     0 I servicemanager: Caller(pid=5460,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-29 11:08:56.126     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 274 (/system/bin/servicemanager)
+12-29 11:08:55.973   274  5477 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-29 11:08:56.131     0     0 I servicemanager: Caller(pid=5460,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-29 11:08:55.994  5445  5445 I presetcam.debug: hiddenapi: Accessing hidden method Landroid/view/WindowManagerGlobal;->getInstance()Landroid/view/WindowManagerGlobal; (runtime_flags=0, domain=platform, api=unsupported) from Lcurtains/internal/WindowManagerSpy$windowManagerInstance$2; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-29 11:08:55.994  5445  5445 I presetcam.debug: hiddenapi: Accessing hidden field Landroid/view/WindowManagerGlobal;->mViews:Ljava/util/ArrayList; (runtime_flags=0, domain=platform, api=unsupported) from Lcurtains/internal/WindowManagerSpy$mViewsField$2; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-29 11:08:55.994  5445  5445 I presetcam.debug: hiddenapi: Accessing hidden field Landroid/app/ActivityThread;->mH:Landroid/app/ActivityThread$H; (runtime_flags=0, domain=platform, api=unsupported) from Lleakcanary/ServiceWatcher; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-29 11:08:55.994  5445  5445 I presetcam.debug: hiddenapi: Accessing hidden method Landroid/app/ActivityThread;->currentActivityThread()Landroid/app/ActivityThread; (runtime_flags=0, domain=platform, api=unsupported) from Lleakcanary/ServiceWatcher$activityThreadInstance$2; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-29 11:08:55.995  5445  5445 I presetcam.debug: hiddenapi: Accessing hidden field Landroid/os/Handler;->mCallback:Landroid/os/Handler$Callback; (runtime_flags=0, domain=platform, api=unsupported) from Lleakcanary/ServiceWatcher; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-29 11:08:55.995  5445  5445 I presetcam.debug: hiddenapi: Accessing hidden field Landroid/util/Singleton;->mInstance:Ljava/lang/Object; (runtime_flags=0, domain=platform, api=unsupported) from Lleakcanary/ServiceWatcher; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-29 11:08:55.995  5445  5445 I presetcam.debug: hiddenapi: Accessing hidden method Landroid/util/Singleton;->get()Ljava/lang/Object; (runtime_flags=0, domain=platform, api=unsupported) from Lleakcanary/ServiceWatcher; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-29 11:08:55.995  5445  5445 I presetcam.debug: hiddenapi: Accessing hidden field Landroid/app/ActivityManager;->IActivityManagerSingleton:Landroid/util/Singleton; (runtime_flags=0, domain=platform, api=unsupported) from Lleakcanary/ServiceWatcher; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-29 11:08:55.999  5445  5445 I AndroidJUnitRunner: onCreate Bundle[mParcelledData.dataSize=112]
+12-29 11:08:55.999  5445  5445 D AndroidJUnitRunner: Use the raw file system for managing file I/O.
+12-29 11:08:56.058  5445  5445 V TestEventClient: No service name argument was given (testDiscoveryService, testRunEventService or orchestratorService)
+12-29 11:08:56.059  5445  5479 D AndroidJUnitRunner: onStart is called.
+12-29 11:08:56.125  5445  5445 D AudioSystem: onNewService: media.audio_policy service obtained 0x731826ca3290
+12-29 11:08:56.126  5445  5445 D AudioSystem: getService: IAudioPolicyService retrieved: 0x731826ca3290  cached: 0x731826ca3290
+12-29 11:08:56.126  5445  5445 I AudioPortEventHandler: init: AudioPortEventHandler successfully initialized
+12-29 11:08:56.133  5445  5485 I AudioManager: broadcastDeviceListChange_sync: device update event from native but no device diff found
+12-29 11:08:56.162  5445  5445 I PresetCamDiag: === App start: Lumora 1.23.27 (69, debug) ===
+12-29 11:08:56.171  5445  5476 D LeakCanary: LeakCanary is currently disabled: test class org.junit.Test was found in classpath.
+12-29 11:08:56.174  5445  5479 I InstrConnection: Could not send broadcast or register receiver (isolatedProcess?)
+12-29 11:08:56.180  5445  5479 I TestRunner: run started: 1 tests
+12-29 11:08:56.180  5445  5479 I TestRunner: started: stoppedScreenExportsAndTryAgainOpensTheCamera(com.presetcam.uitest.CrashLoopScreenTest)
+12-29 11:08:56.183  5445  5479 I UiDevice: Creating a new instance, old instance exists: false
+12-29 11:08:56.183  5445  5479 I UiAutomation: Initialized for user 0 on display 0
+12-29 11:08:56.184   637  2004 D AccessibilityManagerService: changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+12-29 11:08:56.184   637  2004 I UiAutomationManager: Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation, flags=0x0) when called by user 0
+12-29 11:08:56.184   637  2004 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+12-29 11:08:56.184   637  2004 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-29 11:08:56.184   637  2004 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-29 11:08:56.184   637  2004 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-29 11:08:56.185   637  2004 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-29 11:08:56.185   637  2004 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-29 11:08:56.185   637  2004 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-29 11:08:56.185   637  2004 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-29 11:08:56.185   637  2004 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-29 11:08:56.186  1611  3162 I AiAiEcho: Settings changed for uri: content://settings/secure/accessibility_enabled
+12-29 11:08:56.187  5445  5492 V UiAutomation: Init UiAutomation@24b8aff[id=2, displayId=0, flags=0]
+12-29 11:08:56.187   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.187   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.187   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.187   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.187   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.187   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.198   491   512 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.198   491   512 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.199  5445  5479 D UiDevice: Setting accessibility service flags: 65618
+12-29 11:08:56.199   637  1980 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+12-29 11:08:56.203   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-29 11:08:56.203   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-29 11:08:56.203   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-29 11:08:56.203   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-29 11:08:56.203   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-29 11:08:56.203   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-29 11:08:56.203   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-29 11:08:56.203   637  1980 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-29 11:08:56.204   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.204   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.204   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.204   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.204   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.204   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.205   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.210   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.210   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.211   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.211  5445  5479 I UiAutomationPermGranter: Permission: android.permission.CAMERA is already granted!
+12-29 11:08:56.211   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.211  5445  5479 I UiAutomationPermGranter: Permission: android.permission.RECORD_AUDIO is already granted!
+12-29 11:08:56.215   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.215   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.215   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.215   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.215   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.215   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.216   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.216   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.217   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.217  1611  3162 I AiAiEcho: Settings changed for uri: content://settings/secure/accessibility_enabled
+12-29 11:08:56.218   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.218  5445  5479 E TestRunner: assumption failed: stoppedScreenExportsAndTryAgainOpensTheCamera(com.presetcam.uitest.CrashLoopScreenTest)
+12-29 11:08:56.219   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.219   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.220   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.221   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.221   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.221   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.221   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.221   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.221   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.228   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.228   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.228   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.228   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.228   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.228   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.230  5445  5479 E TestRunner: ----- begin exception -----
+12-29 11:08:56.230  5445  5479 E TestRunner: org.junit.AssumptionViolatedException: got: <false>, expected: is <true>
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.Assume.assumeThat(Assume.java:106)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.Assume.assumeTrue(Assume.java:50)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at com.presetcam.uitest.CrashLoopScreenTest.stoppedScreenExportsAndTryAgainOpensTheCamera(CrashLoopScreenTest.kt:42)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at java.lang.reflect.Method.invoke(Native Method)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at androidx.test.rule.GrantPermissionRule$RequestPermissionStatement.evaluate(GrantPermissionRule.java:150)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at androidx.test.ext.junit.runners.AndroidJUnit4.run(AndroidJUnit4.java:162)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.Suite.runChild(Suite.java:128)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.Suite.runChild(Suite.java:27)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runner.JUnitCore.run(JUnitCore.java:137)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at org.junit.runner.JUnitCore.run(JUnitCore.java:115)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:68)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:59)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:467)
+12-29 11:08:56.230  5445  5479 E TestRunner: 	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2701)
+12-29 11:08:56.237   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.237   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.237   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.237   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.237   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.237   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.237   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.237   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.237   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.237   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.237   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.237   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.271  5445  5479 E TestRunner: ----- end exception -----
+12-29 11:08:56.271   637   637 D BatterySaverPolicy: accessibility changed to true, updating policy.
+12-29 11:08:56.272  5445  5479 I TestRunner: finished: stoppedScreenExportsAndTryAgainOpensTheCamera(com.presetcam.uitest.CrashLoopScreenTest)
+12-29 11:08:56.274  1240  1298 D AccessibilitySourceService: enabled a11y services count 0
+12-29 11:08:56.274  1240  1298 D AccessibilitySourceService: a11y source sending 0 issue to sc
+12-29 11:08:56.274   637  2094 D SafetySourceDataValidat: No cert check requested for package com.google.android.permissioncontroller
+12-29 11:08:56.278   637  1980 D AccessibilityManagerService: .getAccessibilityShortcutTargets {shortcutType=32, userId=0}
+12-29 11:08:56.279  5445  5479 I TestRunner: run finished: 1 tests, 0 failed, 0 ignored
+12-29 11:08:56.281   637  1980 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+12-29 11:08:56.281   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_shortcut_target_service, current:{}, new:{}
+12-29 11:08:56.281   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_button_targets, current:{}, new:{}
+12-29 11:08:56.281   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_gesture_targets, current:{}, new:{}
+12-29 11:08:56.281   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_qs_targets, current:{}, new:{}
+12-29 11:08:56.281   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_key_gesture_targets, current:{}, new:{}
+12-29 11:08:56.281   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_top_row_key_targets, current:{}, new:{}
+12-29 11:08:56.281   637  1980 V AccessibilityUserState: updateShortcutTargets: type:accessibility_quick_access_targets, current:{}, new:{}
+12-29 11:08:56.281   637  1980 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-29 11:08:56.281   637  1980 D AccessibilityManagerService: restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+12-29 11:08:56.282   637  2004 I ActivityManager: Force stopping com.presetcam.debug appid=10237 user=0: finished inst
+12-29 11:08:56.283   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: Handler (android.os.Handler) {f03b22a} sending message to a Handler on a dead thread
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: java.lang.IllegalStateException: Handler (android.os.Handler) {f03b22a} sending message to a Handler on a dead thread
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.os.MessageQueue.logDeadThread(MessageQueue.java:380)
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.os.MessageQueue.enqueueMessageLegacy(MessageQueue.java:500)
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.os.MessageQueue.enqueueMessage(MessageQueue.java:394)
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.os.Handler.enqueueMessage(Handler.java:848)
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.os.Handler.sendMessageAtTime(Handler.java:792)
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.os.Handler.sendMessageDelayed(Handler.java:762)
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.os.Handler.post(Handler.java:483)
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.os.HandlerExecutor.execute(HandlerExecutor.java:42)
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper.init(AccessibilityService.java:2998)
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.accessibilityservice.IAccessibilityServiceClient$Stub.onTransact(IAccessibilityServiceClient.java:233)
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.os.Binder.execTransactInternal(Binder.java:1347)
+12-29 11:08:56.283  5445  5455 W LegacyMessageQueue: 	at android.os.Binder.execTransact(Binder.java:1301)
+12-29 11:08:56.283  5445  5455 W Binder  : Caught a RuntimeException from the binder stub implementation.
+12-29 11:08:56.283  5445  5455 W Binder  : java.util.concurrent.RejectedExecutionException: Handler (android.os.Handler) {f03b22a} is shutting down
+12-29 11:08:56.283  5445  5455 W Binder  : 	at android.os.HandlerExecutor.execute(HandlerExecutor.java:43)
+12-29 11:08:56.283  5445  5455 W Binder  : 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper.init(AccessibilityService.java:2998)
+12-29 11:08:56.283  5445  5455 W Binder  : 	at android.accessibilityservice.IAccessibilityServiceClient$Stub.onTransact(IAccessibilityServiceClient.java:233)
+12-29 11:08:56.283  5445  5455 W Binder  : 	at android.os.Binder.execTransactInternal(Binder.java:1347)
+12-29 11:08:56.283  5445  5455 W Binder  : 	at android.os.Binder.execTransact(Binder.java:1301)
+12-29 11:08:56.285   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.442     0     0 I binder  : 637:2004 ioctl 400c620e 7315a6cb570c returned -11
+12-29 11:08:56.445     0     0 I binder  : 637:2004 ioctl 400c620e 7315a6cb570c returned -11
+12-29 11:08:56.287  5433  5433 I app_process: System.exit called, status: 0
+12-29 11:08:56.287  5433  5433 I AndroidRuntime: VM exiting with result code 0.
+12-29 11:08:56.288   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.288   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.288   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.288   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.288   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.288   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.313   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.314   491   512 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.314   491   512 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.321   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.321   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.321   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.321   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.321   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.321   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.325   637  2004 E ActivityManager: Unable to freeze binder for 5445: -11
+12-29 11:08:56.325   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.325   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.326   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.326   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.326   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.326   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.326   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.326   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.326   637  2004 I ActivityManager: Killing 5445:com.presetcam.debug/u0a237 (adj 0): stop com.presetcam.debug due to finished inst
+12-29 11:08:56.332   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.332   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.332   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.332   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.332   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.332   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.337   637   637 W libbinder.IPCThreadState: Sending oneway calls to frozen process.
+12-29 11:08:56.337   637   637 D BatterySaverPolicy: accessibility changed to false, updating policy.
+12-29 11:08:56.519     0     0 I binder  : release 5445:5479 transaction 341378 out, still active
+12-29 11:08:56.343  1611  3162 I AiAiEcho: Settings changed for uri: content://settings/secure/accessibility_enabled
+12-29 11:08:56.361   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.361   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.361   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.361   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.361   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.361   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.363   637  1653 D SensorService: Unregistering client listener for PID 5445
+12-29 11:08:56.370   637   803 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+12-29 11:08:56.371   637   803 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+12-29 11:08:56.371   637   803 D InetDiagMessage: Destroyed live tcp sockets for uids={10237} in 1ms
+12-29 11:08:56.371   637   803 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+12-29 11:08:56.375   637  2067 V ActivityManager: Got obituary of 5445:com.presetcam.debug
+12-29 11:08:56.376   637   661 D OomAdjuster: Not killing cached processes
+12-29 11:08:56.383   637   803 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+12-29 11:08:56.383   637   803 D InetDiagMessage: Destroyed live tcp sockets for uids={20237} in 12ms
+12-29 11:08:56.390   637   669 I libprocessgroup: Removed cgroup /sys/fs/cgroup/apps/uid_10237/pid_5445
+12-29 11:08:56.402   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.402   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.402   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.402   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.402   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.402   491   491 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.413   429   429 I Zygote  : Process 5445 exited due to signal 9 (Killed)
+12-29 11:08:56.413   506   506 I adbd    : Remote process closed the socket (on MSG_PEEK)
+12-29 11:08:56.450   506   506 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-d''
+12-29 11:08:56.450   491   512 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.450   491   512 W skia    : AGTM parsing failed flags.readFromStream(s) at 159
+12-29 11:08:56.625     0     0 I logd    : logdr: UID=2000 GID=2000 PID=5494 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns

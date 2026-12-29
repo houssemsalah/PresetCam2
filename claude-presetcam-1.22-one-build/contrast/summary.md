@@ -1,4 +1,0 @@
-- status-limit over white: 8.59:1
-- status over white: 8.59:1
-- info over white: 8.59:1
-- countdown over white: 8.59:1

@@ -1,6 +1,6 @@
 # K04 backup and restore (emulator, Android 17, API 37)
 
-- Backup: 2400 bytes, 1 presets, 1 edits
+- Backup: 2399 bytes, 1 presets, 1 edits
 - ok: Back up changed settings and a new preset
 - Restore: 'Restored 1 preset, camera settings, pro video settings, battery care and 1 photo edit', refused 0
 - Settings and the test preset are back

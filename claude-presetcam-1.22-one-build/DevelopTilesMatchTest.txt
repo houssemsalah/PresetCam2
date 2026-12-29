@@ -6,63 +6,20 @@ INSTRUMENTATION_STATUS: stream=
 com.presetcam.uitest.DevelopTilesMatchTest:
 INSTRUMENTATION_STATUS: test=tiledDevelopEqualsOnePass
 INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: develop-tiles=max difference, 512 px tiles vs one pass: 0; 384 px tiles after it: 0 (of 255) on GPU (Android Emulator OpenGL ES Translator (Google SwiftShader) / OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1))
+INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=com.presetcam.uitest.DevelopTilesMatchTest
 INSTRUMENTATION_STATUS: current=1
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=1
-INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: GPU engine not running: CPU (GPU result differs from the reference (0.00% off, worst 1) on Android Emulator OpenGL ES Translator (Google SwiftShader) / OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1); differs in: case grading 0.03% off, worst 16)
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.DevelopTilesMatchTest$tiledDevelopEqualsOnePass$1.invokeSuspend(DevelopTilesMatchTest.kt:49)
-	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
-	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
-	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
-	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-d993dc0e6566c80714fe3b05ce0f8178fb24772f-1868:1)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
-	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-d993dc0e6566c80714fe3b05ce0f8178fb24772f-1869:1)
-	at com.presetcam.uitest.DevelopTilesMatchTest.tiledDevelopEqualsOnePass(DevelopTilesMatchTest.kt:44)
-
-INSTRUMENTATION_STATUS: stream=
-Error in tiledDevelopEqualsOnePass(com.presetcam.uitest.DevelopTilesMatchTest):
-java.lang.AssertionError: GPU engine not running: CPU (GPU result differs from the reference (0.00% off, worst 1) on Android Emulator OpenGL ES Translator (Google SwiftShader) / OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1); differs in: case grading 0.03% off, worst 16)
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.DevelopTilesMatchTest$tiledDevelopEqualsOnePass$1.invokeSuspend(DevelopTilesMatchTest.kt:49)
-	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
-	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
-	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
-	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-d993dc0e6566c80714fe3b05ce0f8178fb24772f-1868:1)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
-	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-d993dc0e6566c80714fe3b05ce0f8178fb24772f-1869:1)
-	at com.presetcam.uitest.DevelopTilesMatchTest.tiledDevelopEqualsOnePass(DevelopTilesMatchTest.kt:44)
-
+INSTRUMENTATION_STATUS: stream=.
 INSTRUMENTATION_STATUS: test=tiledDevelopEqualsOnePass
-INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 19.85
-There was 1 failure:
-1) tiledDevelopEqualsOnePass(com.presetcam.uitest.DevelopTilesMatchTest)
-java.lang.AssertionError: GPU engine not running: CPU (GPU result differs from the reference (0.00% off, worst 1) on Android Emulator OpenGL ES Translator (Google SwiftShader) / OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1); differs in: case grading 0.03% off, worst 16)
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.DevelopTilesMatchTest$tiledDevelopEqualsOnePass$1.invokeSuspend(DevelopTilesMatchTest.kt:49)
-	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
-	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
-	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
-	at kotlinx.coroutines.BuildersKt.runBlocking(dex-id-d993dc0e6566c80714fe3b05ce0f8178fb24772f-1868:1)
-	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
-	at kotlinx.coroutines.BuildersKt.runBlocking$default(dex-id-d993dc0e6566c80714fe3b05ce0f8178fb24772f-1869:1)
-	at com.presetcam.uitest.DevelopTilesMatchTest.tiledDevelopEqualsOnePass(DevelopTilesMatchTest.kt:44)
+Time: 21.249
 
-FAILURES!!!
-Tests run: 1,  Failures: 1
+OK (1 test)
 
 
 INSTRUMENTATION_CODE: -1

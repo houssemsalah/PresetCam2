@@ -15,7 +15,7 @@ INSTRUMENTATION_STATUS: test=liftsTheCirclesWithoutARingOrAnEdge
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 12.286
+Time: 12.341
 
 OK (1 test)
 

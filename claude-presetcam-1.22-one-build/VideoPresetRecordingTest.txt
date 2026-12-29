@@ -19,45 +19,73 @@ HEAP ANALYSIS RESULT
 References underlined with "~~~" are likely causes.
 Learn more at https://squ.re/leaks.
 
-607053 bytes retained by leaking objects
-Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
+648364 bytes retained by leaking objects
+Signature: 7dd49a63bfd6edc2c0dea3bf3dd5459dd06940f3
 ┬───
-│ GC Root: System class
+│ GC Root: Thread object
 │
-├─ android.provider.FontsContract class
-│    Leaking: NO (PresetCamApp↓ is not leaking and a class is never leaking)
-│    ↓ static FontsContract.sContext
-├─ com.presetcam.PresetCamApp instance
-│    Leaking: NO (Application is a singleton)
-│    mBase instance of android.app.ContextImpl
-│    ↓ PresetCamApp.container
-│                   ~~~~~~~~~
-├─ com.presetcam.AppContainer instance
+├─ android.app.Instrumentation$InstrumentationThread instance
+│    Leaking: NO (PathClassLoader↓ is not leaking)
+│    Thread name: 'Instr: androidx.test.runner.AndroidJUnitRunner'
+│    ↓ Thread.contextClassLoader
+├─ dalvik.system.PathClassLoader instance
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking and A ClassLoader is never leaking)
+│    ↓ ClassLoader.runtimeInternalObjects
+├─ java.lang.Object[] array
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking)
+│    ↓ Object[7318]
+├─ androidx.camera.core.impl.UseCaseAdditionSimulator class
+│    Leaking: NO (a class is never leaking)
+│    ↓ static UseCaseAdditionSimulator.cameraUseCaseAdapterProvider
+│                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.CameraUseCaseAdapterProviderImpl instance
 │    Leaking: UNKNOWN
-│    Retaining 960.9 kB in 22832 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ AppContainer.cameraEngine
-│                   ~~~~~~~~~~~~
-├─ com.presetcam.camera.CameraEngine instance
+│    Retaining 24 B in 1 objects
+│    ↓ CameraUseCaseAdapterProviderImpl.cameraRepository
+│                                       ~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.CameraRepository instance
 │    Leaking: UNKNOWN
-│    Retaining 643.9 kB in 14286 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ CameraEngine.previewUseCase
-│                   ~~~~~~~~~~~~~~
-├─ androidx.camera.core.Preview instance
+│    Retaining 19.4 kB in 771 objects
+│    ↓ CameraRepository.mCameras
+│                       ~~~~~~~~
+├─ java.util.LinkedHashMap instance
 │    Leaking: UNKNOWN
-│    Retaining 636.5 kB in 14011 objects
-│    ↓ Preview.mSurfaceProvider
-│              ~~~~~~~~~~~~~~~~
-├─ androidx.camera.view.PreviewView$1 instance
+│    Retaining 19.3 kB in 767 objects
+│    ↓ LinkedHashMap["10"]
+│                   ~~~~~~
+├─ androidx.camera.camera2.adapter.CameraInternalAdapter instance
 │    Leaking: UNKNOWN
-│    Retaining 607.1 kB in 12896 objects
-│    Anonymous class implementing androidx.camera.core.Preview$SurfaceProvider
-│    ↓ PreviewView$1.this$0
-│                    ~~~~~~
+│    Retaining 10.0 kB in 389 objects
+│    ↓ CameraInternalAdapter.cameraStateAdapter
+│                            ~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.camera2.adapter.CameraStateAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 705.6 kB in 14090 objects
+│    ↓ CameraStateAdapter.cameraInternalState
+│                         ~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.LiveDataObservable instance
+│    Leaking: UNKNOWN
+│    Retaining 705.1 kB in 14073 objects
+│    ↓ LiveDataObservable.mObservers
+│                         ~~~~~~~~~~
+├─ java.util.HashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 704.7 kB in 14058 objects
+│    ↓ HashMap[key()]
+│             ~~~~~~~
+├─ androidx.camera.view.PreviewStreamStateObserver instance
+│    Leaking: UNKNOWN
+│    Retaining 29 B in 1 objects
+│    ↓ PreviewStreamStateObserver.mPreviewViewImplementation
+│                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.view.SurfaceViewImplementation instance
+│    Leaking: UNKNOWN
+│    Retaining 703.8 kB in 14027 objects
+│    ↓ PreviewViewImplementation.mParent
+│                                ~~~~~~~
 ├─ androidx.camera.view.PreviewView instance
 │    Leaking: YES (View.mContext references a destroyed activity)
-│    Retaining 607.1 kB in 12895 objects
+│    Retaining 3.9 kB in 51 objects
 │    View not part of a window view hierarchy
 │    View.mAttachInfo is null (view detached)
 │    View.mWindowAttachCount = 1
@@ -65,10 +93,10 @@ Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
 │    ↓ View.mContext
 ╰→ com.presetcam.MainActivity instance
 ​     Leaking: YES (ObjectWatcher was watching this because com.presetcam.MainActivity received Activity#onDestroy() callback and Activity#mDestroyed is true)
-​     Retaining 580.9 kB in 12728 objects
-​     key = 158fc4e9-826d-40c2-bc19-e6c9979dcabc
-​     watchDurationMillis = 5141
-​     retainedDurationMillis = 139
+​     Retaining 648.4 kB in 12754 objects
+​     key = 167ce539-c12e-4eba-94b0-4d17c4f2e27a
+​     watchDurationMillis = 5131
+​     retainedDurationMillis = 131
 ​     mApplication instance of com.presetcam.PresetCamApp
 ​     mBase instance of android.app.ContextImpl
 ====================================
@@ -90,26 +118,26 @@ Build.VERSION.SDK_INT: 37
 Build.MANUFACTURER: Google
 LeakCanary version: 2.14
 App process name: com.presetcam.debug
-Class count: 35714
-Instance count: 244424
-Primitive array count: 156491
-Object array count: 34647
-Thread count: 69
-Heap total bytes: 40260250
-Bitmap count: 18
-Bitmap total bytes: 2424072
+Class count: 35856
+Instance count: 244880
+Primitive array count: 156897
+Object array count: 34758
+Thread count: 71
+Heap total bytes: 40343192
+Bitmap count: 21
+Bitmap total bytes: 2621364
 Large bitmap count: 0
 Large bitmap total bytes: 0
 Db 1: open /data/user/0/com.presetcam.debug/no_backup/androidx.work.workdb
 Db 2: open /data/user/0/com.presetcam.debug/databases/com.google.android.datatransport.events
-Stats: LruCache[maxSize=3000,hits=85460,misses=203150,hitRate=29%] RandomAccess[bytes=9731018,reads=203150,travel=80269422940,range=35361908,size=56811873]
+Stats: LruCache[maxSize=3000,hits=85629,misses=200883,hitRate=29%] RandomAccess[bytes=9657776,reads=200883,travel=79593026000,range=35461258,size=56929987]
 assertionTag: DetectLeaksAfterTestSuccess
-waitForRetainedDurationMillis: 5130
-totalDurationMillis: 23056
-Analysis duration: 11997 ms
-Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_07-59-48_960.hprof
-Heap dump timestamp: 1798531206874
-Heap dump duration: 1618 ms
+waitForRetainedDurationMillis: 5129
+totalDurationMillis: 23231
+Analysis duration: 12063 ms
+Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_11-15-07_496.hprof
+Heap dump timestamp: 1798542925590
+Heap dump duration: 1684 ms
 ====================================
 	at leakcanary.NoLeakAssertionFailedError$Companion$throwOnApplicationLeaks$1.reportHeapAnalysis(NoLeakAssertionFailedError.kt:25)
 	at leakcanary.AndroidDetectLeaksAssert.runLeakChecks(AndroidDetectLeaksAssert.kt:95)
@@ -157,45 +185,73 @@ HEAP ANALYSIS RESULT
 References underlined with "~~~" are likely causes.
 Learn more at https://squ.re/leaks.
 
-607053 bytes retained by leaking objects
-Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
+648364 bytes retained by leaking objects
+Signature: 7dd49a63bfd6edc2c0dea3bf3dd5459dd06940f3
 ┬───
-│ GC Root: System class
+│ GC Root: Thread object
 │
-├─ android.provider.FontsContract class
-│    Leaking: NO (PresetCamApp↓ is not leaking and a class is never leaking)
-│    ↓ static FontsContract.sContext
-├─ com.presetcam.PresetCamApp instance
-│    Leaking: NO (Application is a singleton)
-│    mBase instance of android.app.ContextImpl
-│    ↓ PresetCamApp.container
-│                   ~~~~~~~~~
-├─ com.presetcam.AppContainer instance
+├─ android.app.Instrumentation$InstrumentationThread instance
+│    Leaking: NO (PathClassLoader↓ is not leaking)
+│    Thread name: 'Instr: androidx.test.runner.AndroidJUnitRunner'
+│    ↓ Thread.contextClassLoader
+├─ dalvik.system.PathClassLoader instance
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking and A ClassLoader is never leaking)
+│    ↓ ClassLoader.runtimeInternalObjects
+├─ java.lang.Object[] array
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking)
+│    ↓ Object[7318]
+├─ androidx.camera.core.impl.UseCaseAdditionSimulator class
+│    Leaking: NO (a class is never leaking)
+│    ↓ static UseCaseAdditionSimulator.cameraUseCaseAdapterProvider
+│                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.CameraUseCaseAdapterProviderImpl instance
 │    Leaking: UNKNOWN
-│    Retaining 960.9 kB in 22832 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ AppContainer.cameraEngine
-│                   ~~~~~~~~~~~~
-├─ com.presetcam.camera.CameraEngine instance
+│    Retaining 24 B in 1 objects
+│    ↓ CameraUseCaseAdapterProviderImpl.cameraRepository
+│                                       ~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.CameraRepository instance
 │    Leaking: UNKNOWN
-│    Retaining 643.9 kB in 14286 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ CameraEngine.previewUseCase
-│                   ~~~~~~~~~~~~~~
-├─ androidx.camera.core.Preview instance
+│    Retaining 19.4 kB in 771 objects
+│    ↓ CameraRepository.mCameras
+│                       ~~~~~~~~
+├─ java.util.LinkedHashMap instance
 │    Leaking: UNKNOWN
-│    Retaining 636.5 kB in 14011 objects
-│    ↓ Preview.mSurfaceProvider
-│              ~~~~~~~~~~~~~~~~
-├─ androidx.camera.view.PreviewView$1 instance
+│    Retaining 19.3 kB in 767 objects
+│    ↓ LinkedHashMap["10"]
+│                   ~~~~~~
+├─ androidx.camera.camera2.adapter.CameraInternalAdapter instance
 │    Leaking: UNKNOWN
-│    Retaining 607.1 kB in 12896 objects
-│    Anonymous class implementing androidx.camera.core.Preview$SurfaceProvider
-│    ↓ PreviewView$1.this$0
-│                    ~~~~~~
+│    Retaining 10.0 kB in 389 objects
+│    ↓ CameraInternalAdapter.cameraStateAdapter
+│                            ~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.camera2.adapter.CameraStateAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 705.6 kB in 14090 objects
+│    ↓ CameraStateAdapter.cameraInternalState
+│                         ~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.LiveDataObservable instance
+│    Leaking: UNKNOWN
+│    Retaining 705.1 kB in 14073 objects
+│    ↓ LiveDataObservable.mObservers
+│                         ~~~~~~~~~~
+├─ java.util.HashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 704.7 kB in 14058 objects
+│    ↓ HashMap[key()]
+│             ~~~~~~~
+├─ androidx.camera.view.PreviewStreamStateObserver instance
+│    Leaking: UNKNOWN
+│    Retaining 29 B in 1 objects
+│    ↓ PreviewStreamStateObserver.mPreviewViewImplementation
+│                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.view.SurfaceViewImplementation instance
+│    Leaking: UNKNOWN
+│    Retaining 703.8 kB in 14027 objects
+│    ↓ PreviewViewImplementation.mParent
+│                                ~~~~~~~
 ├─ androidx.camera.view.PreviewView instance
 │    Leaking: YES (View.mContext references a destroyed activity)
-│    Retaining 607.1 kB in 12895 objects
+│    Retaining 3.9 kB in 51 objects
 │    View not part of a window view hierarchy
 │    View.mAttachInfo is null (view detached)
 │    View.mWindowAttachCount = 1
@@ -203,10 +259,10 @@ Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
 │    ↓ View.mContext
 ╰→ com.presetcam.MainActivity instance
 ​     Leaking: YES (ObjectWatcher was watching this because com.presetcam.MainActivity received Activity#onDestroy() callback and Activity#mDestroyed is true)
-​     Retaining 580.9 kB in 12728 objects
-​     key = 158fc4e9-826d-40c2-bc19-e6c9979dcabc
-​     watchDurationMillis = 5141
-​     retainedDurationMillis = 139
+​     Retaining 648.4 kB in 12754 objects
+​     key = 167ce539-c12e-4eba-94b0-4d17c4f2e27a
+​     watchDurationMillis = 5131
+​     retainedDurationMillis = 131
 ​     mApplication instance of com.presetcam.PresetCamApp
 ​     mBase instance of android.app.ContextImpl
 ====================================
@@ -228,26 +284,26 @@ Build.VERSION.SDK_INT: 37
 Build.MANUFACTURER: Google
 LeakCanary version: 2.14
 App process name: com.presetcam.debug
-Class count: 35714
-Instance count: 244424
-Primitive array count: 156491
-Object array count: 34647
-Thread count: 69
-Heap total bytes: 40260250
-Bitmap count: 18
-Bitmap total bytes: 2424072
+Class count: 35856
+Instance count: 244880
+Primitive array count: 156897
+Object array count: 34758
+Thread count: 71
+Heap total bytes: 40343192
+Bitmap count: 21
+Bitmap total bytes: 2621364
 Large bitmap count: 0
 Large bitmap total bytes: 0
 Db 1: open /data/user/0/com.presetcam.debug/no_backup/androidx.work.workdb
 Db 2: open /data/user/0/com.presetcam.debug/databases/com.google.android.datatransport.events
-Stats: LruCache[maxSize=3000,hits=85460,misses=203150,hitRate=29%] RandomAccess[bytes=9731018,reads=203150,travel=80269422940,range=35361908,size=56811873]
+Stats: LruCache[maxSize=3000,hits=85629,misses=200883,hitRate=29%] RandomAccess[bytes=9657776,reads=200883,travel=79593026000,range=35461258,size=56929987]
 assertionTag: DetectLeaksAfterTestSuccess
-waitForRetainedDurationMillis: 5130
-totalDurationMillis: 23056
-Analysis duration: 11997 ms
-Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_07-59-48_960.hprof
-Heap dump timestamp: 1798531206874
-Heap dump duration: 1618 ms
+waitForRetainedDurationMillis: 5129
+totalDurationMillis: 23231
+Analysis duration: 12063 ms
+Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_11-15-07_496.hprof
+Heap dump timestamp: 1798542925590
+Heap dump duration: 1684 ms
 ====================================
 	at leakcanary.NoLeakAssertionFailedError$Companion$throwOnApplicationLeaks$1.reportHeapAnalysis(NoLeakAssertionFailedError.kt:25)
 	at leakcanary.AndroidDetectLeaksAssert.runLeakChecks(AndroidDetectLeaksAssert.kt:95)
@@ -306,45 +362,73 @@ HEAP ANALYSIS RESULT
 References underlined with "~~~" are likely causes.
 Learn more at https://squ.re/leaks.
 
-581845 bytes retained by leaking objects
-Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
+621774 bytes retained by leaking objects
+Signature: 7dd49a63bfd6edc2c0dea3bf3dd5459dd06940f3
 ┬───
-│ GC Root: System class
+│ GC Root: Thread object
 │
-├─ android.provider.FontsContract class
-│    Leaking: NO (PresetCamApp↓ is not leaking and a class is never leaking)
-│    ↓ static FontsContract.sContext
-├─ com.presetcam.PresetCamApp instance
-│    Leaking: NO (Application is a singleton)
-│    mBase instance of android.app.ContextImpl
-│    ↓ PresetCamApp.container
-│                   ~~~~~~~~~
-├─ com.presetcam.AppContainer instance
+├─ android.app.Instrumentation$InstrumentationThread instance
+│    Leaking: NO (PathClassLoader↓ is not leaking)
+│    Thread name: 'Instr: androidx.test.runner.AndroidJUnitRunner'
+│    ↓ Thread.contextClassLoader
+├─ dalvik.system.PathClassLoader instance
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking and A ClassLoader is never leaking)
+│    ↓ ClassLoader.runtimeInternalObjects
+├─ java.lang.Object[] array
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking)
+│    ↓ Object[7324]
+├─ androidx.camera.core.impl.UseCaseAdditionSimulator class
+│    Leaking: NO (a class is never leaking)
+│    ↓ static UseCaseAdditionSimulator.cameraUseCaseAdapterProvider
+│                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.CameraUseCaseAdapterProviderImpl instance
 │    Leaking: UNKNOWN
-│    Retaining 1.7 kB in 64 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ AppContainer.cameraEngine
-│                   ~~~~~~~~~~~~
-├─ com.presetcam.camera.CameraEngine instance
+│    Retaining 24 B in 1 objects
+│    ↓ CameraUseCaseAdapterProviderImpl.cameraRepository
+│                                       ~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.CameraRepository instance
 │    Leaking: UNKNOWN
-│    Retaining 6.0 kB in 237 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ CameraEngine.previewUseCase
-│                   ~~~~~~~~~~~~~~
-├─ androidx.camera.core.Preview instance
+│    Retaining 19.4 kB in 771 objects
+│    ↓ CameraRepository.mCameras
+│                       ~~~~~~~~
+├─ java.util.LinkedHashMap instance
 │    Leaking: UNKNOWN
-│    Retaining 586.5 kB in 12781 objects
-│    ↓ Preview.mSurfaceProvider
-│              ~~~~~~~~~~~~~~~~
-├─ androidx.camera.view.PreviewView$1 instance
+│    Retaining 19.3 kB in 767 objects
+│    ↓ LinkedHashMap["10"]
+│                   ~~~~~~
+├─ androidx.camera.camera2.adapter.CameraInternalAdapter instance
 │    Leaking: UNKNOWN
-│    Retaining 581.9 kB in 12593 objects
-│    Anonymous class implementing androidx.camera.core.Preview$SurfaceProvider
-│    ↓ PreviewView$1.this$0
-│                    ~~~~~~
+│    Retaining 10.0 kB in 389 objects
+│    ↓ CameraInternalAdapter.cameraStateAdapter
+│                            ~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.camera2.adapter.CameraStateAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 1.4 MB in 27155 objects
+│    ↓ CameraStateAdapter.cameraInternalState
+│                         ~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.LiveDataObservable instance
+│    Leaking: UNKNOWN
+│    Retaining 1.4 MB in 27138 objects
+│    ↓ LiveDataObservable.mObservers
+│                         ~~~~~~~~~~
+├─ java.util.HashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 1.4 MB in 27123 objects
+│    ↓ HashMap[key()]
+│             ~~~~~~~
+├─ androidx.camera.view.PreviewStreamStateObserver instance
+│    Leaking: UNKNOWN
+│    Retaining 648.2 kB in 12644 objects
+│    ↓ PreviewStreamStateObserver.mPreviewViewImplementation
+│                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.view.SurfaceViewImplementation instance
+│    Leaking: UNKNOWN
+│    Retaining 647.9 kB in 12634 objects
+│    ↓ PreviewViewImplementation.mParent
+│                                ~~~~~~~
 ├─ androidx.camera.view.PreviewView instance
 │    Leaking: YES (View.mContext references a destroyed activity)
-│    Retaining 581.8 kB in 12592 objects
+│    Retaining 3.9 kB in 51 objects
 │    View not part of a window view hierarchy
 │    View.mAttachInfo is null (view detached)
 │    View.mWindowAttachCount = 1
@@ -352,10 +436,10 @@ Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
 │    ↓ View.mContext
 ╰→ com.presetcam.MainActivity instance
 ​     Leaking: YES (ObjectWatcher was watching this because com.presetcam.MainActivity received Activity#onDestroy() callback and Activity#mDestroyed is true)
-​     Retaining 557.0 kB in 12463 objects
-​     key = ed663c59-af1e-4f6f-a01f-ba2638500c80
-​     watchDurationMillis = 5135
-​     retainedDurationMillis = 133
+​     Retaining 621.8 kB in 12452 objects
+​     key = 18a64caf-f8f9-40e4-8888-0a42e196e1fb
+​     watchDurationMillis = 5134
+​     retainedDurationMillis = 132
 ​     mApplication instance of com.presetcam.PresetCamApp
 ​     mBase instance of android.app.ContextImpl
 ====================================
@@ -377,26 +461,26 @@ Build.VERSION.SDK_INT: 37
 Build.MANUFACTURER: Google
 LeakCanary version: 2.14
 App process name: com.presetcam.debug
-Class count: 36111
-Instance count: 257694
-Primitive array count: 158342
-Object array count: 36230
-Thread count: 71
-Heap total bytes: 41126205
-Bitmap count: 21
-Bitmap total bytes: 2588724
+Class count: 36252
+Instance count: 258202
+Primitive array count: 158747
+Object array count: 36315
+Thread count: 72
+Heap total bytes: 41209803
+Bitmap count: 25
+Bitmap total bytes: 2851780
 Large bitmap count: 0
 Large bitmap total bytes: 0
 Db 1: open /data/user/0/com.presetcam.debug/no_backup/androidx.work.workdb
 Db 2: open /data/user/0/com.presetcam.debug/databases/com.google.android.datatransport.events
-Stats: LruCache[maxSize=3000,hits=87319,misses=213536,hitRate=29%] RandomAccess[bytes=10365418,reads=213536,travel=83029361496,range=36471218,size=57999721]
+Stats: LruCache[maxSize=3000,hits=87446,misses=214067,hitRate=29%] RandomAccess[bytes=10391332,reads=214067,travel=84644908525,range=36571626,size=58118617]
 assertionTag: DetectLeaksAfterTestSuccess
-waitForRetainedDurationMillis: 5132
-totalDurationMillis: 20012
-Analysis duration: 9604 ms
-Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_08-01-03_612.hprof
-Heap dump timestamp: 1798531278482
-Heap dump duration: 1693 ms
+waitForRetainedDurationMillis: 5133
+totalDurationMillis: 20321
+Analysis duration: 9883 ms
+Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_11-16-11_162.hprof
+Heap dump timestamp: 1798542986340
+Heap dump duration: 1662 ms
 ====================================
 	at leakcanary.NoLeakAssertionFailedError$Companion$throwOnApplicationLeaks$1.reportHeapAnalysis(NoLeakAssertionFailedError.kt:25)
 	at leakcanary.AndroidDetectLeaksAssert.runLeakChecks(AndroidDetectLeaksAssert.kt:95)
@@ -444,45 +528,73 @@ HEAP ANALYSIS RESULT
 References underlined with "~~~" are likely causes.
 Learn more at https://squ.re/leaks.
 
-581845 bytes retained by leaking objects
-Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
+621774 bytes retained by leaking objects
+Signature: 7dd49a63bfd6edc2c0dea3bf3dd5459dd06940f3
 ┬───
-│ GC Root: System class
+│ GC Root: Thread object
 │
-├─ android.provider.FontsContract class
-│    Leaking: NO (PresetCamApp↓ is not leaking and a class is never leaking)
-│    ↓ static FontsContract.sContext
-├─ com.presetcam.PresetCamApp instance
-│    Leaking: NO (Application is a singleton)
-│    mBase instance of android.app.ContextImpl
-│    ↓ PresetCamApp.container
-│                   ~~~~~~~~~
-├─ com.presetcam.AppContainer instance
+├─ android.app.Instrumentation$InstrumentationThread instance
+│    Leaking: NO (PathClassLoader↓ is not leaking)
+│    Thread name: 'Instr: androidx.test.runner.AndroidJUnitRunner'
+│    ↓ Thread.contextClassLoader
+├─ dalvik.system.PathClassLoader instance
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking and A ClassLoader is never leaking)
+│    ↓ ClassLoader.runtimeInternalObjects
+├─ java.lang.Object[] array
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking)
+│    ↓ Object[7324]
+├─ androidx.camera.core.impl.UseCaseAdditionSimulator class
+│    Leaking: NO (a class is never leaking)
+│    ↓ static UseCaseAdditionSimulator.cameraUseCaseAdapterProvider
+│                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.CameraUseCaseAdapterProviderImpl instance
 │    Leaking: UNKNOWN
-│    Retaining 1.7 kB in 64 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ AppContainer.cameraEngine
-│                   ~~~~~~~~~~~~
-├─ com.presetcam.camera.CameraEngine instance
+│    Retaining 24 B in 1 objects
+│    ↓ CameraUseCaseAdapterProviderImpl.cameraRepository
+│                                       ~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.CameraRepository instance
 │    Leaking: UNKNOWN
-│    Retaining 6.0 kB in 237 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ CameraEngine.previewUseCase
-│                   ~~~~~~~~~~~~~~
-├─ androidx.camera.core.Preview instance
+│    Retaining 19.4 kB in 771 objects
+│    ↓ CameraRepository.mCameras
+│                       ~~~~~~~~
+├─ java.util.LinkedHashMap instance
 │    Leaking: UNKNOWN
-│    Retaining 586.5 kB in 12781 objects
-│    ↓ Preview.mSurfaceProvider
-│              ~~~~~~~~~~~~~~~~
-├─ androidx.camera.view.PreviewView$1 instance
+│    Retaining 19.3 kB in 767 objects
+│    ↓ LinkedHashMap["10"]
+│                   ~~~~~~
+├─ androidx.camera.camera2.adapter.CameraInternalAdapter instance
 │    Leaking: UNKNOWN
-│    Retaining 581.9 kB in 12593 objects
-│    Anonymous class implementing androidx.camera.core.Preview$SurfaceProvider
-│    ↓ PreviewView$1.this$0
-│                    ~~~~~~
+│    Retaining 10.0 kB in 389 objects
+│    ↓ CameraInternalAdapter.cameraStateAdapter
+│                            ~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.camera2.adapter.CameraStateAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 1.4 MB in 27155 objects
+│    ↓ CameraStateAdapter.cameraInternalState
+│                         ~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.LiveDataObservable instance
+│    Leaking: UNKNOWN
+│    Retaining 1.4 MB in 27138 objects
+│    ↓ LiveDataObservable.mObservers
+│                         ~~~~~~~~~~
+├─ java.util.HashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 1.4 MB in 27123 objects
+│    ↓ HashMap[key()]
+│             ~~~~~~~
+├─ androidx.camera.view.PreviewStreamStateObserver instance
+│    Leaking: UNKNOWN
+│    Retaining 648.2 kB in 12644 objects
+│    ↓ PreviewStreamStateObserver.mPreviewViewImplementation
+│                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.view.SurfaceViewImplementation instance
+│    Leaking: UNKNOWN
+│    Retaining 647.9 kB in 12634 objects
+│    ↓ PreviewViewImplementation.mParent
+│                                ~~~~~~~
 ├─ androidx.camera.view.PreviewView instance
 │    Leaking: YES (View.mContext references a destroyed activity)
-│    Retaining 581.8 kB in 12592 objects
+│    Retaining 3.9 kB in 51 objects
 │    View not part of a window view hierarchy
 │    View.mAttachInfo is null (view detached)
 │    View.mWindowAttachCount = 1
@@ -490,10 +602,10 @@ Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
 │    ↓ View.mContext
 ╰→ com.presetcam.MainActivity instance
 ​     Leaking: YES (ObjectWatcher was watching this because com.presetcam.MainActivity received Activity#onDestroy() callback and Activity#mDestroyed is true)
-​     Retaining 557.0 kB in 12463 objects
-​     key = ed663c59-af1e-4f6f-a01f-ba2638500c80
-​     watchDurationMillis = 5135
-​     retainedDurationMillis = 133
+​     Retaining 621.8 kB in 12452 objects
+​     key = 18a64caf-f8f9-40e4-8888-0a42e196e1fb
+​     watchDurationMillis = 5134
+​     retainedDurationMillis = 132
 ​     mApplication instance of com.presetcam.PresetCamApp
 ​     mBase instance of android.app.ContextImpl
 ====================================
@@ -515,26 +627,26 @@ Build.VERSION.SDK_INT: 37
 Build.MANUFACTURER: Google
 LeakCanary version: 2.14
 App process name: com.presetcam.debug
-Class count: 36111
-Instance count: 257694
-Primitive array count: 158342
-Object array count: 36230
-Thread count: 71
-Heap total bytes: 41126205
-Bitmap count: 21
-Bitmap total bytes: 2588724
+Class count: 36252
+Instance count: 258202
+Primitive array count: 158747
+Object array count: 36315
+Thread count: 72
+Heap total bytes: 41209803
+Bitmap count: 25
+Bitmap total bytes: 2851780
 Large bitmap count: 0
 Large bitmap total bytes: 0
 Db 1: open /data/user/0/com.presetcam.debug/no_backup/androidx.work.workdb
 Db 2: open /data/user/0/com.presetcam.debug/databases/com.google.android.datatransport.events
-Stats: LruCache[maxSize=3000,hits=87319,misses=213536,hitRate=29%] RandomAccess[bytes=10365418,reads=213536,travel=83029361496,range=36471218,size=57999721]
+Stats: LruCache[maxSize=3000,hits=87446,misses=214067,hitRate=29%] RandomAccess[bytes=10391332,reads=214067,travel=84644908525,range=36571626,size=58118617]
 assertionTag: DetectLeaksAfterTestSuccess
-waitForRetainedDurationMillis: 5132
-totalDurationMillis: 20012
-Analysis duration: 9604 ms
-Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_08-01-03_612.hprof
-Heap dump timestamp: 1798531278482
-Heap dump duration: 1693 ms
+waitForRetainedDurationMillis: 5133
+totalDurationMillis: 20321
+Analysis duration: 9883 ms
+Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_11-16-11_162.hprof
+Heap dump timestamp: 1798542986340
+Heap dump duration: 1662 ms
 ====================================
 	at leakcanary.NoLeakAssertionFailedError$Companion$throwOnApplicationLeaks$1.reportHeapAnalysis(NoLeakAssertionFailedError.kt:25)
 	at leakcanary.AndroidDetectLeaksAssert.runLeakChecks(AndroidDetectLeaksAssert.kt:95)
@@ -575,7 +687,7 @@ INSTRUMENTATION_STATUS: test=slowMotionPresets
 INSTRUMENTATION_STATUS_CODE: -2
 INSTRUMENTATION_RESULT: stream=
 
-Time: 418.097
+Time: 458.819
 There were 2 failures:
 1) normalSpeedPresets(com.presetcam.uitest.VideoPresetRecordingTest)
 leakcanary.NoLeakAssertionFailedError: Application memory leaks were detected:
@@ -587,45 +699,73 @@ HEAP ANALYSIS RESULT
 References underlined with "~~~" are likely causes.
 Learn more at https://squ.re/leaks.
 
-607053 bytes retained by leaking objects
-Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
+648364 bytes retained by leaking objects
+Signature: 7dd49a63bfd6edc2c0dea3bf3dd5459dd06940f3
 ┬───
-│ GC Root: System class
+│ GC Root: Thread object
 │
-├─ android.provider.FontsContract class
-│    Leaking: NO (PresetCamApp↓ is not leaking and a class is never leaking)
-│    ↓ static FontsContract.sContext
-├─ com.presetcam.PresetCamApp instance
-│    Leaking: NO (Application is a singleton)
-│    mBase instance of android.app.ContextImpl
-│    ↓ PresetCamApp.container
-│                   ~~~~~~~~~
-├─ com.presetcam.AppContainer instance
+├─ android.app.Instrumentation$InstrumentationThread instance
+│    Leaking: NO (PathClassLoader↓ is not leaking)
+│    Thread name: 'Instr: androidx.test.runner.AndroidJUnitRunner'
+│    ↓ Thread.contextClassLoader
+├─ dalvik.system.PathClassLoader instance
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking and A ClassLoader is never leaking)
+│    ↓ ClassLoader.runtimeInternalObjects
+├─ java.lang.Object[] array
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking)
+│    ↓ Object[7318]
+├─ androidx.camera.core.impl.UseCaseAdditionSimulator class
+│    Leaking: NO (a class is never leaking)
+│    ↓ static UseCaseAdditionSimulator.cameraUseCaseAdapterProvider
+│                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.CameraUseCaseAdapterProviderImpl instance
 │    Leaking: UNKNOWN
-│    Retaining 960.9 kB in 22832 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ AppContainer.cameraEngine
-│                   ~~~~~~~~~~~~
-├─ com.presetcam.camera.CameraEngine instance
+│    Retaining 24 B in 1 objects
+│    ↓ CameraUseCaseAdapterProviderImpl.cameraRepository
+│                                       ~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.CameraRepository instance
 │    Leaking: UNKNOWN
-│    Retaining 643.9 kB in 14286 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ CameraEngine.previewUseCase
-│                   ~~~~~~~~~~~~~~
-├─ androidx.camera.core.Preview instance
+│    Retaining 19.4 kB in 771 objects
+│    ↓ CameraRepository.mCameras
+│                       ~~~~~~~~
+├─ java.util.LinkedHashMap instance
 │    Leaking: UNKNOWN
-│    Retaining 636.5 kB in 14011 objects
-│    ↓ Preview.mSurfaceProvider
-│              ~~~~~~~~~~~~~~~~
-├─ androidx.camera.view.PreviewView$1 instance
+│    Retaining 19.3 kB in 767 objects
+│    ↓ LinkedHashMap["10"]
+│                   ~~~~~~
+├─ androidx.camera.camera2.adapter.CameraInternalAdapter instance
 │    Leaking: UNKNOWN
-│    Retaining 607.1 kB in 12896 objects
-│    Anonymous class implementing androidx.camera.core.Preview$SurfaceProvider
-│    ↓ PreviewView$1.this$0
-│                    ~~~~~~
+│    Retaining 10.0 kB in 389 objects
+│    ↓ CameraInternalAdapter.cameraStateAdapter
+│                            ~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.camera2.adapter.CameraStateAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 705.6 kB in 14090 objects
+│    ↓ CameraStateAdapter.cameraInternalState
+│                         ~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.LiveDataObservable instance
+│    Leaking: UNKNOWN
+│    Retaining 705.1 kB in 14073 objects
+│    ↓ LiveDataObservable.mObservers
+│                         ~~~~~~~~~~
+├─ java.util.HashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 704.7 kB in 14058 objects
+│    ↓ HashMap[key()]
+│             ~~~~~~~
+├─ androidx.camera.view.PreviewStreamStateObserver instance
+│    Leaking: UNKNOWN
+│    Retaining 29 B in 1 objects
+│    ↓ PreviewStreamStateObserver.mPreviewViewImplementation
+│                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.view.SurfaceViewImplementation instance
+│    Leaking: UNKNOWN
+│    Retaining 703.8 kB in 14027 objects
+│    ↓ PreviewViewImplementation.mParent
+│                                ~~~~~~~
 ├─ androidx.camera.view.PreviewView instance
 │    Leaking: YES (View.mContext references a destroyed activity)
-│    Retaining 607.1 kB in 12895 objects
+│    Retaining 3.9 kB in 51 objects
 │    View not part of a window view hierarchy
 │    View.mAttachInfo is null (view detached)
 │    View.mWindowAttachCount = 1
@@ -633,10 +773,10 @@ Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
 │    ↓ View.mContext
 ╰→ com.presetcam.MainActivity instance
 ​     Leaking: YES (ObjectWatcher was watching this because com.presetcam.MainActivity received Activity#onDestroy() callback and Activity#mDestroyed is true)
-​     Retaining 580.9 kB in 12728 objects
-​     key = 158fc4e9-826d-40c2-bc19-e6c9979dcabc
-​     watchDurationMillis = 5141
-​     retainedDurationMillis = 139
+​     Retaining 648.4 kB in 12754 objects
+​     key = 167ce539-c12e-4eba-94b0-4d17c4f2e27a
+​     watchDurationMillis = 5131
+​     retainedDurationMillis = 131
 ​     mApplication instance of com.presetcam.PresetCamApp
 ​     mBase instance of android.app.ContextImpl
 ====================================
@@ -658,26 +798,26 @@ Build.VERSION.SDK_INT: 37
 Build.MANUFACTURER: Google
 LeakCanary version: 2.14
 App process name: com.presetcam.debug
-Class count: 35714
-Instance count: 244424
-Primitive array count: 156491
-Object array count: 34647
-Thread count: 69
-Heap total bytes: 40260250
-Bitmap count: 18
-Bitmap total bytes: 2424072
+Class count: 35856
+Instance count: 244880
+Primitive array count: 156897
+Object array count: 34758
+Thread count: 71
+Heap total bytes: 40343192
+Bitmap count: 21
+Bitmap total bytes: 2621364
 Large bitmap count: 0
 Large bitmap total bytes: 0
 Db 1: open /data/user/0/com.presetcam.debug/no_backup/androidx.work.workdb
 Db 2: open /data/user/0/com.presetcam.debug/databases/com.google.android.datatransport.events
-Stats: LruCache[maxSize=3000,hits=85460,misses=203150,hitRate=29%] RandomAccess[bytes=9731018,reads=203150,travel=80269422940,range=35361908,size=56811873]
+Stats: LruCache[maxSize=3000,hits=85629,misses=200883,hitRate=29%] RandomAccess[bytes=9657776,reads=200883,travel=79593026000,range=35461258,size=56929987]
 assertionTag: DetectLeaksAfterTestSuccess
-waitForRetainedDurationMillis: 5130
-totalDurationMillis: 23056
-Analysis duration: 11997 ms
-Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_07-59-48_960.hprof
-Heap dump timestamp: 1798531206874
-Heap dump duration: 1618 ms
+waitForRetainedDurationMillis: 5129
+totalDurationMillis: 23231
+Analysis duration: 12063 ms
+Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_11-15-07_496.hprof
+Heap dump timestamp: 1798542925590
+Heap dump duration: 1684 ms
 ====================================
 	at leakcanary.NoLeakAssertionFailedError$Companion$throwOnApplicationLeaks$1.reportHeapAnalysis(NoLeakAssertionFailedError.kt:25)
 	at leakcanary.AndroidDetectLeaksAssert.runLeakChecks(AndroidDetectLeaksAssert.kt:95)
@@ -723,45 +863,73 @@ HEAP ANALYSIS RESULT
 References underlined with "~~~" are likely causes.
 Learn more at https://squ.re/leaks.
 
-581845 bytes retained by leaking objects
-Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
+621774 bytes retained by leaking objects
+Signature: 7dd49a63bfd6edc2c0dea3bf3dd5459dd06940f3
 ┬───
-│ GC Root: System class
+│ GC Root: Thread object
 │
-├─ android.provider.FontsContract class
-│    Leaking: NO (PresetCamApp↓ is not leaking and a class is never leaking)
-│    ↓ static FontsContract.sContext
-├─ com.presetcam.PresetCamApp instance
-│    Leaking: NO (Application is a singleton)
-│    mBase instance of android.app.ContextImpl
-│    ↓ PresetCamApp.container
-│                   ~~~~~~~~~
-├─ com.presetcam.AppContainer instance
+├─ android.app.Instrumentation$InstrumentationThread instance
+│    Leaking: NO (PathClassLoader↓ is not leaking)
+│    Thread name: 'Instr: androidx.test.runner.AndroidJUnitRunner'
+│    ↓ Thread.contextClassLoader
+├─ dalvik.system.PathClassLoader instance
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking and A ClassLoader is never leaking)
+│    ↓ ClassLoader.runtimeInternalObjects
+├─ java.lang.Object[] array
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking)
+│    ↓ Object[7324]
+├─ androidx.camera.core.impl.UseCaseAdditionSimulator class
+│    Leaking: NO (a class is never leaking)
+│    ↓ static UseCaseAdditionSimulator.cameraUseCaseAdapterProvider
+│                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.CameraUseCaseAdapterProviderImpl instance
 │    Leaking: UNKNOWN
-│    Retaining 1.7 kB in 64 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ AppContainer.cameraEngine
-│                   ~~~~~~~~~~~~
-├─ com.presetcam.camera.CameraEngine instance
+│    Retaining 24 B in 1 objects
+│    ↓ CameraUseCaseAdapterProviderImpl.cameraRepository
+│                                       ~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.CameraRepository instance
 │    Leaking: UNKNOWN
-│    Retaining 6.0 kB in 237 objects
-│    appContext instance of com.presetcam.PresetCamApp
-│    ↓ CameraEngine.previewUseCase
-│                   ~~~~~~~~~~~~~~
-├─ androidx.camera.core.Preview instance
+│    Retaining 19.4 kB in 771 objects
+│    ↓ CameraRepository.mCameras
+│                       ~~~~~~~~
+├─ java.util.LinkedHashMap instance
 │    Leaking: UNKNOWN
-│    Retaining 586.5 kB in 12781 objects
-│    ↓ Preview.mSurfaceProvider
-│              ~~~~~~~~~~~~~~~~
-├─ androidx.camera.view.PreviewView$1 instance
+│    Retaining 19.3 kB in 767 objects
+│    ↓ LinkedHashMap["10"]
+│                   ~~~~~~
+├─ androidx.camera.camera2.adapter.CameraInternalAdapter instance
 │    Leaking: UNKNOWN
-│    Retaining 581.9 kB in 12593 objects
-│    Anonymous class implementing androidx.camera.core.Preview$SurfaceProvider
-│    ↓ PreviewView$1.this$0
-│                    ~~~~~~
+│    Retaining 10.0 kB in 389 objects
+│    ↓ CameraInternalAdapter.cameraStateAdapter
+│                            ~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.camera2.adapter.CameraStateAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 1.4 MB in 27155 objects
+│    ↓ CameraStateAdapter.cameraInternalState
+│                         ~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.LiveDataObservable instance
+│    Leaking: UNKNOWN
+│    Retaining 1.4 MB in 27138 objects
+│    ↓ LiveDataObservable.mObservers
+│                         ~~~~~~~~~~
+├─ java.util.HashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 1.4 MB in 27123 objects
+│    ↓ HashMap[key()]
+│             ~~~~~~~
+├─ androidx.camera.view.PreviewStreamStateObserver instance
+│    Leaking: UNKNOWN
+│    Retaining 648.2 kB in 12644 objects
+│    ↓ PreviewStreamStateObserver.mPreviewViewImplementation
+│                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.view.SurfaceViewImplementation instance
+│    Leaking: UNKNOWN
+│    Retaining 647.9 kB in 12634 objects
+│    ↓ PreviewViewImplementation.mParent
+│                                ~~~~~~~
 ├─ androidx.camera.view.PreviewView instance
 │    Leaking: YES (View.mContext references a destroyed activity)
-│    Retaining 581.8 kB in 12592 objects
+│    Retaining 3.9 kB in 51 objects
 │    View not part of a window view hierarchy
 │    View.mAttachInfo is null (view detached)
 │    View.mWindowAttachCount = 1
@@ -769,10 +937,10 @@ Signature: 4df28c2e6f365f1cc533050bffc97ccccc9d32e8
 │    ↓ View.mContext
 ╰→ com.presetcam.MainActivity instance
 ​     Leaking: YES (ObjectWatcher was watching this because com.presetcam.MainActivity received Activity#onDestroy() callback and Activity#mDestroyed is true)
-​     Retaining 557.0 kB in 12463 objects
-​     key = ed663c59-af1e-4f6f-a01f-ba2638500c80
-​     watchDurationMillis = 5135
-​     retainedDurationMillis = 133
+​     Retaining 621.8 kB in 12452 objects
+​     key = 18a64caf-f8f9-40e4-8888-0a42e196e1fb
+​     watchDurationMillis = 5134
+​     retainedDurationMillis = 132
 ​     mApplication instance of com.presetcam.PresetCamApp
 ​     mBase instance of android.app.ContextImpl
 ====================================
@@ -794,26 +962,26 @@ Build.VERSION.SDK_INT: 37
 Build.MANUFACTURER: Google
 LeakCanary version: 2.14
 App process name: com.presetcam.debug
-Class count: 36111
-Instance count: 257694
-Primitive array count: 158342
-Object array count: 36230
-Thread count: 71
-Heap total bytes: 41126205
-Bitmap count: 21
-Bitmap total bytes: 2588724
+Class count: 36252
+Instance count: 258202
+Primitive array count: 158747
+Object array count: 36315
+Thread count: 72
+Heap total bytes: 41209803
+Bitmap count: 25
+Bitmap total bytes: 2851780
 Large bitmap count: 0
 Large bitmap total bytes: 0
 Db 1: open /data/user/0/com.presetcam.debug/no_backup/androidx.work.workdb
 Db 2: open /data/user/0/com.presetcam.debug/databases/com.google.android.datatransport.events
-Stats: LruCache[maxSize=3000,hits=87319,misses=213536,hitRate=29%] RandomAccess[bytes=10365418,reads=213536,travel=83029361496,range=36471218,size=57999721]
+Stats: LruCache[maxSize=3000,hits=87446,misses=214067,hitRate=29%] RandomAccess[bytes=10391332,reads=214067,travel=84644908525,range=36571626,size=58118617]
 assertionTag: DetectLeaksAfterTestSuccess
-waitForRetainedDurationMillis: 5132
-totalDurationMillis: 20012
-Analysis duration: 9604 ms
-Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_08-01-03_612.hprof
-Heap dump timestamp: 1798531278482
-Heap dump duration: 1693 ms
+waitForRetainedDurationMillis: 5133
+totalDurationMillis: 20321
+Analysis duration: 9883 ms
+Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_11-16-11_162.hprof
+Heap dump timestamp: 1798542986340
+Heap dump duration: 1662 ms
 ====================================
 	at leakcanary.NoLeakAssertionFailedError$Companion$throwOnApplicationLeaks$1.reportHeapAnalysis(NoLeakAssertionFailedError.kt:25)
 	at leakcanary.AndroidDetectLeaksAssert.runLeakChecks(AndroidDetectLeaksAssert.kt:95)

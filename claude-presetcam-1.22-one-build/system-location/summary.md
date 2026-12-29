@@ -5,12 +5,12 @@
 - No system dialog (permission yes already)
 - Location tags on; fine location yes, coarse yes
 - ok: Location tags switch asks for permission and turns on
-- with-location: saved 220 KB in 9416 ms
+- with-location: saved 219 KB in 7790 ms
 - Photo GPS: 36.8065, 10.1815
 - ok: Photo carries the location (C15)
 - Edited copy GPS: 36.8065, 10.1815
 - ok: Edited copy keeps the location (E09)
-- without-location: saved 219 KB in 7061 ms
+- without-location: saved 220 KB in 8109 ms
 - Photo with tags off: GPS none
 - ok: Off: photos carry no location (ST27)
 - ok: No crash in the log

@@ -6,29 +6,29 @@ INSTRUMENTATION_STATUS: stream=
 com.presetcam.uitest.AiToolCostTest:
 INSTRUMENTATION_STATUS: test=everyAiToolRunsAndItsCostIsKnown
 INSTRUMENTATION_STATUS_CODE: 1
-INSTRUMENTATION_STATUS: ai-download-nafnet-sidd-denoise=62 MB in 4 s
+INSTRUMENTATION_STATUS: ai-download-nafnet-sidd-denoise=62 MB in 2 s
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: ai-download-realesr-x2plus=34 MB in 3 s
+INSTRUMENTATION_STATUS: ai-download-realesr-x2plus=34 MB in 1 s
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: ai-download-realesr-x4plus=34 MB in 1 s
+INSTRUMENTATION_STATUS: ai-download-realesr-x4plus=34 MB in 2 s
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: ai-download-migan-512-eraser=16 MB in 1 s
+INSTRUMENTATION_STATUS: ai-download-migan-512-eraser=16 MB in 0 s
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: ai-nafnet-sidd-denoise=AI denoise: open 147 ms then 83 ms, CPU, tile 256px 2113 ms (first 2783 ms), 12 MP photo = 475 tiles = 1003 s on this CPU; gate allowed (app estimate 418 s)
+INSTRUMENTATION_STATUS: ai-nafnet-sidd-denoise=AI denoise: open 120 ms then 89 ms, CPU, tile 256px 1644 ms (first 1828 ms), 12 MP photo = 475 tiles = 780 s on this CPU; gate allowed (app estimate 418 s)
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: ai-realesr-x2plus=AI 2x detail: open 94 ms then 78 ms, CPU, tile 256px 11218 ms (first 19241 ms), 12 MP photo = 336 tiles = 3769 s on this CPU; gate allowed (app estimate none s)
+INSTRUMENTATION_STATUS: ai-realesr-x2plus=AI 2x detail: open 104 ms then 54 ms, CPU, tile 256px 7500 ms (first 10660 ms), 12 MP photo = 336 tiles = 2520 s on this CPU; gate allowed (app estimate none s)
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: ai-realesr-x4plus=AI 4x detail: open 76 ms then 80 ms, CPU, tile 128px 11047 ms (first 12508 ms), 12 MP photo = 1850 tiles = 20436 s on this CPU; gate blocked: Real-ESRGAN 4x needs 8 GB of memory
+INSTRUMENTATION_STATUS: ai-realesr-x4plus=AI 4x detail: open 56 ms then 56 ms, CPU, tile 128px 7144 ms (first 7154 ms), 12 MP photo = 1850 tiles = 13216 s on this CPU; gate blocked: Real-ESRGAN 4x needs 8 GB of memory
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: ai-editor-AI_DENOISE=AI denoise on a 384px crop: applied true, 4 tiles in 5190 ms, 384x384
+INSTRUMENTATION_STATUS: ai-editor-AI_DENOISE=AI denoise on a 384px crop: applied true, 4 tiles in 3734 ms, 384x384
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: ai-editor-AI_UPSCALE_2X=AI 2x detail on a 384px crop: applied true, 4 tiles in 47187 ms, 768x768
+INSTRUMENTATION_STATUS: ai-editor-AI_UPSCALE_2X=AI 2x detail on a 384px crop: applied true, 4 tiles in 31877 ms, 768x768
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: ai-editor-AI_UPSCALE_4X=AI 4x detail on a 384px crop: applied false (Real-ESRGAN 4x needs 8 GB of memory), 0 tiles in 27 ms, 384x384
+INSTRUMENTATION_STATUS: ai-editor-AI_UPSCALE_4X=AI 4x detail on a 384px crop: applied false (Real-ESRGAN 4x needs 8 GB of memory), 0 tiles in 14 ms, 384x384
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: ai-migan-512-eraser=AI eraser: open 41 ms, CPU, one 512px fill 1056 ms (first 1126 ms)
+INSTRUMENTATION_STATUS: ai-migan-512-eraser=AI eraser: open 28 ms, CPU, one 512px fill 693 ms (first 773 ms)
 INSTRUMENTATION_STATUS_CODE: 0
-INSTRUMENTATION_STATUS: ai-masks=AI masks: ready in 991 ms, people, sky and subject on a 1920x2400 photo in 6204 ms, found PEOPLE, SKY
+INSTRUMENTATION_STATUS: ai-masks=AI masks: ready in 1173 ms, people, sky and subject on a 1920x2400 photo in 3862 ms, found PEOPLE, SKY
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: ai-failures=none
 INSTRUMENTATION_STATUS_CODE: 0
@@ -41,7 +41,7 @@ INSTRUMENTATION_STATUS: test=everyAiToolRunsAndItsCostIsKnown
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 189.488
+Time: 121.861
 
 OK (1 test)
 

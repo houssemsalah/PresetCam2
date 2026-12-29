@@ -10,29 +10,506 @@ INSTRUMENTATION_STATUS: class=com.presetcam.uitest.ScreenTourTest
 INSTRUMENTATION_STATUS: current=1
 INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
 INSTRUMENTATION_STATUS: numtests=1
-INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Steps failed: Effects slider Grain
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:83)
+INSTRUMENTATION_STATUS: stack=leakcanary.NoLeakAssertionFailedError: Application memory leaks were detected:
+====================================
+HEAP ANALYSIS RESULT
+====================================
+1 APPLICATION LEAKS
+
+References underlined with "~~~" are likely causes.
+Learn more at https://squ.re/leaks.
+
+80102009 bytes retained by leaking objects
+Signature: 7dd49a63bfd6edc2c0dea3bf3dd5459dd06940f3
+┬───
+│ GC Root: Thread object
+│
+├─ android.app.Instrumentation$InstrumentationThread instance
+│    Leaking: NO (PathClassLoader↓ is not leaking)
+│    Thread name: 'Instr: androidx.test.runner.AndroidJUnitRunner'
+│    ↓ Thread.contextClassLoader
+├─ dalvik.system.PathClassLoader instance
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking and A ClassLoader is never leaking)
+│    ↓ ClassLoader.runtimeInternalObjects
+├─ java.lang.Object[] array
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking)
+│    ↓ Object[9251]
+├─ androidx.camera.core.impl.UseCaseAdditionSimulator class
+│    Leaking: NO (a class is never leaking)
+│    ↓ static UseCaseAdditionSimulator.cameraUseCaseAdapterProvider
+│                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.CameraUseCaseAdapterProviderImpl instance
+│    Leaking: UNKNOWN
+│    Retaining 24 B in 1 objects
+│    ↓ CameraUseCaseAdapterProviderImpl.cameraRepository
+│                                       ~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.CameraRepository instance
+│    Leaking: UNKNOWN
+│    Retaining 286 B in 9 objects
+│    ↓ CameraRepository.mCameras
+│                       ~~~~~~~~
+├─ java.util.LinkedHashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 194 B in 5 objects
+│    ↓ LinkedHashMap["1"]
+│                   ~~~~~
+├─ androidx.camera.camera2.adapter.CameraInternalAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 15.3 kB in 607 objects
+│    ↓ CameraInternalAdapter.cameraStateAdapter
+│                            ~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.camera2.adapter.CameraStateAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 1.1 kB in 39 objects
+│    ↓ CameraStateAdapter.cameraInternalState
+│                         ~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.LiveDataObservable instance
+│    Leaking: UNKNOWN
+│    Retaining 596 B in 21 objects
+│    ↓ LiveDataObservable.mObservers
+│                         ~~~~~~~~~~
+├─ java.util.HashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 169 B in 5 objects
+│    ↓ HashMap[key()]
+│             ~~~~~~~
+├─ androidx.camera.view.PreviewStreamStateObserver instance
+│    Leaking: UNKNOWN
+│    Retaining 29 B in 1 objects
+│    ↓ PreviewStreamStateObserver.mPreviewViewImplementation
+│                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.view.SurfaceViewImplementation instance
+│    Leaking: UNKNOWN
+│    Retaining 80.1 MB in 15826 objects
+│    ↓ PreviewViewImplementation.mParent
+│                                ~~~~~~~
+├─ androidx.camera.view.PreviewView instance
+│    Leaking: YES (View.mContext references a destroyed activity)
+│    Retaining 3.9 kB in 51 objects
+│    View not part of a window view hierarchy
+│    View.mAttachInfo is null (view detached)
+│    View.mWindowAttachCount = 1
+│    mContext instance of com.presetcam.MainActivity with mDestroyed = true
+│    ↓ View.mContext
+╰→ com.presetcam.MainActivity instance
+​     Leaking: YES (ObjectWatcher was watching this because com.presetcam.MainActivity received Activity#onDestroy() callback and Activity#mDestroyed is true)
+​     Retaining 80.1 MB in 15558 objects
+​     key = f72e8ef1-1596-4a04-987c-ab071708c11f
+​     watchDurationMillis = 5142
+​     retainedDurationMillis = 137
+​     mApplication instance of com.presetcam.PresetCamApp
+​     mBase instance of android.app.ContextImpl
+====================================
+0 LIBRARY LEAKS
+
+A Library Leak is a leak caused by a known bug in 3rd party code that you do not have control over.
+See https://square.github.io/leakcanary/fundamentals-how-leakcanary-works/#4-categorizing-leaks
+====================================
+0 UNREACHABLE OBJECTS
+
+An unreachable object is still in memory but LeakCanary could not find a strong reference path
+from GC roots.
+====================================
+METADATA
+
+Please include this in bug reports and Stack Overflow questions.
+
+Build.VERSION.SDK_INT: 37
+Build.MANUFACTURER: Google
+LeakCanary version: 2.14
+App process name: com.presetcam.debug
+Class count: 41365
+Instance count: 263050
+Primitive array count: 169109
+Object array count: 40175
+Thread count: 81
+Heap total bytes: 66460535
+Bitmap count: 59
+Bitmap total bytes: 64278746
+Large bitmap count: 2
+Large bitmap total bytes: 26837192
+Db 1: open /data/user/0/com.presetcam.debug/no_backup/androidx.work.workdb
+Db 2: open /data/user/0/com.presetcam.debug/databases/com.google.android.datatransport.events
+Stats: LruCache[maxSize=3000,hits=92918,misses=220858,hitRate=29%] RandomAccess[bytes=10686963,reads=220858,travel=96387349102,range=39141597,size=84318837]
+assertionTag: DetectLeaksAfterTestSuccess
+waitForRetainedDurationMillis: 5137
+totalDurationMillis: 23503
+Analysis duration: 12152 ms
+Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_11-36-01_150.hprof
+Heap dump timestamp: 1798544179508
+Heap dump duration: 1662 ms
+====================================
+	at leakcanary.NoLeakAssertionFailedError$Companion$throwOnApplicationLeaks$1.reportHeapAnalysis(NoLeakAssertionFailedError.kt:25)
+	at leakcanary.AndroidDetectLeaksAssert.runLeakChecks(AndroidDetectLeaksAssert.kt:95)
+	at leakcanary.AndroidDetectLeaksAssert.assertNoLeaks(AndroidDetectLeaksAssert.kt:34)
+	at leakcanary.LeakAssertions.assertNoLeaks(LeakAssertions.kt:21)
+	at leakcanary.DetectLeaksAfterTestSuccess$apply$1.evaluate(DetectLeaksAfterTestSuccess.kt:26)
+	at leakcanary.TestDescriptionHolder$wrap$1.evaluate(TestDescriptionHolder.kt:43)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+	at androidx.test.ext.junit.runners.AndroidJUnit4.run(AndroidJUnit4.java:162)
+	at org.junit.runners.Suite.runChild(Suite.java:128)
+	at org.junit.runners.Suite.runChild(Suite.java:27)
+	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+	at org.junit.runner.JUnitCore.run(JUnitCore.java:137)
+	at org.junit.runner.JUnitCore.run(JUnitCore.java:115)
+	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:68)
+	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:59)
+	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:467)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2701)
 
 INSTRUMENTATION_STATUS: stream=
 Error in tour(com.presetcam.uitest.ScreenTourTest):
-java.lang.AssertionError: Steps failed: Effects slider Grain
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:83)
+leakcanary.NoLeakAssertionFailedError: Application memory leaks were detected:
+====================================
+HEAP ANALYSIS RESULT
+====================================
+1 APPLICATION LEAKS
+
+References underlined with "~~~" are likely causes.
+Learn more at https://squ.re/leaks.
+
+80102009 bytes retained by leaking objects
+Signature: 7dd49a63bfd6edc2c0dea3bf3dd5459dd06940f3
+┬───
+│ GC Root: Thread object
+│
+├─ android.app.Instrumentation$InstrumentationThread instance
+│    Leaking: NO (PathClassLoader↓ is not leaking)
+│    Thread name: 'Instr: androidx.test.runner.AndroidJUnitRunner'
+│    ↓ Thread.contextClassLoader
+├─ dalvik.system.PathClassLoader instance
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking and A ClassLoader is never leaking)
+│    ↓ ClassLoader.runtimeInternalObjects
+├─ java.lang.Object[] array
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking)
+│    ↓ Object[9251]
+├─ androidx.camera.core.impl.UseCaseAdditionSimulator class
+│    Leaking: NO (a class is never leaking)
+│    ↓ static UseCaseAdditionSimulator.cameraUseCaseAdapterProvider
+│                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.CameraUseCaseAdapterProviderImpl instance
+│    Leaking: UNKNOWN
+│    Retaining 24 B in 1 objects
+│    ↓ CameraUseCaseAdapterProviderImpl.cameraRepository
+│                                       ~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.CameraRepository instance
+│    Leaking: UNKNOWN
+│    Retaining 286 B in 9 objects
+│    ↓ CameraRepository.mCameras
+│                       ~~~~~~~~
+├─ java.util.LinkedHashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 194 B in 5 objects
+│    ↓ LinkedHashMap["1"]
+│                   ~~~~~
+├─ androidx.camera.camera2.adapter.CameraInternalAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 15.3 kB in 607 objects
+│    ↓ CameraInternalAdapter.cameraStateAdapter
+│                            ~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.camera2.adapter.CameraStateAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 1.1 kB in 39 objects
+│    ↓ CameraStateAdapter.cameraInternalState
+│                         ~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.LiveDataObservable instance
+│    Leaking: UNKNOWN
+│    Retaining 596 B in 21 objects
+│    ↓ LiveDataObservable.mObservers
+│                         ~~~~~~~~~~
+├─ java.util.HashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 169 B in 5 objects
+│    ↓ HashMap[key()]
+│             ~~~~~~~
+├─ androidx.camera.view.PreviewStreamStateObserver instance
+│    Leaking: UNKNOWN
+│    Retaining 29 B in 1 objects
+│    ↓ PreviewStreamStateObserver.mPreviewViewImplementation
+│                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.view.SurfaceViewImplementation instance
+│    Leaking: UNKNOWN
+│    Retaining 80.1 MB in 15826 objects
+│    ↓ PreviewViewImplementation.mParent
+│                                ~~~~~~~
+├─ androidx.camera.view.PreviewView instance
+│    Leaking: YES (View.mContext references a destroyed activity)
+│    Retaining 3.9 kB in 51 objects
+│    View not part of a window view hierarchy
+│    View.mAttachInfo is null (view detached)
+│    View.mWindowAttachCount = 1
+│    mContext instance of com.presetcam.MainActivity with mDestroyed = true
+│    ↓ View.mContext
+╰→ com.presetcam.MainActivity instance
+​     Leaking: YES (ObjectWatcher was watching this because com.presetcam.MainActivity received Activity#onDestroy() callback and Activity#mDestroyed is true)
+​     Retaining 80.1 MB in 15558 objects
+​     key = f72e8ef1-1596-4a04-987c-ab071708c11f
+​     watchDurationMillis = 5142
+​     retainedDurationMillis = 137
+​     mApplication instance of com.presetcam.PresetCamApp
+​     mBase instance of android.app.ContextImpl
+====================================
+0 LIBRARY LEAKS
+
+A Library Leak is a leak caused by a known bug in 3rd party code that you do not have control over.
+See https://square.github.io/leakcanary/fundamentals-how-leakcanary-works/#4-categorizing-leaks
+====================================
+0 UNREACHABLE OBJECTS
+
+An unreachable object is still in memory but LeakCanary could not find a strong reference path
+from GC roots.
+====================================
+METADATA
+
+Please include this in bug reports and Stack Overflow questions.
+
+Build.VERSION.SDK_INT: 37
+Build.MANUFACTURER: Google
+LeakCanary version: 2.14
+App process name: com.presetcam.debug
+Class count: 41365
+Instance count: 263050
+Primitive array count: 169109
+Object array count: 40175
+Thread count: 81
+Heap total bytes: 66460535
+Bitmap count: 59
+Bitmap total bytes: 64278746
+Large bitmap count: 2
+Large bitmap total bytes: 26837192
+Db 1: open /data/user/0/com.presetcam.debug/no_backup/androidx.work.workdb
+Db 2: open /data/user/0/com.presetcam.debug/databases/com.google.android.datatransport.events
+Stats: LruCache[maxSize=3000,hits=92918,misses=220858,hitRate=29%] RandomAccess[bytes=10686963,reads=220858,travel=96387349102,range=39141597,size=84318837]
+assertionTag: DetectLeaksAfterTestSuccess
+waitForRetainedDurationMillis: 5137
+totalDurationMillis: 23503
+Analysis duration: 12152 ms
+Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_11-36-01_150.hprof
+Heap dump timestamp: 1798544179508
+Heap dump duration: 1662 ms
+====================================
+	at leakcanary.NoLeakAssertionFailedError$Companion$throwOnApplicationLeaks$1.reportHeapAnalysis(NoLeakAssertionFailedError.kt:25)
+	at leakcanary.AndroidDetectLeaksAssert.runLeakChecks(AndroidDetectLeaksAssert.kt:95)
+	at leakcanary.AndroidDetectLeaksAssert.assertNoLeaks(AndroidDetectLeaksAssert.kt:34)
+	at leakcanary.LeakAssertions.assertNoLeaks(LeakAssertions.kt:21)
+	at leakcanary.DetectLeaksAfterTestSuccess$apply$1.evaluate(DetectLeaksAfterTestSuccess.kt:26)
+	at leakcanary.TestDescriptionHolder$wrap$1.evaluate(TestDescriptionHolder.kt:43)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+	at androidx.test.ext.junit.runners.AndroidJUnit4.run(AndroidJUnit4.java:162)
+	at org.junit.runners.Suite.runChild(Suite.java:128)
+	at org.junit.runners.Suite.runChild(Suite.java:27)
+	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+	at org.junit.runner.JUnitCore.run(JUnitCore.java:137)
+	at org.junit.runner.JUnitCore.run(JUnitCore.java:115)
+	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:68)
+	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:59)
+	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:467)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2701)
 
 INSTRUMENTATION_STATUS: test=tour
 INSTRUMENTATION_STATUS_CODE: -2
 INSTRUMENTATION_RESULT: stream=
 
-Time: 1,642.482
+Time: 1,985.282
 There was 1 failure:
 1) tour(com.presetcam.uitest.ScreenTourTest)
-java.lang.AssertionError: Steps failed: Effects slider Grain
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.presetcam.uitest.ScreenTourTest.tour(ScreenTourTest.kt:83)
+leakcanary.NoLeakAssertionFailedError: Application memory leaks were detected:
+====================================
+HEAP ANALYSIS RESULT
+====================================
+1 APPLICATION LEAKS
+
+References underlined with "~~~" are likely causes.
+Learn more at https://squ.re/leaks.
+
+80102009 bytes retained by leaking objects
+Signature: 7dd49a63bfd6edc2c0dea3bf3dd5459dd06940f3
+┬───
+│ GC Root: Thread object
+│
+├─ android.app.Instrumentation$InstrumentationThread instance
+│    Leaking: NO (PathClassLoader↓ is not leaking)
+│    Thread name: 'Instr: androidx.test.runner.AndroidJUnitRunner'
+│    ↓ Thread.contextClassLoader
+├─ dalvik.system.PathClassLoader instance
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking and A ClassLoader is never leaking)
+│    ↓ ClassLoader.runtimeInternalObjects
+├─ java.lang.Object[] array
+│    Leaking: NO (UseCaseAdditionSimulator↓ is not leaking)
+│    ↓ Object[9251]
+├─ androidx.camera.core.impl.UseCaseAdditionSimulator class
+│    Leaking: NO (a class is never leaking)
+│    ↓ static UseCaseAdditionSimulator.cameraUseCaseAdapterProvider
+│                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.CameraUseCaseAdapterProviderImpl instance
+│    Leaking: UNKNOWN
+│    Retaining 24 B in 1 objects
+│    ↓ CameraUseCaseAdapterProviderImpl.cameraRepository
+│                                       ~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.CameraRepository instance
+│    Leaking: UNKNOWN
+│    Retaining 286 B in 9 objects
+│    ↓ CameraRepository.mCameras
+│                       ~~~~~~~~
+├─ java.util.LinkedHashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 194 B in 5 objects
+│    ↓ LinkedHashMap["1"]
+│                   ~~~~~
+├─ androidx.camera.camera2.adapter.CameraInternalAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 15.3 kB in 607 objects
+│    ↓ CameraInternalAdapter.cameraStateAdapter
+│                            ~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.camera2.adapter.CameraStateAdapter instance
+│    Leaking: UNKNOWN
+│    Retaining 1.1 kB in 39 objects
+│    ↓ CameraStateAdapter.cameraInternalState
+│                         ~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.core.impl.LiveDataObservable instance
+│    Leaking: UNKNOWN
+│    Retaining 596 B in 21 objects
+│    ↓ LiveDataObservable.mObservers
+│                         ~~~~~~~~~~
+├─ java.util.HashMap instance
+│    Leaking: UNKNOWN
+│    Retaining 169 B in 5 objects
+│    ↓ HashMap[key()]
+│             ~~~~~~~
+├─ androidx.camera.view.PreviewStreamStateObserver instance
+│    Leaking: UNKNOWN
+│    Retaining 29 B in 1 objects
+│    ↓ PreviewStreamStateObserver.mPreviewViewImplementation
+│                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+├─ androidx.camera.view.SurfaceViewImplementation instance
+│    Leaking: UNKNOWN
+│    Retaining 80.1 MB in 15826 objects
+│    ↓ PreviewViewImplementation.mParent
+│                                ~~~~~~~
+├─ androidx.camera.view.PreviewView instance
+│    Leaking: YES (View.mContext references a destroyed activity)
+│    Retaining 3.9 kB in 51 objects
+│    View not part of a window view hierarchy
+│    View.mAttachInfo is null (view detached)
+│    View.mWindowAttachCount = 1
+│    mContext instance of com.presetcam.MainActivity with mDestroyed = true
+│    ↓ View.mContext
+╰→ com.presetcam.MainActivity instance
+​     Leaking: YES (ObjectWatcher was watching this because com.presetcam.MainActivity received Activity#onDestroy() callback and Activity#mDestroyed is true)
+​     Retaining 80.1 MB in 15558 objects
+​     key = f72e8ef1-1596-4a04-987c-ab071708c11f
+​     watchDurationMillis = 5142
+​     retainedDurationMillis = 137
+​     mApplication instance of com.presetcam.PresetCamApp
+​     mBase instance of android.app.ContextImpl
+====================================
+0 LIBRARY LEAKS
+
+A Library Leak is a leak caused by a known bug in 3rd party code that you do not have control over.
+See https://square.github.io/leakcanary/fundamentals-how-leakcanary-works/#4-categorizing-leaks
+====================================
+0 UNREACHABLE OBJECTS
+
+An unreachable object is still in memory but LeakCanary could not find a strong reference path
+from GC roots.
+====================================
+METADATA
+
+Please include this in bug reports and Stack Overflow questions.
+
+Build.VERSION.SDK_INT: 37
+Build.MANUFACTURER: Google
+LeakCanary version: 2.14
+App process name: com.presetcam.debug
+Class count: 41365
+Instance count: 263050
+Primitive array count: 169109
+Object array count: 40175
+Thread count: 81
+Heap total bytes: 66460535
+Bitmap count: 59
+Bitmap total bytes: 64278746
+Large bitmap count: 2
+Large bitmap total bytes: 26837192
+Db 1: open /data/user/0/com.presetcam.debug/no_backup/androidx.work.workdb
+Db 2: open /data/user/0/com.presetcam.debug/databases/com.google.android.datatransport.events
+Stats: LruCache[maxSize=3000,hits=92918,misses=220858,hitRate=29%] RandomAccess[bytes=10686963,reads=220858,travel=96387349102,range=39141597,size=84318837]
+assertionTag: DetectLeaksAfterTestSuccess
+waitForRetainedDurationMillis: 5137
+totalDurationMillis: 23503
+Analysis duration: 12152 ms
+Heap dump file path: /data/user/0/com.presetcam.debug/files/instrumentation_tests_2026-12-29_11-36-01_150.hprof
+Heap dump timestamp: 1798544179508
+Heap dump duration: 1662 ms
+====================================
+	at leakcanary.NoLeakAssertionFailedError$Companion$throwOnApplicationLeaks$1.reportHeapAnalysis(NoLeakAssertionFailedError.kt:25)
+	at leakcanary.AndroidDetectLeaksAssert.runLeakChecks(AndroidDetectLeaksAssert.kt:95)
+	at leakcanary.AndroidDetectLeaksAssert.assertNoLeaks(AndroidDetectLeaksAssert.kt:34)
+	at leakcanary.LeakAssertions.assertNoLeaks(LeakAssertions.kt:21)
+	at leakcanary.DetectLeaksAfterTestSuccess$apply$1.evaluate(DetectLeaksAfterTestSuccess.kt:26)
+	at leakcanary.TestDescriptionHolder$wrap$1.evaluate(TestDescriptionHolder.kt:43)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+	at androidx.test.ext.junit.runners.AndroidJUnit4.run(AndroidJUnit4.java:162)
+	at org.junit.runners.Suite.runChild(Suite.java:128)
+	at org.junit.runners.Suite.runChild(Suite.java:27)
+	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+	at org.junit.runner.JUnitCore.run(JUnitCore.java:137)
+	at org.junit.runner.JUnitCore.run(JUnitCore.java:115)
+	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:68)
+	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:59)
+	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:467)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2701)
 
 FAILURES!!!
 Tests run: 1,  Failures: 1

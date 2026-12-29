@@ -7,12 +7,12 @@
 - ok: Camera turned right
 - Turned natural: display rotation 0, shutter on screen yes
 - ok: Camera turned natural
-- turned-left: saved 219 KB in 12515 ms
+- turned-left: saved 219 KB in 12166 ms
 - Turned-left photo: 960x1280, EXIF orientation 1 (a landscape photo is expected: either landscape pixels or a 90/270 orientation tag)
 - ok: Photo taken with the phone turned left
 - ok: Editor survives turning
 - ok: Lock screen and back
-- Multi-window request: 'Starting: Intent { cmp=com.presetcam.debug/com.presetcam.MainActivity }'. In multi-window: yes. Activity records: * Task{bcedc88 #8 type=standard A=10237:com.presetcam.debug U=0 visible=true visibleRequested=true mode=multi-window translucent=false sz=1} / topResumedActivity=ActivityRecord{130908203 u0 com.presetcam.debug/com.presetcam.MainActivity t8} / * Hist  #0: ActivityRecord{130908203 u0 com.presetcam.debug/com.presetcam.MainActivity t8} / packageName=com.presetcam.debug processName=com.presetcam.debug / launchedFromUid=10237 launchedFromPackage=com.presetcam.debug launchedFromFeature=null userId=0 / app=ProcessRecord{9324e85 3804:com.presetcam.debug/u0a237}
+- Multi-window request: 'Starting: Intent { cmp=com.presetcam.debug/com.presetcam.MainActivity }'. In multi-window: yes. Activity records: * Task{ddd2a9e #8 type=standard A=10237:com.presetcam.debug U=0 visible=true visibleRequested=true mode=multi-window translucent=false sz=1} / topResumedActivity=ActivityRecord{184975577 u0 com.presetcam.debug/com.presetcam.MainActivity t8} / * Hist  #0: ActivityRecord{184975577 u0 com.presetcam.debug/com.presetcam.MainActivity t8} / packageName=com.presetcam.debug processName=com.presetcam.debug / launchedFromUid=10237 launchedFromPackage=com.presetcam.debug launchedFromFeature=null userId=0 / app=ProcessRecord{fe6d227 3561:com.presetcam.debug/u0a237}
 - ok: Split screen (multi-window)
 - ok: No crash in the log
 
