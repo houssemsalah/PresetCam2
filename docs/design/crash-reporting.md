@@ -47,12 +47,17 @@ rotating event timeline. What is missing:
 
 ## Design
 
-New package `com.presetcam.diagnostics.recorder` (owned by the build-checks branch; no change to
-any feature code). Five one-line hooks in hub files, listed at the end.
+New package `com.presetcam.diagnostics.recorder` and two screens in `com.presetcam.ui.diagnostics`
+(owned by the build-checks branch; no change to what any feature does). One-line hooks in hub
+files, listed at the end.
+
+Revised Dec 29 after the supervisor's review (REVIEW_BOARD.md, 01:50, "CHANGES"): sections 11 to
+15 are new (crash loop, preview stalls and slow photos, install first, wider scrubber, export
+progress and space, the cost proof), and the sessions file is `sessions.tsv`.
 
 ### 1. Sessions: tying every process to its version
 
-At each process start the recorder writes one line to `recorder/sessions.jsonl`: session id
+At each process start the recorder writes one line to `recorder/sessions.tsv`: session id
 (random 64-bit), pid, wall-clock and uptime start, `versionName`, `versionCode`, build type,
 fingerprint. On Android 11+ it also calls
 `ActivityManager.setProcessStateSummary("v=<code>;n=<name>;s=<session>")` (at most 128 bytes),
@@ -60,7 +65,7 @@ which the system hands back inside that process's `ApplicationExitInfo`. So a na
 ANR, which is only read on the **next** start (possibly after an update to a newer build), is
 filed under the version of the process that died, not the one reading it. Without a summary
 (Android 10, or an exit the system recorded before the summary was set) it matches by pid and
-start time in `sessions.jsonl`; failing that it is filed under "unknown version" in the index,
+start time in `sessions.tsv`; failing that it is filed under "unknown version" in the index,
 never under the current one.
 
 ### 2. Java crashes
@@ -138,7 +143,9 @@ path, a DNG name and a coordinate and checks the record holds none of them.
 
 ```
 files/diagnostics/recorder/
-  sessions.jsonl                 one line per process start
+  sessions.tsv                   one line per process start (rewritten through a .tmp file)
+  starts.tsv                     marks per start: java (crashed in its first minute), screen, retry
+  dropped.txt                    versions removed to keep under 20 MB
   seen.txt                       exits already filed
   ring-<session>.bin             64 KB mapped: heartbeat + breadcrumbs (last 8 sessions kept)
   v/<versionCode>-<versionName>/
@@ -174,15 +181,80 @@ Lumora-diagnostics_<date>_<time>.zip
   unknown version/ ...           only if an exit could not be tied to a version
 ```
 
-Self-test runs are filed by their `RunInfo.appVersion`. Before building, the size is estimated
-from the folders; over 1 GB it asks once whether to leave out the full-size pictures (the reports
-and crops stay). A run whose folder was deleted is listed in the index as missing.
+Self-test runs are filed by their `RunInfo.appVersion`. A run whose folder was deleted is listed
+in the index as missing. Progress, cancel and free space are in section 15.
 
 ### 10. Self-test zips carry their version's records
 
-`FullTestStore.export()` and `exportResults()` add a `diagnostics/` folder: this version's
+`FullTestStore.export()` and `exportResults()` add a `crashes-and-freezes/` folder: this version's
 crashes, native crashes, ANRs, freezes, exits, counts and scrubbed log, through
 `CrashRecorder.writeVersion(zip, versionCode)`. `diagnostics.txt` stays as it is.
+
+
+### 11. Crash loop: a stopped screen instead of a crash on every start
+
+If the last two starts of this version (not counting this one) each crashed within 60 s of
+starting, by a Java crash (marked `java` in `starts.tsv` by the crash handler, which also puts
+that start in `sessions.tsv` itself so a crash in the first activity is never missed) or by a
+CRASH, CRASH_NATIVE or ANR exit whose summary names that start, the app opens on **Lumora
+stopped** instead of the camera: "Lumora <version> closed twice right after it started. The crash
+records are on this phone; export them to send them, or try again." Two buttons: **Export
+diagnostics** (the same dialog as Settings) and **Try again**. The check runs first on the
+recorder's thread and `MainActivity` waits for it at most 300 ms before its first frame; if it is
+late the camera opens as usual. A start that showed the screen is marked `screen` and skipped by
+the next check unless Try again was tapped (`retry`), so the screen never repeats itself.
+`CrashLoopTest` covers it on the JVM; the emulator check plants two start crashes (a debug-only
+provider, not in the release or fast builds) and checks the screen, its export and Try again.
+
+### 12. Preview stalls, slow photos and frames per screen
+
+- **Preview stalls**: while the camera preview is open and in front, a gap of 0.5 s or more
+  between drawn frames (the GL filter's `drawFrame`, or the camera's frame callback until the
+  first GL frame) is counted in two bands (0.5-2 s, 2 s and more); the first 20 per process get
+  a record with the main and GL threads' stacks sampled every 250 ms during the gap. This is
+  what he sees as a frozen preview while the UI thread is still answering, which the main-thread
+  watchdog cannot see.
+- **Slow photos**: each shot's time from shutter to saved, minus its exposure time, against a
+  budget of 1 s for one frame and 2.5 s for a multi-frame shot. Over 3 times the budget it is
+  recorded with the stage times the engine already measures (frames, focus, merge, save, look,
+  processing) and the busy app threads sampled every 500 ms after 3 s.
+- **Frames per screen**: a FrameMetrics listener on its own thread counts frames, frames over
+  32 ms and frames over 700 ms for each screen; the counts go to `counts.json` every 15 s and to a
+  table in `index.md`.
+
+### 13. Installed first
+
+`CrashRecorder.install(app)` is the first line of `PresetCamApp.onCreate`, before
+`super.onCreate()` and before any other set-up, so a crash anywhere in the app's own start is
+recorded. The process summary is set there too. The app log is connected afterwards with
+`connect(log)`.
+
+### 14. Wider privacy scrubber
+
+Also removed: `tel:` URIs and phone numbers (`<phone>`), MAC addresses (`<mac>`), runs of 14-17
+digits such as IMEIs and serials (`<id>`), and the value after any of these names: SSID, BSSID,
+Wi-Fi or network name, Bluetooth or device name, account, user name, owner, artist, author,
+copyright, user comment, image description, `XP*` and comment (`<removed>`). Native frames
+(`pc 0000...`) are kept.
+
+### 15. Export progress, cancel, space, and what may be missing
+
+The export dialog shows "X of about Y" with a bar and a Cancel button (a cancelled export deletes
+its partial zip). Before writing, older exports are deleted and free space is checked against the
+estimate plus 32 MB; short of it, the dialog says how much is needed. When done it shows the zip's
+name, size and number of versions before Share. `index.md` adds a "What may be missing" section:
+versions whose system exit records were never read, records trimmed or removed for space per
+version, and versions dropped whole.
+
+### 16. Proof that it costs nothing
+
+- The emulator check keeps the preview open 10 minutes and reads `/proc` before and after: the
+  recorder's two threads together must use under 0.1 % of one core (`tools/ci/recorder_cpu.py`,
+  with its own tests); it also prints the whole app's CPU.
+- The ABBA cold-start and shutter-to-saved benchmarks of the build-checks CI (android.yml, perf
+  jobs) run on the merged branch and must stay inside their noise.
+- The recorder sleeps 250 ms between ticks in front and 1 s in the background, writes nothing per
+  action (the ring is a mapped file), and the watchdog does nothing while a debugger is attached.
 
 ## Tests (each fails on today's code)
 
@@ -197,6 +269,11 @@ JVM unit tests (pure Kotlin; Android classes behind small interfaces):
 - `BudgetTest`: 25 MB of records leaves 20 MB, oldest version first.
 - `ExportLayoutTest`: two versions, three runs, a crash and a freeze: the zip has exactly the
   folders, and an index whose counts match.
+- `CrashLoopTest`: two early crashes give the screen; one, a late one, another version, a
+  shown-and-not-retried start, or an exit tied to another start do not.
+- `StallWatchTest`: preview gaps counted and recorded only while open and in front, GPU frames
+  preferred once seen, the 20-record cap; a slow single shot and a slow multi-frame shot recorded
+  net of exposure, a long exposure not; frames counted per screen.
 - `WatchdogTest`: with a fake clock, a main thread blocked 2.6 s gives one freeze of 2.5-3 s
   with the blocking frame hottest; a 1.2 s stall is only counted; time asleep is not a freeze.
 
@@ -204,32 +281,41 @@ On the emulator (CI, debug build only), through a debug-only activity `DebugFaul
 `src/debug/` that is not in the release or fast builds, driven from the host by
 `tools/ci/recorder-check.sh`, because a crash also kills an instrumentation run:
 
-1. Install build A (`-PrecorderCheck=a`: versionName `<v>-ra`, versionCode `n`). Start it and
-   trigger a **Java crash** on the main thread with a URI, a path, a DNG name and a coordinate
-   in its message.
-2. Install build B over it (`-PrecorderCheck=b`: `<v>-rb`, `n+1`), data kept. Trigger a
-   **native crash** (`Os.kill(pid, SIGSEGV)` from a background thread), restart, trigger a
-   **freeze** (main thread blocked 4 s), then an **ANR** (main thread blocked 30 s with key
-   events sent, and the system dialog's Close tapped).
+1. Install build A (`-PrecorderCheck=a`: `0.0.1-recorder-check-a`, 9001). Trigger a **Java
+   crash** on the main thread with a URI, a path, a DNG name and a coordinate in its message,
+   then a **native crash** (SIGSEGV), then a **freeze** (main thread blocked 4 s).
+2. Install build B over it (`-PrecorderCheck=b`: `0.0.2-recorder-check-b`, 9002), data kept,
+   and trigger a **Java crash**.
 3. Restart, trigger the export through `DebugFaults`, pull the zip with `run-as`, and check it
-   with `tools/ci/check_recorder_zip.py`: the Java crash is under A only; the native crash, the
-   freeze (2.5-5 s, hottest frame the blocking call) and the ANR are under B only; the index
-   counts match; no URI, path, file name or coordinate in any record; every record has device,
-   memory, screen and at least 5 breadcrumbs; the native record has the signal and a backtrace;
-   every self-test entry is a valid zip.
+   with `tools/ci/check_recorder_zip.py`: each crash and the freeze (2.5-5 s, hottest frame the
+   blocking call) are under the version that had them only; the index counts match; no URI,
+   path, file name or coordinate in any record; every record has device, memory, screen and at
+   least 5 breadcrumbs; the native record has the signal and a backtrace; every self-test entry
+   is a valid zip. The checker has its own tests that make a bad zip fail.
+4. The UI test taps **Export diagnostics** in Settings, waits for "Diagnostics ready" with a
+   size, taps Share and checks the share sheet holds one zip whose index lists the running
+   version.
+5. The 10-minute CPU check (section 16), then the crash loop (section 11): two planted start
+   crashes, then `CrashLoopScreenTest` checks the screen, that its export holds both crashes, and
+   that Try again opens the camera.
 
-A UI test taps **Export diagnostics** in Settings and checks that the share sheet opens with one
-zip whose index lists the running version. The benchmarks and budgets run as on every push.
+ANRs are filed by the same code as native crashes (`ExitFilingTest`); the emulator check does not
+force a 30 s ANR, which on API 37 shows a system dialog that differs between images.
 
-## Hooks in hub-owned files (one line each, nothing else)
+The benchmarks and budgets run as on every push.
+
+## Hooks in hub-owned files
 
 | File | Hook |
 |---|---|
-| `PresetCamApp.kt` (AppContainer) | `val recorder = CrashRecorder(context, diagnostics)`; `container.recorder.install()` after `diagnostics.install()` |
+| `PresetCamApp.kt` | `CrashRecorder.install(this)` first in `onCreate`; AppContainer `val crashRecorder = CrashRecorder.install(...)` (returns the same one); `container.crashRecorder.connect(container.diagnostics)` after `diagnostics.install()` |
 | `DiagnosticsLog.kt` | in `log()`: `breadcrumbs?.invoke(level, tag, message)`; in `clear()`: `onClear?.invoke()` |
-| `MainActivity.kt` | when `screen` changes: `recorder.screen(screen.name)` |
-| `SettingsScreen.kt` | the Export diagnostics row |
-| `FullTestStore.kt` | `recorder.writeVersion(out, BuildConfig.VERSION_CODE)` in both exports |
+| `MainActivity.kt` | `recorder.awaitStartCheck()` before `setContent`; `recorder.screen(screen.name)` when the screen changes; `if (crashLoop) CrashLoopScreen(recorder) {} else` before the screens |
+| `SettingsScreen.kt` | the Export diagnostics row and its dialog |
+| `FullTestStore.kt` | the version's records copied into `crashes-and-freezes/` in both exports |
+| `CameraEngine.kt` | `previewOpened()` after bind, `previewClosed()` in `unbindEverything`, `cameraFrame()` in `countFrame`, and `takePhoto` wrapped in `captureStarted()` / `ended(...)` (the one hook of a few lines: a try/finally) |
+| `FilterSurfaceProcessor.kt` | `CrashRecorder.current?.previewDrawn()` in `drawFrame` |
+| `src/debug/AndroidManifest.xml` | the debug-only start-crash provider (emulator check only) |
 
 The recorder is built on its own branch from the hub's newest commit
 (`claude/lumora-crash-recorder`), so the hooks apply to the hub's current files, and the hub
