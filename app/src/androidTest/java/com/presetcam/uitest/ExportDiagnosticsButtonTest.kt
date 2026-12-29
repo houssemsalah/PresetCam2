@@ -86,7 +86,8 @@ class ExportDiagnosticsButtonTest {
         var same = 0
         for (i in 0 until SCROLLS) {
             find()?.let { return it }
-            val now = device.findObjects(By.textContains("")).joinToString("|") { it.text.orEmpty() }
+            // A row can scroll away between the list and its read: it then counts as no text.
+            val now = device.findObjects(By.textContains("")).joinToString("|") { o -> runCatching { o.text }.getOrNull().orEmpty() }
             same = if (now == last) same + 1 else 0
             if (same >= 3) break
             last = now
