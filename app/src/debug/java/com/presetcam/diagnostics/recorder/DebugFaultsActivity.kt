@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
+import android.view.WindowManager
 import com.presetcam.PresetCamApp
 import java.io.File
 
@@ -43,6 +44,8 @@ class DebugFaultsActivity : Activity() {
             "export" -> {
                 val done = File(filesDir, "recorder-check.done").also { it.delete() }
                 val step = File(filesDir, "recorder-check.step")
+                // As the Export diagnostics dialog does: the screen stays on while the zip is packed.
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 step.writeText("export: started\n")
                 Thread({
                     val ok = runCatching {

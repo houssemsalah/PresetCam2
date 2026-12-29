@@ -15,6 +15,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.presetcam.diagnostics.recorder.CrashRecorder
@@ -49,6 +51,14 @@ fun ExportDiagnosticsDialog(recorder: CrashRecorder, onClose: () -> Unit) {
     val context = LocalContext.current
     val cancel = remember { AtomicBoolean(false) }
     var state by remember { mutableStateOf<ExportState>(ExportState.Packing(0, 1)) }
+    // While the zip is packed, the screen stays on: if it turned off, the phone would stop the
+    // app's process (Android freezes an app that is no longer in front) and the export would wait.
+    val view = LocalView.current
+    val packing = state is ExportState.Packing
+    DisposableEffect(view, packing) {
+        view.keepScreenOn = packing
+        onDispose { view.keepScreenOn = false }
+    }
     LaunchedEffect(recorder) {
         state = withContext(Dispatchers.IO) {
             try {

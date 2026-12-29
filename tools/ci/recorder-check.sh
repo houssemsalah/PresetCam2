@@ -30,14 +30,24 @@ dump() {
     echo "--- threads (name, state)"
     adb exec-out "run-as $PKG sh -c 'for t in /proc/$p/task/*; do echo \$(cat \$t/comm) \$(cut -d\" \" -f3 \$t/stat); done; grep -i \"^State\" /proc/$p/status'" 2>&1 | head -120 || true
     echo "--- the system's view of the process"
-    adb shell dumpsys activity processes 2>/dev/null | grep -iE -A4 "ProcessRecord.*presetcam|frozen" | head -40 || true
+    adb shell dumpsys activity processes "$PKG" 2>/dev/null | grep -E "ProcessRecord|procState|curProcState|setAdj|isFrozen|lastStateTime" | head -20 || true
+    adb shell "cat /sys/fs/cgroup/uid_*/pid_$p/cgroup.freeze /sys/fs/cgroup/apps/uid_*/pid_$p/cgroup.freeze" 2>/dev/null || true
   fi
+  echo "--- screen and focus"
+  adb shell dumpsys power 2>/dev/null | grep -E "mWakefulness=|mStayOn=|Display Power: state" || true
+  adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | head -3 || true
   adb logcat -d -v brief 2>/dev/null | grep -iE "presetcam|AndroidRuntime|Recorder|FATAL|DEBUG +:|ActivityTaskManager|am_crash|ANR" | tail -250 || true
   echo "::endgroup::"
 }
 trap dump EXIT
 # The emulator only: no "keeps stopping" dialogs between the forced crashes.
 adb shell settings put global hide_error_dialogs 1 || true
+# The screen stays on and unlocked for the whole check. A phone whose screen turns off stops the
+# app in front, and Android then freezes its process, which stopped the export here before.
+adb shell svc power stayon true || true
+adb shell settings put system screen_off_timeout 1800000 || true
+adb shell input keyevent KEYCODE_WAKEUP || true
+adb shell wm dismiss-keyguard || true
 adb logcat -c || true
 
 running() { [ -n "$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ]; }
