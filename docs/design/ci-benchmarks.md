@@ -113,7 +113,27 @@ and start-up benchmarks on every build that flag any build slower than the last.
   brings that noise to about 15 %.) A measure whose noise is over twice its start fails as **too
   noisy** (supervisor, L6), since
   a benchmark that cannot see a slowdown of its own tolerance hides it; the fix is in the benchmark,
-  not a wider tolerance. Start and floor: JVM 8 % and 5 ms, device times 15 % and 50 ms, memory
+  not a wider tolerance. **One-sided** (supervisor, L12, Dec 29): too noisy fails only when the
+  measure may be slower than its start tolerance. Hub run 52479815859 failed two measures as too
+  noisy that were faster in both rounds: the slider render (-77.6 %, -3.2 %; the base's first
+  round took 1596 ms, its second 372 ms) and super resolution (-0.9 %, -10.0 %; a busy machine
+  gives runs a 160 and a 180-200 ms mode, and the base's medians fell in different modes). Noise
+  says how far a change can be from the truth in either direction; only the slower direction can
+  hide a regression. So for a noisy measure, each same-machine pair gets an upper bound on how much
+  slower this round is than the base round next to it: the Moses bound of the Hodges-Lehmann shift
+  (the order statistic of all differences this - base that the exact Mann-Whitney law puts at
+  2.5 % one-sided risk; no normal law, so a two-mode machine widens it only as far as it makes the
+  shift uncertain). The measure is cleared only when no pair's bound, over that base round's
+  median, passes the **start** tolerance (no widening) and the absolute floor; otherwise it still
+  fails as too noisy. The largest bound decides, so a base round that ran slow (making this build
+  look fast) never clears a slow round of this build. With fewer than 3 runs a side, or too few
+  for a bound at 2.5 % (3 against 3), it is not cleared. In run 52479815859 the worst bounds were
+  +6.2 % (super resolution, under 8 %) and +1.5 % (slider, under 15 %); 10 % slower super
+  resolution runs, or 20 % slower slider runs, still fail. In the fallback (results of other
+  jobs, medians only) the bound is the larger of the two rounds' changes plus 4 x the median
+  spread. A base whose own rounds are further apart than the start tolerance is flagged with a
+  warning ("Benchmark base unsteady") and in the report's note, so an unsteady base is in the
+  open even when the verdict passes. Start and floor: JVM 8 % and 5 ms, device times 15 % and 50 ms, memory
   15 % and 10 MB, error count 0 (never noisy). Over half the tolerance is a warning. A measure that
   disappears fails. The report shows each measure's spread.
 - **Against the last release when publishing** (supervisor, L5/L9). Each step is judged against

@@ -22,10 +22,10 @@ import com.presetcam.diagnostics.DiagLevel
 import com.presetcam.diagnostics.DiagnosticsLog
 import java.io.File
 import java.io.IOException
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.security.SecureRandom
 import java.util.Locale
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -88,6 +88,81 @@ class CrashRecorder private constructor(private val app: Application) {
     @Volatile private var started = 0
     private val sessionLock = Any()
     private var sessionWritten = false
+
+    // Wakes the recorder's thread before its tick is up (the app came to the front).
+    private val wake = Semaphore(0)
+
+    // ------------------------------------------------------------------ in front, frame metrics
+
+    private val lifecycle = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+            started++
+            stalls.foreground(true)
+            // Wakes the recorder's thread, which ticks slower out of sight, so the freeze watch starts at once.
+            wake.release()
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+            started = (started - 1).coerceAtLeast(0)
+            if (started == 0) stalls.foreground(false)
+            // The user left: this start did not crash on the way in (a turn of the phone is not leaving).
+            if (started == 0 && !activity.isChangingConfigurations) left = true
+        }
+
+        override fun onActivityResumed(activity: Activity) {
+            runCatching {
+                val thread = frameThread ?: HandlerThread("LumoraRecFrames", Process.THREAD_PRIORITY_BACKGROUND).also {
+                    it.start()
+                    frameThread = it
+                }
+                val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+                    frames.add(lastScreen, metrics.getMetric(FrameMetrics.TOTAL_DURATION) / NANOS_PER_MS)
+                }
+                activity.window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))
+                frameListeners[activity] = listener
+            }
+        }
+
+        override fun onActivityPaused(activity: Activity) {
+            frameListeners.remove(activity)?.let { l -> runCatching { activity.window.removeOnFrameMetricsAvailableListener(l) } }
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+
+    private val freezeSink = object : FreezeSink {
+        override fun stall(ms: Long) {
+            store.bump(version, if (ms < 1_000) "stall_500_1000" else "stall_1000_2000")
+        }
+
+        override fun freeze(f: FreezeWatchdog.Freeze, ended: Boolean) {
+            val startedAt = startWall + (f.startUptimeMs - startUptime)
+            val base = "${ExitFiler.fileStamp(startedAt)}_freeze_pid${pid}_${f.number}_"
+            val text = buildString {
+                appendLine("# Freeze: the main thread did not answer${if (ended) "" else " (still going on when this was written)"}")
+                appendLine()
+                appendLine("Version: ${version.label}, ${BuildConfig.BUILD_TYPE}")
+                appendLine("When: ${ExitFiler.stamp(startedAt)} UTC")
+                appendLine("Screen: $lastScreen")
+                appendLine("Device: ${deviceLine()}")
+                appendLine()
+                appendLine(Scrubber.clean(f.text()))
+                appendLine()
+                append(BreadcrumbRing.format(BreadcrumbRing.read(ringFile)))
+            }
+            if (ended) {
+                store.records(version, RecordKind.FREEZE).filter { it.name == "${base}ongoing.txt" }.forEach { it.delete() }
+                store.write(version, RecordKind.FREEZE, base + String.format(Locale.US, "%.1fs", f.lengthMs / 1000.0), text)
+                diagnostics?.warn(TAG, String.format(Locale.US, "Main thread froze for %.1f s on %s", f.lengthMs / 1000.0, lastScreen))
+            } else {
+                store.write(version, RecordKind.FREEZE, base + "ongoing", text)
+            }
+        }
+    }
 
     private fun start() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -217,45 +292,6 @@ class CrashRecorder private constructor(private val app: Application) {
         }
     }
 
-    // ------------------------------------------------------------------ in front, frame metrics
-
-    private val lifecycle = object : Application.ActivityLifecycleCallbacks {
-        override fun onActivityStarted(activity: Activity) {
-            started++
-            stalls.foreground(true)
-        }
-
-        override fun onActivityStopped(activity: Activity) {
-            started = (started - 1).coerceAtLeast(0)
-            if (started == 0) stalls.foreground(false)
-            // The user left: this start did not crash on the way in (a turn of the phone is not leaving).
-            if (started == 0 && !activity.isChangingConfigurations) left = true
-        }
-
-        override fun onActivityResumed(activity: Activity) {
-            runCatching {
-                val thread = frameThread ?: HandlerThread("LumoraRecFrames", Process.THREAD_PRIORITY_BACKGROUND).also {
-                    it.start()
-                    frameThread = it
-                }
-                val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
-                    frames.add(lastScreen, metrics.getMetric(FrameMetrics.TOTAL_DURATION) / NANOS_PER_MS)
-                }
-                activity.window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))
-                frameListeners[activity] = listener
-            }
-        }
-
-        override fun onActivityPaused(activity: Activity) {
-            frameListeners.remove(activity)?.let { l -> runCatching { activity.window.removeOnFrameMetricsAvailableListener(l) } }
-        }
-
-        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-
-        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-
-        override fun onActivityDestroyed(activity: Activity) = Unit
-    }
 
     // ------------------------------------------------------------------ the recorder's own thread
 
@@ -322,7 +358,8 @@ class CrashRecorder private constructor(private val app: Application) {
             }
             try {
                 // Out of sight nothing is drawn and Android reports a hang as an ANR, so the recorder only keeps time.
-                Thread.sleep(if (front) TICK_MS else BACKGROUND_TICK_MS)
+                wake.tryAcquire(if (front) TICK_MS else BACKGROUND_TICK_MS, TimeUnit.MILLISECONDS)
+                wake.drainPermits()
             } catch (e: InterruptedException) {
                 return
             }
@@ -399,35 +436,6 @@ class CrashRecorder private constructor(private val app: Application) {
         return out
     }
 
-    private val freezeSink = object : FreezeSink {
-        override fun stall(ms: Long) {
-            store.bump(version, if (ms < 1_000) "stall_500_1000" else "stall_1000_2000")
-        }
-
-        override fun freeze(f: FreezeWatchdog.Freeze, ended: Boolean) {
-            val startedAt = startWall + (f.startUptimeMs - startUptime)
-            val base = "${ExitFiler.fileStamp(startedAt)}_freeze_pid${pid}_${f.number}_"
-            val text = buildString {
-                appendLine("# Freeze: the main thread did not answer${if (ended) "" else " (still going on when this was written)"}")
-                appendLine()
-                appendLine("Version: ${version.label}, ${BuildConfig.BUILD_TYPE}")
-                appendLine("When: ${ExitFiler.stamp(startedAt)} UTC")
-                appendLine("Screen: $lastScreen")
-                appendLine("Device: ${deviceLine()}")
-                appendLine()
-                appendLine(Scrubber.clean(f.text()))
-                appendLine()
-                append(BreadcrumbRing.format(BreadcrumbRing.read(ringFile)))
-            }
-            if (ended) {
-                store.records(version, RecordKind.FREEZE).filter { it.name == "${base}ongoing.txt" }.forEach { it.delete() }
-                store.write(version, RecordKind.FREEZE, base + String.format(Locale.US, "%.1fs", f.lengthMs / 1000.0), text)
-                diagnostics?.warn(TAG, String.format(Locale.US, "Main thread froze for %.1f s on %s", f.lengthMs / 1000.0, lastScreen))
-            } else {
-                store.write(version, RecordKind.FREEZE, base + "ongoing", text)
-            }
-        }
-    }
 
     /** Files the earlier processes' exits once: from the recorder's thread, or sooner if an export asks. */
     private fun fileExitsOnce() {
@@ -516,7 +524,7 @@ class CrashRecorder private constructor(private val app: Application) {
         val text = buildString(16 * 1024) {
             append(recordHeader("Crash (Java/Kotlin) on thread \"${thread.name}\"", now))
             appendLine("## Exception")
-            appendLine(Scrubber.clean(StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString().trimEnd()))
+            appendLine(Scrubber.clean(error.stackTraceToString().trimEnd()))
             appendLine()
             appendLine("## Other threads")
             Thread.getAllStackTraces().entries.filter { it.key != thread }.sortedBy { it.key.name }.take(MAX_THREADS).forEach { (t, frames) ->

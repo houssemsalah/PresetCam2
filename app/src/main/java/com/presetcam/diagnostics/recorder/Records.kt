@@ -12,6 +12,7 @@ data class VersionKey(val code: Long, val name: String) {
     val label: String get() = if (code < 0) "unknown version" else "${safe(name)} ($code)"
 
     companion object {
+        private const val MAX_SAFE = 60
         val UNKNOWN = VersionKey(-1, "unknown")
 
         fun parseFolder(folder: String): VersionKey? {
@@ -29,8 +30,6 @@ data class VersionKey(val code: Long, val name: String) {
             }
             return out.toString().ifEmpty { "_" }
         }
-
-        private const val MAX_SAFE = 60
     }
 }
 

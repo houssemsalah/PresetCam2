@@ -66,7 +66,9 @@ device_back() {
 }
 running() { device_back || { log "the emulator did not come back"; exit 1; }; [ -n "$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ]; }
 start_app() {
-  adb shell am start -W -n "$PKG/com.presetcam.MainActivity" >/dev/null
+  # A new task: after a native crash Android may keep the fault screen on top of the old task and
+  # bring it back instead of the main screen (hub run 52505500615).
+  adb shell am start -W --activity-clear-task -n "$PKG/com.presetcam.MainActivity" >/dev/null
   # The recorder files the earlier processes' exits after the first preview frame or 5 s.
   sleep 10
   running || { log "the app is not running after its start"; exit 1; }
@@ -74,8 +76,10 @@ start_app() {
 pid_now() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true; }
 fault() {
   FAULT_PID=$(pid_now)
+  FAULT_N=$((${FAULT_N:-0} + 1))
   log "fault: $1 (process ${FAULT_PID:-none})"
-  adb shell am start -n "$FAULTS" --es fault "$1" >/dev/null
+  # The token makes each fault one-shot (DebugFaultsActivity), should Android bring the screen back.
+  adb shell am start -n "$FAULTS" --es fault "$1" --es token "check-$$-$FAULT_N" >/dev/null
 }
 wait_gone() {
   for _ in $(seq 1 30); do running || return 0; sleep 1; done

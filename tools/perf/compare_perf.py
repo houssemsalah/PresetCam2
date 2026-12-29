@@ -16,7 +16,9 @@ up to BASELINE_RUNS earlier builds that passed (same branch first, then the bran
 slower than the baseline by more than its tolerance AND by more than its absolute floor, and the
 confirming re-run (--confirm) is slower too. Tolerance is the larger of the kind's start value and
 four times the measure's own run-to-run spread, capped at MAX_TOLERANCE; the report prints it, so a
-noisy measure's blind spot is in the open. A slowdown wanted on purpose is listed in
+noisy measure's blind spot is in the open. A measure too noisy for that fails only when it may be
+slower than its start tolerance: on one machine, the one-sided upper bound of the slowdown in each pair
+(Hodges-Lehmann shift, exact Mann-Whitney law, 2.5 % risk) passes it (L12). A slowdown wanted on purpose is listed in
 tools/perf/accepted.json in the same push; once that build passes it becomes the new baseline.
 
 Only the Python standard library is used.
@@ -210,6 +212,9 @@ class Verdict:
     # Same machine only: the pairs (this round against the base round next to it) disagreed, so a
     # third pair decides (run-jvm-benchmarks.sh and run-device-benchmarks.sh run one).
     undecided: bool = False
+    # Same machine only: how far the base build's own rounds are apart (max - min over their mean),
+    # set when that is more than the start tolerance, so the job warns that the base was unsteady.
+    base_gap: float | None = None
 
 
 # For roughly normal samples, the median of n has a standard error of 1.2533 sigma / sqrt(n), and
@@ -240,6 +245,89 @@ def pair_noise(pairs: list[tuple[dict[str, Any], dict[str, Any]]]) -> float | No
         gap = (max(bases) - min(bases)) / statistics.mean(bases)
         noise = max(noise, 2.0 * gap)
     return noise
+
+
+# One-sided risk of each pair's upper bound on the slowdown (L12): the bound is passed by a real
+# slowdown at most 2.5 % of the time.
+UPPER_RISK = 0.025
+
+
+def _mann_whitney_counts(m: int, n: int) -> list[int]:
+    """How many of the C(m+n, m) orderings of two samples of sizes M and N give each value of the
+    Mann-Whitney U (0..m*n), when both samples come from one distribution: the exact null law."""
+    # counts[j][u] for the first sample's size so far (rows) and the second's size N.
+    prev = [[1] + [0] * (m * n) for _ in range(n + 1)]  # size 0 against any: U = 0, one ordering
+    for i in range(1, m + 1):
+        cur = [[0] * (m * n + 1) for _ in range(n + 1)]
+        cur[0][0] = 1  # against an empty second sample: U = 0
+        for j in range(1, n + 1):
+            row, left, up = cur[j], cur[j - 1], prev[j]
+            for u in range(i * j + 1):
+                # The largest of all i + j values is either in the first sample (it beats all j: U - j
+                # from the rest) or in the second (it adds nothing to U).
+                row[u] = (up[u - j] if u >= j else 0) + left[u]
+        prev = cur
+    return prev[n]
+
+
+def _upper_rank_cut(m: int, n: int, risk: float) -> int | None:
+    """The largest K with P(U <= K) <= RISK under no change, or None when even U = 0 is likelier
+    (too few samples for a bound at that risk)."""
+    counts = _mann_whitney_counts(m, n)
+    total = sum(counts)
+    acc, cut = 0, None
+    for k, c in enumerate(counts):
+        acc += c
+        if acc / total > risk:
+            break
+        cut = k
+    return cut
+
+
+def _values(x: dict[str, Any]) -> list[float]:
+    return [float(v) for v in (x.get("ms") or x.get("samples") or [])]
+
+
+def shift_upper(cur: list[float], ref: list[float], risk: float = UPPER_RISK) -> float | None:
+    """A one-sided upper bound on how much slower CUR is than REF, in their units: the Moses bound for
+    the Hodges-Lehmann shift (the order statistic of all pairwise differences cur - ref that the
+    exact Mann-Whitney law puts at RISK). It needs no normal law, so a few runs that a busy machine
+    slowed (two modes, 160 and 190 ms) widen it only as much as they make the shift uncertain.
+    None when either sample has fewer than 3 values; +inf when they are too few for the RISK."""
+    m, n = len(cur), len(ref)
+    if m < 3 or n < 3:
+        return None
+    cut = _upper_rank_cut(m, n, risk)
+    if cut is None:
+        return float("inf")
+    diffs = sorted(c - r for c in cur for r in ref)
+    return diffs[m * n - 1 - cut]
+
+
+def _noisy_but_bounded(pairs: list[tuple[dict[str, Any], dict[str, Any]]], kind: dict[str, Any]) -> tuple[bool, str]:
+    """L12 (supervisor, Dec 29): a measure too noisy to judge fails only when it may be slower than
+    its start tolerance. For each pair, the upper bound on the slowdown (shift_upper) over the base
+    round's median; the measure is cleared only when no pair's bound passes the start tolerance and
+    the absolute floor. Each pair is its own ABBA neighbour, so a base round that ran slow (making
+    this build look fast) never clears a slow round of this build: the largest bound decides.
+    Returns (cleared, a note with the largest bound)."""
+    worst_rel, worst_abs = float("-inf"), float("-inf")
+    for cur, ref in pairs:
+        c, r = _values(cur), _values(ref)
+        up = shift_upper(c, r)
+        if up is None or not r:
+            return False, ""
+        base_median = statistics.median(r)
+        rel = up / base_median if base_median else float("inf")
+        if rel > worst_rel:
+            worst_rel, worst_abs = rel, up
+    start = kind["tolerance"]
+    cleared = not (worst_rel > start and worst_abs > kind["floor"])
+    if worst_rel == float("inf"):
+        bound = "unbounded (too few runs)"
+    else:
+        bound = f"{worst_rel * 100:+.1f} % ({worst_abs:+.4g} {kind['floor_unit']}".rstrip() + ")"
+    return cleared, f"slower by at most {bound} at {UPPER_RISK * 100:g} % risk, pair by pair"
 
 
 def _tolerance(kind: dict[str, Any], spreads: list[float], fixed: bool,
@@ -394,12 +482,28 @@ def _judge_same_machine(name: str, pairs: list[tuple[dict[str, Any], dict[str, A
             note += "; the two pairs disagree, so not confirmed"
         elif over:
             note += "; both pairs over, confirmed"
+    bases = [ref["median"] for _, ref in pairs if ref.get("median")]
+    base_gap = (max(bases) - min(bases)) / statistics.mean(bases) if len(bases) >= 2 else 0.0
+    unsteady = base_gap if base_gap > kind["tolerance"] else None
+    if unsteady is not None:
+        note += (f"; the base's own rounds are {base_gap * 100:.0f} % apart ("
+                 + " / ".join(f"{b:.4g}" for b in bases) + ")")
     if noisy:
-        return Verdict(name, "noisy", m["median"], b1["median"], change, tolerance,
-                       note + f"; too noisy to judge: its noise ({(noise if noise is not None else 4 * statistics.median(spreads)) * 100:.0f} %) "
-                       f"is over twice its start tolerance (2 x {kind['tolerance'] * 100:.0f} %)")
+        said = (noise if noise is not None else 4 * statistics.median(spreads)) * 100
+        why = f"its noise ({said:.0f} %) is over twice its start tolerance (2 x {kind['tolerance'] * 100:.0f} %)"
+        cleared, bound = _noisy_but_bounded(pairs, kind)
+        if not cleared:
+            return Verdict(name, "noisy", m["median"], b1["median"], change, tolerance,
+                           note + f"; too noisy to judge: {why}" + (f", and it may be {bound}" if bound else ""),
+                           base_gap=unsteady)
+        # Noisy, but even its worst case is inside the start tolerance: it cannot hide a slowdown.
+        note += f"; noisy ({why}), but {bound}, inside the start tolerance {kind['tolerance'] * 100:.0f} %"
+        v = _verdict(name, False, change, floor_delta, m["median"], b1["median"], kind["tolerance"], kind, note, accepted)
+        v.base_gap = unsteady
+        return v
     v = _verdict(name, over, change, floor_delta, m["median"], b1["median"], tolerance, kind, note, accepted)
     v.undecided = undecided
+    v.base_gap = unsteady
     return v
 
 
@@ -468,8 +572,22 @@ def judge(current: dict[str, Any], baselines: list[dict[str, Any]], confirm: dic
         if base is not None:
             note += "; the base build did not measure it this way, so compared with earlier builds"
         if noisy:
-            verdicts.append(Verdict(name, "noisy", cur, base_value, change, tolerance,
-                                    note + "; too noisy to judge: 4x its spread is over twice its start tolerance"))
+            # One-sided (L12): fail only when the change plus its noise (4x the spread) may pass the
+            # start tolerance and the floor; the re-run's change counts when it is the larger.
+            worst = change
+            if confirm is not None and name in confirm["measures"] and base_value:
+                worst = max(worst, (confirm["measures"][name]["median"] - base_value) / base_value)
+            spread_noise = 4.0 * statistics.median(spreads)
+            upper = worst + spread_noise
+            if upper > kind["tolerance"] and upper * base_floor_value > kind["floor"]:
+                verdicts.append(Verdict(name, "noisy", cur, base_value, change, tolerance,
+                                        note + "; too noisy to judge: 4x its spread is over twice its start tolerance, "
+                                        f"and it may be slower by {upper * 100:+.1f} %"))
+                continue
+            note += (f"; noisy (4x its spread is over twice its start tolerance), but slower by at most "
+                     f"{upper * 100:+.1f} %, inside the start tolerance {kind['tolerance'] * 100:.0f} %")
+            verdicts.append(_verdict(name, False, change, floor_delta, cur, base_value, kind["tolerance"], kind,
+                                     note, accepted))
             continue
         verdicts.append(_verdict(name, over, change, floor_delta, cur, base_value, tolerance, kind, note, accepted))
     return verdicts
@@ -533,6 +651,9 @@ def compare(current_path: Path, baselines_dir: Path | None, confirm_path: Path |
     for v in verdicts:
         if v.status == "unmatched":
             print(f"::warning title=Benchmark not compared::{v.name}: {v.note}")
+        if v.base_gap is not None:
+            print(f"::warning title=Benchmark base unsteady::{v.name}: the base build's own rounds are "
+                  f"{v.base_gap * 100:.0f} % apart, more than the start tolerance; judged pair by pair ({v.note})")
         if v.status == "warn":
             print(f"::warning title=Slower build::{v.name} {v.change * 100:+.1f} % (fails at {v.tolerance * 100:.0f} %)")
     for v in failing:

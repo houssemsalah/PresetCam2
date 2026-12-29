@@ -88,7 +88,7 @@ class StallWatch(
     private val gaps = ConcurrentLinkedQueue<Gap>()
     private val captures = CopyOnWriteArrayList<Capture>()
     private var sampledGapStart = 0L
-    private var gapSamples = mutableListOf<Sample>()
+    private val gapSamples = ArrayList<Sample>()
     private var lastGapSample = 0L
     private var recorded = 0
 
@@ -135,7 +135,7 @@ class StallWatch(
         if (open && front && last != 0L && now - last >= gapMs) {
             if (sampledGapStart != last) {
                 sampledGapStart = last
-                gapSamples = mutableListOf()
+                gapSamples.clear()
                 lastGapSample = 0
             }
             if (gapSamples.size < maxSamples && now - lastGapSample >= sampleEveryMs) {
@@ -195,6 +195,7 @@ class StallWatch(
         const val SINGLE_BUDGET_MS = 1_000L
         const val MERGE_BUDGET_MS = 2_500L
         const val SLOW_FACTOR = 3
+        private const val STACK_FRAMES = 40
         private const val SAMPLE_CAPTURE_AFTER_MS = 3_000L
         private const val SAMPLE_CAPTURE_EVERY_MS = 500L
 
@@ -212,7 +213,5 @@ class StallWatch(
                 }
             }
         }
-
-        private const val STACK_FRAMES = 40
     }
 }
