@@ -48,6 +48,8 @@ adb shell svc power stayon true || true
 adb shell settings put system screen_off_timeout 1800000 || true
 adb shell input keyevent KEYCODE_WAKEUP || true
 adb shell wm dismiss-keyguard || true
+# Debug builds open on the camera, not the first-run tour (the UI tests below need the camera).
+adb shell settings put global presetcam_skip_first_run 1 || true
 adb logcat -c || true
 
 running() { [ -n "$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ]; }
@@ -57,8 +59,10 @@ start_app() {
   sleep 10
   running || { log "the app is not running after its start"; exit 1; }
 }
+pid_now() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r'; }
 fault() {
-  log "fault: $1"
+  FAULT_PID=$(pid_now)
+  log "fault: $1 (process ${FAULT_PID:-none})"
   adb shell am start -n "$FAULTS" --es fault "$1" >/dev/null
 }
 wait_gone() {
@@ -70,8 +74,8 @@ adb uninstall "$PKG" >/dev/null 2>&1 || true
 log "install version A"
 adb install -r -g "$A" >/dev/null
 start_app; fault java; wait_gone "Java crash"
-start_app; fault native; wait_gone "native crash"
-start_app; fault freeze; sleep 8
+start_app; fault native; NATIVE_PID=$FAULT_PID; wait_gone "native crash"
+start_app; fault freeze; FREEZE_PID=$FAULT_PID; sleep 8
 running || { log "the app died during the freeze"; exit 1; }
 
 log "install version B over A"
@@ -94,7 +98,8 @@ unzip -l "$OUT/recorder-check.zip" > "$OUT/recorder-check-files.txt" || true
 
 status=0
 python3 -I tools/ci/check_recorder_zip.py "$OUT/recorder-check.zip" \
-  --a "0.0.1-recorder-check-a (9001)" --b "0.0.2-recorder-check-b (9002)" || status=1
+  --a "0.0.1-recorder-check-a (9001)" --b "0.0.2-recorder-check-b (9002)" \
+  --native-pid "$NATIVE_PID" --freeze-pid "$FREEZE_PID" || status=1
 
 log "UI test: Settings > Export diagnostics"
 adb install -r -g "$TEST" >/dev/null
@@ -120,9 +125,14 @@ log "crash loop: two planted start crashes, then the stopped screen"
 fault plant-start-crash
 sleep 2
 adb shell am force-stop "$PKG"
+# Each start waits for its own crash: -W returns once the start crashed, and the planted count
+# must have gone down by one before the next start, so two starts are two crashes.
+planted_left() { adb exec-out "run-as $PKG sh -c 'cat files/recorder-start-crash 2>/dev/null'" | tr -d '\r\n '; }
 for n in 1 2; do
-  adb shell am start -n "$PKG/com.presetcam.MainActivity" >/dev/null
+  adb shell am start -W -n "$PKG/com.presetcam.MainActivity" >/dev/null || true
   wait_gone "planted start crash $n"
+  left=$(planted_left)
+  [ "$left" = "$((2 - n))" ] || { log "planted start crash $n: $left left, expected $((2 - n))"; exit 1; }
 done
 adb shell am instrument -w -e recorderCheck 1 -e class com.presetcam.uitest.CrashLoopScreenTest \
   "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/crash-loop-test.txt"

@@ -48,10 +48,13 @@ def write(files):
 
 
 class CheckRecorderZip(unittest.TestCase):
-    def problems(self, files):
+    def problems(self, files, **pids):
+        return self.result(files, **pids)[0]
+
+    def result(self, files, **pids):
         path = write(files)
         try:
-            return checker.check(path, A, B)[0]
+            return checker.check(path, A, B, **pids)
         finally:
             os.remove(path)
 
@@ -97,6 +100,40 @@ class CheckRecorderZip(unittest.TestCase):
         f = good()
         f[f"{A}/crashes/20261229-010000_java_pid100_.txt"] = JAVA.replace("actions (oldest first", "nothing")
         self.assertTrue(any("actions" in x for x in self.problems(f)))
+
+    def test_a_real_start_freeze_and_native_crash_pass_as_notes_when_the_pids_are_known(self):
+        f = good()
+        f[f"{A}/freezes/20261229-005900_freeze_pid90_1_3.1s.txt"] = "# Freeze\nMain thread blocked for 3.1 s\n\tat com.presetcam.MainActivity.onCreate(MainActivity.kt:150)\n"
+        f[f"{A}/native/20261229-005800_crash_native_pid91_.txt"] = NATIVE.replace("SIGSEGV", "SIGABRT")
+        f[f"{B}/freezes/20261229-010500_freeze_pid400_1_2.2s.txt"] = "# Freeze\nMain thread blocked for 2.2 s\n"
+        problems, _, notes = self.result(f, native_pid=200, freeze_pid=300)
+        self.assertEqual([], problems)
+        self.assertEqual(3, len(notes), notes)
+        self.assertTrue(any("MainActivity.onCreate" in n for n in notes), notes)
+
+    def test_without_the_pids_an_extra_freeze_still_fails(self):
+        f = good()
+        f[f"{A}/freezes/20261229-005900_freeze_pid90_1_3.1s.txt"] = "# Freeze\nMain thread blocked for 3.1 s\n"
+        self.assertTrue(any("ended freeze" in x for x in self.problems(f)))
+
+    def test_the_forced_native_crash_filed_twice_fails(self):
+        f = good()
+        f[f"{A}/native/20261229-010101_crash_native_pid200_.txt"] = NATIVE
+        p = self.problems(f, native_pid=200, freeze_pid=300)
+        self.assertTrue(any("more than once" in x for x in p), p)
+
+    def test_the_forced_freeze_missing_fails_even_with_other_freezes(self):
+        f = good()
+        f[f"{A}/freezes/20261229-005900_freeze_pid90_1_4.0s.txt"] = FREEZE
+        f.pop(f"{A}/freezes/20261229-010200_freeze_pid300_1_4.0s.txt")
+        p = self.problems(f, native_pid=200, freeze_pid=300)
+        self.assertTrue(any("ended freeze" in x for x in p), p)
+
+    def test_the_forced_native_crash_under_the_newer_version_fails(self):
+        f = good()
+        f[f"{B}/native/20261229-010100_crash_native_pid200_.txt"] = f.pop(f"{A}/native/20261229-010100_crash_native_pid200_.txt")
+        p = self.problems(f, native_pid=200, freeze_pid=300)
+        self.assertTrue(any("filed under" in x for x in p), p)
 
 
 if __name__ == "__main__":
