@@ -52,7 +52,7 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
     }
 
     fun setGrade(params: GradeParams) {
-        LookLuts.prewarm(params.lut)
+        LookLuts.prewarm(params.lut, params.lutKeepNeutrals)
         grade = params
     }
 

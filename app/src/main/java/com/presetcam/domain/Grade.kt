@@ -99,6 +99,8 @@ data class GradeParams(
     val lut: Look? = null,
     /** Strength of [lut], 0..[LookLuts.MAX_STRENGTH]: 1 is the designed look; skin never gets more than 1. */
     val lutStrength: Float = 0f,
+    /** [lut] in its neutral-keeping bake: greys and whites keep their own colour ([FilterSettings.keepNeutrals]). */
+    val lutKeepNeutrals: Boolean = false,
     /**
      * How far the black-and-white mix goes, 0..1: 1 for the Monochrome switch; a black-and-white
      * look follows its strength slider, so 50% is half colour, as Lightroom's profile amount.
@@ -181,6 +183,7 @@ data class GradeParams(
                 tone = IDENTITY_TONE,
                 lut = look.takeIf { recipe != null && k > 0f },
                 lutStrength = if (recipe != null) k else 0f,
+                lutKeepNeutrals = f.keepNeutrals && recipe != null,
                 monoAmount = when {
                     !mono -> 0f
                     f.monochrome -> 1f

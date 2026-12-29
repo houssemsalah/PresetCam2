@@ -56,7 +56,7 @@ object DefaultPresets {
         extension = ExtensionKind.BOKEH,
         subject = SubjectHint.PEOPLE,
         look = Look.SOFT_GLOW,
-        filter = FilterSettings(intensity = 0.35f),
+        filter = FilterSettings(intensity = 0.35f, keepNeutrals = true),
         favourite = true,
         builtIn = true,
     )
@@ -67,7 +67,7 @@ object DefaultPresets {
         category = PresetCategory.NIGHT,
         extension = ExtensionKind.NIGHT,
         look = Look.NIGHT_TUNGSTEN,
-        filter = FilterSettings(intensity = 0.4f),
+        filter = FilterSettings(intensity = 0.4f, keepNeutrals = true),
         favourite = true,
         builtIn = true,
     )
@@ -89,7 +89,7 @@ object DefaultPresets {
         onTripod = true,
         multiFrame = MultiFrame.NIGHT,
         look = Look.NIGHT_TUNGSTEN,
-        filter = FilterSettings(intensity = 0.4f),
+        filter = FilterSettings(intensity = 0.4f, keepNeutrals = true),
         lens = LensChoice.LOCK,
         options = PresetOptions(timerSeconds = 2, showLevel = true),
         builtIn = true,
@@ -102,7 +102,7 @@ object DefaultPresets {
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 1000),
         subject = SubjectHint.MOTION,
         look = Look.RICH,
-        filter = FilterSettings(intensity = 0.5f),
+        filter = FilterSettings(intensity = 0.5f, keepNeutrals = true),
         options = PresetOptions(capturePriority = CapturePriority.SPEED),
         builtIn = true,
     )
@@ -164,7 +164,7 @@ object DefaultPresets {
         focus = FocusSetting.Auto,
         subject = SubjectHint.STATIC,
         look = Look.VIVID_POP,
-        filter = FilterSettings(intensity = 0.5f),
+        filter = FilterSettings(intensity = 0.5f, keepNeutrals = true),
         options = PresetOptions(showLevel = true),
         builtIn = true,
     )
@@ -179,7 +179,7 @@ object DefaultPresets {
         exposure = ExposureSettings(evThirds = -1),
         subject = SubjectHint.STATIC,
         look = Look.TRUE_TONE,
-        filter = FilterSettings(intensity = 0.75f),
+        filter = FilterSettings(intensity = 0.75f, keepNeutrals = true),
         options = PresetOptions(showLevel = true),
         builtIn = true,
     )
@@ -221,7 +221,7 @@ object DefaultPresets {
         zoomRatio = 1f,
         subject = SubjectHint.STATIC,
         look = Look.VIVID_POP,
-        filter = FilterSettings(intensity = 0.5f),
+        filter = FilterSettings(intensity = 0.5f, keepNeutrals = true),
         lens = LensChoice.AUTO,
         options = PresetOptions(focusPeaking = true),
         builtIn = true,
@@ -237,7 +237,7 @@ object DefaultPresets {
         category = PresetCategory.SPORT,
         zoomRatio = 2f,
         look = Look.RICH,
-        filter = FilterSettings(intensity = 0.5f),
+        filter = FilterSettings(intensity = 0.5f, keepNeutrals = true),
         photoFormat = PhotoFormat.RAW_JPEG,
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 250, evThirds = -2),
         subject = SubjectHint.MOTION,
@@ -255,7 +255,7 @@ object DefaultPresets {
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 320),
         subject = SubjectHint.MOTION,
         look = Look.BRIGHT,
-        filter = FilterSettings(intensity = 0.45f),
+        filter = FilterSettings(intensity = 0.45f, keepNeutrals = true),
         options = PresetOptions(capturePriority = CapturePriority.SPEED),
         builtIn = true,
     )
@@ -321,7 +321,7 @@ object DefaultPresets {
         extension = ExtensionKind.BOKEH,
         subject = SubjectHint.PEOPLE,
         look = Look.SOFT_GLOW,
-        filter = FilterSettings(intensity = 0.35f),
+        filter = FilterSettings(intensity = 0.35f, keepNeutrals = true),
         builtIn = true,
     )
 
@@ -374,7 +374,7 @@ object DefaultPresets {
         extension = ExtensionKind.NIGHT,
         subject = SubjectHint.PEOPLE,
         look = Look.SOFT_GLOW,
-        filter = FilterSettings(intensity = 0.35f),
+        filter = FilterSettings(intensity = 0.35f, keepNeutrals = true),
         builtIn = true,
     )
 
@@ -626,7 +626,7 @@ object DefaultPresets {
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 1000),
         subject = SubjectHint.MOTION,
         look = Look.RICH,
-        filter = FilterSettings(intensity = 0.5f),
+        filter = FilterSettings(intensity = 0.5f, keepNeutrals = true),
         options = PresetOptions(capturePriority = CapturePriority.SPEED, ultraHdrPriority = UltraHdrPriority.LENS),
         builtIn = true,
     )
@@ -653,7 +653,7 @@ object DefaultPresets {
         exposure = ExposureSettings(evThirds = 2),
         subject = SubjectHint.PEOPLE,
         look = Look.SOFT_GLOW,
-        filter = FilterSettings(intensity = 0.35f),
+        filter = FilterSettings(intensity = 0.35f, keepNeutrals = true),
         builtIn = true,
         options = PresetOptions(ultraHdrPriority = UltraHdrPriority.LENS),
     )
@@ -665,7 +665,7 @@ object DefaultPresets {
         category = PresetCategory.LANDSCAPE,
         exposure = ExposureSettings(evThirds = 2),
         look = Look.COOL,
-        filter = FilterSettings(intensity = 0.6f),
+        filter = FilterSettings(intensity = 0.6f, keepNeutrals = true),
         builtIn = true,
     )
 

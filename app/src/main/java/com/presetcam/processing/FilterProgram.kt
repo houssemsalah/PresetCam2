@@ -64,7 +64,7 @@ internal class FilterProgram(external: Boolean) {
     private val uLutSize: Int = GLES20.glGetUniformLocation(program, "uLutSize")
 
     /** One GPU texture per look LUT used in this context, uploaded on first use. */
-    private val lutTextures: MutableMap<Look, Int> = mutableMapOf()
+    private val lutTextures: MutableMap<Pair<Look, Boolean>, Int> = mutableMapOf()
 
     /** Tone's skin field texture (T4) and the measurement it holds now. */
     private var skinTexture: Int = 0
@@ -104,14 +104,15 @@ internal class FilterProgram(external: Boolean) {
     }
 
     /**
-     * The LUT texture for [look], uploaded on first use. The upload binds on [LUT_UNIT] and then
+     * The LUT texture for [look] (its neutral-keeping bake with [keepNeutrals]), uploaded on first use. The upload binds on [LUT_UNIT] and then
      * restores that unit's previous binding and the active unit, so it can never replace the input
      * bound on unit 0. On the photo path the input is also a GL_TEXTURE_2D; binding a new LUT on
      * unit 0 made the first photo of every look sample the LUT atlas instead of the picture (R23).
      */
-    private fun lutTexture(look: Look): Int? {
-        lutTextures[look]?.let { return it }
-        val atlas = LookLuts.atlas(look) ?: return null
+    private fun lutTexture(look: Look, keepNeutrals: Boolean): Int? {
+        val key = look to keepNeutrals
+        lutTextures[key]?.let { return it }
+        val atlas = LookLuts.atlas(look, keepNeutrals) ?: return null
         val n = LookLuts.SIZE
         val saved = IntArray(2)
         GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE, saved, 0)
@@ -130,7 +131,7 @@ internal class FilterProgram(external: Boolean) {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, saved[1])
         GLES20.glActiveTexture(saved[0])
         checkGl("lutTexture")
-        lutTextures[look] = ids[0]
+        lutTextures[key] = ids[0]
         return ids[0]
     }
 
@@ -167,7 +168,7 @@ internal class FilterProgram(external: Boolean) {
         GLES20.glViewport(0, 0, width, height)
         GLES20.glUseProgram(program)
         // Resolve (and on first use upload) the LUT before anything is bound for this draw.
-        val lutTex = grade.lut?.takeIf { grade.lutOn }?.let { lutTexture(it) }
+        val lutTex = grade.lut?.takeIf { grade.lutOn }?.let { lutTexture(it, grade.lutKeepNeutrals) }
         GLES20.glUniform1i(uTexture, 0)
         GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
         GLES20.glUniform3f(uGains, grade.gains.r, grade.gains.g, grade.gains.b)

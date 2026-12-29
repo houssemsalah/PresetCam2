@@ -17,6 +17,10 @@ import kotlin.math.sin
  */
 object LutBaker {
     const val SIZE: Int = 33
+    /** OKLab chroma below which a look's colour cast is taken off in full when neutrals are kept. */
+    const val NEUTRAL_LOCK_LOW: Double = 0.015
+    /** OKLab chroma above which the look applies in full (skin sits at about 0.05-0.12). */
+    const val NEUTRAL_LOCK_HIGH: Double = 0.06
 
     /** OKLCh hue (degrees) at the centre of each HSL band: red, orange, yellow, green, aqua, blue, purple, magenta. */
     val BAND_HUES: DoubleArray = doubleArrayOf(20.0, 55.0, 105.0, 145.0, 195.0, 255.0, 300.0, 345.0)
@@ -386,19 +390,37 @@ object LutBaker {
         c[0] >= -GAMUT_EPS && c[1] >= -GAMUT_EPS && c[2] >= -GAMUT_EPS && c[0] <= top + GAMUT_EPS && c[1] <= top + GAMUT_EPS && c[2] <= top + GAMUT_EPS
 
     /** Bakes [recipe] into an [n]³ LUT (see class doc for the layout). */
-    fun bake(recipe: LookRecipe, n: Int = SIZE): FloatArray {
+    fun bake(recipe: LookRecipe, n: Int = SIZE, keepNeutrals: Boolean = false): FloatArray {
         val p = Prepared(recipe)
         val lut = FloatArray(n * n * n * 3)
         val out = DoubleArray(3)
+        val src = DoubleArray(3)
+        val lab = DoubleArray(3)
         val step = 1.0 / (n - 1)
         var i = 0
         for (bi in 0 until n) for (gi in 0 until n) for (ri in 0 until n) {
             apply(p, ri * step, gi * step, bi * step, out)
+            if (keepNeutrals && recipe.mono == null) lockNeutral(ri * step, gi * step, bi * step, out, src, lab)
             lut[i++] = out[0].toFloat()
             lut[i++] = out[1].toFloat()
             lut[i++] = out[2].toFloat()
         }
         return lut
+    }
+
+    /**
+     * Near-neutral colours keep their own colour ([out] is the look's result for display colour
+     * r, g, b): greys, whites and pale creams take the look's lightness but keep their own OKLab
+     * a/b, in full below chroma [NEUTRAL_LOCK_LOW] and fading to the full look by
+     * [NEUTRAL_LOCK_HIGH]. Walls, paper and snow stay their colour; skin, sky and foliage keep the look.
+     */
+    private fun lockNeutral(r: Double, g: Double, b: Double, out: DoubleArray, src: DoubleArray, lab: DoubleArray) {
+        LookColor.linearToOklab(LookColor.srgbDecode(r), LookColor.srgbDecode(g), LookColor.srgbDecode(b), src)
+        val keep = 1.0 - LookColor.smoothstep(NEUTRAL_LOCK_LOW, NEUTRAL_LOCK_HIGH, hypot(src[1], src[2]))
+        if (keep <= 0.0) return
+        LookColor.linearToOklab(LookColor.srgbDecode(out[0]), LookColor.srgbDecode(out[1]), LookColor.srgbDecode(out[2]), lab)
+        LookColor.oklabToLinear(lab[0], lab[1] + keep * (src[1] - lab[1]), lab[2] + keep * (src[2] - lab[2]), lab)
+        for (c in 0 until 3) out[c] = LookColor.srgbEncode(lab[c].coerceIn(0.0, 1.0)).coerceIn(0.0, 1.0)
     }
 
     /**

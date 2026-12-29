@@ -41,8 +41,66 @@ class PresetSignatureTest {
         val strength = p.filter.normalized().intensity
         return chart.map { c ->
             val o = FloatArray(3)
-            LookLuts.grade(p.look, strength, c[0], c[1], c[2], o)
+            LookLuts.grade(p.look, strength, c[0], c[1], c[2], o, p.filter.keepNeutrals)
             lab(o)
+        }
+    }
+
+    private val signed: List<CameraPreset>
+        get() = presets.filter { it.look != Look.NATURAL && it.look != Look.NONE && it.filter.intensity < 1f && !it.filter.monochrome }
+
+    /** A grey card, paper, a white wall and snow: what a viewer reads as "no colour". */
+    private val greys: List<Float> = listOf(0.08f, 0.18f, 0.3f, 0.45f, 0.6f, 0.75f, 0.88f, 0.95f)
+
+    private fun out(p: CameraPreset, r: Float, g: Float, b: Float): FloatArray {
+        val o = FloatArray(3)
+        LookLuts.grade(p.look, p.filter.normalized().intensity, r, g, b, o, p.filter.keepNeutrals)
+        return o
+    }
+
+    /**
+     * Supervisor and image-quality review of R5 (Dec 29): Architecture turned white walls +17
+     * warm (R-B in 8-bit), the People family +8 to +10, and greys took 1-2.3 OKLab chroma under
+     * every signature. A signature keeps neutrals neutral; skin, sky and foliage take the look.
+     */
+    @Test
+    fun signaturesKeepGreysAndWhitesNeutral() {
+        val golden = setOf("Golden hour")
+        signed.filter { it.name !in golden }.forEach { p ->
+            assertTrue("${p.name} does not keep neutrals", p.filter.keepNeutrals)
+            greys.forEach { v ->
+                val c = lab(out(p, v, v, v))
+                val chroma = 100 * sqrt(c[1] * c[1] + c[2] * c[2])
+                assertTrue("${p.name}: grey $v takes chroma $chroma", chroma <= 2.0)
+            }
+            val w = out(p, 0.95f, 0.95f, 0.95f)
+            val rb = 255 * (w[0] - w[2])
+            assertTrue("${p.name}: white R-B is $rb", kotlin.math.abs(rb) <= 6f)
+        }
+        val snow = presets.single { it.name == "Snow & beach" }
+        greys.forEach { v ->
+            val c = lab(out(snow, v, v, v))
+            assertTrue("Snow & beach grey $v a=${c[1]} b=${c[2]}", kotlin.math.abs(c[1]) <= 0.02 && kotlin.math.abs(c[2]) <= 0.02)
+        }
+    }
+
+    /** Keeping neutrals must not flatten the look itself: skin, sky and foliage move as before. */
+    @Test
+    fun keepingNeutralsLeavesColoursToTheLook() {
+        val colours = listOf(
+            floatArrayOf(0.85f, 0.64f, 0.52f), floatArrayOf(0.4f, 0.26f, 0.19f),
+            floatArrayOf(0.45f, 0.62f, 0.86f), floatArrayOf(0.3f, 0.45f, 0.2f),
+        )
+        signed.filter { it.filter.keepNeutrals }.forEach { p ->
+            val k = p.filter.normalized().intensity
+            colours.forEach { c ->
+                val kept = lab(out(p, c[0], c[1], c[2]))
+                val o = FloatArray(3)
+                LookLuts.grade(p.look, k, c[0], c[1], c[2], o, false)
+                val plain = lab(o)
+                val d = 100 * sqrt((0..2).sumOf { (kept[it] - plain[it]).pow(2) })
+                assertTrue("${p.name}: colour ${c.toList()} moved $d from the plain look", d <= 0.5)
+            }
         }
     }
 
@@ -58,7 +116,6 @@ class PresetSignatureTest {
     @Test
     fun everySignatureIsVisibleButStaysNatural() {
         val natural = graded(DefaultPresets.DAILY)
-        val signed = presets.filter { it.look != Look.NATURAL && it.look != Look.NONE && it.filter.intensity < 1f && !it.filter.monochrome }
         assertTrue("Expected the scene presets to carry signatures, found ${signed.size}", signed.size >= 14)
         signed.forEach { p ->
             val d = de(graded(p), natural)
