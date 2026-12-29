@@ -1,161 +1,246 @@
 --------- beginning of main
-12-28 20:32:09.891   502   502 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-G' '16M''
-12-28 20:32:09.987   502   502 I adbd    : adbd service requested 'shell,v2,raw:am instrument -w -r -e class com.presetcam.uitest.ShareLocationTest com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner'
-12-28 20:32:09.999  5839  5839 W libprocessgroup: A JoinCgroup action in the SystemMemoryProcess profile is used for controller memory in the cgroup v2 hierarchy and will be ignored
-12-28 20:32:09.999  5839  5839 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/cpuctl/top-app/tasks: Permission denied
-12-28 20:32:09.999  5839  5839 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/blkio/tasks: Permission denied
-12-28 20:32:09.999  5839  5839 E libprocessgroup: set_timerslack_ns write failed: Operation not permitted
-12-28 20:32:10.050  5837  5837 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
-12-28 20:32:10.053  5837  5837 I AndroidRuntime: Using default boot image
-12-28 20:32:10.053  5837  5837 I AndroidRuntime: Leaving lock profiling enabled
-12-28 20:32:10.054  5837  5837 I app_process: Core platform API enforcement reporting only by runtime option
-12-28 20:32:10.054  5837  5837 I app_process: Using generational CollectorTypeCMC GC.
-12-28 20:32:10.093  5837  5837 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
-12-28 20:32:10.101  5837  5837 D nativeloader: Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
-12-28 20:32:10.101  5837  5837 D app_process: u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/10/icu") succeeded. 
-12-28 20:32:10.101  5837  5837 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt78l.dat
-12-28 20:32:10.101  5837  5837 D nativeloader: Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
-12-28 20:32:10.102  5837  5837 D nativeloader: Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
-12-28 20:32:10.103  5837  5837 I app_process: Priority-to-niceness mapping: 19, 16, 13, 10, 0, -2, -4, -5, -6, -8
-12-28 20:32:10.103  5837  5837 W app_process: Unexpected CPU variant for x86: x86_64.
-12-28 20:32:10.103  5837  5837 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
-12-28 20:32:10.119  5837  5837 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
-12-28 20:32:10.119  5837  5837 D AndroidRuntime: Calling main entry com.android.commands.am.Am
-12-28 20:32:10.121  5837  5837 I AconfigPackage: android.media.swcodec.flags is mapped to com.android.media.swcodec
-12-28 20:32:10.121  5837  5837 I AconfigPackage: com.android.permission.flags is mapped to com.android.permission
-12-28 20:32:10.121  5837  5837 I AconfigPackage: com.android.permissioncontroller.flags is mapped to com.android.permission
-12-28 20:32:10.122  5837  5837 I AconfigPackage: com.google.android.widevine.flags is mapped to com.google.android.widevine
-12-28 20:32:10.122  5837  5837 I AconfigPackage: com.android.icu is mapped to com.android.i18n
-12-28 20:32:10.122  5837  5837 I AconfigPackage: com.android.appsearch.flags is mapped to com.android.appsearch
-12-28 20:32:10.122  5837  5837 I AconfigPackage: com.android.uprobestats.flags is mapped to com.android.uprobestats
-12-28 20:32:10.122  5837  5837 I AconfigPackage: android.uprobestats.mainline.flags is mapped to com.android.uprobestats
-12-28 20:32:10.122  5837  5837 I AconfigPackage: com.android.crashrecovery.flags is mapped to com.android.crashrecovery
-12-28 20:32:10.123  5837  5837 I AconfigPackage: android.provider.flags is mapped to com.android.configinfrastructure
-12-28 20:32:10.123  5837  5837 I AconfigPackage: com.android.server.deviceconfig is mapped to com.android.configinfrastructure
-12-28 20:32:10.123  5837  5837 I AconfigPackage: com.android.art.flags is mapped to com.android.art
-12-28 20:32:10.123  5837  5837 I AconfigPackage: com.android.art.rw.flags is mapped to com.android.art
-12-28 20:32:10.123  5837  5837 I AconfigPackage: com.android.libcore is mapped to com.android.art
-12-28 20:32:10.123  5837  5837 I AconfigPackage: android.telecom.flags is mapped to com.android.telephonycore
-12-28 20:32:10.123  5837  5837 I AconfigPackage: com.android.internal.telecom.flags is mapped to com.android.telephonycore
-12-28 20:32:10.123  5837  5837 I AconfigPackage: com.android.telephony.flags is mapped to com.android.telephonycore
-12-28 20:32:10.123  5837  5837 I AconfigPackage: com.android.media.extractor.flags is mapped to com.android.media
-12-28 20:32:10.123  5837  5837 I AconfigPackage: com.android.media.metrics.flags is mapped to com.android.media
-12-28 20:32:10.123  5837  5837 I AconfigPackage: com.android.media.mainline.flags is mapped to com.android.media
-12-28 20:32:10.123  5837  5837 I AconfigPackage: com.android.wifi.flags is mapped to com.android.wifi
-12-28 20:32:10.124  5837  5837 I AconfigPackage: com.android.org.conscrypt.flags is mapped to com.android.conscrypt
-12-28 20:32:10.124  5837  5837 I AconfigPackage: com.android.org.conscrypt.net.flags is mapped to com.android.conscrypt
-12-28 20:32:10.124  5837  5837 I AconfigPackage: com.android.healthfitness.flags is mapped to com.android.healthfitness
-12-28 20:32:10.124  5837  5837 I AconfigPackage: com.android.healthfitness.beta is mapped to com.android.healthfitness
-12-28 20:32:10.124  5837  5837 I AconfigPackage: com.android.ipsec.flags is mapped to com.android.ipsec
-12-28 20:32:10.124  5837  5837 I AconfigPackage: com.android.nfc.module.flags is mapped to com.android.nfcservices
-12-28 20:32:10.124  5837  5837 I AconfigPackage: com.android.nfc.module.nonexported.flags is mapped to com.android.nfcservices
-12-28 20:32:10.124  5837  5837 I AconfigPackage: com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
-12-28 20:32:10.125  5837  5837 I AconfigPackage: com.android.scheduling.flags is mapped to com.android.scheduling
-12-28 20:32:10.125  5837  5837 I AconfigPackage: com.android.adbd.flags is mapped to com.android.adbd
-12-28 20:32:10.125  5837  5837 I AconfigPackage: com.android.bluetooth.beta.flags is mapped to com.android.bt
-12-28 20:32:10.125  5837  5837 I AconfigPackage: com.android.bluetooth.flags is mapped to com.android.bt
-12-28 20:32:10.125  5837  5837 I AconfigPackage: com.android.devicelock.flags is mapped to com.android.devicelock
-12-28 20:32:10.126  5837  5837 I AconfigPackage: android.os.profiling is mapped to com.android.profiling
-12-28 20:32:10.126  5837  5837 I AconfigPackage: android.os.profiling.anomaly.beta.flags is mapped to com.android.profiling
-12-28 20:32:10.126  5837  5837 I AconfigPackage: android.os.profiling.anomaly.flags is mapped to com.android.profiling
-12-28 20:32:10.126  5837  5837 I AconfigPackage: com.android.os.statsd.flags is mapped to com.android.os.statsd
-12-28 20:32:10.126  5837  5837 I AconfigPackage: com.android.webapp.flags is mapped to com.android.webapp
-12-28 20:32:10.126  5837  5837 I AconfigPackage: com.android.rkpd.flags is mapped to com.android.rkpd
-12-28 20:32:10.126  5837  5837 I AconfigPackage: com.android.cellbroadcastreceiver.flags is mapped to com.android.cellbroadcast
-12-28 20:32:10.127  5837  5837 I AconfigPackage: com.android.adservices.flags is mapped to com.android.adservices
-12-28 20:32:10.127  5837  5837 I AconfigPackage: com.android.sdksandbox.flags is mapped to com.android.adservices
-12-28 20:32:10.127  5837  5837 I AconfigPackage: android.app.sdksandbox.flags is mapped to com.android.adservices
-12-28 20:32:10.127  5837  5837 I AconfigPackage: com.android.uwb.flags is mapped to com.android.uwb
-12-28 20:32:10.127  5837  5837 I AconfigPackage: com.android.ranging.flags is mapped to com.android.uwb
-12-28 20:32:10.127  5837  5837 I AconfigPackage: com.android.npumanager is mapped to com.android.npumanager
-12-28 20:32:10.127  5837  5837 I AconfigPackage: com.android.signature.flags is mapped to com.android.mediaprovider
-12-28 20:32:10.127  5837  5837 I AconfigPackage: com.android.providers.media.flags is mapped to com.android.mediaprovider
-12-28 20:32:10.127  5837  5837 I AconfigPackage: android.graphics.pdf.flags is mapped to com.android.mediaprovider
-12-28 20:32:10.127  5837  5837 I AconfigPackage: android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
-12-28 20:32:10.128  5837  5837 I AconfigPackage: com.android.tethering.mainline.beta is mapped to com.android.tethering
-12-28 20:32:10.128  5837  5837 I AconfigPackage: android.net.http is mapped to com.android.tethering
-12-28 20:32:10.128  5837  5837 I AconfigPackage: com.android.tethering.readonly.flags is mapped to com.android.tethering
-12-28 20:32:10.128  5837  5837 I AconfigPackage: android.net.vcn is mapped to com.android.tethering
-12-28 20:32:10.128  5837  5837 I AconfigPackage: com.android.net.flags is mapped to com.android.tethering
-12-28 20:32:10.128  5837  5837 I AconfigPackage: com.android.tethering.flags is mapped to com.android.tethering
-12-28 20:32:10.128  5837  5837 I AconfigPackage: com.android.tethering.beta.test is mapped to com.android.tethering
-12-28 20:32:10.128  5837  5837 I AconfigPackage: com.android.nearby.flags is mapped to com.android.tethering
-12-28 20:32:10.128  5837  5837 I AconfigPackage: com.android.net.thread.flags is mapped to com.android.tethering
-12-28 20:32:10.128  5837  5837 I AconfigPackage: android.net.http.flags is mapped to com.android.tethering
-12-28 20:32:10.128  5837  5837 I AconfigPackage: com.android.system.virtualmachine.flags is mapped to com.android.virt
-12-28 20:32:10.128  5837  5837 E FeatureFlagsImplExport: android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
-12-28 20:32:10.130  5837  5837 D UiAutomationConnection: Created on user UserHandle{0}
+12-29 03:58:50.330   517   517 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-G' '16M''
+12-29 03:58:50.424   517   517 I adbd    : adbd service requested 'shell,v2,raw:am instrument -w -r -e class com.presetcam.uitest.ShareLocationTest com.presetcam.debug.test/androidx.test.runner.AndroidJUnitRunner'
+12-29 03:58:50.436  5865  5865 W libprocessgroup: A JoinCgroup action in the SystemMemoryProcess profile is used for controller memory in the cgroup v2 hierarchy and will be ignored
+12-29 03:58:50.437  5865  5865 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/cpuctl/top-app/tasks: Permission denied
+12-29 03:58:50.437  5865  5865 W libprocessgroup: SetCgroup::ExecuteForTask: failed to open /dev/blkio/tasks: Permission denied
+12-29 03:58:50.437  5865  5865 E libprocessgroup: set_timerslack_ns write failed: Operation not permitted
+12-29 03:58:50.442  5834  5834 E libnfc_nci: Timeout waiting for NFC AIDL service (future).
+12-29 03:58:50.442  5834  5834 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: Failed to retrieve the NFC AIDL!
+12-29 03:58:50.442  5834  5834 E libnfc_nci: Exit current process to recover.
+12-29 03:58:50.448   446   446 I Zygote  : Process 5834 exited cleanly (0)
 --------- beginning of system
-12-28 20:32:10.130   631   706 I ActivityManager: Force stopping com.presetcam.debug appid=10237 user=0: start instr
-12-28 20:32:10.134   631   706 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 10237, packageName = null, attributionTag = null, token = android.os.Binder@c3ce2, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
-12-28 20:32:10.140   425   425 D Zygote  : Forked child process 5849
-12-28 20:32:10.140   631   665 I ActivityManager: Start proc 5849:com.presetcam.debug/u0a237 for added application com.presetcam.debug
-12-28 20:32:10.142  5849  5849 I libprocessgroup: Created cgroup /sys/fs/cgroup/apps/uid_10237/pid_5849
-12-28 20:32:10.144   422   455 I netd    : tetherGetStats() -> {[]} <0.31ms>
-12-28 20:32:10.152  5849  5849 I Zygote  : Process 5849 created for com.presetcam.debug
-12-28 20:32:10.152  5849  5849 I presetcam.debug: Late-enabling -Xcheck:jni
-12-28 20:32:10.161  5849  5849 I presetcam.debug: Using generational CollectorTypeCMC GC.
-12-28 20:32:10.162  5849  5849 W presetcam.debug: Unexpected CPU variant for x86: x86_64.
-12-28 20:32:10.162  5849  5849 W presetcam.debug: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
-12-28 20:32:10.164   502   537 I adbd    : jdwp connection from 5849
-12-28 20:32:10.169  5849  5849 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
-12-28 20:32:10.191  5849  5849 W ActivityThread: Package uses different ABI(s) than its instrumentation: package[com.presetcam.debug]: x86_64, null instrumentation[com.presetcam.debug.test]: null, null
-12-28 20:32:10.194  5849  5849 W presetcam.debug: ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]} | PCL[])
-12-28 20:32:10.195  5849  5849 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187])
-12-28 20:32:10.196  5849  5849 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796])
-12-28 20:32:10.204  5817  5830 W libbinder.ServiceManagerCppClient: Waited one second for android.hardware.nfc.INfc/default (is service started? Number of threads started in the threadpool: 16. Are binder threads started and available?)
+12-29 03:58:50.448   657  1915 I ActivityManager: Process com.google.android.nfc (pid 5834) has died: pers PER 
+12-29 03:58:50.448   657   691 I libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1027/pid_5834
+12-29 03:58:50.453   657  1915 W ActivityManager: Re-adding persistent process ProcessRecord{83e5b35 5834:com.google.android.nfc/1027}
+12-29 03:58:50.453   657  1915 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 1027, packageName = null, attributionTag = null, token = android.os.Binder@751c1f1, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-29 03:58:50.462  5866  5866 I libprocessgroup: Created cgroup /sys/fs/cgroup/system/uid_1027/pid_5866
+12-29 03:58:50.462   446   446 D Zygote  : Forked child process 5866
+12-29 03:58:50.463   657   690 I ActivityManager: Start proc 5866:com.google.android.nfc/1027 for restart com.google.android.nfc
+12-29 03:58:50.483  5866  5866 I Zygote  : Process 5866 created for com.google.android.nfc
+12-29 03:58:50.483  5866  5866 I gle.android.nfc: Using generational CollectorTypeCMC GC.
+12-29 03:58:50.483  5866  5866 W gle.android.nfc: Unexpected CPU variant for x86: x86_64.
+12-29 03:58:50.483  5866  5866 W gle.android.nfc: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-29 03:58:50.486  5866  5866 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-29 03:58:50.489   657  1915 D OomAdjuster: Not killing cached processes
+12-29 03:58:50.491  5866  5866 D CompatChangeReporter: Compat change id reported: 333566037; UID 1027; state: ENABLED
+12-29 03:58:50.492  5866  5866 D nativeloader: Configuring clns-shared-9 for other apk /apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/NfcNciApexGoogle.apk. target_sdk_version=37, uses_libraries=, library_path=/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/lib/x86_64:/system/lib64:/system_ext/lib64, permitted_path=/data:/mnt/expand:/data/user_de/0/com.google.android.nfc:/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100:/system/lib64:/system_ext/lib64
+12-29 03:58:50.493  5866  5866 D nativeloader: InitApexLibraries:
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_adservices: libhpke_jni.so:libtflite_support_classifiers_native.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_appsearch: libappsearchservice.so:libicing_anywhere.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_art: libartservice.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_bt: libbluetooth_jni.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_conscrypt: libjavacrypto.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_mediaprovider: libpdfclient.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_nfcservices: libnfc_nci_jni.so:libnfc_rust_jni.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_npumanager: libnpumanager_service_jni.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_ondevicepersonalization: libfcp_cpp_dep_jni.so:libfcp_hpke_jni.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_os_statsd: libstats_jni.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_profiling: libanomaly_detector_service_jni.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_tethering: libandroid_net_connectivity_com_android_net_module_util_jni.so:libandroid_net_connectivity_com_android_net_module_util_jni_CommonConnectivityJni.so:libcrypto_httpengine.so:libframework-connectivity-jni.so:libframework-connectivity-tiramisu-jni.so:libhttpengine.so:libservice-connectivity.so:libservice-thread-jni.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_android_uwb: libuwb_uci_jni_rust.so
+12-29 03:58:50.493  5866  5866 D nativeloader:   com_andr
+12-29 03:58:50.494  5863  5863 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:58:50.495  5866  5866 D ActivityThread: Set OS env TMPDIR to /data/user_de/0/com.google.android.nfc/cache
+12-29 03:58:50.495  5866  5866 V GraphicsEnvironment: Currently set values for:
+12-29 03:58:50.495  5866  5866 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-29 03:58:50.495  5866  5866 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-29 03:58:50.495  5866  5866 V GraphicsEnvironment: com.google.android.nfc is not listed in per-application setting
+12-29 03:58:50.495  5866  5866 V GraphicsEnvironment: No special selections for ANGLE, returning default driver choice
+12-29 03:58:50.496  5866  5866 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-29 03:58:50.496  5866  5866 D CompatChangeReporter: Compat change id reported: 407952621; UID 1027; state: ENABLED
+12-29 03:58:50.496  5866  5866 D CompatChangeReporter: Compat change id reported: 419020719; UID 1027; state: ENABLED
+12-29 03:58:50.497  5863  5863 I AndroidRuntime: Using default boot image
+12-29 03:58:50.497  5863  5863 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:58:50.499  5863  5863 I app_process: Core platform API enforcement reporting only by runtime option
+12-29 03:58:50.499  5863  5863 I app_process: Using generational CollectorTypeCMC GC.
+12-29 03:58:50.503  5866  5866 I RegisteredComponentCache: generateComponentsList: New Components => 
+12-29 03:58:50.504  5866  5866 I RegisteredComponentCache: ComponentInfo: ResolveInfo{46cc305 com.google.android.tag/com.android.apps.tag.TagViewer m=0x108000 userHandle=UserHandle{0}}, techs: android.nfc.tech.Ndef, 
+12-29 03:58:50.504  5866  5866 I RegisteredComponentCache: generateComponentsList: Removed Components => 
+12-29 03:58:50.504  5866  5877 D CompatChangeReporter: Compat change id reported: 458413887; UID 1027; state: ENABLED
+12-29 03:58:50.506  5866  5878 I NfcEventLog: readListFromLogFile: No NFC events found in log file
+12-29 03:58:50.507  5866  5866 I NfcService: Starting NFC service
+12-29 03:58:50.507  5866  5866 I NativeNfcManager: Loading C NFC Support
+12-29 03:58:50.510  5866  5866 D nativeloader: Load libnfc_nci_jni.so using class loader ns clns-shared-9 (caller=/apex/com.android.nfcservices/priv-app/NfcNciApexGoogle@373040100/NfcNciApexGoogle.apk): ok
+12-29 03:58:50.510  5866  5866 I libnfc_nci: JNI_OnLoad: NFC Service: loading nci JNI
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - Parsing file '/apex/com.android.nfcservices/etc/libnfc-nci.conf'
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [NFC_DEBUG_ENABLED] = 0
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [NFA_STORAGE] = "/data/nfc"
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [PRESERVE_STORAGE] = 0x01
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [POLLING_TECH_MASK] = 0x0F
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [UICC_LISTEN_TECH_MASK] = 0x07
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [NFA_MAX_EE_SUPPORTED] = 0x02
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [AID_FOR_EMPTY_SELECT] = {08:A0:00:00:01:51:00:00:00}
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [AID_MATCHING_MODE] = 0x01
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [NCI_RESET_TYPE] = 0x00
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [PRESENCE_CHECK_RETRY_COUNT] = 0
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [EUICC_MEP_MODE] = 0x03
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [NFCEE_EVENT_RF_DISCOVERY_OPTION] = 0x00
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [OPTIMIZE_ROUTING_TABLE_UPDATE] = 0x00
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [NFA_EE_ROUTE_DEBOUNCE_TIMER] = 0x01
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [KOVIO_PRESENCE_CHECK_TYPE] = 0x00
+12-29 03:58:50.510  5866  5866 I libnfc_nci: ConfigFile - [RECOVERY_OPTION] = 1
+12-29 03:58:50.510  5866  5866 I libnfc_nci: NfcAdaptation:440
+12-29 03:58:50.510  5866  5866 I libnfc_nci: NfcAdaptation::InitializeHalDeviceContext: INfc::getService()
+12-29 03:58:50.511   291   291 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.2::INfc/default in either framework or device VINTF manifest.
+12-29 03:58:50.511   291   291 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.1::INfc/default in either framework or device VINTF manifest.
+12-29 03:58:50.511   291   291 I hwservicemanager: getTransport: Cannot find entry android.hardware.nfc@1.0::INfc/default in either framework or device VINTF manifest.
 --------- beginning of kernel
-12-28 20:32:10.395     0     0 I servicemanager: Caller(pid=5817,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
-12-28 20:32:10.407     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 271 (/system/bin/servicemanager)
-12-28 20:32:10.219   271  5863 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
-12-28 20:32:10.409     0     0 I servicemanager: Caller(pid=5817,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
-12-28 20:32:10.467  5849  5849 D nativeloader: Configuring clns-9 for other apk /system/framework/android.test.runner.jar:/system/framework/android.test.mock.jar:/system/framework/android.test.base.jar:/data/app/~~Ecq7HubD6-5Zdf3NyvlBkw==/com.presetcam.debug.test-9_hjkGwDbefETq63H4Nyuw==/base.apk:/data/app/~~0cjZFednE6P2wE9L30kBlg==/com.presetcam.debug-AifIHpLapiGsS99vc87ohQ==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~Ecq7HubD6-5Zdf3NyvlBkw==/com.presetcam.debug.test-9_hjkGwDbefETq63H4Nyuw==/lib/x86_64:/data/app/~~0cjZFednE6P2wE9L30kBlg==/com.presetcam.debug-AifIHpLapiGsS99vc87ohQ==/lib/x86_64:/data/app/~~Ecq7HubD6-5Zdf3NyvlBkw==/com.presetcam.debug.test-9_hjkGwDbefETq63H4Nyuw==/base.apk!/lib/x86_64:/data/app/~~0cjZFednE6P2wE9L30kBlg==/com.presetcam.debug-AifIHpLapiGsS99vc87ohQ==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.presetcam.debug
-12-28 20:32:10.472  5849  5849 D ActivityThread: Set OS env TMPDIR to /data/user/0/com.presetcam.debug/cache
-12-28 20:32:10.473  5849  5849 V GraphicsEnvironment: Currently set values for:
-12-28 20:32:10.473  5849  5849 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
-12-28 20:32:10.473  5849  5849 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
-12-28 20:32:10.473  5849  5849 V GraphicsEnvironment: com.presetcam.debug is not listed in per-application setting
-12-28 20:32:10.473  5849  5849 V GraphicsEnvironment: No special selections for ANGLE, returning default driver choice
-12-28 20:32:10.473  5849  5849 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
-12-28 20:32:10.474  5849  5849 D ApplicationLoaders: Returning zygote-cached class loader: /system/framework/android.test.base.jar
-12-28 20:32:10.475  5849  5849 D nativeloader: Configuring clns-10 for other apk /system/framework/android.test.mock.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~Ecq7HubD6-5Zdf3NyvlBkw==/com.presetcam.debug.test-9_hjkGwDbefETq63H4Nyuw==/lib/x86_64:/data/app/~~0cjZFednE6P2wE9L30kBlg==/com.presetcam.debug-AifIHpLapiGsS99vc87ohQ==/lib/x86_64, permitted_path=/data:/mnt/expand
-12-28 20:32:10.476  5849  5849 D ApplicationLoaders: Returning zygote-cached class loader: /system/framework/android.test.base.jar
-12-28 20:32:10.477  5849  5849 D nativeloader: Configuring clns-11 for other apk /system/framework/android.test.runner.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~Ecq7HubD6-5Zdf3NyvlBkw==/com.presetcam.debug.test-9_hjkGwDbefETq63H4Nyuw==/lib/x86_64:/data/app/~~0cjZFednE6P2wE9L30kBlg==/com.presetcam.debug-AifIHpLapiGsS99vc87ohQ==/lib/x86_64, permitted_path=/data:/mnt/expand
-12-28 20:32:10.478  5849  5849 W presetcam.debug: ClassLoaderContext shared library size mismatch. Expected=2, found=3 (PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]} | PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~Ecq7HubD6-5Zdf3NyvlBkw==/com.presetcam.debug.test-9_hjkGwDbefETq63H4Nyuw==/base.apk*531858395:/data/app/~~0cjZFednE6P2wE9L30kBlg==/com.presetcam.debug-AifIHpLapiGsS99vc87ohQ==/base.apk*3027765619])
-12-28 20:32:10.479  5849  5849 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~Ecq7HubD6-5Zdf3NyvlBkw==/com.presetcam.debug.test-9_hjkGwDbefETq63H4Nyuw==/base.apk*531858395:/data/app/~~0cjZFednE6P2wE9L30kBlg==/com.presetcam.debug-AifIHpLapiGsS99vc87ohQ==/base.apk*3027765619])
-12-28 20:32:10.479  5849  5849 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~Ecq7HubD6-5Zdf3NyvlBkw==/com.presetcam.debug.test-9_hjkGwDbefETq63H4Nyuw==/base.apk*531858395:/data/app/~~0cjZFednE6P2wE9L30kBlg==/com.presetcam.debug-AifIHpLapiGsS99vc87ohQ==/base.apk*3027765619])
-12-28 20:32:10.723  5849  5849 I AndroidJUnitRunner: newApplication com.presetcam.PresetCamApp
-12-28 20:32:10.749  5849  5849 D WM-WrkMgrInitializer: Initializing WorkManager with default configuration.
-12-28 20:32:10.761  5849  5849 I AndroidJUnitRunner: onCreate Bundle[mParcelledData.dataSize=108]
-12-28 20:32:10.761  5849  5849 D AndroidJUnitRunner: Use the raw file system for managing file I/O.
-12-28 20:32:10.826  5849  5849 V TestEventClient: No service name argument was given (testDiscoveryService, testRunEventService or orchestratorService)
-12-28 20:32:10.827  5849  5867 D AndroidJUnitRunner: onStart is called.
-12-28 20:32:10.908  5849  5849 D AudioSystem: onNewService: media.audio_policy service obtained 0x7d3bf42a57c0
-12-28 20:32:10.909  5849  5849 D AudioSystem: getService: IAudioPolicyService retrieved: 0x7d3bf42a57c0  cached: 0x7d3bf42a57c0
-12-28 20:32:10.909  5849  5849 I AudioPortEventHandler: init: AudioPortEventHandler successfully initialized
-12-28 20:32:10.915  5849  5871 I AudioManager: broadcastDeviceListChange_sync: device update event from native but no device diff found
-12-28 20:32:10.933  5849  5849 I PresetCamDiag: === App start: Lumora 1.23.27 (69, debug) ===
-12-28 20:32:10.947  5849  5867 I InstrConnection: Could not send broadcast or register receiver (isolatedProcess?)
-12-28 20:32:10.956  5849  5867 I TestRunner: run started: 3 tests
-12-28 20:32:10.957  5849  5867 I TestRunner: started: photoWithoutLocationIsSentAsSaved(com.presetcam.uitest.ShareLocationTest)
-12-28 20:32:10.971  5849  5867 I TestRunner: finished: photoWithoutLocationIsSentAsSaved(com.presetcam.uitest.ShareLocationTest)
-12-28 20:32:10.972  5849  5867 I TestRunner: started: keepLocationSendsThePhotoAsSaved(com.presetcam.uitest.ShareLocationTest)
-12-28 20:32:10.978  5849  5867 I TestRunner: finished: keepLocationSendsThePhotoAsSaved(com.presetcam.uitest.ShareLocationTest)
-12-28 20:32:10.979  5849  5867 I TestRunner: started: sharedCopyHasNoLocationButKeepsTheRest(com.presetcam.uitest.ShareLocationTest)
-12-28 20:32:10.988  5849  5867 I TestRunner: finished: sharedCopyHasNoLocationButKeepsTheRest(com.presetcam.uitest.ShareLocationTest)
-12-28 20:32:10.990  5849  5867 I TestRunner: run finished: 3 tests, 0 failed, 0 ignored
-12-28 20:32:10.993   631   706 I ActivityManager: Force stopping com.presetcam.debug appid=10237 user=0: finished inst
-12-28 20:32:10.994  5837  5837 I app_process: System.exit called, status: 0
-12-28 20:32:10.994  5837  5837 I AndroidRuntime: VM exiting with result code 0.
-12-28 20:32:10.996   631   706 E ActivityManager: Unable to freeze binder for 5849: -11
-12-28 20:32:10.997   631   706 I ActivityManager: Killing 5849:com.presetcam.debug/u0a237 (adj 0): stop com.presetcam.debug due to finished inst
-12-28 20:32:11.183     0     0 I binder  : 631:706 ioctl 400c620e 7d396065970c returned -11
-12-28 20:32:11.184     0     0 I binder  : 631:706 ioctl 400c620e 7d396065970c returned -11
-12-28 20:32:11.009   631   706 V ActivityManager: Got obituary of 5849:com.presetcam.debug
-12-28 20:32:11.009   502   502 I adbd    : Remote process closed the socket (on MSG_PEEK)
-12-28 20:32:11.009   631   666 I libprocessgroup: Removed cgroup /sys/fs/cgroup/apps/uid_10237/pid_5849
-12-28 20:32:11.009   425   425 I Zygote  : Process 5849 exited due to signal 9 (Killed)
-12-28 20:32:11.009   631   981 D SensorService: Unregistering client listener for PID 5849
-12-28 20:32:11.196     0     0 I binder  : undelivered TRANSACTION_COMPLETE
-12-28 20:32:11.197     0     0 I binder  : undelivered transaction 303554, process died.
-12-28 20:32:11.010   502   502 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-d''
+12-29 03:58:50.669     0     0 I servicemanager: Caller(pid=5866,uid=1027,sid=u:r:nfc:s0) Since 'android.hardware.nfc.INfc/default' could not be found trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-29 03:58:50.674     0     0 E init    : Control message: Could not find 'aidl/android.hardware.nfc.INfc/default' for ctl.interface_start from pid: 290 (/system/bin/servicemanager)
+12-29 03:58:50.676     0     0 I servicemanager: Caller(pid=5866,uid=1027,sid=u:r:nfc:s0) Tried to start aidl service android.hardware.nfc.INfc/default as a lazy service, but was unable to. Usually this happens when a service is not installed, but if the service is intended to be used as a lazy service, then it may be configured incorrectly.
+12-29 03:58:50.518   290  5880 W libc    : Unable to set property "ctl.interface_start" to "aidl/android.hardware.nfc.INfc/default": PROP_ERROR_HANDLE_CONTROL_MESSAGE (0x20)
+12-29 03:58:50.537  5863  5863 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-29 03:58:50.543  5863  5863 D nativeloader: Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-29 03:58:50.544  5863  5863 D app_process: u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/10/icu") succeeded. 
+12-29 03:58:50.544  5863  5863 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt78l.dat
+12-29 03:58:50.544  5863  5863 D nativeloader: Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-29 03:58:50.545  5863  5863 D nativeloader: Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+12-29 03:58:50.545  5863  5863 I app_process: Priority-to-niceness mapping: 19, 16, 13, 10, 0, -2, -4, -5, -6, -8
+12-29 03:58:50.546  5863  5863 W app_process: Unexpected CPU variant for x86: x86_64.
+12-29 03:58:50.546  5863  5863 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-29 03:58:50.558  5863  5863 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-29 03:58:50.559  5863  5863 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-29 03:58:50.560  5863  5863 I AconfigPackage: android.media.swcodec.flags is mapped to com.android.media.swcodec
+12-29 03:58:50.560  5863  5863 I AconfigPackage: com.android.permission.flags is mapped to com.android.permission
+12-29 03:58:50.560  5863  5863 I AconfigPackage: com.android.permissioncontroller.flags is mapped to com.android.permission
+12-29 03:58:50.560  5863  5863 I AconfigPackage: com.google.android.widevine.flags is mapped to com.google.android.widevine
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.icu is mapped to com.android.i18n
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.appsearch.flags is mapped to com.android.appsearch
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.uprobestats.flags is mapped to com.android.uprobestats
+12-29 03:58:50.561  5863  5863 I AconfigPackage: android.uprobestats.mainline.flags is mapped to com.android.uprobestats
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.crashrecovery.flags is mapped to com.android.crashrecovery
+12-29 03:58:50.561  5863  5863 I AconfigPackage: android.provider.flags is mapped to com.android.configinfrastructure
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.server.deviceconfig is mapped to com.android.configinfrastructure
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.art.flags is mapped to com.android.art
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.art.rw.flags is mapped to com.android.art
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.libcore is mapped to com.android.art
+12-29 03:58:50.561  5863  5863 I AconfigPackage: android.telecom.flags is mapped to com.android.telephonycore
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.internal.telecom.flags is mapped to com.android.telephonycore
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.telephony.flags is mapped to com.android.telephonycore
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.media.extractor.flags is mapped to com.android.media
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.media.metrics.flags is mapped to com.android.media
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.media.mainline.flags is mapped to com.android.media
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.wifi.flags is mapped to com.android.wifi
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.org.conscrypt.flags is mapped to com.android.conscrypt
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.org.conscrypt.net.flags is mapped to com.android.conscrypt
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.healthfitness.flags is mapped to com.android.healthfitness
+12-29 03:58:50.561  5863  5863 I AconfigPackage: com.android.healthfitness.beta is mapped to com.android.healthfitness
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.ipsec.flags is mapped to com.android.ipsec
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.nfc.module.flags is mapped to com.android.nfcservices
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.nfc.module.nonexported.flags is mapped to com.android.nfcservices
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.scheduling.flags is mapped to com.android.scheduling
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.adbd.flags is mapped to com.android.adbd
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.bluetooth.beta.flags is mapped to com.android.bt
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.bluetooth.flags is mapped to com.android.bt
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.devicelock.flags is mapped to com.android.devicelock
+12-29 03:58:50.562  5863  5863 I AconfigPackage: android.os.profiling is mapped to com.android.profiling
+12-29 03:58:50.562  5863  5863 I AconfigPackage: android.os.profiling.anomaly.beta.flags is mapped to com.android.profiling
+12-29 03:58:50.562  5863  5863 I AconfigPackage: android.os.profiling.anomaly.flags is mapped to com.android.profiling
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.os.statsd.flags is mapped to com.android.os.statsd
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.webapp.flags is mapped to com.android.webapp
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.rkpd.flags is mapped to com.android.rkpd
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.cellbroadcastreceiver.flags is mapped to com.android.cellbroadcast
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.adservices.flags is mapped to com.android.adservices
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.sdksandbox.flags is mapped to com.android.adservices
+12-29 03:58:50.562  5863  5863 I AconfigPackage: android.app.sdksandbox.flags is mapped to com.android.adservices
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.uwb.flags is mapped to com.android.uwb
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.ranging.flags is mapped to com.android.uwb
+12-29 03:58:50.562  5863  5863 I AconfigPackage: com.android.npumanager is mapped to com.android.npumanager
+12-29 03:58:50.563  5863  5863 I AconfigPackage: com.android.signature.flags is mapped to com.android.mediaprovider
+12-29 03:58:50.563  5863  5863 I AconfigPackage: com.android.providers.media.flags is mapped to com.android.mediaprovider
+12-29 03:58:50.563  5863  5863 I AconfigPackage: android.graphics.pdf.flags is mapped to com.android.mediaprovider
+12-29 03:58:50.563  5863  5863 I AconfigPackage: android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
+12-29 03:58:50.563  5863  5863 I AconfigPackage: com.android.tethering.mainline.beta is mapped to com.android.tethering
+12-29 03:58:50.563  5863  5863 I AconfigPackage: android.net.http is mapped to com.android.tethering
+12-29 03:58:50.563  5863  5863 I AconfigPackage: com.android.tethering.readonly.flags is mapped to com.android.tethering
+12-29 03:58:50.563  5863  5863 I AconfigPackage: android.net.vcn is mapped to com.android.tethering
+12-29 03:58:50.563  5863  5863 I AconfigPackage: com.android.net.flags is mapped to com.android.tethering
+12-29 03:58:50.563  5863  5863 I AconfigPackage: com.android.tethering.flags is mapped to com.android.tethering
+12-29 03:58:50.563  5863  5863 I AconfigPackage: com.android.tethering.beta.test is mapped to com.android.tethering
+12-29 03:58:50.563  5863  5863 I AconfigPackage: com.android.nearby.flags is mapped to com.android.tethering
+12-29 03:58:50.563  5863  5863 I AconfigPackage: com.android.net.thread.flags is mapped to com.android.tethering
+12-29 03:58:50.563  5863  5863 I AconfigPackage: android.net.http.flags is mapped to com.android.tethering
+12-29 03:58:50.563  5863  5863 I AconfigPackage: com.android.system.virtualmachine.flags is mapped to com.android.virt
+12-29 03:58:50.563  5863  5863 E FeatureFlagsImplExport: android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
+12-29 03:58:50.564  5863  5863 D UiAutomationConnection: Created on user UserHandle{0}
+12-29 03:58:50.565   657  1915 I ActivityManager: Force stopping com.presetcam.debug appid=10237 user=0: start instr
+12-29 03:58:50.567   657  1915 V GrammaticalInflectionUtils: AttributionSource: AttributionSource { uid = 10237, packageName = null, attributionTag = null, token = android.os.Binder@751c1f1, deviceId = 0, next = null } does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-29 03:58:50.574   446   446 D Zygote  : Forked child process 5890
+12-29 03:58:50.574   441   478 I netd    : tetherGetStats() -> {[]} <0.59ms>
+12-29 03:58:50.574   657   690 I ActivityManager: Start proc 5890:com.presetcam.debug/u0a237 for added application com.presetcam.debug
+12-29 03:58:50.575  5890  5890 I libprocessgroup: Created cgroup /sys/fs/cgroup/apps/uid_10237/pid_5890
+12-29 03:58:50.584  5890  5890 I Zygote  : Process 5890 created for com.presetcam.debug
+12-29 03:58:50.584  5890  5890 I presetcam.debug: Late-enabling -Xcheck:jni
+12-29 03:58:50.593  5890  5890 I presetcam.debug: Using generational CollectorTypeCMC GC.
+12-29 03:58:50.593  5890  5890 W presetcam.debug: Unexpected CPU variant for x86: x86_64.
+12-29 03:58:50.593  5890  5890 W presetcam.debug: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-29 03:58:50.595   517   578 I adbd    : jdwp connection from 5890
+12-29 03:58:50.598  5890  5890 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-29 03:58:50.614  5890  5890 W ActivityThread: Package uses different ABI(s) than its instrumentation: package[com.presetcam.debug]: x86_64, null instrumentation[com.presetcam.debug.test]: null, null
+12-29 03:58:50.617  5890  5890 W presetcam.debug: ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]} | PCL[])
+12-29 03:58:50.618  5890  5890 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187])
+12-29 03:58:50.619  5890  5890 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796])
+12-29 03:58:50.753   657   821 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+12-29 03:58:50.754   657   821 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+12-29 03:58:50.754   657   821 D InetDiagMessage: Destroyed live tcp sockets for uids={10189} in 1ms
+12-29 03:58:50.754   657   821 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+12-29 03:58:50.755   657   821 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+12-29 03:58:50.755   657   821 D InetDiagMessage: Destroyed live tcp sockets for uids={20189} in 1ms
+12-29 03:58:50.846  5890  5890 D nativeloader: Configuring clns-9 for other apk /system/framework/android.test.runner.jar:/system/framework/android.test.mock.jar:/system/framework/android.test.base.jar:/data/app/~~f-fN6BA7LXJ-lImAcQqrkg==/com.presetcam.debug.test-jKp_TVQ8h_WNGqZynZQ-jg==/base.apk:/data/app/~~0pvAAs30a1n9JB2ZHgrbHg==/com.presetcam.debug-5EbwHjDWzR9wZo3zSZZnOQ==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~f-fN6BA7LXJ-lImAcQqrkg==/com.presetcam.debug.test-jKp_TVQ8h_WNGqZynZQ-jg==/lib/x86_64:/data/app/~~0pvAAs30a1n9JB2ZHgrbHg==/com.presetcam.debug-5EbwHjDWzR9wZo3zSZZnOQ==/lib/x86_64:/data/app/~~f-fN6BA7LXJ-lImAcQqrkg==/com.presetcam.debug.test-jKp_TVQ8h_WNGqZynZQ-jg==/base.apk!/lib/x86_64:/data/app/~~0pvAAs30a1n9JB2ZHgrbHg==/com.presetcam.debug-5EbwHjDWzR9wZo3zSZZnOQ==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.presetcam.debug
+12-29 03:58:50.849  5890  5890 D ActivityThread: Set OS env TMPDIR to /data/user/0/com.presetcam.debug/cache
+12-29 03:58:50.850  5890  5890 V GraphicsEnvironment: Currently set values for:
+12-29 03:58:50.850  5890  5890 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-29 03:58:50.850  5890  5890 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-29 03:58:50.850  5890  5890 V GraphicsEnvironment: com.presetcam.debug is not listed in per-application setting
+12-29 03:58:50.850  5890  5890 V GraphicsEnvironment: No special selections for ANGLE, returning default driver choice
+12-29 03:58:50.851  5890  5890 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-29 03:58:50.852  5890  5890 D ApplicationLoaders: Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-29 03:58:50.853  5890  5890 D nativeloader: Configuring clns-10 for other apk /system/framework/android.test.mock.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~f-fN6BA7LXJ-lImAcQqrkg==/com.presetcam.debug.test-jKp_TVQ8h_WNGqZynZQ-jg==/lib/x86_64:/data/app/~~0pvAAs30a1n9JB2ZHgrbHg==/com.presetcam.debug-5EbwHjDWzR9wZo3zSZZnOQ==/lib/x86_64, permitted_path=/data:/mnt/expand
+12-29 03:58:50.853  5890  5890 D ApplicationLoaders: Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-29 03:58:50.854  5890  5890 D nativeloader: Configuring clns-11 for other apk /system/framework/android.test.runner.jar. target_sdk_version=36, uses_libraries=ALL, library_path=/data/app/~~f-fN6BA7LXJ-lImAcQqrkg==/com.presetcam.debug.test-jKp_TVQ8h_WNGqZynZQ-jg==/lib/x86_64:/data/app/~~0pvAAs30a1n9JB2ZHgrbHg==/com.presetcam.debug-5EbwHjDWzR9wZo3zSZZnOQ==/lib/x86_64, permitted_path=/data:/mnt/expand
+12-29 03:58:50.854  5890  5890 W presetcam.debug: ClassLoaderContext shared library size mismatch. Expected=2, found=3 (PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]} | PCL[]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~f-fN6BA7LXJ-lImAcQqrkg==/com.presetcam.debug.test-jKp_TVQ8h_WNGqZynZQ-jg==/base.apk*751949595:/data/app/~~0pvAAs30a1n9JB2ZHgrbHg==/com.presetcam.debug-5EbwHjDWzR9wZo3zSZZnOQ==/base.apk*2688456593])
+12-29 03:58:50.855  5890  5890 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~f-fN6BA7LXJ-lImAcQqrkg==/com.presetcam.debug.test-jKp_TVQ8h_WNGqZynZQ-jg==/base.apk*751949595:/data/app/~~0pvAAs30a1n9JB2ZHgrbHg==/com.presetcam.debug-5EbwHjDWzR9wZo3zSZZnOQ==/base.apk*2688456593])
+12-29 03:58:50.856  5890  5890 W presetcam.debug: ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]#PCL[/system/framework/android.test.runner.jar*1161716187]{PCL[/system/framework/android.test.base.jar*2043466482]#PCL[/system/framework/android.test.mock.jar*1798270796]}};PCL[/system/framework/android.test.runner.jar*1161716187:/system/framework/android.test.mock.jar*1798270796:/system/framework/android.test.base.jar*2043466482:/data/app/~~f-fN6BA7LXJ-lImAcQqrkg==/com.presetcam.debug.test-jKp_TVQ8h_WNGqZynZQ-jg==/base.apk*751949595:/data/app/~~0pvAAs30a1n9JB2ZHgrbHg==/com.presetcam.debug-5EbwHjDWzR9wZo3zSZZnOQ==/base.apk*2688456593])
+12-29 03:58:51.068  5890  5890 I AndroidJUnitRunner: newApplication com.presetcam.PresetCamApp
+12-29 03:58:51.086  5890  5890 D WM-WrkMgrInitializer: Initializing WorkManager with default configuration.
+12-29 03:58:51.098  5890  5890 I AndroidJUnitRunner: onCreate Bundle[mParcelledData.dataSize=108]
+12-29 03:58:51.099  5890  5890 D AndroidJUnitRunner: Use the raw file system for managing file I/O.
+12-29 03:58:51.150  5890  5890 V TestEventClient: No service name argument was given (testDiscoveryService, testRunEventService or orchestratorService)
+12-29 03:58:51.153  5890  5905 D AndroidJUnitRunner: onStart is called.
+12-29 03:58:51.216  5890  5890 D AudioSystem: onNewService: media.audio_policy service obtained 0x7cad9acaec50
+12-29 03:58:51.216  5890  5890 D AudioSystem: getService: IAudioPolicyService retrieved: 0x7cad9acaec50  cached: 0x7cad9acaec50
+12-29 03:58:51.216  5890  5890 I AudioPortEventHandler: init: AudioPortEventHandler successfully initialized
+12-29 03:58:51.221  5890  5909 I AudioManager: broadcastDeviceListChange_sync: device update event from native but no device diff found
+12-29 03:58:51.239  5890  5890 I PresetCamDiag: === App start: Lumora 1.23.27 (69, debug) ===
+12-29 03:58:51.250  5890  5905 I InstrConnection: Could not send broadcast or register receiver (isolatedProcess?)
+12-29 03:58:51.257  5890  5905 I TestRunner: run started: 3 tests
+12-29 03:58:51.258  5890  5905 I TestRunner: started: photoWithoutLocationIsSentAsSaved(com.presetcam.uitest.ShareLocationTest)
+12-29 03:58:51.273  5890  5905 I TestRunner: finished: photoWithoutLocationIsSentAsSaved(com.presetcam.uitest.ShareLocationTest)
+12-29 03:58:51.275  5890  5905 I TestRunner: started: keepLocationSendsThePhotoAsSaved(com.presetcam.uitest.ShareLocationTest)
+12-29 03:58:51.282  5890  5905 I TestRunner: finished: keepLocationSendsThePhotoAsSaved(com.presetcam.uitest.ShareLocationTest)
+12-29 03:58:51.283  5890  5905 I TestRunner: started: sharedCopyHasNoLocationButKeepsTheRest(com.presetcam.uitest.ShareLocationTest)
+12-29 03:58:51.292  5890  5905 I TestRunner: finished: sharedCopyHasNoLocationButKeepsTheRest(com.presetcam.uitest.ShareLocationTest)
+12-29 03:58:51.293  5890  5905 I TestRunner: run finished: 3 tests, 0 failed, 0 ignored
+12-29 03:58:51.295   657  1891 I ActivityManager: Force stopping com.presetcam.debug appid=10237 user=0: finished inst
+12-29 03:58:51.453     0     0 I binder  : 657:1891 ioctl 400c620e 7cabc511a70c returned -11
+12-29 03:58:51.454     0     0 I binder  : 657:1891 ioctl 400c620e 7cabc511a70c returned -11
+12-29 03:58:51.298   657  1891 E ActivityManager: Unable to freeze binder for 5890: -11
+12-29 03:58:51.299  5863  5863 I app_process: System.exit called, status: 0
+12-29 03:58:51.299  5863  5863 I AndroidRuntime: VM exiting with result code 0.
+12-29 03:58:51.301   657   821 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+12-29 03:58:51.301   657   821 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+12-29 03:58:51.301   657   821 D InetDiagMessage: Destroyed live tcp sockets for uids={10237} in 1ms
+12-29 03:58:51.302   657   821 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET, states=14
+12-29 03:58:51.302   657  1891 I ActivityManager: Killing 5890:com.presetcam.debug/u0a237 (adj 0): stop com.presetcam.debug due to finished inst
+12-29 03:58:51.302   657   821 D InetDiagMessage: Destroyed 0 sockets, proto=IPPROTO_TCP, family=AF_INET6, states=14
+12-29 03:58:51.302   657   821 D InetDiagMessage: Destroyed live tcp sockets for uids={20237} in 1ms
+12-29 03:58:51.314   517   517 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat '-d''
+12-29 03:58:51.474     0     0 I binder  : undelivered TRANSACTION_COMPLETE
+12-29 03:58:51.474     0     0 I binder  : undelivered transaction 348671, process died.
+12-29 03:58:51.318   657  1904 D SensorService: Unregistering client listener for PID 5890
+12-29 03:58:51.318   657   673 V ActivityManager: Got obituary of 5890:com.presetcam.debug
+12-29 03:58:51.318   517   517 I adbd    : Remote process closed the socket (on MSG_PEEK)
+12-29 03:58:51.318   657   691 I libprocessgroup: Removed cgroup /sys/fs/cgroup/apps/uid_10237/pid_5890
+12-29 03:58:51.319   446   446 I Zygote  : Process 5890 exited due to signal 9 (Killed)

@@ -1,6 +1,6 @@
 # PresetCam UI gallery
 
-Branch `claude/presetcam-1.22-one-build` at d12aeab, run 52377577745. Test status: 0 (0 = all passed).
+Branch `claude/presetcam-1.22-one-build` at 2db6573, run 52443628178. Test status: 1 (0 = all passed).
 
 - [screens](screens/README.md)
 - [captures](captures/README.md)

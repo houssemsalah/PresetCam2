@@ -15,7 +15,7 @@
 | Swiping across the photo changes the look | PASS | - |
 - Intensity: dragged past the right end → 100 %, past the left end → 0 %, tapped at 35 % → 33 %
 | Intensity slider stays within 0..100 % (reduce only) | PASS | - |
-- Copy 960×1280; original size 288145 → 288145 bytes, modified 1798490064 → 1798490064
+- Copy 960×1280; original size 287201 → 287201 bytes, modified 1798516964 → 1798516964
 | Save copy writes a new photo and leaves the original unchanged | PASS | - |
 - Remembered: Rich contrast at 33 %
 | Closing the looks view remembers the look in GalleryViewModel | PASS | - |

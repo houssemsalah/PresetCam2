@@ -15,7 +15,7 @@ INSTRUMENTATION_STATUS: test=zoomNumberFitsAtTheLargestTextSize
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
 
-Time: 1.964
+Time: 1.869
 
 OK (1 test)
 

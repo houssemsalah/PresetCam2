@@ -3,17 +3,16 @@
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Panorama, RAW HDR
 - Beauty: label not on screen, set directly
-- capture-beauty: saved 960×1280 in 65818 ms. Message: none
+- capture-beauty: saved 960×1280 in 80364 ms. Message: none
 - ok: Mode Beauty
 - Auto: label not on screen, set directly
-- capture-auto: saved 960×1280 in 49342 ms. Message: none
+- capture-auto: saved 960×1280 in 60588 ms. Message: none
 - ok: Mode Auto
-- capture-photo: saved 960×1280 in 16928 ms. Message: none
+- capture-photo: saved 960×1280 in 18296 ms. Message: none
 - ok: Mode Photo
 - Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
 - ok: Mode Video
-- Pro: label not on screen, set directly
-- capture-pro: saved 960×1280 in 13333 ms. Message: none
+- capture-pro: saved 960×1280 in 18111 ms. Message: none
 - ok: Mode Pro
 - Pro video: label not on screen, set directly
 - ok: Mode Pro video
@@ -21,18 +20,19 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Mode Panorama
 - RAW HDR: label not on screen, set directly
 - ok: Mode RAW HDR
-- capture-look-mono-red-teal: saved 960×1280 in 14947 ms. Message: none
+- Warm film: chip not reachable by swiping, set directly
+- capture-look-mono-red-teal: saved 960×1280 in 16239 ms. Message: none
 - ok: Looks panel
 - ok: Front camera
 - ok: Live sensor info
 - ok: Preset editor sheet
 - ok: Settings pages
 - ok: Camera Lab
-- capture-for-editor: saved 960×1280 in 3033 ms. Message: none
+- capture-for-editor: saved 960×1280 in 3126 ms. Message: none
 - Editor from the camera thumbnail: opened with 960x1280
 - ok: Gallery opens from the camera thumbnail, Edit opens the editor
 - ok: Editor opens from Settings
-- Editor: artemis2-crew 1920x2400, faces found by the editor: 4
+- Editor: artemis2-crew 1920x2400, faces found by the editor: 0
 - ok: Editor loads a portrait
 - ok: Portrait tab
 - Smooth (Auto) slider to the right end: 100
@@ -88,9 +88,9 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Effects tab
 - Effects / Texture: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
 - ok: Effects slider Texture
-- Effects / Clarity: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0 (1 double tap(s) missed the first time)
+- Effects / Clarity: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
 - ok: Effects slider Clarity
-- Effects / Dehaze: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
+- Effects / Dehaze: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0 (1 double tap(s) missed the first time)
 - ok: Effects slider Dehaze
 - Effects / Vignette: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
 - ok: Effects slider Vignette
@@ -112,12 +112,12 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Effects Reset: Effects is default again: true
 - ok: Group Reset button
 - AI denoise without a model says: AI denoise needs a 63 MB download. It runs on the phone after that.; models sheet open: true
-- Denoise model downloaded from the app in 13 s
-- AI denoise preview took 128 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 3 min on this phone. It starts when you tap Apply and goes on while you edit
+- Denoise model downloaded from the app in 17 s
+- AI denoise preview took 148 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 4 min on this phone. It starts when you tap Apply and goes on while you edit
 - ok: AI tab: download the denoise model and run it
 - Compare mode now SIDE_BY_SIDE, against: Original
 - ok: Compare: before and after, side by side, off
-- Histogram shown: true; shadows clipped 0.087467626, highlights clipped 0.013053922
+- Histogram shown: true; shadows clipped 0.08746673, highlights clipped 0.013053922
 - Clipping view on: true, label shown: true
 - ok: Histogram and clipping
 - Long press on the photo shows: no Before label

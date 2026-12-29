@@ -5,762 +5,762 @@ Develop engine on the emulator: GPU (Android Emulator OpenGL ES Translator (Goog
 
 ## astronaut (512x512)
 
-- Exposure -5.00: clipped 11.7% -> 26.2% (FAIL large clipped area), 102 ms
-- Exposure +5.00: clipped 11.7% -> 49.4% (FAIL large clipped area), 23 ms
-- Contrast -100: clipped 11.7% -> 0.4%, 26 ms
-- Contrast +100: clipped 11.7% -> 27.7% (FAIL large clipped area), 22 ms
-- Highlights -100: clipped 11.7% -> 11.5%, 29 ms
-- Highlights +100: clipped 11.7% -> 12.6%, 24 ms
-- Shadows -100: clipped 11.7% -> 13.2%, 27 ms
-- Shadows +100: clipped 11.7% -> 11.7%, 25 ms
-- Whites -100: clipped 11.7% -> 11.5%, 24 ms
-- Whites +100: clipped 11.7% -> 12.3%, 22 ms
-- Blacks -100: clipped 11.7% -> 14.7%, 22 ms
-- Blacks +100: clipped 11.7% -> 0.6%, 22 ms
-- Highlights -100: clipped 11.7% -> 11.6%, 30 ms
-- Highlights +100: clipped 11.7% -> 17.8%, 34 ms
-- Lights -100: clipped 11.7% -> 11.6%, 35 ms
-- Lights +100: clipped 11.7% -> 20.9% (FAIL large clipped area), 41 ms
-- Darks -100: clipped 11.7% -> 11.7%, 60 ms
-- Darks +100: clipped 11.7% -> 11.8%, 30 ms
-- Shadows -100: clipped 11.7% -> 22.5% (FAIL large clipped area), 46 ms
-- Shadows +100: clipped 11.7% -> 11.4%, 66 ms
-- Shadows split 40: clipped 11.7% -> 11.7%, 32 ms
-- Midtones split 65: clipped 11.7% -> 11.7%, 22 ms
-- Highlights split 90: clipped 11.7% -> 11.7%, 38 ms
-- Temp -100: clipped 11.7% -> 24.6% (FAIL large clipped area), 35 ms
-- Temp +100: clipped 11.7% -> 21.0% (FAIL large clipped area), 24 ms
-- Tint -100: clipped 11.7% -> 13.5%, 33 ms
-- Tint +100: clipped 11.7% -> 14.2%, 37 ms
-- Amount 200: clipped 11.7% -> 11.7%, 22 ms
-- Red primary hue -100: clipped 11.7% -> 24.0% (FAIL large clipped area), 23 ms
-- Red primary hue +100: clipped 11.7% -> 40.3% (FAIL large clipped area), 20 ms
-- Red primary saturation -100: clipped 11.7% -> 11.4%, 22 ms
-- Red primary saturation +100: clipped 11.7% -> 39.3% (FAIL large clipped area), 21 ms
-- Green primary hue -100: clipped 11.7% -> 11.6%, 19 ms
-- Green primary hue +100: clipped 11.7% -> 30.3% (FAIL large clipped area), 20 ms
-- Green primary saturation -100: clipped 11.7% -> 23.2% (FAIL large clipped area), 25 ms
-- Green primary saturation +100: clipped 11.7% -> 22.9% (FAIL large clipped area), 26 ms
-- Blue primary hue -100: clipped 11.7% -> 21.1% (FAIL large clipped area), 19 ms
-- Blue primary hue +100: clipped 11.7% -> 13.5%, 19 ms
-- Blue primary saturation -100: clipped 11.7% -> 18.2%, 21 ms
-- Blue primary saturation +100: clipped 11.7% -> 42.6% (FAIL large clipped area), 32 ms
-- Vibrance -100: clipped 11.7% -> 11.2%, 50 ms
-- Vibrance +100: clipped 11.7% -> 20.1% (FAIL large clipped area), 78 ms
-- Saturation -100: clipped 11.7% -> 11.1%, 36 ms
-- Saturation +100: clipped 11.7% -> 26.2% (FAIL large clipped area), 56 ms
-- Red hue -100: clipped 11.7% -> 11.6%, 95 ms
-- Red hue +100: clipped 11.7% -> 12.7%, 107 ms
-- Red saturation -100: clipped 11.7% -> 11.5%, 96 ms
-- Red saturation +100: clipped 11.7% -> 22.0% (FAIL large clipped area), 71 ms
-- Red luminance -100: clipped 11.7% -> 12.7%, 79 ms
-- Red luminance +100: clipped 11.7% -> 11.7%, 68 ms
-- Orange hue -100: clipped 11.7% -> 11.6%, 84 ms
-- Orange hue +100: clipped 11.7% -> 11.8%, 68 ms
-- Orange saturation -100: clipped 11.7% -> 11.5%, 76 ms
-- Orange saturation +100: clipped 11.7% -> 14.9%, 84 ms
-- Orange luminance -100: clipped 11.7% -> 12.4%, 100 ms
-- Orange luminance +100: clipped 11.7% -> 11.6%, 88 ms
-- Yellow hue -100: clipped 11.7% -> 11.6%, 76 ms
-- Yellow hue +100: clipped 11.7% -> 11.6%, 93 ms
-- Yellow saturation -100: clipped 11.7% -> 11.5%, 98 ms
-- Yellow saturation +100: clipped 11.7% -> 13.0%, 93 ms
-- Yellow luminance -100: clipped 11.7% -> 11.6%, 95 ms
+- Exposure -5.00: clipped 11.7% -> 26.2% (FAIL large clipped area), 291 ms
+- Exposure +5.00: clipped 11.7% -> 49.4% (FAIL large clipped area), 34 ms
+- Contrast -100: clipped 11.7% -> 0.4%, 34 ms
+- Contrast +100: clipped 11.7% -> 27.7% (FAIL large clipped area), 56 ms
+- Highlights -100: clipped 11.7% -> 11.5%, 38 ms
+- Highlights +100: clipped 11.7% -> 12.6%, 41 ms
+- Shadows -100: clipped 11.7% -> 13.2%, 52 ms
+- Shadows +100: clipped 11.7% -> 11.7%, 43 ms
+- Whites -100: clipped 11.7% -> 11.5%, 36 ms
+- Whites +100: clipped 11.7% -> 12.3%, 59 ms
+- Blacks -100: clipped 11.7% -> 14.7%, 34 ms
+- Blacks +100: clipped 11.7% -> 0.6%, 41 ms
+- Highlights -100: clipped 11.7% -> 11.6%, 54 ms
+- Highlights +100: clipped 11.7% -> 17.8%, 38 ms
+- Lights -100: clipped 11.7% -> 11.6%, 63 ms
+- Lights +100: clipped 11.7% -> 20.9% (FAIL large clipped area), 65 ms
+- Darks -100: clipped 11.7% -> 11.7%, 74 ms
+- Darks +100: clipped 11.7% -> 11.8%, 64 ms
+- Shadows -100: clipped 11.7% -> 22.5% (FAIL large clipped area), 44 ms
+- Shadows +100: clipped 11.7% -> 11.4%, 85 ms
+- Shadows split 40: clipped 11.7% -> 11.7%, 77 ms
+- Midtones split 65: clipped 11.7% -> 11.7%, 44 ms
+- Highlights split 90: clipped 11.7% -> 11.7%, 55 ms
+- Temp -100: clipped 11.7% -> 24.6% (FAIL large clipped area), 39 ms
+- Temp +100: clipped 11.7% -> 21.0% (FAIL large clipped area), 29 ms
+- Tint -100: clipped 11.7% -> 13.5%, 28 ms
+- Tint +100: clipped 11.7% -> 14.2%, 32 ms
+- Amount 200: clipped 11.7% -> 11.7%, 25 ms
+- Red primary hue -100: clipped 11.7% -> 24.0% (FAIL large clipped area), 31 ms
+- Red primary hue +100: clipped 11.7% -> 40.3% (FAIL large clipped area), 33 ms
+- Red primary saturation -100: clipped 11.7% -> 11.4%, 40 ms
+- Red primary saturation +100: clipped 11.7% -> 39.3% (FAIL large clipped area), 44 ms
+- Green primary hue -100: clipped 11.7% -> 11.6%, 27 ms
+- Green primary hue +100: clipped 11.7% -> 30.3% (FAIL large clipped area), 33 ms
+- Green primary saturation -100: clipped 11.7% -> 23.2% (FAIL large clipped area), 31 ms
+- Green primary saturation +100: clipped 11.7% -> 22.9% (FAIL large clipped area), 40 ms
+- Blue primary hue -100: clipped 11.7% -> 21.1% (FAIL large clipped area), 30 ms
+- Blue primary hue +100: clipped 11.7% -> 13.5%, 29 ms
+- Blue primary saturation -100: clipped 11.7% -> 18.2%, 30 ms
+- Blue primary saturation +100: clipped 11.7% -> 42.6% (FAIL large clipped area), 56 ms
+- Vibrance -100: clipped 11.7% -> 11.2%, 35 ms
+- Vibrance +100: clipped 11.7% -> 20.1% (FAIL large clipped area), 71 ms
+- Saturation -100: clipped 11.7% -> 11.1%, 56 ms
+- Saturation +100: clipped 11.7% -> 26.2% (FAIL large clipped area), 74 ms
+- Red hue -100: clipped 11.7% -> 11.6%, 88 ms
+- Red hue +100: clipped 11.7% -> 12.7%, 121 ms
+- Red saturation -100: clipped 11.7% -> 11.5%, 100 ms
+- Red saturation +100: clipped 11.7% -> 22.0% (FAIL large clipped area), 122 ms
+- Red luminance -100: clipped 11.7% -> 12.7%, 117 ms
+- Red luminance +100: clipped 11.7% -> 11.7%, 102 ms
+- Orange hue -100: clipped 11.7% -> 11.6%, 78 ms
+- Orange hue +100: clipped 11.7% -> 11.8%, 83 ms
+- Orange saturation -100: clipped 11.7% -> 11.5%, 81 ms
+- Orange saturation +100: clipped 11.7% -> 14.9%, 96 ms
+- Orange luminance -100: clipped 11.7% -> 12.4%, 82 ms
+- Orange luminance +100: clipped 11.7% -> 11.6%, 93 ms
+- Yellow hue -100: clipped 11.7% -> 11.6%, 90 ms
+- Yellow hue +100: clipped 11.7% -> 11.6%, 73 ms
+- Yellow saturation -100: clipped 11.7% -> 11.5%, 83 ms
+- Yellow saturation +100: clipped 11.7% -> 13.0%, 81 ms
+- Yellow luminance -100: clipped 11.7% -> 11.6%, 117 ms
 - Yellow luminance +100: clipped 11.7% -> 11.6%, 102 ms
-- Green hue -100: clipped 11.7% -> 11.6%, 93 ms
-- Green hue +100: clipped 11.7% -> 11.6%, 90 ms
-- Green saturation -100: clipped 11.7% -> 11.6%, 81 ms
-- Green saturation +100: clipped 11.7% -> 11.6%, 99 ms
-- Green luminance -100: clipped 11.7% -> 11.6%, 73 ms
-- Green luminance +100: clipped 11.7% -> 11.6%, 74 ms
-- Aqua hue -100: clipped 11.7% -> 11.6%, 74 ms
-- Aqua hue +100: clipped 11.7% -> 11.6%, 89 ms
-- Aqua saturation -100: clipped 11.7% -> 11.6%, 91 ms
+- Green hue -100: clipped 11.7% -> 11.6%, 81 ms
+- Green hue +100: clipped 11.7% -> 11.6%, 75 ms
+- Green saturation -100: clipped 11.7% -> 11.6%, 161 ms
+- Green saturation +100: clipped 11.7% -> 11.6%, 109 ms
+- Green luminance -100: clipped 11.7% -> 11.6%, 96 ms
+- Green luminance +100: clipped 11.7% -> 11.6%, 100 ms
+- Aqua hue -100: clipped 11.7% -> 11.6%, 92 ms
+- Aqua hue +100: clipped 11.7% -> 11.6%, 88 ms
+- Aqua saturation -100: clipped 11.7% -> 11.6%, 100 ms
 - Aqua saturation +100: clipped 11.7% -> 11.6%, 74 ms
-- Aqua luminance -100: clipped 11.7% -> 11.6%, 105 ms
-- Aqua luminance +100: clipped 11.7% -> 11.6%, 110 ms
-- Blue hue -100: clipped 11.7% -> 11.6%, 161 ms
-- Blue hue +100: clipped 11.7% -> 11.6%, 108 ms
-- Blue saturation -100: clipped 11.7% -> 11.6%, 138 ms
-- Blue saturation +100: clipped 11.7% -> 11.6%, 91 ms
-- Blue luminance -100: clipped 11.7% -> 11.6%, 119 ms
-- Blue luminance +100: clipped 11.7% -> 11.6%, 76 ms
-- Purple hue -100: clipped 11.7% -> 11.6%, 84 ms
-- Purple hue +100: clipped 11.7% -> 11.6%, 177 ms
-- Purple saturation -100: clipped 11.7% -> 11.6%, 111 ms
-- Purple saturation +100: clipped 11.7% -> 12.8%, 104 ms
-- Purple luminance -100: clipped 11.7% -> 11.7%, 80 ms
-- Purple luminance +100: clipped 11.7% -> 11.6%, 83 ms
-- Magenta hue -100: clipped 11.7% -> 11.6%, 103 ms
-- Magenta hue +100: clipped 11.7% -> 11.6%, 104 ms
-- Magenta saturation -100: clipped 11.7% -> 11.5%, 118 ms
-- Magenta saturation +100: clipped 11.7% -> 11.9%, 103 ms
-- Magenta luminance -100: clipped 11.7% -> 11.6%, 77 ms
-- Magenta luminance +100: clipped 11.7% -> 11.6%, 69 ms
-- Shadows hue 359: clipped 11.7% -> 11.7%, 34 ms
-- Shadows saturation 100: clipped 11.7% -> 12.0%, 63 ms
+- Aqua luminance -100: clipped 11.7% -> 11.6%, 77 ms
+- Aqua luminance +100: clipped 11.7% -> 11.6%, 95 ms
+- Blue hue -100: clipped 11.7% -> 11.6%, 86 ms
+- Blue hue +100: clipped 11.7% -> 11.6%, 79 ms
+- Blue saturation -100: clipped 11.7% -> 11.6%, 103 ms
+- Blue saturation +100: clipped 11.7% -> 11.6%, 89 ms
+- Blue luminance -100: clipped 11.7% -> 11.6%, 108 ms
+- Blue luminance +100: clipped 11.7% -> 11.6%, 100 ms
+- Purple hue -100: clipped 11.7% -> 11.6%, 89 ms
+- Purple hue +100: clipped 11.7% -> 11.6%, 83 ms
+- Purple saturation -100: clipped 11.7% -> 11.6%, 99 ms
+- Purple saturation +100: clipped 11.7% -> 12.8%, 101 ms
+- Purple luminance -100: clipped 11.7% -> 11.7%, 100 ms
+- Purple luminance +100: clipped 11.7% -> 11.6%, 76 ms
+- Magenta hue -100: clipped 11.7% -> 11.6%, 83 ms
+- Magenta hue +100: clipped 11.7% -> 11.6%, 93 ms
+- Magenta saturation -100: clipped 11.7% -> 11.5%, 129 ms
+- Magenta saturation +100: clipped 11.7% -> 11.9%, 95 ms
+- Magenta luminance -100: clipped 11.7% -> 11.6%, 100 ms
+- Magenta luminance +100: clipped 11.7% -> 11.6%, 82 ms
+- Shadows hue 359: clipped 11.7% -> 11.7%, 31 ms
+- Shadows saturation 100: clipped 11.7% -> 12.0%, 51 ms
 - Shadows luminance -100: clipped 11.7% -> 20.9% (FAIL large clipped area), 61 ms
-- Shadows luminance +100: clipped 11.7% -> 11.3%, 64 ms
-- Midtones hue 359: clipped 11.7% -> 11.7%, 23 ms
-- Midtones saturation 100: clipped 11.7% -> 11.6%, 69 ms
-- Midtones luminance -100: clipped 11.7% -> 11.6%, 68 ms
-- Midtones luminance +100: clipped 11.7% -> 11.6%, 64 ms
-- Highlights hue 359: clipped 11.7% -> 11.7%, 24 ms
-- Highlights saturation 100: clipped 11.7% -> 12.0%, 58 ms
-- Highlights luminance -100: clipped 11.7% -> 11.5%, 64 ms
-- Highlights luminance +100: clipped 11.7% -> 12.2%, 70 ms
-- Global hue 359: clipped 11.7% -> 11.7%, 24 ms
-- Global saturation 100: clipped 11.7% -> 12.4%, 58 ms
-- Global luminance -100: clipped 11.7% -> 22.1% (FAIL large clipped area), 49 ms
-- Global luminance +100: clipped 11.7% -> 11.9%, 59 ms
-- Blending 100: clipped 11.7% -> 11.7%, 25 ms
-- Balance -100: clipped 11.7% -> 11.7%, 20 ms
+- Shadows luminance +100: clipped 11.7% -> 11.3%, 68 ms
+- Midtones hue 359: clipped 11.7% -> 11.7%, 70 ms
+- Midtones saturation 100: clipped 11.7% -> 11.6%, 90 ms
+- Midtones luminance -100: clipped 11.7% -> 11.6%, 70 ms
+- Midtones luminance +100: clipped 11.7% -> 11.6%, 67 ms
+- Highlights hue 359: clipped 11.7% -> 11.7%, 19 ms
+- Highlights saturation 100: clipped 11.7% -> 12.0%, 72 ms
+- Highlights luminance -100: clipped 11.7% -> 11.5%, 55 ms
+- Highlights luminance +100: clipped 11.7% -> 12.2%, 68 ms
+- Global hue 359: clipped 11.7% -> 11.7%, 45 ms
+- Global saturation 100: clipped 11.7% -> 12.4%, 62 ms
+- Global luminance -100: clipped 11.7% -> 22.1% (FAIL large clipped area), 60 ms
+- Global luminance +100: clipped 11.7% -> 11.9%, 70 ms
+- Blending 100: clipped 11.7% -> 11.7%, 29 ms
+- Balance -100: clipped 11.7% -> 11.7%, 27 ms
 - Balance +100: clipped 11.7% -> 11.7%, 20 ms
-- Black & white On: clipped 11.7% -> 11.2%, 47 ms
-- Texture -100: clipped 11.7% -> 11.5%, 69 ms
-- Texture +100: clipped 11.7% -> 12.4%, 28 ms
-- Clarity -100: clipped 11.7% -> 11.7%, 32 ms
-- Clarity +100: clipped 11.7% -> 14.6%, 89 ms
-- Dehaze -100: clipped 11.7% -> 0.0%, 94 ms
-- Dehaze +100: clipped 11.7% -> 12.4%, 65 ms
+- Black & white On: clipped 11.7% -> 11.2%, 36 ms
+- Texture -100: clipped 11.7% -> 11.5%, 75 ms
+- Texture +100: clipped 11.7% -> 12.4%, 54 ms
+- Clarity -100: clipped 11.7% -> 11.7%, 29 ms
+- Clarity +100: clipped 11.7% -> 14.6%, 45 ms
+- Dehaze -100: clipped 11.7% -> 0.0%, 40 ms
+- Dehaze +100: clipped 11.7% -> 5.6%, 234 ms
 - Vignette -100: clipped 11.7% -> 13.0%, 31 ms
-- Vignette +100: clipped 11.7% -> 11.5%, 78 ms
-- Grain 100: clipped 11.7% -> 10.0%, 39 ms
-- Sharpening 150: clipped 11.7% -> 14.9%, 118 ms
-- Noise reduction 100: clipped 11.7% -> 11.1%, 55 ms
-- Colour noise 100: clipped 11.7% -> 13.6%, 106 ms
+- Vignette +100: clipped 11.7% -> 11.5%, 42 ms
+- Grain 100: clipped 11.7% -> 10.0%, 41 ms
+- Sharpening 150: clipped 11.7% -> 14.9%, 62 ms
+- Noise reduction 100: clipped 11.7% -> 11.1%, 67 ms
+- Colour noise 100: clipped 11.7% -> 13.6%, 82 ms
 
 ## chelsea (451x300)
 
-- Exposure -5.00: clipped 0.0% -> 2.4%, 37 ms
-- Exposure +5.00: clipped 0.0% -> 14.1% (FAIL large clipped area), 32 ms
-- Contrast -100: clipped 0.0% -> 0.0%, 32 ms
+- Exposure -5.00: clipped 0.0% -> 2.4%, 39 ms
+- Exposure +5.00: clipped 0.0% -> 14.1% (FAIL large clipped area), 19 ms
+- Contrast -100: clipped 0.0% -> 0.0%, 19 ms
 - Contrast +100: clipped 0.0% -> 0.2%, 16 ms
-- Highlights -100: clipped 0.0% -> 0.0%, 18 ms
-- Highlights +100: clipped 0.0% -> 0.0%, 21 ms
-- Shadows -100: clipped 0.0% -> 0.0%, 16 ms
+- Highlights -100: clipped 0.0% -> 0.0%, 17 ms
+- Highlights +100: clipped 0.0% -> 0.0%, 19 ms
+- Shadows -100: clipped 0.0% -> 0.0%, 11 ms
+- Shadows +100: clipped 0.0% -> 0.0%, 11 ms
+- Whites -100: clipped 0.0% -> 0.0%, 11 ms
+- Whites +100: clipped 0.0% -> 0.0%, 13 ms
+- Blacks -100: clipped 0.0% -> 0.1%, 11 ms
+- Blacks +100: clipped 0.0% -> 0.0%, 14 ms
+- Highlights -100: clipped 0.0% -> 0.0%, 15 ms
+- Highlights +100: clipped 0.0% -> 0.0%, 15 ms
+- Lights -100: clipped 0.0% -> 0.0%, 14 ms
+- Lights +100: clipped 0.0% -> 0.0%, 16 ms
+- Darks -100: clipped 0.0% -> 0.0%, 14 ms
+- Darks +100: clipped 0.0% -> 0.0%, 14 ms
+- Shadows -100: clipped 0.0% -> 1.8%, 14 ms
 - Shadows +100: clipped 0.0% -> 0.0%, 14 ms
-- Whites -100: clipped 0.0% -> 0.0%, 18 ms
-- Whites +100: clipped 0.0% -> 0.0%, 22 ms
-- Blacks -100: clipped 0.0% -> 0.1%, 13 ms
-- Blacks +100: clipped 0.0% -> 0.0%, 13 ms
-- Highlights -100: clipped 0.0% -> 0.0%, 27 ms
-- Highlights +100: clipped 0.0% -> 0.0%, 17 ms
-- Lights -100: clipped 0.0% -> 0.0%, 17 ms
-- Lights +100: clipped 0.0% -> 0.0%, 18 ms
-- Darks -100: clipped 0.0% -> 0.0%, 20 ms
-- Darks +100: clipped 0.0% -> 0.0%, 21 ms
-- Shadows -100: clipped 0.0% -> 1.8%, 29 ms
-- Shadows +100: clipped 0.0% -> 0.0%, 19 ms
-- Shadows split 40: clipped 0.0% -> 0.0%, 16 ms
-- Midtones split 65: clipped 0.0% -> 0.0%, 21 ms
-- Highlights split 90: clipped 0.0% -> 0.0%, 15 ms
-- Temp -100: clipped 0.0% -> 0.0%, 19 ms
-- Temp +100: clipped 0.0% -> 0.6%, 14 ms
-- Tint -100: clipped 0.0% -> 0.1%, 14 ms
-- Tint +100: clipped 0.0% -> 0.0%, 16 ms
-- Amount 200: clipped 0.0% -> 0.0%, 19 ms
-- Red primary hue -100: clipped 0.0% -> 0.3%, 14 ms
-- Red primary hue +100: clipped 0.0% -> 10.5% (FAIL large clipped area), 14 ms
-- Red primary saturation -100: clipped 0.0% -> 0.0%, 20 ms
-- Red primary saturation +100: clipped 0.0% -> 7.6%, 22 ms
-- Green primary hue -100: clipped 0.0% -> 0.0%, 16 ms
-- Green primary hue +100: clipped 0.0% -> 2.3%, 19 ms
+- Shadows split 40: clipped 0.0% -> 0.0%, 15 ms
+- Midtones split 65: clipped 0.0% -> 0.0%, 12 ms
+- Highlights split 90: clipped 0.0% -> 0.0%, 11 ms
+- Temp -100: clipped 0.0% -> 0.0%, 12 ms
+- Temp +100: clipped 0.0% -> 0.6%, 12 ms
+- Tint -100: clipped 0.0% -> 0.1%, 16 ms
+- Tint +100: clipped 0.0% -> 0.0%, 17 ms
+- Amount 200: clipped 0.0% -> 0.0%, 12 ms
+- Red primary hue -100: clipped 0.0% -> 0.3%, 13 ms
+- Red primary hue +100: clipped 0.0% -> 10.5% (FAIL large clipped area), 12 ms
+- Red primary saturation -100: clipped 0.0% -> 0.0%, 12 ms
+- Red primary saturation +100: clipped 0.0% -> 7.6%, 15 ms
+- Green primary hue -100: clipped 0.0% -> 0.0%, 17 ms
+- Green primary hue +100: clipped 0.0% -> 2.3%, 12 ms
 - Green primary saturation -100: clipped 0.0% -> 1.2%, 12 ms
-- Green primary saturation +100: clipped 0.0% -> 0.1%, 15 ms
-- Blue primary hue -100: clipped 0.0% -> 0.2%, 17 ms
-- Blue primary hue +100: clipped 0.0% -> 0.0%, 12 ms
-- Blue primary saturation -100: clipped 0.0% -> 0.0%, 13 ms
-- Blue primary saturation +100: clipped 0.0% -> 15.9% (FAIL large clipped area), 13 ms
-- Vibrance -100: clipped 0.0% -> 0.0%, 22 ms
+- Green primary saturation +100: clipped 0.0% -> 0.1%, 12 ms
+- Blue primary hue -100: clipped 0.0% -> 0.2%, 12 ms
+- Blue primary hue +100: clipped 0.0% -> 0.0%, 15 ms
+- Blue primary saturation -100: clipped 0.0% -> 0.0%, 12 ms
+- Blue primary saturation +100: clipped 0.0% -> 15.9% (FAIL large clipped area), 11 ms
+- Vibrance -100: clipped 0.0% -> 0.0%, 12 ms
 - Vibrance +100: clipped 0.0% -> 1.4%, 29 ms
-- Saturation -100: clipped 0.0% -> 0.0%, 18 ms
-- Saturation +100: clipped 0.0% -> 2.1%, 37 ms
-- Red hue -100: clipped 0.0% -> 0.0%, 50 ms
-- Red hue +100: clipped 0.0% -> 0.0%, 53 ms
-- Red saturation -100: clipped 0.0% -> 0.0%, 43 ms
-- Red saturation +100: clipped 0.0% -> 0.4%, 39 ms
-- Red luminance -100: clipped 0.0% -> 0.0%, 45 ms
-- Red luminance +100: clipped 0.0% -> 0.0%, 53 ms
-- Orange hue -100: clipped 0.0% -> 0.0%, 56 ms
-- Orange hue +100: clipped 0.0% -> 0.1%, 54 ms
-- Orange saturation -100: clipped 0.0% -> 0.0%, 57 ms
-- Orange saturation +100: clipped 0.0% -> 5.4%, 54 ms
-- Orange luminance -100: clipped 0.0% -> 0.1%, 58 ms
-- Orange luminance +100: clipped 0.0% -> 0.0%, 86 ms
-- Yellow hue -100: clipped 0.0% -> 0.0%, 72 ms
-- Yellow hue +100: clipped 0.0% -> 0.0%, 40 ms
-- Yellow saturation -100: clipped 0.0% -> 0.0%, 37 ms
-- Yellow saturation +100: clipped 0.0% -> 0.1%, 44 ms
-- Yellow luminance -100: clipped 0.0% -> 0.0%, 41 ms
-- Yellow luminance +100: clipped 0.0% -> 0.0%, 44 ms
+- Saturation -100: clipped 0.0% -> 0.0%, 13 ms
+- Saturation +100: clipped 0.0% -> 2.1%, 32 ms
+- Red hue -100: clipped 0.0% -> 0.0%, 39 ms
+- Red hue +100: clipped 0.0% -> 0.0%, 37 ms
+- Red saturation -100: clipped 0.0% -> 0.0%, 35 ms
+- Red saturation +100: clipped 0.0% -> 0.4%, 38 ms
+- Red luminance -100: clipped 0.0% -> 0.0%, 40 ms
+- Red luminance +100: clipped 0.0% -> 0.0%, 34 ms
+- Orange hue -100: clipped 0.0% -> 0.0%, 36 ms
+- Orange hue +100: clipped 0.0% -> 0.1%, 37 ms
+- Orange saturation -100: clipped 0.0% -> 0.0%, 44 ms
+- Orange saturation +100: clipped 0.0% -> 5.4%, 44 ms
+- Orange luminance -100: clipped 0.0% -> 0.1%, 41 ms
+- Orange luminance +100: clipped 0.0% -> 0.0%, 37 ms
+- Yellow hue -100: clipped 0.0% -> 0.0%, 35 ms
+- Yellow hue +100: clipped 0.0% -> 0.0%, 33 ms
+- Yellow saturation -100: clipped 0.0% -> 0.0%, 38 ms
+- Yellow saturation +100: clipped 0.0% -> 0.1%, 40 ms
+- Yellow luminance -100: clipped 0.0% -> 0.0%, 37 ms
+- Yellow luminance +100: clipped 0.0% -> 0.0%, 36 ms
 - Green hue -100: clipped 0.0% -> 0.0%, 38 ms
-- Green hue +100: clipped 0.0% -> 0.0%, 41 ms
-- Green saturation -100: clipped 0.0% -> 0.0%, 44 ms
-- Green saturation +100: clipped 0.0% -> 0.0%, 48 ms
-- Green luminance -100: clipped 0.0% -> 0.0%, 47 ms
-- Green luminance +100: clipped 0.0% -> 0.0%, 42 ms
-- Aqua hue -100: clipped 0.0% -> 0.0%, 44 ms
-- Aqua hue +100: clipped 0.0% -> 0.0%, 46 ms
-- Aqua saturation -100: clipped 0.0% -> 0.0%, 39 ms
-- Aqua saturation +100: clipped 0.0% -> 0.0%, 39 ms
-- Aqua luminance -100: clipped 0.0% -> 0.0%, 45 ms
-- Aqua luminance +100: clipped 0.0% -> 0.0%, 41 ms
-- Blue hue -100: clipped 0.0% -> 0.0%, 49 ms
-- Blue hue +100: clipped 0.0% -> 0.0%, 50 ms
-- Blue saturation -100: clipped 0.0% -> 0.0%, 69 ms
-- Blue saturation +100: clipped 0.0% -> 0.0%, 61 ms
-- Blue luminance -100: clipped 0.0% -> 0.0%, 56 ms
-- Blue luminance +100: clipped 0.0% -> 0.0%, 44 ms
-- Purple hue -100: clipped 0.0% -> 0.0%, 50 ms
-- Purple hue +100: clipped 0.0% -> 0.0%, 51 ms
-- Purple saturation -100: clipped 0.0% -> 0.0%, 48 ms
-- Purple saturation +100: clipped 0.0% -> 0.0%, 90 ms
-- Purple luminance -100: clipped 0.0% -> 0.0%, 56 ms
-- Purple luminance +100: clipped 0.0% -> 0.0%, 54 ms
-- Magenta hue -100: clipped 0.0% -> 0.0%, 58 ms
-- Magenta hue +100: clipped 0.0% -> 0.0%, 78 ms
-- Magenta saturation -100: clipped 0.0% -> 0.0%, 55 ms
-- Magenta saturation +100: clipped 0.0% -> 0.0%, 46 ms
-- Magenta luminance -100: clipped 0.0% -> 0.0%, 53 ms
-- Magenta luminance +100: clipped 0.0% -> 0.0%, 44 ms
+- Green hue +100: clipped 0.0% -> 0.0%, 42 ms
+- Green saturation -100: clipped 0.0% -> 0.0%, 40 ms
+- Green saturation +100: clipped 0.0% -> 0.0%, 40 ms
+- Green luminance -100: clipped 0.0% -> 0.0%, 35 ms
+- Green luminance +100: clipped 0.0% -> 0.0%, 38 ms
+- Aqua hue -100: clipped 0.0% -> 0.0%, 38 ms
+- Aqua hue +100: clipped 0.0% -> 0.0%, 39 ms
+- Aqua saturation -100: clipped 0.0% -> 0.0%, 48 ms
+- Aqua saturation +100: clipped 0.0% -> 0.0%, 43 ms
+- Aqua luminance -100: clipped 0.0% -> 0.0%, 36 ms
+- Aqua luminance +100: clipped 0.0% -> 0.0%, 35 ms
+- Blue hue -100: clipped 0.0% -> 0.0%, 38 ms
+- Blue hue +100: clipped 0.0% -> 0.0%, 37 ms
+- Blue saturation -100: clipped 0.0% -> 0.0%, 35 ms
+- Blue saturation +100: clipped 0.0% -> 0.0%, 37 ms
+- Blue luminance -100: clipped 0.0% -> 0.0%, 37 ms
+- Blue luminance +100: clipped 0.0% -> 0.0%, 42 ms
+- Purple hue -100: clipped 0.0% -> 0.0%, 38 ms
+- Purple hue +100: clipped 0.0% -> 0.0%, 37 ms
+- Purple saturation -100: clipped 0.0% -> 0.0%, 41 ms
+- Purple saturation +100: clipped 0.0% -> 0.0%, 40 ms
+- Purple luminance -100: clipped 0.0% -> 0.0%, 47 ms
+- Purple luminance +100: clipped 0.0% -> 0.0%, 46 ms
+- Magenta hue -100: clipped 0.0% -> 0.0%, 37 ms
+- Magenta hue +100: clipped 0.0% -> 0.0%, 44 ms
+- Magenta saturation -100: clipped 0.0% -> 0.0%, 44 ms
+- Magenta saturation +100: clipped 0.0% -> 0.0%, 39 ms
+- Magenta luminance -100: clipped 0.0% -> 0.0%, 39 ms
+- Magenta luminance +100: clipped 0.0% -> 0.0%, 39 ms
 - Shadows hue 359: clipped 0.0% -> 0.0%, 12 ms
-- Shadows saturation 100: clipped 0.0% -> 0.0%, 51 ms
-- Shadows luminance -100: clipped 0.0% -> 1.0%, 71 ms
-- Shadows luminance +100: clipped 0.0% -> 0.0%, 47 ms
-- Midtones hue 359: clipped 0.0% -> 0.0%, 33 ms
-- Midtones saturation 100: clipped 0.0% -> 0.0%, 46 ms
-- Midtones luminance -100: clipped 0.0% -> 0.0%, 37 ms
-- Midtones luminance +100: clipped 0.0% -> 0.0%, 43 ms
-- Highlights hue 359: clipped 0.0% -> 0.0%, 19 ms
-- Highlights saturation 100: clipped 0.0% -> 0.0%, 53 ms
-- Highlights luminance -100: clipped 0.0% -> 0.0%, 45 ms
-- Highlights luminance +100: clipped 0.0% -> 0.0%, 42 ms
-- Global hue 359: clipped 0.0% -> 0.0%, 19 ms
-- Global saturation 100: clipped 0.0% -> 0.0%, 35 ms
-- Global luminance -100: clipped 0.0% -> 1.3%, 40 ms
-- Global luminance +100: clipped 0.0% -> 0.0%, 38 ms
-- Blending 100: clipped 0.0% -> 0.0%, 19 ms
-- Balance -100: clipped 0.0% -> 0.0%, 20 ms
-- Balance +100: clipped 0.0% -> 0.0%, 20 ms
-- Black & white On: clipped 0.0% -> 0.0%, 24 ms
-- Texture -100: clipped 0.0% -> 0.0%, 66 ms
-- Texture +100: clipped 0.0% -> 0.0%, 29 ms
-- Clarity -100: clipped 0.0% -> 0.0%, 24 ms
-- Clarity +100: clipped 0.0% -> 2.6%, 18 ms
-- Dehaze -100: clipped 0.0% -> 0.0%, 22 ms
-- Dehaze +100: clipped 0.0% -> 0.1%, 32 ms
-- Vignette -100: clipped 0.0% -> 0.0%, 16 ms
-- Vignette +100: clipped 0.0% -> 0.0%, 41 ms
-- Grain 100: clipped 0.0% -> 0.2%, 50 ms
-- Sharpening 150: clipped 0.0% -> 0.1%, 42 ms
-- Noise reduction 100: clipped 0.0% -> 0.0%, 37 ms
-- Colour noise 100: clipped 0.0% -> 0.2%, 34 ms
+- Shadows saturation 100: clipped 0.0% -> 0.0%, 29 ms
+- Shadows luminance -100: clipped 0.0% -> 1.0%, 30 ms
+- Shadows luminance +100: clipped 0.0% -> 0.0%, 30 ms
+- Midtones hue 359: clipped 0.0% -> 0.0%, 10 ms
+- Midtones saturation 100: clipped 0.0% -> 0.0%, 29 ms
+- Midtones luminance -100: clipped 0.0% -> 0.0%, 30 ms
+- Midtones luminance +100: clipped 0.0% -> 0.0%, 27 ms
+- Highlights hue 359: clipped 0.0% -> 0.0%, 11 ms
+- Highlights saturation 100: clipped 0.0% -> 0.0%, 29 ms
+- Highlights luminance -100: clipped 0.0% -> 0.0%, 27 ms
+- Highlights luminance +100: clipped 0.0% -> 0.0%, 27 ms
+- Global hue 359: clipped 0.0% -> 0.0%, 11 ms
+- Global saturation 100: clipped 0.0% -> 0.0%, 31 ms
+- Global luminance -100: clipped 0.0% -> 1.3%, 29 ms
+- Global luminance +100: clipped 0.0% -> 0.0%, 31 ms
+- Blending 100: clipped 0.0% -> 0.0%, 11 ms
+- Balance -100: clipped 0.0% -> 0.0%, 11 ms
+- Balance +100: clipped 0.0% -> 0.0%, 11 ms
+- Black & white On: clipped 0.0% -> 0.0%, 16 ms
+- Texture -100: clipped 0.0% -> 0.0%, 26 ms
+- Texture +100: clipped 0.0% -> 0.0%, 15 ms
+- Clarity -100: clipped 0.0% -> 0.0%, 15 ms
+- Clarity +100: clipped 0.0% -> 2.6%, 12 ms
+- Dehaze -100: clipped 0.0% -> 0.0%, 18 ms
+- Dehaze +100: clipped 0.0% -> 0.0%, 113 ms
+- Vignette -100: clipped 0.0% -> 0.0%, 18 ms
+- Vignette +100: clipped 0.0% -> 0.0%, 13 ms
+- Grain 100: clipped 0.0% -> 0.2%, 25 ms
+- Sharpening 150: clipped 0.0% -> 0.1%, 29 ms
+- Noise reduction 100: clipped 0.0% -> 0.0%, 23 ms
+- Colour noise 100: clipped 0.0% -> 0.2%, 28 ms
 
 ## coffee (600x400)
 
-- Exposure -5.00: clipped 1.6% -> 27.8% (FAIL large clipped area), 29 ms
-- Exposure +5.00: clipped 1.6% -> 38.5% (FAIL large clipped area), 18 ms
-- Contrast -100: clipped 1.6% -> 1.2%, 42 ms
-- Contrast +100: clipped 1.6% -> 24.1% (FAIL large clipped area), 43 ms
-- Highlights -100: clipped 1.6% -> 1.2%, 34 ms
-- Highlights +100: clipped 1.6% -> 2.8%, 22 ms
-- Shadows -100: clipped 1.6% -> 3.5%, 20 ms
-- Shadows +100: clipped 1.6% -> 1.6%, 23 ms
-- Whites -100: clipped 1.6% -> 1.2%, 28 ms
-- Whites +100: clipped 1.6% -> 1.7%, 28 ms
-- Blacks -100: clipped 1.6% -> 6.0%, 34 ms
-- Blacks +100: clipped 1.6% -> 1.6%, 30 ms
-- Highlights -100: clipped 1.6% -> 1.2%, 27 ms
-- Highlights +100: clipped 1.6% -> 6.7%, 26 ms
-- Lights -100: clipped 1.6% -> 1.4%, 26 ms
-- Lights +100: clipped 1.6% -> 7.1%, 22 ms
-- Darks -100: clipped 1.6% -> 1.5%, 21 ms
-- Darks +100: clipped 1.6% -> 3.2%, 22 ms
-- Shadows -100: clipped 1.6% -> 17.8% (FAIL large clipped area), 19 ms
-- Shadows +100: clipped 1.6% -> 1.4%, 20 ms
-- Shadows split 40: clipped 1.6% -> 1.6%, 15 ms
-- Midtones split 65: clipped 1.6% -> 1.6%, 13 ms
+- Exposure -5.00: clipped 1.6% -> 27.8% (FAIL large clipped area), 39 ms
+- Exposure +5.00: clipped 1.6% -> 38.5% (FAIL large clipped area), 15 ms
+- Contrast -100: clipped 1.6% -> 1.2%, 19 ms
+- Contrast +100: clipped 1.6% -> 24.1% (FAIL large clipped area), 19 ms
+- Highlights -100: clipped 1.6% -> 1.2%, 22 ms
+- Highlights +100: clipped 1.6% -> 2.8%, 18 ms
+- Shadows -100: clipped 1.6% -> 3.5%, 17 ms
+- Shadows +100: clipped 1.6% -> 1.6%, 19 ms
+- Whites -100: clipped 1.6% -> 1.2%, 18 ms
+- Whites +100: clipped 1.6% -> 1.7%, 21 ms
+- Blacks -100: clipped 1.6% -> 6.0%, 19 ms
+- Blacks +100: clipped 1.6% -> 1.6%, 17 ms
+- Highlights -100: clipped 1.6% -> 1.2%, 21 ms
+- Highlights +100: clipped 1.6% -> 6.7%, 22 ms
+- Lights -100: clipped 1.6% -> 1.4%, 21 ms
+- Lights +100: clipped 1.6% -> 7.1%, 25 ms
+- Darks -100: clipped 1.6% -> 1.5%, 20 ms
+- Darks +100: clipped 1.6% -> 3.2%, 21 ms
+- Shadows -100: clipped 1.6% -> 17.8% (FAIL large clipped area), 21 ms
+- Shadows +100: clipped 1.6% -> 1.4%, 21 ms
+- Shadows split 40: clipped 1.6% -> 1.6%, 16 ms
+- Midtones split 65: clipped 1.6% -> 1.6%, 15 ms
 - Highlights split 90: clipped 1.6% -> 1.6%, 15 ms
-- Temp -100: clipped 1.6% -> 4.0%, 16 ms
-- Temp +100: clipped 1.6% -> 31.8% (FAIL large clipped area), 16 ms
-- Tint -100: clipped 1.6% -> 2.8%, 14 ms
-- Tint +100: clipped 1.6% -> 6.0%, 15 ms
-- Amount 200: clipped 1.6% -> 1.6%, 16 ms
+- Temp -100: clipped 1.6% -> 4.0%, 17 ms
+- Temp +100: clipped 1.6% -> 31.8% (FAIL large clipped area), 19 ms
+- Tint -100: clipped 1.6% -> 2.8%, 17 ms
+- Tint +100: clipped 1.6% -> 6.0%, 19 ms
+- Amount 200: clipped 1.6% -> 1.6%, 15 ms
 - Red primary hue -100: clipped 1.6% -> 33.2% (FAIL large clipped area), 16 ms
-- Red primary hue +100: clipped 1.6% -> 72.4% (FAIL large clipped area), 14 ms
-- Red primary saturation -100: clipped 1.6% -> 0.1%, 14 ms
-- Red primary saturation +100: clipped 1.6% -> 70.1% (FAIL large clipped area), 15 ms
-- Green primary hue -100: clipped 1.6% -> 0.5%, 14 ms
-- Green primary hue +100: clipped 1.6% -> 52.6% (FAIL large clipped area), 14 ms
-- Green primary saturation -100: clipped 1.6% -> 40.9% (FAIL large clipped area), 17 ms
-- Green primary saturation +100: clipped 1.6% -> 28.6% (FAIL large clipped area), 15 ms
-- Blue primary hue -100: clipped 1.6% -> 29.9% (FAIL large clipped area), 14 ms
-- Blue primary hue +100: clipped 1.6% -> 0.5%, 14 ms
-- Blue primary saturation -100: clipped 1.6% -> 23.1% (FAIL large clipped area), 16 ms
-- Blue primary saturation +100: clipped 1.6% -> 75.9% (FAIL large clipped area), 15 ms
+- Red primary hue +100: clipped 1.6% -> 72.4% (FAIL large clipped area), 18 ms
+- Red primary saturation -100: clipped 1.6% -> 0.1%, 18 ms
+- Red primary saturation +100: clipped 1.6% -> 70.1% (FAIL large clipped area), 17 ms
+- Green primary hue -100: clipped 1.6% -> 0.5%, 16 ms
+- Green primary hue +100: clipped 1.6% -> 52.6% (FAIL large clipped area), 18 ms
+- Green primary saturation -100: clipped 1.6% -> 40.9% (FAIL large clipped area), 18 ms
+- Green primary saturation +100: clipped 1.6% -> 28.6% (FAIL large clipped area), 17 ms
+- Blue primary hue -100: clipped 1.6% -> 29.9% (FAIL large clipped area), 16 ms
+- Blue primary hue +100: clipped 1.6% -> 0.5%, 18 ms
+- Blue primary saturation -100: clipped 1.6% -> 23.1% (FAIL large clipped area), 17 ms
+- Blue primary saturation +100: clipped 1.6% -> 75.9% (FAIL large clipped area), 17 ms
 - Vibrance -100: clipped 1.6% -> 0.0%, 19 ms
-- Vibrance +100: clipped 1.6% -> 15.6% (FAIL large clipped area), 52 ms
-- Saturation -100: clipped 1.6% -> 0.0%, 17 ms
-- Saturation +100: clipped 1.6% -> 32.8% (FAIL large clipped area), 45 ms
-- Red hue -100: clipped 1.6% -> 0.8%, 64 ms
-- Red hue +100: clipped 1.6% -> 11.2% (FAIL large clipped area), 64 ms
-- Red saturation -100: clipped 1.6% -> 0.7%, 65 ms
-- Red saturation +100: clipped 1.6% -> 33.7% (FAIL large clipped area), 75 ms
-- Red luminance -100: clipped 1.6% -> 10.9% (FAIL large clipped area), 82 ms
-- Red luminance +100: clipped 1.6% -> 0.7%, 58 ms
-- Orange hue -100: clipped 1.6% -> 0.7%, 60 ms
-- Orange hue +100: clipped 1.6% -> 2.8%, 62 ms
-- Orange saturation -100: clipped 1.6% -> 0.4%, 66 ms
+- Vibrance +100: clipped 1.6% -> 15.6% (FAIL large clipped area), 48 ms
+- Saturation -100: clipped 1.6% -> 0.0%, 19 ms
+- Saturation +100: clipped 1.6% -> 32.8% (FAIL large clipped area), 48 ms
+- Red hue -100: clipped 1.6% -> 0.8%, 66 ms
+- Red hue +100: clipped 1.6% -> 11.2% (FAIL large clipped area), 63 ms
+- Red saturation -100: clipped 1.6% -> 0.7%, 59 ms
+- Red saturation +100: clipped 1.6% -> 33.7% (FAIL large clipped area), 65 ms
+- Red luminance -100: clipped 1.6% -> 10.9% (FAIL large clipped area), 61 ms
+- Red luminance +100: clipped 1.6% -> 0.7%, 63 ms
+- Orange hue -100: clipped 1.6% -> 0.7%, 61 ms
+- Orange hue +100: clipped 1.6% -> 2.8%, 66 ms
+- Orange saturation -100: clipped 1.6% -> 0.4%, 61 ms
 - Orange saturation +100: clipped 1.6% -> 15.2% (FAIL large clipped area), 62 ms
-- Orange luminance -100: clipped 1.6% -> 2.0%, 63 ms
-- Orange luminance +100: clipped 1.6% -> 0.9%, 64 ms
+- Orange luminance -100: clipped 1.6% -> 2.0%, 57 ms
+- Orange luminance +100: clipped 1.6% -> 0.9%, 56 ms
 - Yellow hue -100: clipped 1.6% -> 1.1%, 64 ms
-- Yellow hue +100: clipped 1.6% -> 1.0%, 63 ms
-- Yellow saturation -100: clipped 1.6% -> 0.9%, 58 ms
+- Yellow hue +100: clipped 1.6% -> 1.0%, 62 ms
+- Yellow saturation -100: clipped 1.6% -> 0.9%, 65 ms
 - Yellow saturation +100: clipped 1.6% -> 1.1%, 62 ms
-- Yellow luminance -100: clipped 1.6% -> 1.0%, 60 ms
-- Yellow luminance +100: clipped 1.6% -> 1.0%, 57 ms
-- Green hue -100: clipped 1.6% -> 1.0%, 65 ms
-- Green hue +100: clipped 1.6% -> 1.0%, 61 ms
-- Green saturation -100: clipped 1.6% -> 1.0%, 58 ms
-- Green saturation +100: clipped 1.6% -> 1.0%, 61 ms
-- Green luminance -100: clipped 1.6% -> 1.0%, 61 ms
-- Green luminance +100: clipped 1.6% -> 1.0%, 60 ms
-- Aqua hue -100: clipped 1.6% -> 1.0%, 61 ms
-- Aqua hue +100: clipped 1.6% -> 1.0%, 62 ms
-- Aqua saturation -100: clipped 1.6% -> 0.7%, 54 ms
-- Aqua saturation +100: clipped 1.6% -> 1.1%, 58 ms
-- Aqua luminance -100: clipped 1.6% -> 1.0%, 62 ms
-- Aqua luminance +100: clipped 1.6% -> 1.0%, 63 ms
-- Blue hue -100: clipped 1.6% -> 1.0%, 60 ms
-- Blue hue +100: clipped 1.6% -> 1.0%, 63 ms
-- Blue saturation -100: clipped 1.6% -> 0.9%, 66 ms
-- Blue saturation +100: clipped 1.6% -> 1.1%, 63 ms
-- Blue luminance -100: clipped 1.6% -> 1.0%, 72 ms
-- Blue luminance +100: clipped 1.6% -> 1.0%, 60 ms
+- Yellow luminance -100: clipped 1.6% -> 1.0%, 67 ms
+- Yellow luminance +100: clipped 1.6% -> 1.0%, 58 ms
+- Green hue -100: clipped 1.6% -> 1.0%, 62 ms
+- Green hue +100: clipped 1.6% -> 1.0%, 58 ms
+- Green saturation -100: clipped 1.6% -> 1.0%, 60 ms
+- Green saturation +100: clipped 1.6% -> 1.0%, 63 ms
+- Green luminance -100: clipped 1.6% -> 1.0%, 63 ms
+- Green luminance +100: clipped 1.6% -> 1.0%, 62 ms
+- Aqua hue -100: clipped 1.6% -> 1.0%, 67 ms
+- Aqua hue +100: clipped 1.6% -> 1.0%, 72 ms
+- Aqua saturation -100: clipped 1.6% -> 0.7%, 65 ms
+- Aqua saturation +100: clipped 1.6% -> 1.1%, 60 ms
+- Aqua luminance -100: clipped 1.6% -> 1.0%, 60 ms
+- Aqua luminance +100: clipped 1.6% -> 1.0%, 60 ms
+- Blue hue -100: clipped 1.6% -> 1.0%, 61 ms
+- Blue hue +100: clipped 1.6% -> 1.0%, 59 ms
+- Blue saturation -100: clipped 1.6% -> 0.9%, 69 ms
+- Blue saturation +100: clipped 1.6% -> 1.1%, 60 ms
+- Blue luminance -100: clipped 1.6% -> 1.0%, 63 ms
+- Blue luminance +100: clipped 1.6% -> 1.0%, 61 ms
 - Purple hue -100: clipped 1.6% -> 1.0%, 57 ms
-- Purple hue +100: clipped 1.6% -> 1.0%, 61 ms
-- Purple saturation -100: clipped 1.6% -> 1.0%, 62 ms
-- Purple saturation +100: clipped 1.6% -> 1.1%, 68 ms
-- Purple luminance -100: clipped 1.6% -> 1.0%, 64 ms
+- Purple hue +100: clipped 1.6% -> 1.0%, 59 ms
+- Purple saturation -100: clipped 1.6% -> 1.0%, 55 ms
+- Purple saturation +100: clipped 1.6% -> 1.1%, 59 ms
+- Purple luminance -100: clipped 1.6% -> 1.0%, 62 ms
 - Purple luminance +100: clipped 1.6% -> 1.0%, 62 ms
-- Magenta hue -100: clipped 1.6% -> 1.0%, 61 ms
-- Magenta hue +100: clipped 1.6% -> 1.0%, 63 ms
-- Magenta saturation -100: clipped 1.6% -> 1.0%, 62 ms
-- Magenta saturation +100: clipped 1.6% -> 1.0%, 61 ms
-- Magenta luminance -100: clipped 1.6% -> 1.0%, 65 ms
-- Magenta luminance +100: clipped 1.6% -> 1.0%, 63 ms
-- Shadows hue 359: clipped 1.6% -> 1.6%, 13 ms
-- Shadows saturation 100: clipped 1.6% -> 0.5%, 45 ms
-- Shadows luminance -100: clipped 1.6% -> 16.7% (FAIL large clipped area), 56 ms
-- Shadows luminance +100: clipped 1.6% -> 0.4%, 55 ms
-- Midtones hue 359: clipped 1.6% -> 1.6%, 15 ms
+- Magenta hue -100: clipped 1.6% -> 1.0%, 62 ms
+- Magenta hue +100: clipped 1.6% -> 1.0%, 61 ms
+- Magenta saturation -100: clipped 1.6% -> 1.0%, 60 ms
+- Magenta saturation +100: clipped 1.6% -> 1.0%, 60 ms
+- Magenta luminance -100: clipped 1.6% -> 1.0%, 60 ms
+- Magenta luminance +100: clipped 1.6% -> 1.0%, 61 ms
+- Shadows hue 359: clipped 1.6% -> 1.6%, 14 ms
+- Shadows saturation 100: clipped 1.6% -> 0.5%, 48 ms
+- Shadows luminance -100: clipped 1.6% -> 16.7% (FAIL large clipped area), 48 ms
+- Shadows luminance +100: clipped 1.6% -> 0.4%, 50 ms
+- Midtones hue 359: clipped 1.6% -> 1.6%, 22 ms
 - Midtones saturation 100: clipped 1.6% -> 0.9%, 46 ms
-- Midtones luminance -100: clipped 1.6% -> 0.9%, 48 ms
-- Midtones luminance +100: clipped 1.6% -> 0.9%, 45 ms
-- Highlights hue 359: clipped 1.6% -> 1.6%, 17 ms
-- Highlights saturation 100: clipped 1.6% -> 2.0%, 48 ms
-- Highlights luminance -100: clipped 1.6% -> 0.5%, 44 ms
-- Highlights luminance +100: clipped 1.6% -> 1.7%, 44 ms
-- Global hue 359: clipped 1.6% -> 1.6%, 13 ms
-- Global saturation 100: clipped 1.6% -> 1.6%, 44 ms
+- Midtones luminance -100: clipped 1.6% -> 0.9%, 47 ms
+- Midtones luminance +100: clipped 1.6% -> 0.9%, 47 ms
+- Highlights hue 359: clipped 1.6% -> 1.6%, 16 ms
+- Highlights saturation 100: clipped 1.6% -> 2.0%, 49 ms
+- Highlights luminance -100: clipped 1.6% -> 0.5%, 47 ms
+- Highlights luminance +100: clipped 1.6% -> 1.7%, 46 ms
+- Global hue 359: clipped 1.6% -> 1.6%, 17 ms
+- Global saturation 100: clipped 1.6% -> 1.6%, 62 ms
 - Global luminance -100: clipped 1.6% -> 18.4% (FAIL large clipped area), 46 ms
-- Global luminance +100: clipped 1.6% -> 1.3%, 41 ms
-- Blending 100: clipped 1.6% -> 1.6%, 13 ms
-- Balance -100: clipped 1.6% -> 1.6%, 13 ms
-- Balance +100: clipped 1.6% -> 1.6%, 14 ms
-- Black & white On: clipped 1.6% -> 0.0%, 24 ms
-- Texture -100: clipped 1.6% -> 1.5%, 35 ms
-- Texture +100: clipped 1.6% -> 2.6%, 15 ms
-- Clarity -100: clipped 1.6% -> 1.4%, 18 ms
-- Clarity +100: clipped 1.6% -> 10.7% (FAIL large clipped area), 16 ms
-- Dehaze -100: clipped 1.6% -> 0.0%, 21 ms
-- Dehaze +100: clipped 1.6% -> 4.8%, 35 ms
-- Vignette -100: clipped 1.6% -> 2.9%, 15 ms
-- Vignette +100: clipped 1.6% -> 1.2%, 20 ms
-- Grain 100: clipped 1.6% -> 6.5%, 23 ms
-- Sharpening 150: clipped 1.6% -> 4.8%, 35 ms
-- Noise reduction 100: clipped 1.6% -> 1.0%, 35 ms
-- Colour noise 100: clipped 1.6% -> 2.5%, 46 ms
+- Global luminance +100: clipped 1.6% -> 1.3%, 45 ms
+- Blending 100: clipped 1.6% -> 1.6%, 14 ms
+- Balance -100: clipped 1.6% -> 1.6%, 15 ms
+- Balance +100: clipped 1.6% -> 1.6%, 15 ms
+- Black & white On: clipped 1.6% -> 0.0%, 26 ms
+- Texture -100: clipped 1.6% -> 1.5%, 38 ms
+- Texture +100: clipped 1.6% -> 2.6%, 18 ms
+- Clarity -100: clipped 1.6% -> 1.4%, 20 ms
+- Clarity +100: clipped 1.6% -> 10.7% (FAIL large clipped area), 18 ms
+- Dehaze -100: clipped 1.6% -> 0.0%, 22 ms
+- Dehaze +100: clipped 1.6% -> 2.8%, 182 ms
+- Vignette -100: clipped 1.6% -> 2.9%, 24 ms
+- Vignette +100: clipped 1.6% -> 1.2%, 19 ms
+- Grain 100: clipped 1.6% -> 6.5%, 24 ms
+- Sharpening 150: clipped 1.6% -> 4.8%, 40 ms
+- Noise reduction 100: clipped 1.6% -> 1.0%, 34 ms
+- Colour noise 100: clipped 1.6% -> 2.5%, 45 ms
 
 ## rocket (640x427)
 
-- Exposure -5.00: clipped 6.5% -> 5.5%, 30 ms
-- Exposure +5.00: clipped 6.5% -> 2.3%, 17 ms
-- Contrast -100: clipped 6.5% -> 0.3%, 20 ms
-- Contrast +100: clipped 6.5% -> 1.6%, 19 ms
-- Highlights -100: clipped 6.5% -> 0.3%, 25 ms
-- Highlights +100: clipped 6.5% -> 0.6%, 20 ms
-- Shadows -100: clipped 6.5% -> 0.5%, 19 ms
-- Shadows +100: clipped 6.5% -> 0.5%, 17 ms
-- Whites -100: clipped 6.5% -> 0.3%, 19 ms
-- Whites +100: clipped 6.5% -> 0.6%, 17 ms
-- Blacks -100: clipped 6.5% -> 0.6%, 18 ms
-- Blacks +100: clipped 6.5% -> 0.5%, 18 ms
-- Highlights -100: clipped 6.5% -> 0.3%, 22 ms
-- Highlights +100: clipped 6.5% -> 1.0%, 20 ms
-- Lights -100: clipped 6.5% -> 0.4%, 19 ms
-- Lights +100: clipped 6.5% -> 0.6%, 24 ms
-- Darks -100: clipped 6.5% -> 0.4%, 20 ms
+- Exposure -5.00: clipped 6.5% -> 5.5%, 34 ms
+- Exposure +5.00: clipped 6.5% -> 2.3%, 19 ms
+- Contrast -100: clipped 6.5% -> 0.3%, 25 ms
+- Contrast +100: clipped 6.5% -> 1.6%, 21 ms
+- Highlights -100: clipped 6.5% -> 0.3%, 26 ms
+- Highlights +100: clipped 6.5% -> 0.6%, 21 ms
+- Shadows -100: clipped 6.5% -> 0.5%, 20 ms
+- Shadows +100: clipped 6.5% -> 0.5%, 19 ms
+- Whites -100: clipped 6.5% -> 0.3%, 18 ms
+- Whites +100: clipped 6.5% -> 0.6%, 19 ms
+- Blacks -100: clipped 6.5% -> 0.6%, 20 ms
+- Blacks +100: clipped 6.5% -> 0.5%, 20 ms
+- Highlights -100: clipped 6.5% -> 0.3%, 26 ms
+- Highlights +100: clipped 6.5% -> 1.0%, 22 ms
+- Lights -100: clipped 6.5% -> 0.4%, 22 ms
+- Lights +100: clipped 6.5% -> 0.6%, 22 ms
+- Darks -100: clipped 6.5% -> 0.4%, 22 ms
 - Darks +100: clipped 6.5% -> 0.4%, 23 ms
-- Shadows -100: clipped 6.5% -> 14.7% (FAIL large clipped area), 25 ms
-- Shadows +100: clipped 6.5% -> 0.4%, 25 ms
-- Shadows split 40: clipped 6.5% -> 0.5%, 22 ms
-- Midtones split 65: clipped 6.5% -> 0.5%, 17 ms
-- Highlights split 90: clipped 6.5% -> 0.5%, 15 ms
-- Temp -100: clipped 6.5% -> 0.9%, 17 ms
-- Temp +100: clipped 6.5% -> 1.0%, 17 ms
-- Tint -100: clipped 6.5% -> 0.6%, 16 ms
-- Tint +100: clipped 6.5% -> 0.8%, 16 ms
-- Amount 200: clipped 6.5% -> 0.5%, 15 ms
-- Red primary hue -100: clipped 6.5% -> 0.2%, 15 ms
-- Red primary hue +100: clipped 6.5% -> 1.7%, 18 ms
-- Red primary saturation -100: clipped 6.5% -> 0.1%, 17 ms
-- Red primary saturation +100: clipped 6.5% -> 4.5%, 19 ms
-- Green primary hue -100: clipped 6.5% -> 0.5%, 17 ms
-- Green primary hue +100: clipped 6.5% -> 0.5%, 18 ms
-- Green primary saturation -100: clipped 6.5% -> 0.5%, 17 ms
-- Green primary saturation +100: clipped 6.5% -> 0.4%, 19 ms
+- Shadows -100: clipped 6.5% -> 14.7% (FAIL large clipped area), 23 ms
+- Shadows +100: clipped 6.5% -> 0.4%, 21 ms
+- Shadows split 40: clipped 6.5% -> 0.5%, 16 ms
+- Midtones split 65: clipped 6.5% -> 0.5%, 19 ms
+- Highlights split 90: clipped 6.5% -> 0.5%, 16 ms
+- Temp -100: clipped 6.5% -> 0.9%, 18 ms
+- Temp +100: clipped 6.5% -> 1.0%, 21 ms
+- Tint -100: clipped 6.5% -> 0.6%, 21 ms
+- Tint +100: clipped 6.5% -> 0.8%, 20 ms
+- Amount 200: clipped 6.5% -> 0.5%, 17 ms
+- Red primary hue -100: clipped 6.5% -> 0.2%, 19 ms
+- Red primary hue +100: clipped 6.5% -> 1.7%, 19 ms
+- Red primary saturation -100: clipped 6.5% -> 0.1%, 20 ms
+- Red primary saturation +100: clipped 6.5% -> 4.5%, 20 ms
+- Green primary hue -100: clipped 6.5% -> 0.5%, 18 ms
+- Green primary hue +100: clipped 6.5% -> 0.5%, 19 ms
+- Green primary saturation -100: clipped 6.5% -> 0.5%, 20 ms
+- Green primary saturation +100: clipped 6.5% -> 0.4%, 20 ms
 - Blue primary hue -100: clipped 6.5% -> 1.5%, 19 ms
-- Blue primary hue +100: clipped 6.5% -> 0.3%, 18 ms
-- Blue primary saturation -100: clipped 6.5% -> 0.1%, 18 ms
-- Blue primary saturation +100: clipped 6.5% -> 3.2%, 16 ms
+- Blue primary hue +100: clipped 6.5% -> 0.3%, 19 ms
+- Blue primary saturation -100: clipped 6.5% -> 0.1%, 21 ms
+- Blue primary saturation +100: clipped 6.5% -> 3.2%, 21 ms
 - Vibrance -100: clipped 6.5% -> 0.0%, 22 ms
-- Vibrance +100: clipped 6.5% -> 1.5%, 50 ms
-- Saturation -100: clipped 6.5% -> 0.0%, 20 ms
-- Saturation +100: clipped 6.5% -> 1.6%, 56 ms
-- Red hue -100: clipped 6.5% -> 0.3%, 63 ms
-- Red hue +100: clipped 6.5% -> 0.3%, 65 ms
-- Red saturation -100: clipped 6.5% -> 0.2%, 68 ms
-- Red saturation +100: clipped 6.5% -> 0.3%, 70 ms
-- Red luminance -100: clipped 6.5% -> 0.3%, 69 ms
-- Red luminance +100: clipped 6.5% -> 0.3%, 70 ms
-- Orange hue -100: clipped 6.5% -> 0.3%, 69 ms
-- Orange hue +100: clipped 6.5% -> 0.3%, 70 ms
-- Orange saturation -100: clipped 6.5% -> 0.2%, 76 ms
-- Orange saturation +100: clipped 6.5% -> 1.0%, 75 ms
-- Orange luminance -100: clipped 6.5% -> 0.4%, 62 ms
-- Orange luminance +100: clipped 6.5% -> 0.3%, 69 ms
-- Yellow hue -100: clipped 6.5% -> 0.5%, 73 ms
-- Yellow hue +100: clipped 6.5% -> 0.3%, 72 ms
-- Yellow saturation -100: clipped 6.5% -> 0.2%, 69 ms
-- Yellow saturation +100: clipped 6.5% -> 0.7%, 70 ms
-- Yellow luminance -100: clipped 6.5% -> 0.4%, 60 ms
-- Yellow luminance +100: clipped 6.5% -> 0.4%, 66 ms
-- Green hue -100: clipped 6.5% -> 0.3%, 68 ms
-- Green hue +100: clipped 6.5% -> 0.3%, 66 ms
-- Green saturation -100: clipped 6.5% -> 0.3%, 72 ms
-- Green saturation +100: clipped 6.5% -> 0.3%, 63 ms
-- Green luminance -100: clipped 6.5% -> 0.3%, 67 ms
-- Green luminance +100: clipped 6.5% -> 0.3%, 68 ms
-- Aqua hue -100: clipped 6.5% -> 0.3%, 67 ms
-- Aqua hue +100: clipped 6.5% -> 0.3%, 69 ms
-- Aqua saturation -100: clipped 6.5% -> 0.3%, 67 ms
-- Aqua saturation +100: clipped 6.5% -> 0.3%, 68 ms
-- Aqua luminance -100: clipped 6.5% -> 0.3%, 64 ms
-- Aqua luminance +100: clipped 6.5% -> 0.3%, 65 ms
-- Blue hue -100: clipped 6.5% -> 1.7%, 68 ms
-- Blue hue +100: clipped 6.5% -> 0.3%, 68 ms
-- Blue saturation -100: clipped 6.5% -> 0.3%, 67 ms
-- Blue saturation +100: clipped 6.5% -> 0.6%, 65 ms
-- Blue luminance -100: clipped 6.5% -> 0.3%, 74 ms
-- Blue luminance +100: clipped 6.5% -> 0.3%, 63 ms
-- Purple hue -100: clipped 6.5% -> 0.3%, 72 ms
-- Purple hue +100: clipped 6.5% -> 0.3%, 67 ms
+- Vibrance +100: clipped 6.5% -> 1.5%, 53 ms
+- Saturation -100: clipped 6.5% -> 0.0%, 22 ms
+- Saturation +100: clipped 6.5% -> 1.6%, 51 ms
+- Red hue -100: clipped 6.5% -> 0.3%, 68 ms
+- Red hue +100: clipped 6.5% -> 0.3%, 70 ms
+- Red saturation -100: clipped 6.5% -> 0.2%, 63 ms
+- Red saturation +100: clipped 6.5% -> 0.3%, 64 ms
+- Red luminance -100: clipped 6.5% -> 0.3%, 64 ms
+- Red luminance +100: clipped 6.5% -> 0.3%, 68 ms
+- Orange hue -100: clipped 6.5% -> 0.3%, 68 ms
+- Orange hue +100: clipped 6.5% -> 0.3%, 68 ms
+- Orange saturation -100: clipped 6.5% -> 0.2%, 67 ms
+- Orange saturation +100: clipped 6.5% -> 1.0%, 68 ms
+- Orange luminance -100: clipped 6.5% -> 0.4%, 69 ms
+- Orange luminance +100: clipped 6.5% -> 0.3%, 66 ms
+- Yellow hue -100: clipped 6.5% -> 0.5%, 67 ms
+- Yellow hue +100: clipped 6.5% -> 0.3%, 70 ms
+- Yellow saturation -100: clipped 6.5% -> 0.2%, 72 ms
+- Yellow saturation +100: clipped 6.5% -> 0.7%, 74 ms
+- Yellow luminance -100: clipped 6.5% -> 0.4%, 77 ms
+- Yellow luminance +100: clipped 6.5% -> 0.4%, 67 ms
+- Green hue -100: clipped 6.5% -> 0.3%, 67 ms
+- Green hue +100: clipped 6.5% -> 0.3%, 67 ms
+- Green saturation -100: clipped 6.5% -> 0.3%, 67 ms
+- Green saturation +100: clipped 6.5% -> 0.3%, 66 ms
+- Green luminance -100: clipped 6.5% -> 0.3%, 69 ms
+- Green luminance +100: clipped 6.5% -> 0.3%, 64 ms
+- Aqua hue -100: clipped 6.5% -> 0.3%, 61 ms
+- Aqua hue +100: clipped 6.5% -> 0.3%, 64 ms
+- Aqua saturation -100: clipped 6.5% -> 0.3%, 59 ms
+- Aqua saturation +100: clipped 6.5% -> 0.3%, 70 ms
+- Aqua luminance -100: clipped 6.5% -> 0.3%, 67 ms
+- Aqua luminance +100: clipped 6.5% -> 0.3%, 73 ms
+- Blue hue -100: clipped 6.5% -> 1.7%, 63 ms
+- Blue hue +100: clipped 6.5% -> 0.3%, 61 ms
+- Blue saturation -100: clipped 6.5% -> 0.3%, 68 ms
+- Blue saturation +100: clipped 6.5% -> 0.6%, 66 ms
+- Blue luminance -100: clipped 6.5% -> 0.3%, 66 ms
+- Blue luminance +100: clipped 6.5% -> 0.3%, 68 ms
+- Purple hue -100: clipped 6.5% -> 0.3%, 68 ms
+- Purple hue +100: clipped 6.5% -> 0.3%, 60 ms
 - Purple saturation -100: clipped 6.5% -> 0.3%, 69 ms
-- Purple saturation +100: clipped 6.5% -> 0.3%, 69 ms
-- Purple luminance -100: clipped 6.5% -> 0.3%, 71 ms
-- Purple luminance +100: clipped 6.5% -> 0.3%, 69 ms
-- Magenta hue -100: clipped 6.5% -> 0.3%, 67 ms
-- Magenta hue +100: clipped 6.5% -> 0.3%, 68 ms
-- Magenta saturation -100: clipped 6.5% -> 0.3%, 62 ms
-- Magenta saturation +100: clipped 6.5% -> 0.3%, 65 ms
-- Magenta luminance -100: clipped 6.5% -> 0.3%, 67 ms
+- Purple saturation +100: clipped 6.5% -> 0.3%, 68 ms
+- Purple luminance -100: clipped 6.5% -> 0.3%, 70 ms
+- Purple luminance +100: clipped 6.5% -> 0.3%, 65 ms
+- Magenta hue -100: clipped 6.5% -> 0.3%, 64 ms
+- Magenta hue +100: clipped 6.5% -> 0.3%, 66 ms
+- Magenta saturation -100: clipped 6.5% -> 0.3%, 76 ms
+- Magenta saturation +100: clipped 6.5% -> 0.3%, 70 ms
+- Magenta luminance -100: clipped 6.5% -> 0.3%, 68 ms
 - Magenta luminance +100: clipped 6.5% -> 0.3%, 68 ms
-- Shadows hue 359: clipped 6.5% -> 0.5%, 15 ms
-- Shadows saturation 100: clipped 6.5% -> 0.2%, 52 ms
+- Shadows hue 359: clipped 6.5% -> 0.5%, 18 ms
+- Shadows saturation 100: clipped 6.5% -> 0.2%, 49 ms
 - Shadows luminance -100: clipped 6.5% -> 1.1%, 50 ms
-- Shadows luminance +100: clipped 6.5% -> 0.1%, 58 ms
-- Midtones hue 359: clipped 6.5% -> 0.5%, 15 ms
-- Midtones saturation 100: clipped 6.5% -> 0.3%, 50 ms
+- Shadows luminance +100: clipped 6.5% -> 0.1%, 46 ms
+- Midtones hue 359: clipped 6.5% -> 0.5%, 17 ms
+- Midtones saturation 100: clipped 6.5% -> 0.3%, 48 ms
 - Midtones luminance -100: clipped 6.5% -> 0.3%, 51 ms
-- Midtones luminance +100: clipped 6.5% -> 0.3%, 49 ms
-- Highlights hue 359: clipped 6.5% -> 0.5%, 16 ms
-- Highlights saturation 100: clipped 6.5% -> 0.6%, 47 ms
-- Highlights luminance -100: clipped 6.5% -> 0.2%, 52 ms
-- Highlights luminance +100: clipped 6.5% -> 0.5%, 50 ms
+- Midtones luminance +100: clipped 6.5% -> 0.3%, 56 ms
+- Highlights hue 359: clipped 6.5% -> 0.5%, 18 ms
+- Highlights saturation 100: clipped 6.5% -> 0.6%, 56 ms
+- Highlights luminance -100: clipped 6.5% -> 0.2%, 49 ms
+- Highlights luminance +100: clipped 6.5% -> 0.5%, 51 ms
 - Global hue 359: clipped 6.5% -> 0.5%, 16 ms
-- Global saturation 100: clipped 6.5% -> 0.6%, 51 ms
-- Global luminance -100: clipped 6.5% -> 1.0%, 49 ms
-- Global luminance +100: clipped 6.5% -> 0.4%, 52 ms
-- Blending 100: clipped 6.5% -> 0.5%, 15 ms
-- Balance -100: clipped 6.5% -> 0.5%, 19 ms
-- Balance +100: clipped 6.5% -> 0.5%, 32 ms
-- Black & white On: clipped 6.5% -> 0.0%, 28 ms
-- Texture -100: clipped 6.5% -> 0.4%, 38 ms
+- Global saturation 100: clipped 6.5% -> 0.6%, 49 ms
+- Global luminance -100: clipped 6.5% -> 1.0%, 54 ms
+- Global luminance +100: clipped 6.5% -> 0.4%, 50 ms
+- Blending 100: clipped 6.5% -> 0.5%, 17 ms
+- Balance -100: clipped 6.5% -> 0.5%, 16 ms
+- Balance +100: clipped 6.5% -> 0.5%, 17 ms
+- Black & white On: clipped 6.5% -> 0.0%, 34 ms
+- Texture -100: clipped 6.5% -> 0.4%, 43 ms
 - Texture +100: clipped 6.5% -> 0.8%, 18 ms
-- Clarity -100: clipped 6.5% -> 0.3%, 22 ms
+- Clarity -100: clipped 6.5% -> 0.3%, 25 ms
 - Clarity +100: clipped 6.5% -> 1.1%, 19 ms
-- Dehaze -100: clipped 6.5% -> 0.0%, 24 ms
-- Dehaze +100: clipped 6.5% -> 0.5%, 33 ms
-- Vignette -100: clipped 6.5% -> 0.5%, 17 ms
-- Vignette +100: clipped 6.5% -> 0.3%, 21 ms
-- Grain 100: clipped 6.5% -> 0.5%, 24 ms
+- Dehaze -100: clipped 6.5% -> 0.0%, 29 ms
+- Dehaze +100: clipped 6.5% -> 0.4%, 190 ms
+- Vignette -100: clipped 6.5% -> 0.5%, 21 ms
+- Vignette +100: clipped 6.5% -> 0.3%, 22 ms
+- Grain 100: clipped 6.5% -> 0.5%, 26 ms
 - Sharpening 150: clipped 6.5% -> 1.6%, 39 ms
-- Noise reduction 100: clipped 6.5% -> 0.1%, 36 ms
-- Colour noise 100: clipped 6.5% -> 0.3%, 52 ms
+- Noise reduction 100: clipped 6.5% -> 0.1%, 35 ms
+- Colour noise 100: clipped 6.5% -> 0.3%, 49 ms
 
 ## artemis2-crew (1280x1600)
 
-- Exposure -5.00: clipped 8.7% -> 73.4% (FAIL large clipped area), 104 ms
-- Exposure +5.00: clipped 8.7% -> 14.0%, 97 ms
-- Contrast -100: clipped 8.7% -> 2.5%, 121 ms
-- Contrast +100: clipped 8.7% -> 43.3% (FAIL large clipped area), 105 ms
-- Highlights -100: clipped 8.7% -> 8.7%, 145 ms
-- Highlights +100: clipped 8.7% -> 10.0%, 113 ms
-- Shadows -100: clipped 8.7% -> 13.0%, 98 ms
-- Shadows +100: clipped 8.7% -> 6.2%, 97 ms
-- Whites -100: clipped 8.7% -> 8.7%, 88 ms
-- Whites +100: clipped 8.7% -> 9.0%, 103 ms
-- Blacks -100: clipped 8.7% -> 20.9% (FAIL large clipped area), 97 ms
-- Blacks +100: clipped 8.7% -> 2.6%, 98 ms
-- Highlights -100: clipped 8.7% -> 8.7%, 126 ms
-- Highlights +100: clipped 8.7% -> 8.9%, 149 ms
-- Lights -100: clipped 8.7% -> 8.7%, 119 ms
-- Lights +100: clipped 8.7% -> 14.4%, 123 ms
-- Darks -100: clipped 8.7% -> 8.9%, 118 ms
-- Darks +100: clipped 8.7% -> 8.7%, 103 ms
-- Shadows -100: clipped 8.7% -> 67.0% (FAIL large clipped area), 114 ms
-- Shadows +100: clipped 8.7% -> 6.4%, 121 ms
-- Shadows split 40: clipped 8.7% -> 8.7%, 75 ms
-- Midtones split 65: clipped 8.7% -> 8.7%, 78 ms
-- Highlights split 90: clipped 8.7% -> 8.7%, 78 ms
-- Temp -100: clipped 8.7% -> 11.6%, 86 ms
-- Temp +100: clipped 8.7% -> 15.9%, 89 ms
-- Tint -100: clipped 8.7% -> 11.2%, 93 ms
-- Tint +100: clipped 8.7% -> 9.1%, 87 ms
-- Amount 200: clipped 8.7% -> 8.7%, 78 ms
-- Red primary hue -100: clipped 8.7% -> 27.7% (FAIL large clipped area), 87 ms
-- Red primary hue +100: clipped 8.7% -> 35.3% (FAIL large clipped area), 95 ms
-- Red primary saturation -100: clipped 8.7% -> 7.3%, 92 ms
-- Red primary saturation +100: clipped 8.7% -> 39.3% (FAIL large clipped area), 84 ms
-- Green primary hue -100: clipped 8.7% -> 10.4%, 71 ms
-- Green primary hue +100: clipped 8.7% -> 31.7% (FAIL large clipped area), 81 ms
-- Green primary saturation -100: clipped 8.7% -> 27.6% (FAIL large clipped area), 90 ms
-- Green primary saturation +100: clipped 8.7% -> 25.1% (FAIL large clipped area), 86 ms
-- Blue primary hue -100: clipped 8.7% -> 27.1% (FAIL large clipped area), 82 ms
-- Blue primary hue +100: clipped 8.7% -> 8.2%, 81 ms
-- Blue primary saturation -100: clipped 8.7% -> 19.1% (FAIL large clipped area), 84 ms
-- Blue primary saturation +100: clipped 8.7% -> 38.5% (FAIL large clipped area), 75 ms
-- Vibrance -100: clipped 8.7% -> 6.4%, 110 ms
-- Vibrance +100: clipped 8.7% -> 21.0% (FAIL large clipped area), 304 ms
-- Saturation -100: clipped 8.7% -> 6.0%, 102 ms
-- Saturation +100: clipped 8.7% -> 27.5% (FAIL large clipped area), 343 ms
-- Red hue -100: clipped 8.7% -> 8.4%, 437 ms
-- Red hue +100: clipped 8.7% -> 16.8% (FAIL large clipped area), 452 ms
-- Red saturation -100: clipped 8.7% -> 7.3%, 428 ms
-- Red saturation +100: clipped 8.7% -> 25.6% (FAIL large clipped area), 434 ms
-- Red luminance -100: clipped 8.7% -> 16.5%, 459 ms
-- Red luminance +100: clipped 8.7% -> 7.8%, 473 ms
-- Orange hue -100: clipped 8.7% -> 8.5%, 413 ms
-- Orange hue +100: clipped 8.7% -> 8.6%, 407 ms
-- Orange saturation -100: clipped 8.7% -> 8.1%, 414 ms
-- Orange saturation +100: clipped 8.7% -> 10.3%, 460 ms
-- Orange luminance -100: clipped 8.7% -> 8.6%, 461 ms
-- Orange luminance +100: clipped 8.7% -> 9.1%, 466 ms
-- Yellow hue -100: clipped 8.7% -> 8.6%, 408 ms
-- Yellow hue +100: clipped 8.7% -> 8.6%, 407 ms
-- Yellow saturation -100: clipped 8.7% -> 8.5%, 418 ms
-- Yellow saturation +100: clipped 8.7% -> 8.6%, 452 ms
-- Yellow luminance -100: clipped 8.7% -> 8.6%, 405 ms
-- Yellow luminance +100: clipped 8.7% -> 8.6%, 426 ms
-- Green hue -100: clipped 8.7% -> 8.6%, 387 ms
-- Green hue +100: clipped 8.7% -> 8.6%, 398 ms
-- Green saturation -100: clipped 8.7% -> 8.6%, 403 ms
-- Green saturation +100: clipped 8.7% -> 8.6%, 393 ms
-- Green luminance -100: clipped 8.7% -> 8.6%, 463 ms
-- Green luminance +100: clipped 8.7% -> 8.6%, 412 ms
-- Aqua hue -100: clipped 8.7% -> 8.6%, 466 ms
-- Aqua hue +100: clipped 8.7% -> 8.5%, 408 ms
-- Aqua saturation -100: clipped 8.7% -> 8.5%, 443 ms
-- Aqua saturation +100: clipped 8.7% -> 8.6%, 432 ms
-- Aqua luminance -100: clipped 8.7% -> 8.6%, 448 ms
-- Aqua luminance +100: clipped 8.7% -> 8.6%, 390 ms
-- Blue hue -100: clipped 8.7% -> 11.0%, 438 ms
-- Blue hue +100: clipped 8.7% -> 8.5%, 413 ms
-- Blue saturation -100: clipped 8.7% -> 8.5%, 453 ms
-- Blue saturation +100: clipped 8.7% -> 11.1%, 419 ms
-- Blue luminance -100: clipped 8.7% -> 9.6%, 422 ms
-- Blue luminance +100: clipped 8.7% -> 8.5%, 437 ms
-- Purple hue -100: clipped 8.7% -> 8.6%, 429 ms
-- Purple hue +100: clipped 8.7% -> 8.6%, 434 ms
-- Purple saturation -100: clipped 8.7% -> 8.6%, 456 ms
-- Purple saturation +100: clipped 8.7% -> 8.6%, 430 ms
-- Purple luminance -100: clipped 8.7% -> 8.6%, 432 ms
-- Purple luminance +100: clipped 8.7% -> 8.6%, 407 ms
-- Magenta hue -100: clipped 8.7% -> 8.6%, 405 ms
-- Magenta hue +100: clipped 8.7% -> 8.6%, 456 ms
-- Magenta saturation -100: clipped 8.7% -> 7.7%, 410 ms
-- Magenta saturation +100: clipped 8.7% -> 10.1%, 463 ms
-- Magenta luminance -100: clipped 8.7% -> 8.6%, 445 ms
-- Magenta luminance +100: clipped 8.7% -> 8.5%, 427 ms
-- Shadows hue 359: clipped 8.7% -> 8.7%, 82 ms
-- Shadows saturation 100: clipped 8.7% -> 10.1%, 294 ms
-- Shadows luminance -100: clipped 8.7% -> 29.2% (FAIL large clipped area), 300 ms
-- Shadows luminance +100: clipped 8.7% -> 5.6%, 297 ms
-- Midtones hue 359: clipped 8.7% -> 8.7%, 72 ms
-- Midtones saturation 100: clipped 8.7% -> 8.4%, 287 ms
-- Midtones luminance -100: clipped 8.7% -> 8.4%, 302 ms
-- Midtones luminance +100: clipped 8.7% -> 8.4%, 309 ms
+- Exposure -5.00: clipped 8.7% -> 73.4% (FAIL large clipped area), 145 ms
+- Exposure +5.00: clipped 8.7% -> 14.0%, 108 ms
+- Contrast -100: clipped 8.7% -> 2.5%, 114 ms
+- Contrast +100: clipped 8.7% -> 43.3% (FAIL large clipped area), 99 ms
+- Highlights -100: clipped 8.7% -> 8.7%, 136 ms
+- Highlights +100: clipped 8.7% -> 10.0%, 121 ms
+- Shadows -100: clipped 8.7% -> 13.0%, 103 ms
+- Shadows +100: clipped 8.7% -> 6.2%, 106 ms
+- Whites -100: clipped 8.7% -> 8.7%, 106 ms
+- Whites +100: clipped 8.7% -> 9.0%, 116 ms
+- Blacks -100: clipped 8.7% -> 20.9% (FAIL large clipped area), 108 ms
+- Blacks +100: clipped 8.7% -> 2.6%, 114 ms
+- Highlights -100: clipped 8.7% -> 8.7%, 129 ms
+- Highlights +100: clipped 8.7% -> 8.9%, 127 ms
+- Lights -100: clipped 8.7% -> 8.7%, 125 ms
+- Lights +100: clipped 8.7% -> 14.4%, 127 ms
+- Darks -100: clipped 8.7% -> 8.9%, 115 ms
+- Darks +100: clipped 8.7% -> 8.7%, 130 ms
+- Shadows -100: clipped 8.7% -> 67.0% (FAIL large clipped area), 113 ms
+- Shadows +100: clipped 8.7% -> 6.4%, 133 ms
+- Shadows split 40: clipped 8.7% -> 8.7%, 87 ms
+- Midtones split 65: clipped 8.7% -> 8.7%, 87 ms
+- Highlights split 90: clipped 8.7% -> 8.7%, 83 ms
+- Temp -100: clipped 8.7% -> 11.6%, 108 ms
+- Temp +100: clipped 8.7% -> 15.9%, 115 ms
+- Tint -100: clipped 8.7% -> 11.2%, 112 ms
+- Tint +100: clipped 8.7% -> 9.1%, 131 ms
+- Amount 200: clipped 8.7% -> 8.7%, 86 ms
+- Red primary hue -100: clipped 8.7% -> 27.7% (FAIL large clipped area), 111 ms
+- Red primary hue +100: clipped 8.7% -> 35.3% (FAIL large clipped area), 97 ms
+- Red primary saturation -100: clipped 8.7% -> 7.3%, 106 ms
+- Red primary saturation +100: clipped 8.7% -> 39.3% (FAIL large clipped area), 105 ms
+- Green primary hue -100: clipped 8.7% -> 10.4%, 107 ms
+- Green primary hue +100: clipped 8.7% -> 31.7% (FAIL large clipped area), 106 ms
+- Green primary saturation -100: clipped 8.7% -> 27.6% (FAIL large clipped area), 108 ms
+- Green primary saturation +100: clipped 8.7% -> 25.1% (FAIL large clipped area), 110 ms
+- Blue primary hue -100: clipped 8.7% -> 27.1% (FAIL large clipped area), 105 ms
+- Blue primary hue +100: clipped 8.7% -> 8.2%, 105 ms
+- Blue primary saturation -100: clipped 8.7% -> 19.1% (FAIL large clipped area), 109 ms
+- Blue primary saturation +100: clipped 8.7% -> 38.5% (FAIL large clipped area), 108 ms
+- Vibrance -100: clipped 8.7% -> 6.4%, 122 ms
+- Vibrance +100: clipped 8.7% -> 21.0% (FAIL large clipped area), 322 ms
+- Saturation -100: clipped 8.7% -> 6.0%, 127 ms
+- Saturation +100: clipped 8.7% -> 27.5% (FAIL large clipped area), 348 ms
+- Red hue -100: clipped 8.7% -> 8.4%, 453 ms
+- Red hue +100: clipped 8.7% -> 16.8% (FAIL large clipped area), 443 ms
+- Red saturation -100: clipped 8.7% -> 7.3%, 394 ms
+- Red saturation +100: clipped 8.7% -> 25.6% (FAIL large clipped area), 457 ms
+- Red luminance -100: clipped 8.7% -> 16.5%, 393 ms
+- Red luminance +100: clipped 8.7% -> 7.8%, 451 ms
+- Orange hue -100: clipped 8.7% -> 8.5%, 403 ms
+- Orange hue +100: clipped 8.7% -> 8.6%, 455 ms
+- Orange saturation -100: clipped 8.7% -> 8.1%, 420 ms
+- Orange saturation +100: clipped 8.7% -> 10.3%, 385 ms
+- Orange luminance -100: clipped 8.7% -> 8.6%, 443 ms
+- Orange luminance +100: clipped 8.7% -> 9.1%, 402 ms
+- Yellow hue -100: clipped 8.7% -> 8.6%, 442 ms
+- Yellow hue +100: clipped 8.7% -> 8.6%, 452 ms
+- Yellow saturation -100: clipped 8.7% -> 8.5%, 409 ms
+- Yellow saturation +100: clipped 8.7% -> 8.6%, 429 ms
+- Yellow luminance -100: clipped 8.7% -> 8.6%, 422 ms
+- Yellow luminance +100: clipped 8.7% -> 8.6%, 396 ms
+- Green hue -100: clipped 8.7% -> 8.6%, 508 ms
+- Green hue +100: clipped 8.7% -> 8.6%, 412 ms
+- Green saturation -100: clipped 8.7% -> 8.6%, 426 ms
+- Green saturation +100: clipped 8.7% -> 8.6%, 390 ms
+- Green luminance -100: clipped 8.7% -> 8.6%, 459 ms
+- Green luminance +100: clipped 8.7% -> 8.6%, 418 ms
+- Aqua hue -100: clipped 8.7% -> 8.6%, 419 ms
+- Aqua hue +100: clipped 8.7% -> 8.5%, 398 ms
+- Aqua saturation -100: clipped 8.7% -> 8.5%, 460 ms
+- Aqua saturation +100: clipped 8.7% -> 8.6%, 381 ms
+- Aqua luminance -100: clipped 8.7% -> 8.6%, 439 ms
+- Aqua luminance +100: clipped 8.7% -> 8.6%, 455 ms
+- Blue hue -100: clipped 8.7% -> 11.0%, 427 ms
+- Blue hue +100: clipped 8.7% -> 8.5%, 384 ms
+- Blue saturation -100: clipped 8.7% -> 8.5%, 434 ms
+- Blue saturation +100: clipped 8.7% -> 11.1%, 430 ms
+- Blue luminance -100: clipped 8.7% -> 9.6%, 400 ms
+- Blue luminance +100: clipped 8.7% -> 8.5%, 404 ms
+- Purple hue -100: clipped 8.7% -> 8.6%, 421 ms
+- Purple hue +100: clipped 8.7% -> 8.6%, 389 ms
+- Purple saturation -100: clipped 8.7% -> 8.6%, 467 ms
+- Purple saturation +100: clipped 8.7% -> 8.6%, 434 ms
+- Purple luminance -100: clipped 8.7% -> 8.6%, 467 ms
+- Purple luminance +100: clipped 8.7% -> 8.6%, 421 ms
+- Magenta hue -100: clipped 8.7% -> 8.6%, 399 ms
+- Magenta hue +100: clipped 8.7% -> 8.6%, 424 ms
+- Magenta saturation -100: clipped 8.7% -> 7.7%, 419 ms
+- Magenta saturation +100: clipped 8.7% -> 10.1%, 475 ms
+- Magenta luminance -100: clipped 8.7% -> 8.6%, 481 ms
+- Magenta luminance +100: clipped 8.7% -> 8.5%, 401 ms
+- Shadows hue 359: clipped 8.7% -> 8.7%, 89 ms
+- Shadows saturation 100: clipped 8.7% -> 10.1%, 302 ms
+- Shadows luminance -100: clipped 8.7% -> 29.2% (FAIL large clipped area), 319 ms
+- Shadows luminance +100: clipped 8.7% -> 5.6%, 318 ms
+- Midtones hue 359: clipped 8.7% -> 8.7%, 84 ms
+- Midtones saturation 100: clipped 8.7% -> 8.4%, 292 ms
+- Midtones luminance -100: clipped 8.7% -> 8.4%, 321 ms
+- Midtones luminance +100: clipped 8.7% -> 8.4%, 288 ms
 - Highlights hue 359: clipped 8.7% -> 8.7%, 80 ms
-- Highlights saturation 100: clipped 8.7% -> 8.4%, 297 ms
-- Highlights luminance -100: clipped 8.7% -> 8.4%, 292 ms
-- Highlights luminance +100: clipped 8.7% -> 8.4%, 285 ms
-- Global hue 359: clipped 8.7% -> 8.7%, 75 ms
-- Global saturation 100: clipped 8.7% -> 10.1%, 310 ms
-- Global luminance -100: clipped 8.7% -> 31.0% (FAIL large clipped area), 284 ms
-- Global luminance +100: clipped 8.7% -> 6.1%, 330 ms
-- Blending 100: clipped 8.7% -> 8.7%, 71 ms
-- Balance -100: clipped 8.7% -> 8.7%, 79 ms
-- Balance +100: clipped 8.7% -> 8.7%, 84 ms
-- Black & white On: clipped 8.7% -> 6.3%, 165 ms
-- Texture -100: clipped 8.7% -> 8.6%, 306 ms
-- Texture +100: clipped 8.7% -> 11.6%, 90 ms
-- Clarity -100: clipped 8.7% -> 8.7%, 110 ms
-- Clarity +100: clipped 8.7% -> 8.7%, 103 ms
-- Dehaze -100: clipped 8.7% -> 0.0%, 129 ms
-- Dehaze +100: clipped 8.7% -> 11.4%, 205 ms
-- Vignette -100: clipped 8.7% -> 18.5% (FAIL large clipped area), 102 ms
-- Vignette +100: clipped 8.7% -> 7.7%, 100 ms
-- Grain 100: clipped 8.7% -> 8.5%, 150 ms
-- Sharpening 150: clipped 8.7% -> 9.2%, 252 ms
-- Noise reduction 100: clipped 8.7% -> 8.1%, 286 ms
-- Colour noise 100: clipped 8.7% -> 10.3%, 607 ms
+- Highlights saturation 100: clipped 8.7% -> 8.4%, 289 ms
+- Highlights luminance -100: clipped 8.7% -> 8.4%, 278 ms
+- Highlights luminance +100: clipped 8.7% -> 8.4%, 321 ms
+- Global hue 359: clipped 8.7% -> 8.7%, 88 ms
+- Global saturation 100: clipped 8.7% -> 10.1%, 285 ms
+- Global luminance -100: clipped 8.7% -> 31.0% (FAIL large clipped area), 268 ms
+- Global luminance +100: clipped 8.7% -> 6.1%, 301 ms
+- Blending 100: clipped 8.7% -> 8.7%, 83 ms
+- Balance -100: clipped 8.7% -> 8.7%, 85 ms
+- Balance +100: clipped 8.7% -> 8.7%, 95 ms
+- Black & white On: clipped 8.7% -> 6.3%, 150 ms
+- Texture -100: clipped 8.7% -> 8.6%, 332 ms
+- Texture +100: clipped 8.7% -> 11.6%, 107 ms
+- Clarity -100: clipped 8.7% -> 8.7%, 129 ms
+- Clarity +100: clipped 8.7% -> 8.7%, 115 ms
+- Dehaze -100: clipped 8.7% -> 0.0%, 154 ms
+- Dehaze +100: clipped 8.7% -> 9.3%, 1321 ms
+- Vignette -100: clipped 8.7% -> 18.5% (FAIL large clipped area), 118 ms
+- Vignette +100: clipped 8.7% -> 7.7%, 107 ms
+- Grain 100: clipped 8.7% -> 8.5%, 142 ms
+- Sharpening 150: clipped 8.7% -> 9.2%, 266 ms
+- Noise reduction 100: clipped 8.7% -> 8.1%, 274 ms
+- Colour noise 100: clipped 8.7% -> 10.3%, 625 ms
 
 ## wiseman-portrait (1280x1600)
 
-- Exposure -5.00: clipped 1.7% -> 25.5% (FAIL large clipped area), 108 ms
-- Exposure +5.00: clipped 1.7% -> 17.0% (FAIL large clipped area), 90 ms
-- Contrast -100: clipped 1.7% -> 1.1%, 115 ms
-- Contrast +100: clipped 1.7% -> 10.1% (FAIL large clipped area), 109 ms
-- Highlights -100: clipped 1.7% -> 1.7%, 132 ms
-- Highlights +100: clipped 1.7% -> 1.7%, 102 ms
-- Shadows -100: clipped 1.7% -> 2.7%, 98 ms
-- Shadows +100: clipped 1.7% -> 1.1%, 99 ms
-- Whites -100: clipped 1.7% -> 1.7%, 101 ms
-- Whites +100: clipped 1.7% -> 1.7%, 111 ms
-- Blacks -100: clipped 1.7% -> 4.4%, 96 ms
-- Blacks +100: clipped 1.7% -> 1.3%, 103 ms
-- Highlights -100: clipped 1.7% -> 1.7%, 126 ms
-- Highlights +100: clipped 1.7% -> 17.0% (FAIL large clipped area), 131 ms
-- Lights -100: clipped 1.7% -> 1.7%, 127 ms
-- Lights +100: clipped 1.7% -> 1.9%, 121 ms
-- Darks -100: clipped 1.7% -> 1.9%, 120 ms
-- Darks +100: clipped 1.7% -> 1.6%, 114 ms
-- Shadows -100: clipped 1.7% -> 25.0% (FAIL large clipped area), 123 ms
-- Shadows +100: clipped 1.7% -> 1.1%, 138 ms
-- Shadows split 40: clipped 1.7% -> 1.7%, 109 ms
-- Midtones split 65: clipped 1.7% -> 1.7%, 79 ms
-- Highlights split 90: clipped 1.7% -> 1.7%, 80 ms
-- Temp -100: clipped 1.7% -> 36.2% (FAIL large clipped area), 89 ms
-- Temp +100: clipped 1.7% -> 5.0%, 90 ms
-- Tint -100: clipped 1.7% -> 2.2%, 102 ms
-- Tint +100: clipped 1.7% -> 2.8%, 87 ms
-- Amount 200: clipped 1.7% -> 1.7%, 79 ms
-- Red primary hue -100: clipped 1.7% -> 4.2%, 90 ms
-- Red primary hue +100: clipped 1.7% -> 5.2%, 80 ms
-- Red primary saturation -100: clipped 1.7% -> 0.1%, 85 ms
-- Red primary saturation +100: clipped 1.7% -> 16.0% (FAIL large clipped area), 90 ms
-- Green primary hue -100: clipped 1.7% -> 3.2%, 91 ms
-- Green primary hue +100: clipped 1.7% -> 3.9%, 90 ms
-- Green primary saturation -100: clipped 1.7% -> 3.6%, 91 ms
-- Green primary saturation +100: clipped 1.7% -> 4.2%, 89 ms
-- Blue primary hue -100: clipped 1.7% -> 12.6% (FAIL large clipped area), 83 ms
-- Blue primary hue +100: clipped 1.7% -> 0.1%, 88 ms
-- Blue primary saturation -100: clipped 1.7% -> 3.7%, 83 ms
-- Blue primary saturation +100: clipped 1.7% -> 12.6% (FAIL large clipped area), 89 ms
-- Vibrance -100: clipped 1.7% -> 0.0%, 122 ms
-- Vibrance +100: clipped 1.7% -> 7.5%, 366 ms
-- Saturation -100: clipped 1.7% -> 0.0%, 118 ms
-- Saturation +100: clipped 1.7% -> 10.1% (FAIL large clipped area), 373 ms
-- Red hue -100: clipped 1.7% -> 0.1%, 640 ms
-- Red hue +100: clipped 1.7% -> 0.1%, 503 ms
-- Red saturation -100: clipped 1.7% -> 0.1%, 482 ms
-- Red saturation +100: clipped 1.7% -> 4.0%, 522 ms
-- Red luminance -100: clipped 1.7% -> 2.5%, 429 ms
-- Red luminance +100: clipped 1.7% -> 0.2%, 424 ms
-- Orange hue -100: clipped 1.7% -> 0.1%, 432 ms
-- Orange hue +100: clipped 1.7% -> 0.1%, 432 ms
-- Orange saturation -100: clipped 1.7% -> 0.1%, 422 ms
-- Orange saturation +100: clipped 1.7% -> 0.7%, 417 ms
-- Orange luminance -100: clipped 1.7% -> 0.1%, 414 ms
-- Orange luminance +100: clipped 1.7% -> 0.1%, 446 ms
-- Yellow hue -100: clipped 1.7% -> 0.1%, 477 ms
-- Yellow hue +100: clipped 1.7% -> 0.1%, 434 ms
-- Yellow saturation -100: clipped 1.7% -> 0.1%, 427 ms
-- Yellow saturation +100: clipped 1.7% -> 0.4%, 471 ms
-- Yellow luminance -100: clipped 1.7% -> 0.1%, 417 ms
-- Yellow luminance +100: clipped 1.7% -> 0.1%, 434 ms
-- Green hue -100: clipped 1.7% -> 0.1%, 428 ms
-- Green hue +100: clipped 1.7% -> 0.1%, 435 ms
-- Green saturation -100: clipped 1.7% -> 0.1%, 416 ms
-- Green saturation +100: clipped 1.7% -> 0.2%, 437 ms
-- Green luminance -100: clipped 1.7% -> 0.1%, 411 ms
-- Green luminance +100: clipped 1.7% -> 0.1%, 436 ms
-- Aqua hue -100: clipped 1.7% -> 0.2%, 447 ms
-- Aqua hue +100: clipped 1.7% -> 0.1%, 466 ms
-- Aqua saturation -100: clipped 1.7% -> 0.1%, 428 ms
-- Aqua saturation +100: clipped 1.7% -> 0.4%, 434 ms
-- Aqua luminance -100: clipped 1.7% -> 0.1%, 442 ms
-- Aqua luminance +100: clipped 1.7% -> 0.1%, 438 ms
-- Blue hue -100: clipped 1.7% -> 6.7%, 476 ms
-- Blue hue +100: clipped 1.7% -> 0.1%, 454 ms
-- Blue saturation -100: clipped 1.7% -> 0.1%, 418 ms
-- Blue saturation +100: clipped 1.7% -> 3.7%, 454 ms
-- Blue luminance -100: clipped 1.7% -> 0.9%, 419 ms
-- Blue luminance +100: clipped 1.7% -> 0.1%, 418 ms
-- Purple hue -100: clipped 1.7% -> 0.1%, 414 ms
-- Purple hue +100: clipped 1.7% -> 0.1%, 414 ms
-- Purple saturation -100: clipped 1.7% -> 0.1%, 469 ms
-- Purple saturation +100: clipped 1.7% -> 0.2%, 485 ms
-- Purple luminance -100: clipped 1.7% -> 0.1%, 474 ms
-- Purple luminance +100: clipped 1.7% -> 0.1%, 406 ms
-- Magenta hue -100: clipped 1.7% -> 0.1%, 479 ms
-- Magenta hue +100: clipped 1.7% -> 0.1%, 452 ms
-- Magenta saturation -100: clipped 1.7% -> 0.1%, 413 ms
-- Magenta saturation +100: clipped 1.7% -> 0.2%, 476 ms
-- Magenta luminance -100: clipped 1.7% -> 0.1%, 480 ms
-- Magenta luminance +100: clipped 1.7% -> 0.1%, 428 ms
-- Shadows hue 359: clipped 1.7% -> 1.7%, 78 ms
-- Shadows saturation 100: clipped 1.7% -> 1.6%, 308 ms
-- Shadows luminance -100: clipped 1.7% -> 8.3%, 332 ms
-- Shadows luminance +100: clipped 1.7% -> 0.0%, 302 ms
-- Midtones hue 359: clipped 1.7% -> 1.7%, 84 ms
-- Midtones saturation 100: clipped 1.7% -> 0.1%, 315 ms
-- Midtones luminance -100: clipped 1.7% -> 0.1%, 305 ms
-- Midtones luminance +100: clipped 1.7% -> 0.1%, 297 ms
-- Highlights hue 359: clipped 1.7% -> 1.7%, 83 ms
-- Highlights saturation 100: clipped 1.7% -> 0.2%, 334 ms
-- Highlights luminance -100: clipped 1.7% -> 0.1%, 305 ms
-- Highlights luminance +100: clipped 1.7% -> 0.1%, 340 ms
-- Global hue 359: clipped 1.7% -> 1.7%, 79 ms
-- Global saturation 100: clipped 1.7% -> 1.7%, 310 ms
-- Global luminance -100: clipped 1.7% -> 8.9%, 311 ms
-- Global luminance +100: clipped 1.7% -> 0.0%, 343 ms
-- Blending 100: clipped 1.7% -> 1.7%, 78 ms
-- Balance -100: clipped 1.7% -> 1.7%, 87 ms
-- Balance +100: clipped 1.7% -> 1.7%, 77 ms
+- Exposure -5.00: clipped 1.7% -> 25.5% (FAIL large clipped area), 110 ms
+- Exposure +5.00: clipped 1.7% -> 17.0% (FAIL large clipped area), 99 ms
+- Contrast -100: clipped 1.7% -> 1.1%, 111 ms
+- Contrast +100: clipped 1.7% -> 10.1% (FAIL large clipped area), 117 ms
+- Highlights -100: clipped 1.7% -> 1.7%, 150 ms
+- Highlights +100: clipped 1.7% -> 1.7%, 107 ms
+- Shadows -100: clipped 1.7% -> 2.7%, 106 ms
+- Shadows +100: clipped 1.7% -> 1.1%, 107 ms
+- Whites -100: clipped 1.7% -> 1.7%, 109 ms
+- Whites +100: clipped 1.7% -> 1.7%, 117 ms
+- Blacks -100: clipped 1.7% -> 4.4%, 105 ms
+- Blacks +100: clipped 1.7% -> 1.3%, 108 ms
+- Highlights -100: clipped 1.7% -> 1.7%, 133 ms
+- Highlights +100: clipped 1.7% -> 17.0% (FAIL large clipped area), 126 ms
+- Lights -100: clipped 1.7% -> 1.7%, 124 ms
+- Lights +100: clipped 1.7% -> 1.9%, 126 ms
+- Darks -100: clipped 1.7% -> 1.9%, 127 ms
+- Darks +100: clipped 1.7% -> 1.6%, 132 ms
+- Shadows -100: clipped 1.7% -> 25.0% (FAIL large clipped area), 128 ms
+- Shadows +100: clipped 1.7% -> 1.1%, 135 ms
+- Shadows split 40: clipped 1.7% -> 1.7%, 100 ms
+- Midtones split 65: clipped 1.7% -> 1.7%, 83 ms
+- Highlights split 90: clipped 1.7% -> 1.7%, 92 ms
+- Temp -100: clipped 1.7% -> 36.2% (FAIL large clipped area), 111 ms
+- Temp +100: clipped 1.7% -> 5.0%, 109 ms
+- Tint -100: clipped 1.7% -> 2.2%, 110 ms
+- Tint +100: clipped 1.7% -> 2.8%, 109 ms
+- Amount 200: clipped 1.7% -> 1.7%, 89 ms
+- Red primary hue -100: clipped 1.7% -> 4.2%, 109 ms
+- Red primary hue +100: clipped 1.7% -> 5.2%, 123 ms
+- Red primary saturation -100: clipped 1.7% -> 0.1%, 117 ms
+- Red primary saturation +100: clipped 1.7% -> 16.0% (FAIL large clipped area), 113 ms
+- Green primary hue -100: clipped 1.7% -> 3.2%, 113 ms
+- Green primary hue +100: clipped 1.7% -> 3.9%, 110 ms
+- Green primary saturation -100: clipped 1.7% -> 3.6%, 110 ms
+- Green primary saturation +100: clipped 1.7% -> 4.2%, 109 ms
+- Blue primary hue -100: clipped 1.7% -> 12.6% (FAIL large clipped area), 112 ms
+- Blue primary hue +100: clipped 1.7% -> 0.1%, 104 ms
+- Blue primary saturation -100: clipped 1.7% -> 3.7%, 113 ms
+- Blue primary saturation +100: clipped 1.7% -> 12.6% (FAIL large clipped area), 99 ms
+- Vibrance -100: clipped 1.7% -> 0.0%, 126 ms
+- Vibrance +100: clipped 1.7% -> 7.5%, 310 ms
+- Saturation -100: clipped 1.7% -> 0.0%, 116 ms
+- Saturation +100: clipped 1.7% -> 10.1% (FAIL large clipped area), 350 ms
+- Red hue -100: clipped 1.7% -> 0.1%, 437 ms
+- Red hue +100: clipped 1.7% -> 0.1%, 461 ms
+- Red saturation -100: clipped 1.7% -> 0.1%, 435 ms
+- Red saturation +100: clipped 1.7% -> 4.0%, 458 ms
+- Red luminance -100: clipped 1.7% -> 2.5%, 408 ms
+- Red luminance +100: clipped 1.7% -> 0.2%, 458 ms
+- Orange hue -100: clipped 1.7% -> 0.1%, 413 ms
+- Orange hue +100: clipped 1.7% -> 0.1%, 429 ms
+- Orange saturation -100: clipped 1.7% -> 0.1%, 421 ms
+- Orange saturation +100: clipped 1.7% -> 0.7%, 439 ms
+- Orange luminance -100: clipped 1.7% -> 0.1%, 449 ms
+- Orange luminance +100: clipped 1.7% -> 0.1%, 421 ms
+- Yellow hue -100: clipped 1.7% -> 0.1%, 412 ms
+- Yellow hue +100: clipped 1.7% -> 0.1%, 454 ms
+- Yellow saturation -100: clipped 1.7% -> 0.1%, 414 ms
+- Yellow saturation +100: clipped 1.7% -> 0.4%, 459 ms
+- Yellow luminance -100: clipped 1.7% -> 0.1%, 422 ms
+- Yellow luminance +100: clipped 1.7% -> 0.1%, 421 ms
+- Green hue -100: clipped 1.7% -> 0.1%, 427 ms
+- Green hue +100: clipped 1.7% -> 0.1%, 469 ms
+- Green saturation -100: clipped 1.7% -> 0.1%, 433 ms
+- Green saturation +100: clipped 1.7% -> 0.2%, 433 ms
+- Green luminance -100: clipped 1.7% -> 0.1%, 408 ms
+- Green luminance +100: clipped 1.7% -> 0.1%, 418 ms
+- Aqua hue -100: clipped 1.7% -> 0.2%, 466 ms
+- Aqua hue +100: clipped 1.7% -> 0.1%, 454 ms
+- Aqua saturation -100: clipped 1.7% -> 0.1%, 433 ms
+- Aqua saturation +100: clipped 1.7% -> 0.4%, 472 ms
+- Aqua luminance -100: clipped 1.7% -> 0.1%, 416 ms
+- Aqua luminance +100: clipped 1.7% -> 0.1%, 475 ms
+- Blue hue -100: clipped 1.7% -> 6.7%, 455 ms
+- Blue hue +100: clipped 1.7% -> 0.1%, 432 ms
+- Blue saturation -100: clipped 1.7% -> 0.1%, 389 ms
+- Blue saturation +100: clipped 1.7% -> 3.7%, 475 ms
+- Blue luminance -100: clipped 1.7% -> 0.9%, 458 ms
+- Blue luminance +100: clipped 1.7% -> 0.1%, 391 ms
+- Purple hue -100: clipped 1.7% -> 0.1%, 441 ms
+- Purple hue +100: clipped 1.7% -> 0.1%, 388 ms
+- Purple saturation -100: clipped 1.7% -> 0.1%, 487 ms
+- Purple saturation +100: clipped 1.7% -> 0.2%, 397 ms
+- Purple luminance -100: clipped 1.7% -> 0.1%, 427 ms
+- Purple luminance +100: clipped 1.7% -> 0.1%, 452 ms
+- Magenta hue -100: clipped 1.7% -> 0.1%, 392 ms
+- Magenta hue +100: clipped 1.7% -> 0.1%, 465 ms
+- Magenta saturation -100: clipped 1.7% -> 0.1%, 421 ms
+- Magenta saturation +100: clipped 1.7% -> 0.2%, 410 ms
+- Magenta luminance -100: clipped 1.7% -> 0.1%, 392 ms
+- Magenta luminance +100: clipped 1.7% -> 0.1%, 445 ms
+- Shadows hue 359: clipped 1.7% -> 1.7%, 95 ms
+- Shadows saturation 100: clipped 1.7% -> 1.6%, 313 ms
+- Shadows luminance -100: clipped 1.7% -> 8.3%, 281 ms
+- Shadows luminance +100: clipped 1.7% -> 0.0%, 336 ms
+- Midtones hue 359: clipped 1.7% -> 1.7%, 90 ms
+- Midtones saturation 100: clipped 1.7% -> 0.1%, 306 ms
+- Midtones luminance -100: clipped 1.7% -> 0.1%, 335 ms
+- Midtones luminance +100: clipped 1.7% -> 0.1%, 329 ms
+- Highlights hue 359: clipped 1.7% -> 1.7%, 92 ms
+- Highlights saturation 100: clipped 1.7% -> 0.2%, 301 ms
+- Highlights luminance -100: clipped 1.7% -> 0.1%, 347 ms
+- Highlights luminance +100: clipped 1.7% -> 0.1%, 332 ms
+- Global hue 359: clipped 1.7% -> 1.7%, 102 ms
+- Global saturation 100: clipped 1.7% -> 1.7%, 307 ms
+- Global luminance -100: clipped 1.7% -> 8.9%, 330 ms
+- Global luminance +100: clipped 1.7% -> 0.0%, 331 ms
+- Blending 100: clipped 1.7% -> 1.7%, 89 ms
+- Balance -100: clipped 1.7% -> 1.7%, 89 ms
+- Balance +100: clipped 1.7% -> 1.7%, 89 ms
 - Black & white On: clipped 1.7% -> 0.0%, 147 ms
-- Texture -100: clipped 1.7% -> 1.7%, 324 ms
-- Texture +100: clipped 1.7% -> 2.1%, 105 ms
-- Clarity -100: clipped 1.7% -> 1.7%, 124 ms
-- Clarity +100: clipped 1.7% -> 5.9%, 111 ms
-- Dehaze -100: clipped 1.7% -> 0.0%, 137 ms
-- Dehaze +100: clipped 1.7% -> 2.3%, 230 ms
-- Vignette -100: clipped 1.7% -> 4.9%, 101 ms
+- Texture -100: clipped 1.7% -> 1.7%, 322 ms
+- Texture +100: clipped 1.7% -> 2.1%, 103 ms
+- Clarity -100: clipped 1.7% -> 1.7%, 132 ms
+- Clarity +100: clipped 1.7% -> 5.9%, 119 ms
+- Dehaze -100: clipped 1.7% -> 0.0%, 133 ms
+- Dehaze +100: clipped 1.7% -> 0.6%, 1327 ms
+- Vignette -100: clipped 1.7% -> 4.9%, 134 ms
 - Vignette +100: clipped 1.7% -> 1.4%, 126 ms
-- Grain 100: clipped 1.7% -> 1.6%, 148 ms
-- Sharpening 150: clipped 1.7% -> 1.7%, 260 ms
-- Noise reduction 100: clipped 1.7% -> 1.5%, 299 ms
-- Colour noise 100: clipped 1.7% -> 1.3%, 592 ms
+- Grain 100: clipped 1.7% -> 1.6%, 158 ms
+- Sharpening 150: clipped 1.7% -> 1.7%, 283 ms
+- Noise reduction 100: clipped 1.7% -> 1.5%, 264 ms
+- Colour noise 100: clipped 1.7% -> 1.3%, 589 ms
