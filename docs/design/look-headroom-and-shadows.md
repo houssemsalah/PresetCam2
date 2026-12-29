@@ -141,3 +141,38 @@ any shadow level from 12 to 64, and 4 levels stay at 3. On all 50 of his photos,
 Tests: `LookShadowsTest.noLookDropsShadowsByMoreThanAThird` and
 `softPastelOpensTheDarkestTonesBySixLevelsAtMost` fail on the previous commit (Rich takes 24 levels to 12;
 Soft pastel lifts black by 10). Before and after: `gate-1.24.0/looks/shadows_*.jpg` (original, first fix, now).
+
+## Mono red noise (supervisor's measurement: at most 1.3x Rec. 709 grey)
+
+**Measure.** The same Mono red LUT with and without its filter stops (so the curve is the same), on
+eight of his photos at half size: high-pass noise (L minus Gaussian sigma 2) on the 50% flattest pixels,
+split by the photo's chroma there.
+
+| Photo | Neutral (C < 6) | C 6-15 | C 15-30 | C > 30 |
+|---|---|---|---|---|
+| PRE-SHOT-04, 14, 39, 50 | 1.00x | 0.99-1.01x | 0.86-0.99x | 0.93-1.06x |
+| PRE-SHOT-20, 21, 45 | 0.99-1.00x | 1.01x | 0.95-1.01x | 1.09-1.25x |
+| PRE-SHOT-23 (1% of the photo) | 1.00x | 1.01x | 1.03x | 1.50x |
+
+**The 1.5x is the look, not added noise.** It is a dark red-orange (hue 39 degrees) that the filter
+lightens from L 20.5 to 31.0, a factor of 1.51; its noise grows from 3.33 to 4.99, the same factor, so the
+signal-to-noise ratio is unchanged (0.162 vs 0.161). A real red filter does the same, and the old 75% red
+mix lightened reds more. Sheet: `gate-1.24.0/looks/mono_red_noise_PRE-SHOT-23.jpg`.
+
+**What could be an artefact** is colour noise turned into brightness noise by a filter that changes
+brightness with colour. Measured on a chart (flat OKLCh patches at 3 lightnesses, 4 chromas and 36 hues)
+with phone-like noise (colour noise a quarter of the brightness noise, as his photos measure 0.06-0.24),
+as the output's noise over the noise of the brightness part alone: worst 1.17x, on pale blue (the
+darkened sky). With independent per-channel noise (far noisier colour than any of his photos) it is 2.1x,
+and no red filter can avoid that: lightening reds and darkening blues by about two stops between them
+needs a steep colour-to-brightness slope.
+
+**Options.** (1) Keep the mapping (chosen). (2) Blend pale colours toward a smooth first-harmonic fit of
+the stops: 1.17x to 1.10x on the chart, but it changes pale colours on his photos by up to 0.8 L on
+average (max 5.5) for no difference on the photos' own noise, so it is not worth reopening a passed look.
+(3) Reach the full filter at chroma 0.16 instead of 0.12: no better on the chart (1.43x vs 1.43x against
+plain grey) and weaker skies. A spatial colour clean-up before the black-and-white mix is what really
+removes the effect, and Noise reduction now carries one (d3f0763).
+
+**Test.** `MonoRedNoiseTest.monoRedAddsLittleBrightnessNoiseFromColourNoise` holds the chart at 1.25x
+(today 1.17x); a filter that reaches full strength at chroma 0.04 instead of 0.12 gives 1.55x and fails.
