@@ -66,7 +66,7 @@ class CrashRecorder private constructor(private val app: Application) {
 
     private val startLog = StartLog(File(root, StartLog.NAME))
     private val shortVersion = StartEntry.shortName(version)
-    private var earlierStarts: List<StartEntry> = emptyList()
+    @Volatile private var earlierStarts: List<StartEntry> = emptyList()
     @Volatile private var startCheckMicros = 0L
     @Volatile private var startCheckParts = emptyMap<String, Int>()
     @Volatile private var startCheckAsked = false
@@ -137,24 +137,22 @@ class CrashRecorder private constructor(private val app: Application) {
         val cpu0 = Debug.threadCpuTimeNanos()
         var readNanos = 0L
         var writeNanos = 0L
-        _crashLoop.value = runCatching {
+        var loop = false
+        try {
             val earlier = startLog.begin(StartEntry.of(session, version, startWall, shortVersion))
             readNanos = startLog.lastReadNanos
             writeNanos = startLog.lastWriteNanos
             earlierStarts = earlier
-            when (val v = CrashLoop.verdict(version, earlier, shortVersion)) {
-                CrashLoop.Verdict.Loop -> true
-                CrashLoop.Verdict.NoLoop -> false
-                is CrashLoop.Verdict.Ask -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    startCheckAsked = true
-                    val fates = CrashLoop.fates(v.starts, recentExits())
-                    startLog.markAll(fates)
-                    CrashLoop.afterAsk(v, fates)
-                } else {
-                    false
-                }
+            val open = ArrayList<StartEntry>(2)
+            loop = when (CrashLoop.verdict(version.code, shortVersion, earlier, open)) {
+                CrashLoop.LOOP -> true
+                CrashLoop.ASK -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && askAndroid(open)
+                else -> false
             }
-        }.getOrDefault(false)
+        } catch (ignored: RuntimeException) {
+            // A broken check never stops the app: the camera opens as usual.
+        }
+        _crashLoop.value = loop
         startCheckMicros = (SystemClock.elapsedRealtimeNanos() - t0) / NANOS_PER_MICRO
         // Where the time went, for the counts: the file's read and write, and this thread's own CPU (the rest is waiting).
         startCheckParts = mapOf(
@@ -162,6 +160,15 @@ class CrashRecorder private constructor(private val app: Application) {
             "start_check_write_us_max" to (writeNanos / NANOS_PER_MICRO).toInt(),
             "start_check_cpu_us_max" to ((Debug.threadCpuTimeNanos() - cpu0) / NANOS_PER_MICRO).toInt(),
         )
+    }
+
+    /** The rare path: Android's newest exit records (the list only, no trace) settle the starts in [open]. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun askAndroid(open: List<StartEntry>): Boolean {
+        startCheckAsked = true
+        val fates = CrashLoop.fates(open, recentExits())
+        startLog.markAll(fates)
+        return CrashLoop.afterAsk(open, fates)
     }
 
     /** The "Lumora stopped" screen is on show. */
@@ -333,8 +340,8 @@ class CrashRecorder private constructor(private val app: Application) {
     /** Writes Android's fate for earlier starts that have none yet, so the next start reads it from the file alone. */
     private fun settleEarlierStarts() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        val known = setOf(CrashLoop.JAVA, CrashLoop.SURVIVED, CrashLoop.SYSTEM_CRASH, CrashLoop.SYSTEM_OTHER)
-        val open = earlierStarts.filter { e -> e.fate.none { it in known } }
+        val known = listOf(CrashLoop.JAVA, CrashLoop.SURVIVED, CrashLoop.SYSTEM_CRASH, CrashLoop.SYSTEM_OTHER)
+        val open = earlierStarts.filter { e -> known.none { e.has(it) } }
         if (open.isNotEmpty()) startLog.markAll(CrashLoop.fates(open, recentExits()))
     }
 

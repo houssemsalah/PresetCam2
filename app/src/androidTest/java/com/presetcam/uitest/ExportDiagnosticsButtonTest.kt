@@ -44,10 +44,10 @@ class ExportDiagnosticsButtonTest {
             device.wait(Until.hasObject(By.desc(Pattern.compile("Take photo.*|Start recording.*"))), CAMERA_WAIT_MS)
             CameraUi.control(device, "Settings").click()
             device.wait(Until.hasObject(By.textStartsWith("Camera settings")), WAIT_MS)
-            scrollTo("Export diagnostics").click()
+            openExport()
             // Packing shows a progress bar; then the size, and the share sheet opens only on Share.
             val ready = device.wait(Until.findObject(By.text("Share")), READY_WAIT_MS)
-            assertTrue("no 'Diagnostics ready' dialog with Share", ready != null && device.hasObject(By.text("Diagnostics ready")))
+            assertTrue("no 'Diagnostics ready' dialog with Share; on screen: ${screenText()}", ready != null && device.hasObject(By.text("Diagnostics ready")))
             val sizeLine = device.findObject(By.textStartsWith(CrashRecorder.EXPORT_PREFIX))?.text.orEmpty()
             assertTrue("the dialog shows the zip's size: '$sizeLine'", Regex("""\d+(\.\d+)? (B|kB|KB|MB)""").containsMatchIn(sizeLine))
             ready!!.click()
@@ -72,6 +72,29 @@ class ExportDiagnosticsButtonTest {
             }
         }
     }
+
+    /**
+     * Taps Export diagnostics until its dialog opens. A tap that lands while the list still drifts
+     * from the last drag only stops the list, so the row is found again after the list is idle and
+     * tapped again, at most [TAPS] times.
+     */
+    private fun openExport() {
+        val dialog = By.text(Pattern.compile("Packing diagnostics|Diagnostics ready|Diagnostics not exported"))
+        repeat(TAPS) {
+            device.waitForIdle()
+            scrollTo("Export diagnostics").click()
+            if (device.wait(Until.hasObject(dialog), DIALOG_WAIT_MS)) {
+                val failed = device.findObject(By.text("Diagnostics not exported"))
+                assertTrue("the export failed; on screen: ${screenText()}", failed == null)
+                return
+            }
+        }
+        error("Export diagnostics opened no dialog after $TAPS taps; on screen: ${screenText()}")
+    }
+
+    /** Every text on screen, for a failure's message. */
+    private fun screenText(): String =
+        device.findObjects(By.textContains("")).joinToString(" | ") { o -> runCatching { o.text }.getOrNull().orEmpty() }.take(MAX_SCREEN_TEXT)
 
     /**
      * Scrolls the settings list until the row whose text starts with [title] shows. A row merges its
@@ -107,6 +130,9 @@ class ExportDiagnosticsButtonTest {
         const val SWIPE_STEPS = 60
         const val ROW_SETTLE_MS = 600L
         const val POLL_MS = 250L
+        const val TAPS = 3
+        const val DIALOG_WAIT_MS = 5_000L
+        const val MAX_SCREEN_TEXT = 1_500
         val SHARE_SHEETS = setOf("android", "com.android.intentresolver")
     }
 }

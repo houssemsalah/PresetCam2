@@ -219,10 +219,14 @@ the list alone, no trace stream, and only in that rare case. The answer is writt
 `K`. On every start the recorder's thread also settles earlier starts that have no fate yet, so the
 next start reads it from the file. The check's time goes into the version's counts:
 `start_checks`, `start_check_us_total`, `start_check_file_us_max` (the usual path; the emulator
-check fails it over 2 ms), `start_check_asked_us_max`, `start_check_asked_android`, and a
+check fails it over 2 ms), `start_check_asked_us_max`, `start_check_asked_android`, the file path's
+slowest read, write and thread CPU (`start_check_read_us_max`, `_write_`, `_cpu_`), and a
 breadcrumb `start check: 0.42 ms, from starts.bin`. A start that showed the screen is marked `S`
 and skipped by the next check unless Try again was tapped (`R`), so the screen never repeats
-itself. The ABBA cold-start benchmark after the merge must show no regression.
+itself. The usual path is kept cheap for a cold process: one 1 KB raw byte read and one write
+(ISO-8859-1, no reader or regular expression), plain loops and Java's own String, Long and
+ArrayList, an Int verdict with no objects, so it loads almost no classes before the app does.
+The ABBA cold-start benchmark after the merge must show no regression.
 `CrashLoopTest` covers it on the JVM; the emulator check plants two start crashes (a debug-only
 provider, not in the release or fast builds) and checks the screen, its export and Try again.
 
