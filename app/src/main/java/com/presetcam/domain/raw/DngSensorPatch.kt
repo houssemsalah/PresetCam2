@@ -29,6 +29,49 @@ package com.presetcam.domain.raw
  * slots, so no reader interpolates towards another sensor's matrix.
  */
 object DngSensorPatch {
+    /** Bytes of a file to read for [plan]: DngCreator's IFD and tag values come well before this. */
+    const val HEADER_BYTES: Int = 256 * 1024
+
+    private const val ARRANGEMENT_RGGB = 0
+    private const val ARRANGEMENT_GRBG = 1
+    private const val ARRANGEMENT_GBRG = 2
+    private const val ARRANGEMENT_BGGR = 3
+    private const val RATIONALS = 9
+    private const val MASK32 = 0xFFFFFFFFL
+    private const val TIFF_MAGIC = 42
+    private const val MAX_IFDS = 16
+    private const val OPCODE_GAIN_MAP = 9
+    private const val OPCODE_HEADER = 16
+    private const val GAIN_MAP_FIXED = 76
+    private const val TYPE_BYTE = 1
+    private const val TYPE_SHORT = 3
+    private const val TYPE_LONG = 4
+    private const val TYPE_RATIONAL = 5
+    private const val TYPE_UNDEFINED = 7
+    private const val TYPE_SSHORT = 8
+    private const val TYPE_SLONG = 9
+    private const val TYPE_SRATIONAL = 10
+    private const val TYPE_FLOAT = 11
+    private const val TYPE_DOUBLE = 12
+    private const val TAG_NEW_SUBFILE_TYPE = 254
+    private const val TAG_BITS = 258
+    private const val TAG_COMPRESSION = 259
+    private const val TAG_PHOTOMETRIC = 262
+    private const val TAG_SUB_IFDS = 330
+    private const val TAG_CFA_REPEAT = 33421
+    private const val TAG_CFA_PATTERN = 33422
+    private const val TAG_COLOR_MATRIX_1 = 50721
+    private const val TAG_COLOR_MATRIX_2 = 50722
+    private const val TAG_CAMERA_CALIBRATION_1 = 50723
+    private const val TAG_CAMERA_CALIBRATION_2 = 50724
+    private const val TAG_ILLUMINANT_1 = 50778
+    private const val TAG_ILLUMINANT_2 = 50779
+    private const val TAG_FORWARD_MATRIX_1 = 50964
+    private const val TAG_FORWARD_MATRIX_2 = 50965
+    private const val TAG_OPCODE_LIST_2 = 51009
+    private const val TAG_NOISE_PROFILE = 51041
+    private const val PHOTOMETRIC_CFA = 32803
+
     /**
      * One sensor's colour description, as Camera2 lists it for that (physical) camera. Matrices are
      * row-major 3×3 rationals, numerator then denominator (ColorSpaceTransform.copyElements).
@@ -344,47 +387,4 @@ object DngSensorPatch {
         d[p + 2] = (v ushr 8).toByte()
         d[p + 3] = v.toByte()
     }
-
-    /** Bytes of a file to read for [plan]: DngCreator's IFD and tag values come well before this. */
-    const val HEADER_BYTES: Int = 256 * 1024
-
-    private const val ARRANGEMENT_RGGB = 0
-    private const val ARRANGEMENT_GRBG = 1
-    private const val ARRANGEMENT_GBRG = 2
-    private const val ARRANGEMENT_BGGR = 3
-    private const val RATIONALS = 9
-    private const val MASK32 = 0xFFFFFFFFL
-    private const val TIFF_MAGIC = 42
-    private const val MAX_IFDS = 16
-    private const val OPCODE_GAIN_MAP = 9
-    private const val OPCODE_HEADER = 16
-    private const val GAIN_MAP_FIXED = 76
-    private const val TYPE_BYTE = 1
-    private const val TYPE_SHORT = 3
-    private const val TYPE_LONG = 4
-    private const val TYPE_RATIONAL = 5
-    private const val TYPE_UNDEFINED = 7
-    private const val TYPE_SSHORT = 8
-    private const val TYPE_SLONG = 9
-    private const val TYPE_SRATIONAL = 10
-    private const val TYPE_FLOAT = 11
-    private const val TYPE_DOUBLE = 12
-    private const val TAG_NEW_SUBFILE_TYPE = 254
-    private const val TAG_BITS = 258
-    private const val TAG_COMPRESSION = 259
-    private const val TAG_PHOTOMETRIC = 262
-    private const val TAG_SUB_IFDS = 330
-    private const val TAG_CFA_REPEAT = 33421
-    private const val TAG_CFA_PATTERN = 33422
-    private const val TAG_COLOR_MATRIX_1 = 50721
-    private const val TAG_COLOR_MATRIX_2 = 50722
-    private const val TAG_CAMERA_CALIBRATION_1 = 50723
-    private const val TAG_CAMERA_CALIBRATION_2 = 50724
-    private const val TAG_ILLUMINANT_1 = 50778
-    private const val TAG_ILLUMINANT_2 = 50779
-    private const val TAG_FORWARD_MATRIX_1 = 50964
-    private const val TAG_FORWARD_MATRIX_2 = 50965
-    private const val TAG_OPCODE_LIST_2 = 51009
-    private const val TAG_NOISE_PROFILE = 51041
-    private const val PHOTOMETRIC_CFA = 32803
 }

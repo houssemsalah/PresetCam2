@@ -37,7 +37,7 @@ internal class DngLensFix(private val context: Context, private val diagnostics:
         try {
             if (!isDng(uri)) return
             val sensor = sensorOf(lensId) ?: return
-            open(uri)?.use { file ->
+            withAccess(uri) { file ->
                 if (!isTiff(file.read(MAGIC_BYTES) ?: return)) return
                 val header = file.read(DngSensorPatch.HEADER_BYTES) ?: return
                 val plan = DngSensorPatch.plan(header, sensor)
@@ -95,11 +95,7 @@ internal class DngLensFix(private val context: Context, private val diagnostics:
     }
 
     /** Positional reads and writes on a saved photo, a cache file or a gallery entry. */
-    private class Access(
-        private val reader: FileChannel,
-        private val writer: FileChannel,
-        private val closeable: java.io.Closeable,
-    ) : java.io.Closeable {
+    private class Access(private val reader: FileChannel, private val writer: FileChannel) {
         fun read(max: Int): ByteArray? {
             val size = reader.size()
             if (size <= 0L) return null
@@ -119,28 +115,18 @@ internal class DngLensFix(private val context: Context, private val diagnostics:
             var at = offset
             while (buffer.hasRemaining()) at += writer.write(buffer, at)
         }
-
-        override fun close() = closeable.close()
     }
 
-    private fun open(uri: Uri): Access? = when (uri.scheme) {
+    /** Runs [block] on [uri] opened for reading and writing; null when it can't be opened that way. */
+    private inline fun <T> withAccess(uri: Uri, block: (Access) -> T): T? = when (uri.scheme) {
         ContentResolver.SCHEME_FILE -> uri.path?.let { path ->
-            val file = RandomAccessFile(path, "rw")
-            Access(file.channel, file.channel, file)
+            RandomAccessFile(path, "rw").use { file -> block(Access(file.channel, file.channel)) }
         }
-        ContentResolver.SCHEME_CONTENT -> context.contentResolver.openFileDescriptor(uri, "rw")?.let { pfd ->
+        ContentResolver.SCHEME_CONTENT -> context.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
             // A FileOutputStream made from a descriptor does not truncate the file.
-            val input = FileInputStream(pfd.fileDescriptor)
-            val output = FileOutputStream(pfd.fileDescriptor)
-            Access(
-                input.channel,
-                output.channel,
-                java.io.Closeable {
-                    input.close()
-                    output.close()
-                    pfd.close()
-                },
-            )
+            FileInputStream(pfd.fileDescriptor).use { input ->
+                FileOutputStream(pfd.fileDescriptor).use { output -> block(Access(input.channel, output.channel)) }
+            }
         }
         else -> null
     }
