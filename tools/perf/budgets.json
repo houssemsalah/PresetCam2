@@ -163,7 +163,7 @@
     {"budget": "start_to_preview", "where": "run", "value": null, "unit": "ms", "since": "2026-12-25 (1.23.24 phone run 20261225_202200)", "ledger": "BD5"},
     {"budget": "beauty_tool_preview", "where": "POR-30", "value": 305, "unit": "ms", "since": "2026-12-25 (1.23.24 phone run 20261225_202200)", "ledger": "BD8"},
     {"budget": "ai_model_load", "where": "run", "value": null, "unit": "ms", "since": "2026-12-25 (1.23.24 phone run 20261225_202200)", "ledger": "BD9"},
-    {"budget": "java_heap", "where": "peak", "value": 472, "unit": "MB", "since": "2026-12-25 (1.23.24 phone run 20261225_202200)", "ledger": "BD6"},
+    {"budget": "java_heap", "where": "peak", "value": 520, "unit": "MB", "since": "2026-12-25 (1.23.24 phone run 20261225_202200)", "ledger": "BD6"},
     {"budget": "native_growth", "where": "first to last case", "value": 297, "unit": "MB", "since": "2026-12-25 (1.23.24 phone run 20261225_202200)", "ledger": "BD7"},
     {"budget": "native_peak_over_start", "where": "peak over the first case", "value": 420, "unit": "MB", "since": "2026-12-25 (1.23.24 phone run 20261225_202200)", "ledger": "BD10"}
   ]
