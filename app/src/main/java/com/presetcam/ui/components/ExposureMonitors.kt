@@ -23,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -163,9 +162,9 @@ fun BoxScope.ExposureMonitorLayer(
     val currentSettings by rememberUpdatedState(settings)
     val currentTurn by rememberUpdatedState(turn)
     val currentSample by rememberUpdatedState(sample)
-    LaunchedEffect(needsPixels) {
+    StartedEffect(needsPixels) {
         frame = null
-        if (!needsPixels) return@LaunchedEffect
+        if (!needsPixels) return@StartedEffect
         while (true) {
             val bitmap = currentSample()
             if (bitmap != null) {

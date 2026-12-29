@@ -53,15 +53,6 @@ internal class DevelopGpu private constructor(
     private var blurRgbV = 0
     private var main = 0
 
-    /**
-     * [main] compiled without Dehaze's stage and its per-pixel reads (five texture reads and a
-     * power), used whenever Dehaze is 0: at 0 that stage is skipped and its reads go unused, but the
-     * full program still pays for them on every pixel. Linked on first use.
-     */
-    private var mainNoDehaze = 0
-
-    /** True while [withMain] has swapped in a diagnosis variant, which must then be what draws. */
-    private var variantActive = false
     private var vao = 0
     private var fbo = 0
 
@@ -179,12 +170,10 @@ internal class DevelopGpu private constructor(
         // Pass 4: the kernel.
         attach(outTex)
         GLES30.glViewport(0, 0, coreWidth, coreHeight)
-        val kernel = if (u.dehaze == 0f && !variantActive) {
-            if (mainNoDehaze == 0) mainNoDehaze = link(DevelopShaders.mainWithout("NO_DEHAZE"))
-            mainNoDehaze
-        } else {
-            main
-        }
+        // One kernel for every setting. A copy compiled without Dehaze's reads for Dehaze at 0 was
+        // tried in 1.23.28 and dropped: on the emulator's GLSL translator it put the grading case
+        // 16 levels off the CPU reference and failed the GPU self-check, to save five texture reads.
+        val kernel = main
         GLES30.glUseProgram(kernel)
         bind(kernel, "uLin", 0, linTex)
         bind(kernel, "uBlur", 1, blurTex)
@@ -535,12 +524,10 @@ internal class DevelopGpu private constructor(
         val real = main
         val variant = link(fragment)
         main = variant
-        variantActive = true
         return try {
             block()
         } finally {
             main = real
-            variantActive = false
             GLES30.glDeleteProgram(variant)
         }
     }
@@ -587,8 +574,7 @@ internal class DevelopGpu private constructor(
         if (display == EGL14.EGL_NO_DISPLAY) return
         runCatching {
             deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, hazeRgbHTex, hazeRgbTex, outTex, guideTex, hazeTex, edgeTex, skyTex, skinGuardTex, curveTex)
-            listOf(noiseH, noiseV, decode, deblockH, deblockV, blurH, blurV, blurRgbH, blurRgbV, main, mainNoDehaze).filter { it != 0 }.forEach { GLES30.glDeleteProgram(it) }
-            mainNoDehaze = 0
+            listOf(noiseH, noiseV, decode, deblockH, deblockV, blurH, blurV, blurRgbH, blurRgbV, main).filter { it != 0 }.forEach { GLES30.glDeleteProgram(it) }
             if (fbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
             if (vao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
         }

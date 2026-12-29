@@ -1,10 +1,13 @@
 package com.presetcam
 
 import android.Manifest
+import android.app.Activity
+import android.app.Application
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -32,6 +35,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.lifecycleScope
 import com.presetcam.camera.LensFacing
 import com.presetcam.domain.ShootingMode
+import com.presetcam.domain.StopTimings
 import com.presetcam.domain.permission.MicRequest
 import com.presetcam.ui.CameraScreen
 import com.presetcam.ui.CameraViewModel
@@ -134,9 +138,39 @@ class MainActivity : ComponentActivity() {
     private fun skipFirstRunForTests(): Boolean = BuildConfig.DEBUG &&
         android.provider.Settings.Global.getString(contentResolver, "presetcam_skip_first_run") == "1"
 
+    /**
+     * Times each stop of this screen from inside the app (L10): pre-stopped runs before the window
+     * is told to stop and waits for its last frame, post-stopped after onStop. The camera stop test
+     * reads [StopTimings]; the diagnostics log keeps each one for the self-test zip.
+     */
+    private val stopWatch = object : Application.ActivityLifecycleCallbacks {
+        private var stopping = 0L
+
+        override fun onActivityPreStopped(activity: Activity) {
+            stopping = SystemClock.elapsedRealtime()
+        }
+
+        override fun onActivityPostStopped(activity: Activity) {
+            if (stopping == 0L) return
+            val ms = SystemClock.elapsedRealtime() - stopping
+            stopping = 0L
+            StopTimings.record(ms)
+            (application as PresetCamApp).container.diagnostics.event(STOP_TAG, "Window stop $ms ms")
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        registerActivityLifecycleCallbacks(stopWatch)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         savedInstanceState?.let { saved ->
             screen = saved.getString(KEY_SCREEN)?.let { name -> Screen.entries.firstOrNull { it.name == name } } ?: Screen.CAMERA
@@ -502,6 +536,7 @@ class MainActivity : ComponentActivity() {
     }.getOrNull() ?: uri.lastPathSegment
 
     private companion object {
+        const val STOP_TAG = "Lifecycle"
         const val ACTION_EDIT_PHOTO = "com.presetcam.action.EDIT_PHOTO"
         const val ACTION_SELFIE = "com.presetcam.action.SELFIE"
         const val ACTION_VIDEO = "com.presetcam.action.VIDEO"

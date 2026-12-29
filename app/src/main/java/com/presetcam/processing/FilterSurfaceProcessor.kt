@@ -23,8 +23,14 @@ import java.util.concurrent.Executor
  *
  * All callbacks and GL work run on one dedicated thread ([executor]). Filter values are read
  * per frame, so changing them never needs a rebind.
+ *
+ * Beside the viewfinder it draws the small shared copy the camera screen reads ([frames], see
+ * [ViewfinderFrames]), so the screen never has to ask the window for copies of its own.
  */
-class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceProcessor {
+class FilterSurfaceProcessor(
+    private val diagnostics: DiagnosticsLog,
+    private val frames: ViewfinderFrames = ViewfinderFrames(),
+) : SurfaceProcessor {
     private val thread: HandlerThread = HandlerThread("PresetCamGpuFilter").apply { start() }
     private val handler: Handler = Handler(thread.looper)
     val executor: Executor = Executor { command -> handler.post(command) }
@@ -41,6 +47,7 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
     private val outputMatrix = FloatArray(MATRIX_SIZE)
     private var frameIndex: Int = 0
     private var faces: ViewfinderFaces? = null
+    private var analysis: ViewfinderAnalysis? = null
     private var reportedFailure: Boolean = false
 
     private class InputSlot(val texture: Int, val surfaceTexture: SurfaceTexture, val surface: Surface)
@@ -93,8 +100,9 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
         }
         val surface = Surface(surfaceTexture)
         val slot = InputSlot(texture, surfaceTexture, surface)
-        // A new camera stream: the last session's face is not in it.
+        // A new camera stream: the last session's face, and its copies, are not in it.
         faces?.reset()
+        analysis?.reset()
         input = slot
         surfaceTexture.setOnFrameAvailableListener({ drawFrame(slot) }, handler)
         request.provideSurface(surface, executor) {
@@ -125,13 +133,16 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
 
     private fun ensureGl(): FilterProgram {
         program?.let { return it }
-        val core = EglCore(recordable = true)
+        // ES 3 where the driver has it, for the shared copy's read-back that never waits on the GPU.
+        val core = EglCore(recordable = true, preferEs3 = true)
         val pbuffer = core.createPbufferSurface(1, 1)
         core.makeCurrent(pbuffer)
         val created = FilterProgram(external = true)
         egl = core
         placeholder = pbuffer
         program = created
+        analysis = ViewfinderAnalysis(frames, es3 = core.glesVersion >= GLES3)
+        diagnostics.event(TAG, "GPU filter context OpenGL ES ${core.glesVersion}")
         return created
     }
 
@@ -179,6 +190,7 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
             frameIndex = (frameIndex + 1) % SEED_PERIOD
             // Animated grain on moving pictures, like film.
             val seed = frameIndex * SEED_STEP
+            var copied = false
             for ((output, target) in outputs) {
                 val eglSurface = eglSurfaceFor(core, target) ?: continue
                 core.makeCurrent(eglSurface)
@@ -198,6 +210,11 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
                     finder.frame(gl, slot.texture, matrix, target.size.width, target.size.height)
                 } else {
                     null
+                }
+                // The shared copy is drawn from the viewfinder's own output (its transform, look and face).
+                if (!copied && (output.targets and CameraEffect.PREVIEW) != 0) {
+                    copied = true
+                    analysis?.frame(gl, slot.texture, matrix, settings, face)
                 }
                 gl.draw(slot.texture, matrix, settings, seed, target.size.width, target.size.height, peaking && previewOnly, face)
                 core.setPresentationTime(eglSurface, timestamp)
@@ -221,5 +238,6 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
         const val SEED_PERIOD = 997
         const val SEED_STEP = 1.37f
         const val MAX_SILENT_RETRIES = 30
+        const val GLES3 = 3
     }
 }

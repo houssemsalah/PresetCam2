@@ -74,6 +74,8 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.concurrent.futures.await
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.ActualCapture
@@ -376,7 +378,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private var requestedKey: BindKey? = null
     /** The rate the running video session was bound at (null outside video): manual exposure keeps it. */
     private var boundVideoFps: Int? = null
-    private val filterProcessor: FilterSurfaceProcessor by lazy { FilterSurfaceProcessor(diagnostics) }
+    /**
+     * The small copy of the viewfinder the GPU filter makes for the camera screen's readers (histogram,
+     * tracking, Smart Auto...), while the filter runs; [ViewfinderCopier] reads it.
+     */
+    val viewfinderFrames: com.presetcam.processing.ViewfinderFrames = com.presetcam.processing.ViewfinderFrames()
+    private val filterProcessor: FilterSurfaceProcessor by lazy { FilterSurfaceProcessor(diagnostics, viewfinderFrames) }
     private val horizonSensor: HorizonSensor by lazy { HorizonSensor(appContext) { roll -> filterProcessor.setHorizonRoll(roll) } }
     private val photoFilter: PhotoFilter by lazy { PhotoFilter(appContext, diagnostics) }
     @Volatile
@@ -436,6 +443,24 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private var liveOptions: CaptureRequestOptions? = null
     @Volatile private var meteringAllowed: Boolean = false
     private var previewUseCase: Preview? = null
+
+    /**
+     * The lifecycle of the screen whose viewfinder is bound. The engine lives as long as the app,
+     * so without this the Preview it keeps (and [boundSurfaceProvider]) would hold the closed
+     * screen's PreviewView, and through it the destroyed activity, until the next bind
+     * (LeakCanary: AppContainer.cameraEngine -> previewUseCase -> Preview.mSurfaceProvider ->
+     * PreviewView). Main thread.
+     */
+    private var screenLifecycle: Lifecycle? = null
+    private val screenGone = object : LifecycleEventObserver {
+        override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+            if (event != Lifecycle.Event.ON_DESTROY) return
+            source.lifecycle.removeObserver(this)
+            if (screenLifecycle !== source.lifecycle) return
+            screenLifecycle = null
+            forgetScreen()
+        }
+    }
     private val _meteringEpoch = MutableStateFlow(0)
     /** Bumps whenever a session change dropped the metering override. */
     val meteringEpoch: StateFlow<Int> = _meteringEpoch.asStateFlow()
@@ -1216,6 +1241,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             if (bound == null && key.slowMotion && startHighSpeed(key, plan, caps, assistant)) {
                 requestedKey = key
                 boundSurfaceProvider = surfaceProvider
+                watchScreen(lifecycleOwner)
                 return@withLock ApplyResult.Applied
             }
             if (bound == null) {
@@ -1333,6 +1359,28 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             mergeFrames = isPhoto && preset.extension == ExtensionKind.NONE &&
                 ((preset.multiFrame != MultiFrame.OFF && !preset.multiFrame.savesEachFrame) || assistant.hiRes),
         )
+    }
+
+    /** Forgets the viewfinder when [owner] is destroyed, so the engine never outlives the screen's views. Main thread. */
+    private fun watchScreen(owner: LifecycleOwner) {
+        val lifecycle = owner.lifecycle
+        if (screenLifecycle === lifecycle) return
+        screenLifecycle?.removeObserver(screenGone)
+        screenLifecycle = lifecycle
+        lifecycle.addObserver(screenGone)
+    }
+
+    /**
+     * Drops every reference to the destroyed screen's viewfinder: the Preview's surface provider,
+     * the Preview itself and the provider kept for rebinds. The next [apply] rebinds from scratch
+     * with the new screen's PreviewView. CameraX unbinds the use cases itself on the same event.
+     */
+    private fun forgetScreen() {
+        previewUseCase?.surfaceProvider = null
+        previewUseCase = null
+        boundSurfaceProvider = null
+        requestedKey = null
+        diagnostics.event(TAG, "Viewfinder released with its screen")
     }
 
     private fun watchState(owner: LifecycleOwner, target: Camera) {
@@ -1508,6 +1556,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
         camera = boundCamera
         watchState(lifecycleOwner, boundCamera)
+        watchScreen(lifecycleOwner)
         boundKey = key
         boundVideoFps = boundFps.takeIf { key.session.mode == CaptureMode.VIDEO }
         levelHorizon(key.gpuFilter && key.session.mode == CaptureMode.VIDEO && key.recorder.extras.horizonLock)

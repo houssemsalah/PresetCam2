@@ -184,9 +184,9 @@ fun CaptureBlink(key: Long, modifier: Modifier = Modifier) {
 @Composable
 fun PeakingOverlay(active: Boolean, frame: suspend () -> Bitmap?, modifier: Modifier = Modifier) {
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(active) {
+    StartedEffect(active) {
         image = null
-        if (!active) return@LaunchedEffect
+        if (!active) return@StartedEffect
         while (true) {
             val source = frame()
             if (source != null) {

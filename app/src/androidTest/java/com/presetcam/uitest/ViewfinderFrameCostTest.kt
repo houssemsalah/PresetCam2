@@ -7,14 +7,18 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import androidx.camera.view.PreviewView
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.presetcam.MainActivity
+import com.presetcam.PresetCamApp
 import com.presetcam.camera.ViewfinderCopier
+import com.presetcam.ui.CameraViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -162,7 +166,83 @@ class ViewfinderFrameCostTest {
         }
     }
 
+    /**
+     * Supervisor L10: where a look runs on the GPU, the screen's copies come from the small frame
+     * the GPU filter draws beside the viewfinder and reads back a frame late, not from the window.
+     * That copy must show the same picture, framed and turned the same way, as a window copy taken
+     * at once after it (the shared frame has no grain or peaking, so a little more difference is
+     * allowed). Numbers go to the output as "shared-frame".
+     */
+    @Test
+    fun sharedFrameShowsWhatTheWindowShows() = runBlocking<Unit> {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var preview: PreviewView? = null
+            val end = SystemClock.elapsedRealtime() + START_TIMEOUT_MS
+            while (SystemClock.elapsedRealtime() < end) {
+                scenario.onActivity { activity -> preview = findPreview(activity.window.decorView)?.takeIf { it.bitmap != null } }
+                if (preview != null) break
+                SystemClock.sleep(POLL_MS)
+            }
+            val view = requireNotNull(preview) { "The viewfinder never showed a frame" }
+            val app = instrumentation.targetContext.applicationContext as PresetCamApp
+            val frames = app.container.cameraEngine.viewfinderFrames
+            var camera: CameraViewModel? = null
+            scenario.onActivity { activity ->
+                camera = ViewModelProvider(activity, CameraViewModel.factory((activity.application as PresetCamApp).container))[CameraViewModel::class.java]
+            }
+            val vm = requireNotNull(camera)
+            val shared = ViewfinderCopier(view, frames)
+            val window = ViewfinderCopier(view)
+            try {
+                // The first preset whose look runs on the GPU filter (a plain one keeps the window copy).
+                var picked: String? = null
+                for (id in vm.uiState.value.presets.map { it.id }.take(PRESETS_TRIED)) {
+                    instrumentation.runOnMainSync { vm.selectPreset(id) }
+                    SystemClock.sleep(SETTLE_MS)
+                    repeat(WARM_COPIES) {
+                        withContext(Dispatchers.Main) { shared.copy(WIDTH) }?.recycle()
+                        delay(GAP_MS)
+                    }
+                    if (frames.fresh()) {
+                        picked = id
+                        break
+                    }
+                }
+                assertNotNull("No preset ran its look on the GPU filter, so no shared frame was made", picked)
+                val fromShared = requireNotNull(withContext(Dispatchers.Main) { shared.copy(WIDTH) })
+                val fromWindow = requireNotNull(withContext(Dispatchers.Main) { window.copy(WIDTH) })
+                val sameSize = fromShared.width == fromWindow.width && fromShared.height == fromWindow.height
+                val difference = if (sameSize) meanDifference(fromShared, fromWindow) else Double.NaN
+                fun turned(degrees: Float, flip: Boolean): Double {
+                    val m = android.graphics.Matrix().apply { if (flip) postScale(-1f, 1f); postRotate(degrees) }
+                    val t = Bitmap.createBitmap(fromShared, 0, 0, fromShared.width, fromShared.height, m, true)
+                    return meanDifference(Bitmap.createScaledBitmap(t, fromWindow.width, fromWindow.height, true), fromWindow)
+                }
+                val alternatives = if (sameSize && difference <= MAX_SHARED_DIFFERENCE) "" else
+                    "; upside down ${"%.1f".format(turned(180f, false))}, turned 90 ${"%.1f".format(turned(90f, false))}, mirrored ${"%.1f".format(turned(0f, true))}"
+                val text = "preset $picked: shared ${fromShared.width}x${fromShared.height} vs window ${fromWindow.width}x${fromWindow.height}, " +
+                    "mean difference ${"%.2f".format(difference)} of 255$alternatives; " +
+                    "${shared.sharedCopies} shared copies, ${shared.windowRequests} window copies; GPU frame ${frames.lastWidth}x${frames.lastHeight}, " +
+                    "%.2f ms mean, %.2f ms worst on the GL thread, async readback ${frames.asyncReadback}".format(frames.meanMs, frames.worstMs)
+                instrumentation.sendStatus(0, Bundle().apply { putString("shared-frame", text) })
+                println("shared-frame $text")
+                fromShared.recycle()
+                fromWindow.recycle()
+                assertTrue("No copy came from the shared frame: $text", shared.sharedCopies > 0)
+                assertTrue("The shared frame is not the picture the window shows: $text", sameSize && difference <= MAX_SHARED_DIFFERENCE)
+            } finally {
+                shared.close()
+                window.close()
+            }
+        }
+    }
+
     private companion object {
+        const val PRESETS_TRIED = 12
+        const val WARM_COPIES = 8
+
+        /** The shared frame has no grain or peaking, and is a frame older than the window's. */
+        const val MAX_SHARED_DIFFERENCE = 16.0
         const val START_TIMEOUT_MS = 20_000L
         const val POLL_MS = 250L
         const val SETTLE_MS = 2_000L

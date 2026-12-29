@@ -190,6 +190,7 @@ import com.presetcam.ui.components.ShutterButton
 import com.presetcam.ui.components.ShutterHoldState
 import com.presetcam.ui.components.SnapshotButton
 import com.presetcam.ui.components.StackBadge
+import com.presetcam.ui.components.StartedEffect
 import com.presetcam.ui.components.StatusLine
 import com.presetcam.ui.components.TrackingOverlay
 import com.presetcam.ui.components.ZoomPills
@@ -337,7 +338,13 @@ fun CameraScreen(
         }
     }
     // R-043: small viewfinder copies made off the main thread (getBitmap held it for about 118 ms each).
-    val copier = remember(previewView) { com.presetcam.camera.ViewfinderCopier(previewView) }
+    // L10: they come from the GPU filter's shared analysis frame when it runs, else from one window
+    // copy shared by every reader. The loops that read them run only while the screen is started
+    // (StartedEffect), so none is still copying when the screen stops.
+    val copier = remember(previewView) {
+        com.presetcam.camera.ViewfinderCopier(previewView, (context.applicationContext as PresetCamApp).container.cameraEngine.viewfinderFrames)
+    }
+    DisposableEffect(copier) { onDispose { copier.close() } }
 
     // Last frame shown (blurred) while the camera rebinds, so switching presets does not flash black.
     var frozenFrame by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -435,10 +442,10 @@ fun CameraScreen(
     // The looks filmstrip pictures each look on a small copy of what the camera sees, refreshed
     // every few seconds while it is open (and dropped when it closes).
     var lookFrame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    LaunchedEffect(showLooks, streaming) {
+    StartedEffect(showLooks, streaming) {
         if (!showLooks || !streaming) {
             lookFrame = null
-            return@LaunchedEffect
+            return@StartedEffect
         }
         while (true) {
             copier.copy(LOOK_FRAME_WIDTH)?.let { small -> lookFrame = small }
@@ -474,9 +481,9 @@ fun CameraScreen(
         haloPresets.forEach { orbPictures = orbPictures + (it.id to PresetSamples.picture(context, it, PresetSamples.ORB_WIDTH)) }
     }
     // A small copy of the viewfinder feeds the light around the photo and behind the pages.
-    LaunchedEffect(streaming, isRecording, powerPlan.frameSampleScale) {
+    StartedEffect(streaming, isRecording, powerPlan.frameSampleScale) {
         // Nothing extra runs while a video records: every bit of speed goes to the recording.
-        if (!streaming || isRecording) return@LaunchedEffect
+        if (!streaming || isRecording) return@StartedEffect
         while (true) {
             // The first frames after a rebind are often dark while the exposure settles.
             delay(HALO_FIRST_MS)
@@ -494,9 +501,9 @@ fun CameraScreen(
     var histogram by remember { mutableStateOf<Histogram?>(null) }
     // Pro always shows it: its dials are set by it.
     val wantHistogram = assistant.showHistogram || screenMode.isPro
-    LaunchedEffect(wantHistogram, streaming) {
+    StartedEffect(wantHistogram, streaming) {
         histogram = null
-        if (!wantHistogram || !streaming) return@LaunchedEffect
+        if (!wantHistogram || !streaming) return@StartedEffect
         while (true) {
             val frame = copier.copy(HISTOGRAM_SAMPLE_W)
             if (frame != null) {
@@ -550,8 +557,8 @@ fun CameraScreen(
 
     // Smart Auto samples the viewfinder (histogram, subject motion, scene label) about three times a second.
     val autoActive by viewModel.autoActive.collectAsStateWithLifecycle()
-    LaunchedEffect(autoActive, streaming) {
-        if (!autoActive || !streaming) return@LaunchedEffect
+    StartedEffect(autoActive, streaming) {
+        if (!autoActive || !streaming) return@StartedEffect
         while (true) {
             copier.copy(AUTO_FRAME_WIDTH)?.let { frame -> viewModel.onViewfinderFrame(frame) }
             delay(AUTO_SAMPLE_INTERVAL_MS * powerPlan.frameSampleScale)
@@ -586,8 +593,8 @@ fun CameraScreen(
     // While a subject is tracked, follow it at the preview's pace (R 1.23.9): about 30 times a second,
     // each copy only as wide as the tracker reads (160 px), and no fixed sleep on top of the work. It
     // used to copy 320 px and then sleep 100 ms, so the box moved 6 to 8 times a second and lagged.
-    LaunchedEffect(smartTracking != null, streaming) {
-        if (smartTracking == null || !streaming) return@LaunchedEffect
+    StartedEffect(smartTracking != null, streaming) {
+        if (smartTracking == null || !streaming) return@StartedEffect
         while (true) {
             val started = android.os.SystemClock.elapsedRealtime()
             val frame = copier.copy(SMART_TRACK_WIDTH)
@@ -599,8 +606,8 @@ fun CameraScreen(
     }
     // Scene recognition runs about once a second, only where a suggestion could be shown.
     val sceneSampling = smartSettings.sceneSuggestions && smart.canSuggest(smartContext)
-    LaunchedEffect(sceneSampling) {
-        if (!sceneSampling) return@LaunchedEffect
+    StartedEffect(sceneSampling) {
+        if (!sceneSampling) return@StartedEffect
         while (true) {
             delay(SMART_SCENE_INTERVAL_MS)
             copier.copy(SMART_FRAME_WIDTH)?.let { frame -> smart.onSceneFrame(frame) }

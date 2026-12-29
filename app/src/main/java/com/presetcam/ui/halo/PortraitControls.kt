@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,6 +61,7 @@ import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.retouch.RetouchStyle
 import com.presetcam.processing.FaceSpotter
 import com.presetcam.ui.components.RetouchControl
+import com.presetcam.ui.components.StartedEffect
 import com.presetcam.ui.components.ThinSlider
 import com.presetcam.ui.theme.CamColors
 import com.presetcam.ui.theme.HaloType
@@ -278,9 +278,9 @@ private fun GlassCard(modifier: Modifier, content: @Composable () -> Unit) {
 internal fun FaceFrames(active: Boolean, everyMs: Long, frame: suspend () -> Bitmap?, modifier: Modifier = Modifier) {
     var faces by remember { mutableStateOf<List<Rect>>(emptyList()) }
     val sample by rememberUpdatedState(frame)
-    LaunchedEffect(active, everyMs) {
+    StartedEffect(active, everyMs) {
         faces = emptyList()
-        if (!active) return@LaunchedEffect
+        if (!active) return@StartedEffect
         FaceSpotter().use { spotter ->
             while (true) {
                 sample()?.let { faces = spotter.find(it) }
