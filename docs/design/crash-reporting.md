@@ -247,9 +247,9 @@ versions whose system exit records were never read, records trimmed or removed f
 version, and versions dropped whole.
 
 While the zip is packed the dialog keeps the screen on. If the screen timed out, Android would stop
-the app and freeze its process, and the export would wait until the person came back. The emulator
-check found this: its export stopped at 40 KB of 575 KB with every thread asleep and the process
-frozen, because the check's own screen had no keep-screen-on flag.
+the app and could freeze its process once it is no longer in front, and the export would wait until
+the person came back. The camera screen already keeps the screen on; the dialog does it itself so
+that it holds wherever the dialog is shown.
 
 ### 16. Proof that it costs nothing
 

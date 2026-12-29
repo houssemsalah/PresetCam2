@@ -81,7 +81,9 @@ start_app
 adb shell run-as "$PKG" rm -f files/recorder-check.done files/recorder-check.zip files/recorder-check.step
 fault export
 for _ in $(seq 1 120); do
-  done_text=$(adb exec-out run-as "$PKG" cat files/recorder-check.done 2>/dev/null || true)
+  # exec-out joins the phone's error output to the file's text, so the phone's shell drops its
+  # errors itself: before the file exists, this gives nothing instead of "No such file".
+  done_text=$(adb exec-out "run-as $PKG sh -c 'cat files/recorder-check.done 2>/dev/null'" || true)
   [ -n "$done_text" ] && break
   sleep 1
 done
@@ -106,7 +108,8 @@ start_app
 sleep 30
 pid=$(adb shell pidof "$PKG" | tr -d '\r')
 # One string for the phone's shell, so its own quoting reaches run-as whole.
-thread_stats() { adb exec-out "run-as $PKG sh -c 'cat /proc/$pid/stat; for t in /proc/$pid/task/*; do cat \$t/stat; done'" 2>/dev/null; }
+# A thread that ends between the list and its read is left out (its error stays on the phone).
+thread_stats() { adb exec-out "run-as $PKG sh -c 'cat /proc/$pid/stat; for t in /proc/$pid/task/*; do cat \$t/stat 2>/dev/null; done'"; }
 thread_stats > "$OUT/cpu-before.txt"
 sleep 600
 thread_stats > "$OUT/cpu-after.txt"
