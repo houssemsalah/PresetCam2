@@ -559,7 +559,7 @@ class PhotoEditor(
             }
             grid.build()
         }
-        val noise = if (Adjust.needsNoise(step.tool)) measureNoise(bitmap) else null
+        val noise = if (Adjust.needsNoise(step.tool)) noiseProfile(bitmap) else null
         val plan = Adjust.plan(step.tool, step.amount, geometry, analysis, noise)
         // Spec B-49: a region (gradient, oval or tonal range) limits the tool; drawn per band.
         val areaMask = step.area.mask(geometry.photoWidth, geometry.photoHeight)
@@ -607,7 +607,7 @@ class PhotoEditor(
      * where two bands meet. Bands overlap by the filter's context; the sampler skips the rows
      * nearest each band's edges, which the neighbouring band covers.
      */
-    private suspend fun measureNoise(bitmap: Bitmap): NoiseProfile {
+    private suspend fun noiseProfile(bitmap: Bitmap): NoiseProfile {
         val w = bitmap.width
         val h = bitmap.height
         val overlap = Wavelet.CONTEXT + 1
