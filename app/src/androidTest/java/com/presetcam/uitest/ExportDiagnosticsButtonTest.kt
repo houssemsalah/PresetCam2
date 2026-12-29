@@ -73,15 +73,27 @@ class ExportDiagnosticsButtonTest {
         }
     }
 
-    /** Scrolls the settings list until [text] shows. */
-    private fun scrollTo(text: String): UiObject2 {
-        repeat(SCROLLS) {
-            device.findObject(By.text(text))?.let { return it }
-            val x = device.displayWidth / 2
-            device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 4, SWIPE_STEPS)
+    /**
+     * Scrolls the settings list until the row whose text starts with [title] shows. A row merges its
+     * title and summary into one text, so the match is on the start. Slow drags that stop before the
+     * finger lifts, a settle wait per look, and a stop once three looks show the same screen (the end).
+     */
+    private fun scrollTo(title: String): UiObject2 {
+        fun find(): UiObject2? = device.wait(Until.findObject(By.textStartsWith(title)), ROW_SETTLE_MS)
+        val x = device.displayWidth / 2
+        val h = device.displayHeight
+        var last = ""
+        var same = 0
+        for (i in 0 until SCROLLS) {
+            find()?.let { return it }
+            val now = device.findObjects(By.textContains("")).joinToString("|") { it.text.orEmpty() }
+            same = if (now == last) same + 1 else 0
+            if (same >= 3) break
+            last = now
+            device.swipe(x, (h * 0.65).toInt(), x, (h * 0.40).toInt(), SWIPE_STEPS)
             device.waitForIdle()
         }
-        return device.findObject(By.text(text)) ?: error("no '$text' row in Settings")
+        return find() ?: error("no row starting '$title' in Settings")
     }
 
     private companion object {
@@ -90,8 +102,9 @@ class ExportDiagnosticsButtonTest {
         const val SHEET_WAIT_MS = 30_000L
         // In the whole emulator suite the self-test runs before it leave hundreds of MB to pack.
         const val READY_WAIT_MS = 240_000L
-        const val SCROLLS = 40
-        const val SWIPE_STEPS = 20
+        const val SCROLLS = 120
+        const val SWIPE_STEPS = 60
+        const val ROW_SETTLE_MS = 600L
         const val POLL_MS = 250L
         val SHARE_SHEETS = setOf("android", "com.android.intentresolver")
     }
