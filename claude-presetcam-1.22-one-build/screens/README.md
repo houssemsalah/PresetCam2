@@ -5,16 +5,17 @@
 - ok: Camera opens
 Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Panorama, RAW HDR
 - Beauty: label not on screen, set directly
-- capture-beauty: saved 960×1280 in 80364 ms. Message: none
+- capture-beauty: saved 960×1280 in 41721 ms. Message: none
 - ok: Mode Beauty
 - Auto: label not on screen, set directly
-- capture-auto: saved 960×1280 in 60588 ms. Message: none
+- capture-auto: saved 960×1280 in 47946 ms. Message: none
 - ok: Mode Auto
-- capture-photo: saved 960×1280 in 18296 ms. Message: none
+- capture-photo: saved 960×1280 in 18288 ms. Message: none
 - ok: Mode Photo
 - Note: the shutter was not found by the name 'Stop recording' while recording; tapped it by position
 - ok: Mode Video
-- capture-pro: saved 960×1280 in 18111 ms. Message: none
+- Pro: label not on screen, set directly
+- capture-pro: saved 960×1280 in 13798 ms. Message: none
 - ok: Mode Pro
 - Pro video: label not on screen, set directly
 - ok: Mode Pro video
@@ -22,19 +23,18 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Mode Panorama
 - RAW HDR: label not on screen, set directly
 - ok: Mode RAW HDR
-- Warm film: chip not reachable by swiping, set directly
-- capture-look-mono-red-teal: saved 960×1280 in 16239 ms. Message: none
+- capture-look-mono-red-teal: saved 960×1280 in 10124 ms. Message: none
 - ok: Looks panel
 - ok: Front camera
 - ok: Live sensor info
 - ok: Preset editor sheet
 - ok: Settings pages
 - ok: Camera Lab
-- capture-for-editor: saved 960×1280 in 3126 ms. Message: none
+- capture-for-editor: saved 960×1280 in 3395 ms. Message: none
 - Editor from the camera thumbnail: opened with 960x1280
 - ok: Gallery opens from the camera thumbnail, Edit opens the editor
 - ok: Editor opens from Settings
-- Editor: artemis2-crew 1920x2400, faces found by the editor: 0
+- Editor: artemis2-crew 1920x2400, faces found by the editor: 4
 - ok: Editor loads a portrait
 - ok: Portrait tab
 - Smooth (Auto) slider to the right end: 100
@@ -88,16 +88,15 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - ok: Colour slider Saturation
 - ok: Colour sub-sliders appear under a used slider
 - ok: Effects tab
-- Effects / Texture: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
+- Effects / Texture: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0 (1 double tap(s) missed the first time)
 - ok: Effects slider Texture
 - Effects / Clarity: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
 - ok: Effects slider Clarity
-- Effects / Dehaze: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0 (1 double tap(s) missed the first time)
+- Effects / Dehaze: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
 - ok: Effects slider Dehaze
 - Effects / Vignette: drag to the ends +100 -> +100, -100 -> -100; double tap reset to 0; slow 60 dp drag gave -23; reset again 0
 - ok: Effects slider Vignette
-- Effects / Grain: drag to the ends 100 -> 100; double tap reset to 0; slow 60 dp drag gave 0; reset again 0
-- ok: Effects slider Grain
+- FAIL: Effects slider Grain: StaleObjectException: null
 - Vignette used: 4 of 6 sub-sliders show (Midpoint, Feather, Roundness, Highlights, Size, Roughness)
 - ok: Effects sub-sliders appear under a used slider
 - ok: Detail tab
@@ -114,18 +113,18 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Effects Reset: Effects is default again: true
 - ok: Group Reset button
 - AI denoise without a model says: AI denoise needs a 63 MB download. It runs on the phone after that.; models sheet open: true
-- Denoise model downloaded from the app in 17 s
-- AI denoise preview took 148 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 4 min on this phone. It starts when you tap Apply and goes on while you edit
+- Denoise model downloaded from the app in 9 s
+- AI denoise preview took 158 s on the emulator's CPU; note: Heavy noise measured, so AI denoise is set to 100. The whole photo takes about 4 min on this phone. It starts when you tap Apply and goes on while you edit
 - ok: AI tab: download the denoise model and run it
 - Compare mode now SIDE_BY_SIDE, against: Original
 - ok: Compare: before and after, side by side, off
-- Histogram shown: true; shadows clipped 0.08746673, highlights clipped 0.013053922
-- Clipping view on: true, label shown: true
+- Histogram shown: true; shadows clipped 0.08746852, highlights clipped 0.01305571
+- Clipping view on: true, label shown: false
 - ok: Histogram and clipping
 - Long press on the photo shows: no Before label
 - ok: Hold to compare (button and long press on the photo)
-- History: 115 entries (Colour noise 0, Sharpening 75, Exposure +1.25, Vignette -40, Grain 30, Reset Effects), at 114
-- Saved a version, jumped to step 57, restored the version: settings back to 5 changed sliders; versions [Test version]
+- History: 112 entries (Colour noise 0, Sharpening 75, Exposure +1.25, Vignette -40, Grain 30, Reset Effects), at 111
+- Saved a version, jumped to step 56, restored the version: settings back to 5 changed sliders; versions [Test version]
 - ok: History and versions
 - Detail patch while zoomed in: false
 - Detail patch after zooming out: false
@@ -142,7 +141,7 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 - Gallery Edit with PresetCam: editor opened 512x512
 - ok: Gallery Edit with PresetCam
 
-0 step(s) failed.
+1 step(s) failed.
 
 
 ### 001-camera-photo.jpg
@@ -541,25 +540,25 @@ Modes offered on this emulator: Beauty, Auto, Photo, Video, Pro, Pro video, Pano
 
 ![099-editor-slider-texture-end.jpg](099-editor-slider-texture-end.jpg)
 
-### 100-editor-slider-clarity-end.jpg
+### 100-editor-slider-texture-reset-second-try.jpg
 
-![100-editor-slider-clarity-end.jpg](100-editor-slider-clarity-end.jpg)
+![100-editor-slider-texture-reset-second-try.jpg](100-editor-slider-texture-reset-second-try.jpg)
 
-### 101-editor-slider-dehaze-end.jpg
+### 101-editor-slider-clarity-end.jpg
 
-![101-editor-slider-dehaze-end.jpg](101-editor-slider-dehaze-end.jpg)
+![101-editor-slider-clarity-end.jpg](101-editor-slider-clarity-end.jpg)
 
-### 102-editor-slider-dehaze-reset-second-try.jpg
+### 102-editor-slider-dehaze-end.jpg
 
-![102-editor-slider-dehaze-reset-second-try.jpg](102-editor-slider-dehaze-reset-second-try.jpg)
+![102-editor-slider-dehaze-end.jpg](102-editor-slider-dehaze-end.jpg)
 
 ### 103-editor-slider-vignette-end.jpg
 
 ![103-editor-slider-vignette-end.jpg](103-editor-slider-vignette-end.jpg)
 
-### 104-editor-slider-grain-end.jpg
+### 104-FAIL-effects-slider-grain.jpg
 
-![104-editor-slider-grain-end.jpg](104-editor-slider-grain-end.jpg)
+![104-FAIL-effects-slider-grain.jpg](104-FAIL-effects-slider-grain.jpg)
 
 ### 105-editor-effects-children.jpg
 

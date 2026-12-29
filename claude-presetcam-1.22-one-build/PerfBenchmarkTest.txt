@@ -1,0 +1,29 @@
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.PerfBenchmarkTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.PerfBenchmarkTest:
+INSTRUMENTATION_STATUS: test=captureEditAndMemory
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.presetcam.uitest.PerfBenchmarkTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=org.junit.AssumptionViolatedException: speed benchmarks run on the fast build only
+	at org.junit.Assume.assumeTrue(Assume.java:68)
+	at org.junit.Assume.assumeFalse(Assume.java:75)
+	at com.presetcam.uitest.PerfBenchmarkTest.captureEditAndMemory(PerfBenchmarkTest.kt:73)
+
+INSTRUMENTATION_STATUS: stream=
+com.presetcam.uitest.PerfBenchmarkTest:
+INSTRUMENTATION_STATUS: test=captureEditAndMemory
+INSTRUMENTATION_STATUS_CODE: -4
+INSTRUMENTATION_RESULT: stream=
+
+Time: 0.065
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1
