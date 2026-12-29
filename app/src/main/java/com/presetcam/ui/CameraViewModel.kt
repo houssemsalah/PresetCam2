@@ -290,6 +290,26 @@ class CameraViewModel(
 
     private val viewfinder = MutableStateFlow(ViewfinderState())
 
+    // IQ5 / C6: the Moon preset's sunlit exposure saved black photos with no moon in view. The
+    // gate reads the viewfinder and runs Moon in auto exposure until a moon is seen (MoonGate).
+    private val moonGate = com.presetcam.domain.capture.MoonGate()
+    private val moonSunlit = MutableStateFlow(true)
+
+    /** True while the working preset is Moon in photo mode; the screen then samples the viewfinder for the gate. */
+    val moonWatch: StateFlow<Boolean> = edit.map { com.presetcam.domain.capture.MoonGate.watches(it.working) }
+        .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    init {
+        viewModelScope.launch {
+            moonWatch.collect { on ->
+                if (on) {
+                    synchronized(moonGate) { moonGate.reset() }
+                    moonSunlit.value = true
+                }
+            }
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val deviceMotion: Flow<DeviceMotion> = autoOn.flatMapLatest { on ->
         if (on) sceneSensors.motion() else flowOf(DeviceMotion(shake = 0f, steadySeconds = 0f))
@@ -313,11 +333,19 @@ class CameraViewModel(
         synchronized(stabilizer) { stabilizer.update(SmartAuto.decide(signals), android.os.SystemClock.elapsedRealtimeNanos()) }
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, AutoDecision.DEFAULT)
 
-    private val sessionFacts = combine(engine.active, liveContext, forcedCloseUp, burst, autoDecision) { active, live, forced, shots, auto ->
-        SessionFacts(active, live, forced, shots, auto)
+    private val sessionFacts = combine(engine.active, liveContext, forcedCloseUp, burst, combine(autoDecision, moonSunlit, ::Pair)) { active, live, forced, shots, choice ->
+        SessionFacts(active, live, forced, shots, choice.first, choice.second)
     }
 
-    private data class SessionFacts(val active: ActiveSession?, val live: LiveContext, val forced: Boolean, val burst: Int, val auto: AutoDecision)
+    private data class SessionFacts(
+        val active: ActiveSession?,
+        val live: LiveContext,
+        val forced: Boolean,
+        val burst: Int,
+        val auto: AutoDecision,
+        /** False while the Moon preset runs auto exposure because no moon is in view ([MoonGate]). */
+        val moonSunlit: Boolean = true,
+    )
 
     /** The latest viewfinder sample, its frame-to-frame change, and the last scene label. */
     private data class ViewfinderState(
@@ -356,7 +384,10 @@ class CameraViewModel(
                 rawPlusJpeg = caps?.let { it.supportsRaw && it.supportsRawPlusJpeg } ?: true,
             ),
             isModified = stored != null && stored != e.working,
-            plan = caps?.let { ExposurePlanner.plan(e.working.withAuto(facts.auto), it, engine.autoMetering, context) },
+            plan = caps?.let {
+                val shown = com.presetcam.domain.capture.MoonGate.applyTo(e.working.withAuto(facts.auto), facts.moonSunlit)
+                ExposurePlanner.plan(shown, it, engine.autoMetering, context)
+            },
             capabilities = caps,
             assistant = settings,
             active = active,
@@ -399,6 +430,7 @@ class CameraViewModel(
      * bitmap is recycled here.
      */
     suspend fun onViewfinderFrame(frame: Bitmap) {
+        if (moonWatch.value) readMoon(frame)
         if (!autoOn.value) {
             frame.recycle()
             return
@@ -432,6 +464,43 @@ class CameraViewModel(
             label = label,
             samples = state.samples + 1,
         )
+    }
+
+    /**
+     * Feeds the Moon gate one viewfinder frame (not recycled here). A frame counts only once the
+     * camera runs the exposure the gate chose (the sunlit ISO and shutter, or auto exposure), so a
+     * frame from the previous preset or mid-change never decides.
+     */
+    private suspend fun readMoon(frame: Bitmap) {
+        val sunlit = moonSunlit.value
+        val want = uiState.value.plan?.manual
+        val live = if (sunlit) {
+            val got = engine.frameExposure()
+            want != null && got != null &&
+                kotlin.math.abs(got.iso - want.iso) <= want.iso * MOON_EXPOSURE_TOLERANCE &&
+                kotlin.math.abs(got.shutterNanos - want.shutterNanos) <= want.shutterNanos * MOON_EXPOSURE_TOLERANCE
+        } else {
+            want == null && engine.isAutoExposureRunning()
+        }
+        if (!live) return
+        val seen = withContext(Dispatchers.Default) {
+            val w = com.presetcam.domain.capture.MoonView.SAMPLE_WIDTH
+            val h = (w * frame.height / frame.width.coerceAtLeast(1)).coerceAtLeast(1)
+            val small = frame.scale(w, h, filter = true)
+            val pixels = IntArray(w * h)
+            small.getPixels(pixels, 0, w, 0, 0, w, h)
+            if (small !== frame) small.recycle()
+            val luma = FloatArray(pixels.size) { i ->
+                val p = pixels[i]
+                (0.2126f * ((p shr 16) and 0xFF) + 0.7152f * ((p shr 8) and 0xFF) + 0.0722f * (p and 0xFF)) / 255f
+            }
+            if (sunlit) com.presetcam.domain.capture.MoonView.underSunlit(luma, w, h) else com.presetcam.domain.capture.MoonView.underAuto(luma, w, h)
+        }
+        val changed = synchronized(moonGate) { if (moonGate.sunlit == sunlit) moonGate.update(seen) else null } ?: return
+        if (!moonWatch.value) return
+        moonSunlit.value = changed
+        showMessage(if (changed) com.presetcam.domain.capture.MoonGate.SUNLIT_MESSAGE else com.presetcam.domain.capture.MoonGate.AUTO_MESSAGE)
+        diagnostics.event("CameraViewModel", "Moon gate: ${if (changed) "sunlit exposure" else "auto exposure"} ($seen)")
     }
 
     /** Keeps what Smart Auto chose and continues in Photo mode, where everything can be changed by hand. */
@@ -1164,7 +1233,9 @@ class CameraViewModel(
                         delay(ONE_SECOND_MS)
                     }
                     edit.update { it.copy(countdown = null, busy = true) }
-                    capture(plan, settings)
+                    // The plan as it stands when the timer ends: the same preset, with what changed
+                    // during the countdown (the Moon gate's exposure, Smart Auto's choice).
+                    capture(uiState.value.plan?.takeIf { it.preset.id == plan.preset.id } ?: plan, settings)
                     while (pendingPresses.take()) {
                         val next = uiState.value.plan ?: break
                         if (next.preset.mode != CaptureMode.PHOTO) break
@@ -1983,6 +2054,8 @@ class CameraViewModel(
         private const val SELF_TEST_POLL_MS = 100L
         /** A frame within 3 % of the dialled ISO or shutter runs at it (the camera rounds to its own steps). */
         private const val PRO_TOLERANCE = 0.03
+        /** The Moon gate reads a frame only within 3 % of its sunlit ISO and shutter (the camera rounds). */
+        private const val MOON_EXPOSURE_TOLERANCE = 0.03
         private const val PRO_FOCUS_TOLERANCE = 0.25f
         private const val PRO_WAIT_MS = 5_000L
         private const val PRO_POLL_MS = 5L

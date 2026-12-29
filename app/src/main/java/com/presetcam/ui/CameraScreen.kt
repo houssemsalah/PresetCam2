@@ -548,10 +548,12 @@ fun CameraScreen(
     LaunchedEffect(state.lastCapture) { state.lastCapture?.let { if (multi != null) extrasCtl.offerExposure(it) } }
     DisposableEffect(proVideo) { onDispose { proVideo.setContext(ProVideoContext()) } }
 
-    // Smart Auto samples the viewfinder (histogram, subject motion, scene label) about three times a second.
+    // Smart Auto samples the viewfinder (histogram, subject motion, scene label) about three times a
+    // second; the Moon preset samples it too, to see whether a moon is in view (MoonGate).
     val autoActive by viewModel.autoActive.collectAsStateWithLifecycle()
-    LaunchedEffect(autoActive, streaming) {
-        if (!autoActive || !streaming) return@LaunchedEffect
+    val moonWatch by viewModel.moonWatch.collectAsStateWithLifecycle()
+    LaunchedEffect(autoActive, moonWatch, streaming) {
+        if (!(autoActive || moonWatch) || !streaming) return@LaunchedEffect
         while (true) {
             copier.copy(AUTO_FRAME_WIDTH)?.let { frame -> viewModel.onViewfinderFrame(frame) }
             delay(AUTO_SAMPLE_INTERVAL_MS * powerPlan.frameSampleScale)

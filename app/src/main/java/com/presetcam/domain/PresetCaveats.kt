@@ -16,7 +16,7 @@ object PresetCaveats {
 
     fun of(preset: CameraPreset, caps: CameraCapabilities?): List<String> = buildList {
         if (preset.id == MOON_ID) {
-            add("Exposure is set for the sunlit moon, so the sky and any foreground go dark. An underexposure warning here is expected.")
+            add("Exposure is set for the sunlit moon, so the sky and any foreground go dark. With no moon in view, Moon takes a normal photo.")
         }
         val shutter = preset.exposure.shutterNanos
         if (shutter != null && !preset.onTripod && preset.mode == CaptureMode.PHOTO && preset.zoomRatio >= LONG_LENS_ZOOM && caps != null) {

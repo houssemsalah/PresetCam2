@@ -27,6 +27,9 @@ data class PhotoFacts(
 
 /** The verdicts that are pure rules on measured facts, unit tested on the computer. */
 object Verdicts {
+    /** Below this luma spread (of 255) a dark photo holds nothing at all: a black frame. */
+    const val BLACK_FRAME_STD: Double = 3.0
+
     fun photo(what: String, f: PhotoFacts, failSeverity: Severity): Judgement {
         val problems = mutableListOf<String>()
         val remarks = mutableListOf<String>()
@@ -59,8 +62,15 @@ object Verdicts {
             metrics["clip_high_pct"] = s.clipHigh * 100
             metrics["clip_low_pct"] = s.clipLow * 100
             when {
+                // IQ5: Moon now takes a normal photo when nothing bright is in view (MoonGate), so a
+                // flat black frame means the check failed. A bright subject on black (the moon on
+                // the night sky) still has contrast and stays dark by design.
+                s.meanLuma < 6 && f.brightSubjectExposure != null && s.stdLuma < BLACK_FRAME_STD -> {
+                    problems += "Saved black: nothing bright was in view, so ${f.brightSubjectExposure} should have given way to a normal exposure"
+                    flag(CaseStatus.WARN, Severity.P1)
+                }
                 s.meanLuma < 6 && f.brightSubjectExposure != null ->
-                    remarks += "Dark as expected: ${f.brightSubjectExposure} is set for a bright subject, so a normal room comes out nearly black"
+                    remarks += "Dark around a bright subject, as ${f.brightSubjectExposure} intends"
                 s.meanLuma < 6 -> { problems += "The photo is almost black"; flag(CaseStatus.FAIL, failSeverity) }
                 s.meanLuma > 250 -> { problems += "The photo is almost white"; flag(CaseStatus.FAIL, failSeverity) }
                 s.meanLuma < 30 -> { remarks += "The photo is dark; fine if the phone faced a dark scene" }
