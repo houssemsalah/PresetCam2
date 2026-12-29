@@ -112,14 +112,15 @@ jobs:
             echo "$path: comparing with $n earlier version(s)"
             configs=()
             if [ "$kind" = detekt ]; then
-              # A rule turned on in this commit (off in every earlier detekt.yml) may bring its findings once.
-              cfg="$RUNNER_TEMP/history-detekt-config"
-              m=$(tools/ci/file-versions.sh config/detekt/detekt.yml "$cfg")
-              # file-versions.sh lists every commit that changed the file, this one included: the
-              # rule must have been off before this commit, so this commit's own version is left out.
-              if [ -f "$cfg/$(git rev-parse HEAD).yml" ]; then rm "$cfg/$(git rev-parse HEAD).yml"; m=$((m - 1)); fi
-              echo "config/detekt/detekt.yml: $m earlier version(s)"
-              configs=(--config config/detekt/detekt.yml --earlier-configs $(find "$cfg" -type f | sort))
+              # Each earlier baseline is judged with the detekt.yml of its own commit, so the findings of
+              # a rule that was off and is turned on may enter once and then only shrink.
+              cfg="$RUNNER_TEMP/history-detekt-config"; mkdir -p "$cfg"
+              for f in "$out"/*.xml; do
+                [ -e "$f" ] || continue
+                sha=$(basename "$f" .xml)
+                git show "$sha:config/detekt/detekt.yml" > "$cfg/$sha.yml" 2>/dev/null || : > "$cfg/$sha.yml"
+              done
+              configs=(--config config/detekt/detekt.yml --paired-configs "$cfg")
             fi
             python3 -I tools/static/check_baselines.py --kind "$kind" "$path" $(find "$out" -type f | sort) "${configs[@]}"
           done

@@ -8,13 +8,17 @@ removed once (because the code was fixed) can never come back, and nothing new c
 
     check_baselines.py --kind lint   app/lint-baseline.xml     earlier/*.xml
     check_baselines.py --kind detekt config/detekt/baseline.xml earlier/*.xml \
-        [--config config/detekt/detekt.yml --earlier-configs earlier-configs/*.yml]
+        [--config config/detekt/detekt.yml --paired-configs earlier-configs/]
 
-One exception, for detekt only: when a rule is turned on that every earlier version of detekt.yml
-had off, the findings it brings may enter the baseline in that commit (they were in the code before;
-the rule only starts looking now). From the next commit on, that rule's entries may only shrink like
-the rest. A rule is "off before" only if every earlier config says `active: false` for it; a rule an
-earlier config does not name counts as on (detekt's default for most rules), so no entry slips in.
+One exception, for detekt only: when a rule is turned on that was off in every earlier version, the
+findings it brings may enter the baseline (they were in the code before; the rule only starts
+looking now). To make that hold on every later commit too, each earlier baseline is read with the
+detekt.yml of the same commit (`--paired-configs DIR`: `DIR/<name of the baseline file>.yml`, empty
+when that commit had none): a rule's entries are compared only with the baseline versions whose
+config had the rule on. While no earlier version had it on, its entries are accepted if it is on now
+(the commit that turns it on); once one version had it on, they may only shrink from that version.
+A rule is "off" in a config only where it says `active: false`; a rule a config does not name
+counts as on (detekt's default for most rules), so no entry slips in.
 
 Exit 0 when the current baseline is within every earlier version, 1 when it is not or a file
 cannot be read. With no earlier versions the current file is the first one and is accepted.
@@ -119,13 +123,35 @@ def allowed(earlier: list[Counter[Key]]) -> Counter[Key]:
     return result
 
 
-def problems(current: Counter[Key], earlier: list[Counter[Key]], seeding: set[str] | None = None) -> list[str]:
+def problems(current: Counter[Key], earlier: list[Counter[Key]], seeding: set[str] | None = None,
+             rules_now: dict[str, bool] | None = None, earlier_rules: list[dict[str, bool]] | None = None) -> list[str]:
+    """Entries over what every earlier version allows. With EARLIER_RULES (the config of each
+    earlier version, same order), a rule's entries count only the versions that had the rule on."""
     if not earlier:
         return []
     limit = allowed(earlier)
+    per_rule: dict[str, Counter[Key] | None] = {}
     out = []
     for key, count in sorted(current.items()):
         if seeding and rule_of(key) in seeding:
+            continue
+        if earlier_rules is not None and rules_now is not None:
+            rule = rule_of(key)
+            if rule not in per_rule:
+                on = [v for v, cfg in zip(earlier, earlier_rules) if cfg.get(rule) is not False]
+                if on:
+                    per_rule[rule] = allowed(on)
+                elif rules_now.get(rule) is True:
+                    per_rule[rule] = None  # turned on now: its entries come in once
+                else:
+                    per_rule[rule] = limit
+            rule_limit = per_rule[rule]
+            if rule_limit is None:
+                continue
+            if count > rule_limit[key]:
+                extra = count - rule_limit[key]
+                where = " | ".join(part for part in key if part)
+                out.append(f"{extra} entr{'y' if extra == 1 else 'ies'} not in every earlier version: {where}")
             continue
         if count > limit[key]:
             extra = count - limit[key]
@@ -140,16 +166,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("current", type=Path)
     parser.add_argument("earlier", type=Path, nargs="*")
     parser.add_argument("--config", type=Path, help="detekt.yml now (detekt only)")
-    parser.add_argument("--earlier-configs", type=Path, nargs="*", default=[], help="every earlier detekt.yml")
+    parser.add_argument("--earlier-configs", type=Path, nargs="*", default=[],
+                        help="every earlier detekt.yml, unpaired (a rule off in all of them may seed once)")
+    parser.add_argument("--paired-configs", type=Path,
+                        help="folder with the detekt.yml of each earlier baseline's commit, named after it")
     args = parser.parse_args(argv)
     read = READERS[args.kind]
     try:
         current = read(args.current)
         earlier = [read(p) for p in args.earlier]
         seeding: set[str] = set()
+        rules_now: dict[str, bool] | None = None
+        earlier_rules: list[dict[str, bool]] | None = None
         if args.kind == "detekt" and args.config:
-            seeding = newly_on(detekt_rules(args.config.read_text(encoding="utf-8")),
-                               [detekt_rules(p.read_text(encoding="utf-8")) for p in args.earlier_configs])
+            rules_now = detekt_rules(args.config.read_text(encoding="utf-8"))
+            if args.paired_configs is not None:
+                earlier_rules = []
+                for p in args.earlier:
+                    cfg = args.paired_configs / (p.stem + ".yml")
+                    if not cfg.is_file():
+                        raise ValueError(f"{cfg}: no detekt.yml for the earlier baseline {p.name}")
+                    earlier_rules.append(detekt_rules(cfg.read_text(encoding="utf-8")))
+                seeding = {r for r, on in rules_now.items() if on and earlier_rules
+                           and all(c.get(r) is False for c in earlier_rules)}
+            else:
+                seeding = newly_on(rules_now, [detekt_rules(p.read_text(encoding="utf-8")) for p in args.earlier_configs])
     except (OSError, ET.ParseError, ValueError) as e:
         print(f"::error title=Baseline unreadable::{e}")
         return 1
@@ -157,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         n = sum(c for k, c in current.items() if rule_of(k) == rule)
         print(f"::notice title=detekt rule turned on::{rule} is on in this commit and was off in every earlier "
               f"detekt.yml: its {n} baseline entries are accepted once, and may only shrink from the next commit on")
-    found = problems(current, earlier, seeding)
+    found = problems(current, earlier, seeding, rules_now if earlier_rules is not None else None, earlier_rules)
     total = sum(current.values())
     if found:
         for line in found:

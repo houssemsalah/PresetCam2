@@ -66,8 +66,13 @@ the phone runs out of memory (1.23.24: native memory grew 420 MB over one self-t
   is on (since Dec 28, supervisor's review): its 841 findings were all functions reading a constant
   declared lower in the same object, which runs correctly, so they go in the baseline rather than
   the rule being off; any new one fails. A baseline may only shrink, with one exception the check
-  enforces: findings of a rule that every earlier version of `detekt.yml` had explicitly off may
-  enter it in the commit that turns the rule on (`check_baselines.py --config --earlier-configs`).
+  enforces: findings of a rule that was explicitly off in every earlier version may enter it when
+  the rule is turned on. Each earlier baseline is read with the `detekt.yml` of its own commit
+  (`check_baselines.py --config --paired-configs`), and a rule's entries are compared only with the
+  versions that had the rule on: the commit that turns it on brings its findings in, every later
+  commit may only shrink them, and turning the rule off and on again brings nothing more. (The first
+  version compared with every earlier config without pairing them, so the commit after the one
+  that turned the rule on failed: run 52415359195.)
   When detekt finds new findings, `run-detekt.sh` prints their baseline ids (`NEW-BASELINE-ID`) for
   that one case; any other new finding is fixed in the code.
   Maven Central refused CI downloads (HTTP 429), so the script falls back to Google's mirror of

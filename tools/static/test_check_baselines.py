@@ -44,6 +44,7 @@ class Baselines(unittest.TestCase):
 
     def file(self, name: str, text: str) -> str:
         p = self.dir / name
+        p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
         return str(p)
 
@@ -129,6 +130,52 @@ class RuleTurnedOn(Baselines):
     def test_a_rule_still_off_cannot_take_entries(self) -> None:
         self.assertEqual(1, self.run_detekt([MAGIC, PUBD], [[MAGIC]], OFF, [OFF]))
 
+
+
+class RuleTurnedOnPaired(Baselines):
+    """Each earlier baseline read with the detekt.yml of its own commit, so the one-time entries of a
+    rule turned on stay accepted on every later commit, and still may only shrink."""
+
+    def run_paired(self, current: list[str], history: list[tuple[list[str], str]], config: str) -> int:
+        cur = self.file("current.xml", detekt_xml(*current))
+        pairs = Path(self.file("pairs/.keep", ""))
+        old = []
+        for i, (ids, cfg) in enumerate(history):
+            old.append(self.file(f"old/c{i}.xml", detekt_xml(*ids)))
+            self.file(f"pairs/c{i}.yml", cfg)
+        cfg_now = self.file("detekt.yml", config)
+        return cb.main(["--kind", "detekt", cur, *old, "--config", cfg_now, "--paired-configs", str(pairs.parent)])
+
+    def test_the_commit_that_turns_it_on(self) -> None:
+        self.assertEqual(0, self.run_paired([MAGIC, PUBD], [([MAGIC], OFF)], ON))
+
+    def test_the_commit_after_it_still_passes(self) -> None:
+        self.assertEqual(0, self.run_paired([MAGIC, PUBD], [([MAGIC], OFF), ([MAGIC, PUBD], ON)], ON))
+
+    def test_after_it_the_rule_may_not_gain_entries(self) -> None:
+        self.assertEqual(1, self.run_paired([MAGIC, PUBD, PUBD + "2"], [([MAGIC], OFF), ([MAGIC, PUBD], ON)], ON))
+
+    def test_a_paid_off_entry_cannot_come_back(self) -> None:
+        history = [([MAGIC], OFF), ([MAGIC, PUBD, PUBD + "2"], ON), ([MAGIC, PUBD], ON)]
+        self.assertEqual(1, self.run_paired([MAGIC, PUBD, PUBD + "2"], history, ON))
+
+    def test_turned_off_and_on_again_cannot_bring_more(self) -> None:
+        history = [([MAGIC], OFF), ([MAGIC, PUBD], ON), ([MAGIC], OFF)]
+        self.assertEqual(1, self.run_paired([MAGIC, PUBD, PUBD + "2"], history, ON))
+
+    def test_other_rules_still_shrink_against_every_version(self) -> None:
+        self.assertEqual(1, self.run_paired([MAGIC, MAGIC + "2", PUBD], [([MAGIC], OFF), ([MAGIC, PUBD], ON)], ON))
+
+    def test_a_rule_still_off_cannot_take_entries(self) -> None:
+        self.assertEqual(1, self.run_paired([MAGIC, PUBD], [([MAGIC], OFF)], OFF))
+
+    def test_a_missing_paired_config_fails_closed(self) -> None:
+        cur = self.file("current.xml", detekt_xml(MAGIC))
+        old = self.file("old/c0.xml", detekt_xml(MAGIC))
+        Path(self.file("pairs/.keep", ""))
+        cfg = self.file("detekt.yml", ON)
+        self.assertEqual(1, cb.main(["--kind", "detekt", cur, old, "--config", cfg, "--paired-configs",
+                                     str(Path(cfg).parent / "pairs")]))
 
 if __name__ == "__main__":
     unittest.main()
