@@ -102,6 +102,7 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
     val smartCamera = remember(context) { (context.applicationContext as PresetCamApp).container.smartCamera }
     val smartSettings by smartCamera.settings.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
+    var exportingDiagnostics by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
     var confirmResetPresets by remember { mutableStateOf(false) }
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -687,10 +688,22 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                     }
                 }
             }
-            settingsGroup("Diagnostics", key = "diagnostics", rows = 10) { index ->
+            settingsGroup("Diagnostics", key = "diagnostics", rows = 11) { index ->
                 val lab = remember(context) { com.presetcam.data.LabFlags(context) }
-                // Row 0 is the full self-test and row 1 the photo self-test; the rows after them keep their old numbers.
-                when (index - 2) {
+                // Row 0 is the full self-test, row 1 the photo self-test and row 2 Export diagnostics;
+                // the rows after them keep their old numbers.
+                val row = when {
+                    index < 2 -> index - 2
+                    index == 2 -> EXPORT_DIAGNOSTICS_ROW
+                    else -> index - 3
+                }
+                when (row) {
+                    EXPORT_DIAGNOSTICS_ROW -> {
+                        ActionRow(
+                            "Export diagnostics",
+                            "Every self-test run, crash, freeze and log in one zip, filed by version. Stays on the phone until you share it",
+                        ) { exportingDiagnostics = true }
+                    }
                     -2 -> {
                         ActionRow(
                             "Full self-test",
@@ -818,6 +831,11 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
         )
+    }
+
+    if (exportingDiagnostics) {
+        val recorder = remember(context) { (context.applicationContext as PresetCamApp).container.crashRecorder }
+        com.presetcam.ui.diagnostics.ExportDiagnosticsDialog(recorder) { exportingDiagnostics = false }
     }
 
     if (pendingImport.isNotEmpty()) {
@@ -984,6 +1002,9 @@ private const val LEGALLY_REQUIRED_SOUND = "Required by law in this region: Andr
 private const val JSON_MIME = "application/json"
 
 private const val SHARE_MAX_CHARS = 90_000
+
+/** The Diagnostics group's row for Export diagnostics (the rows after it keep their old numbers). */
+private const val EXPORT_DIAGNOSTICS_ROW = -3
 
 /** Rows of the groups above Shooting, Video and Viewfinder, so the tiles can scroll to them. */
 private const val ASSISTANT_ROWS = 11

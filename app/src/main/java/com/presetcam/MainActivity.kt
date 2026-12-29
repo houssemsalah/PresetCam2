@@ -185,10 +185,13 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             firstRunSeen = if (skipFirstRunForTests()) FirstRun.CURRENT_VERSION else firstRunStore.seenVersionNow()
         }
+        val recorder = (application as PresetCamApp).container.crashRecorder
         setContent {
+            val crashLoop by recorder.crashLoop.collectAsState()
             // The camera stays portrait (its icons turn instead, and captures follow the phone);
             // the gallery follows the phone so a landscape photo fills the screen sideways.
             LaunchedEffect(screen) {
+                recorder.screen(screen.name.lowercase())
                 requestedOrientation = if (screen == Screen.GALLERY) {
                     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
                 } else {
@@ -200,7 +203,9 @@ class MainActivity : ComponentActivity() {
                 // A photo shared or sent to "Edit with" opens the editor without the camera, so it
                 // needs no camera permission. The gallery shows only PresetCam's own photos and the
                 // system picker, and importing reads only the files picked, so neither needs any.
-                if (screen == Screen.EDITOR) {
+                if (crashLoop) {
+                    com.presetcam.ui.diagnostics.CrashLoopScreen(recorder) {}
+                } else if (screen == Screen.EDITOR) {
                     // Crop opens over the editor (whose own state stays as it was) on the whole,
                     // uncropped picture; Apply adds one history step.
                     var cropOpen by rememberSaveable { mutableStateOf(false) }

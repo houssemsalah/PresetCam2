@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: the crash recorder's check starts these faults from adb (shell holds DUMP;
+     no app does), docs/design/crash-reporting.md "Tests". -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="com.presetcam.diagnostics.recorder.DebugFaultsActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Crashes the next starts' main screen while files/recorder-start-crash counts down (crash-loop check). -->
+        <provider
+            android:name="com.presetcam.diagnostics.recorder.DebugStartCrashProvider"
+            android:authorities="${applicationId}.debugstartcrash"
+            android:exported="false" />
+    </application>
+</manifest>

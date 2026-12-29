@@ -43,6 +43,15 @@ android {
         targetSdk = 36
         versionCode = 69
         versionName = "1.23.27"
+        // The crash recorder's check (.github/workflows/recorder.yml) builds the same debug app under
+        // two versions and installs one over the other, to see each crash filed under the version
+        // that had it. Never set for a build that goes to a phone.
+        when (providers.gradleProperty("recorderCheck").orNull) {
+            null -> Unit
+            "a" -> { versionCode = 9001; versionName = "0.0.1-recorder-check-a" }
+            "b" -> { versionCode = 9002; versionName = "0.0.2-recorder-check-b" }
+            else -> error("recorderCheck must be a or b")
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         // The app is used on an S25 Ultra (arm64). The x86, x86_64 and armeabi-v7a copies of

@@ -181,6 +181,7 @@ class FilterSurfaceProcessor(
         if (slot !== input) return
         val core = egl ?: return
         val gl = program ?: return
+        com.presetcam.diagnostics.recorder.CrashRecorder.current?.previewDrawn()
         try {
             placeholder?.let { core.makeCurrent(it) }
             slot.surfaceTexture.updateTexImage()

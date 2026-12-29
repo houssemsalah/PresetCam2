@@ -144,7 +144,7 @@ path, a DNG name and a coordinate and checks the record holds none of them.
 ```
 files/diagnostics/recorder/
   sessions.tsv                   one line per process start (rewritten through a .tmp file)
-  starts.tsv                     marks per start: java (crashed in its first minute), screen, retry
+  starts.bin                     the last 3 starts and each one's fate, under 1 KB (crash-loop check, 11)
   dropped.txt                    versions removed to keep under 20 MB
   seen.txt                       exits already filed
   ring-<session>.bin             64 KB mapped: heartbeat + breadcrumbs (last 8 sessions kept)
@@ -194,15 +194,39 @@ crashes, native crashes, ANRs, freezes, exits, counts and scrubbed log, through
 ### 11. Crash loop: a stopped screen instead of a crash on every start
 
 If the last two starts of this version (not counting this one) each crashed within 60 s of
-starting, by a Java crash (marked `java` in `starts.tsv` by the crash handler, which also puts
-that start in `sessions.tsv` itself so a crash in the first activity is never missed) or by a
-CRASH, CRASH_NATIVE or ANR exit whose summary names that start, the app opens on **Lumora
-stopped** instead of the camera: "Lumora <version> closed twice right after it started. The crash
-records are on this phone; export them to send them, or try again." Two buttons: **Export
-diagnostics** (the same dialog as Settings) and **Try again**. The check runs first on the
-recorder's thread and `MainActivity` waits for it at most 300 ms before its first frame; if it is
-late the camera opens as usual. A start that showed the screen is marked `screen` and skipped by
-the next check unless Try again was tapped (`retry`), so the screen never repeats itself.
+starting, by a Java crash or by a CRASH, CRASH_NATIVE or ANR exit whose summary names that start,
+the app opens on **Lumora stopped** instead of the camera: "Lumora <version> closed twice right
+after it started. The crash records are on this phone; export them to send them, or try again."
+Two buttons: **Export diagnostics** (the same dialog as Settings) and **Try again**.
+
+The check is synchronous and tiny, with no wait on any other thread (supervisor, 04:50 Dec 29: the
+first version held the main thread up to 300 ms on a latch, on every start). `starts.bin` keeps the
+last 3 starts, one line each (session, build code and name, start time, fate letters), a few hundred
+bytes and never over 1 KB, rewritten whole through `.tmp`. Inside `install`, on the main thread,
+the start reads it, adds its own line and decides from the earlier lines alone:
+
+| Letter | Written by | Means |
+|---|---|---|
+| `J` | the crash handler, as the process dies | a Java crash in the start's first minute |
+| `A` | the recorder's thread | the start lived a minute, or the user left it (not a turn of the phone) |
+| `C` / `K` | a later start's recorder thread, from Android's exit records (Android 11+) | an early crash, native crash or ANR / any other end |
+| `S` / `R` | the stopped screen | shown / Try again pressed |
+
+Two earlier starts with `J` or `C` are a loop; one with `A`, or `K` without `J`, ends it. Only
+when a start died in front within its minute with no letter yet (a native crash or ANR the next
+start has not settled) does the check ask Android, on the main thread, for its newest exit records:
+the list alone, no trace stream, and only in that rare case. The answer is written back as `C` or
+`K`. On every start the recorder's thread also settles earlier starts that have no fate yet, so the
+next start reads it from the file. The check's time goes into the version's counts:
+`start_checks`, `start_check_us_total`, `start_check_file_us_max` (the usual path; the emulator
+check fails it over 2 ms), `start_check_asked_us_max`, `start_check_asked_android`, the file path's
+slowest read, write and thread CPU (`start_check_read_us_max`, `_write_`, `_cpu_`), and a
+breadcrumb `start check: 0.42 ms, from starts.bin`. A start that showed the screen is marked `S`
+and skipped by the next check unless Try again was tapped (`R`), so the screen never repeats
+itself. The usual path is kept cheap for a cold process: one 1 KB raw byte read and one write
+(ISO-8859-1, no reader or regular expression), plain loops and Java's own String, Long and
+ArrayList, an Int verdict with no objects, so it loads almost no classes before the app does.
+The ABBA cold-start benchmark after the merge must show no regression.
 `CrashLoopTest` covers it on the JVM; the emulator check plants two start crashes (a debug-only
 provider, not in the release or fast builds) and checks the screen, its export and Try again.
 
@@ -315,7 +339,7 @@ The benchmarks and budgets run as on every push.
 |---|---|
 | `PresetCamApp.kt` | `CrashRecorder.install(this)` first in `onCreate`; AppContainer `val crashRecorder = CrashRecorder.install(...)` (returns the same one); `container.crashRecorder.connect(container.diagnostics)` after `diagnostics.install()` |
 | `DiagnosticsLog.kt` | in `log()`: `breadcrumbs?.invoke(level, tag, message)`; in `clear()`: `onClear?.invoke()` |
-| `MainActivity.kt` | `recorder.awaitStartCheck()` before `setContent`; `recorder.screen(screen.name)` when the screen changes; `if (crashLoop) CrashLoopScreen(recorder) {} else` before the screens |
+| `MainActivity.kt` | `recorder.screen(screen.name)` when the screen changes; `if (crashLoop) CrashLoopScreen(recorder) {} else` before the screens |
 | `SettingsScreen.kt` | the Export diagnostics row and its dialog |
 | `FullTestStore.kt` | the version's records copied into `crashes-and-freezes/` in both exports |
 | `CameraEngine.kt` | `previewOpened()` after bind, `previewClosed()` in `unbindEverything`, `cameraFrame()` in `countFrame`, and `takePhoto` wrapped in `captureStarted()` / `ended(...)` (the one hook of a few lines: a try/finally) |

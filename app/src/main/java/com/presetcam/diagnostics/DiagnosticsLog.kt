@@ -84,9 +84,18 @@ class DiagnosticsLog(context: Context) {
     @Volatile
     var listener: ((DiagLevel, String) -> Unit)? = null
 
+    /** Told of every line as well, for the crash recorder's crash-safe list of recent actions (level, tag, message). */
+    @Volatile
+    var breadcrumbs: ((DiagLevel, String, String) -> Unit)? = null
+
+    /** Run when the user clears the log, so the crash recorder's records go with it. */
+    @Volatile
+    var onClear: (() -> Unit)? = null
+
     private fun log(level: DiagLevel, tag: String, message: String, error: Throwable?) {
         val summary = error?.let { " | ${it.javaClass.name}: ${it.message.orEmpty()}" }.orEmpty()
         listener?.let { l -> runCatching { l(level, "[$tag] $message$summary") } }
+        breadcrumbs?.let { b -> runCatching { b(level, tag, message + summary) } }
         val line = "${stamp()} ${level.name.padEnd(LEVEL_WIDTH)} [$tag] $message$summary"
         when (level) {
             DiagLevel.INFO -> Log.i(tag, message, error)
@@ -171,6 +180,7 @@ class DiagnosticsLog(context: Context) {
             listOf(eventsFile, rotated(eventsFile), errorsFile, rotated(errorsFile), crashFile).forEach { if (it.exists()) it.delete() }
         }
         _counts.value = DiagnosticsCounts()
+        onClear?.let { c -> writer.execute { runCatching { c() } } }
         event(TAG, "Diagnostics log cleared")
     }
 

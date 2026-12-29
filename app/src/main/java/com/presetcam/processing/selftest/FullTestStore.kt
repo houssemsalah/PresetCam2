@@ -112,6 +112,8 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
         File(dir, "results.csv").writeText(FullTestReport.csv(plan, snap))
         File(dir, "run.json").writeText(PRETTY.encodeToString(RunSnapshot.serializer(), snap))
         File(dir, "diagnostics.txt").writeText(diagnostics)
+        // This version's crashes, native crashes, ANRs, freezes and system kills, as the recorder filed them.
+        com.presetcam.diagnostics.recorder.CrashRecorder.current?.copyVersionInto(File(dir, RECORDER_DIR))
         val share = File(context.cacheDir, "share").also { it.mkdirs() }
         share.listFiles { f -> f.name.startsWith(ZIP_PREFIX) }?.forEach { it.delete() }
         val counts = FullTestReport.counts(plan, snap)
@@ -249,7 +251,9 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
                 }
                 val tail = html.substring(at)
                 val end = tail.lastIndexOf("</body>")
-                val log = "<details><summary>App log (diagnostics)</summary><pre>" + escapeHtml(diagnostics.takeLast(LOG_IN_FILE)) + "</pre></details>\n"
+                val log = "<details><summary>App log (diagnostics)</summary><pre>" + escapeHtml(diagnostics.takeLast(LOG_IN_FILE)) + "</pre></details>\n" +
+                    "<details><summary>Crashes, freezes and system kills of this version</summary><pre>" +
+                    escapeHtml(recorderText(File(runDir, RECORDER_DIR))) + "</pre></details>\n"
                 if (end >= 0) {
                     w.write(tail.substring(0, end).toByteArray())
                     w.write(log.toByteArray())
@@ -271,7 +275,8 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
             items.map { Entry(it.caseId, "fullsize/${it.file}", it.size, item = it) }
         val order = plan.mapIndexed { i, tc -> tc.id to i }.toMap()
         val byCase = entries.groupBy { it.case }.toList().sortedBy { order[it.first] ?: Int.MAX_VALUE }
-        val reportFiles = listOf("report.html", "report.md", "results.csv", "run.json", "diagnostics.txt", "photos.html").map { File(runDir, it) }.filter { it.exists() }
+        val reportFiles = listOf("report.html", "report.md", "results.csv", "run.json", "diagnostics.txt", "photos.html").map { File(runDir, it) }.filter { it.exists() } +
+            File(runDir, RECORDER_DIR).walkTopDown().filter { it.isFile }.sortedBy { it.path }.toList()
         val firstRoom = reportFiles.sumOf { it.length() }
         val groups = mutableListOf<MutableList<Pair<String, List<Entry>>>>(mutableListOf())
         var used = firstRoom + textRoom
@@ -304,7 +309,7 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
                     text("cases.md", FullTestReport.markdown(plan, snap, x))
                     text("photos-in-this-part.html", FullTestReport.viewer(plan, snap, x))
                     if (i == 0) reportFiles.forEach { f ->
-                        zip.putNextEntry(ZipEntry(f.name))
+                        zip.putNextEntry(ZipEntry(f.relativeTo(runDir).invariantSeparatorsPath))
                         f.inputStream().use { it.copyTo(zip) }
                         zip.closeEntry()
                     }
@@ -319,6 +324,14 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
             if (ok) written += name
         }
         return ResultsExport(written, items.size, picBytes + origBytes, missing, "Download/$FOLDER", zipped = true)
+    }
+
+    /** The recorder's files for the one-file export: the readme, then each record, newest version's only. */
+    private fun recorderText(dir: File): String {
+        if (!dir.isDirectory) return "(no recorder files: none were recorded)"
+        val files = dir.walkTopDown().filter { it.isFile && it.name != "log.txt" }.sortedBy { if (it.name == "README.txt") "" else it.path }.toList()
+        val text = files.joinToString("\n") { f -> "=== ${f.relativeTo(dir).invariantSeparatorsPath}\n" + f.readText() }
+        return if (text.length > LOG_IN_FILE) text.take(LOG_IN_FILE) + "\n(cut here: the zip export has every record)" else text
     }
 
     private fun base64(input: java.io.InputStream, out: java.io.OutputStream) {
@@ -378,5 +391,6 @@ class FullTestStore(private val context: Context) : com.presetcam.domain.selftes
 }
 
 private const val LOG_IN_FILE = 400_000
+private const val RECORDER_DIR = "crashes-and-freezes"
 
 private fun escapeHtml(t: String): String = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
