@@ -23,6 +23,9 @@ dump() {
   code=$?
   [ "$code" -eq 0 ] && return
   echo "::group::[recorder-check] what the phone said (exit $code)"
+  echo "adb: $(adb get-state 2>&1); devices: $(adb devices 2>&1 | tr '\n' ' ')"
+  # The dump never stops on a failed command: with set -e, a pidof that finds nothing would end it.
+  set +e
   p=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
   echo "pid: ${p:-(not running)}"
   adb exec-out "run-as $PKG sh -c 'ls -la files files/diagnostics/recorder; echo --- step; cat files/recorder-check.step; echo --- stacks; cat files/recorder-check.stacks' 2>&1" || true
@@ -52,14 +55,23 @@ adb shell wm dismiss-keyguard || true
 adb shell settings put global presetcam_skip_first_run 1 || true
 adb logcat -c || true
 
-running() { [ -n "$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ]; }
+# adb can lose the emulator for a moment after a native crash's tombstone; that is not "the app is
+# not running", so wait for the device (logged) before asking.
+device_back() {
+  [ "$(adb get-state 2>/dev/null)" = device ] && return 0
+  log "adb lost the emulator; waiting for it"
+  timeout 90 adb wait-for-device >/dev/null 2>&1 || true
+  adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' >/dev/null 2>&1 || true
+  [ "$(adb get-state 2>/dev/null)" = device ]
+}
+running() { device_back || { log "the emulator did not come back"; exit 1; }; [ -n "$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ]; }
 start_app() {
   adb shell am start -W -n "$PKG/com.presetcam.MainActivity" >/dev/null
   # The recorder files the earlier processes' exits after the first preview frame or 5 s.
   sleep 10
   running || { log "the app is not running after its start"; exit 1; }
 }
-pid_now() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r'; }
+pid_now() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true; }
 fault() {
   FAULT_PID=$(pid_now)
   log "fault: $1 (process ${FAULT_PID:-none})"
