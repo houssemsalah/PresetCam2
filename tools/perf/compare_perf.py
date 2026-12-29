@@ -309,25 +309,31 @@ def _noisy_but_bounded(pairs: list[tuple[dict[str, Any], dict[str, Any]]], kind:
     its start tolerance. For each pair, the upper bound on the slowdown (shift_upper) over the base
     round's median; the measure is cleared only when no pair's bound passes the start tolerance and
     the absolute floor. Each pair is its own ABBA neighbour, so a base round that ran slow (making
-    this build look fast) never clears a slow round of this build: the largest bound decides.
-    Returns (cleared, a note with the largest bound)."""
-    worst_rel, worst_abs = float("-inf"), float("-inf")
+    this build look fast) never clears a slow round of this build: with two pairs the largest bound
+    decides. Two pairs that are not cleared ask for a third (undecided, below): one base round that
+    ran fast makes this build look slow just as one that ran slow hides a slowdown (run 52555312182:
+    base rounds 4219 and 3381 ms, this build 3940 and 3953 ms). With three pairs the middle bound
+    decides, so two of the three must clear, the same majority that judges a slowdown.
+    Returns (cleared, a note with the deciding bound)."""
+    bounds: list[tuple[float, float]] = []
     for cur, ref in pairs:
         c, r = _values(cur), _values(ref)
         up = shift_upper(c, r)
         if up is None or not r:
             return False, ""
         base_median = statistics.median(r)
-        rel = up / base_median if base_median else float("inf")
-        if rel > worst_rel:
-            worst_rel, worst_abs = rel, up
+        bounds.append((up / base_median if base_median else float("inf"), up))
+    bounds.sort(reverse=True)
+    three = len(bounds) >= 3
+    rel, absolute = bounds[1] if three else bounds[0]
     start = kind["tolerance"]
-    cleared = not (worst_rel > start and worst_abs > kind["floor"])
-    if worst_rel == float("inf"):
+    cleared = not (rel > start and absolute > kind["floor"])
+    if rel == float("inf"):
         bound = "unbounded (too few runs)"
     else:
-        bound = f"{worst_rel * 100:+.1f} % ({worst_abs:+.4g} {kind['floor_unit']}".rstrip() + ")"
-    return cleared, f"slower by at most {bound} at {UPPER_RISK * 100:g} % risk, pair by pair"
+        bound = f"{rel * 100:+.1f} % ({absolute:+.4g} {kind['floor_unit']}".rstrip() + ")"
+    how = f"in 2 of {len(bounds)} pairs" if three else "pair by pair"
+    return cleared, f"slower by at most {bound} at {UPPER_RISK * 100:g} % risk, {how}"
 
 
 def _tolerance(kind: dict[str, Any], spreads: list[float], fixed: bool,
@@ -493,9 +499,13 @@ def _judge_same_machine(name: str, pairs: list[tuple[dict[str, Any], dict[str, A
         why = f"its noise ({said:.0f} %) is over twice its start tolerance (2 x {kind['tolerance'] * 100:.0f} %)"
         cleared, bound = _noisy_but_bounded(pairs, kind)
         if not cleared:
-            return Verdict(name, "noisy", m["median"], b1["median"], change, tolerance,
-                           note + f"; too noisy to judge: {why}" + (f", and it may be {bound}" if bound else ""),
-                           base_gap=unsteady)
+            # Two pairs not cleared: a third pair decides (the jobs run it when needs-third lists this).
+            third = len(pairs) < 3
+            v = Verdict(name, "noisy", m["median"], b1["median"], change, tolerance,
+                        note + f"; too noisy to judge: {why}" + (f", and it may be {bound}" if bound else "")
+                        + ("; a third pair decides" if third else ""), base_gap=unsteady)
+            v.undecided = third
+            return v
         # Noisy, but even its worst case is inside the start tolerance: it cannot hide a slowdown.
         note += f"; noisy ({why}), but {bound}, inside the start tolerance {kind['tolerance'] * 100:.0f} %"
         v = _verdict(name, False, change, floor_delta, m["median"], b1["median"], kind["tolerance"], kind, note, accepted)

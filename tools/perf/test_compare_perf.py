@@ -376,6 +376,68 @@ class NoisyButBounded(Quiet):
         self.assertEqual("ok", v["jvm.noisy"].status, v["jvm.noisy"].note)
 
 
+class NoisyAsksForAThirdPair(Quiet):
+    """L12 follow-up: run 52555312182 (4a0af40 against 41f7794) failed plain_shutter_to_saved as too
+    noisy, bound +23.4 %, from one fast base round: base 4219 and 3381 ms, this build 3940 and 3953 ms.
+    Two pairs that are not cleared now ask for a third; with three, two must clear. These are the
+    run's own samples, from its perf-device log."""
+
+    SHUTTER = {
+        "this1": [4288.0, 3930.0, 4022.0, 3795.0, 3940.0],
+        "this2": [4171.0, 3953.0, 3851.0, 4027.0, 3820.0],
+        "base1": [4060.0, 3761.0, 4219.0, 4765.0, 4255.0],
+        "base2": [3934.0, 3823.0, 3356.0, 3323.0, 3381.0],
+    }
+    NAME = "device.plain_shutter_to_saved_ms"
+
+    def judge(self, data: dict[str, list[float]], third: tuple[list[float], list[float]] | None = None) -> cp.Verdict:
+        r = NoisyButBounded.round
+        args = [r(self.NAME, data["this1"]), [], r(self.NAME, data["this2"]), {},
+                r(self.NAME, data["base1"], "e" * 40), r(self.NAME, data["base2"])]
+        if third is not None:
+            args += [r(self.NAME, third[0]), r(self.NAME, third[1])]
+        return {v.name: v for v in cp.judge(*args)}[self.NAME]
+
+    def test_two_pairs_not_cleared_ask_for_a_third(self) -> None:
+        v = self.judge(self.SHUTTER)
+        self.assertEqual("noisy", v.status, v.note)
+        self.assertTrue(v.undecided)
+        self.assertIn("a third pair decides", v.note)
+
+    def test_needs_third_lists_it(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for key in ("this1", "this2", "base1", "base2"):
+                f = Path(d, key + ".json")
+                f.write_text(json.dumps(NoisyButBounded.round(self.NAME, self.SHUTTER[key])))
+                paths.append(f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                cp.needs_third(paths, release=False)
+            self.assertEqual(self.NAME, out.getvalue().strip())
+
+    def test_a_third_pair_at_the_usual_level_clears_it(self) -> None:
+        # The base back near its first round, this build as steady as in its own two rounds.
+        third = ([3990.0, 3870.0, 4105.0, 3925.0, 3960.0], [4110.0, 3980.0, 4240.0, 4020.0, 4150.0])
+        v = self.judge(self.SHUTTER, third)
+        self.assertNotIn(v.status, ("slower", "noisy"), v.note)
+        self.assertFalse(v.undecided)
+        self.assertIn("in 2 of 3 pairs", v.note)
+
+    def test_two_slow_pairs_of_three_still_fail(self) -> None:
+        # This build 25 % slower in its second and third rounds: the middle bound is over 15 %.
+        slow = dict(self.SHUTTER, this2=[x * 1.25 for x in self.SHUTTER["this2"]])
+        third = ([x * 1.25 for x in self.SHUTTER["this1"]], self.SHUTTER["base1"])
+        v = self.judge(slow, third)
+        self.assertIn(v.status, ("slower", "noisy"), v.note)
+        self.assertFalse(v.undecided)
+
+    def test_one_slow_round_of_three_is_not_a_slowdown_but_two_pairs_never_clear_it(self) -> None:
+        # Two pairs: a slow round of this build is never cleared by them alone (the L12 guard holds).
+        slow = dict(self.SHUTTER, this2=[x * 1.4 for x in self.SHUTTER["this2"]])
+        self.assertEqual("noisy", self.judge(slow).status)
+
+
 class ThirdPairAndRelease(Quiet):
     """L9: a third pair decides when the first two disagree; the last release has a fixed limit."""
 

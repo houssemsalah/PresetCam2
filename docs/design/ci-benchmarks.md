@@ -140,7 +140,13 @@ and start-up benchmarks on every build that flag any build slower than the last.
   +6.2 % (super resolution, under 8 %) and +1.5 % (slider, under 15 %); 10 % slower super
   resolution runs, or 20 % slower slider runs, still fail. In the fallback (results of other
   jobs, medians only) the bound is the larger of the two rounds' changes plus 4 x the median
-  spread. A base whose own rounds are further apart than the start tolerance is flagged with a
+  spread. A noisy measure that two pairs do not clear asks for a **third pair** (as two pairs that
+  disagree do), and with three the middle bound decides, so two of the three must clear: one base
+  round that ran fast makes this build look slow just as one that ran slow hides a slowdown. Run
+  52555312182 failed plain shutter-to-saved this way: base rounds 4219 and 3381 ms (22 % apart),
+  this build 3940 and 3953 ms, bound +23.4 % from the fast base round alone. Two pairs never clear
+  a slow round on their own, and two slow pairs of three still fail.
+  A base whose own rounds are further apart than the start tolerance is flagged with a
   warning ("Benchmark base unsteady") and in the report's note, so an unsteady base is in the
   open even when the verdict passes. Start and floor: JVM 8 % and 5 ms, device times 15 % and 50 ms, memory
   15 % and 10 MB, error count 0 (never noisy). Over half the tolerance is a warning. A measure that
