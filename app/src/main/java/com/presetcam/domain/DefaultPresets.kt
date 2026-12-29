@@ -658,14 +658,18 @@ object DefaultPresets {
         options = PresetOptions(ultraHdrPriority = UltraHdrPriority.LENS),
     )
 
-    /** Snow and beach: auto exposure turns white scenes grey, so +⅔ EV puts white back to white. */
+    /**
+     * Snow and beach: auto exposure turns white scenes grey, so +⅔ EV puts white back to white.
+     * It shares Landscape's outdoor signature (Vivid pop 50%): bright scenes keep open shadows,
+     * clear skies and water, and white stays white. Cool 60% darkened them like the Motion family.
+     */
     val SNOW_BEACH: CameraPreset = CameraPreset(
         id = "builtin.snow_beach",
         name = "Snow & beach",
         category = PresetCategory.LANDSCAPE,
         exposure = ExposureSettings(evThirds = 2),
-        look = Look.COOL,
-        filter = FilterSettings(intensity = 0.6f, keepNeutrals = true),
+        look = Look.VIVID_POP,
+        filter = FilterSettings(intensity = 0.5f, keepNeutrals = true),
         builtIn = true,
     )
 

@@ -20,9 +20,8 @@ Code: `domain/DefaultPresets.kt`. Test: `PresetSignatureTest` (fails on 1.23.27:
 | Family | Presets | Signature | Mean ΔE vs Natural |
 |---|---|---|---|
 | Accuracy | Daily, Daylight RAW, Zoom 5x, Video 4K30, Smooth 60, Slow-mo 240, Slow-mo 120, Selfie natural, Moon | Natural | 0 |
-| Outdoor colour | Landscape, Close-up / macro | Vivid pop 50% | 3.1 |
+| Outdoor colour | Landscape, Close-up / macro, Snow & beach | Vivid pop 50% | 3.1 |
 | Clean lines | Architecture 0.6x | True tone 75% | 3.1 |
-| Bright snow and sand | Snow & beach | Cool 60% | 2.3 |
 | People | Portrait 3x, Selfie portrait, Backlit portrait, Selfie night | Soft glow 35% | 2.5 |
 | Kids & pets | Kids & pets | Bright & airy 45% | about 4.2 |
 | Motion | Action, Sport 5x, Concert | Rich 50% | 2.3 |
@@ -87,3 +86,40 @@ Check: `PresetSignatureTest.signaturesKeepGreysAndWhitesNeutral` (greys <= 2 chr
 beach |a|,|b| <= 0.02; fails with the lock off: Portrait 3x white +7.9) and
 `keepingNeutralsLeavesColoursToTheLook`. Before and after on his photos:
 `/mnt/project-files/presetcam/gate-1.24.0/presets/whites_*.jpg` (camera photo | old | new).
+
+## Snow & beach joins the outdoor family (supervisor, Dec 29)
+
+The supervisor asked for Snow & beach to be at least 3 ΔE from the Motion family on its own scenes (snow,
+beach, bright sky), or to merge. **Measured on the app's own Snow & beach scenes** (the samples Smart Auto's
+scene probe tags as snow or beach: coast, lake, peak, plus dunes), mean OKLab ΔE x100 per photo:
+
+| Scene | Cool 60% vs Rich 50% | Vivid pop 50% vs Rich 50% | Vivid pop 50% vs Natural |
+|---|---|---|---|
+| Coast (sea, sky, pale rock) | 1.05 | 2.92 | 2.18 |
+| Dunes (sand, sky) | 1.08 | 3.91 | 2.34 |
+| Peak | 0.69 | 3.65 | 2.19 |
+| Lake | 1.54 | 2.24 | 2.46 |
+
+**Root cause.** Cool and Rich both deepen shadows (-2.5 to -3.5 L on the dark third) and darken skies and sea,
+and keeping neutrals (c2c59b4) removed Cool's blue whites, which were most of what told them apart. On a
+snow or beach photo that shared darkening is also the wrong direction: the +2/3 EV is there to make a bright
+scene bright, and Smart Auto already gives recognised snow and beach Bright & airy.
+
+**Options.** (1) Cool at full strength: 2.0-2.7 from Motion, still under 3, and it darkens shadows by 4-6 L.
+(2) Join Kids & pets on Bright & airy 45%: 3.2-6.2 from Motion, but it washes skies out (a sky of 89, 140,
+216 goes to 110, 161, 225) and sea to pale cyan, which is not how a phone renders a beach. (3) Join Motion on
+Rich 50%: same darkening as today. (4) **Join the outdoor family on Vivid pop 50%, Landscape's signature
+(chosen).** Shadows open (+1 to +2 L), sky and sea stay deep and get clearer (sky 89, 140, 216 to 76, 143,
+226; turquoise 51, 165, 178 to 47, 177, 196), sand keeps its colour, snow and white stay exactly white (greys
+|a|,|b| <= 0.0001), highlight roll-off is the same as Rich's (slope 0.81 from 0.85 to 0.97). It is 2.2-3.9
+from Motion on these scenes (mean 3.2) and 2.96 on a snow and beach chart (1.47 before). Snow & beach and
+Landscape now differ only in capture (+2/3 EV against -1/3, JPEG against RAW + JPEG), which is the part a
+snow or beach scene actually needs.
+
+No real snow photo was available here. A snow field is mostly white, which every signature keeps neutral, so
+no signature can be 3 ΔE apart on one; the colours around it (shaded snow, sky, people) are in the chart.
+
+**Test.** `PresetSignatureTest.snowAndBeachKeepsBrightScenesOpenAndDiffersFromMotion`: on sky, sea, sand,
+snow in shade and dark rocks, Snow & beach may not darken any group, and must be at least 2.75 from Motion.
+On Cool 60% it fails (dark rocks -3.0 L, sky -0.2, 1.47 from Motion). Sheets:
+`gate-1.24.0/presets/snow_beach_{coast,dunes,peak,lake}.jpg` (Natural, old, new, Motion).

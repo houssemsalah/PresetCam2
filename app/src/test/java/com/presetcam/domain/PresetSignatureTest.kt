@@ -107,6 +107,36 @@ class PresetSignatureTest {
     private fun de(a: List<DoubleArray>, b: List<DoubleArray>): Double =
         a.indices.sumOf { i -> 100 * sqrt((0..2).sumOf { (a[i][it] - b[i][it]).pow(2) }) } / a.size
 
+    /** Bright outdoor colours a snow or beach photo is made of, from deep to pale. */
+    private val beach: Map<String, List<FloatArray>> = (0..4).map { it / 4f }.let { ts ->
+        mapOf(
+            "sky" to ts.map { t -> floatArrayOf(0.25f + 0.35f * t, 0.45f + 0.3f * t, 0.78f + 0.17f * t) },
+            "sea" to ts.map { t -> floatArrayOf(0.1f + 0.3f * t, 0.5f + 0.25f * t, 0.6f + 0.2f * t) },
+            "sand" to ts.map { t -> floatArrayOf(0.7f + 0.25f * t, 0.6f + 0.27f * t, 0.45f + 0.3f * t) },
+            "snow in shade" to ts.map { t -> floatArrayOf(0.62f + 0.3f * t, 0.7f + 0.25f * t, 0.82f + 0.15f * t) },
+            "dark rocks and clothes" to ts.map { t -> floatArrayOf(0.12f + 0.25f * t, 0.11f + 0.22f * t, 0.1f + 0.2f * t) },
+        )
+    }
+
+    /**
+     * Supervisor (Dec 29): Snow & beach must differ from the Motion family by 3 ΔE on its own
+     * scenes, or join another family. On Cool 60% it was 0.7-1.5 from Motion on the app's own
+     * snow and beach scenes, because both looks deepen shadows and skies. It now shares the outdoor
+     * signature: bright scenes keep open shadows, skies and water, which also sets it apart.
+     */
+    @Test
+    fun snowAndBeachKeepsBrightScenesOpenAndDiffersFromMotion() {
+        val snow = presets.single { it.name == "Snow & beach" }
+        val motion = presets.single { it.name == "Action" }
+        beach.forEach { (name, colours) ->
+            val dL = colours.sumOf { c -> lab(out(snow, c[0], c[1], c[2]))[0] - lab(c)[0] } / colours.size * 100
+            assertTrue("Snow & beach darkens $name by $dL", dL >= 0.0)
+        }
+        val all = beach.values.flatten()
+        val d = de(all.map { lab(out(snow, it[0], it[1], it[2])) }, all.map { lab(out(motion, it[0], it[1], it[2])) })
+        assertTrue("Snow & beach is only $d from Motion on snow and beach colours", d >= 2.75)
+    }
+
     @Test
     fun onlyTheAccuracyPresetsStayPlainNatural() {
         val plain = presets.filter { it.look == Look.NATURAL && !it.filter.monochrome }.map { it.name }.toSet()
