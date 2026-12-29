@@ -76,6 +76,7 @@ import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.LifecycleOwner
 import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.diagnostics.recorder.ended
 import com.presetcam.domain.ActualCapture
 import com.presetcam.domain.CameraCapabilities
 import com.presetcam.domain.CameraPreset
@@ -730,6 +731,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     /** Unbinds every use case; burst frames still asked for will not be answered, so they are forgotten. */
     private fun unbindEverything(cameraProvider: ProcessCameraProvider) {
+        com.presetcam.diagnostics.recorder.CrashRecorder.current?.previewClosed()
         cameraProvider.unbindAll()
         val dropped = framesInFlight.reset()
         if (dropped > 0) diagnostics.warn(TAG, "Unbind dropped $dropped burst frame(s) still in flight; counter reset")
@@ -1461,6 +1463,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         var progress = false
         var boundFps: Int? = null
         bindStartedAt = SystemClock.elapsedRealtime()
+        com.presetcam.diagnostics.recorder.CrashRecorder.current?.previewOpened()
         rejectedCombinations.clear()
         val boundCamera: Camera? = when (key.session.mode) {
             CaptureMode.PHOTO -> {
@@ -2729,10 +2732,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         rotationHolds.incrementAndGet()
         val released = java.util.concurrent.atomic.AtomicBoolean(false)
         val release = { if (released.compareAndSet(false, true)) releaseRotationHold() }
+        val timed = com.presetcam.diagnostics.recorder.CrashRecorder.current?.captureStarted()
+        var outcome: CaptureOutcome? = null
         return try {
-            takePhotoHeld(format, requested) { release(); onCaptured() }
+            takePhotoHeld(format, requested) { release(); timed?.framesIn(); onCaptured() }.also { outcome = it }
         } finally {
             release()
+            timed?.ended(_perf.value, format.name, requested.planned?.manual?.shutterNanos, lastFrameExposure?.shutterNanos, outcome)
         }
     }
 
@@ -4659,6 +4665,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     }
 
     private fun countFrame(now: Long) {
+        com.presetcam.diagnostics.recorder.CrashRecorder.current?.cameraFrame()
         if (fpsWindowStart == 0L) fpsWindowStart = now
         fpsWindowFrames++
         val window = now - fpsWindowStart

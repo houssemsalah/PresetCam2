@@ -24,6 +24,7 @@ import com.presetcam.data.SettingsRepository
 import com.presetcam.data.backup.BackupManager
 import com.presetcam.data.backup.CarePreferences
 import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.diagnostics.recorder.CrashRecorder
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,7 @@ class AppContainer(context: Context) {
     private val appContext: Context = context.applicationContext
     private val startedAt: Long = System.currentTimeMillis()
     val diagnostics: DiagnosticsLog = DiagnosticsLog(context)
+    val crashRecorder: CrashRecorder = CrashRecorder.install(context.applicationContext as android.app.Application)
     val presetRepository: PresetRepository = PresetRepository(context.presetStore)
     val sessionStateRepository: SessionStateRepository = SessionStateRepository(context.sessionStore)
     val settingsRepository: SettingsRepository = SettingsRepository(context.settingsStore)
@@ -129,9 +131,11 @@ class PresetCamApp : Application() {
         private set
 
     override fun onCreate() {
+        CrashRecorder.install(this)
         super.onCreate()
         container = AppContainer(this)
         container.diagnostics.install()
+        container.crashRecorder.connect(container.diagnostics)
         container.startBackgroundCare()
     }
 }

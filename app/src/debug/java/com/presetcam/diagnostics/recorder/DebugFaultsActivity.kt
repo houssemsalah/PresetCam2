@@ -1,0 +1,66 @@
+package com.presetcam.diagnostics.recorder
+
+import android.app.Activity
+import android.os.Bundle
+import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
+import com.presetcam.PresetCamApp
+import java.io.File
+
+/**
+ * Debug builds only. Starts one fault so the crash recorder's check can see where it is filed:
+ *
+ *   am start -n <package>/com.presetcam.diagnostics.recorder.DebugFaultsActivity --es fault <kind>
+ *
+ * - `java`: an uncaught exception on the main thread whose message holds a photo path and a
+ *   place, which the export must not contain;
+ * - `native`: SIGSEGV to the app itself (the debuggerd tombstone path, as a native library's crash);
+ * - `freeze`: the main thread blocked for 4 s (a freeze, not an ANR: no input is waiting);
+ * - `anr`: blocked for 30 s; an ANR once the check sends a key while it is blocked;
+ * - `export`: the Export diagnostics zip, copied to files/recorder-check.zip, then
+ *   files/recorder-check.done;
+ * - `plant-start-crash`: the next 2 starts crash as the main screen opens (DebugStartCrashProvider),
+ *   so the third shows the "Lumora stopped" screen.
+ */
+class DebugFaultsActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val recorder = (application as PresetCamApp).container.crashRecorder
+        when (intent.getStringExtra("fault")) {
+            "java" -> {
+                recorder.screen("debug-faults")
+                throw IllegalStateException(
+                    "Recorder check: forced crash while saving /storage/emulated/0/DCIM/Camera/PRIVATE_0001.jpg at 36.80650, 10.18150",
+                )
+            }
+            "native" -> Os.kill(Os.getpid(), OsConstants.SIGSEGV)
+            "freeze" -> {
+                SystemClock.sleep(FREEZE_MS)
+                finish()
+            }
+            "anr" -> SystemClock.sleep(ANR_MS)
+            "export" -> {
+                val done = File(filesDir, "recorder-check.done").also { it.delete() }
+                Thread({
+                    val ok = runCatching {
+                        val (zip, _) = recorder.export()
+                        zip.copyTo(File(filesDir, "recorder-check.zip"), overwrite = true)
+                    }
+                    done.writeText(ok.exceptionOrNull()?.toString() ?: "ok")
+                    runOnUiThread { finish() }
+                }, "RecorderCheckExport").start()
+            }
+            "plant-start-crash" -> {
+                File(filesDir, DebugStartCrashProvider.FILE).writeText("2")
+                finish()
+            }
+            else -> finish()
+        }
+    }
+
+    private companion object {
+        const val FREEZE_MS = 4_000L
+        const val ANR_MS = 30_000L
+    }
+}
