@@ -20,6 +20,27 @@ ticked with proof blocks the release. Rules are in `docs/QUALITY_STANDARD.md`.
 - [ ] Release published (normal + debug APK)
 ```
 
+## 1.23.28 (versionCode 70)
+
+Published at Houssem's ask ("Give me the apk", Dec 29) from what has passed tests and both reviewers
+(supervisor and image-quality reviewer): the 1.23.27 fixes, the perf-noise branch (L12 one-sided perf
+rule, recorder check, strict checks, 41f7794) and the review-items branch up to 48d968a (T1 Noise
+reduction and Sharpen third round with halo control, T2 colour speckle, T3, T4 live Tone, R3 + R4,
+IQ18, looks hue, Mono red noise). Branch claude/presetcam-1.22-one-build.
+
+- [x] versionName 1.23.28, versionCode 70; tag apk-1.23.28 is new. 1.23.27 (69) was never published.
+- [ ] CI green (unit tests, strict lint): the release commit's run (filled in on publish)
+- [ ] Emulator UI run green: the release commit's run
+- [x] Design notes: noise-adaptive-detail, preset-signatures, live-beauty-preview (review items)
+- [x] Reviewer findings: supervisor PASS and image reviewer PASS on the board for every merged item
+- [x] Ledger updated
+- [ ] Shown working on the phone: needs his self-test run of this APK
+
+Still in review, in this build as the versions so far (not final): Dehaze round 1 (IQ20 asks for a
+bounded colour gain in dense haze, a full skin guard and deblocking first), Contour (right cheek
+shape, image reviewer CHANGES 16:35), camera stop L10. Next build: those, plus the camera expert's
+blockers (RAW colour swap and tripod night size, 3x on the main lens and 0.6x focus, 25 MP super-res).
+
 ## 1.23.27 (versionCode 69)
 
 Fixes from the second review of 1.23.26 (reviews/Lumora-1.23.26-second-review.md). Branch
@@ -59,7 +80,10 @@ Correction to 1.23.26 above: "a clear photo keeps white at 255" was true, but it
 +100; that line read as "stays bright" and was wrong. Fixed here (see dehaze.md).
 
 Known gaps, not in this build:
-- Live Beauty preview (FilterShaders) has no Skin tone, Redness or Contour; the saved photo has them.
+- Live Beauty preview: Tone now matches the saved photo (T4, live-beauty-preview.md). Left: paler skin
+  at Tone 100 takes out 37% / 59% of brown / red against 49% / 72% saved; deeper skin at 100 adds 8%
+  fine noise. Contour is editor-only, so the camera has nothing to preview. ToneLiveTest needs adding
+  to ui-tests.yml.
 - Beauty got slower in 1.23.26: Smooth 160 -> 205 ms, Skin tone 200 -> 250 ms (painted sampling in
   this build no longer sorts or copies the photo; not re-timed yet, the phone run will say).
 - Emulator timing flakes on 1.23.26 run 52346511518 attempt 1: viewfinder copy p90 32 ms, max 153 ms

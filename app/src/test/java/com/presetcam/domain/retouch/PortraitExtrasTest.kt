@@ -51,7 +51,9 @@ class PortraitExtrasTest {
         val crFull = cr(full, 175, 292, 225, 298)
         val crHalf = cr(half, 175, 292, 225, 298)
         assertTrue("lip colour $crBefore → half $crHalf → full $crFull", crFull > crBefore + 0.025f && crHalf in crBefore + 0.01f..crFull - 0.005f)
-        val texture = std(full.g, 175, 292, 225, 298) / std(before.g, 175, 292, 225, 298)
+        // Texture within each row: the lip's soft upper edge is a gradient, not texture.
+        fun rowStd(p: Plane) = (292 until 298).map { y -> std(p, 175, y, 225, y + 1) }.average().toFloat()
+        val texture = rowStd(full.g) / rowStd(before.g)
         assertTrue("lip texture kept: $texture", texture in 0.7f..1.3f)
         assertTrue("eyes stay put", (eyeCentroid(full) - eyeCentroid(before)).length() < 0.3f)
         assertTrue("background untouched", sameOutside(before, full, 0, 0, 40, SIZE))
@@ -61,8 +63,9 @@ class PortraitExtrasTest {
     fun blushWarmsTheCheeksSoftly() {
         val before = portrait()
         val after = portrait().also { Makeup.blush(it, FaceFrame(c), skin(it), 1f, Makeup.Shade.ROSE) }
+        // Visible but never a painted patch: see MakeupVisibleTest for the measured levels.
         val left = cr(after, 128, 250, 142, 260) - cr(before, 128, 250, 142, 260)
-        assertTrue("blush on the cheek: $left", left in 0.01f..0.04f)
+        assertTrue("blush on the cheek: $left", left in 0.01f..0.06f)
         assertEquals("nose untouched", cr(before, 195, 220, 205, 240), cr(after, 195, 220, 205, 240), 0.004f)
     }
 

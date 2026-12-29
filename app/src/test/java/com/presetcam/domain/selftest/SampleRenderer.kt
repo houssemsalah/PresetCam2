@@ -6,10 +6,7 @@ import com.presetcam.domain.edit.EditStep
 import com.presetcam.domain.edit.Frame
 import com.presetcam.domain.edit.PortraitTools
 import com.presetcam.domain.edit.ToolMode
-import com.presetcam.domain.retouch.Box
 import com.presetcam.domain.retouch.FaceContours
-import com.presetcam.domain.retouch.FaceLandmarks
-import com.presetcam.domain.retouch.Pt
 import com.presetcam.domain.retouch.RgbImage
 
 /**
@@ -19,28 +16,7 @@ import com.presetcam.domain.retouch.RgbImage
  */
 object SampleRenderer : ToolRenderer {
     /** Outlines of the staged sample face ([FaceStage]), from shares measured on the 512 px sample. */
-    fun contours(): FaceContours {
-        val f = ToolCases.SampleFace
-        val w = FaceStage.SAMPLE * FaceStage.SCALE
-        val h = w
-        fun p(x: Float, y: Float) = Pt(FaceStage.x(x), FaceStage.y(y))
-        fun line(a: Pt, b: Pt, n: Int) = (0 until n).map { i -> a + (b - a) * (i / (n - 1f)) }
-        val eyeRx = 0.5f * f.EYE_WIDTH * w
-        val eyeRy = 0.2f * f.EYE_WIDTH * w
-        return FaceContours(
-            oval = FaceContours.ellipse(p((f.LEFT + f.RIGHT) / 2, (f.TOP + f.BOTTOM) / 2), (f.RIGHT - f.LEFT) / 2 * w, (f.BOTTOM - f.TOP) / 2 * h, 0f, 36),
-            leftEye = FaceContours.ellipse(p(f.LEFT_EYE_X, f.LEFT_EYE_Y), eyeRx, eyeRy, 0f, 16),
-            rightEye = FaceContours.ellipse(p(f.RIGHT_EYE_X, f.RIGHT_EYE_Y), eyeRx, eyeRy, 0f, 16),
-            leftBrowTop = line(p(0.378f, 0.170f), p(0.418f, 0.168f), 5),
-            leftBrowBottom = line(p(0.378f, 0.176f), p(0.418f, 0.174f), 5),
-            rightBrowTop = line(p(0.462f, 0.172f), p(0.505f, 0.176f), 5),
-            rightBrowBottom = line(p(0.462f, 0.178f), p(0.505f, 0.182f), 5),
-            upperLipTop = line(p(0.400f, 0.273f), p(0.470f, 0.273f), 11),
-            upperLipBottom = line(p(0.404f, 0.280f), p(0.466f, 0.280f), 9),
-            lowerLipTop = line(p(0.404f, 0.290f), p(0.466f, 0.290f), 9),
-            lowerLipBottom = line(p(0.400f, 0.298f), p(0.470f, 0.298f), 9),
-        )
-    }
+    fun contours(): FaceContours = FaceStage.contours()
 
     override suspend fun render(source: Picture, steps: List<EditStep>): ToolRender {
         val image = RgbImage.blank(source.w, source.h)
@@ -50,8 +26,7 @@ object SampleRenderer : ToolRenderer {
             image.g.values[i] = (c shr 8 and 0xFF) / 255f
             image.b.values[i] = (c and 0xFF) / 255f
         }
-        val f = ToolCases.SampleFace
-        val face = FaceLandmarks(Box(FaceStage.x(f.LEFT), FaceStage.y(f.TOP), FaceStage.x(f.RIGHT), FaceStage.y(f.BOTTOM)), contours())
+        val face = FaceStage.landmarks()
         val step = steps.single()
         val result = if (step.mode == ToolMode.MANUAL) {
             PortraitTools.applyPainted(image, BrushMask.rasterize(step.strokes, Frame.IDENTITY, source.w, source.h), step, face.bounds.width, face = face)

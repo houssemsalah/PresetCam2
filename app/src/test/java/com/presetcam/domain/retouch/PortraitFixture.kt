@@ -33,9 +33,18 @@ object PortraitFixture {
 
     fun isStripe(x: Int): Boolean = (x / 6) % 2 == 0
 
-    fun portrait(withNostrils: Boolean = true, lipColour: FloatArray = floatArrayOf(0.66f, 0.38f, 0.38f)): RgbImage {
-        val c = contours()
-        val oval = ovalMask()
+    fun portrait(
+        withNostrils: Boolean = true,
+        lipColour: FloatArray = floatArrayOf(0.66f, 0.38f, 0.38f),
+        skin: FloatArray = SKIN,
+        c: FaceContours = contours(),
+        /** Colour between the lips (an open mouth); null keeps skin there. */
+        mouthColour: FloatArray? = null,
+        /** Skin-coloured pixels outside the face oval (an ear), or null. */
+        ear: ((Int, Int) -> Boolean)? = null,
+    ): RgbImage {
+        val oval = Plane(SIZE, SIZE).also { Raster.fillPolygon(it, c.ovalPolygon(), 1f) }
+        val mouth = Plane(SIZE, SIZE).also { if (mouthColour != null) Raster.fillPolygon(it, c.mouthPolygon(), 1f) }
         val eyes = Plane(SIZE, SIZE).also {
             Raster.fillPolygon(it, c.leftEyePolygon(), 1f)
             Raster.fillPolygon(it, c.rightEyePolygon(), 1f)
@@ -54,7 +63,9 @@ object PortraitFixture {
                 eyes.values[i] > 0f -> floatArrayOf(0.08f, 0.07f, 0.07f)
                 nostril -> floatArrayOf(0.30f, 0.18f, 0.16f)
                 lips.values[i] > 0f -> lipColour
-                oval.values[i] > 0f -> SKIN
+                mouth.values[i] > 0f && mouthColour != null -> mouthColour
+                oval.values[i] > 0f -> skin
+                ear != null && ear(x, y) -> skin
                 isStripe(x) -> floatArrayOf(0.15f, 0.2f, 0.25f)
                 else -> floatArrayOf(0.85f, 0.85f, 0.8f)
             }

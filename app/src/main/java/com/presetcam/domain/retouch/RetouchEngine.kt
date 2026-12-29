@@ -425,7 +425,26 @@ object RetouchEngine {
      * mode [skin] is the painted skin and [reference] the skin around it.
      */
     fun evenTone(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float, reference: Plane = skin, edgeOf: Plane = skin) {
-        if (amount <= 0f) return
+        evenToneStages(image, skin, faceWidth, amount, reference, edgeOf)
+    }
+
+    /**
+     * What [evenTone] measured on the way, for the viewfinder (T4): the typical skin each blotch
+     * was judged against (ln RGB) and the zone colour (far blur of Cb and Cr after the melanin
+     * step) with its face mean, which the unify step moves toward.
+     */
+    internal class ToneStages(val typical: List<Plane>, val cbFar: Plane, val crFar: Plane, val meanCb: Float, val meanCr: Float)
+
+    /** [evenTone], returning what it measured; null when [amount] is off (nothing changes). */
+    internal fun evenToneStages(
+        image: RgbImage,
+        skin: Plane,
+        faceWidth: Float,
+        amount: Float,
+        reference: Plane = skin,
+        edgeOf: Plane = skin,
+    ): ToneStages? {
+        if (amount <= 0f) return null
         val a = amount.coerceIn(0f, 1f)
         val near = max(2, (faceWidth * EVEN_NEAR).roundToInt())
         val far = max(near + 1, (faceWidth * EVEN_FAR).roundToInt())
@@ -572,6 +591,7 @@ object RetouchEngine {
         }
         ycc.writeTo(image, onSkin)
         if (taken != null) SkinPigment.putWhite(image, skin, taken)
+        return ToneStages(typical, cbFar, crFar, meanCb, meanCr)
     }
 
     /**
@@ -1198,7 +1218,8 @@ object RetouchEngine {
 
     /**
      * Local warps: the sides of the lower face move toward its centre line ([slim]) and the eyes
-     * are magnified in place ([enlarge]). Inverse-mapped with bilinear sampling, faded out
+     * are magnified in place ([enlarge]). Inverse-mapped with the warp's sharp sample
+     * ([BackgroundLock.Sharp]; bilinear blurred the iris and lashes it enlarged), faded out
      * toward the crop's border so the crop blends back seamlessly.
      */
     fun reshape(image: RgbImage, c: FaceContours, slim: Float, enlarge: Float) {
@@ -1273,15 +1294,15 @@ object RetouchEngine {
         if (!touched) return
         val margin = max(2f, 0.05f * min(w, h))
         val sources = image.channels.map { it.copy() }
+        val sharp = BackgroundLock.Sharp()
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val i = y * w + x
                 if (dx[i] == 0f && dy[i] == 0f) continue
                 val edge = min(min(x, w - 1 - x), min(y, h - 1 - y)).toFloat()
                 val fade = Raster.smoothstep(0f, margin, edge)
-                val sx = x + dx[i] * fade
-                val sy = y + dy[i] * fade
-                image.channels.forEachIndexed { ci, ch -> ch.values[i] = sources[ci].sample(sx, sy) }
+                sharp.at(x + dx[i] * fade, y + dy[i] * fade, w, h)
+                image.channels.forEachIndexed { ci, ch -> ch.values[i] = sharp.read(sources[ci]) }
             }
         }
     }

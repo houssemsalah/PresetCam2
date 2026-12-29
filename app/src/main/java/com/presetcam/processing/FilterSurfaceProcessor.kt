@@ -59,7 +59,7 @@ class FilterSurfaceProcessor(
     }
 
     fun setGrade(params: GradeParams) {
-        LookLuts.prewarm(params.lut)
+        LookLuts.prewarm(params.lut, params.lutKeepNeutrals)
         grade = params
     }
 
@@ -208,7 +208,7 @@ class FilterSurfaceProcessor(
                 // The Portrait tools follow the face on the viewfinder only; photos are retouched in full.
                 val face = if (previewOnly && !settings.face.isOff) {
                     val finder = faces ?: ViewfinderFaces(handler).also { faces = it }
-                    finder.frame(gl, slot.texture, matrix, target.size.width, target.size.height)
+                    finder.frame(gl, slot.texture, matrix, target.size.width, target.size.height, settings.face.tone)
                 } else {
                     null
                 }

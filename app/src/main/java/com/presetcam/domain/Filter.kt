@@ -16,6 +16,8 @@ import kotlin.math.abs
  * @property vibrance -1..1, raises muted colours more than saturated ones.
  * @property intensity 0..1.5, the look's strength: 0 = the camera's own image, 1 = the look as
  *   designed, 1.5 = pushed further (skin is never pushed past the designed look).
+ * @property keepNeutrals greys, whites and pale creams keep their own colour under the look (a
+ *   preset's signature look: walls, paper and snow stay neutral, skin and sky take the look).
  */
 @Serializable
 data class FilterSettings(
@@ -27,6 +29,7 @@ data class FilterSettings(
     val tint: Float = 0f,
     val vibrance: Float = 0f,
     val intensity: Float = 1f,
+    val keepNeutrals: Boolean = false,
 ) {
     val isIdentity: Boolean
         get() = !monochrome && abs(saturation - NEUTRAL_SATURATION) < EPSILON && grain < EPSILON &&

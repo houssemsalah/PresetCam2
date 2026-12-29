@@ -24,10 +24,10 @@ class ProAdjustTest {
     private fun flat(c: FloatArray, n: Int = 8) = image(n, n) { _, _ -> c }
 
     /** Runs [tool] the way the engine does: analysis grid if needed, then the whole image as one band. */
-    private fun run(img: RgbImage, tool: EditTool, amount: Float, frame: Frame = Frame.IDENTITY, mask: Plane? = null): RgbImage {
+    private fun run(img: RgbImage, tool: EditTool, amount: Float, frame: Frame = Frame.IDENTITY, mask: Plane? = null, noise: NoiseProfile? = null): RgbImage {
         val g = AdjustGeometry(img.width, img.height, frame)
         val analysis = Adjust.analysisFactor(tool, g)?.let { f -> GridAverager(img.width, img.height, f).also { it.add(img, 0) }.build() }
-        Adjust.apply(img, Adjust.plan(tool, amount, g, analysis), mask)
+        Adjust.apply(img, Adjust.plan(tool, amount, g, analysis, noise), mask)
         return img
     }
 
@@ -261,9 +261,11 @@ class ProAdjustTest {
         val f = { x: Int, y: Int -> val v = ((x * 7 + y * 13) % 17) / 17f; floatArrayOf(v, 1f - v, 0.5f) }
         listOf(EditTool.SHARPEN, EditTool.TEXTURE, EditTool.NOISE_REDUCTION, EditTool.COLOR_NOISE).forEach { tool ->
             val frame = Frame(0f, 0f, 1f, 3000f, 3600f)
-            val whole = run(image(w, h, f), tool, 0.8f, frame)
+            // As the editor does: one noise profile measured over the whole photo, shared by every band.
+            val noise = if (Adjust.needsNoise(tool)) NoiseProfile.of(image(w, h, f)) else null
+            val whole = run(image(w, h, f), tool, 0.8f, frame, noise = noise)
             val g = AdjustGeometry(w, h, frame)
-            val plan = Adjust.plan(tool, 0.8f, g)
+            val plan = Adjust.plan(tool, 0.8f, g, noise = noise)
             val src = image(w, h, f)
             val out = image(w, h, f)
             var top = 0

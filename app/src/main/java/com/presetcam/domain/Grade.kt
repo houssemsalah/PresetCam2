@@ -99,6 +99,8 @@ data class GradeParams(
     val lut: Look? = null,
     /** Strength of [lut], 0..[LookLuts.MAX_STRENGTH]: 1 is the designed look; skin never gets more than 1. */
     val lutStrength: Float = 0f,
+    /** [lut] in its neutral-keeping bake: greys and whites keep their own colour ([FilterSettings.keepNeutrals]). */
+    val lutKeepNeutrals: Boolean = false,
     /**
      * How far the black-and-white mix goes, 0..1: 1 for the Monochrome switch; a black-and-white
      * look follows its strength slider, so 50% is half colour, as Lightroom's profile amount.
@@ -181,6 +183,7 @@ data class GradeParams(
                 tone = IDENTITY_TONE,
                 lut = look.takeIf { recipe != null && k > 0f },
                 lutStrength = if (recipe != null) k else 0f,
+                lutKeepNeutrals = f.keepNeutrals && recipe != null,
                 monoAmount = when {
                     !mono -> 0f
                     f.monochrome -> 1f
@@ -204,8 +207,13 @@ data class FaceTools(
     val teeth: Float = 0f,
     val slim: Float = 0f,
     val bigEyes: Float = 0f,
-    /** Spot removal and even tone, 0..1: skin-only, previewed with the smoothing, no face needed. */
+    /** Spot removal, 0..1: skin-only, previewed with the smoothing, no face needed. */
     val spots: Float = 0f,
+    /**
+     * Even tone, 0..1: brown and red patches and uneven zones, measured against the face's own
+     * skin as the saved photo does, so it needs a face; with none the saved photo is not
+     * retouched and the viewfinder leaves the skin alone too.
+     */
     val tone: Float = 0f,
     /** The Texture slider, 0..1: how much pore detail goes back on top of the smoothing. */
     val texture: Float = DEFAULT_TEXTURE,

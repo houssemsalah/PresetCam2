@@ -74,7 +74,7 @@ object GradeCpu {
             var gr = px[1]
             var b = px[2]
             if (lutLook != null && g.lutStrength > 0f) {
-                LookLuts.grade(lutLook, g.lutStrength, r, gr, b, graded)
+                LookLuts.grade(lutLook, g.lutStrength, r, gr, b, graded, g.lutKeepNeutrals)
                 r = graded[0]; gr = graded[1]; b = graded[2]
             }
             if (toneOn) {

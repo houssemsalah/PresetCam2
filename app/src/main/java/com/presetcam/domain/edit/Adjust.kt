@@ -101,6 +101,10 @@ class AdjustPlan internal constructor(
     internal val guide: Guide? = null,
     internal val haze: Haze? = null,
     internal val matrix: FloatArray? = null,
+    /** The photo's noise, for Sharpen and Noise reduction; null measures each band on its own. */
+    internal val noise: NoiseProfile? = null,
+    /** Noise reduction only: the light Colour noise pass drawn with it (see [Adjust.colourCompanion]). */
+    internal val colour: AdjustPlan? = null,
 )
 
 /** Coefficients of an edge-aware base layer of log2 luminance, on a coarse grid. */
@@ -256,7 +260,7 @@ object Adjust {
      * linear grid from a [GridAverager] at [analysisFactor]; it is required exactly when
      * [analysisFactor] is not null.
      */
-    fun plan(tool: EditTool, amount: Float, geometry: AdjustGeometry, analysis: RgbImage? = null): AdjustPlan {
+    fun plan(tool: EditTool, amount: Float, geometry: AdjustGeometry, analysis: RgbImage? = null, noise: NoiseProfile? = null): AdjustPlan {
         require(tool.kind == ToolKind.ADJUST) { "${tool.label} is not an Adjust tool" }
         val factor = analysisFactor(tool, geometry)
         require((factor == null) == (analysis == null)) { "${tool.label} analysis mismatch" }
@@ -271,13 +275,24 @@ object Adjust {
             }
             EditTool.DEHAZE -> AdjustPlan(tool, amount, geometry, 0, haze = haze(requireNotNull(analysis), requireNotNull(factor), geometry))
             EditTool.WARMTH, EditTool.TINT -> AdjustPlan(tool, amount, geometry, 0, matrix = whiteBalance(tool, amount))
-            EditTool.TEXTURE, EditTool.SHARPEN, EditTool.NOISE_REDUCTION, EditTool.COLOR_NOISE, EditTool.DEFRINGE, EditTool.HALATION, EditTool.MOIRE -> {
+            EditTool.NOISE_REDUCTION -> {
                 val r = requireNotNull(bandRadius(tool, geometry))
-                AdjustPlan(tool, amount, geometry, padFor(tool, geometry), radius = r)
+                AdjustPlan(tool, amount, geometry, padFor(tool, geometry), radius = r, noise = noise, colour = colourCompanion(amount, geometry, noise))
+            }
+            EditTool.TEXTURE, EditTool.SHARPEN, EditTool.COLOR_NOISE, EditTool.DEFRINGE, EditTool.HALATION, EditTool.MOIRE -> {
+                val r = requireNotNull(bandRadius(tool, geometry))
+                AdjustPlan(tool, amount, geometry, padFor(tool, geometry), radius = r, noise = noise.takeIf { needsNoise(tool) })
             }
             else -> AdjustPlan(tool, amount, geometry, 0)
         }
     }
+
+    /**
+     * Whether [tool] adapts to the photo's noise: the caller then measures a [NoiseProfile] over the
+     * whole photo (a [NoiseSampler] fed band by band) and passes it to [plan], so every band uses the
+     * same threshold. Without one each band measures its own.
+     */
+    fun needsNoise(tool: EditTool): Boolean = tool == EditTool.SHARPEN || tool == EditTool.NOISE_REDUCTION || tool == EditTool.COLOR_NOISE
 
     /** Filter radius in output pixels of a tool that works band by band, or null. */
     private fun bandRadius(tool: EditTool, geometry: AdjustGeometry): Int? = when (tool) {
@@ -291,10 +306,36 @@ object Adjust {
         else -> null
     }
 
+    /**
+     * Noise reduction cleans luma only, so on a noisy photo the colour speckle it leaves stands out
+     * on the now-smooth surface (image reviewer IQ18). Like Lightroom, which applies colour noise
+     * reduction by default under any luminance setting, it draws a light Colour noise pass with
+     * itself: [COLOUR_COMPANION] of the Colour noise tool at Noise reduction's default, rising
+     * to the full tool at 100. Colour noise follows the measured colour noise and leaves colour texture alone, so
+     * a clean photo is barely touched. A Colour noise step the user adds later measures the photo
+     * after this pass, so it adds only what is left.
+     */
+    private fun colourCompanion(amount: Float, geometry: AdjustGeometry, noise: NoiseProfile?): AdjustPlan? {
+        // Half strength from the default up, rising to full at the top of the slider, where the
+        // luma is cleanest and leftover colour would stand out most.
+        val a = if (amount <= COLOUR_COMPANION_FROM) COLOUR_COMPANION * min(1f, amount / LUMA_NR_FULL_AT)
+        else COLOUR_COMPANION + (1f - COLOUR_COMPANION) * (amount - COLOUR_COMPANION_FROM) / (1f - COLOUR_COMPANION_FROM)
+        if (a <= 0f) return null
+        val r = requireNotNull(bandRadius(EditTool.COLOR_NOISE, geometry))
+        return AdjustPlan(EditTool.COLOR_NOISE, a, geometry, padFor(EditTool.COLOR_NOISE, geometry), radius = r, noise = noise)
+    }
+
     /** Rows of context [tool] needs above and below each band. */
     fun padFor(tool: EditTool, geometry: AdjustGeometry): Int {
         val r = bandRadius(tool, geometry) ?: return 0
-        return if (tool == EditTool.SHARPEN) r + 1 else 2 * r + 1
+        return when (tool) {
+            // Sharpen and noise reduction work at fixed pixel scales: three wavelet levels and their
+            // energy, plus the 3x3 range Sharpen limits its overshoot to.
+            EditTool.SHARPEN -> Wavelet.CONTEXT + 2
+            // Plus what its Colour noise companion reads.
+            EditTool.NOISE_REDUCTION -> max(Wavelet.CONTEXT + BASE_GUARD_CONTEXT + LUMA_NR_LOCAL_RADIUS + 1, padFor(EditTool.COLOR_NOISE, geometry))
+            else -> 2 * r + 1
+        }
     }
 
     /**
@@ -312,6 +353,9 @@ object Adjust {
         originY: Int = 0,
     ) {
         if (plan.amount == 0f) return
+        // The companion goes first: it moves only colour (luma is kept exactly), and Noise
+        // reduction moves only luma, so each reads the band's context as if drawn alone.
+        plan.colour?.let { apply(image, it, mask, coreTop, coreBottom, originX, originY) }
         val w = image.width
         val pre = Precomputed.of(image, plan)
         val rgb = FloatArray(3)
@@ -458,18 +502,17 @@ object Adjust {
         val v = ColorMath.luminance(rgb[0], rgb[1], rgb[2])
         val d = when (plan.tool) {
             EditTool.SHARPEN -> {
-                val fine = v - requireNotNull(pre.blurFine).values[i]
-                val wide = v - requireNotNull(pre.blurWide).values[i]
-                val detail = 0.65f * fine + 0.35f * wide
-                val gated = if (abs(detail) < NOISE_FLOOR) detail * abs(detail) / NOISE_FLOOR else detail
-                val target = v + a * SHARPEN_GAIN * gated
+                // Detail already gated by the noise at each scale (see sharpenDetail).
+                val target = v + a * SHARPEN_GAIN * requireNotNull(pre.detail).values[i]
                 // Overshoot past the local range is what reads as a halo: allow a little, no more.
                 val lo = requireNotNull(pre.localMin).values[i]
                 val hi = requireNotNull(pre.localMax).values[i]
-                val slack = HALO_SLACK * (hi - lo) + 0.01f
+                // The halo allowance grows with the slider (a³), so low settings stay inside the
+                // edge's own range and only the top of the slider is allowed a visible bite.
+                val slack = (HALO_SLACK * (hi - lo) + 0.01f) * a * a * a
                 headroom(target.coerceIn(lo - slack, hi + slack) - v, rgb)
             }
-            EditTool.NOISE_REDUCTION -> (requireNotNull(pre.smooth).values[i] - v) * a * LUMA_NR_STRENGTH
+            EditTool.NOISE_REDUCTION -> (requireNotNull(pre.smooth).values[i] - v) * min(1f, a / LUMA_NR_FULL_AT)
             EditTool.GRAIN -> {
                 val g = plan.geometry
                 val cell = g.photoLong / GRAIN_CELLS
@@ -627,6 +670,224 @@ object Adjust {
             b[i] = meanP.values[i] - a[i] * mi
         }
         return Raster.boxBlur(Plane(guide.width, guide.height, a), r) to Raster.boxBlur(Plane(guide.width, guide.height, b), r)
+    }
+
+    /**
+     * The detail Sharpen adds, by scale: [v] is split into the same three wavelet levels noise
+     * reduction uses, and each level's coefficients pass in proportion to how far their local
+     * energy stands above that level's measured noise (none at 1.2 noise deviations, all from 3).
+     * Grain fails that test at every scale and is left alone, while an edge or a soft 5x outline
+     * passes at the scale it lives at. The coarser levels weigh as much as the finest, so a photo
+     * that is soft rather than noisy still gains visible bite; the finest is weighed down because
+     * that is where grain and JPEG blocks sit.
+     */
+    internal fun sharpenDetail(v: Plane, noise: NoiseProfile): Plane {
+        val d = Wavelet.decompose(v)
+        val guide = d.smooth0.values
+        val out = FloatArray(v.size)
+        val lo = SHARPEN_GATE_LO * SHARPEN_GATE_LO
+        val hi = SHARPEN_GATE_HI * SHARPEN_GATE_HI
+        for (l in 0 until Wavelet.LEVELS) {
+            val c = d.levels[l].values
+            val e = Wavelet.energy(d.levels[l], l).values
+            val w = SHARPEN_LEVEL_WEIGHTS[l]
+            for (i in out.indices) {
+                val s = noise.level(l, guide[i])
+                out[i] += w * c[i] * smooth(lo, hi, e[i] / (s * s))
+            }
+        }
+        return Plane(v.width, v.height, out)
+    }
+
+    /**
+     * Noise reduction by scale: [v] is split into three wavelet levels and a base, and each
+     * level's coefficients are scaled by a local Wiener gain max(0, E - s^2) / E, where E is the
+     * level's local energy and s = k times the photo's measured noise at that level and
+     * brightness. Where the energy is no more than noise (a wall, sky, skin) the level is
+     * removed; where an edge or texture stands above it, it passes almost whole. Single-pixel
+     * grain and the blotches the phone's own processing makes of it are both handled, which one
+     * filter radius cannot do. k rises with [amount]; below full strength a share of the finest
+     * grain is kept, so the result stays photographic rather than plastic.
+     */
+    internal fun waveletDenoise(v: Plane, noise: NoiseProfile, amount: Float): Plane {
+        val a = amount.coerceIn(0f, 1f)
+        val k = LUMA_NR_K_BASE + LUMA_NR_K_SCALE * a
+        val keep = LUMA_NR_GRAIN * (1f - a)
+        val d = Wavelet.decompose(v)
+        val guide = d.smooth0.values
+        val out = d.base.values.copyOf()
+        val energies = Array(Wavelet.LEVELS) { Wavelet.energy(d.levels[it], it).values }
+        val baseGuard = baseStructure(d.base, guide, noise)
+        for (l in 0 until Wavelet.LEVELS) {
+            val c = d.levels[l].values
+            val e = energies[l]
+            // The next coarser level is the evidence: an edge or a stroke carries energy at every
+            // scale, noise carries it at each scale independently. Where the coarser level stands
+            // well above its own noise, this level's coefficients belong to that structure and
+            // are kept, so edges and text stay crisp however strong the noise is.
+            val parent = if (l + 1 < Wavelet.LEVELS) energies[l + 1] else null
+            for (i in out.indices) {
+                val g0 = guide[i]
+                val s = k * noise.level(l, g0)
+                val energy = e[i]
+                var g = if (energy > 0f) max(0f, energy - s * s) / energy else 0f
+                // The coarsest level has no parent here, so it takes the base's next level as one:
+                // broad edges, like a jaw line or a sleeve in shade, keep their mid-scale detail in
+                // heavy noise. A smooth ramp has no energy there, so a sky gradient is still cleaned.
+                if (l == Wavelet.LEVELS - 1) g += (1f - g) * baseGuard[i]
+                if (parent != null) {
+                    val sp = noise.level(l + 1, g0)
+                    g += (1f - g) * smooth(NR_STRUCTURE_LO, NR_STRUCTURE_HI, parent[i] / (sp * sp))
+                }
+                out[i] += (keep + (1f - keep) * g) * c[i]
+            }
+        }
+        // What the guard keeps beside an edge still carries noise: the inside of a letter or a
+        // stripe. A local Wiener pass over 3x3 smooths where the remaining variation is within
+        // the noise and leaves outlines, which vary far more, as they are.
+        val local = Plane(v.width, v.height, out)
+        val mean = Raster.boxBlur(local, LUMA_NR_LOCAL_RADIUS).values
+        // Spread around each pixel's own local mean: E[x^2] - E[x]^2 in floats cancels to
+        // rounding noise that depends on where a band starts, which would show as seams.
+        val spread = Raster.boxBlur(Plane(v.width, v.height, FloatArray(out.size) { val d = out[it] - mean[it]; d * d }), LUMA_NR_LOCAL_RADIUS).values
+        for (i in out.indices) {
+            val variance = spread[i]
+            val s = LUMA_NR_LOCAL * a * noise.at(guide[i])
+            out[i] = mean[i] + variance / (variance + s * s + 1e-12f) * (out[i] - mean[i])
+        }
+        return Plane(v.width, v.height, out)
+    }
+
+    /**
+     * Colour noise removal on the two colour-difference channels [cb] and [cr]: a guided filter
+     * whose guide is luma and the lightly smoothed colour itself. Luma alone (the old guide) gives
+     * the filter nothing to stop at between two colours of the same brightness, so it pulled one
+     * colour into the other. With colour in the guide, a window whose colour varies by much more
+     * than the photo's measured colour noise ([NoiseProfile.chroma]) is an edge and is kept, while
+     * blotches no bigger than the noise are averaged away however large they are.
+     */
+    internal fun colourDenoise(v: Plane, cb: Plane, cr: Plane, radius: Int, noise: NoiseProfile): Pair<Plane, Plane> {
+        // The filter's coefficients vary slowly, so they are found at half size and scaled back
+        // up (He and Sun's fast guided filter); only the last step runs at full size.
+        val f = if (min(v.width, v.height) >= CHROMA_FAST_MIN) CHROMA_FAST_FACTOR else 1
+        val small = arrayOf(Raster.downsample(v, f), Raster.downsample(cb, f), Raster.downsample(cr, f))
+        val w = small[0].width
+        val h = small[0].height
+        val n = w * h
+        val r = max(1, radius / f)
+        fun box(a: FloatArray) = Raster.boxBlur(Plane(w, h, a), r).values
+        fun prod(a: FloatArray, b: FloatArray) = FloatArray(n) { a[it] * b[it] }
+        // Guide: luma and the colour itself, averaged over 2x2 by the downscale (or 3x3 at full
+        // size) so single noisy pixels don't read as edges.
+        val guide = if (f > 1) Array(3) { small[it].values } else
+            arrayOf(v.values, Raster.boxBlur(cb, CHROMA_GUIDE_RADIUS).values, Raster.boxBlur(cr, CHROMA_GUIDE_RADIUS).values)
+        val mean = Array(3) { box(guide[it]) }
+        // Covariance of the guide over each window, upper triangle: 00 01 02 11 12 22.
+        val pairs = arrayOf(0 to 0, 0 to 1, 0 to 2, 1 to 1, 1 to 2, 2 to 2)
+        val cov = Array(6) { k ->
+            val (i, j) = pairs[k]
+            val m = box(prod(guide[i], guide[j]))
+            FloatArray(n) { m[it] - mean[i][it] * mean[j][it] }
+        }
+        val edge = FloatArray(n) { val s = CHROMA_EDGE_K * noise.chroma(mean[0][it]); s * s }
+        // The last step uses the colour itself: where the filter keeps colour (edges, real
+        // detail) it then keeps it to the pixel; where it removes noise the weight is near 0.
+        val fullGuide = arrayOf(v.values, cb.values, cr.values)
+        fun filter(pv: FloatArray): Plane {
+            val mp = box(pv)
+            val cross = Array(3) { k -> val m = box(prod(guide[k], pv)); FloatArray(n) { m[it] - mean[k][it] * mp[it] } }
+            val a = Array(3) { FloatArray(n) }
+            val b = FloatArray(n)
+            for (i in 0 until n) {
+                val s00 = cov[0][i] + CHROMA_NR_EPS
+                val s01 = cov[1][i]
+                val s02 = cov[2][i]
+                val s11 = cov[3][i] + edge[i]
+                val s12 = cov[4][i]
+                val s22 = cov[5][i] + edge[i]
+                // Inverse of the symmetric 3x3 by cofactors.
+                val c00 = s11 * s22 - s12 * s12
+                val c01 = s02 * s12 - s01 * s22
+                val c02 = s01 * s12 - s02 * s11
+                val c11 = s00 * s22 - s02 * s02
+                val c12 = s01 * s02 - s00 * s12
+                val c22 = s00 * s11 - s01 * s01
+                val det = s00 * c00 + s01 * c01 + s02 * c02
+                val x0 = cross[0][i]
+                val x1 = cross[1][i]
+                val x2 = cross[2][i]
+                val a0 = (c00 * x0 + c01 * x1 + c02 * x2) / det
+                val a1 = (c01 * x0 + c11 * x1 + c12 * x2) / det
+                val a2 = (c02 * x0 + c12 * x1 + c22 * x2) / det
+                a[0][i] = a0
+                a[1][i] = a1
+                a[2][i] = a2
+                b[i] = mp[i] - a0 * mean[0][i] - a1 * mean[1][i] - a2 * mean[2][i]
+            }
+            val fw = v.width
+            val fh = v.height
+            val ma = Array(3) { box(a[it]) }
+            val mb = box(b)
+            if (f == 1) return Plane(fw, fh, FloatArray(fw * fh) { ma[0][it] * fullGuide[0][it] + ma[1][it] * fullGuide[1][it] + ma[2][it] * fullGuide[2][it] + mb[it] })
+            // Bilinear upsampling of the four coefficient planes fused with the last step, so no
+            // full-size coefficient plane is made: same arithmetic as [Raster.upsample].
+            val taps = BilinearTaps(w, h, fw, fh)
+            val out = FloatArray(fw * fh)
+            for (y in 0 until fh) {
+                val r0 = taps.row0[y]
+                val r1 = taps.row1[y]
+                val fy = taps.fy[y]
+                val row = y * fw
+                for (x in 0 until fw) {
+                    val i = row + x
+                    out[i] = taps.at(ma[0], r0, r1, fy, x) * fullGuide[0][i] + taps.at(ma[1], r0, r1, fy, x) * fullGuide[1][i] +
+                        taps.at(ma[2], r0, r1, fy, x) * fullGuide[2][i] + taps.at(mb, r0, r1, fy, x)
+                }
+            }
+            return Plane(fw, fh, out)
+        }
+        return filter(small[1].values) to filter(small[2].values)
+    }
+
+    /** [Raster.upsample]'s taps from a [w] x [h] plane to [fw] x [fh], for sampling in a fused loop. */
+    private class BilinearTaps(private val w: Int, h: Int, fw: Int, fh: Int) {
+        private val x0 = IntArray(fw)
+        private val x1 = IntArray(fw)
+        private val fx = FloatArray(fw)
+        val row0 = IntArray(fh)
+        val row1 = IntArray(fh)
+        val fy = FloatArray(fh)
+
+        init {
+            val sx = w.toFloat() / fw
+            val sy = h.toFloat() / fh
+            for (x in 0 until fw) {
+                val cx = ((x + 0.5f) * sx - 0.5f).coerceIn(0f, (w - 1).toFloat())
+                val i = floor(cx).toInt()
+                x0[x] = i
+                x1[x] = min(i + 1, w - 1)
+                fx[x] = cx - i
+            }
+            for (y in 0 until fh) {
+                val cy = ((y + 0.5f) * sy - 0.5f).coerceIn(0f, (h - 1).toFloat())
+                val i = floor(cy).toInt()
+                row0[y] = i * w
+                row1[y] = min(i + 1, h - 1) * w
+                fy[y] = cy - i
+            }
+        }
+
+        fun at(p: FloatArray, r0: Int, r1: Int, wy: Float, x: Int): Float {
+            val wx = fx[x]
+            val top = p[r0 + x0[x]] * (1f - wx) + p[r0 + x1[x]] * wx
+            val bottom = p[r1 + x0[x]] * (1f - wx) + p[r1 + x1[x]] * wx
+            return top * (1f - wy) + bottom * wy
+        }
+    }
+
+    private fun smooth(e0: Float, e1: Float, x: Float): Float {
+        val t = ((x - e0) / (e1 - e0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
     }
 
     internal fun guided(guide: Plane, input: Plane, r: Int, eps: Float): Plane {
@@ -1299,8 +1560,6 @@ object Adjust {
 
     private class Precomputed(
         val detail: Plane? = null,
-        val blurFine: Plane? = null,
-        val blurWide: Plane? = null,
         val localMin: Plane? = null,
         val localMax: Plane? = null,
         val smooth: Plane? = null,
@@ -1325,22 +1584,21 @@ object Adjust {
                     EditTool.SHARPEN -> {
                         val v = encodedLuma()
                         Precomputed(
-                            blurFine = Raster.boxBlur(v, 1),
-                            blurWide = Raster.boxBlur(v, plan.radius),
+                            detail = sharpenDetail(v, plan.noise ?: NoiseProfile.of(image)),
                             localMin = Raster.minFilter(v, 1),
                             localMax = Raster.maxFilter(v, 1),
                         )
                     }
                     EditTool.NOISE_REDUCTION -> {
                         val v = encodedLuma()
-                        val eps = (LUMA_NR_EPS_BASE + plan.amount * LUMA_NR_EPS_SCALE).pow(2)
-                        Precomputed(smooth = guided(v, v, plan.radius, eps))
+                        Precomputed(smooth = waveletDenoise(v, plan.noise ?: NoiseProfile.of(image), plan.amount))
                     }
                     EditTool.COLOR_NOISE -> {
                         val v = encodedLuma()
                         val cb = Plane(w, h, FloatArray(n) { image.b.values[it] - v.values[it] })
                         val cr = Plane(w, h, FloatArray(n) { image.r.values[it] - v.values[it] })
-                        Precomputed(cb = guided(v, cb, plan.radius, CHROMA_NR_EPS), cr = guided(v, cr, plan.radius, CHROMA_NR_EPS))
+                        val (cleanCb, cleanCr) = colourDenoise(v, cb, cr, plan.radius, plan.noise ?: NoiseProfile.of(image))
+                        Precomputed(cb = cleanCb, cr = cleanCr)
                     }
                     EditTool.DEFRINGE -> {
                         val v = encodedLuma()
@@ -1445,16 +1703,76 @@ object Adjust {
     private const val SHARPEN_FLOOR = 0.02f
     private const val HALATION_GREEN = 0.4f
     private const val HALATION_BLUE = 0.15f
-    private const val SHARPEN_GAIN = 2.2f
-    private const val NOISE_FLOOR = 0.012f
+    private const val SHARPEN_GAIN = 3f
+    /** Sharpen leaves a scale alone below 1.2 noise deviations and takes all of it from 3. */
+    private const val SHARPEN_GATE_LO = 1.2f
+    private const val SHARPEN_GATE_HI = 3f
+    /** Weight of each wavelet level, finest first, in the detail Sharpen adds. */
+    private val SHARPEN_LEVEL_WEIGHTS = floatArrayOf(0.4f, 1f, 1f)
     private const val HALO_SLACK = 0.3f
+    private const val BASE_GUARD_STEP = 8
+    private const val BASE_GUARD_ENERGY_RADIUS = 4
+    /**
+     * Noise deviation taken for the base's next level, against the coarsest decomposed level's.
+     * Set on the gate crops (see docs/design/noise-adaptive-detail.md): lower keeps grain on soft
+     * shading, higher lets heavy noise take broad edges again.
+     */
+    private const val BASE_GUARD_NOISE = 0.9f
+    /** Rows the base guard reads beyond the decomposition's own context: the step-8 blur and its energy. */
+    private const val BASE_GUARD_CONTEXT = 2 * BASE_GUARD_STEP + BASE_GUARD_ENERGY_RADIUS
+
+    /**
+     * How strongly each pixel sits on structure one scale above the decomposition: the base's own
+     * next wavelet level (step 8, about 16 to 32 px), whose local energy is held against that
+     * level's noise through the same smooth step as the inter-scale guard. A smooth ramp, like a
+     * sky gradient, has no energy there, so it is not taken for an edge.
+     */
+    private fun baseStructure(base: Plane, guide: FloatArray, noise: NoiseProfile): FloatArray {
+        val b = base.values
+        val coarse = Wavelet.blur(base, BASE_GUARD_STEP).values
+        val detail = Plane(base.width, base.height, FloatArray(b.size) { val c = b[it] - coarse[it]; c * c })
+        val energy = Raster.boxBlur(detail, BASE_GUARD_ENERGY_RADIUS).values
+        val top = Wavelet.LEVELS - 1
+        return FloatArray(b.size) { i ->
+            val sl = BASE_GUARD_NOISE * noise.level(top, guide[i])
+            smooth(NR_STRUCTURE_LO, NR_STRUCTURE_HI, energy[i] / (sl * sl))
+        }
+    }
+
 
     private const val LUMA_NR_RADIUS = 0.0006f
-    private const val LUMA_NR_EPS_BASE = 0.01f
-    private const val LUMA_NR_EPS_SCALE = 0.035f
-    private const val LUMA_NR_STRENGTH = 0.9f
+    /** Noise reduction removes detail up to k noise deviations at each scale; k = 0.8 + 1.4 * amount. */
+    private const val LUMA_NR_K_BASE = 0.8f
+    private const val LUMA_NR_K_SCALE = 1.4f
+    /** Share of the noise kept as fine grain at a slider of 0, falling to none at 100. */
+    private const val LUMA_NR_GRAIN = 0.25f
+    /**
+     * Inter-scale guard: a coefficient is kept in full where the next coarser level's local energy
+     * is this many times its noise variance (smoothly between the two). Pure noise sits near 1.
+     */
+    private const val NR_STRUCTURE_LO = 2f
+    private const val NR_STRUCTURE_HI = 5f
+    /** Local Wiener pass after the wavelet step: removes variation up to this many noise deviations at 100. */
+    private const val LUMA_NR_LOCAL = 1f
+    private const val LUMA_NR_LOCAL_RADIUS = 1
+    /** The filter fades in over the first quarter of the slider, then applies in full. */
+    private const val LUMA_NR_FULL_AT = 0.25f
     private const val CHROMA_NR_RADIUS = 0.003f
+    /** Colour noise drawn with Noise reduction at its default: the Colour noise tool's own default, 50. */
+    private const val COLOUR_COMPANION = 0.5f
+    /** Noise reduction's default, above which its colour pass grows to full strength at 100. */
+    private const val COLOUR_COMPANION_FROM = 0.4f
     private const val CHROMA_NR_EPS = 4e-3f
+    /** The colour in the guide is averaged over 3x3 so single noisy pixels don't read as edges. */
+    private const val CHROMA_GUIDE_RADIUS = 1
+
+    /** The coefficients are found at 1/2 size on anything at least this many pixels across. */
+    private const val CHROMA_FAST_FACTOR = 2
+    private const val CHROMA_FAST_MIN = 64
+
+    /** A window's colour spread up to this many colour-noise deviations is noise to remove. */
+    private const val CHROMA_EDGE_K = 12f
+
 
     private const val VIBRANCE_UP = 1.2f
     private const val VIBRANCE_DOWN = 0.85f

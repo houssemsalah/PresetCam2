@@ -23,6 +23,9 @@ import com.presetcam.domain.Look
  * @property highlightHue / highlightAmount split toning colour pushed into the highlights.
  * @property balance moves the split between shadows (-1) and highlights (1).
  * @property mono channel weights for black and white (summing to 1), or null for colour.
+ * @property monoStops for black and white: exposure change per colour band, in stops, as a coloured
+ *   filter on black-and-white film gives (a red filter lightens reds, darkens blues). Applied to the
+ *   [mono] grey in proportion to how coloured the source is, so greys and pale colours stay put.
  * @property skin 0..1, how firmly skin keeps its own hue and colour amount.
  * @property grain film grain the look adds (same scale as the Grain control).
  */
@@ -43,11 +46,13 @@ data class LookRecipe(
     val highlightAmount: Float = 0f,
     val balance: Float = 0f,
     val mono: FloatArray? = null,
+    val monoStops: FloatArray? = null,
     val skin: Float = 1f,
     val grain: Float = 0f,
 ) {
     init {
         require(hue.size == BANDS && bandSaturation.size == BANDS && bandLuminance.size == BANDS) { "8 bands expected" }
+        require(monoStops == null || (mono != null && monoStops.size == BANDS)) { "mono stops need mono weights and 8 bands" }
     }
 
     /** True when the look turns colours: white balance, tint, per-band hue or split toning. */
@@ -75,26 +80,44 @@ object LookRecipes {
 
     private fun p(vararg xy: Float): List<Pair<Float, Float>> = (xy.indices step 2).map { xy[it] to xy[it + 1] }
 
-    /** Film S-curve with a toe and shoulder; [contrast] 0..1, [mid] is where mid-grey lands. */
+    /**
+     * Film S-curve with a toe and shoulder; [contrast] 0..1, [mid] is where mid-grey lands.
+     *
+     * The shadows below a quarter of white are darkened in proportion ([toeKeep] of each value, at
+     * least 0.73), so a dark area keeps its own detail and the contrast is built in the mid-tones.
+     * Until 1.24.0 the toe was one point at a quarter, which left every darker value at about half
+     * its level (24 levels came out at 12 under Rich).
+     */
     private fun s(contrast: Float, black: Float = 0f, white: Float = 1f, mid: Float = 0.5f): List<Pair<Float, Float>> {
-        val q1 = 0.25f - 0.25f * contrast * 0.42f
+        val keep = toeKeep(contrast)
         val q3 = 0.75f + 0.25f * contrast * 0.30f
         val range = white - black
-        return listOf(0f to black, 0.25f to black + range * q1, 0.5f to black + range * mid, 0.75f to black + range * q3, 1f to white)
+        return toe(keep, black, range) + listOf(0.5f to black + range * mid, 0.75f to black + range * q3, 1f to white)
     }
+
+    /** Share of a shadow value an S-curve of [contrast] keeps: 1 at no contrast, 0.73 at full. */
+    private fun toeKeep(contrast: Float): Float = 1f - TOE_DROP * contrast.coerceIn(0f, 1f)
+
+    /** Proportional shadow points up to a quarter of white: each input keeps [keep] of itself. */
+    private fun toe(keep: Float, black: Float = 0f, range: Float = 1f): List<Pair<Float, Float>> =
+        TOE_XS.map { x -> x to black + range * x * keep }
+
+    /** The most an S-curve darkens a shadow value (27%, so even a curve that also lowers white stays inside the review bar of 30%). */
+    private const val TOE_DROP = 0.27f
+    private val TOE_XS = listOf(0f, 0.06f, 0.14f, 0.25f)
 
     private val REC709 = floatArrayOf(LookColor.LUMA_R, LookColor.LUMA_G, LookColor.LUMA_B)
 
     private val recipes: Map<Look, LookRecipe> = mapOf(
         Look.RICH to LookRecipe(
-            curve = s(1.0f, 0f, 1f, 0.45f), chromaFollow = 0.8f, saturation = 1.2f, vibrance = 0.15f, temp = 0.06f,
+            curve = s(1.0f, 0f, 1f, 0.44f), chromaFollow = 0.8f, saturation = 1.2f, vibrance = 0.15f, temp = 0.06f,
             hue = b(0f, -2f, -6f, 6f, 4f, -4f, 0f, 0f),
             bandSaturation = b(0.12f, 0.04f, 0.05f, 0.1f, 0.12f, 0.18f, 0.05f, 0.05f),
-            bandLuminance = b(0f, 0f, 0f, -0.02f, -0.02f, -0.04f, 0f, 0f),
+            bandLuminance = b(0f, 0f, 0f, -0.02f, -0.02f, -0.02f, 0f, 0f),
             shadowHue = 250f, shadowAmount = 0.012f, highlightHue = 70f, highlightAmount = 0.008f,
         ),
         Look.BRIGHT to LookRecipe(
-            curve = p(0f, 0.035f, 0.25f, 0.33f, 0.5f, 0.62f, 0.75f, 0.86f, 1f, 0.99f), temp = -0.12f, saturation = 0.94f, vibrance = 0.06f,
+            curve = p(0f, 0.012f, 0.1f, 0.125f, 0.25f, 0.315f, 0.5f, 0.62f, 0.75f, 0.86f, 1f, 0.99f), temp = -0.12f, saturation = 0.94f, vibrance = 0.06f,
             hue = b(0f, 2f, -6f, 18f, -6f, -10f, 0f, 0f),
             bandSaturation = b(0f, 0.02f, -0.15f, -0.3f, -0.15f, -0.12f, 0f, 0f),
             bandLuminance = b(0f, 0.03f, 0.03f, 0.04f, 0.04f, 0.05f, 0f, 0f),
@@ -108,7 +131,7 @@ object LookRecipes {
             shadowHue = 215f, shadowAmount = 0.016f, highlightHue = 65f, highlightAmount = 0.034f, grain = 0.12f,
         ),
         Look.COOL to LookRecipe(
-            temp = -0.62f, tint = 0.05f, curve = s(0.75f, 0f, 1f, 0.5f), saturation = 1.02f,
+            temp = -0.62f, tint = 0.05f, curve = s(0.9f, 0f, 1f, 0.49f), saturation = 1.02f,
             hue = b(0f, 0f, 4f, 14f, 0f, -6f, 0f, 0f),
             bandSaturation = b(-0.05f, -0.1f, -0.2f, -0.1f, 0.12f, 0.2f, 0f, 0f),
             bandLuminance = b(0f, 0f, 0f, 0f, 0f, -0.02f, 0f, 0f),
@@ -128,7 +151,7 @@ object LookRecipes {
             shadowHue = 210f, shadowAmount = 0.03f, highlightHue = 62f, highlightAmount = 0.042f, balance = 0.1f,
         ),
         Look.NIGHT_TUNGSTEN to LookRecipe(
-            temp = -0.56f, tint = 0.04f, curve = p(0f, 0f, 0.25f, 0.15f, 0.5f, 0.43f, 0.75f, 0.76f, 1f, 0.99f), saturation = 1.06f,
+            temp = -0.56f, tint = 0.04f, curve = toe(0.74f) + p(0.5f, 0.43f, 0.75f, 0.76f, 1f, 0.99f), saturation = 1.06f,
             hue = b(0f, -6f, -10f, 30f, 6f, -6f, -10f, 0f),
             bandSaturation = b(0.1f, 0.25f, 0.2f, -0.3f, 0.1f, 0.2f, 0f, 0f),
             bandLuminance = b(0f, 0.03f, 0.03f, -0.03f, 0f, -0.03f, 0f, 0f),
@@ -144,14 +167,17 @@ object LookRecipes {
         Look.FLAT_LOG to LookRecipe(
             curve = p(0f, 0.13f, 0.25f, 0.32f, 0.5f, 0.5f, 0.75f, 0.67f, 1f, 0.86f), saturation = 0.72f, chromaFollow = 0.3f, skin = 0f,
         ),
+        // Food: clean, near-neutral whites (plates, cups, crema stay white), rich reds, oranges and
+        // yellows that read ripe, greens nudged fresh, and blues and purples calmed, since they read
+        // cold on a plate. That last part also keeps it apart from Vivid pop, which lifts blues.
         Look.FRESH_FOOD to LookRecipe(
-            temp = 0.18f, tint = -0.02f, curve = p(0f, 0f, 0.2f, 0.19f, 0.5f, 0.56f, 0.8f, 0.86f, 1f, 1f), saturation = 1.12f, vibrance = 0.3f, chromaFollow = 0.8f,
-            hue = b(4f, 2f, -6f, -12f, 0f, 0f, 0f, 0f),
-            bandSaturation = b(0.25f, 0.28f, 0.22f, 0.2f, 0f, -0.1f, 0f, 0.12f),
-            bandLuminance = b(0.01f, 0.04f, 0.05f, 0.01f, 0f, 0f, 0f, 0f),
+            temp = 0.1f, tint = -0.02f, curve = p(0f, 0f, 0.2f, 0.19f, 0.5f, 0.56f, 0.8f, 0.86f, 1f, 1f), saturation = 1.1f, vibrance = 0.3f, chromaFollow = 0.8f,
+            hue = b(4f, 4f, -8f, -12f, 0f, 0f, 0f, 0f),
+            bandSaturation = b(0.3f, 0.32f, 0.26f, 0.2f, -0.1f, -0.25f, -0.2f, 0.1f),
+            bandLuminance = b(0.01f, 0.05f, 0.06f, 0.01f, 0f, -0.01f, 0f, 0f),
         ),
         Look.SOFT_PASTEL to LookRecipe(
-            curve = p(0f, 0.09f, 0.25f, 0.33f, 0.5f, 0.58f, 0.78f, 0.84f, 1f, 0.95f), saturation = 0.78f, chromaFollow = 0.4f, tint = 0.06f,
+            curve = p(0f, 0.02f, 0.06f, 0.077f, 0.12f, 0.152f, 0.25f, 0.305f, 0.5f, 0.58f, 0.78f, 0.84f, 1f, 0.95f), saturation = 0.78f, chromaFollow = 0.4f, tint = 0.06f,
             hue = b(0f, 4f, -8f, 22f, 4f, -10f, 0f, 0f),
             bandSaturation = b(-0.05f, -0.05f, -0.15f, -0.25f, -0.05f, -0.1f, 0.05f, 0.1f),
             bandLuminance = b(0f, 0.03f, 0.04f, 0.05f, 0.04f, 0.05f, 0.03f, 0.03f),
@@ -165,10 +191,17 @@ object LookRecipes {
             shadowHue = 215f, shadowAmount = 0.042f, highlightHue = 45f, highlightAmount = 0.04f, grain = 0.14f,
         ),
         Look.BLEACH_BYPASS to LookRecipe(
-            curve = s(1.0f, 0f, 0.97f, 0.48f), saturation = 0.5f, chromaFollow = 0.2f,
+            curve = s(1.0f, 0f, 0.97f, 0.44f), saturation = 0.5f, chromaFollow = 0.2f,
             shadowHue = 230f, shadowAmount = 0.012f, highlightHue = 90f, highlightAmount = 0.004f, grain = 0.1f, skin = 0.6f,
         ),
-        Look.MONO_RED to LookRecipe(mono = floatArrayOf(0.75f, 0.25f, 0f), curve = s(0.9f, 0f, 1f, 0.5f), grain = 0.14f),
+        // Red-filter black and white built as a colour filter on luminance, the way Lightroom's and
+        // Capture One's mixers work: reds and oranges up to about a stop, blues and greens down, so
+        // a red cup turns light grey with its shading kept instead of near white. A 75% red-channel
+        // mix rode on the channel that is noisiest and most often clipped.
+        Look.MONO_RED to LookRecipe(
+            mono = REC709, monoStops = b(0.9f, 0.65f, 0.3f, -0.45f, -0.7f, -1.0f, -0.5f, 0.35f),
+            curve = s(0.9f, 0f, 1f, 0.5f), grain = 0.14f,
+        ),
         Look.TONED_MONO to LookRecipe(mono = REC709, curve = p(0f, 0.05f, 0.25f, 0.24f, 0.5f, 0.5f, 0.75f, 0.76f, 1f, 0.97f), grain = 0.1f),
         Look.VIVID_POP to LookRecipe(
             curve = p(0f, 0f, 0.25f, 0.29f, 0.5f, 0.59f, 0.75f, 0.84f, 1f, 1f), saturation = 1.28f, vibrance = 0.35f, chromaFollow = 0.7f, temp = -0.16f,
@@ -177,10 +210,10 @@ object LookRecipes {
             bandLuminance = b(0f, 0f, 0.02f, 0f, 0f, -0.04f, 0f, 0f),
         ),
         Look.TRUE_TONE to LookRecipe(
-            temp = 0.36f, tint = 0.04f, curve = s(1.0f, 0.012f, 0.99f, 0.48f), saturation = 1.15f, vibrance = 0.12f, chromaFollow = 0.7f,
+            temp = 0.36f, tint = 0.04f, curve = toe(0.73f, 0.012f, 0.978f) + p(0.5f, 0.47f, 0.75f, 0.85f, 1f, 0.99f), saturation = 1.15f, vibrance = 0.12f, chromaFollow = 0.7f,
             hue = b(3f, 0f, -8f, -14f, -6f, -6f, 0f, 0f),
             bandSaturation = b(0.08f, 0.06f, 0.08f, -0.06f, 0f, 0.08f, 0f, 0f),
-            bandLuminance = b(0f, 0.01f, 0.01f, -0.02f, 0f, -0.02f, 0f, 0f),
+            bandLuminance = b(0f, 0.01f, 0.01f, -0.02f, 0f, -0.01f, 0f, 0f),
             highlightHue = 70f, highlightAmount = 0.012f, shadowHue = 230f, shadowAmount = 0.008f,
         ),
         Look.SOFT_GLOW to LookRecipe(

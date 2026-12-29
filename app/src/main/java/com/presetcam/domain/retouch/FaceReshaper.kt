@@ -401,7 +401,7 @@ object FaceReshaper {
     private const val CHIN_LIFT = 0.04f
     private const val CHIN_TIGHTEN = 0.012f
     private const val NECK_ANCHOR = 0.42f
-    private const val HEAD_SCALE = 0.09f
+    internal const val HEAD_SCALE = 0.09f
     /**
      * The head's outline in face widths, wide and tall enough to take in the hair: a smaller one
      * (0.62 x 0.82) cut through the hair, and the band between it and the still ring stretched the

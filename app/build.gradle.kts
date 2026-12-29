@@ -41,8 +41,8 @@ android {
         applicationId = "com.presetcam"
         minSdk = 29
         targetSdk = 36
-        versionCode = 69
-        versionName = "1.23.27"
+        versionCode = 70
+        versionName = "1.23.28"
         // The crash recorder's check (.github/workflows/recorder.yml) builds the same debug app under
         // two versions and installs one over the other, to see each crash filed under the version
         // that had it. Never set for a build that goes to a phone.

@@ -35,6 +35,9 @@ import com.presetcam.domain.ai.TiledRunner
 import com.presetcam.domain.edit.Adjust
 import com.presetcam.domain.edit.AdjustGeometry
 import com.presetcam.domain.edit.GridAverager
+import com.presetcam.domain.edit.NoiseProfile
+import com.presetcam.domain.edit.NoiseSampler
+import com.presetcam.domain.edit.Wavelet
 import com.presetcam.domain.edit.BrushMask
 import com.presetcam.domain.edit.EditArea
 import com.presetcam.domain.edit.EditStep
@@ -705,7 +708,8 @@ class PhotoEditor(
             val geometry = AdjustGeometry(region.width, region.height, regionFrame)
             val analysis = Adjust.analysisFactor(step.tool, geometry)?.let { f -> GridAverager(region.width, region.height, f).also { it.add(image, 0) }.build() }
             val paint = BrushMask.rasterize(step.strokes, regionFrame, region.width, region.height)
-            Adjust.apply(image, Adjust.plan(step.tool, step.amount, geometry, analysis), paint)
+            val noise = if (Adjust.needsNoise(step.tool)) NoiseProfile.of(image) else null
+            Adjust.apply(image, Adjust.plan(step.tool, step.amount, geometry, analysis, noise), paint)
             write(bitmap, region, pixels, image)
             return StepReport(step.tool.name, step.intensity, true, "Painted area")
         }
@@ -724,7 +728,8 @@ class PhotoEditor(
             }
             grid.build()
         }
-        val plan = Adjust.plan(step.tool, step.amount, geometry, analysis)
+        val noise = if (Adjust.needsNoise(step.tool)) noiseProfile(bitmap) else null
+        val plan = Adjust.plan(step.tool, step.amount, geometry, analysis, noise)
         // Spec B-49: a region (gradient, oval or tonal range) limits the tool; drawn per band.
         val areaMask = step.area.mask(geometry.photoWidth, geometry.photoHeight)
         val segments = if (step.area.isAi) {
@@ -763,6 +768,30 @@ class PhotoEditor(
             if (source !== bitmap) source.recycle()
         }
         return StepReport(step.tool.name, step.intensity, true)
+    }
+
+    /**
+     * Sharpen and Noise reduction measure the photo's own noise first, per brightness and per
+     * scale, over the whole photo, so every band uses the same reading and no seam appears
+     * where two bands meet. Bands overlap by the filter's context; the sampler skips the rows
+     * nearest each band's edges, which the neighbouring band covers.
+     */
+    private suspend fun noiseProfile(bitmap: Bitmap): NoiseProfile {
+        val w = bitmap.width
+        val h = bitmap.height
+        val overlap = Wavelet.CONTEXT + 1
+        val sampler = NoiseSampler()
+        var top = 0
+        while (top < h) {
+            currentCoroutineContext().ensureActive()
+            val bottom = min(h, top + BAND_ROWS)
+            val readTop = max(0, top - overlap)
+            val readBottom = min(h, bottom + overlap)
+            val (_, band) = read(bitmap, Region(0, readTop, w, readBottom - readTop))
+            sampler.add(band)
+            top = bottom
+        }
+        return sampler.build()
     }
 
     /**

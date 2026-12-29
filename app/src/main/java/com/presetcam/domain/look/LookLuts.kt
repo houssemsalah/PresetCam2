@@ -18,16 +18,19 @@ object LookLuts {
 
     private val luts = ConcurrentHashMap<Look, FloatArray>()
     private val atlases = ConcurrentHashMap<Look, ByteArray>()
+    private val neutralLuts = ConcurrentHashMap<Look, FloatArray>()
+    private val neutralAtlases = ConcurrentHashMap<Look, ByteArray>()
 
     private val warmer: ExecutorService by lazy {
         Executors.newSingleThreadExecutor { r -> Thread(r, "look-luts").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
     }
 
     /**
-     * Bakes [first] and then every other look on a background thread, so switching looks never
-     * waits for a bake on the GPU thread.
+     * Bakes [first] (its neutral-keeping bake too with [keepNeutrals]) and then every other look on
+     * a background thread, so switching looks never waits for a bake on the GPU thread.
      */
-    fun prewarm(first: Look?) {
+    fun prewarm(first: Look?, keepNeutrals: Boolean = false) {
+        if (keepNeutrals && first != null && has(first) && !neutralAtlases.containsKey(first)) warmer.execute { atlas(first, keepNeutrals = true) }
         val order = listOfNotNull(first) + Look.entries
         order.filter { has(it) && !atlases.containsKey(it) }.distinct().forEach { look -> warmer.execute { atlas(look) } }
     }
@@ -35,16 +38,20 @@ object LookLuts {
     /** True when [look] is graded by a LUT (every look but Original and Natural). */
     fun has(look: Look): Boolean = LookRecipes.of(look) != null
 
-    /** The baked LUT of [look], or null for Original and Natural. */
-    fun lut(look: Look): FloatArray? {
+    /**
+     * The baked LUT of [look], or null for Original and Natural. With [keepNeutrals] (a preset's
+     * signature look) greys and whites keep their own colour; see [LutBaker.bake].
+     */
+    fun lut(look: Look, keepNeutrals: Boolean = false): FloatArray? {
         val recipe = LookRecipes.of(look) ?: return null
-        return luts.getOrPut(look) { LutBaker.bake(recipe, SIZE) }
+        return if (keepNeutrals) neutralLuts.getOrPut(look) { LutBaker.bake(recipe, SIZE, keepNeutrals = true) }
+        else luts.getOrPut(look) { LutBaker.bake(recipe, SIZE) }
     }
 
     /** The GPU image of [look]'s LUT (see [LutBaker.atlas]), or null for Original and Natural. */
-    fun atlas(look: Look): ByteArray? {
-        val lut = lut(look) ?: return null
-        return atlases.getOrPut(look) { LutBaker.atlas(lut, SIZE, skin) }
+    fun atlas(look: Look, keepNeutrals: Boolean = false): ByteArray? {
+        val lut = lut(look, keepNeutrals) ?: return null
+        return (if (keepNeutrals) neutralAtlases else atlases).getOrPut(look) { LutBaker.atlas(lut, SIZE, skin) }
     }
 
     private val skin: FloatArray by lazy { LutBaker.skinGrid(SIZE) }
@@ -64,8 +71,8 @@ object LookLuts {
     }
 
     /** CPU twin of the shader's LUT stage for one display colour; [out] gets the result, clamped to 0..1 like the shader. */
-    fun grade(look: Look, strength: Float, r: Float, g: Float, b: Float, out: FloatArray) {
-        val lut = lut(look)
+    fun grade(look: Look, strength: Float, r: Float, g: Float, b: Float, out: FloatArray, keepNeutrals: Boolean = false) {
+        val lut = lut(look, keepNeutrals)
         if (lut == null || strength <= 0f) {
             out[0] = r
             out[1] = g

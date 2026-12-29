@@ -6,6 +6,7 @@ import com.presetcam.domain.FaceTools
 import com.presetcam.domain.GradeParams
 import com.presetcam.domain.Look
 import com.presetcam.domain.look.LookLuts
+import com.presetcam.domain.retouch.SkinField
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -49,23 +50,69 @@ internal class FilterProgram(external: Boolean) {
     private val uKeepTexture: Int = GLES20.glGetUniformLocation(program, "uKeepTexture")
     private val uSlim: Int = GLES20.glGetUniformLocation(program, "uSlim")
     private val uBigEyes: Int = GLES20.glGetUniformLocation(program, "uBigEyes")
+    private val uPixelQ: Int = GLES20.glGetUniformLocation(program, "uPixelQ")
+    private val uFieldOn: Int = GLES20.glGetUniformLocation(program, "uFieldOn")
+    private val uSkinField: Int = GLES20.glGetUniformLocation(program, "sSkinField")
+    private val uFieldGrid: Int = GLES20.glGetUniformLocation(program, "uFieldGrid")
+    private val uFieldHalf: Int = GLES20.glGetUniformLocation(program, "uFieldHalf")
+    private val uFieldRange: Int = GLES20.glGetUniformLocation(program, "uFieldRange")
+    private val uFieldTypR: Int = GLES20.glGetUniformLocation(program, "uFieldTypR")
+    private val uFieldMean: Int = GLES20.glGetUniformLocation(program, "uFieldMean")
     private val uTexture: Int = GLES20.glGetUniformLocation(program, "sTexture")
     private val uLut: Int = GLES20.glGetUniformLocation(program, "sLut")
     private val uLutStrength: Int = GLES20.glGetUniformLocation(program, "uLutStrength")
     private val uLutSize: Int = GLES20.glGetUniformLocation(program, "uLutSize")
 
     /** One GPU texture per look LUT used in this context, uploaded on first use. */
-    private val lutTextures: MutableMap<Look, Int> = mutableMapOf()
+    private val lutTextures: MutableMap<Pair<Look, Boolean>, Int> = mutableMapOf()
+
+    /** Tone's skin field texture (T4) and the measurement it holds now. */
+    private var skinTexture: Int = 0
+    private var skinShown: LiveSkin? = null
 
     /**
-     * The LUT texture for [look], uploaded on first use. The upload binds on [LUT_UNIT] and then
+     * The skin field texture holding [skin], uploaded when the measurement changed (a few times a
+     * second, half a megabyte). Binds on [SKIN_UNIT] and restores the active unit, as [lutTexture].
+     */
+    private fun skinTexture(skin: LiveSkin): Int {
+        if (skinTexture != 0 && skinShown === skin) return skinTexture
+        val saved = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE, saved, 0)
+        GLES20.glActiveTexture(SKIN_UNIT)
+        val w = SkinField.COLS
+        val h = SkinField.ROWS * SkinField.TILES
+        skin.texels.position(0)
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+        if (skinTexture == 0) {
+            val ids = IntArray(1)
+            GLES20.glGenTextures(1, ids, 0)
+            skinTexture = ids[0]
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, skinTexture)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, skin.texels)
+        } else {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, skinTexture)
+            GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, skin.texels)
+        }
+        GLES20.glActiveTexture(saved[0])
+        checkGl("skinTexture")
+        skinShown = skin
+        return skinTexture
+    }
+
+    /**
+     * The LUT texture for [look] (its neutral-keeping bake with [keepNeutrals]), uploaded on first use. The upload binds on [LUT_UNIT] and then
      * restores that unit's previous binding and the active unit, so it can never replace the input
      * bound on unit 0. On the photo path the input is also a GL_TEXTURE_2D; binding a new LUT on
      * unit 0 made the first photo of every look sample the LUT atlas instead of the picture (R23).
      */
-    private fun lutTexture(look: Look): Int? {
-        lutTextures[look]?.let { return it }
-        val atlas = LookLuts.atlas(look) ?: return null
+    private fun lutTexture(look: Look, keepNeutrals: Boolean): Int? {
+        val key = look to keepNeutrals
+        lutTextures[key]?.let { return it }
+        val atlas = LookLuts.atlas(look, keepNeutrals) ?: return null
         val n = LookLuts.SIZE
         val saved = IntArray(2)
         GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE, saved, 0)
@@ -84,7 +131,7 @@ internal class FilterProgram(external: Boolean) {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, saved[1])
         GLES20.glActiveTexture(saved[0])
         checkGl("lutTexture")
-        lutTextures[look] = ids[0]
+        lutTextures[key] = ids[0]
         return ids[0]
     }
 
@@ -121,7 +168,7 @@ internal class FilterProgram(external: Boolean) {
         GLES20.glViewport(0, 0, width, height)
         GLES20.glUseProgram(program)
         // Resolve (and on first use upload) the LUT before anything is bound for this draw.
-        val lutTex = grade.lut?.takeIf { grade.lutOn }?.let { lutTexture(it) }
+        val lutTex = grade.lut?.takeIf { grade.lutOn }?.let { lutTexture(it, grade.lutKeepNeutrals) }
         GLES20.glUniform1i(uTexture, 0)
         GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
         GLES20.glUniform3f(uGains, grade.gains.r, grade.gains.g, grade.gains.b)
@@ -156,6 +203,29 @@ internal class FilterProgram(external: Boolean) {
             GLES20.glUniform1f(uLutStrength, grade.lutStrength)
         } else {
             GLES20.glUniform1f(uLutStrength, 0f)
+        }
+        // Tone's skin field reads unit 2, never unit 0 (an external input there is another type).
+        GLES20.glUniform1i(uSkinField, SKIN_UNIT_INDEX)
+        GLES20.glUniform1f(uPixelQ, 1f / height.coerceAtLeast(1))
+        val skin = face?.takeIf { it.on > 0f && !grade.face.isOff && grade.face.tone > 0f }?.skin
+        if (skin != null) {
+            val field = skin.field
+            GLES20.glActiveTexture(SKIN_UNIT)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, skinTexture(skin))
+            GLES20.glUniform1f(uFieldOn, 1f)
+            GLES20.glUniform4f(
+                uFieldGrid, SkinField.U_MIN, SkinField.V_MIN,
+                1f / (SkinField.U_MAX - SkinField.U_MIN), 1f / (SkinField.V_MAX - SkinField.V_MIN),
+            )
+            GLES20.glUniform2f(uFieldHalf, 0.5f / SkinField.COLS, 0.5f / SkinField.ROWS)
+            GLES20.glUniform4f(
+                uFieldRange, SkinField.LOG_LOW, SkinField.LOG_HIGH - SkinField.LOG_LOW,
+                SkinField.CHROMA_LOW, SkinField.CHROMA_HIGH - SkinField.CHROMA_LOW,
+            )
+            GLES20.glUniform3f(uFieldTypR, field.typicalRed[0], field.typicalRed[1], field.typicalRed[2])
+            GLES20.glUniform2f(uFieldMean, field.meanCb, field.meanCr)
+        } else {
+            GLES20.glUniform1f(uFieldOn, 0f)
         }
         // The input is bound last, on unit 0, right before the draw; nothing below may rebind unit 0.
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -202,12 +272,17 @@ internal class FilterProgram(external: Boolean) {
             GLES20.glDeleteTextures(lutTextures.size, lutTextures.values.toIntArray(), 0)
             lutTextures.clear()
         }
+        if (skinTexture != 0) GLES20.glDeleteTextures(1, intArrayOf(skinTexture), 0)
+        skinTexture = 0
+        skinShown = null
         GLES20.glDeleteProgram(program)
     }
 
     private companion object {
         const val VERTEX_COUNT = 4
         const val LUT_UNIT = GLES20.GL_TEXTURE1
+        const val SKIN_UNIT = GLES20.GL_TEXTURE2
+        const val SKIN_UNIT_INDEX = 2
         const val PEAKING_RADIUS = 1.5f
         val positions: FloatBuffer = floatBuffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
         val texCoords: FloatBuffer = floatBuffer(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f))
