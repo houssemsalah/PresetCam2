@@ -86,6 +86,49 @@ float skinMask(vec3 c) {
     return inCr * inCb * inY;
 }
 
+// Skin pigments in ln(RGB), as in SkinPigment: what more melanin or blood absorbs per channel.
+const vec3 MELANIN = vec3(-0.30, -0.52, -1.0);
+const vec3 MEL_C = vec3(-0.30, -0.52, -1.0) - vec3(-0.6066667);
+const vec3 HAEMOGLOBIN = vec3(-0.06, -1.0, -0.78);
+// Where Tone reads the face's own colour, in eye distances (across, down) from between the eyes:
+// both cheeks near and far, the forehead in three places, the nose and the chin.
+vec2 facePoint(int i) {
+    if (i == 0) return vec2(-0.45, 0.42);
+    if (i == 1) return vec2(0.45, 0.42);
+    if (i == 2) return vec2(-0.55, 0.68);
+    if (i == 3) return vec2(0.55, 0.68);
+    if (i == 4) return vec2(0.0, 0.30);
+    if (i == 5) return vec2(-0.35, 0.85);
+    if (i == 6) return vec2(0.35, 0.85);
+    if (i == 7) return vec2(0.0, 0.45);
+    return vec2(0.0, 1.5);
+}
+const vec3 BT601 = vec3(0.299, 0.587, 0.114);
+
+vec2 ycc(vec3 c) {
+    float y = dot(c, BT601);
+    return vec2((c.b - y) / 1.772, (c.r - y) / 1.402);
+}
+
+float softLimit(float v, float limit) {
+    float e = exp(2.0 * clamp(v / limit, -9.0, 9.0));
+    return limit * (e - 1.0) / (e + 1.0);
+}
+
+float det3(vec3 a, vec3 b, vec3 c) {
+    return a.x * (b.y * c.z - b.z * c.y) - b.x * (a.y * c.z - a.z * c.y) + c.x * (a.y * b.z - a.z * b.y);
+}
+
+// The pigment share of a deviation d in ln(RGB) from skin whose ln colour is base: solves
+// d = light (1, 1, 1) + shine (1 / colour) + pigment, by Cramer's rule (SkinPigment.share).
+float pigmentShare(vec3 d, vec3 base, vec3 p) {
+    vec3 shine = 1.0 / max(exp(base), vec3(0.05));
+    vec3 one = vec3(1.0);
+    float det = det3(one, shine, p);
+    if (abs(det) < 1e-6) return 0.0;
+    return det3(one, shine, d) / det;
+}
+
 // The look's tone change: 33 points over 0..1, linear between them.
 float toneCurve(float x) {
     float t = clamp(x, 0.0, 1.0) * 32.0;
@@ -159,6 +202,69 @@ float underEyeMask(vec2 q, vec2 eye, float inward, vec2 across, vec2 down, float
     return top * (1.0 - smoothstep(0.55, 1.0, length(e)));
 }
 
+// 0 on the lips, 1 elsewhere (R 1.24.0): the lips' red is theirs, not redness to take out, and
+// the saved photo's skin mask leaves them out too. Soft over a fifth of their size, so a mouth
+// found a little off shows no edge.
+float offLips(vec2 p, vec2 across, vec2 down, float faceD, float faceOn) {
+    if (faceOn <= 0.0) return 1.0;
+    vec2 d = p - uMouth;
+    float e = length(vec2(dot(d, across) / (0.5 * faceD), dot(d, down) / (0.24 * faceD)));
+    return smoothstep(0.85, 1.15, e);
+}
+
+// How much one tap counts toward Tone's baseline (R 1.24.0): skin coloured, and not an eye, a
+// brow, a nostril or hair, which are all far darker than the face's own skin.
+float toneTap(vec3 c, float yFace) {
+    return skinMask(c) * smoothstep(0.45, 0.65, dot(c, LUMA) / max(yFace, 0.02));
+}
+
+// How far a colour's hue turns from the face's, as the sine of the angle in the Cb-Cr plane:
+// negative toward yellow (hair), positive toward red (blood).
+float hueOff(vec3 c, vec3 face) {
+    vec2 a = ycc(c);
+    vec2 b = ycc(face);
+    return (a.x * b.y - a.y * b.x) / max(length(a) * length(b), 1e-6);
+}
+
+// 0 for hair, 1 for skin: hair passes the skin colour test but turns yellower than the face's own
+// skin by 7 degrees or more, or is both darker and a little yellower (a fringe in shade).
+float hairless(vec3 c, vec3 face, float known) {
+    float s = hueOff(c, face);
+    float k = known * smoothstep(0.01, 0.03, length(ycc(c)));
+    float ratio = dot(c, LUMA) / max(dot(face, LUMA), 0.02);
+    return mix(1.0, smoothstep(-0.225, -0.122, s), k) * (1.0 - k * (1.0 - smoothstep(0.6, 0.85, ratio)) * (1.0 - smoothstep(-0.208, -0.105, s)));
+}
+
+// The face's oval (Tone's baseline, R 1.24.0): 1 over the face from the brows to the chin and
+// out to the cheeks, 0 past the jaw and the hairline. With no face known every tap counts.
+float faceOval(vec2 p, vec2 eyeMid, vec2 across, vec2 down, float faceD, float faceOn) {
+    if (faceOn <= 0.0) return 1.0;
+    vec2 d = p - (eyeMid + down * 0.45 * faceD);
+    float e = length(vec2(dot(d, across) / (1.0 * faceD), dot(d, down) / (1.15 * faceD)));
+    return 1.0 - smoothstep(0.8, 1.0, e);
+}
+
+// Where Tone works (R 1.24.0), like the saved photo's face outline: out to the ears, up to the
+// hairline and down to the chin, set from the eyes-to-mouth distance (the chin sits about 1.85 of
+// it below the eyes), so the neck under the jaw is left alone. The sides draw in toward the jaw.
+float toneArea(vec2 p, vec2 eyeMid, vec2 across, vec2 down, float faceD) {
+    float em = max(dot(uMouth - eyeMid, down), 0.5 * faceD);
+    vec2 d = p - eyeMid;
+    float y = dot(d, down);
+    float x = abs(dot(d, across));
+    float halfW = faceD * (1.20 - 0.30 * clamp((y - em) / em, 0.0, 1.0));
+    return smoothstep(-1.25 * faceD, -0.95 * faceD, y) * (1.0 - smoothstep(1.75 * em, 2.05 * em, y)) *
+        (1.0 - smoothstep(halfW - 0.25 * faceD, halfW + 0.05 * faceD, x));
+}
+
+// The brows, which the saved photo cuts out of its skin mask: a soft ellipse over each eye.
+float browCut(vec2 p, vec2 eye, vec2 across, vec2 down, float faceD) {
+    vec2 d = p - (eye - down * 0.24 * faceD);
+    float u = dot(d, across) / (0.38 * faceD);
+    float v = dot(d, down) / (0.10 * faceD);
+    return smoothstep(0.75, 1.15, sqrt(u * u + v * v));
+}
+
 // Big eyes: a smooth bulge that magnifies the middle and leaves the rim in place (never folds).
 vec2 bulge(vec2 q, vec2 eye, float radius, float strength) {
     vec2 d = q - eye;
@@ -221,7 +327,7 @@ void main() {
         // texture. Relative to the face, so skin in dim light is still smoothed.
         float gate = hasRef > 0.0 ? smoothstep(0.42, 0.62, ySrc / max(yRef, 0.02)) : smoothstep(0.12, 0.22, ySrc);
         float sm = skinMask(src) * gate;
-        if (sm > 0.0) {
+        if (sm > 0.0 || (uEvenTone > 0.0 && faceOn > 0.0)) {
             vec2 bx = vec2(uSmoothTexel.x, 0.0);
             vec2 by = vec2(0.0, uSmoothTexel.y);
             float rF = 1.5;
@@ -243,6 +349,7 @@ void main() {
             float nearW = 0.0;
             vec3 baseAcc = vec3(0.0);
             float baseW = 0.0;
+            vec3 boxAcc = src;
             for (int i = 0; i < 8; i++) {
                 float ang = float(i) * 0.7853982;
                 vec2 d = cos(ang) * bx + sin(ang) * by;
@@ -251,6 +358,7 @@ void main() {
                 vec3 cN = texture2D(sTexture, uv + d2 * rN).rgb;
                 vec3 cB = texture2D(sTexture, uv + d * rB).rgb;
                 float dF = dot(cF - src, LUMA);
+                boxAcc += cF;
                 float kF = skinMask(cF) * exp(-dF * dF * 300.0);
                 fineAcc += cF * kF;
                 fineW += kF;
@@ -295,21 +403,179 @@ void main() {
                 chroma = mix(chroma, ring - vec3(yN), min(1.0, 0.9 * a) * sm * 0.7);
                 src = vec3(y + dy) + chroma;
             }
-            // Tone: colour blotches (redness, patches) come out against the broader skin, the hue
-            // moves toward the face's own skin, and darker patches come up part way.
-            if (uEvenTone > 0.0) {
+            // Tone (R 1.24.0): the same model as the saved photo (RetouchEngine.evenTone, then
+            // FaceTone.reduceRedness), so the viewfinder shows what Tone will save. The old preview
+            // only nudged colour toward a three-tap average and lifted dark patches: on a test face
+            // with planted sun spots and red patches it removed 0-3% of either, while the saved
+            // photo removed 34-70% of the brown and 46-77% of the red, and at 100 the preview made
+            // the skin darker and blotchier. A pixel differs from the skin around it by light (all
+            // channels alike), shine (adds white) and pigment; in ln(RGB) each has its own
+            // direction, so only the melanin and haemoglobin shares are taken out.
+            // With no face found the saved photo isn't retouched at all, so neither is the preview.
+            if (uEvenTone > 0.0 && faceOn > 0.0) {
                 float t = uEvenTone;
-                float y = dot(src, LUMA);
-                vec3 chroma = src - vec3(y);
-                vec3 blotch = clamp((ring - vec3(yN)) - (base - vec3(yB)), -0.1, 0.1);
-                chroma -= sm * min(1.0, 1.15 * t) * blotch;
-                if (hasRef > 0.0) {
-                    vec3 refChroma = refSkin - vec3(yRef);
-                    vec3 target = refChroma / (length(refChroma) + 0.0001) * mix(length(chroma), length(refChroma), 0.35);
-                    chroma = mix(chroma, target, sm * hasRef * 0.6 * t);
+                // Tone's strength follows the softened pixel's skin test, so it doesn't flicker with
+                // grain, and a brown spot (which reads a little less skin-like) is still taken out.
+                vec3 boxF = boxAcc / 9.0;
+                float smT = skinMask(boxF) * offLips(q, across, down, faceD, faceOn) *
+                    (hasRef > 0.0 ? smoothstep(0.42, 0.62, dot(boxF, LUMA) / max(yRef, 0.02)) : smoothstep(0.12, 0.22, dot(boxF, LUMA)));
+                // The face's own colour, which zones move toward and hair is told apart from: nine
+                // points over the cheeks, nose and chin (the same texels for every pixel, so they come
+                // from the cache), taken again with any point far from the rest (a shadow, shine)
+                // weighted down. None on the forehead: a fringe covers it often enough that three
+                // forehead points of nine pulled the face's colour toward the hair, and then hair
+                // passed as skin. The three points the smoothing uses leaned toward whichever cheek
+                // was lit, and the whole face drifted toward that cheek's colour.
+                vec3 faceLog = log(max(refSkin, vec3(1.0 / 512.0)));
+                float faceW = 0.0;
+                {
+                    vec3 pl[9];
+                    float pw[9];
+                    vec3 sumP = vec3(0.0);
+                    for (int i = 0; i < 9; i++) {
+                        vec2 at = facePoint(i);
+                        vec3 c = texture2D(sTexture, toTexture(eyeMid + across * at.x * faceD + down * at.y * faceD)).rgb;
+                        pw[i] = skinMask(c);
+                        pl[i] = log(max(c, vec3(1.0 / 512.0)));
+                        sumP += pl[i] * pw[i];
+                        faceW += pw[i];
+                    }
+                    if (faceW > 0.5) {
+                        vec3 m0 = sumP / faceW;
+                        vec3 sumQ = vec3(0.0);
+                        float wQ = 0.0;
+                        for (int i = 0; i < 9; i++) {
+                            vec3 e = abs(pl[i] - m0);
+                            float z = (e.r + e.g + e.b) / 0.08;
+                            float k = pw[i] / (1.0 + z * z);
+                            sumQ += pl[i] * k;
+                            wQ += k;
+                        }
+                        faceLog = wQ > 0.05 ? sumQ / wQ : m0;
+                    }
                 }
-                float lift = max(yRef * 0.92 - yN, 0.0) * 0.35 * t * sm * hasRef;
-                src = vec3(y + lift - sm * 0.6 * t * clamp(yN - yB, -0.1, 0.1)) + chroma;
+                float faceKnown = smoothstep(0.5, 2.0, faceW);
+                vec3 faceRgb = exp(faceLog);
+                // Where the saved photo works: inside the face's outline (not the neck), not the brows,
+                // and not hair, which can pass the colour test. All of it is read on the plain mean of
+                // the nine fine taps, as the saved photo reads its gates on a small box blur, so a
+                // single strand doesn't stand out against skin evened around it. Measured on the
+                // sample face at 100 (R 1.24.0 review at 200%): the light fringe went grey, the brows
+                // broke into dashes and the neck took a pink band before these.
+                smT *= toneArea(q, eyeMid, across, down, faceD);
+                smT *= browCut(q, uEyeL, across, down, faceD) * browCut(q, uEyeR, across, down, faceD);
+                // Dark hair: under half to 0.7 of the face's light (the saved photo's limits), read on
+                // the brightest channel, so a red patch (darker only in green and blue) still counts.
+                if (faceKnown > 0.0) smT *= mix(1.0, smoothstep(0.5, 0.7, max(max(boxF.r, boxF.g), boxF.b) / max(max(max(faceRgb.r, faceRgb.g), faceRgb.b), 0.02)), faceKnown);
+                smT *= hairless(boxF, faceRgb, faceKnown);
+                float ratio = dot(boxF, LUMA) / max(dot(faceRgb, LUMA), 0.02);
+                float chroma = smoothstep(0.01, 0.03, length(ycc(boxF)));
+                // Above the brows the hairline varies most: past 0.7 eye distances up Tone carries on
+                // only over colour that is plainly the face's own (a high bare forehead).
+                float yUp = dot(q - eyeMid, down);
+                float sure = smoothstep(-0.174, -0.087, hueOff(boxF, faceRgb)) * smoothstep(0.75, 0.9, ratio);
+                smT *= mix(smoothstep(-1.0 * faceD, -0.7 * faceD, yUp), 1.0, mix(1.0, sure, faceKnown * chroma));
+                // Two rings of skin around the pixel, at 0.22 and 0.45 eye distances, near the
+                // saved photo's blotch baseline and redness field (a sixth and a quarter of the face).
+                vec3 lowLog = log(max(noFine, vec3(1.0 / 512.0)));
+                vec3 aLog[8];
+                vec3 bLog[8];
+                float aW[8];
+                float bW[8];
+                vec3 sumA = vec3(0.0);
+                vec3 sumB = vec3(0.0);
+                float wA = 0.0;
+                float wB = 0.0;
+                float yFace = faceKnown > 0.0 ? dot(faceRgb, LUMA) : ySrc;
+                float rA = 0.22 * faceD;
+                float rB2 = 0.45 * faceD;
+                for (int i = 0; i < 8; i++) {
+                    float ang = float(i) * 0.7853982;
+                    vec2 da = cos(ang) * bx + sin(ang) * by;
+                    vec2 db = cos(ang + 0.3926991) * bx + sin(ang + 0.3926991) * by;
+                    vec3 ca = texture2D(sTexture, uv + da * rA).rgb;
+                    vec3 cb = texture2D(sTexture, uv + db * rB2).rgb;
+                    // Only skin inside the face's oval counts: hair, a brown wall or a tan neck
+                    // can pass the colour test, and a baseline drawn from them made all skin browner.
+                    vec2 ua = vec2(cos(ang), sin(ang));
+                    vec2 ub = vec2(cos(ang + 0.3926991), sin(ang + 0.3926991));
+                    aW[i] = toneTap(ca, yFace) * faceOval(q + ua * rA, eyeMid, across, down, faceD, faceOn) * offLips(q + ua * rA, across, down, faceD, faceOn);
+                    bW[i] = toneTap(cb, yFace) * faceOval(q + ub * rB2, eyeMid, across, down, faceD, faceOn) * offLips(q + ub * rB2, across, down, faceD, faceOn);
+                    aLog[i] = log(max(ca, vec3(1.0 / 512.0)));
+                    bLog[i] = log(max(cb, vec3(1.0 / 512.0)));
+                    sumA += aLog[i] * aW[i];
+                    sumB += bLog[i] * bW[i];
+                    wA += aW[i];
+                    wB += bW[i];
+                }
+                // The typical skin: both rings, taken twice more with every tap that stands out
+                // from the last estimate (a blotch, a highlight, an eye's white) weighted down, so
+                // neither the flaw nor a feature beside it pulls the baseline it is judged against.
+                // Single taps are few, so one left in would show as a faint copy of the feature
+                // at the ring's distance from it. The weights stay gentle (a tap counts half once it
+                // is 0.5 off in summed log colour): sharper ones swung with every tap's noise and
+                // made the baseline, and so the correction, grainy.
+                vec3 typ = (wA + wB) > 0.05 ? (sumA + sumB) / (wA + wB) : lowLog;
+                // Judge the taps first against the face's own colour, not their plain mean: where the
+                // rings hold two kinds of colour (skin and a brow or fringe), the plain mean flips from
+                // one to the other between neighbouring pixels and drew blotches with hard edges.
+                if (faceKnown > 0.0) typ = mix(typ, faceLog, faceKnown);
+                vec3 fieldA = wA > 0.05 ? sumA / wA : typ;
+                for (int pass = 0; pass < 2; pass++) {
+                    vec3 sumT = vec3(0.0);
+                    vec3 sumTA = vec3(0.0);
+                    vec3 sumTB = vec3(0.0);
+                    float wTA = 0.0;
+                    float wTB = 0.0;
+                    for (int i = 0; i < 8; i++) {
+                        vec3 ea = abs(aLog[i] - typ);
+                        vec3 eb = abs(bLog[i] - typ);
+                        float za = (ea.r + ea.g + ea.b) / 0.5;
+                        float zb = (eb.r + eb.g + eb.b) / 0.5;
+                        float ta = aW[i] / (1.0 + za * za);
+                        float tb = bW[i] / (1.0 + zb * zb);
+                        sumTA += aLog[i] * ta;
+                        sumTB += bLog[i] * tb;
+                        wTA += ta;
+                        wTB += tb;
+                    }
+                    if (wTA + wTB > 0.02) typ = (sumTA + sumTB) / (wTA + wTB);
+                    if (wTA > 0.02) fieldA = sumTA / wTA;
+                }
+                // Melanin: its share of the difference from the typical skin, softly limited so a
+                // mole or a brow is held back; full at 50. A paler patch near clipping is left alone.
+                // Read on the pixel itself, as the saved photo does: a share read on the pore-free
+                // estimate changed from pixel to pixel with its few taps and laid new grain over the
+                // skin (+9% fine texture at 100); on the pixel it also lifts a browner pore a little.
+                vec3 dm = log(max(src, vec3(1.0 / 512.0))) - typ;
+                float tm = dot(dm - vec3((dm.r + dm.g + dm.b) / 3.0), MEL_C) / dot(MEL_C, MEL_C);
+                float peak = max(max(noFine.r, noFine.g), noFine.b);
+                float clipped = tm < 0.0 ? smoothstep(0.985, 1.0, peak) : 0.0;
+                float take = min(1.0, 2.0 * t) * softLimit(tm, 0.25) * (1.0 - clipped);
+                vec3 melFix = exp(-take * MELANIN);
+                src = mix(src, min(src * melFix, vec3(1.0)), smT);
+                vec3 soft = min(noFine * melFix, vec3(1.0));
+                // Colour: fine chroma noise toward the softened skin, and at higher settings the
+                // zones (a redder nose, a darker forehead) part way to the face's own colour.
+                vec2 here = ycc(src);
+                vec2 near = ycc(soft);
+                vec2 far = ycc(exp(fieldA));
+                vec2 shift = 0.5 * t * (here - near);
+                shift += 0.6 * t * t * (far - ycc(faceRgb)) * faceKnown;
+                here -= smT * shift;
+                float yy = dot(src, BT601);
+                src = vec3(yy + 1.402 * here.y, yy - 0.344136 * here.x - 0.714136 * here.y, yy + 1.772 * here.x);
+                // Redness: the extra blood in each patch against the skin around it, and in broad
+                // rosy zones against the face's own colour; shadows and shine carry none. The saved
+                // photo measures it after the steps above, so here it is read on the softened pixel
+                // less the melanin just taken out, and a zone counts only what the zone evening left
+                // of it (measured before, both steps took the same red and the cheeks went grey).
+                // The surround is both rings: one ring of single pixels made the skin grainier.
+                float local = pigmentShare(log(max((noFine + ring) * 0.5, vec3(1.0 / 512.0))) - take * MELANIN - typ, typ, HAEMOGLOBIN);
+                float broad = faceKnown * (1.0 - 0.6 * t * t) * pigmentShare(typ - faceLog, faceLog, HAEMOGLOBIN);
+                float zone = 0.3 + 0.5 * t;
+                float takeR = min(1.0, 1.8 * t) * (smoothstep(0.0, 0.025, local) * local + zone * smoothstep(0.0, 0.025, broad) * broad);
+                src = mix(src, min(src * exp(-takeR * HAEMOGLOBIN), vec3(1.0)), smT);
             }
         }
     }

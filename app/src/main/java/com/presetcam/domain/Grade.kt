@@ -204,8 +204,13 @@ data class FaceTools(
     val teeth: Float = 0f,
     val slim: Float = 0f,
     val bigEyes: Float = 0f,
-    /** Spot removal and even tone, 0..1: skin-only, previewed with the smoothing, no face needed. */
+    /** Spot removal, 0..1: skin-only, previewed with the smoothing, no face needed. */
     val spots: Float = 0f,
+    /**
+     * Even tone, 0..1: brown and red patches and uneven zones, measured against the face's own
+     * skin as the saved photo does, so it needs a face; with none the saved photo is not
+     * retouched and the viewfinder leaves the skin alone too.
+     */
     val tone: Float = 0f,
     /** The Texture slider, 0..1: how much pore detail goes back on top of the smoothing. */
     val texture: Float = DEFAULT_TEXTURE,

@@ -59,7 +59,10 @@ Correction to 1.23.26 above: "a clear photo keeps white at 255" was true, but it
 +100; that line read as "stays bright" and was wrong. Fixed here (see dehaze.md).
 
 Known gaps, not in this build:
-- Live Beauty preview (FilterShaders) has no Skin tone, Redness or Contour; the saved photo has them.
+- Live Beauty preview: Tone now matches the saved photo (T4, live-beauty-preview.md). Left: paler skin
+  at Tone 100 takes out 37% / 59% of brown / red against 49% / 72% saved; deeper skin at 100 adds 8%
+  fine noise. Contour is editor-only, so the camera has nothing to preview. ToneLiveTest needs adding
+  to ui-tests.yml.
 - Beauty got slower in 1.23.26: Smooth 160 -> 205 ms, Skin tone 200 -> 250 ms (painted sampling in
   this build no longer sorts or copies the photo; not re-timed yet, the phone run will say).
 - Emulator timing flakes on 1.23.26 run 52346511518 attempt 1: viewfinder copy p90 32 ms, max 153 ms

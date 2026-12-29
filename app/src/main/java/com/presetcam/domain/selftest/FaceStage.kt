@@ -1,5 +1,10 @@
 package com.presetcam.domain.selftest
 
+import com.presetcam.domain.retouch.Box
+import com.presetcam.domain.retouch.FaceContours
+import com.presetcam.domain.retouch.FaceLandmarks
+import com.presetcam.domain.retouch.Pt
+
 /**
  * The self-test portrait's face, cut out and enlarged [SCALE] times so it is about 370 px wide,
  * like a face in a phone photo, for the beauty cases. Only the face and a margin are enlarged:
@@ -40,6 +45,40 @@ object FaceStage {
 
     /** The sample face's width in a staged picture. */
     val faceWidth: Float get() = (ToolCases.SampleFace.RIGHT - ToolCases.SampleFace.LEFT) * SAMPLE * SCALE
+
+    /**
+     * Outlines of the staged face, from shares measured on the 512 px sample (on the phone ML Kit
+     * gives them). Shared by the unit tests and the device tests that compare the viewfinder with
+     * the saved photo.
+     */
+    fun contours(): FaceContours {
+        val f = ToolCases.SampleFace
+        val w = (SAMPLE * SCALE).toFloat()
+        val h = w
+        fun p(x: Float, y: Float) = Pt(x(x), y(y))
+        fun line(a: Pt, b: Pt, n: Int) = (0 until n).map { i -> a + (b - a) * (i / (n - 1f)) }
+        val eyeRx = 0.5f * f.EYE_WIDTH * w
+        val eyeRy = 0.2f * f.EYE_WIDTH * w
+        return FaceContours(
+            oval = FaceContours.ellipse(p((f.LEFT + f.RIGHT) / 2, (f.TOP + f.BOTTOM) / 2), (f.RIGHT - f.LEFT) / 2 * w, (f.BOTTOM - f.TOP) / 2 * h, 0f, 36),
+            leftEye = FaceContours.ellipse(p(f.LEFT_EYE_X, f.LEFT_EYE_Y), eyeRx, eyeRy, 0f, 16),
+            rightEye = FaceContours.ellipse(p(f.RIGHT_EYE_X, f.RIGHT_EYE_Y), eyeRx, eyeRy, 0f, 16),
+            leftBrowTop = line(p(0.378f, 0.170f), p(0.418f, 0.168f), 5),
+            leftBrowBottom = line(p(0.378f, 0.176f), p(0.418f, 0.174f), 5),
+            rightBrowTop = line(p(0.462f, 0.172f), p(0.505f, 0.176f), 5),
+            rightBrowBottom = line(p(0.462f, 0.178f), p(0.505f, 0.182f), 5),
+            upperLipTop = line(p(0.400f, 0.273f), p(0.470f, 0.273f), 11),
+            upperLipBottom = line(p(0.404f, 0.280f), p(0.466f, 0.280f), 9),
+            lowerLipTop = line(p(0.404f, 0.290f), p(0.466f, 0.290f), 9),
+            lowerLipBottom = line(p(0.400f, 0.298f), p(0.470f, 0.298f), 9),
+        )
+    }
+
+    /** The staged face's box and outlines. */
+    fun landmarks(): FaceLandmarks {
+        val f = ToolCases.SampleFace
+        return FaceLandmarks(Box(x(f.LEFT), y(f.TOP), x(f.RIGHT), y(f.BOTTOM)), contours())
+    }
 
     /** Bilinear resize, pixel centres aligned. */
     private fun resized(p: Picture, w: Int, h: Int): Picture {
