@@ -64,6 +64,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -467,13 +468,19 @@ class PhotoEditor(
     private class PhotoRef(bitmap: Bitmap) {
         private val ref = java.lang.ref.WeakReference(bitmap)
         private val generation = bitmap.generationId
-        private val hash = System.identityHashCode(bitmap)
-        override fun equals(other: Any?): Boolean {
-            if (other !is PhotoRef) return false
+        private val identity = System.identityHashCode(bitmap)
+
+        /** Equal refs name one live bitmap at one pixel generation; the identity hash only rejects early. */
+        override fun equals(other: Any?): Boolean =
+            other is PhotoRef && identity == other.identity && generation == other.generation && sameLiveBitmap(other)
+
+        override fun hashCode(): Int = identity * 31 + generation
+
+        /** A collected bitmap equals nothing, so a stale ref never matches a new photo at a reused address. */
+        private fun sameLiveBitmap(other: PhotoRef): Boolean {
             val mine = ref.get() ?: return false
-            return mine === other.ref.get() && generation == other.generation
+            return mine === other.ref.get()
         }
-        override fun hashCode(): Int = hash * 31 + generation
     }
 
     /**
@@ -528,7 +535,8 @@ class PhotoEditor(
                     }.onFailure { diagnostics.warn(TAG, "Skin mask unavailable for Contour: ${it.message.orEmpty()}") }.getOrNull().orEmpty()
                     planes[faceKind]?.let { SkinMaskStore.Entry(c, it, planes[bodyKind], planes[hairKind]) }
                 } finally {
-                    segmenter.forget()
+                    // Frees the segmenter's buffers even when the edit was cancelled mid-mask.
+                    withContext(NonCancellable) { segmenter.forget() }
                     crop.recycle()
                 }
             }
@@ -541,6 +549,56 @@ class PhotoEditor(
             }
         }
         return out
+    }
+
+    /** Face and body skin per face for Dehaze's guard, kept apart from Contour's (other crops). */
+    private val guardMasks = SkinMaskStore(capacity = 2)
+
+    /**
+     * Where [bitmap]'s people's skin is, for Dehaze's skin guard
+     * ([com.presetcam.domain.develop.DevelopAnalysis.skinGuard]): the skin model's face and body
+     * skin on each face's wide crop (the face, neck and shoulders), over the whole photo at the
+     * guard's own size ([SkinMaskStore.guardFor]). The model runs once per face of this bitmap;
+     * later calls read the kept masks. Null with no face, or when the model can't run (not on the
+     * phone and downloads off): Dehaze then tells skin by its colour alone, as before.
+     */
+    suspend fun dehazeSkinGuard(bitmap: Bitmap, faces: List<FaceLandmarks>): com.presetcam.domain.image.Plane? {
+        if (faces.isEmpty()) return null
+        val faceKind = com.presetcam.domain.mask.SegmentKind.FACE_SKIN
+        val bodyKind = com.presetcam.domain.mask.SegmentKind.BODY_SKIN
+        val kinds = listOf(faceKind, bodyKind)
+        val key = PhotoRef(bitmap)
+        val crops = faces.mapNotNull { f ->
+            val b = f.bounds
+            val left = max(0, (b.left - b.width * WIDE_MARGIN).roundToInt())
+            val top = max(0, (b.top - b.height * WIDE_MARGIN).roundToInt())
+            val right = min(bitmap.width, (b.right + b.width * WIDE_MARGIN).roundToInt())
+            val bottom = min(bitmap.height, (b.bottom + b.height * (WIDE_MARGIN + GUARD_BELOW)).roundToInt())
+            if (right - left < 2 || bottom - top < 2) null else SkinMaskStore.Crop(left, top, right - left, bottom - top)
+        }
+        return skinMasksLock.withLock {
+            var ready = true
+            val started = System.nanoTime()
+            val before = guardMasks.runs
+            guardMasks.ensure(key, bitmap.width, bitmap.height, crops) { c ->
+                val crop = Bitmap.createBitmap(bitmap, c.left, c.top, c.width, c.height)
+                try {
+                    val planes = runCatching {
+                        segmenter.planes(crop, kinds).takeIf { faceKind in it }
+                            ?: if (ready && prepareMasks(kinds) == null) segmenter.planes(crop, kinds) else { ready = false; emptyMap() }
+                    }.onFailure { diagnostics.warn(TAG, "Skin mask unavailable for Dehaze: ${it.message.orEmpty()}") }.getOrNull().orEmpty()
+                    planes[faceKind]?.let { SkinMaskStore.Entry(c, it, planes[bodyKind]) }
+                } finally {
+                    // Frees the segmenter's buffers even when the edit was cancelled mid-mask.
+                    withContext(NonCancellable) { segmenter.forget() }
+                    crop.recycle()
+                }
+            }
+            if (guardMasks.runs > before) {
+                diagnostics.event(TAG, "Dehaze skin masks: ${guardMasks.runs - before} face(s) in ${(System.nanoTime() - started) / 1_000_000} ms")
+            }
+            guardMasks.guardFor(key, bitmap.width, bitmap.height)
+        }
     }
 
     private fun applyPortrait(
@@ -1211,6 +1269,9 @@ class PhotoEditor(
         private const val CROP_MARGIN = 0.35f
         /** Head size and hair reach well past the face box. */
         private const val WIDE_MARGIN = 0.8f
+
+        /** Dehaze's guard crop reaches this many face heights further down, for the neck and chest. */
+        private const val GUARD_BELOW = 0.7f
         private val WIDE_CROP = setOf("HEAD_SIZE", "HAIR", "RELIGHT")
         private const val INV_255 = 1f / 255f
         private const val BAND_ROWS = 256

@@ -486,6 +486,11 @@ const float DEHAZE_FLOOR = ${f(DevelopKernel.DEHAZE_FLOOR)};
 const float DEHAZE_FLOOR_SOFT = ${f(DevelopKernel.DEHAZE_FLOOR_SOFT)};
 const float DEHAZE_VEIL = ${f(DevelopKernel.DEHAZE_VEIL)};
 const float DEHAZE_SKIN_KEEP = ${f(DevelopKernel.DEHAZE_SKIN_KEEP)};
+const float DEHAZE_GUARD_L = ${f(DevelopKernel.DEHAZE_GUARD_L)};
+const float DEHAZE_GUARD_CHROMA = ${f(DevelopKernel.DEHAZE_GUARD_CHROMA)};
+const float DEHAZE_GUARD_HUE = ${f(DevelopKernel.DEHAZE_GUARD_HUE)};
+const float GUARD_GREY = ${f(DevelopKernel.GUARD_GREY)};
+const float GUARD_PI = 3.14159265;
 const float DEHAZE_VEIL_MAX = ${f(DevelopKernel.DEHAZE_VEIL_MAX)};
 const float DEHAZE_COLOUR_SHARE = ${f(DevelopKernel.DEHAZE_COLOUR_SHARE)};
 const float DH_GAMMA = ${f(DevelopKernel.GAMMA)};
@@ -526,6 +531,9 @@ uniform sampler2D uHaze;
 uniform sampler2D uSky;
 uniform sampler2D uEdge;
 uniform sampler2D uHazeRgb;
+uniform sampler2D uSkinGuard;
+uniform vec2 uSkinGuardCells;
+uniform int uSkinGuardOn;
 uniform ivec2 uOrigin;
 uniform ivec2 uCore;
 uniform float uScale;
@@ -631,6 +639,7 @@ ${bilinearFor("guideAt", "uGuide")}
 ${bilinearFor("hazeAt", "uHaze")}
 ${bilinearFor("skyMatteAt", "uSky")}
 ${bilinearFor("edgeAt", "uEdge")}
+${bilinearFor("skinGuardAt", "uSkinGuard")}
 
 // tanh(x) on some GPUs is (e^2x - 1) / (e^2x + 1), which turns into inf / inf, NaN and then black
 // once x is large. Past 10, tanh is 1 to float precision, so the clamp changes nothing else.
@@ -658,6 +667,26 @@ vec3 fromOklab(float lab0, float a, float b) {
         4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
         -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
         -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3);
+}
+
+// Dehaze's skin guard (DevelopKernel.guardSkin): on the skin mask, Dehaze's change from before to c
+// is held in OKLab to a share of the lightness and chroma and a turn of hue, blended in by w.
+vec3 guardSkin(vec3 before, vec3 c, float w) {
+    vec3 l0 = toOklab(max(before, vec3(0.0)));
+    vec3 l1 = toOklab(max(c, vec3(0.0)));
+    float lt = clamp(l1.x, l0.x * (1.0 - DEHAZE_GUARD_L), l0.x * (1.0 + DEHAZE_GUARD_L));
+    float c0 = sqrt(l0.y * l0.y + l0.z * l0.z);
+    float c1 = sqrt(l1.y * l1.y + l1.z * l1.z);
+    float ct = clamp(c1, c0 * (1.0 - DEHAZE_GUARD_CHROMA), c0 * (1.0 + DEHAZE_GUARD_CHROMA));
+    float h0 = atan(l0.z, l0.y);
+    float h1 = atan(l1.z, l1.y);
+    float dh = h1 - h0;
+    if (dh > GUARD_PI) dh -= 2.0 * GUARD_PI;
+    if (dh < -GUARD_PI) dh += 2.0 * GUARD_PI;
+    float ht = c0 < GUARD_GREY ? h1 : (c1 < GUARD_GREY ? h0 : h0 + clamp(dh, -DEHAZE_GUARD_HUE, DEHAZE_GUARD_HUE));
+    float ta = ct * cos(ht);
+    float tb = ct * sin(ht);
+    return fromOklab(l1.x + (lt - l1.x) * w, l1.y + (ta - l1.y) * w, l1.z + (tb - l1.z) * w);
 }
 
 float hueDistance(float a, float b) {
@@ -1140,6 +1169,8 @@ void main() {
     float hazeShift = (uDehaze > 0.0 ? blurs.w : ip) - ip;
     // The neighbourhood's own colour at Dehaze's base scale (passes 3c and 3d), read outside any branch.
     vec3 nearC = texelFetch(uHazeRgb, lp, 0).rgb;
+    // The skin mask (1x1 zero without one), read outside any branch like the reads above.
+    float skinGuard = clamp(skinGuardAt(pu * uSkinGuardCells.x - 0.5, pv * uSkinGuardCells.y - 0.5).x, 0.0, 1.0);
 #endif
     float edgeHere = edgeAt(pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5).x;
 
@@ -1181,7 +1212,9 @@ void main() {
     // 2. Dehaze.
 #ifndef NO_DEHAZE
     if (uDehaze != 0.0) {
+        vec3 beforeDehaze = c;
         c = dehaze(uDehaze, hazeHere.x, skin, c, veilHere, skyShare, clamp(hazeHere.y, 0.0, 1.0), hazeShift, ip + hazeShift, nearC);
+        if (uSkinGuardOn == 1 && uDehaze > 0.0 && skinGuard > 0.0) c = guardSkin(beforeDehaze, c, skinGuard);
     }
 #endif
 
@@ -1453,6 +1486,8 @@ vec4 $name(float gx, float gy) {
             v3("uClearAir", a.clearAir[0], a.clearAir[1], a.clearAir[2]),
             fl("uPeak", a.peak),
             fl("uSkinAir", a.skinAir),
+            i1("uSkinGuardOn", a.skinGuard != null),
+            v2("uSkinGuardCells", (a.skinGuard?.width ?: 1).toFloat(), (a.skinGuard?.height ?: 1).toFloat()),
             fl("uDehazeGain", DevelopKernel.dehazeGain(a, u)),
             fl("uNoiseGain", DevelopKernel.dehazeNoiseGain(a, u)),
             fl("uBaseShare", DevelopKernel.baseNoiseShare(u.dehazeKernel)),
@@ -1532,12 +1567,15 @@ vec4 $name(float gx, float gy) {
         val n = a.haze.size
         for (p in listOfNotNull(a.evidence, a.veilA, a.veilB)) require(p.size == n) { "haze planes must share the haze grid" }
         val out = FloatArray(n * 4)
+        // The regional veil is used only when both of its planes are there; otherwise the flat one.
+        val veilA = a.veilA
+        val veilB = a.veilB
+        val regions = veilA != null && veilB != null
         for (i in 0 until n) {
             out[i * 4] = a.haze.values[i]
             out[i * 4 + 1] = a.evidence?.values?.get(i) ?: 0f
-            val regions = a.veilA != null && a.veilB != null
-            out[i * 4 + 2] = if (regions) a.veilA!!.values[i] else 0f
-            out[i * 4 + 3] = if (regions) a.veilB!!.values[i] else a.veil
+            out[i * 4 + 2] = if (regions) veilA.values[i] else 0f
+            out[i * 4 + 3] = if (regions) veilB.values[i] else a.veil
         }
         return out
     }

@@ -4,6 +4,7 @@ import com.presetcam.domain.edit.ColorMath
 import com.presetcam.domain.image.Plane
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The start-up check that the GPU develops a photo the same way as the Kotlin reference. It
@@ -11,6 +12,13 @@ import kotlin.math.sin
  * and settings that move almost every slider, so a driver bug in any part shows up.
  */
 object DevelopSelfCheck {
+    private const val GUARD_W = 40
+    private const val GUARD_H = 30
+    private const val CHECK_VEIL_SLOPE = 0.05f
+    private const val CHECK_NOISE = 0.004f
+    private const val CHECK_PEAK = 1.1f
+    private val CHECK_AIR = floatArrayOf(0.9f, 0.6f, 0.4f)
+
     const val WIDTH: Int = 96
     const val HEIGHT: Int = 72
 
@@ -359,14 +367,16 @@ object DevelopSelfCheck {
             modelAir = CHECK_AIR.copyOf(),
             peak = CHECK_PEAK,
             skyRead = true,
+            // Dehaze's skin guard over a feathered disc in the middle (1.23.28), at its own size.
+            skinGuard = Plane(GUARD_W, GUARD_H, FloatArray(GUARD_W * GUARD_H) { i ->
+                val du = (i % GUARD_W + 0.5f) / GUARD_W - 0.5f
+                val dv = (i / GUARD_W + 0.5f) / GUARD_H - 0.5f
+                ((0.32f - sqrt(du * du + dv * dv)) / 0.12f).coerceIn(0f, 1f)
+            }),
         )
     }
 
     private const val CHECK_VEIL = 0.22f
-    private const val CHECK_VEIL_SLOPE = 0.05f
-    private const val CHECK_NOISE = 0.004f
-    private const val CHECK_PEAK = 1.1f
-    private val CHECK_AIR = floatArrayOf(0.9f, 0.6f, 0.4f)
 
     /** How a GPU result compares: the share of channels more than 2 levels off, and the worst. */
     data class Result(val farShare: Float, val worst: Int) {

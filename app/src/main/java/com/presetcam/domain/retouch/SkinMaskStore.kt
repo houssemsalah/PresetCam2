@@ -102,8 +102,36 @@ class SkinMaskStore(private val capacity: Int = 2) {
         return Skin(Plane(outWidth, outHeight, face), body?.let { Plane(outWidth, outHeight, it) }, hair?.let { Plane(outWidth, outHeight, it) })
     }
 
+    /**
+     * Dehaze's skin guard for the photo [key] (sized [width] by [height]): face and body skin of
+     * every stored face crop over the whole photo, at [GUARD_LONG] cells on its long side (cell
+     * centres at ((i + 0.5) / cells) of the photo, as [com.presetcam.domain.develop.DevelopAnalysis.skinGuard]
+     * reads it). It is feathered inwards: the mask softened over [GUARD_FEATHER] cells, then held
+     * to the mask grown by one cell, so the ramp lies on the skin and the hazy background next to a
+     * cheek gets no ring of held-back Dehaze. Null when no crop has a mask.
+     */
+    fun guardFor(key: Any, width: Int, height: Int): Plane? {
+        val long = max(width, height)
+        val gw = max(1, (GUARD_LONG.toLong() * width / long).toInt())
+        val gh = max(1, (GUARD_LONG.toLong() * height / long).toInt())
+        val skin = skinFor(key, width, height, Crop(0, 0, width, height), gw, gh) ?: return null
+        val raw = Plane(gw, gh, FloatArray(gw * gh) { i -> max(skin.face.values[i], skin.body?.values?.get(i) ?: 0f).coerceIn(0f, 1f) })
+        if (raw.values.all { it <= 0f }) return null
+        val soft = com.presetcam.domain.image.Raster.softBlur(raw, GUARD_FEATHER)
+        val grown = com.presetcam.domain.image.Raster.maxFilter(raw, 1)
+        return Plane(gw, gh, FloatArray(gw * gh) { i -> min(soft.values[i], grown.values[i]) })
+    }
+
     fun clear() {
         photos.clear()
+    }
+
+    companion object {
+        /** Cells on the long side of Dehaze's skin guard. */
+        const val GUARD_LONG: Int = 320
+
+        /** The guard's inward feather, in cells (each pass of the soft blur). */
+        const val GUARD_FEATHER: Int = 3
     }
 
     private fun overlaps(a: Crop, b: Crop): Boolean = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom

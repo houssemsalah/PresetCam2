@@ -51,6 +51,75 @@ data class RetouchResult(val applied: Boolean, val steps: List<String>, val reas
  * Pure Kotlin on [RgbImage] crops, so every step is unit tested on the JVM.
  */
 object RetouchEngine {
+    private val LN_CLIP: Float = kotlin.math.ln(EVEN_CLIP_FROM)
+    /** ...nor within this share of the face width of clipped skin: a highlight's unclipped edge. */
+    private const val EVEN_CLIP_REACH: Float = 0.03f
+    /** Melanin's own brightness per unit (mean of its ln RGB direction). */
+    private val MELANIN_MEAN: Float = (SkinPigment.MELANIN[0] + SkinPigment.MELANIN[1] + SkinPigment.MELANIN[2]) / 3f
+    /** [shineWhite]'s grid: cells this share of the face across. */
+    private const val WHITE_CELL: Float = 1f / 120f
+    /** Share of a cell that must be skin for its colour to be read. */
+    private const val WHITE_MIN_COVER: Float = 0.25f
+    /** Light melanin doesn't explain from which a cell's white is read (fully from here, none at 1). */
+    private const val WHITE_LIGHT: Float = 1.03f
+    /** A cell's white is trusted up to this pale signature... */
+    private const val PALE_TRUST_FROM: Float = 0.045f
+    /** ...and not at all from this one (less melanin, about +0.10 to +0.15). */
+    private const val PALE_TRUST_TO: Float = 0.06f
+    /** [jointWhite] looks for a cell's melanin difference within this many ln units either way
+     *  (a dark blotch reads about +0.1 to +0.3, a paler patch about -0.1). */
+    private const val JOINT_MELANIN_RANGE: Float = 0.6f
+    /** Golden-section steps: 40 narrow the range by 0.618^40, far below a level of colour. */
+    private const val JOINT_STEPS: Int = 40
+    private const val GOLDEN: Float = 0.618034f
+    /** Below this share of the skin's own distance, a cell is the skin itself and has no signature. */
+    private const val PALE_FLOOR: Float = 0.01f
+    /** Passes of the membrane fill over the holes in the white, and its over-relaxation. */
+    private const val WHITE_FILL_PASSES: Int = 120
+    private const val WHITE_FILL_RELAX: Float = 1.8f
+    /** Valleys in the white narrower than about twice this share of the face (a blotch on the shine) are lifted. */
+    private const val WHITE_CLOSE: Float = 0.04f
+    /** The white is smoothed by a local quadratic fit over a Gaussian of this share of the face,
+     *  so it no longer follows a blotch's edge or the skin's noise. At 0.04 it added texture to a
+     *  shine (3.57 to 3.70 levels), at 0.07 a small highlight read 0.195 for 0.248 (Dec 29). */
+    private const val WHITE_SMOOTH: Float = 0.06f
+    /** A cell keeps its own white where it reaches [WHITE_PEAK_FROM] of the brightest white within
+     *  this share of the face (fully from [WHITE_PEAK_TO]), so a highlight keeps its core. */
+    private const val WHITE_PEAK_REACH: Float = 0.10f
+    private const val WHITE_PEAK_FROM: Float = 0.8f
+    private const val WHITE_PEAK_TO: Float = 0.95f
+    /** The white this share of the face's skin reaches is its ordinary surface sheen, the zero
+     *  that a highlight is read from, taken off the whole field. From 0.9 a linear-light shine
+     *  dimmed 3.1 levels; 0.8 left the forehead blotch at 59%, 0.85 at 60% (Dec 29). */
+    private const val WHITE_SHEEN: Float = 0.85f
+    private val POWER_X = intArrayOf(0, 1, 0, 2, 1, 0)
+    private val POWER_Y = intArrayOf(0, 0, 1, 0, 1, 2)
+    /** White (linear) a cell must reach to belong to a region of shine. */
+    private const val WHITE_REGION_MIN: Float = 0.01f
+    /** A region of white is shine up to this median pale signature... */
+    private const val REGION_PALE_FROM: Float = 0.05f
+    /** ...and not from this one. */
+    private const val REGION_PALE_TO: Float = 0.09f
+    /** Skin likelihood of a pixel's own colour at which [ownSkin] lets the even-tone fix through in full. */
+    private const val OWN_SKIN_FULL: Float = 0.5f
+    /** Band, in face widths inside the skin's outline, where a paler reading is held (rim light, edge pixels). */
+    private const val EVEN_OUTLINE: Float = 0.015f
+    /** Least skin weight within [EVEN_OUTLINE] from which a paler reading starts to be evened, and is evened in full. */
+    private const val OUTLINE_INNER_FROM: Float = 0.5f
+    private const val OUTLINE_INNER_TO: Float = 0.9f
+    /**
+     * Light (mean ln of the three channels) one unit of [SkinPigment.MELANIN] absorbs: a paler
+     * reading of p (p < 0) is lighter by -p times this and no more when the light is the same.
+     */
+    private val MELANIN_LIGHT: Float = (SkinPigment.MELANIN[0] + SkinPigment.MELANIN[1] + SkinPigment.MELANIN[2]) / 3f
+    /** How much lighter (ln) than its pigment explains ([lightBeyond]) skin is when it starts to count as lit skin, and counts in full. */
+    private const val EVEN_LIT_FROM: Float = 0.12f
+    private const val EVEN_LIT_TO: Float = 0.2f
+    /** Reach, in face widths, over which the light's own paler colour is measured on lit skin: wider than a blotch, narrower than the side of a nose. */
+    private const val EVEN_LIT_REACH: Float = 1f / 30f
+    /** How much darker (ln, along melanin) than the lit skin's colour around it a paler reading is when it stops counting toward that colour: part blotch. */
+    private const val EVEN_LIT_SPREAD: Float = 0.03f
+
     /** Faces narrower than this (in pixels) are too small to retouch without visible artefacts. */
     const val MIN_FACE_PX: Float = 48f
 
@@ -1363,55 +1432,6 @@ object RetouchEngine {
     private const val OPEN_FEATHER: Float = 0.04f
     /** A paler patch is no longer evened as its brightest channel nears clipping, from here (fully at 1). */
     private const val EVEN_CLIP_FROM: Float = 0.985f
-    private val LN_CLIP: Float = kotlin.math.ln(EVEN_CLIP_FROM)
-    /** ...nor within this share of the face width of clipped skin: a highlight's unclipped edge. */
-    private const val EVEN_CLIP_REACH: Float = 0.03f
-    /** Melanin's own brightness per unit (mean of its ln RGB direction). */
-    private val MELANIN_MEAN: Float = (SkinPigment.MELANIN[0] + SkinPigment.MELANIN[1] + SkinPigment.MELANIN[2]) / 3f
-    /** [shineWhite]'s grid: cells this share of the face across. */
-    private const val WHITE_CELL: Float = 1f / 120f
-    /** Share of a cell that must be skin for its colour to be read. */
-    private const val WHITE_MIN_COVER: Float = 0.25f
-    /** Light melanin doesn't explain from which a cell's white is read (fully from here, none at 1). */
-    private const val WHITE_LIGHT: Float = 1.03f
-    /** A cell's white is trusted up to this pale signature... */
-    private const val PALE_TRUST_FROM: Float = 0.045f
-    /** ...and not at all from this one (less melanin, about +0.10 to +0.15). */
-    private const val PALE_TRUST_TO: Float = 0.06f
-    /** [jointWhite] looks for a cell's melanin difference within this many ln units either way
-     *  (a dark blotch reads about +0.1 to +0.3, a paler patch about -0.1). */
-    private const val JOINT_MELANIN_RANGE: Float = 0.6f
-    /** Golden-section steps: 40 narrow the range by 0.618^40, far below a level of colour. */
-    private const val JOINT_STEPS: Int = 40
-    private const val GOLDEN: Float = 0.618034f
-    /** Below this share of the skin's own distance, a cell is the skin itself and has no signature. */
-    private const val PALE_FLOOR: Float = 0.01f
-    /** Passes of the membrane fill over the holes in the white, and its over-relaxation. */
-    private const val WHITE_FILL_PASSES: Int = 120
-    private const val WHITE_FILL_RELAX: Float = 1.8f
-    /** Valleys in the white narrower than about twice this share of the face (a blotch on the shine) are lifted. */
-    private const val WHITE_CLOSE: Float = 0.04f
-    /** The white is smoothed by a local quadratic fit over a Gaussian of this share of the face,
-     *  so it no longer follows a blotch's edge or the skin's noise. At 0.04 it added texture to a
-     *  shine (3.57 to 3.70 levels), at 0.07 a small highlight read 0.195 for 0.248 (Dec 29). */
-    private const val WHITE_SMOOTH: Float = 0.06f
-    /** A cell keeps its own white where it reaches [WHITE_PEAK_FROM] of the brightest white within
-     *  this share of the face (fully from [WHITE_PEAK_TO]), so a highlight keeps its core. */
-    private const val WHITE_PEAK_REACH: Float = 0.10f
-    private const val WHITE_PEAK_FROM: Float = 0.8f
-    private const val WHITE_PEAK_TO: Float = 0.95f
-    /** The white this share of the face's skin reaches is its ordinary surface sheen, the zero
-     *  that a highlight is read from, taken off the whole field. From 0.9 a linear-light shine
-     *  dimmed 3.1 levels; 0.8 left the forehead blotch at 59%, 0.85 at 60% (Dec 29). */
-    private const val WHITE_SHEEN: Float = 0.85f
-    private val POWER_X = intArrayOf(0, 1, 0, 2, 1, 0)
-    private val POWER_Y = intArrayOf(0, 0, 1, 0, 1, 2)
-    /** White (linear) a cell must reach to belong to a region of shine. */
-    private const val WHITE_REGION_MIN: Float = 0.01f
-    /** A region of white is shine up to this median pale signature... */
-    private const val REGION_PALE_FROM: Float = 0.05f
-    /** ...and not from this one. */
-    private const val REGION_PALE_TO: Float = 0.09f
     private const val OPEN_NOSE_DROP: Float = 0.4f
     private const val OPEN_NOSE_WIDE: Float = 0.15f
     private const val OPEN_NOSE_TALL: Float = 0.48f
@@ -1440,31 +1460,6 @@ object RetouchEngine {
     private const val EVEN_FAR: Float = 1f / 9f
     /** Share of a blotch's melanin difference taken out per unit of the slider (all of it at 50). */
     private const val EVEN_PULL: Float = 2f
-
-    /** Skin likelihood of a pixel's own colour at which [ownSkin] lets the even-tone fix through in full. */
-    private const val OWN_SKIN_FULL: Float = 0.5f
-
-    /** Band, in face widths inside the skin's outline, where a paler reading is held (rim light, edge pixels). */
-    private const val EVEN_OUTLINE: Float = 0.015f
-
-    /** Least skin weight within [EVEN_OUTLINE] from which a paler reading starts to be evened, and is evened in full. */
-    private const val OUTLINE_INNER_FROM: Float = 0.5f
-    private const val OUTLINE_INNER_TO: Float = 0.9f
-    /**
-     * Light (mean ln of the three channels) one unit of [SkinPigment.MELANIN] absorbs: a paler
-     * reading of p (p < 0) is lighter by -p times this and no more when the light is the same.
-     */
-    private val MELANIN_LIGHT: Float = (SkinPigment.MELANIN[0] + SkinPigment.MELANIN[1] + SkinPigment.MELANIN[2]) / 3f
-
-    /** How much lighter (ln) than its pigment explains ([lightBeyond]) skin is when it starts to count as lit skin, and counts in full. */
-    private const val EVEN_LIT_FROM: Float = 0.12f
-    private const val EVEN_LIT_TO: Float = 0.2f
-
-    /** Reach, in face widths, over which the light's own paler colour is measured on lit skin: wider than a blotch, narrower than the side of a nose. */
-    private const val EVEN_LIT_REACH: Float = 1f / 30f
-
-    /** How much darker (ln, along melanin) than the lit skin's colour around it a paler reading is when it stops counting toward that colour: part blotch. */
-    private const val EVEN_LIT_SPREAD: Float = 0.03f
 
     /** Melanin difference (ln) past which the fix stops growing: a mole or a brow, not a blotch. */
     private const val EVEN_LIMIT: Float = 0.25f

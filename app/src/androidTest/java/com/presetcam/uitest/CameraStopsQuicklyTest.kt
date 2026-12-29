@@ -1,5 +1,6 @@
 package com.presetcam.uitest
 
+import android.Manifest
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -7,8 +8,11 @@ import androidx.camera.view.PreviewView
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import com.presetcam.MainActivity
+import leakcanary.DetectLeaksAfterTestSuccess
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -24,6 +28,12 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class CameraStopsQuicklyTest {
+
+    @get:Rule(order = Int.MIN_VALUE)
+    val leaks = DetectLeaksAfterTestSuccess()
+
+    @get:Rule
+    val permissions: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA)
 
     private fun findPreview(view: View): PreviewView? = when (view) {
         is PreviewView -> view

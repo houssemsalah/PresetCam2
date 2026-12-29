@@ -405,6 +405,10 @@ class EditorViewModel(
     private var analysis: Pair<Bitmap, DevelopAnalysis>? = null
     private var autoWork: Pair<Bitmap, DevelopAuto.Work>? = null
     private var compareAnalysis: Pair<Bitmap, DevelopAnalysis>? = null
+    /** Dehaze's skin guard and the photo the skin model read it on (see [withSkinGuard]). */
+    private var skinGuard: Pair<Bitmap, com.presetcam.domain.image.Plane?>? = null
+    /** The last analysis given the guard, and the guarded copy, kept so its identity stays the same. */
+    private var guardedAnalysis: Triple<DevelopAnalysis, com.presetcam.domain.image.Plane?, DevelopAnalysis>? = null
     /** The pixel base and its smaller copy drawn while a slider moves (see [draftOf]). */
     private var draft: Pair<Bitmap, Bitmap>? = null
     private var compareKey: List<Any?>? = null
@@ -495,6 +499,8 @@ class EditorViewModel(
         detailJob?.cancel()
         compareJob?.cancel()
         previewBase = null
+        skinGuard = null
+        guardedAnalysis = null
         working = null
         fullSize = null
         committed = null
@@ -1143,7 +1149,8 @@ class EditorViewModel(
                         val steps = version.state.steps
                         val pixels = if (steps.isEmpty()) base else editor.render(base.bitmap, base.frame, base.faces, steps, s.installed, checkIdentity = false, upscaleLongSide = PREVIEW_LONG_SIDE)
                         val k = EditHistory(steps).scale
-                        version.name to engine.develop(pixels.bitmap, version.state.settings, engine.analyse(pixels.bitmap), fullWidth * k, fullHeight * k, geometry = version.state.geometry)
+                        val a = withSkinGuard(engine.analyse(pixels.bitmap), version.state.settings, steps)
+                        version.name to engine.develop(pixels.bitmap, version.state.settings, a, fullWidth * k, fullHeight * k, geometry = version.state.geometry)
                     }
                     // A tool is open: the photo with everything else, just without this tool.
                     session != null -> {
@@ -1151,14 +1158,15 @@ class EditorViewModel(
                         // Quietly: the compare image must never leave a progress note on screen that only the main render clears.
                         val pixels = committedRender(base, steps) { _, _ -> }
                         val k = EditHistory(steps).scale
-                        val a = compareAnalysisOf(pixels.bitmap)
+                        val a = withSkinGuard(compareAnalysisOf(pixels.bitmap), s.document.current.settings, steps)
                         "Before ${session.step.tool.label}" to engine.develop(pixels.bitmap, s.document.current.settings, a, fullWidth * k, fullHeight * k, geometry = s.document.current.geometry)
                     }
                     // A slider section open: the photo with every other change, without this section.
                     scoped != null && group != null && section != null && developed != null -> {
                         val (steps, pixels) = developed
                         val k = EditHistory(steps).scale
-                        CompareScope.title(group, section) to engine.develop(pixels.bitmap, scoped, analysisOf(pixels.bitmap), fullWidth * k, fullHeight * k, geometry = s.document.current.geometry)
+                        val a = withSkinGuard(analysisOf(pixels.bitmap), scoped, steps)
+                        CompareScope.title(group, section) to engine.develop(pixels.bitmap, scoped, a, fullWidth * k, fullHeight * k, geometry = s.document.current.geometry)
                     }
                     else -> "Original" to base.bitmap
                 }
@@ -1436,7 +1444,7 @@ class EditorViewModel(
         val s = _state.value
         try {
             // The analysis is in photo units, so the full one serves the smaller live copy too.
-            val a = analysisOf(pixels.bitmap)
+            val a = withSkinGuard(analysisOf(pixels.bitmap), s.settings, steps)
             val clipping = s.showClipping || s.dragging in CLIPPING_WHILE_DRAGGING
             val k = EditHistory(steps).scale
             // While a finger moves a slider the photo is drawn at about screen size, so it follows
@@ -1511,6 +1519,42 @@ class EditorViewModel(
     private suspend fun analysisOf(bitmap: Bitmap): DevelopAnalysis {
         analysis?.takeIf { it.first === bitmap }?.let { return it.second }
         return engine.analyse(bitmap).also { analysis = bitmap to it }
+    }
+
+    /**
+     * [a] with Dehaze's skin guard when [settings] clear haze (Dehaze above 0): the skin model's
+     * face and body skin of the photo, so Dehaze holds its change to people's skin (1.23.28 review).
+     * The mask is read once per photo on the unedited preview, in photo units, so the live copy,
+     * the compare images and the full-size save all use the same one; when [steps] moved or filled
+     * pixels (Slim, a reshape, Body slim, eraser, Heal, Remove) it is read on the photo as those
+     * steps left it instead. The guarded analysis is kept, so the GPU uploads it once. Without a
+     * face, or when the model can't run, [a] is returned and Dehaze tells skin by colour.
+     */
+    private suspend fun withSkinGuard(a: DevelopAnalysis, settings: DevelopSettings, steps: List<EditStep>): DevelopAnalysis {
+        if (settings[DevelopParam.DEHAZE] <= 0f) return a
+        val source = if (steps.any { it.tool.changesWhereSkinIs && !it.isNoOp }) {
+            pixelBase?.takeIf { it.first == steps }?.second
+        } else {
+            previewBase
+        } ?: return a
+        val held = skinGuard
+        val guard = if (held != null && held.first === source.bitmap) {
+            held.second
+        } else {
+            val read = try {
+                editor.dehazeSkinGuard(source.bitmap, source.faces)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                diagnostics.warn(TAG, "Dehaze skin guard unavailable: ${e.message.orEmpty()}")
+                null
+            }
+            skinGuard = source.bitmap to read
+            read
+        }
+        if (guard == null) return a
+        guardedAnalysis?.takeIf { it.first === a && it.second === guard }?.let { return it.third }
+        return a.withSkinGuard(guard).also { guardedAnalysis = Triple(a, guard, it) }
     }
 
     private fun onProgress(label: String, f: Float) =
@@ -1605,7 +1649,7 @@ class EditorViewModel(
                     // Pixels of the developed photo per original pixel, after any upscale.
                     val f = r.bitmap.width / ew.toFloat()
                     val frame = engine.frameFor(f / scale, photo.width * scale.toFloat(), photo.height * scale.toFloat(), s.document.current.geometry)
-                    val a = pixelBase?.second?.bitmap?.let { analysisOf(it) } ?: engine.analyse(r.bitmap)
+                    val a = withSkinGuard(pixelBase?.second?.bitmap?.let { analysisOf(it) } ?: engine.analyse(r.bitmap), s.settings, steps)
                     val developed = engine.developRegion(r.bitmap, (el * f).roundToInt(), (et * f).roundToInt(), frame, s.settings, a)
                     val cx = ((left - el) * f).roundToInt().coerceIn(0, developed.width - 1)
                     val cy = ((top - et) * f).roundToInt().coerceIn(0, developed.height - 1)
@@ -1685,11 +1729,15 @@ class EditorViewModel(
                 }
                 _state.update { it.copy(busy = "Full size: developing", progress = null) }
                 // The guides come from the preview, as on screen, so the save matches it.
-                val a = pixelBase?.takeIf { it.first == history.steps }?.second?.bitmap?.let { analysisOf(it) }
-                    ?: run {
-                        val small = editor.downscale(result.bitmap, PREVIEW_LONG_SIDE)
-                        engine.analyse(small).also { small.recycle() }
-                    }
+                val a = withSkinGuard(
+                    pixelBase?.takeIf { it.first == history.steps }?.second?.bitmap?.let { analysisOf(it) }
+                        ?: run {
+                            val small = editor.downscale(result.bitmap, PREVIEW_LONG_SIDE)
+                            engine.analyse(small).also { small.recycle() }
+                        },
+                    settings,
+                    history.steps,
+                )
                 val developed = if (settings.isDefault) {
                     result.bitmap
                 } else {
@@ -1807,7 +1855,7 @@ class EditorViewModel(
             result.bitmap
         } else {
             val small = editor.downscale(result.bitmap, PREVIEW_LONG_SIDE)
-            val a = engine.analyse(small).also { small.recycle() }
+            val a = withSkinGuard(engine.analyse(small).also { small.recycle() }, settings, before)
             engine.develop(result.bitmap, settings, a, result.bitmap.width, result.bitmap.height, tile = SAVE_TILE, geometry = current.geometry)
         }
         if (developed !== result.bitmap && result.bitmap !== full) result.bitmap.recycle()

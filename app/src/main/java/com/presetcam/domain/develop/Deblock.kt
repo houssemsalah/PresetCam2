@@ -23,6 +23,13 @@ data class BlockGrid(val phaseX: Int, val phaseY: Int) {
     val any: Boolean get() = phaseX >= 0 || phaseY >= 0
 
     companion object {
+        /** Rows read per band: 8 consecutive row edges, so every phase is seen. */
+        private const val BAND = 11
+        const val BAND_EVERY: Int = 64
+        const val RATIO: Double = 1.4
+        const val MARGIN: Double = 0.08
+        const val MIN_SAMPLES: Int = 400
+
         /**
          * The block grid of an image [w]×[h] whose pixel (0, 0) is pixel ([originX], [originY]) of
          * the photo, or null when neither axis shows one. [row] fills its buffer with row y
@@ -114,12 +121,6 @@ data class BlockGrid(val phaseX: Int, val phaseY: Int) {
             return if (bestMean >= rest * RATIO && bestMean - rest >= MARGIN) best else -1
         }
 
-        /** Rows read per band: 8 consecutive row edges, so every phase is seen. */
-        private const val BAND = 11
-        const val BAND_EVERY: Int = 64
-        const val RATIO: Double = 1.4
-        const val MARGIN: Double = 0.08
-        const val MIN_SAMPLES: Int = 400
     }
 }
 

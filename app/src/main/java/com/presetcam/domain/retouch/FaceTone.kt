@@ -18,6 +18,66 @@ import kotlin.math.sqrt
  */
 object FaceTone {
     /**
+     * At full strength. 0.08 and 0.05 changed the face by 1 to 2 levels at the default 35, under
+     * what anyone sees: on the phone (Dec 25 run) only one pixel moved by more than 3 levels.
+     */
+    /** Contour's shade at 100, in stops of exposure (linear light), where the template is full. */
+    const val CONTOUR_SHADE_EV: Float = 0.35f
+    /** Contour's centre light at 100, in stops: a quarter of the shade. */
+    const val CONTOUR_LIGHT_EV: Float = 0.09f
+    /** The skin mask is refined over a face width over this many pixels. */
+    private const val CONTOUR_REFINE_PER_FACE: Float = 60f
+    /** Guided-filter regularisation for the skin mask (on 0..1 brightness): pores fall well below it. */
+    private const val CONTOUR_REFINE_EPS: Float = 1e-3f
+    /** The no-model fallback reads skin colour on a copy smoothed with this regularisation. */
+    private const val CONTOUR_SMOOTH_EPS: Float = 4e-3f
+    /** No-model fallback: below this share of the face's median brightness a pixel is hair or deep shadow. */
+    private const val CONTOUR_DARK_FLOOR: Float = 0.25f
+    /** Against background, no shade in the outer [CONTOUR_EDGE_ZERO] of the face width; full from [CONTOUR_EDGE_FULL]. */
+    private const val CONTOUR_EDGE_ZERO: Float = 0.04f
+    private const val CONTOUR_EDGE_FULL: Float = 0.10f
+    /** Against hair, an ear or the neck, none in the outer [CONTOUR_SOFT_EDGE_ZERO]; full from [CONTOUR_SOFT_EDGE_FULL]. */
+    private const val CONTOUR_SOFT_EDGE_ZERO: Float = 0.02f
+    private const val CONTOUR_SOFT_EDGE_FULL: Float = 0.05f
+    /** The two fades blend along the edge over this share of the face width. */
+    private const val CONTOUR_EDGE_BLEND: Float = 0.08f
+    /** No-model fallback: beside the face, darker than this share of the face's median brightness is hair. */
+    private const val CONTOUR_SOFT_DARK: Float = 0.5f
+    private const val BEYOND_BACKGROUND: Byte = 0
+    private const val BEYOND_SOFT: Byte = 1
+    /** The hollow starts at this share of the way from the eye line down to the mouth (the tragus). */
+    private const val CONTOUR_TRAGUS: Float = 0.3f
+    /** The far cheek's hollow is never narrowed below cos(asin(0.8)) = 0.6 of the near one. */
+    private const val CONTOUR_MAX_SIN_YAW: Float = 0.8f
+    /** The light strip lifts full below this linear luminance and not at all from the next. */
+    private const val CONTOUR_LIGHT_SHOULDER_FROM: Float = 0.5f
+    private const val CONTOUR_LIGHT_SHOULDER_TO: Float = 0.7f
+    /** The light strip is full within [CONTOUR_LIGHT_FROM] face widths of the centre line and gone from [CONTOUR_LIGHT_TO]. */
+    private const val CONTOUR_LIGHT_FROM: Float = 0.06f
+    private const val CONTOUR_LIGHT_TO: Float = 0.14f
+    /** Where the hollow's tail meets the centre strip, the lift gives way twice as fast. */
+    private const val CONTOUR_LIGHT_GIVES_WAY: Float = 2f
+    /**
+     * The steepest the shade may rise from the edge, in EV per 1% of the face width: below the
+     * 0.03 the review set, with room for the fade's own start moving where wall meets hair.
+     */
+    private const val CONTOUR_SLOPE_CAP_EV: Float = 0.025f
+    /** Temple shade, as a share of the hollow's, from [CONTOUR_TEMPLE_FROM] to [CONTOUR_TEMPLE_TO] face widths off centre, fading out over [CONTOUR_TEMPLE_FADE] above the brows. */
+    private const val CONTOUR_TEMPLE: Float = 0.6f
+    private const val CONTOUR_TEMPLE_FROM: Float = 0.22f
+    private const val CONTOUR_TEMPLE_TO: Float = 0.38f
+    private const val CONTOUR_TEMPLE_FADE: Float = 0.12f
+    /**
+     * Shade under the jaw (body-skin mask only), as a share of the hollow's: it rises over
+     * [CONTOUR_JAW_RISE] below the outline (the jaw line is a real edge in the photo) and fades
+     * from [CONTOUR_JAW_FALL_FROM] to [CONTOUR_JAW_REACH] down the neck.
+     */
+    private const val CONTOUR_JAW: Float = 0.6f
+    private const val CONTOUR_JAW_RISE: Float = 0.03f
+    private const val CONTOUR_JAW_FALL_FROM: Float = 0.04f
+    private const val CONTOUR_JAW_REACH: Float = 0.12f
+
+    /**
      * Calms red patches (cheeks, nose, irritation): the extra blood in each patch, measured
      * against the skin around it ([SkinPigment]), is taken out, so the patch gets back the
      * skin's own colour and brightness; broad rosy zones also lose part of their extra blood
@@ -674,50 +734,10 @@ object FaceTone {
     private const val REDNESS_REACH = 1f / 4f
     private const val LIGHT_SIGMA = 0.55f
     private const val LIGHT_GAIN = 0.28f
-    /**
-     * At full strength. 0.08 and 0.05 changed the face by 1 to 2 levels at the default 35, under
-     * what anyone sees: on the phone (Dec 25 run) only one pixel moved by more than 3 levels.
-     */
-    /** Contour's shade at 100, in stops of exposure (linear light), where the template is full. */
-    const val CONTOUR_SHADE_EV: Float = 0.35f
-    /** Contour's centre light at 100, in stops: a quarter of the shade. */
-    const val CONTOUR_LIGHT_EV: Float = 0.09f
-
-    /** The skin mask is refined over a face width over this many pixels. */
-    private const val CONTOUR_REFINE_PER_FACE: Float = 60f
-    /** Guided-filter regularisation for the skin mask (on 0..1 brightness): pores fall well below it. */
-    private const val CONTOUR_REFINE_EPS: Float = 1e-3f
-    /** The no-model fallback reads skin colour on a copy smoothed with this regularisation. */
-    private const val CONTOUR_SMOOTH_EPS: Float = 4e-3f
 
     /** Skin likelihood at which the no-model fallback counts a pixel fully as skin. */
     private const val CONTOUR_GATE_FULL: Float = 0.3f
-    /** No-model fallback: below this share of the face's median brightness a pixel is hair or deep shadow. */
-    private const val CONTOUR_DARK_FLOOR: Float = 0.25f
 
-    /** Against background, no shade in the outer [CONTOUR_EDGE_ZERO] of the face width; full from [CONTOUR_EDGE_FULL]. */
-    private const val CONTOUR_EDGE_ZERO: Float = 0.04f
-    private const val CONTOUR_EDGE_FULL: Float = 0.10f
-    /** Against hair, an ear or the neck, none in the outer [CONTOUR_SOFT_EDGE_ZERO]; full from [CONTOUR_SOFT_EDGE_FULL]. */
-    private const val CONTOUR_SOFT_EDGE_ZERO: Float = 0.02f
-    private const val CONTOUR_SOFT_EDGE_FULL: Float = 0.05f
-    /** The two fades blend along the edge over this share of the face width. */
-    private const val CONTOUR_EDGE_BLEND: Float = 0.08f
-    /** No-model fallback: beside the face, darker than this share of the face's median brightness is hair. */
-    private const val CONTOUR_SOFT_DARK: Float = 0.5f
-    private const val BEYOND_BACKGROUND: Byte = 0
-    private const val BEYOND_SOFT: Byte = 1
-
-    /** The hollow starts at this share of the way from the eye line down to the mouth (the tragus). */
-    private const val CONTOUR_TRAGUS: Float = 0.3f
-    /** The far cheek's hollow is never narrowed below cos(asin(0.8)) = 0.6 of the near one. */
-    private const val CONTOUR_MAX_SIN_YAW: Float = 0.8f
-    /** The light strip lifts full below this linear luminance and not at all from the next. */
-    private const val CONTOUR_LIGHT_SHOULDER_FROM: Float = 0.5f
-    private const val CONTOUR_LIGHT_SHOULDER_TO: Float = 0.7f
-    /** The light strip is full within [CONTOUR_LIGHT_FROM] face widths of the centre line and gone from [CONTOUR_LIGHT_TO]. */
-    private const val CONTOUR_LIGHT_FROM: Float = 0.06f
-    private const val CONTOUR_LIGHT_TO: Float = 0.14f
     /**
      * The hollow peaks this share of the way from the face's edge by the ear to the mouth corner,
      * and falls off as a Gaussian with these sigmas (face widths) along and across that line. At
@@ -736,15 +756,6 @@ object FaceTone {
     /** ...but no further along the line to the mouth corner than this share of it. */
     private const val CONTOUR_HOLLOW_FURTHEST: Float = 0.7f
 
-    /** Where the hollow's tail meets the centre strip, the lift gives way twice as fast. */
-    private const val CONTOUR_LIGHT_GIVES_WAY: Float = 2f
-
-    /**
-     * The steepest the shade may rise from the edge, in EV per 1% of the face width: below the
-     * 0.03 the review set, with room for the fade's own start moving where wall meets hair.
-     */
-    private const val CONTOUR_SLOPE_CAP_EV: Float = 0.025f
-
     /** How round the corner is where the shade meets the edge's allowance, in EV. */
     private const val CONTOUR_SMOOTH_MIN_EV: Float = 0.03f
 
@@ -758,20 +769,6 @@ object FaceTone {
     }
     private const val CONTOUR_HOLLOW_SIGMA_ALONG: Float = 0.10f
     private const val CONTOUR_HOLLOW_SIGMA_ACROSS: Float = 0.073f
-    /** Temple shade, as a share of the hollow's, from [CONTOUR_TEMPLE_FROM] to [CONTOUR_TEMPLE_TO] face widths off centre, fading out over [CONTOUR_TEMPLE_FADE] above the brows. */
-    private const val CONTOUR_TEMPLE: Float = 0.6f
-    private const val CONTOUR_TEMPLE_FROM: Float = 0.22f
-    private const val CONTOUR_TEMPLE_TO: Float = 0.38f
-    private const val CONTOUR_TEMPLE_FADE: Float = 0.12f
-    /**
-     * Shade under the jaw (body-skin mask only), as a share of the hollow's: it rises over
-     * [CONTOUR_JAW_RISE] below the outline (the jaw line is a real edge in the photo) and fades
-     * from [CONTOUR_JAW_FALL_FROM] to [CONTOUR_JAW_REACH] down the neck.
-     */
-    private const val CONTOUR_JAW: Float = 0.6f
-    private const val CONTOUR_JAW_RISE: Float = 0.03f
-    private const val CONTOUR_JAW_FALL_FROM: Float = 0.04f
-    private const val CONTOUR_JAW_REACH: Float = 0.12f
     private const val MEDIAN_SAMPLES: Int = 200_000
     private const val KNEE = 0.9f
 

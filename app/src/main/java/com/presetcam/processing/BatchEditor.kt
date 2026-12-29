@@ -100,7 +100,22 @@ class BatchEditor(private val context: Context, private val diagnostics: Diagnos
             if (!settings.isDefault) {
                 // The guides come from a preview-sized copy, as in the editor, so the batch matches what it would save.
                 val small = editor.downscale(full, GUIDE_LONG_SIDE)
-                val analysis = engine.analyse(small)
+                val read = engine.analyse(small)
+                // Dehaze's skin guard, read on the same preview-sized copy as the editor reads it,
+                // so a pasted Dehaze holds people's skin as the editor's save does.
+                val analysis = if (settings[com.presetcam.domain.develop.DevelopParam.DEHAZE] > 0f) {
+                    val guard = try {
+                        editor.dehazeSkinGuard(small, editor.findFaces(small))
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        diagnostics.warn(TAG, "Dehaze skin guard unavailable: ${e.message.orEmpty()}")
+                        null
+                    }
+                    read.withSkinGuard(guard)
+                } else {
+                    read
+                }
                 if (small !== full) small.recycle()
                 developed = engine.develop(full, settings, analysis, full.width, full.height, tile = SAVE_TILE, geometry = next.geometry)
             }

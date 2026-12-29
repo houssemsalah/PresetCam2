@@ -82,6 +82,13 @@ class DevelopAnalysis(
     val peak: Float = 1f,
     /** True when [modelAir] was read off a sky at the horizon: the photo is an open view with distance. */
     val skyRead: Boolean = false,
+    /**
+     * Where the photo's people's skin is (0..1, from the skin model's face and body masks), over the
+     * whole photo: cell centres at ((i + 0.5) / width, (j + 0.5) / height) of the photo. Dehaze
+     * holds its change to skin there (see [DevelopKernel.guardSkin]). Null: no mask (no face, or the
+     * model not on the phone), and skin is told by its colour alone.
+     */
+    val skinGuard: Plane? = null,
 ) {
     /**
      * How skin-coloured the airlight read off the sky is (0..1): a low sun's orange haze shares
@@ -114,11 +121,44 @@ class DevelopAnalysis(
         return ColorMath.smoothstep(SKY_MATTE_LO, SKY_MATTE_HI, sample(a, hazeCellsX, hazeCellsY, u, v) * y + sample(bb, hazeCellsX, hazeCellsY, u, v))
     }
 
+    /** The skin mask at photo position ([u], [v]): 0 off skin or without a mask. */
+    fun skinGuardAt(u: Float, v: Float): Float =
+        skinGuard?.let { sample(it, it.width.toFloat(), it.height.toFloat(), u, v).coerceIn(0f, 1f) } ?: 0f
+
+    /** This analysis with [guard] as its [skinGuard]; the same analysis when [guard] is already it. */
+    fun withSkinGuard(guard: Plane?): DevelopAnalysis = if (guard === skinGuard) this else DevelopAnalysis(
+        toneA, toneB, clarityA, clarityB, guideCellsX, guideCellsY, haze, hazeCellsX, hazeCellsY, air, top, clarityEdge,
+        veil, veilA, veilB, evidence, skyA, skyB, noise, noiseByLuma, analysedLong, modelAir, peak, skyRead, guard,
+    )
+
     /** Bilinear read of [plane] at photo position ([u], [v]) with [cellsX]×[cellsY] cells per unit. */
     fun sample(plane: Plane, cellsX: Float, cellsY: Float, u: Float, v: Float): Float =
         bilinear(plane, u * cellsX - 0.5f, v * cellsY - 0.5f)
 
     companion object {
+        private val LINEAR = FloatArray(256) { ColorMath.toLinear(it / 255f) }
+        /** Perceptual luminance (luminance to 1/2.2) against the square root of luminance, to read between. */
+        private val PERCEPTUAL = FloatArray(4097) { (it / 4096.0).pow(2.0 / 2.2).toFloat() }
+        /** Slices of brightness [noiseByLuma] is read in. */
+        const val NOISE_BINS = 8
+        /** Readings a slice needs to give its own noise: its lower quartile is then within about 3%. */
+        private const val NOISE_BIN_MIN = 2000
+        private const val NOISE_SAMPLES = 1_000_000.0
+        /**
+         * How much of the colour of the airlight read off the sky at the horizon [modelAir] keeps:
+         * all of it. By Koschmieder the horizon is the airlight, the colour the haze over the land
+         * was added in, so its colour is what clearing takes away: a blue-grey horizon's, or a low
+         * sun's orange (the golden-hour scene keeps its warmth in the land's own colour). Clearing
+         * with a greyer air leaves a blue cast behind, or with a warmer one strips the land's
+         * blue; the sunset test reads within 2 levels of the truth and clears 61% of the land.
+         */
+        private const val SKY_AIR_COLOUR = 1f
+        /**
+         * How much of its colour an airlight taken from the hazy floor keeps, where no sky shows:
+         * the floor's colour is the haze's and the land's together, so it is trusted less.
+         */
+        private const val FLOOR_AIR_COLOUR = 0.8f
+
         /** The sky matte's soft band, hardened by a smoothstep from LO to HI (the GPU mirrors it). */
         const val SKY_MATTE_LO: Float = 0.2f
         const val SKY_MATTE_HI: Float = 0.8f
@@ -308,19 +348,6 @@ class DevelopAnalysis(
             return out
         }
 
-        private val LINEAR = FloatArray(256) { ColorMath.toLinear(it / 255f) }
-
-        /** Perceptual luminance (luminance to 1/2.2) against the square root of luminance, to read between. */
-        private val PERCEPTUAL = FloatArray(4097) { (it / 4096.0).pow(2.0 / 2.2).toFloat() }
-
-        /** Slices of brightness [noiseByLuma] is read in. */
-        const val NOISE_BINS = 8
-
-        /** Readings a slice needs to give its own noise: its lower quartile is then within about 3%. */
-        private const val NOISE_BIN_MIN = 2000
-
-        private const val NOISE_SAMPLES = 1_000_000.0
-
         /** [a]'s largest value within twice [r] cells, box-smoothed over [r]: see [clarityEdge]. */
         internal fun nearbyMax(a: Plane, r: Int): Plane {
             val negated = Plane(a.width, a.height, FloatArray(a.size) { -a.values[it] })
@@ -361,22 +388,6 @@ class DevelopAnalysis(
         }
 
         private const val AIR_COLOUR = 0.3f
-
-        /**
-         * How much of the colour of the airlight read off the sky at the horizon [modelAir] keeps:
-         * all of it. By Koschmieder the horizon is the airlight, the colour the haze over the land
-         * was added in, so its colour is what clearing takes away: a blue-grey horizon's, or a low
-         * sun's orange (the golden-hour scene keeps its warmth in the land's own colour). Clearing
-         * with a greyer air leaves a blue cast behind, or with a warmer one strips the land's
-         * blue; the sunset test reads within 2 levels of the truth and clears 61% of the land.
-         */
-        private const val SKY_AIR_COLOUR = 1f
-
-        /**
-         * How much of its colour an airlight taken from the hazy floor keeps, where no sky shows:
-         * the floor's colour is the haze's and the land's together, so it is trusted less.
-         */
-        private const val FLOOR_AIR_COLOUR = 0.8f
 
         /** A flat analysis for an image with nothing local to find (tests, tiny images). */
         fun flat(): DevelopAnalysis {

@@ -80,6 +80,7 @@ internal class DevelopGpu private constructor(
     private var guideTex = 0
     private var hazeTex = 0
     private var skyTex = 0
+    private var skinGuardTex = 0
     private var edgeTex = 0
     private var curveTex = 0
     private var curveKey: CurveParts? = null
@@ -193,6 +194,7 @@ internal class DevelopGpu private constructor(
         bind(kernel, "uCurve", 4, curveTex)
         bind(kernel, "uEdge", 5, edgeTex)
         bind(kernel, "uHazeRgb", 7, hazeRgbTex)
+        bind(kernel, "uSkinGuard", 8, skinGuardTex)
         set(kernel, DevelopShaders.mainUniforms(u, analysis, w, h, originX, originY, coreLeft, coreTop))
         draw()
 
@@ -405,12 +407,19 @@ internal class DevelopGpu private constructor(
     }
 
     private fun uploadAnalysis(a: DevelopAnalysis) {
-        deleteTextures(guideTex, hazeTex, edgeTex, skyTex)
+        deleteTextures(guideTex, hazeTex, edgeTex, skyTex, skinGuardTex)
         val guide = DevelopShaders.guideTexels(a)
         guideTex = texture(GLES30.GL_RGBA32F, GLES30.GL_RGBA, GLES30.GL_FLOAT, a.toneA.width, a.toneA.height, floats(guide))
         hazeTex = texture(GLES30.GL_RGBA32F, GLES30.GL_RGBA, GLES30.GL_FLOAT, a.haze.width, a.haze.height, floats(DevelopShaders.hazeTexels(a)))
         skyTex = texture(GLES30.GL_RG32F, GLES30.GL_RG, GLES30.GL_FLOAT, a.haze.width, a.haze.height, floats(DevelopShaders.skyTexels(a)))
         edgeTex = texture(GLES30.GL_R32F, GLES30.GL_RED, GLES30.GL_FLOAT, a.clarityEdge.width, a.clarityEdge.height, floats(a.clarityEdge.values))
+        // Dehaze's skin mask; a 1x1 zero without one (the kernel is told by uSkinGuardOn).
+        val guard = a.skinGuard
+        skinGuardTex = if (guard != null) {
+            texture(GLES30.GL_R32F, GLES30.GL_RED, GLES30.GL_FLOAT, guard.width, guard.height, floats(guard.values))
+        } else {
+            texture(GLES30.GL_R32F, GLES30.GL_RED, GLES30.GL_FLOAT, 1, 1, floats(floatArrayOf(0f)))
+        }
         check("upload analysis")
     }
 
@@ -483,7 +492,7 @@ internal class DevelopGpu private constructor(
      */
     private fun uniformReadback(uniforms: List<GlUniform>): String {
         val wrong = ArrayList<String>()
-        val samplers = listOf("uLin" to 0, "uBlur" to 1, "uGuide" to 2, "uHaze" to 3, "uCurve" to 4, "uEdge" to 5, "uSky" to 6, "uHazeRgb" to 7)
+        val samplers = listOf("uLin" to 0, "uBlur" to 1, "uGuide" to 2, "uHaze" to 3, "uCurve" to 4, "uEdge" to 5, "uSky" to 6, "uHazeRgb" to 7, "uSkinGuard" to 8)
         val f = FloatArray(16)
         val i = IntArray(16)
         for ((name, unit) in samplers) {
@@ -577,7 +586,7 @@ internal class DevelopGpu private constructor(
     private fun releaseGl() {
         if (display == EGL14.EGL_NO_DISPLAY) return
         runCatching {
-            deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, hazeRgbHTex, hazeRgbTex, outTex, guideTex, hazeTex, edgeTex, skyTex, curveTex)
+            deleteTextures(srcTex, yccTex, linTex, blurHTex, blurTex, hazeRgbHTex, hazeRgbTex, outTex, guideTex, hazeTex, edgeTex, skyTex, skinGuardTex, curveTex)
             listOf(noiseH, noiseV, decode, deblockH, deblockV, blurH, blurV, blurRgbH, blurRgbV, main, mainNoDehaze).filter { it != 0 }.forEach { GLES30.glDeleteProgram(it) }
             mainNoDehaze = 0
             if (fbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(fbo), 0)

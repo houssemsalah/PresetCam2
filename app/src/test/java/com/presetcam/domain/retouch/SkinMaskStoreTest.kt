@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SkinMaskStoreTest {
@@ -53,6 +54,33 @@ class SkinMaskStoreTest {
         // Capacity 2: the oldest photo's masks are dropped.
         assertNull(store.skinFor(one, 100, 100, crop))
         assertEquals(0.5f, assertNotNullAnd(store.skinFor(two, 100, 100, crop)).face[10, 10], 1e-4f)
+    }
+
+    /**
+     * Dehaze's guard: face and body skin over the whole photo at the guard's size, full inside the
+     * skin, ramped inwards from the skin's edge, and nothing two cells or more outside it.
+     */
+    @Test
+    fun theDehazeGuardCoversFaceAndBodySkinAndStopsAtItsEdge() = runBlocking {
+        val store = SkinMaskStore()
+        val photo = Any()
+        val crop = SkinMaskStore.Crop(800, 400, 1600, 1600)
+        // Face skin on the crop's left half, body skin on the bottom quarter, nothing elsewhere.
+        val face = Plane(64, 64, FloatArray(64 * 64) { i -> if (i % 64 < 32) 1f else 0f })
+        val body = Plane(64, 64, FloatArray(64 * 64) { i -> if (i / 64 >= 48) 1f else 0f })
+        store.ensure(photo, 4000, 3000, listOf(crop)) { c -> SkinMaskStore.Entry(c, face, body) }
+        val g = assertNotNullAnd(store.guardFor(photo, 4000, 3000))
+        assertEquals(SkinMaskStore.GUARD_LONG, g.width)
+        assertEquals(240, g.height)
+        // The crop covers cells 64..192 across and 32..160 down (12.5 photo pixels a cell).
+        assertEquals(1f, g[90, 80], 1e-4f) // well inside the face skin
+        assertEquals(1f, g[170, 150], 1e-4f) // well inside the body skin
+        assertEquals(0f, g[170, 80], 1e-4f) // the crop's right half above the body: no skin
+        assertEquals(0f, g[30, 80], 1e-4f) // outside the crop
+        assertEquals(0f, g[61, 80], 1e-4f) // three cells left of the skin's edge
+        val edge = g[64, 80]
+        assertTrue("the edge cell holds $edge, a ramp", edge in 0.2f..0.8f)
+        assertNull(SkinMaskStore().guardFor(photo, 4000, 3000))
     }
 
     private fun <T> assertNotNullAnd(v: T?): T {

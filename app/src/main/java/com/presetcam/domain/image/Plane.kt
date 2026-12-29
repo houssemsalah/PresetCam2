@@ -53,6 +53,9 @@ class GuidedCoefficients(private val meanA: Plane, private val meanB: Plane, val
 
 /** Fast O(1)-per-pixel filters on [Plane]s. All are edge-clamped and never allocate per pixel. */
 object Raster {
+    /** Windows this short are quicker scanned directly than through the queue. */
+    private const val SHORT_MIN_RADIUS = 4
+
     /** Mean over a (2r+1)² square, edge-clamped. Two separable running-sum passes. */
     fun boxBlur(src: Plane, radius: Int): Plane {
         if (radius <= 0) return src.copy()
@@ -143,9 +146,6 @@ object Raster {
         v[a] = v[b]
         v[b] = t
     }
-
-    /** Windows this short are quicker scanned directly than through the queue. */
-    private const val SHORT_MIN_RADIUS = 4
 
     private fun shortMin(src: Plane, radius: Int): Plane {
         val w = src.width

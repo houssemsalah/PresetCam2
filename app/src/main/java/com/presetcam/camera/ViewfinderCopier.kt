@@ -40,6 +40,9 @@ class ViewfinderCopier(private val previewView: PreviewView) {
     /** What to copy: the surface at [copyWidth] x [copyHeight], then [crop] of that, mirrored if [mirror]. */
     internal data class Plan(val copyWidth: Int, val copyHeight: Int, val crop: android.graphics.Rect, val mirror: Boolean)
 
+    /** One copy at a time: a second caller waits for the first instead of starting its own. */
+    private val inFlight = Mutex()
+
     /** A copy at most [maxWidth] pixels wide of what the viewfinder shows, or null when there is none. Call on the main thread. */
     suspend fun copy(maxWidth: Int): Bitmap? = inFlight.withLock {
         if (!onScreen()) return@withLock null
@@ -49,8 +52,6 @@ class ViewfinderCopier(private val previewView: PreviewView) {
     /** True while the viewfinder is attached, shown and its window visible. Main thread. */
     private fun onScreen(): Boolean =
         previewView.isAttachedToWindow && previewView.isShown && previewView.windowVisibility == android.view.View.VISIBLE
-
-    private val inFlight = Mutex()
 
     private suspend fun copyNow(maxWidth: Int): Bitmap? {
         val surface = previewView.surfaceView()

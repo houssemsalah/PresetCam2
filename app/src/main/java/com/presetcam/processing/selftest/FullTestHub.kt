@@ -45,6 +45,7 @@ import com.presetcam.processing.Upright
 import com.presetcam.ui.describe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -350,7 +351,7 @@ class FullTestHub(
             } finally {
                 jpeg.recycle()
                 clean.recycle()
-                develop.trim()
+                withContext(NonCancellable) { develop.trim() }
             }
             return times
         }

@@ -26,6 +26,8 @@ import kotlin.math.min
  * hardly at all.
  */
 internal object SkinPigment {
+    private const val UNDER_SHARE = 0.9f
+
     val MELANIN: FloatArray = floatArrayOf(-0.30f, -0.52f, -1f)
     val HAEMOGLOBIN: FloatArray = floatArrayOf(-0.06f, -1f, -0.78f)
 
@@ -214,7 +216,6 @@ internal object SkinPigment {
         }
     }
 
-    private const val UNDER_SHARE = 0.9f
     private const val FLOOR = 1f / 512f
     private const val MEDIAN_SAMPLES = 20_000
     /** Summed ln difference at which a pixel counts half toward the typical skin around it. */

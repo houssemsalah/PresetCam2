@@ -136,6 +136,13 @@ class DevelopEngine(private val diagnostics: DiagnosticsLog?) {
         return out
     }
 
+    /** The last grid found, for the bitmap it was found on (held weakly: a full-size photo is large). */
+    private class FoundBlocks(val bitmap: java.lang.ref.WeakReference<Bitmap>, val generation: Int, val originX: Int, val originY: Int, val grid: BlockGrid?) {
+        fun matches(b: Bitmap, x: Int, y: Int): Boolean = bitmap.get() === b && b.generationId == generation && x == originX && y == originY
+    }
+
+    @Volatile private var blockCache: FoundBlocks? = null
+
     /**
      * [frame] with the JPEG block grid of [region] when Dehaze runs on the photo's own pixels, so
      * [com.presetcam.domain.develop.Deblock] can smooth it first. Found once per bitmap (about
@@ -155,13 +162,6 @@ class DevelopEngine(private val diagnostics: DiagnosticsLog?) {
         }
         return if (grid == null) frame else frame.copy(blocks = grid)
     }
-
-    /** The last grid found, for the bitmap it was found on (held weakly: a full-size photo is large). */
-    private class FoundBlocks(val bitmap: java.lang.ref.WeakReference<Bitmap>, val generation: Int, val originX: Int, val originY: Int, val grid: BlockGrid?) {
-        fun matches(b: Bitmap, x: Int, y: Int): Boolean = bitmap.get() === b && b.generationId == generation && x == originX && y == originY
-    }
-
-    @Volatile private var blockCache: FoundBlocks? = null
 
     private suspend fun developTile(
         piece: Bitmap,

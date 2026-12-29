@@ -161,6 +161,80 @@ internal class Haze(
  * ([GridAverager]); [plan] prepares the step; [apply] draws one band.
  */
 object Adjust {
+    /** The local haze floor is measured in tiles of the short side over this, ... */
+    private const val DEHAZE_TILES = 16f
+    /** ...and at least this many photo pixels. */
+    private const val DEHAZE_TILE_MIN_PX = 32f
+    /** A grid cell is sky-blue when blue exceeds red and green by this much (sRGB)... */
+    private const val DEHAZE_SKY_BLUE = 0.08f
+    /** ...and it is this bright (perceptual luma). */
+    private const val DEHAZE_SKY_BLUE_LUMA = 0.25f
+    /** Perceptual luma a cell needs to lean pale-sky in the fill (a seed needs [DEHAZE_SKY_PALE]). */
+    private const val DEHAZE_SKY_LUMA = 0.45f
+    /** Perceptual luma a grey cell needs to seed the sky fill (it grows down to [DEHAZE_SKY_LUMA]). */
+    private const val DEHAZE_SKY_PALE = 0.6f
+    /** Most a pale (not blue) sky cell's channels may spread, in sRGB, to seed the fill. */
+    private const val DEHAZE_SKY_GREY = 0.1f
+    /** Least sideways change of perceptual luma per cell (median) that marks a region as running across, not down: see [alongHeight]. */
+    private const val DEHAZE_SKY_ACROSS = 0.001f
+    /** Most detail ([structure], median) a region filling the whole frame may have to count as blank sky. */
+    private const val DEHAZE_SKY_BLANK = 0.005f
+    /** Least a sky region must be brighter than the land under it, in perceptual luma: see [horizonStep]. */
+    private const val DEHAZE_SKY_STEP = 0.02f
+    /** Above this median [structure] a smooth pale region is land under haze, not sky. */
+    private const val DEHAZE_SKY_STRUCTURE = 0.015f
+    /** The fill's looser threshold, as a share of the seed's blueness and paleness: see [skyByFill]. */
+    private const val DEHAZE_SKY_LOOSE = 0.5f
+    /** How far under the palest land floor the sky's airlight may sit and still be trusted. */
+    private const val DEHAZE_SKY_AIR_SLACK = 0.02f
+    /** The sky cells per column [horizonAir] fits the paling toward the horizon over. */
+    private const val DEHAZE_SKY_AIR_ROWS = 6
+    /** The fewest columns (and at least an eighth of the width) [horizonAir] reads the airlight from. */
+    private const val DEHAZE_SKY_AIR_COLUMNS = 8
+    /** Sky is smooth: perceptual luma leaves its local mean by less than this within 5×5 grid cells... */
+    private const val DEHAZE_SKY_FLAT = 0.006f
+    /** ...and has nothing this much darker within reach. */
+    private const val DEHAZE_SKY_DETAIL = 0.02f
+    /** The sky is fitted to the luma over this many photo pixels, so its edge is the skyline's. */
+    private const val DEHAZE_SKY_EDGE_PX = 4f
+    private const val DEHAZE_SKY_EPS = 2e-3f
+    /** Histogram bins for the spread of the darkest channel. */
+    private const val DEHAZE_BINS = 256
+    /** A tile with less land than this share is a sky tile. */
+    private const val DEHAZE_LAND_SHARE = 0.25f
+    /** The evidence of haze is the darkest channel's spread up to this percentile... */
+    private const val DEHAZE_SPREAD_PERCENTILE = 0.9f
+    /** ...against the room left below the airlight, never less than this. */
+    private const val DEHAZE_ROOM_MIN = 0.05f
+    /** Standard deviation of one value from the median absolute difference of neighbours (1.4826 / sqrt 2). */
+    private const val DEHAZE_MAD_SIGMA = 1.0483f
+    /**
+     * What noise alone spreads a tile's darkest channel, 2nd to 90th percentile, in standard
+     * deviations: 3.33 for Gaussian noise, with a quarter more for the scatter of one tile's
+     * reading (a few hundred cells) and of the noise estimate itself.
+     */
+    private const val DEHAZE_NOISE_SPREAD = 4.2f
+    /** The median spread (largest less smallest) of three channels of Gaussian noise, 1.6 standard deviations, with the same margin. */
+    private const val DEHAZE_NOISE_COLOUR = 2.0f
+    /** Level slices the photo's noise is read in for the evidence. */
+    private const val DEHAZE_NOISE_BINS = 8
+    /** The share of a slice's tiles whose noise is at or below the photo's: texture only adds, and most land tiles of a hazy view carry some. */
+    private const val DEHAZE_NOISE_QUANTILE = 0.1f
+    /**
+     * A tile whose variation a single plane explains to this share (R²) or more has no texture of
+     * its own; below [DEHAZE_PLANE_LOW] its texture counts in full. The chart's grey ramp reads
+     * 0.99+; [HazeScene.land]'s rock at tile size reads well under (see DehazeTest).
+     */
+    private const val DEHAZE_PLANE_HIGH = 0.97f
+    private const val DEHAZE_PLANE_LOW = 0.85f
+    /** No evidence at this spread, full evidence at this. */
+    private const val DEHAZE_TEXTURE_LOW = 0.05f
+    private const val DEHAZE_TEXTURE_HIGH = 0.15f
+    /** Opening of the local floor: radius as a share of the tile count across the short side (short side / 8). */
+    private const val DEHAZE_OPEN_SHARE = 0.125f
+    /** Guided-filter regulariser for the local floor (linear dark-channel units squared). */
+    private const val DEHAZE_VEIL_EPS = 3e-2f
+
     /** Grid cells across the base layer's radius. */
     private const val GUIDE_CELLS = 8f
     private const val MAX_GRID = 1024
@@ -1395,89 +1469,7 @@ object Adjust {
     private const val DEHAZE_PATCH = 0.012f
     private const val DEHAZE_OMEGA = 0.95f
     private const val DEHAZE_FLOOR_PERCENTILE = 0.02f
-    /** The local haze floor is measured in tiles of the short side over this, ... */
-    private const val DEHAZE_TILES = 16f
-    /** ...and at least this many photo pixels. */
-    private const val DEHAZE_TILE_MIN_PX = 32f
-    /** A grid cell is sky-blue when blue exceeds red and green by this much (sRGB)... */
-    private const val DEHAZE_SKY_BLUE = 0.08f
-    /** ...and it is this bright (perceptual luma). */
-    private const val DEHAZE_SKY_BLUE_LUMA = 0.25f
-    /** Perceptual luma a cell needs to lean pale-sky in the fill (a seed needs [DEHAZE_SKY_PALE]). */
-    private const val DEHAZE_SKY_LUMA = 0.45f
 
-    /** Perceptual luma a grey cell needs to seed the sky fill (it grows down to [DEHAZE_SKY_LUMA]). */
-    private const val DEHAZE_SKY_PALE = 0.6f
-
-    /** Most a pale (not blue) sky cell's channels may spread, in sRGB, to seed the fill. */
-    private const val DEHAZE_SKY_GREY = 0.1f
-
-    /** Least sideways change of perceptual luma per cell (median) that marks a region as running across, not down: see [alongHeight]. */
-    private const val DEHAZE_SKY_ACROSS = 0.001f
-
-    /** Most detail ([structure], median) a region filling the whole frame may have to count as blank sky. */
-    private const val DEHAZE_SKY_BLANK = 0.005f
-
-    /** Least a sky region must be brighter than the land under it, in perceptual luma: see [horizonStep]. */
-    private const val DEHAZE_SKY_STEP = 0.02f
-    /** Sky is smooth: perceptual luma leaves its local mean by less than this within 5×5 grid cells... */
-    /** Above this median [structure] a smooth pale region is land under haze, not sky. */
-    private const val DEHAZE_SKY_STRUCTURE = 0.015f
-
-    /** The fill's looser threshold, as a share of the seed's blueness and paleness: see [skyByFill]. */
-    private const val DEHAZE_SKY_LOOSE = 0.5f
-
-    /** How far under the palest land floor the sky's airlight may sit and still be trusted. */
-    private const val DEHAZE_SKY_AIR_SLACK = 0.02f
-
-    /** The sky cells per column [horizonAir] fits the paling toward the horizon over. */
-    private const val DEHAZE_SKY_AIR_ROWS = 6
-
-    /** The fewest columns (and at least an eighth of the width) [horizonAir] reads the airlight from. */
-    private const val DEHAZE_SKY_AIR_COLUMNS = 8
-
-    private const val DEHAZE_SKY_FLAT = 0.006f
-    /** ...and has nothing this much darker within reach. */
-    private const val DEHAZE_SKY_DETAIL = 0.02f
-    /** The sky is fitted to the luma over this many photo pixels, so its edge is the skyline's. */
-    private const val DEHAZE_SKY_EDGE_PX = 4f
-    private const val DEHAZE_SKY_EPS = 2e-3f
-    /** Histogram bins for the spread of the darkest channel. */
-    private const val DEHAZE_BINS = 256
-    /** A tile with less land than this share is a sky tile. */
-    private const val DEHAZE_LAND_SHARE = 0.25f
-    /** The evidence of haze is the darkest channel's spread up to this percentile... */
-    private const val DEHAZE_SPREAD_PERCENTILE = 0.9f
-    /** ...against the room left below the airlight, never less than this. */
-    private const val DEHAZE_ROOM_MIN = 0.05f
-    /** Standard deviation of one value from the median absolute difference of neighbours (1.4826 / sqrt 2). */
-    private const val DEHAZE_MAD_SIGMA = 1.0483f
-    /**
-     * What noise alone spreads a tile's darkest channel, 2nd to 90th percentile, in standard
-     * deviations: 3.33 for Gaussian noise, with a quarter more for the scatter of one tile's
-     * reading (a few hundred cells) and of the noise estimate itself.
-     */
-    private const val DEHAZE_NOISE_SPREAD = 4.2f
-    /** The median spread (largest less smallest) of three channels of Gaussian noise, 1.6 standard deviations, with the same margin. */
-    private const val DEHAZE_NOISE_COLOUR = 2.0f
-    /** Level slices the photo's noise is read in for the evidence. */
-    private const val DEHAZE_NOISE_BINS = 8
-    /** The share of a slice's tiles whose noise is at or below the photo's: texture only adds, and most land tiles of a hazy view carry some. */
-    private const val DEHAZE_NOISE_QUANTILE = 0.1f
-    /**
-     * A tile whose variation a single plane explains to this share (R²) or more has no texture of
-     * its own; below [DEHAZE_PLANE_LOW] its texture counts in full. The chart's grey ramp reads
-     * 0.99+; [HazeScene.land]'s rock at tile size reads well under (see DehazeTest).
-     */
-    private const val DEHAZE_PLANE_HIGH = 0.97f
-    private const val DEHAZE_PLANE_LOW = 0.85f
-    /** No evidence at this spread, full evidence at this. */
-    private const val DEHAZE_TEXTURE_LOW = 0.05f
-    private const val DEHAZE_TEXTURE_HIGH = 0.15f
-    /** Opening of the local floor: radius as a share of the tile count across the short side (short side / 8). */
-    private const val DEHAZE_OPEN_SHARE = 0.125f
-    /** Guided-filter regulariser for the local floor (linear dark-channel units squared). */
-    private const val DEHAZE_VEIL_EPS = 3e-2f
     private const val MIN_TRANSMISSION = 0.12f
     private const val HAZE_ADD = 0.5f
 
