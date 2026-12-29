@@ -58,11 +58,35 @@ class GridAverager(val width: Int, val height: Int, val factor: Int) {
         }
     }
 
+    /**
+     * [add] for rows [fromRow] until [toRow] of 8-bit ARGB [pixels] ([width] wide), read as
+     * sRGB codes / 255: the same sums, each code's linear value looked up instead of computed.
+     */
+    fun addArgb(pixels: IntArray, fromRow: Int, toRow: Int) {
+        for (y in fromRow until toRow) {
+            val gy = (y / factor).coerceIn(0, gridHeight - 1)
+            val o = y * width
+            for (x in 0 until width) {
+                val gi = gy * gridWidth + (x / factor).coerceIn(0, gridWidth - 1)
+                val c = pixels[o + x]
+                sums[0][gi] += CODE_LINEAR[(c shr 16) and 0xFF]
+                sums[1][gi] += CODE_LINEAR[(c shr 8) and 0xFF]
+                sums[2][gi] += CODE_LINEAR[c and 0xFF]
+                counts[gi]++
+            }
+        }
+    }
+
     /** The grid as linear RGB. */
     fun build(): RgbImage {
         val n = gridWidth * gridHeight
         fun plane(c: Int) = Plane(gridWidth, gridHeight, FloatArray(n) { if (counts[it] == 0) 0f else (sums[c][it] / counts[it]).toFloat() })
         return RgbImage(plane(0), plane(1), plane(2))
+    }
+
+    private companion object {
+        /** [ColorMath.toLinear] of each 8-bit code / 255, as [add] would sum it. */
+        val CODE_LINEAR = DoubleArray(256) { ColorMath.toLinear(it / 255f).toDouble() }
     }
 }
 
@@ -557,7 +581,7 @@ object Adjust {
         val t = Raster.minFilter(normalised, patch)
         for (i in 0 until n) t.values[i] = 1f - DEHAZE_OMEGA * t.values[i]
         val luma = Plane(w, h, FloatArray(n) { ColorMath.luminance(enc[0][it], enc[1][it], enc[2][it]) })
-        val floor = dark.values.copyOf().also { it.sort() }[((n - 1) * DEHAZE_FLOOR_PERCENTILE).toInt()]
+        val floor = Raster.kth(dark.values.copyOf(), n, ((n - 1) * DEHAZE_FLOOR_PERCENTILE).toInt())
         val transmission = guided(luma, t, max(2, patch * 2), 1e-3f)
         val skyShare = sky?.takeIf { it.width == w && it.height == h } ?: skyByFill(enc, raw, luma, min(air[0], min(air[1], air[2])))
         val guide = Plane(w, h, FloatArray(n) { veilGuide(analysis.r.values[it], analysis.g.values[it], analysis.b.values[it]) })
@@ -588,13 +612,18 @@ object Adjust {
      */
     private fun floorAir(enc: Array<FloatArray>, floor: Plane, sky: Plane, air: FloatArray): FloatArray {
         val n = floor.size
-        val land = (0 until n).filter { sky.values[it] < 0.5f }
-        if (land.size < 16) return air
-        val cut = land.map { floor.values[it] }.sorted()[((land.size - 1) * 0.9f).toInt()]
-        val hazy = land.filter { floor.values[it] >= cut }
+        val land = IntArray(n)
+        var landCount = 0
+        for (i in 0 until n) if (sky.values[i] < 0.5f) land[landCount++] = i
+        if (landCount < 16) return air
+        val landFloor = FloatArray(landCount) { floor.values[land[it]] }
+        val cut = Raster.kth(landFloor, landCount, ((landCount - 1) * 0.9f).toInt())
+        val hazy = IntArray(landCount)
+        var hazyCount = 0
+        for (k in 0 until landCount) if (floor.values[land[k]] >= cut) hazy[hazyCount++] = land[k]
         val floorLin = FloatArray(3) { c ->
-            val v = hazy.map { enc[c][it] }.sorted()
-            ColorMath.toLinear(v[((v.size - 1) * DEHAZE_FLOOR_PERCENTILE).toInt()])
+            val v = FloatArray(hazyCount) { enc[c][hazy[it]] }
+            ColorMath.toLinear(Raster.kth(v, hazyCount, ((hazyCount - 1) * DEHAZE_FLOOR_PERCENTILE).toInt()))
         }
         val fy = ColorMath.luminance(floorLin[0], floorLin[1], floorLin[2])
         if (fy <= 0.02f) return air

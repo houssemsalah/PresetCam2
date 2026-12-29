@@ -1128,6 +1128,9 @@ void main() {
     // the Android emulator's GLSL translator returned wrong values for these reads made inside a branch
     // (Highlights, Shadows, Clarity and Dehaze were off while the same reads outside one were exact).
     vec4 guideHere = guideAt(pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5);
+#ifndef NO_DEHAZE
+    // Dehaze's reads, left out of the program compiled for Dehaze at 0 (DevelopGpu's mainNoDehaze),
+    // which then does not pay for five texture reads and a power per pixel it would not use.
     vec4 hazeHere = hazeAt(pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5);
     vec4 skyHere = skyMatteAt(pu * uHazeCells.x - 0.5, pv * uHazeCells.y - 0.5);
     // The region's floor and sky are read off the photo's own pixel, before white balance and exposure.
@@ -1137,6 +1140,7 @@ void main() {
     float hazeShift = (uDehaze > 0.0 ? blurs.w : ip) - ip;
     // The neighbourhood's own colour at Dehaze's base scale (passes 3c and 3d), read outside any branch.
     vec3 nearC = texelFetch(uHazeRgb, lp, 0).rgb;
+#endif
     float edgeHere = edgeAt(pu * uGuideCells.x - 0.5, pv * uGuideCells.y - 0.5).x;
 
     vec3 c = base.rgb;
@@ -1144,10 +1148,14 @@ void main() {
 #ifndef NO_EXPOSURE
     if (uWbOn == 1) {
         c = liftNegative(vec3(dot(uWb0, c), dot(uWb1, c), dot(uWb2, c)));
+#ifndef NO_DEHAZE
         nearC = liftNegative(vec3(dot(uWb0, nearC), dot(uWb1, nearC), dot(uWb2, nearC)));
+#endif
     }
     c *= uExpGain;
+#ifndef NO_DEHAZE
     nearC *= uExpGain;
+#endif
 #endif
 
     float skin = uNeedSkin == 1 ? skinWeight(c) : 0.0;

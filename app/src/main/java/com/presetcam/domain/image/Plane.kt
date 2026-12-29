@@ -92,6 +92,64 @@ object Raster {
         if (radius <= 0) return src.copy()
         val w = src.width
         val h = src.height
+        if (radius <= SHORT_MIN_RADIUS) return shortMin(src, radius)
+        val tmp = FloatArray(w * h)
+        // A running minimum per row and per column (a monotone queue of candidate positions), so
+        // the cost no longer grows with [radius]: each value enters and leaves the queue once. The
+        // same values as the minimum over each clamped window, -0 before +0 as in [minOf].
+        val queue = IntArray(max(w, h))
+        for (y in 0 until h) runningMin(src.values, y * w, 1, w, radius, tmp, queue)
+        val out = FloatArray(w * h)
+        for (x in 0 until w) runningMin(tmp, x, w, h, radius, out, queue)
+        return Plane(w, h, out)
+    }
+
+    /**
+     * The [k]-th smallest of the first [n] values of [v] (0-based), what `v.copyOf(n).sorted()[k]`
+     * gives: Hoare's selection with a median-of-three pivot, reordering [v] in place.
+     */
+    fun kth(v: FloatArray, n: Int, k: Int): Float {
+        require(k in 0 until n) { "k must be within the values" }
+        var lo = 0
+        var hi = n - 1
+        while (hi > lo) {
+            val mid = (lo + hi) ushr 1
+            if (v[mid] < v[lo]) swap(v, mid, lo)
+            if (v[hi] < v[lo]) swap(v, hi, lo)
+            if (v[hi] < v[mid]) swap(v, hi, mid)
+            val pivot = v[mid]
+            var i = lo
+            var j = hi
+            while (i <= j) {
+                while (v[i] < pivot) i++
+                while (v[j] > pivot) j--
+                if (i <= j) {
+                    swap(v, i, j)
+                    i++
+                    j--
+                }
+            }
+            when {
+                k <= j -> hi = j
+                k >= i -> lo = i
+                else -> return v[k]
+            }
+        }
+        return v[k]
+    }
+
+    private fun swap(v: FloatArray, a: Int, b: Int) {
+        val t = v[a]
+        v[a] = v[b]
+        v[b] = t
+    }
+
+    /** Windows this short are quicker scanned directly than through the queue. */
+    private const val SHORT_MIN_RADIUS = 4
+
+    private fun shortMin(src: Plane, radius: Int): Plane {
+        val w = src.width
+        val h = src.height
         val tmp = FloatArray(w * h)
         for (y in 0 until h) {
             val row = y * w
@@ -110,6 +168,27 @@ object Raster {
             }
         }
         return Plane(w, h, out)
+    }
+
+    /**
+     * Writes into [out] the minimum of [v] over the window [i − radius, i + radius] (clamped to
+     * the line) for each of the [n] values of the line that starts at [start] with [stride].
+     */
+    private fun runningMin(v: FloatArray, start: Int, stride: Int, n: Int, radius: Int, out: FloatArray, queue: IntArray) {
+        var head = 0
+        var tail = 0
+        var next = 0
+        for (i in 0 until n) {
+            val last = min(n - 1, i + radius)
+            while (next <= last) {
+                val value = v[start + next * stride]
+                while (tail > head && v[start + queue[tail - 1] * stride].compareTo(value) >= 0) tail--
+                queue[tail++] = next
+                next++
+            }
+            while (queue[head] < i - radius) head++
+            out[start + i * stride] = v[start + queue[head] * stride]
+        }
     }
 
     /** Maximum over a (2r+1) square. */

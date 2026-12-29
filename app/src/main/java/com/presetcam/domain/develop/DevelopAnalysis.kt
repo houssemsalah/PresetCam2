@@ -132,7 +132,6 @@ class DevelopAnalysis(
         private const val GUIDE_CELLS = 8f
         private const val MAX_GRID = 1024
         private const val HAZE_GRID = 360
-        private const val BAND = 256
 
         /** Bilinear sample with clamped edges, written so the GPU shader can do exactly the same. */
         fun bilinear(p: Plane, gx: Float, gy: Float): Float {
@@ -160,20 +159,8 @@ class DevelopAnalysis(
             val hazeFactor = max(1, ceil(long / HAZE_GRID.toFloat()).toInt())
             val guideGrid = GridAverager(width, height, guideFactor)
             val hazeGrid = GridAverager(width, height, hazeFactor)
-            var y0 = 0
-            while (y0 < height) {
-                val rows = min(BAND, height - y0)
-                val band = RgbImage.blank(width, rows)
-                for (i in 0 until width * rows) {
-                    val c = pixels[y0 * width + i]
-                    band.r.values[i] = ((c shr 16) and 0xFF) / 255f
-                    band.g.values[i] = ((c shr 8) and 0xFF) / 255f
-                    band.b.values[i] = (c and 0xFF) / 255f
-                }
-                guideGrid.add(band, y0)
-                hazeGrid.add(band, y0)
-                y0 += rows
-            }
+            guideGrid.addArgb(pixels, 0, height)
+            hazeGrid.addArgb(pixels, 0, height)
             val guideLinear = guideGrid.build()
             val tone = Adjust.guide(guideLinear, guideFactor, TONE_RADIUS * long, TONE_EPS)
             val clarity = Adjust.guide(guideLinear, guideFactor, CLARITY_RADIUS * long, CLARITY_EPS)
@@ -255,15 +242,23 @@ class DevelopAnalysis(
                     r[x] = PERCEPTUAL[k] + (PERCEPTUAL[k + 1] - PERCEPTUAL[k]) * (u - k)
                 }
             }
+            // Each row is read once: neighbouring sample rows share their rows (all of them at
+            // step 1, one at step 2), so a buffer still holding a needed row is used again.
+            val held = intArrayOf(-1, -1, -1)
+            fun rowAt(yy: Int, keep0: Int, keep1: Int): FloatArray {
+                for (i in 0 until 3) if (held[i] == yy) return row[i]
+                var i = 0
+                while (held[i] == keep0 || held[i] == keep1) i++
+                load(row[i], yy)
+                held[i] = yy
+                return row[i]
+            }
             var n = 0
             var yy = 1
             while (yy < height - 1) {
-                load(row[0], yy - 1)
-                load(row[1], yy)
-                load(row[2], yy + 1)
-                val a = row[0]
-                val b = row[1]
-                val c = row[2]
+                val a = rowAt(yy - 1, yy, yy + 1)
+                val b = rowAt(yy, yy - 1, yy + 1)
+                val c = rowAt(yy + 1, yy - 1, yy)
                 var x = 1
                 while (x < width - 1) {
                     val r = a[x - 1] - 2f * a[x] + a[x + 1] - 2f * b[x - 1] + 4f * b[x] - 2f * b[x + 1] + c[x - 1] - 2f * c[x] + c[x + 1]
@@ -284,13 +279,14 @@ class DevelopAnalysis(
                 val k = slice[i].toInt()
                 byBin[k][fill[k]++] = all[i]
             }
-            val sorted = all.copyOf(n).also { it.sort() }
-            out[0] = sorted[n / 2] / (6f * 0.6745f)
+            // Order statistics by selection, not a full sort: the same values, in linear time
+            // (sorting the three million readings of a 2000 x 1500 picture took most of the analysis).
+            out[0] = Raster.kth(all, n, n / 2) / (6f * 0.6745f)
             val read = BooleanArray(NOISE_BINS)
             for (k in 0 until NOISE_BINS) {
                 if (counts[k] < NOISE_BIN_MIN) continue
-                val v = byBin[k].also { it.sort() }
-                out[k + 1] = v[v.size / 4] / (6f * 0.3186f)
+                val v = byBin[k]
+                out[k + 1] = Raster.kth(v, v.size, v.size / 4) / (6f * 0.3186f)
                 read[k] = true
             }
             if (read.none { it }) {
@@ -338,8 +334,7 @@ class DevelopAnalysis(
             val n = grid.r.size
             if (n == 0) return 1f
             val p = FloatArray(n) { max(grid.r.values[it], max(grid.g.values[it], grid.b.values[it])) }
-            p.sort()
-            return p[min(n - 1, (n * 0.995f).toInt())].coerceIn(0.05f, 1f)
+            return Raster.kth(p, n, min(n - 1, (n * 0.995f).toInt())).coerceIn(0.05f, 1f)
         }
 
         /** The 99.5th percentile of perceptual brightness over [grid] (linear RGB). */
@@ -349,8 +344,7 @@ class DevelopAnalysis(
             val p = FloatArray(n) {
                 ColorMath.luminance(grid.r.values[it], grid.g.values[it], grid.b.values[it]).coerceAtLeast(0f).pow(DevelopKernel.INV_GAMMA)
             }
-            p.sort()
-            return p[min(n - 1, (n * 0.995f).toInt())].coerceIn(0.05f, 1f)
+            return Raster.kth(p, n, min(n - 1, (n * 0.995f).toInt())).coerceIn(0.05f, 1f)
         }
 
         /**
