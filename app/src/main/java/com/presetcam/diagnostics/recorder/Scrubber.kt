@@ -13,12 +13,15 @@ package com.presetcam.diagnostics.recorder
 object Scrubber {
     private val uri = Regex("""\b(?:content|file)://[^\s"'<>)\]]+""", RegexOption.IGNORE_CASE)
     private val path = Regex("""(?<![\w.])/(?:storage|sdcard|data|mnt)(?:/[^\s"'<>:;,)\]]*)?""")
+    // Each pattern that starts with a run of characters may start only where such a run starts (the
+    // look-behind), so a long token is scanned once, not once from every character in it: a 32 KB
+    // token took 35 s before, which held an export on a long log line.
     private val media = Regex(
-        """[^\s"'<>/\\:;,()\[\]]+\.(?:jpe?g|png|heic|heif|webp|gif|bmp|dng|raw|arw|cr2|cr3|nef|orf|rw2|raf|mp4|mov|3gp|mkv|webm|avi)\b""",
+        """(?<![^\s"'<>/\\:;,()\[\]])[^\s"'<>/\\:;,()\[\]]+\.(?:jpe?g|png|heic|heif|webp|gif|bmp|dng|raw|arw|cr2|cr3|nef|orf|rw2|raf|mp4|mov|3gp|mkv|webm|avi)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val coordinate = Regex("""(?<![\w.])(-?\d{1,2}\.\d{4,})\s*[,;/ ]\s*(-?\d{1,3}\.\d{4,})(?![\w.])""")
-    private val email = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
+    private val email = Regex("""(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
     private val tel = Regex("""\btel:[^\s"'<>)\]]+""", RegexOption.IGNORE_CASE)
     private val phone = Regex("""(?<![\w+])\+\d(?:[ ()-]{0,2}\d){7,14}(?![\w])""")
     private val mac = Regex("""(?<![\w:-])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![\w:-])""")

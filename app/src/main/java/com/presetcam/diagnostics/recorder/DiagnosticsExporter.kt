@@ -78,6 +78,7 @@ class DiagnosticsExporter(
 
     private fun exportAll(out: File, now: Long): Summary {
         val logs = splitLog()
+        onProgress?.invoke(0, totalBytes)
         val runs = runsByVersion()
         val sessions = store.sessions()
         val versions = (store.versions() + runs.keys + logs.keys.filterNotNull() + sessions.map { it.version })

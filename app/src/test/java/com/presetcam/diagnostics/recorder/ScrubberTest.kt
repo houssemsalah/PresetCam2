@@ -69,4 +69,15 @@ class ScrubberTest {
             "at 1767000000000 ms, uptime 98765 s, 4000x3000, iso 1600, +1.5 EV, 10:11:12"
         assertEquals(kept, Scrubber.clean(kept))
     }
+
+    /** Every pattern scans a long token once: a 32 KB run of "a." took 35 s, which held an export. */
+    @Test
+    fun aLongTokenIsScrubbedInLinearTime() {
+        val tokens = listOf("a.".repeat(100_000), "1-".repeat(100_000), "a1".repeat(100_000), "a.jpgx".repeat(30_000) + " IMG_1.jpg")
+        val start = System.nanoTime()
+        val out = tokens.map { Scrubber.clean(it) }
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertTrue("took $ms ms", ms < 5_000)
+        assertTrue(out.last().endsWith(" <file>"))
+    }
 }
