@@ -4,6 +4,14 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_base:
+        description: >-
+          Judge the benchmarks as a release would, against this tag or full commit SHA (it must have
+          the benchmarks), with the cumulative limit and a required base. Publishes nothing. For
+          proofs (docs/design/ci-benchmarks.md) and for a check before a release.
+        required: false
+        default: ""
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -282,12 +290,27 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
           PUBLISH: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[hold]') }}
+          RELEASE_BASE: ${{ github.event.inputs.release_base || '' }}
         run: |
           set -u
           python3 -I tools/perf/compare_perf.py fetch --out "$RUNNER_TEMP/perf-baselines" $(bash tools/perf/branch-args.sh) || exit 1
           sha=$(python3 -I tools/perf/compare_perf.py newest "$RUNNER_TEMP/perf-baselines")
           release=false
-          if [ "$PUBLISH" = true ]; then
+          if [ -n "$RELEASE_BASE" ]; then
+            # Started by hand to judge as a release would, against a named reference.
+            case "$RELEASE_BASE" in
+              *[!0-9a-f]*|"") rsha=$(git ls-remote origin "refs/tags/$RELEASE_BASE^{}" | cut -f1)
+                              [ -n "$rsha" ] || rsha=$(git ls-remote origin "refs/tags/$RELEASE_BASE" | cut -f1) ;;
+              *) rsha=$RELEASE_BASE ;;
+            esac
+            if [ ${#rsha} -ne 40 ] || ! gh api "repos/$GITHUB_REPOSITORY/contents/tools/perf/run-jvm-benchmarks.sh?ref=$rsha" >/dev/null 2>&1; then
+              echo "::error title=Benchmarks::release_base '$RELEASE_BASE' is not a tag or full commit SHA that has the benchmarks"
+              exit 1
+            fi
+            echo "Judged as a release against $RELEASE_BASE (${rsha:0:7}), by hand: nothing is published"
+            sha=$rsha
+            release=true
+          elif [ "$PUBLISH" = true ]; then
             tag=$(git ls-remote --tags origin 'refs/tags/apk-[0-9]*' | sed -E 's#.*refs/tags/##; s#\^\{\}$##' | sort -uV | tail -1)
             if [ -n "$tag" ]; then
               rsha=$(git ls-remote origin "refs/tags/$tag^{}" | cut -f1)
@@ -492,6 +515,7 @@ jobs:
           BASE_SHA: ${{ needs.perf-base.outputs.sha }}
           RELEASE: ${{ needs.perf-base.outputs.release }}
           PUBLISH: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[hold]') }}
+          RELEASE_BASE: ${{ github.event.inputs.release_base || '' }}
         run: |
           set -u
           P="$RUNNER_TEMP/perf"
@@ -528,7 +552,7 @@ jobs:
             fi
             [ "$RELEASE" = true ] && base+=(--release)
           fi
-          [ "$PUBLISH" = true ] && base+=(--require-base)
+          { [ "$PUBLISH" = true ] || [ -n "$RELEASE_BASE" ]; } && base+=(--require-base)
           ok=0
           python3 -I tools/perf/compare_perf.py compare "$P/perf.json" --confirm "$P/confirm.json" --baselines "$P/baselines" \
             "${base[@]}" --accepted tools/perf/accepted.json --accepted-before "$P/accepted-before.json" --report "$P/report.md" --mark-passed || ok=1
@@ -591,8 +615,8 @@ jobs:
 
   phones-build:
     # Other phones (docs/design/tester-build.md): runs for every release and when started by hand,
-    # not for "[hold]" pushes, which publish nothing.
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[hold]')
+    # not for "[hold]" pushes, which publish nothing, nor for a by-hand benchmark check (release_base).
+    if: (github.event_name == 'workflow_dispatch' && github.event.inputs.release_base == '') || (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[hold]'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

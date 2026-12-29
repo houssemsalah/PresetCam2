@@ -124,6 +124,11 @@ and start-up benchmarks on every build that flag any build slower than the last.
   only the slowdowns accepted since that release (entries of `accepted.json` that the release did
   not have). A push that publishes also fails when the base did not run: nothing is published
   without a same-machine comparison. `[hold]` pushes keep the newest passed build as their base.
+  The same judging can be started by hand without publishing: Run workflow with `release_base`
+  set to a tag or full commit SHA that has the benchmarks. It takes that reference as the base,
+  with the fixed cumulative limit and a required base, and skips the other-phones jobs. It is how
+  the proof against a release is run, and a check before a release. (No `apk-*` tag has the
+  benchmarks yet: the first release after this branch merges is the first real reference.)
 - **Absolute ceilings** from `tools/perf/budgets.json` are checked on the same numbers (item 9).
 - **Accepted slowdowns.** Only an entry added in this push to `tools/perf/accepted.json` (measure,
   largest change, reason) lets a measure be slower, by at most that change. It never lifts a ceiling.
