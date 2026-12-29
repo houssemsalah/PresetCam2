@@ -313,6 +313,9 @@ class PhotoEditor(
         val segmentBase = base
         val segmentFrame = currentFrame
         val reports = mutableListOf<StepReport>()
+        // The steps so far that moved pixels or filled them with other content: Contour's skin
+        // masks are read on the photo as those steps left it, not on the unedited one.
+        val moved = ArrayList<EditStep>()
         steps.forEachIndexed { index, step ->
             val label = "${index + 1}/${steps.size} ${step.tool.label}"
             currentCoroutineContext().ensureActive()
@@ -320,6 +323,7 @@ class PhotoEditor(
                 reports += StepReport(step.tool.name, step.intensity, false, "No change")
                 return@forEachIndexed
             }
+            if (step.tool.changesWhereSkinIs) moved += step
             if (step.tool.builtIn) {
                 progress(label, 0f)
                 val bitmap = current
@@ -369,7 +373,10 @@ class PhotoEditor(
             reports += withContext(Dispatchers.Default) {
                 when {
                     step.needsFace && step.tool == EditTool.RELIGHT -> applyPortrait(bitmap, stepFaces, step, peopleFor(segmentBase))
-                    step.needsFace && step.tool == EditTool.CONTOUR -> applyPortrait(bitmap, stepFaces, step, skin = contourSkin(segmentBase, bitmap, stepFaces, step))
+                    step.needsFace && step.tool == EditTool.CONTOUR -> {
+                        val skin = if (moved.isEmpty()) contourSkin(segmentBase, segmentBase, bitmap, stepFaces, step) else contourSkin(MovedPhoto(PhotoRef(segmentBase), moved.toList()), bitmap, bitmap, stepFaces, step)
+                        applyPortrait(bitmap, stepFaces, step, skin = skin)
+                    }
                     step.needsFace -> applyPortrait(bitmap, stepFaces, step)
                     step.tool.kind == ToolKind.ADJUST -> applyAdjust(bitmap, stepFrame, step, segmentBase, segmentFrame)
                     step.tool.kind == ToolKind.RESHAPE -> applyLiquify(bitmap, stepFrame, step)
@@ -469,23 +476,34 @@ class PhotoEditor(
         override fun hashCode(): Int = hash * 31 + generation
     }
 
+    /**
+     * The photo [photo] after the pixel-moving [steps] (Slim, reshape, Body slim, eraser, Heal,
+     * Remove) that ran before a Contour: its skin masks are kept apart from the unedited photo's,
+     * and change only when one of those steps does, not when Contour's own slider moves.
+     */
+    private data class MovedPhoto(val photo: PhotoRef, val steps: List<EditStep>)
+
     /** Face and body skin per face crop, kept for the editing session (see [SkinMaskStore]). */
-    private val skinMasks = SkinMaskStore()
+    private val skinMasks = SkinMaskStore(capacity = 4)
     private val skinMasksLock = kotlinx.coroutines.sync.Mutex()
 
     /**
-     * Face and body skin (Selfie Multiclass) for Contour. The model runs on each face's own crop of
-     * the unedited photo [base], so the face fills the model's input instead of a few dozen of its
-     * pixels, and only once per face per editing session: every later render (each slider move)
-     * reads the kept masks. Where two faces' crops overlap, the larger mask value is used. A face
+     * Face skin, body skin and hair (Selfie Multiclass) for Contour. The model runs on each face's
+     * own crop of [base], so the face fills the model's input instead of a few dozen of its
+     * pixels, and only once per face for the photo [photo]: every later render (each slider move)
+     * reads the kept masks. [base] is the unedited photo, or, when a step before Contour moved
+     * pixels (Slim, a reshape, Body slim) or filled them (eraser, Heal, Remove), the photo as those
+     * steps left it, kept under [photo] = that photo and those steps, so the mask always fits the
+     * pixels Contour shades. Where two faces' crops overlap, the larger mask value is used. A face
      * whose mask can't be had (model not on the phone and downloads off, or no connection) is left
      * out, and Contour then finds skin by colour and says so in its note.
      */
-    private suspend fun contourSkin(base: Bitmap, bitmap: Bitmap, faces: List<FaceLandmarks>, step: EditStep): Map<FaceLandmarks, PortraitTools.SkinParts> {
+    private suspend fun contourSkin(photo: Any, base: Bitmap, bitmap: Bitmap, faces: List<FaceLandmarks>, step: EditStep): Map<FaceLandmarks, PortraitTools.SkinParts> {
         val faceKind = com.presetcam.domain.mask.SegmentKind.FACE_SKIN
         val bodyKind = com.presetcam.domain.mask.SegmentKind.BODY_SKIN
-        val kinds = listOf(faceKind, bodyKind)
-        val key = PhotoRef(base)
+        val hairKind = com.presetcam.domain.mask.SegmentKind.HAIR
+        val kinds = listOf(faceKind, bodyKind, hairKind)
+        val key = if (photo is Bitmap) PhotoRef(photo) else photo
         val sx = base.width.toFloat() / bitmap.width
         val sy = base.height.toFloat() / bitmap.height
         val regions = faces.mapNotNull { f -> portraitRegion(bitmap, f, step)?.let { f to it } }
@@ -508,7 +526,7 @@ class PhotoEditor(
                         segmenter.planes(crop, kinds).takeIf { faceKind in it }
                             ?: if (ready && prepareMasks(kinds) == null) segmenter.planes(crop, kinds) else { ready = false; emptyMap() }
                     }.onFailure { diagnostics.warn(TAG, "Skin mask unavailable for Contour: ${it.message.orEmpty()}") }.getOrNull().orEmpty()
-                    planes[faceKind]?.let { SkinMaskStore.Entry(c, it, planes[bodyKind]) }
+                    planes[faceKind]?.let { SkinMaskStore.Entry(c, it, planes[bodyKind], planes[hairKind]) }
                 } finally {
                     segmenter.forget()
                     crop.recycle()
@@ -519,7 +537,7 @@ class PhotoEditor(
             }
             for ((face, r) in regions) {
                 val skin = skinMasks.skinFor(key, base.width, base.height, baseCrop(r), r.width, r.height) ?: continue
-                out[face] = PortraitTools.SkinParts(skin.face, skin.body)
+                out[face] = PortraitTools.SkinParts(skin.face, skin.body, skin.hair)
             }
         }
         return out

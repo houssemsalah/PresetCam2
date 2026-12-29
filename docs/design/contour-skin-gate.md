@@ -138,3 +138,76 @@ The model path on real photos is checked on the emulator and the phone run.
 6. Guided filter eps 1e-3 on 0..1 luma (about 0.032 squared). Mask tiles at the beard line, the cheek
    against the wall and the sideburn: gate-1.23.28/contour-face19-skin-mask-tiles.jpg (colour
    fallback; the hand-placed outline cuts the lips and forehead, not the mask).
+
+### Second review of 1.23.26 (supervisor CHANGES, Dec 28 23:30): reworked
+
+What the review asked: a tapered Gaussian hollow (steepest slope at most 0.03 EV per 1% of the
+face width, both ends taper); the 4-10% edge ramp only against background, 2-5% against hair or an
+ear; the mask key following pixel geometry (Upright, Slim, liquify before Contour; Slim 100 and
+Upright 10 degrees keep 0% wall pixels); the loop over the face box with no allocation per pixel,
+LUT for toLinear/toSrgb; phone timing per face.
+
+**Hollow.** A tilted Gaussian on the line from where the skin ends at the ear to the mouth corner:
+sigma 0.10 of the face width along it, 0.073 across (times cos(yaw) on the far cheek). A Gaussian
+of peak A rises at most 0.6065 A / sigma, so 0.35 EV across 0.073 W is 0.029 EV per 1%. No flat
+core: the share of the profile within 90% of the peak over the share within 50% is 0.28-0.30 (bar
+0.5); both ends fall below 20% of the peak. The deepest point sits 34% of the way along, but never
+nearer the skin's edge than 18% of the face width, nor past 70% of the way to the mouth corner,
+because of the edge rule below.
+
+**Edge.** Every non-face pixel in the face's box is labelled background or soft (hair, an ear, the
+neck: the model's hair, face or body skin outside the outline; on the colour path, dark pixels
+under half the face's median luma or skin-coloured ones). A two-pass chamfer distance (steps 1 and
+sqrt 2) gives each face pixel its distance to the nearest label and which label it is; the share
+of background is blended along the edge over 8% of the face width so the fade changes smoothly
+where a cheek's wall meets a sideburn. Holes in the skin (eyes, brows, nostrils, lips) start no fade:
+only seeds linked to the box's border count, so no ring of lighter or darker skin forms around them.
+
+A fixed 4-10% ramp times a 0.35 EV hollow rises at 0.09 EV per 1%, three times the cap, wherever the
+hollow meets the silhouette. So the fade is a slope allowance instead: from where it starts (4% in
+against a wall, 2% against hair, blended between), the shade may grow by at most 0.025 EV per 1%,
+and the hollow is the soft minimum of its own value and that allowance (the soft minimum's slope is
+a blend of the two, so it never outruns the cap). The light strip keeps the 4-10% / 2-5% ramp, and
+gives way where the hollow's tail reaches it (the two would otherwise steepen each other).
+
+**Masks follow the pixels.** Crop & rotate and Upright run after the develop steps, so Contour
+always shades the unturned photo and its masks are in its geometry; the turn moves face and mask
+together. Steps that move or replace pixels (Slim and every reshape, Body slim, the eraser, Heal,
+Remove: EditTool.changesWhereSkinIs) before a Contour make PhotoEditor read the skin masks again on
+the photo as they left it, kept under a key of that photo and those steps (not Contour's own
+slider). Hair now comes from the same Selfie Multiclass run (no extra model).
+
+**Measured (unit fixtures, both paths unless noted):**
+
+| Check | Bar | Result |
+|---|---|---|
+| Steepest slope inside the face | <= 0.03 EV per 1% | 0.0285-0.0287 |
+| Steepest slope in the wall fade / hair fade | <= 0.03 | 0.0270-0.0284 / 0.0273-0.0285 |
+| At an eye, brow, nostril or lip (colour gate's own edge, in the photo) | reported | 0.085 |
+| Flat core (within 90% / within 50%), along and across | < 0.5 | 0.26-0.30 |
+| Wall side moved at 3% of the face from its edge | < 0.005 EV | 0.000 |
+| Hair side moved at 1% / 1.5% | < 0.005 / < 0.02 | 0.000 / 0.007 |
+| Hair side at 3.5% (fade starts nearer against hair) | deeper than wall side | -0.056 vs -0.008 EV |
+| Slim 100: wall pixels moved, mask read after Slim | 0% | 0.000% (the unedited mask calls 2 197 wall pixels skin) |
+| Upright 10 degrees after Contour: wall moved | 0% | 0.000% |
+| Wall moved, plain and side-lit | 0% | 0.000% of 53 608 |
+| Side-lit: shadow vs lit cheek | gap <= 25% | 0.0% |
+| Turned 30 degrees: far / near | about cos 30 | -0.267 / -0.294 (0.91) |
+| Pore print (high-pass / mean) | < 10% | 0.5-0.9% |
+| Shiny nose p99 | unchanged | 236.8 -> 236.8 |
+| Peak shade at 100 | | 0.29-0.30 EV (was 0.35: the slope allowance near the edge) |
+| Lit-cheek sample, 9-14% in from the edge | contour present | -0.166 / -0.178 EV (bar lowered from -0.2 to -0.15: the cap allows about 0.17 there) |
+
+The trade: with the cap applied at the edge too, the hollow is about 15% lighter at its peak and
+about 45% lighter within the first 14% of the face from the silhouette than 1.23.26. That is what a
+0.03 EV per 1% cap with a 4% start allows; the image-quality reviewer judges whether the strength is
+enough on the phone photos.
+
+The jaw shade under the outline (model path, on body skin only) is a deliberate exception: it rises
+over 3% of the face at the jaw line, where the photo has its own edge (about 0.1 EV per 1%), and
+fades down the neck over 4-12%.
+
+**Cost.** One pass over the face's box only (the outline grown by 17%), no allocation per pixel;
+gains through the ColorMath tables (4 096-entry decode, 8 192-entry encode). JVM, best of six:
+face 260 px 38 ms (model) / 49 ms (colour); face 650 px 106 / 243 ms. The phone's own time per face
+is in the self-test zip as render_ms_per_face on each portrait case.

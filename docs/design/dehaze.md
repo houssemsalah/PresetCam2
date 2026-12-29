@@ -166,9 +166,9 @@ any frame scale but 1) skip it.
 | Flat hazy noise, bright region | ≤ 1.5× | 1.31–1.33 / 1.21–1.24 / 0.89–0.91 |
 | Noise on texture | grows no more than the texture | passes |
 | Noisy photo, haze cleared | ≥ 60% and ≥ 0.75× clean | 63.8–72.0% (clean 72.4–88.0%) |
-| JPEG q0.3 sky blockiness before / after Dehaze +100 | cut ≥ 60% | 0.50 → 0.07 / 1.36 → 0.12 levels |
+| JPEG quality 30 sky blockiness before / after Dehaze +100 (baseline JPEG round trip in the test) | cut ≥ 60% | 0.53 → 0.08 / 1.71 → 0.16 levels |
 | Texture moved by block smoothing | < 0.5 levels | 0.03 levels |
-| Camera-quality JPEG (q95) moved | < 0.3 levels | 0.17 levels |
+| Camera-quality JPEG (q95) moved | < 0.3 levels | 0.12 levels |
 | Sharp edge, dark against light, flat sides (EdgeRimTest) | rim < 4 levels | 2.9 levels (was 7.4 before the noise fix) |
 | Grain on a flat pale wall (DehazeByRegionTest) | evidence < 0.05 | passes (0.85 without the noise fix) |
 

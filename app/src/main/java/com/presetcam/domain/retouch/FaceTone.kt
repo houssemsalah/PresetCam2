@@ -84,35 +84,63 @@ object FaceTone {
     }
 
     /**
-     * Contour, rebuilt for 1.23.28 (design note docs/design/contour-skin-gate.md): a soft shade in
-     * the hollow under each cheekbone, at the temples and (with the body-skin mask) under the jaw,
-     * and a light strip down the centre, applied as a change of exposure in linear light, so a
+     * Contour (design note docs/design/contour-skin-gate.md, 1.23.28 second round): a soft shade
+     * in the hollow under each cheekbone, at the temples and (with the body-skin mask) under the
+     * jaw, and a light strip down the centre, applied as a change of exposure in linear light, so a
      * cheek in shadow and a lit cheek get the same change in stops and hue and saturation hold.
      *
-     * Where the shade may fall is decided by [faceSkin] and [bodySkin] (MediaPipe Selfie
-     * Multiclass, face skin and body skin, on this crop) when the app has them, refined with the
-     * guided filter at a sixtieth of the face so it follows the jaw and hairline at pixel level
-     * and is smooth at pore level. Without the model a colour fallback runs: skin likelihood on a
-     * guided-smoothed copy of the photo, and a darkness floor so low (a quarter of the face's
-     * median brightness) that a cheek in shadow stays in. The shade never reaches the outer 4% of
-     * the face, so the face's silhouette against its background does not move.
+     * The hollow is a tilted Gaussian: it peaks about a third of the way from the face's edge by
+     * the ear toward the mouth corner and falls off smoothly in every direction, so it has no flat
+     * core and no blunt ends, and its steepest slope at 100 is under 0.03 stops per 1% of the face
+     * width (the same cap holds for the temples and the light strip).
+     *
+     * Where the shade may fall is decided by [faceSkin], [bodySkin] and [hair] (MediaPipe Selfie
+     * Multiclass on this crop) when the app has them, refined with the guided filter at a sixtieth
+     * of the face so it follows the jaw and hairline at pixel level and is smooth at pore level.
+     * Without the model a colour fallback runs: skin likelihood on a guided-smoothed copy of the
+     * photo, and a darkness floor so low (a quarter of the face's median brightness) that a cheek
+     * in shadow stays in.
+     *
+     * At the face's edge the shade fades by what lies beyond it: against background (a wall, the
+     * sky) it is 0 in the outer 4% of the face width and full from 10%, so the silhouette does not
+     * move; against hair, an ear or the neck it is 0 in the outer 2% and full from 5%, so the shade
+     * reaches the hairline and the ear. The two blend over 4% of the face along the edge.
+     *
+     * Only the face's box (the outline grown by the jaw reach) is worked on, with no allocation per
+     * pixel; linear light goes through [ColorMath]'s tables.
      *
      * Returns which skin path ran, for the step note.
      */
-    fun contour(image: RgbImage, c: FaceContours, amount: Float, faceSkin: Plane? = null, bodySkin: Plane? = null): ContourPath {
+    fun contour(
+        image: RgbImage,
+        c: FaceContours,
+        amount: Float,
+        faceSkin: Plane? = null,
+        bodySkin: Plane? = null,
+        hair: Plane? = null,
+    ): ContourPath {
         val w = image.width
         val h = image.height
         val n = w * h
         val width = c.faceWidth
         val a = amount.coerceIn(0f, 1f)
-        val axis = c.axis
+        val ax = c.axis.x
+        val ay = c.axis.y
         val eyesMid = (c.leftEyeCenter + c.rightEyeCenter) * 0.5f
-        var down = Pt(-axis.y, axis.x)
         val mouthPoly = c.mouthPolygon()
         val mouth = FaceContours.centroid(mouthPoly)
-        if (down.x * (mouth.x - eyesMid.x) + down.y * (mouth.y - eyesMid.y) < 0f) down = down * -1f
-        fun sideOf(p: Pt) = ((p.x - eyesMid.x) * axis.x + (p.y - eyesMid.y) * axis.y) / width
-        fun belowOf(p: Pt) = ((p.x - eyesMid.x) * down.x + (p.y - eyesMid.y) * down.y) / width
+        var dnx = -ay
+        var dny = ax
+        if (dnx * (mouth.x - eyesMid.x) + dny * (mouth.y - eyesMid.y) < 0f) {
+            dnx = -dnx
+            dny = -dny
+        }
+        val down = Pt(dnx, dny)
+        val axis = Pt(ax, ay)
+        val cx = eyesMid.x
+        val cy = eyesMid.y
+        fun sideOf(p: Pt) = ((p.x - cx) * ax + (p.y - cy) * ay) / width
+        fun belowOf(p: Pt) = ((p.x - cx) * dnx + (p.y - cy) * dny) / width
         val oval = c.ovalPolygon()
         val mouthBelow = belowOf(mouth)
         val browBelow = belowOf(FaceContours.centroid(c.leftBrowPolygon() + c.rightBrowPolygon()))
@@ -132,91 +160,234 @@ object FaceTone {
         val body = if (path == ContourPath.MODEL && bodySkin != null && bodySkin.width == w && bodySkin.height == h) {
             MaskRefine.guided(luma, bodySkin, refine, CONTOUR_REFINE_EPS, 1).also { p -> for (i in 0 until n) p.values[i] = p.values[i].coerceIn(0f, 1f) }
         } else null
-
-        // The face's own edge, from the skin and from the outline, whichever is further in: the
-        // shade is 0 in the outer 4% of the face and full from 10%.
-        val reach = max(2, (width * CONTOUR_EDGE_FULL).roundToInt())
-        val skinCore = Raster.boxBlur(Plane(w, h, FloatArray(n) { i -> if (skin.values[i] > 0.5f) 1f else 0f }), reach)
+        val hairMask = if (path == ContourPath.MODEL && hair != null && hair.width == w && hair.height == h) hair else null
         val ovalMask = Plane(w, h).also { Raster.fillPolygon(it, oval, 1f) }
-        val ovalCore = Raster.boxBlur(ovalMask, reach)
-        // Box blur of a straight edge over ±reach: 0.5 at the edge, 0.5 + d / (2·reach) at d inside.
-        val edgeLow = 0.5f + CONTOUR_EDGE_ZERO / (2f * CONTOUR_EDGE_FULL)
 
-        // The shade template.
-        // The hollow starts by the ear at tragus height (a third of the way from the eye line to the
-        // mouth), at the skin's own edge, found by walking out along the eye line's direction: the
-        // outline the phone finds often reaches past the cheek, and a hollow anchored on it would
-        // sit on the wall's edge, where it is cut.
-        // The zygomatic arch meets the ear about halfway between the eye line and the nose base;
-        // without the nose contour, a third of the way to the mouth (the same height on an
-        // average face).
+        // The face's box: the outline grown by the reach under the jaw and the edge fade.
+        val grow = width * (CONTOUR_JAW_REACH + CONTOUR_EDGE_FULL)
+        val x0 = max(0, (oval.minOf { it.x } - grow).toInt())
+        val y0 = max(0, (oval.minOf { it.y } - grow).toInt())
+        val x1 = min(w, (oval.maxOf { it.x } + grow).toInt() + 1)
+        val y1 = min(h, (oval.maxOf { it.y } + grow).toInt() + 1)
+        if (x1 - x0 < 2 || y1 - y0 < 2) return path
+        val bw = x1 - x0
+        val bh = y1 - y0
+
+        // What lies beyond the face, for the edge fade: background, or hair, an ear or the neck.
+        val faceMedian = medianOf(skin) { i -> luma.values[i] } ?: 0.5f
+        val beyond = ByteArray(bw * bh)
+        val toEdge = FloatArray(bw * bh)
+        for (by in 0 until bh) for (bx in 0 until bw) {
+            val j = by * bw + bx
+            val i = (y0 + by) * w + x0 + bx
+            if (ovalMask.values[i] > 0.5f && skin.values[i] >= 0.5f) {
+                toEdge[j] = Float.MAX_VALUE
+                continue
+            }
+            toEdge[j] = 0f
+            val soft = if (path == ContourPath.MODEL) {
+                (hairMask != null && hairMask.values[i] >= 0.5f) || skin.values[i] >= 0.5f || (body != null && body.values[i] >= 0.5f)
+            } else {
+                luma.values[i] < faceMedian * CONTOUR_SOFT_DARK ||
+                    RetouchEngine.skinLikelihood(image.r.values[i], image.g.values[i], image.b.values[i]) >= CONTOUR_GATE_FULL
+            }
+            beyond[j] = if (soft) BEYOND_SOFT else BEYOND_BACKGROUND
+        }
+        // Only what lies beyond the face's outer edge starts a fade. Holes in the skin (eyes, brows,
+        // nostrils, lips, glasses) get no shade from the skin gate already; a fade around them
+        // would draw a ring of lighter or darker skin about each one.
+        openToOutside(toEdge, bw, bh)
+        chamfer(toEdge, beyond, bw, bh)
+        // A share of background among the nearest edges, blended along the edge so the fade's
+        // width changes smoothly where a cheek's wall meets its sideburn.
+        val againstBackground = Raster.boxBlur(
+            Plane(bw, bh, FloatArray(bw * bh) { j -> if (beyond[j] == BEYOND_BACKGROUND) 1f else 0f }),
+            max(1, (width * CONTOUR_EDGE_BLEND).roundToInt()),
+        )
+        // Distance below the outline, for the shade under the jaw.
+        val belowJaw = if (body != null) {
+            val d = FloatArray(bw * bh)
+            val none = ByteArray(bw * bh)
+            for (by in 0 until bh) for (bx in 0 until bw) {
+                d[by * bw + bx] = if (ovalMask.values[(y0 + by) * w + x0 + bx] > 0.5f) 0f else Float.MAX_VALUE
+            }
+            chamfer(d, none, bw, bh)
+            d
+        } else null
+
+        // The hollow: from the face's own edge by the ear, at the zygomatic arch's height (halfway
+        // between the eye line and the nose base; a third of the way to the mouth without the
+        // nose contour), found by walking out along the eye line from below each eye, toward the
+        // mouth corner.
         val nose = c.noseBottom.takeIf { it.isNotEmpty() }?.let { FaceContours.centroid(it) }
         val level = nose?.let { 0.5f * belowOf(it) }?.takeIf { it > 0f && it < mouthBelow } ?: (CONTOUR_TRAGUS * mouthBelow)
         val tragus = down * (level * width)
         val fromL = c.leftEyeCenter + tragus
         val fromR = c.rightEyeCenter + tragus
-        val earL = skinEdge(skin, fromL, if (sideOf(fromL) < 0f) axis * -1f else axis, width) ?: earPoint(oval, -1f, level, ::sideOf, ::belowOf)
-        val earR = skinEdge(skin, fromR, if (sideOf(fromR) < 0f) axis * -1f else axis, width) ?: earPoint(oval, 1f, level, ::sideOf, ::belowOf)
-        // Head turn: the far cheek is seen foreshortened, so its band is narrowed and lightened by
-        // cos(yaw), read from how far the nose (or the eyes' midpoint) sits off the outline's
-        // centre; the near cheek keeps the full band.
+        val earL = skinEdge(skin, ovalMask, fromL, if (sideOf(fromL) < 0f) axis * -1f else axis, width) ?: earPoint(oval, -1f, level, ::sideOf, ::belowOf)
+        val earR = skinEdge(skin, ovalMask, fromR, if (sideOf(fromR) < 0f) axis * -1f else axis, width) ?: earPoint(oval, 1f, level, ::sideOf, ::belowOf)
+        // Head turn: the far cheek is seen foreshortened, so its hollow is narrowed and lightened
+        // by cos(yaw), read from how far the nose (or the eyes' midpoint) sits off the outline's
+        // centre; the near cheek keeps the full hollow.
         val centre = nose ?: (c.noseBridge.lastOrNull() ?: eyesMid)
         val leftHalf = sideOf(centre) - oval.minOf { sideOf(it) }
         val rightHalf = oval.maxOf { sideOf(it) } - sideOf(centre)
         val sinYaw = ((rightHalf - leftHalf) / (rightHalf + leftHalf).coerceAtLeast(1e-3f)).coerceIn(-CONTOUR_MAX_SIN_YAW, CONTOUR_MAX_SIN_YAW)
         val cosYaw = sqrt(1f - sinYaw * sinYaw)
-        val scaleL = if (sinYaw > 0f) cosYaw else 1f
-        val scaleR = if (sinYaw < 0f) cosYaw else 1f
         val cornerL = mouthPoly.minByOrNull { sideOf(it) } ?: mouth
         val cornerR = mouthPoly.maxByOrNull { sideOf(it) } ?: mouth
-        val endL = earL + (cornerL - earL) * CONTOUR_HOLLOW_REACH
-        val endR = earR + (cornerR - earR) * CONTOUR_HOLLOW_REACH
-        val halfL = CONTOUR_HOLLOW_WIDTH * 0.5f * width * scaleL
-        val halfR = CONTOUR_HOLLOW_WIDTH * 0.5f * width * scaleR
-        val shadeFace = Plane(w, h)
-        val shadeJaw = Plane(w, h)
-        val light = Plane(w, h)
+        val hollowL = Hollow.of(earL, cornerL, width, if (sinYaw > 0f) cosYaw else 1f)
+        val hollowR = Hollow.of(earR, cornerR, width, if (sinYaw < 0f) cosYaw else 1f)
+
+        val zero = CONTOUR_EDGE_ZERO * width
+        val full = CONTOUR_EDGE_FULL * width
+        val softZero = CONTOUR_SOFT_EDGE_ZERO * width
+        val softFull = CONTOUR_SOFT_EDGE_FULL * width
+        val jawRise = CONTOUR_JAW_RISE * width
+        val jawFallFrom = CONTOUR_JAW_FALL_FROM * width
         val jawReach = CONTOUR_JAW_REACH * width
-        for (y in 0 until h) for (x in 0 until w) {
-            val i = y * w + x
-            val p = Pt(x + 0.5f, y + 0.5f)
-            val side = sideOf(p)
-            val below = belowOf(p)
-            if (ovalMask.values[i] > 0f) {
-                val hollowL = scaleL * (1f - Raster.smoothstep(halfL, halfL * 2.2f, segmentDistance(p, earL, endL)))
-                val hollowR = scaleR * (1f - Raster.smoothstep(halfR, halfR * 2.2f, segmentDistance(p, earR, endR)))
-                val hollow = max(hollowL, hollowR)
-                // Temples: the sides of the upper face, above the brows.
-                val temple = CONTOUR_TEMPLE * Raster.smoothstep(0.24f, 0.36f, abs(side)) * (1f - Raster.smoothstep(browBelow - 0.06f, browBelow + 0.02f, below))
-                shadeFace.values[i] = max(hollow, temple)
-                // Centre strip: forehead, nose bridge and chin.
-                light.values[i] = 1f - Raster.smoothstep(0.06f, 0.14f, abs(side))
-            } else if (body != null && below > mouthBelow) {
-                // Under the jaw, on the neck just below the outline.
-                val d = polygonDistance(p, oval)
-                shadeJaw.values[i] = CONTOUR_JAW * Raster.smoothstep(0.005f * width, 0.02f * width, d) * (1f - Raster.smoothstep(jawReach * 0.5f, jawReach, d)) *
-                    Raster.smoothstep(mouthBelow, mouthBelow + 0.15f, below)
+        val shadeEv = a * CONTOUR_SHADE_EV
+        val lightEv = a * CONTOUR_LIGHT_EV
+        val r = image.r.values
+        val g = image.g.values
+        val b = image.b.values
+        for (by in 0 until bh) {
+            val y = y0 + by
+            val py = y + 0.5f
+            for (bx in 0 until bw) {
+                val x = x0 + bx
+                val px = x + 0.5f
+                val i = y * w + x
+                val j = by * bw + bx
+                val side = ((px - cx) * ax + (py - cy) * ay) / width
+                val below = ((px - cx) * dnx + (py - cy) * dny) / width
+                val s = skin.values[i]
+                var ev = 0f
+                if (ovalMask.values[i] > 0f) {
+                    if (s <= 0f) continue
+                    val d = toEdge[j]
+                    val wide = Raster.smoothstep(zero, full, d)
+                    val narrow = Raster.smoothstep(softZero, softFull, d)
+                    val bg = againstBackground.values[j]
+                    val onFace = (narrow + (wide - narrow) * bg) * s
+                    // Near the edge the shade may only grow as fast as the slope cap allows, from
+                    // where its fade starts (4% of the face against a wall, 2% against hair or an
+                    // ear). A fixed ramp would multiply a deep hollow and outrun the cap.
+                    val start = softZero + (zero - softZero) * bg
+                    val allowed = (CONTOUR_SLOPE_CAP_EV * (d - start) / (0.01f * width)).coerceAtLeast(0f)
+                    if (allowed <= 0f) continue
+                    // Temples: the sides of the upper face, above the brows.
+                    val temple = CONTOUR_TEMPLE * Raster.smoothstep(CONTOUR_TEMPLE_FROM, CONTOUR_TEMPLE_TO, abs(side)) *
+                        (1f - Raster.smoothstep(browBelow - CONTOUR_TEMPLE_FADE, browBelow + 0.02f, below))
+                    val shade = max(max(hollowL.at(px, py), hollowR.at(px, py)), temple)
+                    // Centre strip: forehead, nose bridge and chin. It has a shoulder: skin already
+                    // near clipping (a shiny nose) isn't lifted.
+                    val light = 1f - Raster.smoothstep(CONTOUR_LIGHT_FROM, CONTOUR_LIGHT_TO, abs(side))
+                    var lift = 0f
+                    if (light > 0f) {
+                        val lin = LUMA_R * ColorMath.toLinear(r[i]) + LUMA_G * ColorMath.toLinear(g[i]) + LUMA_B * ColorMath.toLinear(b[i])
+                        lift = light * (1f - Raster.smoothstep(CONTOUR_LIGHT_SHOULDER_FROM, CONTOUR_LIGHT_SHOULDER_TO, lin))
+                    }
+                    val dark = smoothMin(shadeEv * shade, allowed).coerceAtLeast(0f)
+                    // Where the hollow's tail reaches the centre strip the two would steepen each
+                    // other (one falls toward the centre, the other rises), so the lift gives way.
+                    ev = -dark * s + lightEv * lift * onFace * (1f - CONTOUR_LIGHT_GIVES_WAY * shade).coerceAtLeast(0f)
+                } else if (body != null && belowJaw != null && below > mouthBelow) {
+                    // Under the jaw, on the neck just below the outline: it starts at the jaw line,
+                    // where the photo has its own edge, and fades down the neck.
+                    val bs = body.values[i] * (1f - s)
+                    if (bs <= 0f) continue
+                    val d = belowJaw[j]
+                    val jaw = CONTOUR_JAW * Raster.smoothstep(0f, jawRise, d) * (1f - Raster.smoothstep(jawFallFrom, jawReach, d)) *
+                        Raster.smoothstep(mouthBelow, mouthBelow + 0.15f, below)
+                    ev = -shadeEv * jaw * bs
+                }
+                if (ev == 0f) continue
+                val gain = 2f.pow(ev)
+                r[i] = ColorMath.toSrgb(ColorMath.toLinear(r[i]) * gain)
+                g[i] = ColorMath.toSrgb(ColorMath.toLinear(g[i]) * gain)
+                b[i] = ColorMath.toSrgb(ColorMath.toLinear(b[i]) * gain)
             }
         }
-        val soft = max(1, (width / CONTOUR_SOFT_PER_FACE).roundToInt())
-        val shadeSoft = Raster.softBlur(shadeFace, soft)
-        val jawSoft = if (body != null) Raster.softBlur(shadeJaw, soft) else null
-        val lightSoft = Raster.softBlur(light, soft)
-        for (i in 0 until n) {
-            val edge = Raster.smoothstep(edgeLow, 1f, min(skinCore.values[i], ovalCore.values[i]))
-            val onFace = edge * skin.values[i]
-            // The light strip has a shoulder: skin already near clipping (a shiny nose) isn't lifted.
-            val lin = LUMA_R * ColorMath.toLinear(image.r.values[i]) + LUMA_G * ColorMath.toLinear(image.g.values[i]) + LUMA_B * ColorMath.toLinear(image.b.values[i])
-            val shoulder = 1f - Raster.smoothstep(CONTOUR_LIGHT_SHOULDER_FROM, CONTOUR_LIGHT_SHOULDER_TO, lin)
-            var ev = a * (-CONTOUR_SHADE_EV * shadeSoft.values[i] * onFace + CONTOUR_LIGHT_EV * lightSoft.values[i] * onFace * shoulder)
-            if (jawSoft != null && body != null) ev -= a * CONTOUR_SHADE_EV * jawSoft.values[i] * body.values[i] * (1f - skin.values[i])
-            if (ev == 0f) continue
-            val g = 2f.pow(ev)
-            image.r.values[i] = ColorMath.toSrgb(ColorMath.toLinear(image.r.values[i]) * g)
-            image.g.values[i] = ColorMath.toSrgb(ColorMath.toLinear(image.g.values[i]) * g)
-            image.b.values[i] = ColorMath.toSrgb(ColorMath.toLinear(image.b.values[i]) * g)
-        }
         return path
+    }
+
+    /**
+     * One cheekbone hollow: a Gaussian tilted along the line from the face's edge by the ear [from]
+     * toward the mouth corner, peaking [CONTOUR_HOLLOW_CENTRE] of the way along, [strength] at its
+     * peak (cos(yaw) on the far cheek, which also narrows it).
+     */
+    private class Hollow(
+        private val ox: Float,
+        private val oy: Float,
+        private val ux: Float,
+        private val uy: Float,
+        private val peakAt: Float,
+        private val alongInv: Float,
+        private val acrossInv: Float,
+        private val reach: Float,
+        private val strength: Float,
+    ) {
+        fun at(px: Float, py: Float): Float {
+            val dx = px - ox
+            val dy = py - oy
+            val across = (-dx * uy + dy * ux) * acrossInv
+            if (across > reach || across < -reach) return 0f
+            val along = (dx * ux + dy * uy - peakAt) * alongInv
+            if (along > reach || along < -reach) return 0f
+            return strength * exp(-0.5f * (along * along + across * across))
+        }
+
+        companion object {
+            fun of(from: Pt, corner: Pt, width: Float, strength: Float): Hollow {
+                val d = corner - from
+                val len = d.length().coerceAtLeast(1f)
+                return Hollow(
+                    from.x, from.y, d.x / len, d.y / len,
+                    peakAt = minOf(maxOf(CONTOUR_HOLLOW_CENTRE * len, CONTOUR_HOLLOW_CLEAR * width), CONTOUR_HOLLOW_FURTHEST * len),
+                    alongInv = 1f / (CONTOUR_HOLLOW_SIGMA_ALONG * width),
+                    acrossInv = 1f / (CONTOUR_HOLLOW_SIGMA_ACROSS * width * strength),
+                    reach = 3.5f,
+                    strength = strength,
+                )
+            }
+        }
+    }
+
+    /**
+     * Two-pass chamfer distance (steps 1 and √2) over a [bw]×[bh] box: on return [d] holds each
+     * pixel's distance to the nearest pixel that started at 0, and [label] that pixel's label.
+     * Pixels to measure start at [Float.MAX_VALUE].
+     */
+    private fun chamfer(d: FloatArray, label: ByteArray, bw: Int, bh: Int) {
+        val diag = 1.4142135f
+        fun relax(j: Int, k: Int, step: Float) {
+            val v = d[k] + step
+            if (v < d[j]) {
+                d[j] = v
+                label[j] = label[k]
+            }
+        }
+        for (y in 0 until bh) for (x in 0 until bw) {
+            val j = y * bw + x
+            if (d[j] == 0f) continue
+            if (x > 0) relax(j, j - 1, 1f)
+            if (y > 0) {
+                relax(j, j - bw, 1f)
+                if (x > 0) relax(j, j - bw - 1, diag)
+                if (x < bw - 1) relax(j, j - bw + 1, diag)
+            }
+        }
+        for (y in bh - 1 downTo 0) for (x in bw - 1 downTo 0) {
+            val j = y * bw + x
+            if (d[j] == 0f) continue
+            if (x < bw - 1) relax(j, j + 1, 1f)
+            if (y < bh - 1) {
+                relax(j, j + bw, 1f)
+                if (x < bw - 1) relax(j, j + bw + 1, diag)
+                if (x > 0) relax(j, j + bw - 1, diag)
+            }
+        }
     }
 
     /** Which skin mask Contour used. */
@@ -261,11 +432,11 @@ object FaceTone {
     }
 
     /**
-     * Where [skin] ends, walking from [from] along [dir] (unit length) past the eye's own dark
-     * pixels: the last pixel above half before it drops below for good, or null when the walk
+     * Where the face ends ([skin] inside the outline [oval]), walking from [from] along [dir]
+     * (unit length) past the eye's own dark pixels: the last pixel above half before it drops below for good, or null when the walk
      * leaves the photo or runs past a face width without finding it.
      */
-    private fun skinEdge(skin: Plane, from: Pt, dir: Pt, width: Float): Pt? {
+    private fun skinEdge(skin: Plane, oval: Plane, from: Pt, dir: Pt, width: Float): Pt? {
         var last: Pt? = null
         var t = width * 0.08f
         while (t < width) {
@@ -273,7 +444,7 @@ object FaceTone {
             val x = p.x.toInt()
             val y = p.y.toInt()
             if (x < 0 || y < 0 || x >= skin.width || y >= skin.height) return null
-            if (skin[x, y] >= 0.5f) last = p else if (last != null) return last
+            if (skin[x, y] >= 0.5f && oval[x, y] > 0.5f) last = p else if (last != null) return last
             t += 1f
         }
         return null
@@ -282,19 +453,6 @@ object FaceTone {
     /** The outline point on side [sign] closest to the height [level] (in face widths below the eye line). */
     private inline fun earPoint(oval: List<Pt>, sign: Float, level: Float, side: (Pt) -> Float, below: (Pt) -> Float): Pt =
         oval.filter { side(it) * sign > 0f }.minByOrNull { abs(below(it) - level) } ?: oval.maxBy { side(it) * sign }
-
-    private fun segmentDistance(p: Pt, a: Pt, b: Pt): Float {
-        val ab = b - a
-        val len2 = ab.x * ab.x + ab.y * ab.y
-        val t = if (len2 > 0f) (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / len2).coerceIn(0f, 1f) else 0f
-        return (p - (a + ab * t)).length()
-    }
-
-    private fun polygonDistance(p: Pt, polygon: List<Pt>): Float {
-        var best = Float.MAX_VALUE
-        for (k in polygon.indices) best = min(best, segmentDistance(p, polygon[k], polygon[(k + 1) % polygon.size]))
-        return best
-    }
 
     /** Median of [value] over the pixels where [weight] is above a half, or null when there are too few. */
     private inline fun medianOf(weight: Plane, value: (Int) -> Float): Float? {
@@ -435,6 +593,34 @@ object FaceTone {
         return values[(n * 3) / 4]
     }
 
+    /**
+     * Turns the seeds (0 in [d]) that no path of seeds links to the box's border into face
+     * (Float.MAX_VALUE), so only the outer edge starts the fade.
+     */
+    private fun openToOutside(d: FloatArray, bw: Int, bh: Int) {
+        val reached = BooleanArray(bw * bh)
+        val queue = IntArray(bw * bh)
+        var head = 0
+        var tail = 0
+        fun visit(j: Int) {
+            if (d[j] != 0f || reached[j]) return
+            reached[j] = true
+            queue[tail++] = j
+        }
+        for (x in 0 until bw) { visit(x); visit((bh - 1) * bw + x) }
+        for (y in 0 until bh) { visit(y * bw); visit(y * bw + bw - 1) }
+        while (head < tail) {
+            val j = queue[head++]
+            val x = j % bw
+            val y = j / bw
+            if (x > 0) visit(j - 1)
+            if (x < bw - 1) visit(j + 1)
+            if (y > 0) visit(j - bw)
+            if (y < bh - 1) visit(j + bw)
+        }
+        for (j in d.indices) if (d[j] == 0f && !reached[j]) d[j] = Float.MAX_VALUE
+    }
+
     /** A soft band about [radius] pixels wide around [area], without the area itself. */
     private fun surroundings(area: Plane, radius: Int): Plane {
         val wide = Raster.softBlur(area, radius)
@@ -509,28 +695,83 @@ object FaceTone {
     /** No-model fallback: below this share of the face's median brightness a pixel is hair or deep shadow. */
     private const val CONTOUR_DARK_FLOOR: Float = 0.25f
 
-    /** No shade in the outer [CONTOUR_EDGE_ZERO] of the face width; full from [CONTOUR_EDGE_FULL]. */
+    /** Against background, no shade in the outer [CONTOUR_EDGE_ZERO] of the face width; full from [CONTOUR_EDGE_FULL]. */
     private const val CONTOUR_EDGE_ZERO: Float = 0.04f
     private const val CONTOUR_EDGE_FULL: Float = 0.10f
+    /** Against hair, an ear or the neck, none in the outer [CONTOUR_SOFT_EDGE_ZERO]; full from [CONTOUR_SOFT_EDGE_FULL]. */
+    private const val CONTOUR_SOFT_EDGE_ZERO: Float = 0.02f
+    private const val CONTOUR_SOFT_EDGE_FULL: Float = 0.05f
+    /** The two fades blend along the edge over this share of the face width. */
+    private const val CONTOUR_EDGE_BLEND: Float = 0.08f
+    /** No-model fallback: beside the face, darker than this share of the face's median brightness is hair. */
+    private const val CONTOUR_SOFT_DARK: Float = 0.5f
+    private const val BEYOND_BACKGROUND: Byte = 0
+    private const val BEYOND_SOFT: Byte = 1
 
     /** The hollow starts at this share of the way from the eye line down to the mouth (the tragus). */
     private const val CONTOUR_TRAGUS: Float = 0.3f
-    /** The far cheek's band is never narrowed below cos(asin(0.8)) = 0.6 of the near one. */
+    /** The far cheek's hollow is never narrowed below cos(asin(0.8)) = 0.6 of the near one. */
     private const val CONTOUR_MAX_SIN_YAW: Float = 0.8f
     /** The light strip lifts full below this linear luminance and not at all from the next. */
     private const val CONTOUR_LIGHT_SHOULDER_FROM: Float = 0.5f
     private const val CONTOUR_LIGHT_SHOULDER_TO: Float = 0.7f
-    /** The cheekbone hollow runs from the outline by the ear this share of the way to the mouth corner (about the mid-pupil line; its outer part is inside the 10% edge ramp). */
-    private const val CONTOUR_HOLLOW_REACH: Float = 0.55f
-    /** Width of the hollow band, in face widths. */
-    private const val CONTOUR_HOLLOW_WIDTH: Float = 0.07f
-    /** Temple shade, as a share of the hollow's. */
+    /** The light strip is full within [CONTOUR_LIGHT_FROM] face widths of the centre line and gone from [CONTOUR_LIGHT_TO]. */
+    private const val CONTOUR_LIGHT_FROM: Float = 0.06f
+    private const val CONTOUR_LIGHT_TO: Float = 0.14f
+    /**
+     * The hollow peaks this share of the way from the face's edge by the ear to the mouth corner,
+     * and falls off as a Gaussian with these sigmas (face widths) along and across that line. At
+     * 0.35 stops the steepest slope is 0.35 × e^-1/2 / sigma = 0.029 stops per 1% of the face
+     * across and 0.021 along.
+     */
+    private const val CONTOUR_HOLLOW_CENTRE: Float = 0.34f
+
+    /**
+     * The hollow's deepest point stays at least this share of the face width in from the skin's
+     * edge: the shade may only rise at [CONTOUR_SLOPE_CAP_EV] from its fade's start, so a hollow
+     * pressed against the edge could never reach its depth.
+     */
+    private const val CONTOUR_HOLLOW_CLEAR: Float = 0.18f
+
+    /** ...but no further along the line to the mouth corner than this share of it. */
+    private const val CONTOUR_HOLLOW_FURTHEST: Float = 0.7f
+
+    /** Where the hollow's tail meets the centre strip, the lift gives way twice as fast. */
+    private const val CONTOUR_LIGHT_GIVES_WAY: Float = 2f
+
+    /**
+     * The steepest the shade may rise from the edge, in EV per 1% of the face width: below the
+     * 0.03 the review set, with room for the fade's own start moving where wall meets hair.
+     */
+    private const val CONTOUR_SLOPE_CAP_EV: Float = 0.025f
+
+    /** How round the corner is where the shade meets the edge's allowance, in EV. */
+    private const val CONTOUR_SMOOTH_MIN_EV: Float = 0.03f
+
+    /**
+     * The smaller of [p] and [q] with the corner rounded over [CONTOUR_SMOOTH_MIN_EV]. Its slope is
+     * a blend of theirs, so it never rises faster than the steeper of the two.
+     */
+    private fun smoothMin(p: Float, q: Float): Float {
+        val dpq = p - q
+        return 0.5f * (p + q - sqrt(dpq * dpq + CONTOUR_SMOOTH_MIN_EV * CONTOUR_SMOOTH_MIN_EV))
+    }
+    private const val CONTOUR_HOLLOW_SIGMA_ALONG: Float = 0.10f
+    private const val CONTOUR_HOLLOW_SIGMA_ACROSS: Float = 0.073f
+    /** Temple shade, as a share of the hollow's, from [CONTOUR_TEMPLE_FROM] to [CONTOUR_TEMPLE_TO] face widths off centre, fading out over [CONTOUR_TEMPLE_FADE] above the brows. */
     private const val CONTOUR_TEMPLE: Float = 0.6f
-    /** Shade under the jaw (body-skin mask only), as a share of the hollow's, and how far down the neck it reaches. */
-    private const val CONTOUR_JAW: Float = 0.7f
-    private const val CONTOUR_JAW_REACH: Float = 0.08f
-    /** The template is softened over a face width over this many pixels. */
-    private const val CONTOUR_SOFT_PER_FACE: Float = 30f
+    private const val CONTOUR_TEMPLE_FROM: Float = 0.22f
+    private const val CONTOUR_TEMPLE_TO: Float = 0.38f
+    private const val CONTOUR_TEMPLE_FADE: Float = 0.12f
+    /**
+     * Shade under the jaw (body-skin mask only), as a share of the hollow's: it rises over
+     * [CONTOUR_JAW_RISE] below the outline (the jaw line is a real edge in the photo) and fades
+     * from [CONTOUR_JAW_FALL_FROM] to [CONTOUR_JAW_REACH] down the neck.
+     */
+    private const val CONTOUR_JAW: Float = 0.6f
+    private const val CONTOUR_JAW_RISE: Float = 0.03f
+    private const val CONTOUR_JAW_FALL_FROM: Float = 0.04f
+    private const val CONTOUR_JAW_REACH: Float = 0.12f
     private const val MEDIAN_SAMPLES: Int = 200_000
     private const val KNEE = 0.9f
 

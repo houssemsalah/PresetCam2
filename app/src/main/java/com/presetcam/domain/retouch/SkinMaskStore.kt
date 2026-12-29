@@ -24,11 +24,11 @@ class SkinMaskStore(private val capacity: Int = 2) {
         val bottom: Int get() = top + height
     }
 
-    /** One face's masks: [face] and [body] cover [crop] at their own size. */
-    class Entry(val crop: Crop, val face: Plane, val body: Plane?)
+    /** One face's masks: [face], [body] and [hair] cover [crop] at their own size. */
+    class Entry(val crop: Crop, val face: Plane, val body: Plane?, val hair: Plane? = null)
 
-    /** Face and body skin for one crop, at the crop's size. */
-    data class Skin(val face: Plane, val body: Plane?)
+    /** Face skin, body skin and hair for one crop, at the crop's size. */
+    data class Skin(val face: Plane, val body: Plane?, val hair: Plane? = null)
 
     private class Photo(val key: Any, val width: Int, val height: Int) {
         val faces = LinkedHashMap<Crop, Entry?>()
@@ -74,6 +74,7 @@ class SkinMaskStore(private val capacity: Int = 2) {
         val n = outWidth * outHeight
         val face = FloatArray(n)
         val body = if (hits.any { it.body != null }) FloatArray(n) else null
+        val hair = if (hits.any { it.hair != null }) FloatArray(n) else null
         val sx = target.width.toFloat() / outWidth
         val sy = target.height.toFloat() / outHeight
         for (e in hits) {
@@ -94,10 +95,11 @@ class SkinMaskStore(private val capacity: Int = 2) {
                     val i = y * outWidth + x
                     face[i] = max(face[i], e.face.sample(mx, my))
                     if (body != null && e.body != null) body[i] = max(body[i], e.body.sample(mx, my))
+                    if (hair != null && e.hair != null) hair[i] = max(hair[i], e.hair.sample(mx, my))
                 }
             }
         }
-        return Skin(Plane(outWidth, outHeight, face), body?.let { Plane(outWidth, outHeight, it) })
+        return Skin(Plane(outWidth, outHeight, face), body?.let { Plane(outWidth, outHeight, it) }, hair?.let { Plane(outWidth, outHeight, it) })
     }
 
     fun clear() {

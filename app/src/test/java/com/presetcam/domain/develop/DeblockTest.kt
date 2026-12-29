@@ -4,12 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.awt.image.BufferedImage
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import javax.imageio.IIOImage
-import javax.imageio.ImageIO
-import javax.imageio.ImageWriteParam
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.ln
@@ -19,14 +13,15 @@ import kotlin.math.sqrt
 /**
  * JPEG block smoothing ahead of Dehaze (1.23.26 review, DEV-MIX-07: a heavily compressed sky
  * broke into tiles at Dehaze +100). The fixture is a hazy sky gradient over a band of texture,
- * saved as a JPEG at quality 0.3 the way a messaging app recompresses a photo, then decoded.
+ * put through a baseline JPEG round trip at quality 30 the way a messaging app recompresses a
+ * photo (written out below: unit tests run without a JPEG codec).
  *
  * Blockiness is the gradient-corrected step across the 8-pixel block edges in the sky, less the
  * same step measured inside the blocks (what the sky's own noise gives anywhere). 1.23.28
  * results: the grid is found at its own phase from any crop; a photo never compressed shows
- * none; a quality-95 JPEG shows a faint one, and smoothing it moves the photo by 0.17 levels on
- * average; at quality 0.3 smoothing takes blockiness from 0.50 to 0.07 levels before Dehaze and
- * from 1.36 to 0.12 after Dehaze +100; the texture band moves by 0.03 levels on average.
+ * none; a quality-95 JPEG shows a faint one, and smoothing it moves the photo by 0.12 levels on
+ * average; at quality 30 smoothing takes blockiness from 0.53 to 0.08 levels before Dehaze and
+ * from 1.71 to 0.16 after Dehaze +100; the texture band moves by 0.03 levels on average.
  */
 class DeblockTest {
     private val w = 512
@@ -62,21 +57,67 @@ class DeblockTest {
         o
     }
 
+    /**
+     * A baseline JPEG round trip written out here (unit tests run without a JPEG codec): BT.601
+     * YCbCr, 8x8 DCT, the standard luma and chroma tables scaled by the IJG quality formula,
+     * rounding, and back. Chroma is kept at full size, so the only grid is the 8-pixel one.
+     */
     private fun jpeg(src: IntArray, quality: Float): IntArray {
-        val img = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
-        img.setRGB(0, 0, w, h, src, 0, w)
-        val bytes = ByteArrayOutputStream()
-        val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
-        ImageIO.createImageOutputStream(bytes).use { out ->
-            writer.output = out
-            val p = writer.defaultWriteParam
-            p.compressionMode = ImageWriteParam.MODE_EXPLICIT
-            p.compressionQuality = quality
-            writer.write(null, IIOImage(img, null, null), p)
+        val q = (quality * 100f).roundToInt().coerceIn(1, 100)
+        val scale = if (q < 50) 5000 / q else 200 - 2 * q
+        fun table(base: IntArray) = IntArray(64) { ((base[it] * scale + 50) / 100).coerceIn(1, 255) }
+        val tables = arrayOf(table(LUMA_TABLE), table(CHROMA_TABLE), table(CHROMA_TABLE))
+        val cosTable = Array(8) { x -> DoubleArray(8) { u -> cos((2 * x + 1) * u * Math.PI / 16) * (if (u == 0) sqrt(0.125) else 0.5) } }
+        val planes = Array(3) { DoubleArray(w * h) }
+        for (i in src.indices) {
+            val r = ((src[i] shr 16) and 255).toDouble()
+            val g = ((src[i] shr 8) and 255).toDouble()
+            val b = (src[i] and 255).toDouble()
+            planes[0][i] = 0.299 * r + 0.587 * g + 0.114 * b - 128
+            planes[1][i] = -0.168736 * r - 0.331264 * g + 0.5 * b
+            planes[2][i] = 0.5 * r - 0.418688 * g - 0.081312 * b
         }
-        writer.dispose()
-        val back = ImageIO.read(ByteArrayInputStream(bytes.toByteArray()))
-        return back.getRGB(0, 0, w, h, null, 0, w)
+        val block = DoubleArray(64)
+        val coef = DoubleArray(64)
+        for ((c, plane) in planes.withIndex()) for (by in 0 until h / 8) for (bx in 0 until w / 8) {
+            for (y in 0 until 8) for (x in 0 until 8) block[y * 8 + x] = plane[(by * 8 + y) * w + bx * 8 + x]
+            for (v in 0 until 8) for (u in 0 until 8) {
+                var sum = 0.0
+                for (y in 0 until 8) for (x in 0 until 8) sum += block[y * 8 + x] * cosTable[x][u] * cosTable[y][v]
+                val step = tables[c][v * 8 + u]
+                coef[v * 8 + u] = Math.round(sum / step) * step.toDouble()
+            }
+            for (y in 0 until 8) for (x in 0 until 8) {
+                var sum = 0.0
+                for (v in 0 until 8) for (u in 0 until 8) sum += coef[v * 8 + u] * cosTable[x][u] * cosTable[y][v]
+                plane[(by * 8 + y) * w + bx * 8 + x] = sum
+            }
+        }
+        return IntArray(w * h) { i ->
+            val yy = planes[0][i] + 128
+            val cb = planes[1][i]
+            val cr = planes[2][i]
+            val r = (yy + 1.402 * cr).roundToInt().coerceIn(0, 255)
+            val g = (yy - 0.344136 * cb - 0.714136 * cr).roundToInt().coerceIn(0, 255)
+            val b = (yy + 1.772 * cb).roundToInt().coerceIn(0, 255)
+            (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+    }
+
+    private companion object {
+        /** The JPEG standard's example quantisation tables (Annex K), row by row. */
+        val LUMA_TABLE = intArrayOf(
+            16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55,
+            14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62,
+            18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
+            49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
+        )
+        val CHROMA_TABLE = intArrayOf(
+            17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99,
+            24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99,
+            99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+            99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+        )
     }
 
     private fun luma(c: Int) = 0.2126 * ((c shr 16) and 255) + 0.7152 * ((c shr 8) and 255) + 0.0722 * (c and 255)

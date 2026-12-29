@@ -161,7 +161,10 @@ class ContourProofTest {
             assertTrue("model=$model: shade over the shadow half $shadowSum, lit half $litSum (gap ${halves * 100}%)", halves <= (if (model) 0.25f else 0.35f))
             val gap = abs(shadow - lit) / max(abs(shadow), abs(lit))
             println("CONTOUR side-lit model=$model shadow ${"%.3f".format(shadow)} EV lit ${"%.3f".format(lit)} EV gap ${"%.1f".format(gap * 100)}%")
-            assertTrue("model=$model: the lit cheek got no contour ($lit EV)", lit < -0.2f)
+            // The sample spans 33-50% of the way from the ear, which in this fixture is 9-14% of
+            // the face in from its edge; the shade may rise there at 0.025 EV per 1% of the face
+            // from 4% in (the review's slope cap), so about 0.17 EV is all it can reach.
+            assertTrue("model=$model: the lit cheek got no contour ($lit EV)", lit < -0.15f)
             val limit = if (model) 0.25f else 0.35f
             assertTrue("model=$model: shadow cheek $shadow EV, lit cheek $lit EV (gap ${gap * 100}%)", gap <= limit)
         }

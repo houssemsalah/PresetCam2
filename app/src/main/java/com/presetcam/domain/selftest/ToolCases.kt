@@ -191,7 +191,7 @@ object ToolCases {
             problems += "The change is very strong at the default setting (RMSE %.1f); check it looks natural".format(Locale.US, whole)
             if (status == CaseStatus.PASS) status = CaseStatus.WARN
         }
-        val metrics = linkedMapOf("change" to change, "change_whole_photo" to whole, "worked_area_pct" to workedShare * 100, "background_change" to cornerChange, "beside_face_moved_pct" to beside, "faces" to r.faces.toDouble(), "render_ms" to r.millis.toDouble())
+        val metrics = linkedMapOf("change" to change, "change_whole_photo" to whole, "worked_area_pct" to workedShare * 100, "background_change" to cornerChange, "beside_face_moved_pct" to beside, "faces" to r.faces.toDouble(), "render_ms" to r.millis.toDouble(), "render_ms_per_face" to r.millis.toDouble() / maxOf(1, r.faces))
         val actual = "%s at %d on %d face(s): change %.1f where it worked (%.1f%% of the photo), background %.2f, beside the face %.1f%% moved".format(Locale.US, tool.label, value, r.faces, change, workedShare * 100, cornerChange, beside)
         val j = Judgement(status, if (status == CaseStatus.PASS) null else case.severity, actual, problems, listOfNotNull(backendRemark(r), r.note), metrics)
         return CaseOutcome(j, timings, listOf(Picture.strip("${case.id}_before_after", listOf(pic, pic.withPixels("after", r.pixels)), ImageCases.STRIP_HEIGHT)))

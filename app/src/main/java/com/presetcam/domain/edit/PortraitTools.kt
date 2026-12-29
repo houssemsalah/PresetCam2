@@ -62,12 +62,12 @@ object PortraitTools {
         return ProxyRender.factorFor(faceWidth, minFactor)
     }
 
-    /** The segmenter's face skin and body skin (Selfie Multiclass) of one crop. */
-    data class SkinParts(val face: Plane, val body: Plane?) {
+    /** The segmenter's face skin, body skin and hair (Selfie Multiclass) of one crop. */
+    data class SkinParts(val face: Plane, val body: Plane?, val hair: Plane? = null) {
         /** Downsampled to [width]×[height] for a reduced work copy. */
         fun downsampled(factor: Int, width: Int, height: Int): SkinParts? {
             fun Plane.fit(): Plane? = Raster.downsample(this, factor).takeIf { it.width == width && it.height == height }
-            return SkinParts(face.fit() ?: return null, body?.fit())
+            return SkinParts(face.fit() ?: return null, body?.fit(), hair?.fit())
         }
     }
 
@@ -96,7 +96,7 @@ object PortraitTools {
             EditTool.TEETH -> RetouchEngine.whitenTeeth(image, requireNotNull(contours), amount)
             EditTool.FACE_LIGHT -> FaceTone.faceLight(image, FaceTone.FaceRegion.of(image.width, image.height, face.bounds, contours), amount)
             EditTool.CONTOUR -> {
-                val path = FaceTone.contour(image, requireNotNull(contours), amount, skinParts?.face, skinParts?.body)
+                val path = FaceTone.contour(image, requireNotNull(contours), amount, skinParts?.face, skinParts?.body, skinParts?.hair)
                 clamp(image)
                 return Result(true, path.note)
             }

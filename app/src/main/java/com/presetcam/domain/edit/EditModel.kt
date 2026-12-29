@@ -121,6 +121,12 @@ enum class EditTool(
     /** Runs on the phone without a downloaded model. */
     val builtIn: Boolean get() = this == HEAL || this == REMOVE || this == LENS_BLUR
 
+    /**
+     * Moves pixels (reshape, Body slim) or fills them with other content (eraser, Heal, Remove):
+     * a skin mask read before such a step no longer fits the photo after it.
+     */
+    val changesWhereSkinIs: Boolean get() = kind == ToolKind.RESHAPE || this == BODY_SLIM || this == AI_ERASE || this == HEAL || this == REMOVE
+
     val modes: List<ToolMode>
         get() = when {
             brushOnly -> listOf(ToolMode.MANUAL)
