@@ -73,14 +73,20 @@ object Raster {
                 sum += s[row + add] - s[row + remove]
             }
         }
-        for (x in 0 until w) {
-            var sum = 0f
-            for (i in -radius..radius) sum += tmp[i.coerceIn(0, h - 1) * w + x]
-            for (y in 0 until h) {
-                out[y * w + x] = sum * norm
-                val add = min(y + radius + 1, h - 1)
-                val remove = max(y - radius, 0)
-                sum += tmp[add * w + x] - tmp[remove * w + x]
+        // Vertical pass row by row with one running sum per column: the same sums as walking each
+        // column, but memory is read in order, which is several times faster on large planes.
+        val sum = FloatArray(w)
+        for (i in -radius..radius) {
+            val r = i.coerceIn(0, h - 1) * w
+            for (x in 0 until w) sum[x] += tmp[r + x]
+        }
+        for (y in 0 until h) {
+            val row = y * w
+            val add = min(y + radius + 1, h - 1) * w
+            val remove = max(y - radius, 0) * w
+            for (x in 0 until w) {
+                out[row + x] = sum[x] * norm
+                sum[x] += tmp[add + x] - tmp[remove + x]
             }
         }
         return Plane(w, h, out)
@@ -88,35 +94,38 @@ object Raster {
 
     /** Two box passes: close to a Gaussian, without the box's square artefacts. */
     /** Minimum over a (2r+1) square, separable: shrinks bright regions by [radius] pixels. */
-    fun minFilter(src: Plane, radius: Int): Plane {
+    fun minFilter(src: Plane, radius: Int): Plane = extreme(src, radius, max = false)
+
+    /** Maximum over a (2r+1) square. */
+    fun maxFilter(src: Plane, radius: Int): Plane = extreme(src, radius, max = true)
+
+    /** Separable min or max over a (2r+1) square, edge-clamped; every pass reads memory in order. */
+    private fun extreme(src: Plane, radius: Int, max: Boolean): Plane {
         if (radius <= 0) return src.copy()
         val w = src.width
         val h = src.height
-        val tmp = FloatArray(w * h)
+        val s = src.values
+        val start = if (max) -Float.MAX_VALUE else Float.MAX_VALUE
+        val tmp = FloatArray(w * h) { start }
         for (y in 0 until h) {
             val row = y * w
-            for (x in 0 until w) {
-                var m = Float.MAX_VALUE
-                for (k in maxOf(0, x - radius)..minOf(w - 1, x + radius)) m = minOf(m, src.values[row + k])
-                tmp[row + x] = m
+            for (d in -radius..radius) {
+                val from = maxOf(0, -d)
+                val to = minOf(w, w - d)
+                if (max) for (x in from until to) tmp[row + x] = maxOf(tmp[row + x], s[row + x + d])
+                else for (x in from until to) tmp[row + x] = minOf(tmp[row + x], s[row + x + d])
             }
         }
-        val out = FloatArray(w * h)
+        val out = FloatArray(w * h) { start }
         for (y in 0 until h) {
-            for (x in 0 until w) {
-                var m = Float.MAX_VALUE
-                for (k in maxOf(0, y - radius)..minOf(h - 1, y + radius)) m = minOf(m, tmp[k * w + x])
-                out[y * w + x] = m
+            val row = y * w
+            for (k in maxOf(0, y - radius)..minOf(h - 1, y + radius)) {
+                val other = k * w
+                if (max) for (x in 0 until w) out[row + x] = maxOf(out[row + x], tmp[other + x])
+                else for (x in 0 until w) out[row + x] = minOf(out[row + x], tmp[other + x])
             }
         }
         return Plane(w, h, out)
-    }
-
-    /** Maximum over a (2r+1) square. */
-    fun maxFilter(src: Plane, radius: Int): Plane {
-        val negated = Plane(src.width, src.height, FloatArray(src.size) { -src.values[it] })
-        val min = minFilter(negated, radius)
-        return Plane(src.width, src.height, FloatArray(src.size) { -min.values[it] })
     }
 
     fun softBlur(src: Plane, radius: Int): Plane = boxBlur(boxBlur(src, radius), radius)

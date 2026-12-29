@@ -170,8 +170,8 @@ class NoiseAdaptiveDetailTest {
             val left = flatNoiseLeft(n, out)
             val edges = edgeKept(out)
             assertTrue("noise $levels: flat noise left ${pct(left)} (old 68-86%)", left <= 0.30)
-            val minEdges = if (levels >= 8f) 0.7 else 0.9
-            assertTrue("noise $levels: edge contrast kept ${pct(edges)}", edges >= minEdges)
+            // First rebuild kept 77% of edge contrast in heavy noise; the inter-scale guard keeps 93%.
+            assertTrue("noise $levels: edge contrast kept ${pct(edges)} (first rebuild 77% at 8)", edges >= 0.9)
         }
     }
 
@@ -211,8 +211,8 @@ class NoiseAdaptiveDetailTest {
             val out = run(EditTool.SHARPEN, 0.3f, n)
             val grain = flatNoiseLeft(n, out) - 1
             val edges = edgeKept(out) - 1
-            assertTrue("noise $levels: flat-area grain grew ${pct(grain)} (old 23-53%)", grain <= 0.12)
-            assertTrue("noise $levels: edges only ${pct(edges)} crisper", edges >= 0.25)
+            assertTrue("noise $levels: flat-area grain grew ${pct(grain)} (old 23-53%, first rebuild 3-6%)", grain <= 0.02)
+            assertTrue("noise $levels: edges only ${pct(edges)} crisper (first rebuild 27-29%)", edges >= 0.38)
         }
     }
 
