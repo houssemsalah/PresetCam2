@@ -108,3 +108,6 @@ So the gate is not a formality: from the day it is on, release builds stop until
   commit after it. Done: branch `claude/lumora-ci-proof-budgets`, run 52390208075, the plain photo
   budget raised to 1.5 s and then an ordinary follow-up commit: the `budgets` job failed with
   "phone.max_ms is 1500, above its strictest earlier value 1000".
+- A commit that raises one recorded debt must fail the debt check. Done: branch
+  `claude/lumora-proof-debt` (70bc236, never merged), run 52413286168: the `budgets` job failed with
+  "debt for 'java_heap' at peak is 520, above its lowest earlier 472".

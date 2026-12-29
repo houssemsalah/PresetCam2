@@ -141,4 +141,12 @@ and start-up benchmarks on every build that flag any build slower than the last.
 - A `[hold]` commit adding 300 ms to every merged frame must fail the JVM Smart-merge benchmark and
   the device Smart shutter-to-saved benchmark; a commit adding 1 s to app start must fail the
   start-up benchmark. Both are reverted after the failing runs are recorded.
+- Done, judged as a release by hand: branch `claude/lumora-proof-slow` (5ce7d76, never merged),
+  Run workflow with `release_base` 38d7219, run 52426125479. The `perf` job failed on
+  `device.cold_start_to_preview_ms` +35.3 % (3 of 3 pairs over a 15 % limit),
+  `device.smart_merge_ms` +26.7 % (3 of 3) and `jvm.stack_merge_4_frames` +231.6 % (both pairs,
+  confirmed). The plain shutter-to-saved time stayed at -0.7 %, as it should: the planted cost is in
+  the merge only. Detekt failed the same commit on both planted `Thread.sleep` calls. Nothing was
+  published.
 - Two clean runs of the same commit must both pass (no false alarm), which also measures the noise.
+  Done: 38d7219 (run 52420107078) and 8f1be1d (run 52426017009, the design note only) both passed.
