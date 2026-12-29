@@ -202,6 +202,56 @@ noise. 13 of his photos measure 0.10-1.09x, all below the cap.
 | Clean colour-texture chart, mean colour change at 100 | 14.0 levels | 2.2 levels |
 | Clean photos 20/21/50 at 100, mean colour change | | 0.36-0.46 levels |
 
+## Colour speckle after Noise reduction (image reviewer IQ18)
+
+Problem: with Colour noise at 0, Noise reduction cleaned the luma and left every bit of the
+photo's colour speckle, which then stood out on the smoothed surface (5x lettering and Jeff
+crops). Measured as the a/b high-pass deviation on the 40% flattest pixels, as a share of the
+photo's: 98-100% left at Noise reduction 40 and 100.
+
+Root cause: Noise reduction works on luma only (`encodedLuma`); colour was never touched unless
+the user also added Colour noise. Lightroom and the phone pipelines always clean colour noise
+along with luminance noise (Lightroom's Color slider defaults to 25 under any Luminance value).
+
+Options:
+1. **Add a Colour noise step to the edit list when Noise reduction is added** (editor level).
+   Rejected: the editor renders partial step lists (a pending step alone, the steps after the
+   last AI step), so a step chosen from the list it is given would double up or go missing, and
+   it lives in the Android editor files the hub changes.
+2. **Lower the Colour noise slider's floor** (no 0). Rejected: it changes a tool the user can
+   already set and still leaves Noise reduction alone dirty for anyone who sets it to 0.
+3. **Noise reduction carries its own light Colour noise pass** (`AdjustPlan.colour`). **Chosen**.
+   The pass is the existing colour-guided Colour noise filter, so colour edges and clean colour
+   detail are kept the same way. It runs on the same band first: Colour noise keeps luma
+   exactly and Noise reduction moves luma only, so the two read the band as if drawn alone and
+   bands still match the whole image. A Colour noise step the user adds later measures the photo
+   after this pass, so it removes only what is left.
+
+Strength: half the Colour noise tool (its default, 50) at Noise reduction 40 and below (fading
+in with the luma pass under 25), rising to the full tool at 100, where the luma is cleanest and
+leftover colour stands out most. 75 and 100 at the default were tried: 100 at 40 moves a clean
+colour-detail chart 2.2 levels, twice the luma pass's own change.
+
+| | 992dcb6 | Now |
+|---|---|---|
+| Colour speckle left, 5x lettering / Jeff, Noise reduction 40 | 98% / 100% | 65-72% / 63-64% |
+| Same at 100 | 98% / 100% | 42-53% / 34-35% |
+| Portrait and night (0.3-0.5 level colour noise), at 40 / 100 | 97-102% | 84-105% / 83-102% |
+| Luma: edges kept and flat noise left on all four crops | | identical |
+| Synthetic grey with 4-level colour noise left, 40 / 100 | 100% | 53% / 7% |
+| Clean colour-detail chart, mean change at 40 / 100 | 1.0 (f83b109, luma only) | 1.2 / 2.3 levels |
+| Clean photos: wide-area colour shift (σ 8, 99th percentile) at 100 | | 0.4 levels |
+
+Speed: Colour noise spent most of its time upsampling eight full-size coefficient planes.
+`Raster.upsample` now works out its column taps once (52 → 8 ms on 3 MP, bit-identical to
+`Plane.sample`), and the colour filter samples its coefficients inside its last loop instead of
+making full-size planes. Colour noise 100 on 3 MP: 590 → 210 ms. Noise reduction now includes
+that pass: 362 → about 590 ms, less than Noise reduction plus Colour noise cost before (950 ms).
+Every gate render is pixel-identical before and after the speed changes.
+
+Sheets: `gate-1.24.0/tools/iq18_{jeff,text,por,night}_NOISE_REDUCTION_{0.4,1}.jpg`, photo /
+992dcb6 / now at 200%, with a colour-only view (luma flattened, colour 4x) under each.
+
 ## Speed
 
 Desktop JVM, one thread, 1536x2048. Faster `Raster.boxBlur` (vertical pass with a running
@@ -244,3 +294,9 @@ needs +6% to +30% edges and a halo past the local 5x5 range on at most 2% of edg
 σ 1/2.5/8 (f83b109: +44-46% and 6-10%, fails). `sharpenKeepsItsFullStrengthAtTheTopOfTheSlider`
 needs 30 < 60 < 100 and at least +60% at 100. The ramp failure of the rejected slope guard was
 caught by the existing `noiseReductionAtFullStrengthStillRemovesMoreThanAtDefault`.
+
+IQ18: `ColourNoiseTest.noiseReductionAlsoTakesTheColourSpeckle` needs at most 60% / 15% of a
+4-level colour noise left at Noise reduction 40 / 100 (992dcb6 leaves 100%, fails);
+`noiseReductionKeepsAColourfulPhotosColours` bounds the change on a clean colour-detail chart
+(1.5 / 2.5 levels); `noiseReductionBandsMatchTheWholeImageInColour` checks bands with the new
+pad; `RasterUpsampleTest` checks the faster upsample is `Plane.sample` bit for bit.

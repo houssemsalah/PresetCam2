@@ -148,4 +148,66 @@ class ColourNoiseTest {
         val mean = sum / (3 * n) * 255
         assertTrue("clean colours moved ${"%.2f".format(mean)} levels on average (old 14.0)", mean <= 3.0)
     }
+
+    @Test
+    fun noiseReductionAlsoTakesTheColourSpeckle() {
+        // Image reviewer IQ18: Noise reduction alone left all of the colour speckle (the 5x lettering
+        // crops kept 98-100% of it), which then stood out on the smoothed surface.
+        for ((amount, bar) in listOf(0.4f to 0.6, 1f to 0.15)) {
+            val img = greyWithColourNoise(4f, blotchy = false)
+            val before = chromaRms(img)
+            Adjust.apply(img, Adjust.plan(EditTool.NOISE_REDUCTION, amount, geometry, noise = NoiseProfile.of(img)))
+            val left = chromaRms(img) / before
+            assertTrue("Noise reduction ${(amount * 100).toInt()} left ${"%.0f".format(left * 100)}% of the colour speckle (old 100%)", left <= bar)
+        }
+    }
+
+    @Test
+    fun noiseReductionKeepsAColourfulPhotosColours() {
+        // Strong clean colour detail at 4-10 px: the colour pass must not wash it out. The old
+        // whole-tool bug moved this chart 14 levels; the luma pass alone moves it 1.0, Colour noise
+        // at 50 alone 1.1 and at 100 alone 2.2.
+        val rnd = Random(21)
+        val n = size * size
+        val ch = Array(3) { k ->
+            var p = Plane(size, size, FloatArray(n) { rnd.nextGaussian().toFloat() })
+            repeat(2) { p = Raster.boxBlur(p, 4 + 3 * k) }
+            val sd = sqrt(p.values.sumOf { (it * it).toDouble() } / n).toFloat()
+            FloatArray(n) { (0.5f + 0.15f * p.values[it] / sd).coerceIn(0.05f, 0.95f) }
+        }
+        for ((amount, bar) in listOf(0.4f to 1.5, 1f to 2.5)) {
+            val img = RgbImage(Plane(size, size, ch[0].copyOf()), Plane(size, size, ch[1].copyOf()), Plane(size, size, ch[2].copyOf()))
+            Adjust.apply(img, Adjust.plan(EditTool.NOISE_REDUCTION, amount, geometry, noise = NoiseProfile.of(img)))
+            var sum = 0.0
+            for (i in 0 until n) for ((k, c) in listOf(img.r, img.g, img.b).withIndex()) sum += abs(c.values[i] - ch[k][i])
+            val mean = sum / (3 * n) * 255
+            assertTrue("Noise reduction ${(amount * 100).toInt()} moved clean colours ${"%.2f".format(mean)} levels on average", mean <= bar)
+        }
+    }
+
+    @Test
+    fun noiseReductionBandsMatchTheWholeImageInColour() {
+        val src = greyWithColourNoise(4f, blotchy = true)
+        val rnd = Random(4)
+        for (c in listOf(src.r, src.g, src.b)) for (i in c.values.indices) c.values[i] += 0.01f * rnd.nextGaussian().toFloat()
+        val whole = RgbImage(Plane(size, size, src.r.values.copyOf()), Plane(size, size, src.g.values.copyOf()), Plane(size, size, src.b.values.copyOf()))
+        val profile = NoiseProfile.of(whole)
+        Adjust.apply(whole, Adjust.plan(EditTool.NOISE_REDUCTION, 0.6f, geometry, noise = profile))
+        val pad = Adjust.padFor(EditTool.NOISE_REDUCTION, geometry)
+        var maxDiff = 0f
+        var top = 0
+        while (top < size) {
+            val bottom = minOf(size, top + 64)
+            val from = maxOf(0, top - pad)
+            val to = minOf(size, bottom + pad)
+            fun cut(p: Plane) = Plane(size, to - from, p.values.copyOfRange(from * size, to * size))
+            val band = RgbImage(cut(src.r), cut(src.g), cut(src.b))
+            Adjust.apply(band, Adjust.plan(EditTool.NOISE_REDUCTION, 0.6f, geometry, noise = profile), coreTop = top - from, coreBottom = bottom - from, originY = from)
+            for (y in top until bottom) for (x in 0 until size) for ((bc, wc) in listOf(band.r to whole.r, band.g to whole.g, band.b to whole.b)) {
+                maxDiff = maxOf(maxDiff, abs(bc.values[(y - from) * size + x] - wc.values[y * size + x]))
+            }
+            top = bottom
+        }
+        assertTrue("bands differ from the whole image by ${maxDiff * 255} levels", maxDiff * 255 < 0.05f)
+    }
 }

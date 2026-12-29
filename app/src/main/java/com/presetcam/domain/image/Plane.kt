@@ -166,10 +166,32 @@ object Raster {
         val out = FloatArray(width * height)
         val sx = src.width.toFloat() / width
         val sy = src.height.toFloat() / height
+        // Same arithmetic as [Plane.sample] per pixel, with the column taps worked out once
+        // instead of per row (52 → about 10 ms on 3 MP).
+        val sw = src.width
+        val v = src.values
+        val x0s = IntArray(width)
+        val x1s = IntArray(width)
+        val fxs = FloatArray(width)
+        for (x in 0 until width) {
+            val cx = ((x + 0.5f) * sx - 0.5f).coerceIn(0f, (sw - 1).toFloat())
+            val x0 = floor(cx).toInt()
+            x0s[x] = x0
+            x1s[x] = min(x0 + 1, sw - 1)
+            fxs[x] = cx - x0
+        }
         for (y in 0 until height) {
-            val fy = (y + 0.5f) * sy - 0.5f
+            val cy = ((y + 0.5f) * sy - 0.5f).coerceIn(0f, (src.height - 1).toFloat())
+            val y0 = floor(cy).toInt()
+            val r0 = y0 * sw
+            val r1 = min(y0 + 1, src.height - 1) * sw
+            val fy = cy - y0
+            val row = y * width
             for (x in 0 until width) {
-                out[y * width + x] = src.sample((x + 0.5f) * sx - 0.5f, fy)
+                val fx = fxs[x]
+                val top = v[r0 + x0s[x]] * (1f - fx) + v[r0 + x1s[x]] * fx
+                val bottom = v[r1 + x0s[x]] * (1f - fx) + v[r1 + x1s[x]] * fx
+                out[row + x] = top * (1f - fy) + bottom * fy
             }
         }
         return Plane(width, height, out)

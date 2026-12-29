@@ -79,6 +79,8 @@ class AdjustPlan internal constructor(
     internal val matrix: FloatArray? = null,
     /** The photo's noise, for Sharpen and Noise reduction; null measures each band on its own. */
     internal val noise: NoiseProfile? = null,
+    /** Noise reduction only: the light Colour noise pass drawn with it (see [Adjust.colourCompanion]). */
+    internal val colour: AdjustPlan? = null,
 )
 
 /** Coefficients of an edge-aware base layer of log2 luminance, on a coarse grid. */
@@ -155,7 +157,11 @@ object Adjust {
             }
             EditTool.DEHAZE -> AdjustPlan(tool, amount, geometry, 0, haze = haze(requireNotNull(analysis), requireNotNull(factor), geometry))
             EditTool.WARMTH, EditTool.TINT -> AdjustPlan(tool, amount, geometry, 0, matrix = whiteBalance(tool, amount))
-            EditTool.TEXTURE, EditTool.SHARPEN, EditTool.NOISE_REDUCTION, EditTool.COLOR_NOISE, EditTool.DEFRINGE, EditTool.HALATION, EditTool.MOIRE -> {
+            EditTool.NOISE_REDUCTION -> {
+                val r = requireNotNull(bandRadius(tool, geometry))
+                AdjustPlan(tool, amount, geometry, padFor(tool, geometry), radius = r, noise = noise, colour = colourCompanion(amount, geometry, noise))
+            }
+            EditTool.TEXTURE, EditTool.SHARPEN, EditTool.COLOR_NOISE, EditTool.DEFRINGE, EditTool.HALATION, EditTool.MOIRE -> {
                 val r = requireNotNull(bandRadius(tool, geometry))
                 AdjustPlan(tool, amount, geometry, padFor(tool, geometry), radius = r, noise = noise.takeIf { needsNoise(tool) })
             }
@@ -182,6 +188,25 @@ object Adjust {
         else -> null
     }
 
+    /**
+     * Noise reduction cleans luma only, so on a noisy photo the colour speckle it leaves stands out
+     * on the now-smooth surface (image reviewer IQ18). Like Lightroom, which applies colour noise
+     * reduction by default under any luminance setting, it draws a light Colour noise pass with
+     * itself: [COLOUR_COMPANION] of the Colour noise tool at Noise reduction's default, rising
+     * to the full tool at 100. Colour noise follows the measured colour noise and leaves colour texture alone, so
+     * a clean photo is barely touched. A Colour noise step the user adds later measures the photo
+     * after this pass, so it adds only what is left.
+     */
+    private fun colourCompanion(amount: Float, geometry: AdjustGeometry, noise: NoiseProfile?): AdjustPlan? {
+        // Half strength from the default up, rising to full at the top of the slider, where the
+        // luma is cleanest and leftover colour would stand out most.
+        val a = if (amount <= COLOUR_COMPANION_FROM) COLOUR_COMPANION * min(1f, amount / LUMA_NR_FULL_AT)
+        else COLOUR_COMPANION + (1f - COLOUR_COMPANION) * (amount - COLOUR_COMPANION_FROM) / (1f - COLOUR_COMPANION_FROM)
+        if (a <= 0f) return null
+        val r = requireNotNull(bandRadius(EditTool.COLOR_NOISE, geometry))
+        return AdjustPlan(EditTool.COLOR_NOISE, a, geometry, padFor(EditTool.COLOR_NOISE, geometry), radius = r, noise = noise)
+    }
+
     /** Rows of context [tool] needs above and below each band. */
     fun padFor(tool: EditTool, geometry: AdjustGeometry): Int {
         val r = bandRadius(tool, geometry) ?: return 0
@@ -189,7 +214,8 @@ object Adjust {
             // Sharpen and noise reduction work at fixed pixel scales: three wavelet levels and their
             // energy, plus the 3x3 range Sharpen limits its overshoot to.
             EditTool.SHARPEN -> Wavelet.CONTEXT + 2
-            EditTool.NOISE_REDUCTION -> Wavelet.CONTEXT + BASE_GUARD_CONTEXT + LUMA_NR_LOCAL_RADIUS + 1
+            // Plus what its Colour noise companion reads.
+            EditTool.NOISE_REDUCTION -> max(Wavelet.CONTEXT + BASE_GUARD_CONTEXT + LUMA_NR_LOCAL_RADIUS + 1, padFor(EditTool.COLOR_NOISE, geometry))
             else -> 2 * r + 1
         }
     }
@@ -209,6 +235,9 @@ object Adjust {
         originY: Int = 0,
     ) {
         if (plan.amount == 0f) return
+        // The companion goes first: it moves only colour (luma is kept exactly), and Noise
+        // reduction moves only luma, so each reads the band's context as if drawn alone.
+        plan.colour?.let { apply(image, it, mask, coreTop, coreBottom, originX, originY) }
         val w = image.width
         val pre = Precomputed.of(image, plan)
         val rgb = FloatArray(3)
@@ -679,12 +708,63 @@ object Adjust {
             }
             val fw = v.width
             val fh = v.height
-            fun up(x: FloatArray) = if (f > 1) Raster.upsample(Plane(w, h, box(x)), fw, fh).values else box(x)
-            val ma = Array(3) { up(a[it]) }
-            val mb = up(b)
-            return Plane(fw, fh, FloatArray(fw * fh) { ma[0][it] * fullGuide[0][it] + ma[1][it] * fullGuide[1][it] + ma[2][it] * fullGuide[2][it] + mb[it] })
+            val ma = Array(3) { box(a[it]) }
+            val mb = box(b)
+            if (f == 1) return Plane(fw, fh, FloatArray(fw * fh) { ma[0][it] * fullGuide[0][it] + ma[1][it] * fullGuide[1][it] + ma[2][it] * fullGuide[2][it] + mb[it] })
+            // Bilinear upsampling of the four coefficient planes fused with the last step, so no
+            // full-size coefficient plane is made: same arithmetic as [Raster.upsample].
+            val taps = BilinearTaps(w, h, fw, fh)
+            val out = FloatArray(fw * fh)
+            for (y in 0 until fh) {
+                val r0 = taps.row0[y]
+                val r1 = taps.row1[y]
+                val fy = taps.fy[y]
+                val row = y * fw
+                for (x in 0 until fw) {
+                    val i = row + x
+                    out[i] = taps.at(ma[0], r0, r1, fy, x) * fullGuide[0][i] + taps.at(ma[1], r0, r1, fy, x) * fullGuide[1][i] +
+                        taps.at(ma[2], r0, r1, fy, x) * fullGuide[2][i] + taps.at(mb, r0, r1, fy, x)
+                }
+            }
+            return Plane(fw, fh, out)
         }
         return filter(small[1].values) to filter(small[2].values)
+    }
+
+    /** [Raster.upsample]'s taps from a [w] x [h] plane to [fw] x [fh], for sampling in a fused loop. */
+    private class BilinearTaps(private val w: Int, h: Int, fw: Int, fh: Int) {
+        private val x0 = IntArray(fw)
+        private val x1 = IntArray(fw)
+        private val fx = FloatArray(fw)
+        val row0 = IntArray(fh)
+        val row1 = IntArray(fh)
+        val fy = FloatArray(fh)
+
+        init {
+            val sx = w.toFloat() / fw
+            val sy = h.toFloat() / fh
+            for (x in 0 until fw) {
+                val cx = ((x + 0.5f) * sx - 0.5f).coerceIn(0f, (w - 1).toFloat())
+                val i = floor(cx).toInt()
+                x0[x] = i
+                x1[x] = min(i + 1, w - 1)
+                fx[x] = cx - i
+            }
+            for (y in 0 until fh) {
+                val cy = ((y + 0.5f) * sy - 0.5f).coerceIn(0f, (h - 1).toFloat())
+                val i = floor(cy).toInt()
+                row0[y] = i * w
+                row1[y] = min(i + 1, h - 1) * w
+                fy[y] = cy - i
+            }
+        }
+
+        fun at(p: FloatArray, r0: Int, r1: Int, wy: Float, x: Int): Float {
+            val wx = fx[x]
+            val top = p[r0 + x0[x]] * (1f - wx) + p[r0 + x1[x]] * wx
+            val bottom = p[r1 + x0[x]] * (1f - wx) + p[r1 + x1[x]] * wx
+            return top * (1f - wy) + bottom * wy
+        }
     }
 
     private fun smooth(e0: Float, e1: Float, x: Float): Float {
@@ -929,6 +1009,10 @@ object Adjust {
     /** The filter fades in over the first quarter of the slider, then applies in full. */
     private const val LUMA_NR_FULL_AT = 0.25f
     private const val CHROMA_NR_RADIUS = 0.003f
+    /** Colour noise drawn with Noise reduction at its default: the Colour noise tool's own default, 50. */
+    private const val COLOUR_COMPANION = 0.5f
+    /** Noise reduction's default, above which its colour pass grows to full strength at 100. */
+    private const val COLOUR_COMPANION_FROM = 0.4f
     private const val CHROMA_NR_EPS = 4e-3f
     /** The colour in the guide is averaged over 3x3 so single noisy pixels don't read as edges. */
     private const val CHROMA_GUIDE_RADIUS = 1
