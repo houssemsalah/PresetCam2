@@ -1259,12 +1259,17 @@ class CameraViewModel(
     }
 
 
-    /** Whether a Hi-Res merge of [plan] adds detail on the lens that serves its zoom. */
-    private fun hiResDecision(plan: ExposurePlan): com.presetcam.domain.stack.HiResPolicy.Decision {
+    /**
+     * Whether a Hi-Res merge of [plan] adds detail on the lens that serves its zoom: only where the
+     * chart test passed for that lens ([com.presetcam.domain.stack.SuperResGate], IQ3).
+     */
+    private fun hiResDecision(plan: ExposurePlan, log: Boolean = true): com.presetcam.domain.stack.HiResPolicy.Decision {
         val zoom = plan.preset.zoomRatio
-        val serving = plan.lens ?: device.value.capabilities?.let { LensMap.servingLens(zoom, it.lenses) }
-        return com.presetcam.domain.stack.HiResPolicy.decide(edit.value.facing == LensFacing.FRONT, zoom, serving)
-            .also { if (it != com.presetcam.domain.stack.HiResPolicy.Decision.HI_RES) diagnostics.event("CameraViewModel", "Hi-Res off for this photo: ${it.note}") }
+        val caps = device.value.capabilities
+        val serving = plan.lens ?: caps?.let { LensMap.servingLens(zoom, it.lenses) }
+        val raw = caps?.supportsRaw == true && caps.supportsRawPlusJpeg
+        return com.presetcam.domain.stack.HiResPolicy.decide(edit.value.facing == LensFacing.FRONT, zoom, serving, raw)
+            .also { if (log && it != com.presetcam.domain.stack.HiResPolicy.Decision.HI_RES) diagnostics.event("CameraViewModel", "Hi-Res off for this photo: ${it.note}") }
     }
 
     /** The capture tags of one photo of [plan]; shared by the shutter and the photo self-test. */
@@ -1274,7 +1279,10 @@ class CameraViewModel(
             plan.preset.extension == ExtensionKind.NONE && (plan.multiFrame == MultiFrame.OFF || plan.multiFrame == MultiFrame.SMART)
         // Hi-Res only where super-resolution can add detail: never on a digital crop, the
         // ultra-wide or the front camera, which it only enlarged (garbled text, plastic selfies).
-        val hiRes = hiResAsked && hiResDecision(plan) == com.presetcam.domain.stack.HiResPolicy.Decision.HI_RES
+        // The chart verdict for this lens, asked or not: the lab's Smart super-resolution follows it too.
+        val proven = (plan.multiFrame == MultiFrame.OFF || plan.multiFrame == MultiFrame.SMART) &&
+            hiResDecision(plan, log = hiResAsked) == com.presetcam.domain.stack.HiResPolicy.Decision.HI_RES
+        val hiRes = hiResAsked && proven
         return CameraEngine.PhotoTags(
             presetName = plan.preset.name,
             location = if (settings.locationTags) locationTagger.current() else null,
@@ -1284,6 +1292,7 @@ class CameraViewModel(
             keepOriginal = settings.keepRetouchOriginal,
             multiFrame = if (hiRes) MultiFrame.SMART else plan.multiFrame,
             hiRes = hiRes,
+            hiResProven = proven,
             onTripod = plan.preset.onTripod,
             ultraHdr = settings.autoHdr && plan.preset.photoFormat == PhotoFormat.JPEG,
             focusFirst = com.presetcam.domain.capture.BurstPolicy.focusFirst(settings.focusFirst, burstFrame),

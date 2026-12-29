@@ -1517,6 +1517,12 @@ fun CameraScreen(
                 slowRates = if (state.mode == ShootingMode.SLOW_MOTION) SlowRates.of(caps?.highSpeedFps, preset.video.quality) else emptyList(),
                 sensorInfo = showOverlay,
                 soundForcedReason = remember { SoundPolicy.forcedBySystem(viewModel.systemPlaysShutterSound()) },
+                hiRes = com.presetcam.domain.stack.HiResPolicy.decide(
+                    state.facing == LensFacing.FRONT,
+                    preset.zoomRatio,
+                    caps?.let { LensMap.servingLens(preset.zoomRatio, it.lenses) },
+                    raw = caps?.supportsRaw == true && caps.supportsRawPlusJpeg,
+                ),
             )
             val controlActions = object : ControlsActions {
                 override fun assistant(change: (AssistantSettings) -> AssistantSettings) { tick(); viewModel.updateAssistant(change) }

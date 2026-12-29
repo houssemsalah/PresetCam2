@@ -2769,6 +2769,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val planned: PlannedCapture? = null,
         /** Hi-Res: the Smart burst is merged by super-resolution onto a finer grid. */
         val hiRes: Boolean = false,
+        /**
+         * Super-resolution passed the chart test on the lens of this photo ([com.presetcam.domain.stack.SuperResGate]):
+         * the lab's Smart super-resolution runs only then, so no photo is enlarged where it adds no detail (IQ3).
+         */
+        val hiResProven: Boolean = false,
     )
 
     /**
@@ -3800,6 +3805,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         }
     }
 
+    /** The lab switch "Smart photo super-resolution"; it applies only on a lens where the chart test passed. */
+    private fun labSuperResolution(): Boolean = com.presetcam.data.LabFlags(appContext).superResolution
+
     /**
      * Spec B-36 (lab): with "Keep RAW bursts" on, every other frame's DNG of a night RAW burst is
      * copied to Pictures/PresetCam/Bursts/<time>/ before the cache is cleared, so the burst can be
@@ -4000,7 +4008,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 ultraHdr = tags.ultraHdr,
             )
             // A newer photo being captured owns the badge ("Hold still"); merge progress waits for it.
-            return when (val result = stackProcessor.process(tags.multiFrame, shots, target, tags.hiRes) { if (!sessionLock.isLocked) _stackProgress.value = it }) {
+            return when (val result = stackProcessor.process(tags.multiFrame, shots, target, tags.hiRes || (tags.hiResProven && labSuperResolution())) { if (!sessionLock.isLocked) _stackProgress.value = it }) {
                 is StackProcessor.Result.Saved -> {
                     _perf.update { it.copy(mergeMs = result.mergeMs, saveMs = result.saveMs) }
                     diagnostics.event(TAG, "${tags.multiFrame} saved ${result.uri} from ${result.frames} frames")

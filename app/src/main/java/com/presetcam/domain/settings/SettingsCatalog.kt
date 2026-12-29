@@ -57,7 +57,8 @@ object SettingsCatalog {
         ),
         "hiRes" to Spec(
             BOOL,
-            "Single JPEG photos become a 4-frame burst merged by multi-frame super-resolution onto a finer grid (SuperResolution, up to 25 MP)",
+            "Single photos become a burst merged by multi-frame super-resolution onto a finer grid, only on a lens where SuperResGate lists a passed chart test " +
+                "(MTF50 +15%, Siemens star, closer to a higher-resolution reference than Lanczos, readable text); every other lens saves at its own size (IQ3)",
         ),
         "volumeKeys" to Spec(names<VolumeKeyAction>(), "Volume keys on the camera screen: shutter, zoom or system volume"),
         "burstOnHold" to Spec(BOOL, "Hold the photo shutter: sequential ImageCapture.takePicture at minimum latency"),

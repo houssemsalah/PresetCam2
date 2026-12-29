@@ -11,6 +11,7 @@ import com.presetcam.domain.settings.AssistantSettings
 import com.presetcam.domain.settings.FlashSetting
 import com.presetcam.domain.settings.GridStyle
 import com.presetcam.domain.settings.PhotoAspect
+import com.presetcam.domain.stack.HiResPolicy
 import com.presetcam.domain.stack.MultiFrame
 import com.presetcam.domain.stack.SuperResolution
 import com.presetcam.ui.PhotoSizes
@@ -62,6 +63,8 @@ internal class ControlsState(
     val sensorInfo: Boolean,
     /** Why the sounds can't be muted here (the law makes the phone play them), or null. */
     val soundForcedReason: String?,
+    /** Whether Hi-Res really saves a larger photo on the lens in use (chart test passed, IQ3), or why not. */
+    val hiRes: HiResPolicy.Decision = HiResPolicy.Decision.NOT_PROVEN,
 )
 
 /** What the Controls sheet can change. */
@@ -216,12 +219,19 @@ internal object CameraControls {
         val requested = PhotoSizes.requested(choices, assistant.photoMegapixels)
         val current = PhotoSizes.saved(choices, assistant.photoMegapixels, state.boundPhotoSize, assistant.photoAspect)
         val full = PhotoResolutions.saved(largest, assistant.photoAspect)
+        // IQ3: a larger photo only where super-resolution passed its chart test on this lens;
+        // elsewhere Hi-Res says plainly that the photo stays at the lens's own size.
+        val proven = state.hiRes == HiResPolicy.Decision.HI_RES
         val scale = SuperResolution.scaleFor(full.width, full.height)
-        val hiResMp = (full.width * scale).toInt().toLong() * (full.height * scale).toInt() / 1_000_000
+        val hiResMp = if (proven) (full.width * scale).toInt().toLong() * (full.height * scale).toInt() / 1_000_000 else full.megapixels.toLong()
         val hiRes = ControlOption(
-            "Hi-Res ${hiResMp}M, 4 frames merged",
+            if (proven) "Hi-Res ${hiResMp}M, RAW frames merged" else "Hi-Res: ${hiResMp}M on this lens",
             selected = assistant.hiRes,
-            note = "Real detail from the hand's small movements, not upscaling. Takes longer to save; hold steady",
+            note = if (proven) {
+                "Real detail from the hand's small movements, measured on a test chart. Takes longer to save; hold steady"
+            } else {
+                "Same size as the lens gives: super-resolution has not passed its chart test on this lens, and an enlarged photo adds no detail"
+            },
             tag = "hiResSize",
         ) { act.assistant { it.copy(photoMegapixels = PhotoResolutions.LARGEST, hiRes = true) } }
         val sizes = choices.mapIndexed { index, size ->
@@ -231,9 +241,10 @@ internal object CameraControls {
                 selected = !assistant.hiRes && size == requested,
             ) { act.assistant { it.copy(photoMegapixels = if (index == 0) PhotoResolutions.LARGEST else size.megapixels, hiRes = false) } }
         }
-        val megapixels = if (assistant.hiRes) "Hi-Res $hiResMp" else "${current.megapixels}"
+        val larger = assistant.hiRes && proven
+        val megapixels = if (larger) "Hi-Res $hiResMp" else "${current.megapixels}"
         return ControlItem(
-            Duo.Scan, "Size", if (assistant.hiRes) "${hiResMp}M HR" else "${current.megapixels}M",
+            Duo.Scan, "Size", if (larger) "${hiResMp}M HR" else "${current.megapixels}M",
             description = "Change photo size, now $megapixels megapixels",
             on = assistant.hiRes || assistant.photoMegapixels != PhotoResolutions.LARGEST,
             options = listOf(hiRes) + sizes,

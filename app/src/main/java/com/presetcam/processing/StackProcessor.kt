@@ -255,7 +255,8 @@ class StackProcessor(
             shots.take(StackPipeline.REFERENCE_CANDIDATES).map { async(Dispatchers.Default) { sharpness(it) } }.awaitAll()
         }
         val referenceIndex = StackPipeline.referenceIndex(sharpness)
-        if (mode == MultiFrame.SMART && shots.size > 1 && (hiRes || com.presetcam.data.LabFlags(context).superResolution)) {
+        // Only the caller decides: it asks for super-resolution where the chart test passed on the lens (IQ3).
+        if (mode == MultiFrame.SMART && shots.size > 1 && hiRes) {
             return superResolve(shots, referenceIndex, progress)
         }
         val budget = budget(mode, shots[referenceIndex]) { StackPipeline.peakPlanes(it) }

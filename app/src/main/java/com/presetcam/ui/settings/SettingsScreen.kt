@@ -779,8 +779,9 @@ fun SettingsScreen(viewModel: CameraViewModel, onBack: () -> Unit, onOpenLab: ()
                         var superRes by remember { mutableStateOf(lab.superResolution) }
                         SwitchRow(
                             "Smart photo super-resolution (lab)",
-                            "Smart photo merges its 4 frames onto a finer grid using the hand's own movement: up to 25 MP of measured " +
-                                "detail instead of 12. Slower to save; hold steady but not on a tripod. Compare with it off",
+                            "Only on a lens where super-resolution passed its test chart (finer edges, a finer star, readable text): Smart photo " +
+                                "merges its frames onto a finer grid using the hand's own movement. Every other lens saves at its own size, " +
+                                "because an enlarged photo adds no detail. Slower to save; hold steady but not on a tripod",
                             superRes,
                         ) { on ->
                             superRes = on

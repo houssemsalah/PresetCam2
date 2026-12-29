@@ -83,8 +83,9 @@ data class AssistantSettings(
      */
     val photoMegapixels: Int = 0,
     /**
-     * Hi-Res: plain photos are taken as a short burst and merged onto a twice-finer grid by
-     * multi-frame super-resolution (up to 25 MP of measured detail, not upscaled).
+     * Hi-Res: plain photos are taken as a short burst and merged onto a finer grid by multi-frame
+     * super-resolution, only on a lens where it passed the chart test ([com.presetcam.domain.stack.SuperResGate]);
+     * every other lens saves at its own size (IQ3: an enlarged photo adds no detail).
      */
     val hiRes: Boolean = false,
     /** What the volume keys do on the camera screen. */
