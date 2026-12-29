@@ -10,6 +10,8 @@ import android.view.SurfaceView
 import androidx.camera.view.PreviewView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
@@ -25,6 +27,13 @@ import kotlin.math.roundToInt
  * the view's size and position; the copy's pixels are allocated on a worker. The copy is cropped to the part the person sees and given its
  * on-screen shape, as getBitmap does, so tap and tracking positions keep their meaning. A TextureView preview (the
  * COMPATIBLE fallback) still goes through getBitmap.
+ *
+ * A copy runs on the window's render thread. The screen's timers ask for several copies a second,
+ * and on a slow GPU each takes tens of milliseconds, so they queued there; when the camera screen
+ * went behind another screen, the main thread waited for that whole queue before the window could
+ * stop (4 to 5 s in HardwareRenderer.nSetStopped on the CI emulator, Dec 29, near the 5 s input
+ * limit on a phone). So one copy is asked for at a time ([inFlight]), the others wait their turn
+ * here and not on the render thread, and none is asked for once the viewfinder is not on screen.
  */
 class ViewfinderCopier(private val previewView: PreviewView) {
 
@@ -32,7 +41,18 @@ class ViewfinderCopier(private val previewView: PreviewView) {
     internal data class Plan(val copyWidth: Int, val copyHeight: Int, val crop: android.graphics.Rect, val mirror: Boolean)
 
     /** A copy at most [maxWidth] pixels wide of what the viewfinder shows, or null when there is none. Call on the main thread. */
-    suspend fun copy(maxWidth: Int): Bitmap? {
+    suspend fun copy(maxWidth: Int): Bitmap? = inFlight.withLock {
+        if (!onScreen()) return@withLock null
+        copyNow(maxWidth)
+    }
+
+    /** True while the viewfinder is attached, shown and its window visible. Main thread. */
+    private fun onScreen(): Boolean =
+        previewView.isAttachedToWindow && previewView.isShown && previewView.windowVisibility == android.view.View.VISIBLE
+
+    private val inFlight = Mutex()
+
+    private suspend fun copyNow(maxWidth: Int): Bitmap? {
         val surface = previewView.surfaceView()
             ?: return previewView.bitmap?.let { full -> withContext(Dispatchers.Default) { fit(full, maxWidth) } }
         val plan = plan(surface, maxWidth)
