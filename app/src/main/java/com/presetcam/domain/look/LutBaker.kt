@@ -26,8 +26,8 @@ object LutBaker {
     const val NEUTRAL_LOCK_HIGH: Double = 0.06
     /** Extra lock range over bright blue whites in shade ([shadedWhite]): low bound and high bound. */
     const val SHADE_LOCK_LOW_EXTRA: Double = 0.02
-    const val SHADE_LOCK_HIGH_EXTRA: Double = 0.045
-    const val SHADE_L_LOW: Double = 0.66
+    const val SHADE_LOCK_HIGH_EXTRA: Double = 0.02
+    const val SHADE_L_LOW: Double = 0.76
     const val SHADE_L_HIGH: Double = 0.82
     const val SHADE_HUE: Double = 250.0
     const val SHADE_HUE_FULL: Double = 35.0
@@ -680,6 +680,9 @@ object LutBaker {
      * clouds take their blue from the sky, not from the surface, so the neutral lock widens over
      * them ([SHADE_LOCK_LOW_EXTRA], [SHADE_LOCK_HIGH_EXTRA]) and a look's saturation leaves them as
      * the camera saw them. Warm hues (skin, sand) and darker blues (sea, deep sky) are untouched.
+     * Pale horizon sky and haze have the same hue and chroma as shaded snow but sit lower (L 0.70
+     * to 0.78 against snow's 0.72 to 0.84), so the window starts at L 0.76 and the extra range stays
+     * narrow: a hazy horizon keeps all but 1 to 2 points of the look's saturation (IQ24).
      */
     internal fun shadedWhite(l: Double, a: Double, b: Double): Double {
         val bright = LookColor.smoothstep(SHADE_L_LOW, SHADE_L_HIGH, l)

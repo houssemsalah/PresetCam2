@@ -157,6 +157,23 @@ class PresetSignatureTest {
         val sky = listOf(floatArrayOf(0.3f, 0.5f, 0.85f), floatArrayOf(0.4f, 0.6f, 0.9f), floatArrayOf(0.2f, 0.45f, 0.75f), floatArrayOf(0.1f, 0.55f, 0.65f))
         val skyGain = gain(sky)
         assertTrue("Snow & beach adds only ${(skyGain - 1) * 100}% to sky and sea", skyGain >= 1.08)
+        // Pale horizon sky and haze share shaded snow's hue and chroma (OKLab L 0.70-0.76, chroma
+        // 0.045-0.075, hue 258) and must keep the look: +22.9% before the shade lock, +17.1% with a
+        // lock that started at L 0.66.
+        val horizon = listOf(
+            intArrayOf(141, 160, 187), intArrayOf(136, 160, 196), intArrayOf(130, 160, 205),
+            intArrayOf(151, 169, 196), intArrayOf(145, 169, 206), intArrayOf(139, 169, 215),
+            intArrayOf(160, 179, 206), intArrayOf(154, 179, 216), intArrayOf(148, 179, 225),
+        ).map { c -> floatArrayOf(c[0] / 255f, c[1] / 255f, c[2] / 255f) }
+        for (preset in listOf(snow, presets.single { it.name == "Landscape" })) {
+            val horizonGain = colourGain(preset, horizon)
+            assertTrue("${preset.name} adds only ${(horizonGain - 1) * 100}% to a pale horizon", horizonGain >= 1.21)
+        }
+    }
+
+    private fun colourGain(preset: CameraPreset, colours: List<FloatArray>): Double {
+        fun chroma(c: FloatArray) = lab(c).let { kotlin.math.hypot(it[1], it[2]) }
+        return colours.sumOf { chroma(out(preset, it[0], it[1], it[2])) } / colours.sumOf { chroma(it) }
     }
 
     @Test

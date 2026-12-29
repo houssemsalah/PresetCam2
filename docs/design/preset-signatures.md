@@ -167,3 +167,27 @@ Check: `PresetSignatureTest.snowAndBeachLeavesShadedSnowItsColourAndKeepsTheSkyV
 fix can't be a weaker look. Sheet: gate-1.24.0/presets/snow_beach_iq24_sheet.jpg (Natural | before | now | Motion, on
 the snow chart and on brighter snow). No public-domain snow photo is in the project yet; the chart stands in until
 one is added.
+
+### Pale horizon sky keeps the look (supervisor condition on IQ24, Dec 29)
+
+Pale horizon sky and haze have the same hue and chroma as shaded snow (lake band OKLab L 0.70-0.78,
+chroma 0.041-0.052, hue 258; shaded snow L 0.72-0.84, chroma 0.036-0.064, hue 258), so a colour-only
+LUT gives them the same gain. The first window (L from 0.66, high bound +0.045) took 11 points of the
+look off the lake's horizon band and 7 off Landscape's valley. Spatial masks (sky segmentation) exist
+only in the editor and would break the live preview, so the split uses the one cue left: lightness.
+The window now starts at L 0.76 (full by 0.82) and the high bound widens by 0.02 only. A sweep of 16
+settings picked this one as the lowest shaded-snow gain that keeps every horizon band within 2 points.
+
+| Horizon band gain (sky pixels, chroma 0.04-0.10) | Before the lock | Wide lock (1ec510a) | Now |
+|---|---|---|---|
+| Coast, Snow & beach | 1.155 | 1.151 | 1.155 |
+| Dunes, Snow & beach | 1.178 | 1.147 | 1.165 |
+| Lake, Snow & beach | 1.254 | 1.142 | 1.241 |
+| Valley, Landscape | 1.263 | 1.194 | 1.247 |
+| Peak; his PRE-SHOT-14 (Landscape) | no band | no band | no band |
+| Snow chart shaded snow | 1.188 | 1.073 | 1.124 (bar 1.15) |
+
+Side effects over the 17-level grid in all 14 neutral-keeping presets: 0.0-0.4% of colours move more
+than 0.5, max 1.56, all bright pale blue. Test: the IQ24 test also needs a pale horizon set (L 0.70-0.76,
+chroma 0.045-0.075, hue 258) to gain at least 21% in Snow & beach and Landscape (now 22.8%, 1ec510a
+17.1% fails, before 22.9%). Sheet: gate-1.24.0/presets/snow_beach_iq24_horizon_sheet.jpg.
