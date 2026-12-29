@@ -281,8 +281,28 @@ def _same_machine(name: str, m: dict[str, Any], rounds: list[dict[str, Any] | No
             if i < 2:
                 return None
             continue
-        pairs.append((cur, ref))
+        pairs.append((_time_basis(cur), _time_basis(ref)))
     return pairs
+
+
+def _time_basis(x: dict[str, Any]) -> dict[str, Any]:
+    """A JVM measure as its own milliseconds, for a comparison on one machine.
+
+    The calibration ratio exists to compare runs on different machines. On one machine, base and
+    this build interleaved, it only adds the calibration's own noise: on Dec 29 (run 52413214599)
+    the four rounds' workloads were steady to within 1-3 % while the calibration moved 23 % between
+    two Gradle runs (develop 1435 ms in both, ratio 13.0 against 10.6). So the same-machine verdict
+    uses the timed runs' milliseconds; device measures are times already.
+    """
+    ms = x.get("ms")
+    if not str(x.get("name", "")).startswith("jvm.") or not ms:
+        return x
+    s = sorted(float(v) for v in ms)
+    med = statistics.median(s)
+    out = dict(x)
+    out.update(median=med, median_ms=med, unit="ms",
+               spread=(s[(len(s) * 3) // 4] - s[len(s) // 4]) / med if med else 0.0)
+    return out
 
 
 def _over(cur: dict[str, Any], ref: dict[str, Any], kind: dict[str, Any], tolerance: float) -> tuple[bool, float, float]:

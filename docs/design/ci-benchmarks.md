@@ -55,7 +55,12 @@ and start-up benchmarks on every build that flag any build slower than the last.
   timing. Under Gradle's default 512 MB test heap the retouch benchmark (hundreds of MB per run)
   was collected a different number of times in each run: its tolerance sat at the 25 % cap on the
   first same-machine run. Each run's collection time inside the timing is written (`gc_ms`) and
-  printed, so a noisy measure shows whether that is the cause.
+  printed, so a noisy measure shows whether that is the cause. With it, the first run (Dec 29,
+  52413214599) had every workload steady to 0.5 to 3 % (it was up to 16 %), but showed the
+  calibration itself moving 23 % between two Gradle runs on one machine (develop 1435 ms in both
+  rounds, ratio 13.0 in one and 10.6 in the other). So on one machine, where base and this build run
+  side by side and the order cancels drift, a JVM measure is judged on its milliseconds; the ratio is
+  kept for the fallback, which compares with results from other machines.
   Device: both APKs compiled ahead of time right after install (a fresh emulator otherwise compiles
   the app in the background and the first round ran up to 23 % slower), one untimed warm-up shot
   per mode, a garbage collection before each shot (Smart merges took either about 2.0 or about

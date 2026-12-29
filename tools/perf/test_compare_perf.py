@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import statistics
 import tempfile
 import unittest
 from pathlib import Path
@@ -179,6 +180,41 @@ class SameMachine(unittest.TestCase):
         cur = perf({"jvm.merge": (2.02, 0.01, 202.0)})
         out = {v.name: v for v in cp.judge(cur, self.fast_machine_history, cur, {}, base, base)}
         self.assertEqual("ok", out["jvm.merge"].status)
+
+
+class SameMachineUsesMilliseconds(Quiet):
+    """On one machine a JVM measure is judged on its milliseconds, not on the calibration ratio."""
+
+    @staticmethod
+    def sample(ratio: float, ms: list[float]) -> dict:
+        p = perf({"jvm.develop": (ratio, 0.01, statistics.median(ms))})
+        p["measures"]["jvm.develop"]["ms"] = ms
+        return p
+
+    STEADY = [1435.0, 1440.0, 1432.0, 1438.0, 1441.0, 1436.0, 1439.0, 1434.0, 1437.0]
+
+    def judge(self, heads: list[dict], bases: list[dict]) -> cp.Verdict:
+        bases[0]["commit"] = "e" * 40
+        return {v.name: v for v in cp.judge(heads[0], [], heads[1], {}, bases[0], bases[1])}["jvm.develop"]
+
+    def test_a_calibration_that_moved_does_not_fail_unchanged_code(self) -> None:
+        # Dec 29: same 1435 ms in every round, but one round's calibration ran 23 % slower.
+        v = self.judge([self.sample(13.0, self.STEADY), self.sample(13.0, self.STEADY)],
+                       [self.sample(13.0, self.STEADY), self.sample(10.6, self.STEADY)])
+        self.assertEqual("ok", v.status)
+        self.assertAlmostEqual(0.0, v.change, places=3)
+
+    def test_a_real_slowdown_in_milliseconds_still_fails(self) -> None:
+        slow = [x * 1.12 for x in self.STEADY]
+        v = self.judge([self.sample(13.0, slow), self.sample(13.0, slow)],
+                       [self.sample(13.0, self.STEADY), self.sample(13.0, self.STEADY)])
+        self.assertEqual("slower", v.status)
+        self.assertGreater(v.change, 0.11)
+
+    def test_the_spread_is_the_milliseconds_spread(self) -> None:
+        v = self.judge([self.sample(13.0, self.STEADY), self.sample(13.0, self.STEADY)],
+                       [self.sample(13.0, self.STEADY), self.sample(13.0, self.STEADY)])
+        self.assertEqual(0.08, v.tolerance)  # steady: the start tolerance, not widened
 
 
 class ThirdPairAndRelease(Quiet):

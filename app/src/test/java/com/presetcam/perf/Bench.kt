@@ -10,7 +10,10 @@ import java.util.Locale
  * paired with a run of a fixed calibration workload right before it, and the result that is
  * compared from build to build is the median of (benchmark time / calibration time). A runner that
  * is 20 % slower makes both 20 % slower and leaves the ratio where it was; a slower merge moves only
- * the numerator. The raw milliseconds are written too, for reading, never for comparing.
+ * the numerator. The raw milliseconds are written too: a comparison on one machine (this build next
+ * to its base, tools/perf/compare_perf.py) uses them instead of the ratio, because there the
+ * calibration only adds its own noise (it moved 23 % between two Gradle runs whose workloads were
+ * steady to 1 %); the ratio is for comparing with results from other machines.
  */
 internal object Bench {
     const val WARM_UP = 3
