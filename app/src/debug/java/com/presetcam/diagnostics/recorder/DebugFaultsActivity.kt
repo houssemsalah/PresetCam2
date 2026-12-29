@@ -42,9 +42,12 @@ class DebugFaultsActivity : Activity() {
             "anr" -> SystemClock.sleep(ANR_MS)
             "export" -> {
                 val done = File(filesDir, "recorder-check.done").also { it.delete() }
+                val step = File(filesDir, "recorder-check.step")
+                step.writeText("export: started\n")
                 Thread({
                     val ok = runCatching {
-                        val (zip, _) = recorder.export()
+                        val (zip, _) = recorder.export(progress = { d, t -> step.writeText("export: $d of $t\n") })
+                        step.appendText("export: zip ${zip.length()} bytes\n")
                         zip.copyTo(File(filesDir, "recorder-check.zip"), overwrite = true)
                     }
                     done.writeText(ok.exceptionOrNull()?.toString() ?: "ok")

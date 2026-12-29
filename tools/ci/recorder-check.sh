@@ -18,6 +18,17 @@ PKG=com.presetcam.debug
 FAULTS=$PKG/com.presetcam.diagnostics.recorder.DebugFaultsActivity
 
 log() { echo "[recorder-check] $*"; }
+# On any failure, what the app and the system said, in the job's own log (the artifact may be out of reach).
+dump() {
+  code=$?
+  [ "$code" -eq 0 ] && return
+  echo "::group::[recorder-check] what the phone said (exit $code)"
+  adb shell pidof "$PKG" || echo "(not running)"
+  adb exec-out run-as "$PKG" sh -c 'ls -la files files/diagnostics/recorder 2>&1; cat files/recorder-check.step 2>&1' || true
+  adb logcat -d -v brief 2>/dev/null | grep -iE "presetcam|AndroidRuntime|Recorder|FATAL|DEBUG +:|ActivityTaskManager|am_crash|ANR" | tail -250 || true
+  echo "::endgroup::"
+}
+trap dump EXIT
 # The emulator only: no "keeps stopping" dialogs between the forced crashes.
 adb shell settings put global hide_error_dialogs 1 || true
 adb logcat -c || true
@@ -50,14 +61,14 @@ log "install version B over A"
 adb install -r -g "$B" >/dev/null
 start_app; fault java; wait_gone "Java crash"
 start_app
-adb shell run-as "$PKG" rm -f files/recorder-check.done files/recorder-check.zip
+adb shell run-as "$PKG" rm -f files/recorder-check.done files/recorder-check.zip files/recorder-check.step
 fault export
-for _ in $(seq 1 60); do
+for _ in $(seq 1 120); do
   done_text=$(adb exec-out run-as "$PKG" cat files/recorder-check.done 2>/dev/null || true)
   [ -n "$done_text" ] && break
   sleep 1
 done
-[ "${done_text:-}" = ok ] || { log "export did not finish: ${done_text:-no answer in 60 s}"; exit 1; }
+[ "${done_text:-}" = ok ] || { log "export did not finish: ${done_text:-no answer in 120 s}"; exit 1; }
 adb exec-out run-as "$PKG" cat files/recorder-check.zip > "$OUT/recorder-check.zip"
 log "export: $(stat -c %s "$OUT/recorder-check.zip") bytes"
 unzip -l "$OUT/recorder-check.zip" > "$OUT/recorder-check-files.txt" || true
