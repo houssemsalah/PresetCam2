@@ -53,6 +53,8 @@ object LensMap {
     private const val RANGE_TOLERANCE: Float = 0.02f
     private const val CROP_FACTOR: Float = 2f
     private const val LABEL_SNAP: Float = 0.1f
+    /** EXIF stores focal length as a rational rounded to 0.1 mm; 4% covers that on a 2.2 mm lens. */
+    private const val FOCAL_MATCH_TOLERANCE: Float = 0.04f
 
     /** The lens whose native field of view is [zoom], if any; only those zooms can be lens-locked. */
     fun lensAt(zoom: Float, lenses: List<PhysicalLens>): PhysicalLens? =
@@ -101,9 +103,6 @@ object LensMap {
         val matches = lenses.filter { it.focalLengthMm > 0f && abs(it.focalLengthMm - focalMm) <= it.focalLengthMm * FOCAL_MATCH_TOLERANCE }
         return matches.singleOrNull()
     }
-
-    /** EXIF stores focal length as a rational rounded to 0.1 mm; 4% covers that on a 2.2 mm lens. */
-    private const val FOCAL_MATCH_TOLERANCE: Float = 0.04f
 
     /**
      * A preset asking for the nominal value of a lens ("3" for the 2.74x tele, "5" for 5.06x,
