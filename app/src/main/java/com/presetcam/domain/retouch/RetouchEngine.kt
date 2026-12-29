@@ -175,7 +175,162 @@ object RetouchEngine {
                 mask.values[i] *= bright * calm
             }
         }
+        cutLightHair(image, mask, soft, face, faceWidth)
         return Raster.softBlur(mask, max(1, (faceWidth * FEATHER).roundToInt()))
+    }
+
+    /**
+     * Light hair inside the outline (a blonde or grey fringe, a lock over the temple) is as bright
+     * and smooth as skin, so the darkness and roughness tests keep it, and Tone evened it toward
+     * skin colour (T4c). What hair lacks is blood: in ln(R, G, B), against this face's own typical
+     * skin, its colour splits into light, melanin and a clear haemoglobin deficit, which skin
+     * (cheeks, a pale forehead, a shine, a freckle) does not have beyond its own spread. Pixels
+     * more than [HAIR_BLOOD_LOW]..[HAIR_BLOOD_HIGH] robust sigmas short of the face's blood are
+     * cut, but only where they connect to the outline's edge, as a fringe or a lock does, so a
+     * tinted patch in the middle of the face is never taken for hair.
+     */
+    private fun cutLightHair(image: RgbImage, mask: Plane, geometry: Plane, face: FaceLandmarks, faceWidth: Float) {
+        val fullW = mask.width
+        // Hair hangs in from the top and the sides; at the jaw the outline meets the neck, whose
+        // skin carries less blood than the cheeks, so no lock is started below the mouth.
+        val (down, mouthLevel) = mouthLine(face)
+        val radius = max(1, (faceWidth / HAIR_BLOOD_SCALE).roundToInt())
+        // Work on the outline's box (plus the blur's reach) only: the face is a small part of a photo.
+        var x0 = fullW
+        var y0 = mask.height
+        var x1 = -1
+        var y1 = -1
+        for (y in 0 until mask.height) {
+            val row = y * fullW
+            for (x in 0 until fullW) {
+                if (geometry.values[row + x] <= 0f) continue
+                if (x < x0) x0 = x
+                if (x > x1) x1 = x
+                if (y < y0) y0 = y
+                y1 = y
+            }
+        }
+        if (x1 < 0) return
+        x0 = max(0, x0 - radius - 1)
+        y0 = max(0, y0 - radius - 1)
+        x1 = min(fullW - 1, x1 + radius + 1)
+        y1 = min(mask.height - 1, y1 + radius + 1)
+        val cw = x1 - x0 + 1
+        val ch = y1 - y0 + 1
+        // The blood estimate is a blur of faceWidth / 60 and the cut is feathered after, so it is
+        // worked out on a grid a third of the blur's radius apart and brought back up.
+        val f = max(1, radius / 3)
+        val w = max(1, cw / f)
+        val h = max(1, ch / f)
+        val norm = 1f / (f * f)
+        fun crop(p: Plane): Plane {
+            val out = FloatArray(w * h)
+            for (y in 0 until h) for (dy in 0 until f) {
+                val row = (y0 + min(y * f + dy, ch - 1)) * fullW + x0
+                for (x in 0 until w) {
+                    var sum = 0f
+                    val start = row + x * f
+                    for (dx in 0 until f) sum += p.values[start + min(dx, cw - 1 - x * f)]
+                    out[y * w + x] += sum * norm
+                }
+            }
+            return Plane(w, h, out)
+        }
+        val g = crop(geometry)
+        val inSkin = crop(mask)
+        val logs = image.channels.map { p ->
+            val b = Raster.boxBlur(crop(p), max(1, radius / f))
+            for (i in 0 until w * h) b.values[i] = ln(max(b.values[i], LOG_FLOOR))
+            b
+        }
+        var n = 0
+        for (i in 0 until w * h) if (inSkin.values[i] > 0.5f) n++
+        if (n < 32) return
+        // Every skin pixel's index, thinned to at most MEDIAN_SAMPLES: plenty for a median.
+        val step = max(1, n / MEDIAN_SAMPLES)
+        val skinAt = IntArray((n + step - 1) / step)
+        var k = 0
+        var seen = 0
+        for (i in 0 until w * h) if (inSkin.values[i] > 0.5f && seen++ % step == 0 && k < skinAt.size) skinAt[k++] = i
+        val sample = FloatArray(k)
+        fun skinMedian(value: (Int) -> Float): Float {
+            for (j in 0 until k) sample[j] = value(skinAt[j])
+            sample.sort()
+            return sample[k / 2]
+        }
+        val typical = FloatArray(3) { c -> skinMedian { logs[c].values[it] } }
+        val blood = FloatArray(w * h)
+        for (i in 0 until w * h) {
+            var v = 0f
+            for (c in 0..2) v += BLOOD_ROW[c] * (logs[c].values[i] - typical[c])
+            blood[i] = v
+        }
+        val centre = skinMedian { blood[it] }
+        val sigma = max(HAIR_BLOOD_SIGMA_FLOOR, skinMedian { abs(blood[it] - centre) } * MAD_TO_SIGMA)
+        val hair = FloatArray(w * h)
+        val reached = BooleanArray(w * h)
+        val queue = IntArray(w * h)
+        var tail = 0
+        for (i in 0 until w * h) {
+            if (g.values[i] <= 0f) continue
+            val deficit = centre - blood[i]
+            hair[i] = Raster.smoothstep(HAIR_BLOOD_LOW * sigma, HAIR_BLOOD_HIGH * sigma, deficit)
+            // Hysteresis: a lock is cut only where it holds clearly bloodless pixels at the
+            // outline's edge (a fringe hangs in from it); the cut then follows it through weaker ones.
+            if (deficit <= HAIR_BLOOD_SURE * sigma || g.values[i] >= HAIR_EDGE) continue
+            val x = x0 + (i % w) * f + f * 0.5f
+            val y = y0 + (i / w) * f + f * 0.5f
+            if (x * down.x + y * down.y > mouthLevel) continue
+            reached[i] = true
+            queue[tail++] = i
+        }
+        var head = 0
+        while (head < tail) {
+            val i = queue[head++]
+            val x = i % w
+            val y = i / w
+            if (x > 0) tail = visit(i - 1, hair, reached, queue, tail)
+            if (x < w - 1) tail = visit(i + 1, hair, reached, queue, tail)
+            if (y > 0) tail = visit(i - w, hair, reached, queue, tail)
+            if (y < h - 1) tail = visit(i + w, hair, reached, queue, tail)
+        }
+        if (head == 0) return
+        val keep = Plane(w, h, FloatArray(w * h) { if (reached[it]) 1f - hair[it] else 1f })
+        val up = Raster.upsample(keep, w * f, h * f)
+        for (y in 0 until min(ch, h * f)) for (x in 0 until min(cw, w * f)) {
+            mask.values[(y0 + y) * fullW + x0 + x] *= up.values[y * w * f + x]
+        }
+    }
+
+    /** The face's downward axis and the level of the mouth along it. */
+    private fun mouthLine(face: FaceLandmarks): Pair<Pt, Float> {
+        val c = face.contours
+        if (c == null || c.upperLipTop.isEmpty()) {
+            val b = face.bounds
+            return Pt(0f, 1f) to b.top + (b.bottom - b.top) * NO_CONTOUR_MOUTH
+        }
+        val a = c.axis
+        var down = Pt(-a.y, a.x)
+        val eyes = (c.leftEyeCenter + c.rightEyeCenter) * 0.5f
+        val mouth = FaceContours.centroid(c.upperLipTop)
+        if ((mouth.x - eyes.x) * down.x + (mouth.y - eyes.y) * down.y < 0f) down = Pt(-down.x, -down.y)
+        return down to mouth.x * down.x + mouth.y * down.y
+    }
+
+    private fun visit(j: Int, hair: FloatArray, reached: BooleanArray, queue: IntArray, tail: Int): Int {
+        if (reached[j] || hair[j] <= HAIR_SEED) return tail
+        reached[j] = true
+        queue[tail] = j
+        return tail + 1
+    }
+
+    /** Third row of the inverse of the columns light (1, 1, 1), melanin and haemoglobin. */
+    private fun bloodRow(): FloatArray {
+        val m = SkinPigment.MELANIN
+        val hb = SkinPigment.HAEMOGLOBIN
+        // Cramer: the haemoglobin coefficient of d is det[1, m, d] / det[1, m, hb], expanded along d.
+        val det = (m[1] * hb[2] - m[2] * hb[1]) - (m[0] * hb[2] - m[2] * hb[0]) + (m[0] * hb[1] - m[1] * hb[0])
+        return floatArrayOf((m[2] - m[1]) / det, (m[0] - m[2]) / det, (m[1] - m[0]) / det)
     }
 
     /** Median of [plane] where [weights] is above [min], or null when there is no such pixel. */
@@ -846,6 +1001,20 @@ object RetouchEngine {
     private const val HAIR_ROUGH_LOW: Float = 0.07f
     private const val HAIR_ROUGH_HIGH: Float = 0.13f
     private const val GEOMETRY_FEATHER: Float = 0.025f
+    // Light hair (T4c): the haemoglobin row of the inverse of [light | melanin | haemoglobin] in
+    // ln(R, G, B), measured over a box of faceWidth / 60, and the cut in robust sigmas.
+    private val BLOOD_ROW: FloatArray = bloodRow()
+    private const val HAIR_BLOOD_SCALE: Float = 60f
+    private const val HAIR_BLOOD_LOW: Float = 1.25f
+    private const val HAIR_BLOOD_HIGH: Float = 2.5f
+    private const val HAIR_BLOOD_SURE: Float = 2.5f
+    private const val HAIR_BLOOD_SIGMA_FLOOR: Float = 0.015f
+    private const val MAD_TO_SIGMA: Float = 1.4826f
+    private const val HAIR_SEED: Float = 0.25f
+    private const val HAIR_EDGE: Float = 0.9f
+    private const val LOG_FLOOR: Float = 1f / 255f
+    private const val NO_CONTOUR_MOUTH: Float = 0.75f
+    private const val MEDIAN_SAMPLES: Int = 16_384
     private const val EYE_OPENING: Float = 0.92f
     private const val EYE_DETAIL_LIMIT: Float = 0.08f
     private const val EYE_CLARITY: Float = 1.3f

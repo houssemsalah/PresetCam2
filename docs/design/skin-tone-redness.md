@@ -204,3 +204,73 @@ in the shine flickered between "near clip" and "not". It now reads the softened 
 2 px softening the blotch measure uses), so the fade is smooth across the highlight. Nose fine
 detail at 100: 2.13 (the original's level). SkinToneKeepsShineTest fails on 1.23.26.
 Gate image: gate-1.23.27/nose-before-old100-new50-new100.png.
+
+## Light hair inside the outline (review of 1.23.26, T4c)
+
+**What he saw.** Skin tone pulled a light blonde fringe toward skin colour: the strands over the
+forehead turned pink-beige where they met the brows.
+
+**Root cause, from the mask.** `RetouchEngine.skinMask` tells hair from skin by two cues only:
+darker than the face's own skin (`HAIR_DARK_*`) and rough at pore scale (`HAIR_ROUGH_*`). A blonde
+or grey fringe is as bright as skin and its strands blur smooth at that scale, so it passes both.
+Measured on the repository's sample face with its brown hair recoloured (hair found by colour,
+same strand shading kept), mean mask on the hair inside the outline before the fix:
+
+| Face | Mean mask on hair (whole lock) | Hair pixels with mask > 0.5 |
+|---|---|---|
+| brown (sample) | 0.41 | 5189 |
+| pale skin, brown hair | 0.40 | 4733 |
+| blonde | 0.61 | 10787 |
+| platinum | 0.55 | 8878 |
+| deeper skin | 0.60 | 10497 |
+
+Tone then evens whatever the mask covers toward the face's typical skin, so the fringe took on
+skin colour (8.3 levels mean move on blonde hair, the same as on skin).
+
+**The cue that separates them.** Hair has no blood under it. In ln(R, G, B), relative to this
+face's own typical skin (median over mask > 0.5), each pixel splits into light (1, 1, 1),
+melanin and haemoglobin (`SkinPigment`). Skin, including a pale forehead, freckles and a
+specular shine, stays within its own spread on the haemoglobin axis; blonde hair sits at
+-0.11 (p50) against skin's p1 of -0.05, and the face's robust sigma is about 0.03.
+
+**Options.**
+1. Hue gate (hair is yellower than skin). Rejected: skin's hue p95 (72.9 in OKLab) overlaps hair's
+   p5 (69.7) on the sample, and a warm light moves skin hue across it.
+2. Haemoglobin deficit on the basis light + shine (1/colour) + haemoglobin. Rejected: it reads a
+   shine as part of the deficit and cost 2 to 4% of skin weight.
+3. **Chosen: haemoglobin deficit on light + melanin + haemoglobin, cut only where a lock reaches
+   the outline above the mouth.** Deficits beyond 2.5 robust sigmas start a lock at the outline's
+   edge (soft geometry under 0.9); the cut follows it through pixels beyond 1.25 sigmas and grows
+   to full at 2.5 (smoothstep). Two guards: a patch with no blood in the middle of the face
+   (concealer, a yellow light, a scar) never touches the edge and stays; and no lock starts below
+   the mouth, because at the jaw the outline meets the neck, whose skin carries less blood than
+   the cheeks (without this guard the neck lost up to 0.53 of its mask). Sigma has a floor of
+   0.015 so a very even face is not cut by its own noise.
+
+**Result** (mask, same faces; skin is everything more than 7 px from the hair, dark clothing left out):
+
+| Face | Hair core kept | Whole lock kept | Skin weight lost | Largest drop on skin |
+|---|---|---|---|---|
+| brown | 32% | 54% | 0.03% | 0.00 |
+| pale | 27% | 50% | 0.01% | 0.12 |
+| blonde | 1% | 7% | 0.10% | 0.20 |
+| platinum | 3% | 14% | 0.02% | 0.08 |
+| deeper | 41% | 58% | 0.01% | 0.03 |
+| forehead and nose shine | 33% | 56% | 0.01% | 0.00 (shine zone mask 0.852 before and after) |
+
+Tone 100 on the fringe (mean move on the hair inside the old mask): blonde 8.34 to 0.93 levels,
+platinum 7.39 to 1.22, brown 6.02 to 3.60; skin moves the same as before (7.7 to 8.0 levels).
+The live preview (`SkinField`) builds the same mask, so it follows.
+
+**Cost.** The cut runs on the outline's box only, on a grid a third of the blur's radius apart,
+with medians from at most 16 384 skin samples: the whole skin mask on the 740 x 824 staged face
+goes from 27 to 42 ms (best of 8 runs on the build machine); before the box and grid it was +58 ms.
+
+**Test.** `LightHairMaskTest`: on the sample face recoloured blonde and platinum the mask on the
+hair core inside the outline must stay under 0.08 (old code 0.78; now 0.03 and 0.02) and skin may
+lose at most 0.3% more than recolouring alone costs; a bloodless patch on the cheek must keep 99%
+of its mask (it keeps 100%; with the edge rule removed it fell to 0.91, so the test guards it).
+
+**Sheets.** `gate-1.24.0/portrait/light_hair_tone_{blonde,platinum,brown}.jpg` (original, Tone 100
+before, Tone 100 after) and `light_hair_masks.jpg` (face, old mask, new mask). The faces are the
+repository's sample with recoloured hair; no photo of his with light hair was available.
