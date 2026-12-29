@@ -38,6 +38,15 @@ and start-up benchmarks on every build that flag any build slower than the last.
   heap after the camera opened, over its level then: the memory a capture takes and gives back,
   which first-to-last growth misses and which is what ends in an out-of-memory kill on a phone)
   and `errors_and_crashes`.
+  **Native heap at rest** (supervisor, L13, Dec 29): the two native measures read their start and
+  end marks after two garbage collections with finalizers between them (a bitmap's pixels are
+  freed by its cleaner only then), as the median of 3 reads 100 ms apart. Read straight, the mark
+  caught whatever garbage still held native memory: on run 52511344545 the base build's own rounds
+  of `native_peak_over_start_mb` were 16.3, 17.9 and 24.0 MB, 39 % apart, so the measure could only
+  warn. No malloc trim: it gives free pages back to the system, which changes resident memory but
+  not the bytes in use that `Debug.getNativeHeapAllocatedSize` reports. The peak itself stays the
+  highest 100 ms sample, garbage included, because that is what an out-of-memory kill sees. The two
+  measures carry version d4 (the rest d3), so only they start again from the first build with it.
 - **What the emulator's numbers are for.** The emulator draws with SwiftShader, on the processor:
   its slider and merge times are several times the phone's and its GPU paths are not the phone's
   GPU. So they are used only to see a build get slower than another on the same machine, never as

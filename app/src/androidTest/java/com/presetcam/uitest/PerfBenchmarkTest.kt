@@ -127,8 +127,8 @@ class PerfBenchmarkTest {
             runCatching { scenario.close() }
         }
         write("java_heap_peak_mb", "MB", listOf(memory.javaPeakMb))
-        write("native_growth_mb", "MB", listOf(memory.nativeGrowthMb))
-        write("native_peak_over_start_mb", "MB", listOf(memory.nativePeakOverStartMb))
+        write("native_growth_mb", "MB", listOf(memory.nativeGrowthMb), NATIVE_VERSION)
+        write("native_peak_over_start_mb", "MB", listOf(memory.nativePeakOverStartMb), NATIVE_VERSION)
         assertTrue(problems.joinToString("; "), problems.isEmpty())
     }
 
@@ -228,10 +228,14 @@ class PerfBenchmarkTest {
             }
         }
 
-        /** The first mark sets the native starting point (camera open, before any photo); later ones the end. */
+        /**
+         * The first mark sets the native starting point (camera open, before any photo); later ones the end.
+         * Both are the native heap at rest (L13): base rounds 16.3 / 17.9 / 24.0 MB apart on one build
+         * (run 52511344545) came from garbage still holding native memory when the mark was read.
+         */
         fun mark() {
             sample()
-            val native = Debug.getNativeHeapAllocatedSize()
+            val native = settledNative()
             if (nativeFirst < 0) {
                 nativeFirst = native
                 nativePeak = native
@@ -247,6 +251,26 @@ class PerfBenchmarkTest {
             sample()
         }
 
+        /**
+         * The native heap in use after two garbage collections with finalizers between them (a bitmap's
+         * pixels and other native buffers are freed by their cleaners only then), as the median of 3 reads
+         * 100 ms apart. No malloc trim: it returns free pages to the system and so changes the process's
+         * resident memory, not the bytes in use that getNativeHeapAllocatedSize reports.
+         */
+        private fun settledNative(): Long {
+            repeat(2) {
+                Runtime.getRuntime().gc()
+                System.runFinalization()
+            }
+            val reads = LongArray(SETTLED_READS)
+            for (i in reads.indices) {
+                if (i > 0) SystemClock.sleep(SETTLED_GAP_MS)
+                reads[i] = Debug.getNativeHeapAllocatedSize()
+            }
+            reads.sort()
+            return reads[reads.size / 2]
+        }
+
         private fun sample() {
             val rt = Runtime.getRuntime()
             val used = rt.totalMemory() - rt.freeMemory()
@@ -259,13 +283,15 @@ class PerfBenchmarkTest {
 
         private companion object {
             const val MB = 1024.0 * 1024.0
+            const val SETTLED_READS = 3
+            const val SETTLED_GAP_MS = 100L
         }
     }
 
     // ---------------------------------------------------------------- results
 
     /** One measure as compare_perf.py reads it: the median of [samples] and their spread. */
-    private fun write(name: String, unit: String, samples: List<Double>) {
+    private fun write(name: String, unit: String, samples: List<Double>, version: Int = VERSION) {
         require(samples.isNotEmpty()) { "no samples for $name" }
         val sorted = samples.sorted()
         val median = if (sorted.size % 2 == 1) sorted[sorted.size / 2] else (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2
@@ -274,7 +300,7 @@ class PerfBenchmarkTest {
         val json = String.format(
             Locale.US,
             "{\"name\":\"device.%s\",\"version\":\"d%d\",\"unit\":\"%s\",\"median\":%.3f,\"spread\":%.5f,\"samples\":[%s]}\n",
-            name, VERSION, unit, median, spread, list,
+            name, version, unit, median, spread, list,
         )
         File(out, "device.$name.json").writeText(json)
         Gallery.note("perf", String.format(Locale.US, "round %s: device.%s median %.1f %s, spread %.1f %% (%s)", round, name, median, unit, spread * 100, list))
@@ -322,6 +348,13 @@ class PerfBenchmarkTest {
         // 3: a garbage collection before each shot, 9 Smart shots, slider renders with the camera
         //    stopped, and the native peak over the start.
         const val VERSION = 3
+
+        /**
+         * The two native heap measures (version 4, L13): their start and end marks are the heap at rest,
+         * after collections, as the median of 3 reads. Only they start again from this build; the other
+         * device measures keep comparing with the base.
+         */
+        const val NATIVE_VERSION = 4
         const val PLAIN_PRESET = "builtin.daily"
         const val SMART_PRESET = "builtin.smart_photo"
         const val PLAIN_TRIES = 5
