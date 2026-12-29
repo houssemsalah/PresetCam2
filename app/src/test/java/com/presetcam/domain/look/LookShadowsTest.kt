@@ -60,6 +60,35 @@ class LookShadowsTest {
     }
 
     @Test
+    fun noLookDropsShadowsByMoreThanAThird() {
+        // Review R3 (1.24.0): Rich and Night tungsten took a dark grey of 24 levels to 12, and the S-curve
+        // behind them did the same to True tone, Cool, Bleach bypass and Mono red. The bar: a shadow value
+        // keeps at least 70% of its level (OKLab L near 0.2 is about 19 levels), and the darkest values
+        // keep 2-3 levels of their own instead of going to black.
+        Look.entries.filter { LookRecipes.of(it) != null }.forEach { look ->
+            listOf(12, 18, 24, 32, 48, 64).forEach { v ->
+                val o = graded(look, v, v, v)
+                val out = (0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2]) * 255.0
+                assertTrue("$look takes a grey of $v levels to %.1f".format(out), out >= 0.70 * v - 0.5)
+            }
+            val deepest = (0.2126 * graded(look, 4, 4, 4)[0] + 0.7152 * graded(look, 4, 4, 4)[1] + 0.0722 * graded(look, 4, 4, 4)[2]) * 255.0
+            assertTrue("$look takes 4 levels to %.1f".format(deepest), deepest >= 2.5)
+        }
+    }
+
+    @Test
+    fun softPastelOpensTheDarkestTonesBySixLevelsAtMost() {
+        // Review R4 (1.24.0): the darkest 1% of a night photo came out 11 levels lighter; a matte look
+        // should lift them about 6, as Lightroom's matte profiles do, and keep its airy mid-tones.
+        listOf(0, 4, 8, 12, 16).forEach { v ->
+            val lift = graded(Look.SOFT_PASTEL, v, v, v).average() * 255.0 - v
+            assertTrue("Soft pastel lifts $v levels by %.1f".format(lift), lift <= 6.5)
+        }
+        val mid = graded(Look.SOFT_PASTEL, 64, 64, 64).average() * 255.0 - 64
+        assertTrue("Soft pastel lifts a 64-level shadow by only %.1f".format(mid), mid >= 8.0)
+    }
+
+    @Test
     fun brightAndPastelKeepARealBlack() {
         val black = { look: Look -> graded(look, 0, 0, 0).max() * 255f }
         assertTrue("Bright & airy black ${black(Look.BRIGHT)}", black(Look.BRIGHT) <= 4f)

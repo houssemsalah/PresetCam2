@@ -83,3 +83,61 @@ nudged fresh, blues and purples calmed (they read cold on a plate). All look pai
 `/mnt/project-files/presetcam/gate-1.24.0/looks/` (his photos stay out of the repo): Golden and Bright on PRE-SHOT-20,
 Rich on PRE-SHOT-23, Night tungsten on PRE-SHOT-50, Bright and Soft pastel on PRE-SHOT-04, Fresh food and Mono red on
 the coffee sample, Mono red on chelsea, Vivid pop on astronaut. All rendered through the 8-bit 33-point LUT the GPU reads.
+
+## Revision after review (1.24.0): R3 shadows and R4 Soft pastel
+
+Both reviewers sent R3 and Soft pastel back. The image reviewer measured dark blue shadows on his photo
+PRE-SHOT-23 at 0.52 of the original under Rich and 0.61 under Night tungsten, and the mean of the darks
+halved (24 levels to 12). The supervisor's bar: a shadow at OKLab L about 0.2 drops by at most 30%, and
+the darkest 1% keeps 2-3 levels of its own.
+
+**Root cause, from data.** The first fix only touched the blue band; the darks were crushed by the tone
+curve itself. The S-curve helper `s()` had a single toe point at a quarter of white
+(`0.25 -> 0.25 - 0.105 * contrast`), and the monotone curve from black to that point was almost a straight
+line of slope 0.58. Every shadow value came out at about half its level, whatever its colour. Measured
+through the 8-bit LUT, a neutral grey of 24 levels came out at 12 under Rich and Bleach bypass, 13 under
+Night tungsten (its own curve had the same shape) and Mono red, and 14 under Cool and True tone. True tone
+is Smart Auto's everyday look and Mono red is the front-camera black and white of IQ11, so the same fault
+reached far more photos than the two looks the review named.
+
+**Options.**
+1. Lift the toe point of Rich and Night tungsten only. Leaves the same crush in True tone, Cool, Bleach
+   bypass and Mono red, and the next look built with `s()` repeats it. Rejected.
+2. Darken shadows by a power curve around mid-grey. Still drops the deepest values the most (a power
+   curve always does near black): 47% at 4 levels for the contrast Rich needs. Rejected.
+3. **Proportional toe (chosen).** Below a quarter of white an S-curve now keeps a fixed share of each
+   value (`toeKeep = 1 - 0.27 * contrast`, 0.73 at full contrast), so a dark area keeps its own internal
+   contrast and detail; the contrast of the look is built between the quarter point and the shoulder.
+   Night tungsten uses the same toe at 0.74. A dark area is still clearly deeper, as these looks promise.
+
+**Soft pastel.** Its toe now starts at 5 levels (was 11) and lifts the darkest values by 5-6 levels, then
+opens to +14 at a quarter, so it stays matte and airy in the mid-tones.
+
+**Keeping the looks distinct.** The crushed shadows were part of how far some looks sat from Natural.
+Rich's mid-grey moved 0.45 to 0.44, Cool's contrast 0.75 to 0.9, Bleach bypass's mid-grey 0.48 to 0.44 (its
+promise is hard contrast), and True tone's blue band from -0.02 to -0.01 (its warm white balance already
+darkens blues). Every look still differs from every other by more than ΔE 3 and the set averages 7.0.
+True tone measures 4.1 from Natural on its own colours: it cleared the old 5.0 bar by 0.02 only because
+of the crush. I kept its colours natural, since it is the everyday Smart Auto look, and gave the Natural
+group its own bar of 4.0 in `LookLutTest`, with the reason written there. Pushing its hues and saturation
+far enough to reach 5.0 again would make every Smart Auto photo more stylised.
+
+**Result, his photos (mean of pixels at 60 levels or less in the original).**
+
+| Photo, look | Original | 1.24.0 first fix | Now | Darkest 1%: original / first fix / now | Dark blues kept |
+|---|---|---|---|---|---|
+| PRE-SHOT-23, Rich | 34.7 | 17.4 | 23.8 | 8.9 / 4.8 / 6.5 | 0.45 -> 0.64 |
+| PRE-SHOT-50, Night tungsten | 32.0 | 16.8 | 22.4 | 17.8 / 9.3 / 12.6 | 0.52 -> 0.67 |
+| PRE-SHOT-23, Cool | 34.7 | 20.7 | 24.7 | 8.9 / 5.6 / 6.7 | 0.57 -> 0.67 |
+| PRE-SHOT-14, True tone | 33.0 | 19.5 | 26.1 | 12.3 / 9.2 / 11.6 | 0.57 -> 0.76 |
+| PRE-SHOT-20, True tone | 35.2 | 20.8 | 28.2 | 15.6 / 10.6 / 14.1 | 0.52 -> 0.71 |
+| PRE-SHOT-39, Mono red | 24.9 | 14.0 | 18.6 | 5.3 / 3.4 / 4.3 | - |
+| PRE-SHOT-04, Soft pastel | 32.5 | 46.0 | 41.6 | 11.3 / 22.3 / 15.4 (+4.1) | - |
+
+Neutral greys through the LUT: Rich 24 -> 18 (was 12), 48 -> 35 (was 25); every look keeps at least 70% of
+any shadow level from 12 to 64, and 4 levels stay at 3. On all 50 of his photos, OKLab L kept in the darks
+(luma 0.03-0.35): Rich 0.83 for neutrals and 0.81 for blues (was 0.74 / 0.73), Night tungsten 0.83 / 0.81.
+
+Tests: `LookShadowsTest.noLookDropsShadowsByMoreThanAThird` and
+`softPastelOpensTheDarkestTonesBySixLevelsAtMost` fail on the previous commit (Rich takes 24 levels to 12;
+Soft pastel lifts black by 10). Before and after: `gate-1.24.0/looks/shadows_*.jpg` (original, first fix, now).

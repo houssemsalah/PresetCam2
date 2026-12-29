@@ -80,19 +80,37 @@ object LookRecipes {
 
     private fun p(vararg xy: Float): List<Pair<Float, Float>> = (xy.indices step 2).map { xy[it] to xy[it + 1] }
 
-    /** Film S-curve with a toe and shoulder; [contrast] 0..1, [mid] is where mid-grey lands. */
+    /**
+     * Film S-curve with a toe and shoulder; [contrast] 0..1, [mid] is where mid-grey lands.
+     *
+     * The shadows below a quarter of white are darkened in proportion ([toeKeep] of each value, at
+     * least 0.73), so a dark area keeps its own detail and the contrast is built in the mid-tones.
+     * Until 1.24.0 the toe was one point at a quarter, which left every darker value at about half
+     * its level (24 levels came out at 12 under Rich).
+     */
     private fun s(contrast: Float, black: Float = 0f, white: Float = 1f, mid: Float = 0.5f): List<Pair<Float, Float>> {
-        val q1 = 0.25f - 0.25f * contrast * 0.42f
+        val keep = toeKeep(contrast)
         val q3 = 0.75f + 0.25f * contrast * 0.30f
         val range = white - black
-        return listOf(0f to black, 0.25f to black + range * q1, 0.5f to black + range * mid, 0.75f to black + range * q3, 1f to white)
+        return toe(keep, black, range) + listOf(0.5f to black + range * mid, 0.75f to black + range * q3, 1f to white)
     }
+
+    /** Share of a shadow value an S-curve of [contrast] keeps: 1 at no contrast, 0.73 at full. */
+    private fun toeKeep(contrast: Float): Float = 1f - TOE_DROP * contrast.coerceIn(0f, 1f)
+
+    /** Proportional shadow points up to a quarter of white: each input keeps [keep] of itself. */
+    private fun toe(keep: Float, black: Float = 0f, range: Float = 1f): List<Pair<Float, Float>> =
+        TOE_XS.map { x -> x to black + range * x * keep }
+
+    /** The most an S-curve darkens a shadow value (27%, so even a curve that also lowers white stays inside the review bar of 30%). */
+    private const val TOE_DROP = 0.27f
+    private val TOE_XS = listOf(0f, 0.06f, 0.14f, 0.25f)
 
     private val REC709 = floatArrayOf(LookColor.LUMA_R, LookColor.LUMA_G, LookColor.LUMA_B)
 
     private val recipes: Map<Look, LookRecipe> = mapOf(
         Look.RICH to LookRecipe(
-            curve = s(1.0f, 0f, 1f, 0.45f), chromaFollow = 0.8f, saturation = 1.2f, vibrance = 0.15f, temp = 0.06f,
+            curve = s(1.0f, 0f, 1f, 0.44f), chromaFollow = 0.8f, saturation = 1.2f, vibrance = 0.15f, temp = 0.06f,
             hue = b(0f, -2f, -6f, 6f, 4f, -4f, 0f, 0f),
             bandSaturation = b(0.12f, 0.04f, 0.05f, 0.1f, 0.12f, 0.18f, 0.05f, 0.05f),
             bandLuminance = b(0f, 0f, 0f, -0.02f, -0.02f, -0.02f, 0f, 0f),
@@ -113,7 +131,7 @@ object LookRecipes {
             shadowHue = 215f, shadowAmount = 0.016f, highlightHue = 65f, highlightAmount = 0.034f, grain = 0.12f,
         ),
         Look.COOL to LookRecipe(
-            temp = -0.62f, tint = 0.05f, curve = s(0.75f, 0f, 1f, 0.5f), saturation = 1.02f,
+            temp = -0.62f, tint = 0.05f, curve = s(0.9f, 0f, 1f, 0.49f), saturation = 1.02f,
             hue = b(0f, 0f, 4f, 14f, 0f, -6f, 0f, 0f),
             bandSaturation = b(-0.05f, -0.1f, -0.2f, -0.1f, 0.12f, 0.2f, 0f, 0f),
             bandLuminance = b(0f, 0f, 0f, 0f, 0f, -0.02f, 0f, 0f),
@@ -133,7 +151,7 @@ object LookRecipes {
             shadowHue = 210f, shadowAmount = 0.03f, highlightHue = 62f, highlightAmount = 0.042f, balance = 0.1f,
         ),
         Look.NIGHT_TUNGSTEN to LookRecipe(
-            temp = -0.56f, tint = 0.04f, curve = p(0f, 0f, 0.25f, 0.15f, 0.5f, 0.43f, 0.75f, 0.76f, 1f, 0.99f), saturation = 1.06f,
+            temp = -0.56f, tint = 0.04f, curve = toe(0.74f) + p(0.5f, 0.43f, 0.75f, 0.76f, 1f, 0.99f), saturation = 1.06f,
             hue = b(0f, -6f, -10f, 30f, 6f, -6f, -10f, 0f),
             bandSaturation = b(0.1f, 0.25f, 0.2f, -0.3f, 0.1f, 0.2f, 0f, 0f),
             bandLuminance = b(0f, 0.03f, 0.03f, -0.03f, 0f, -0.03f, 0f, 0f),
@@ -159,7 +177,7 @@ object LookRecipes {
             bandLuminance = b(0.01f, 0.05f, 0.06f, 0.01f, 0f, -0.01f, 0f, 0f),
         ),
         Look.SOFT_PASTEL to LookRecipe(
-            curve = p(0f, 0.045f, 0.12f, 0.165f, 0.25f, 0.315f, 0.5f, 0.58f, 0.78f, 0.84f, 1f, 0.95f), saturation = 0.78f, chromaFollow = 0.4f, tint = 0.06f,
+            curve = p(0f, 0.02f, 0.06f, 0.077f, 0.12f, 0.152f, 0.25f, 0.305f, 0.5f, 0.58f, 0.78f, 0.84f, 1f, 0.95f), saturation = 0.78f, chromaFollow = 0.4f, tint = 0.06f,
             hue = b(0f, 4f, -8f, 22f, 4f, -10f, 0f, 0f),
             bandSaturation = b(-0.05f, -0.05f, -0.15f, -0.25f, -0.05f, -0.1f, 0.05f, 0.1f),
             bandLuminance = b(0f, 0.03f, 0.04f, 0.05f, 0.04f, 0.05f, 0.03f, 0.03f),
@@ -173,7 +191,7 @@ object LookRecipes {
             shadowHue = 215f, shadowAmount = 0.042f, highlightHue = 45f, highlightAmount = 0.04f, grain = 0.14f,
         ),
         Look.BLEACH_BYPASS to LookRecipe(
-            curve = s(1.0f, 0f, 0.97f, 0.48f), saturation = 0.5f, chromaFollow = 0.2f,
+            curve = s(1.0f, 0f, 0.97f, 0.44f), saturation = 0.5f, chromaFollow = 0.2f,
             shadowHue = 230f, shadowAmount = 0.012f, highlightHue = 90f, highlightAmount = 0.004f, grain = 0.1f, skin = 0.6f,
         ),
         // Red-filter black and white built as a colour filter on luminance, the way Lightroom's and
@@ -192,10 +210,10 @@ object LookRecipes {
             bandLuminance = b(0f, 0f, 0.02f, 0f, 0f, -0.04f, 0f, 0f),
         ),
         Look.TRUE_TONE to LookRecipe(
-            temp = 0.36f, tint = 0.04f, curve = s(1.0f, 0.012f, 0.99f, 0.48f), saturation = 1.15f, vibrance = 0.12f, chromaFollow = 0.7f,
+            temp = 0.36f, tint = 0.04f, curve = toe(0.73f, 0.012f, 0.978f) + p(0.5f, 0.47f, 0.75f, 0.85f, 1f, 0.99f), saturation = 1.15f, vibrance = 0.12f, chromaFollow = 0.7f,
             hue = b(3f, 0f, -8f, -14f, -6f, -6f, 0f, 0f),
             bandSaturation = b(0.08f, 0.06f, 0.08f, -0.06f, 0f, 0.08f, 0f, 0f),
-            bandLuminance = b(0f, 0.01f, 0.01f, -0.02f, 0f, -0.02f, 0f, 0f),
+            bandLuminance = b(0f, 0.01f, 0.01f, -0.02f, 0f, -0.01f, 0f, 0f),
             highlightHue = 70f, highlightAmount = 0.012f, shadowHue = 230f, shadowAmount = 0.008f,
         ),
         Look.SOFT_GLOW to LookRecipe(
