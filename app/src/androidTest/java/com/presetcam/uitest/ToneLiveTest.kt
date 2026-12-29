@@ -9,17 +9,20 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.presetcam.domain.GradeParams
 import com.presetcam.domain.image.Plane
 import com.presetcam.domain.image.Raster
+import com.presetcam.domain.retouch.FaceAxes
 import com.presetcam.domain.retouch.FaceContours
 import com.presetcam.domain.retouch.Pt
 import com.presetcam.domain.retouch.RetouchEngine
 import com.presetcam.domain.retouch.RetouchSettings
 import com.presetcam.domain.retouch.RgbImage
+import com.presetcam.domain.retouch.SkinField
 import com.presetcam.domain.retouch.SkinPigment
 import com.presetcam.domain.selftest.FaceStage
 import com.presetcam.domain.selftest.Picture
 import com.presetcam.processing.EglCore
 import com.presetcam.processing.FilterProgram
 import com.presetcam.processing.LiveFace
+import com.presetcam.processing.LiveSkin
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,6 +42,12 @@ import kotlin.math.sqrt
  * the tool on the flawed face against the tool on the clean face, as a share of the flaw. Checked:
  * the share the viewfinder takes out is close to the saved photo's, the colours on the skin
  * agree, the lips keep their colour, and no grain is added. Before and after go to the gallery.
+ *
+ * Since the supervisor's changes on T4 the viewfinder reads Tone's skin field (SkinField),
+ * measured as the viewfinder measures it: on the frame read back at the detector's size, with the
+ * face's outline. A paler face is checked too: the old per-pixel skin test left the band above its brows
+ * out, so the preview there was 0.27 L darker than the saved photo. The old per-pixel path
+ * stays for a face with no outline yet, and is checked on its old limits.
  */
 @RunWith(AndroidJUnit4::class)
 class ToneLiveTest {
@@ -82,9 +91,10 @@ class ToneLiveTest {
         }
     }
 
-    /** The face, deepened (or paled, below 0) by melanin over the skin, with spots and red patches planted. */
-    private fun stage(deepen: Float): Stage {
+    /** The face, deepened (or paled, below 0) by melanin over the skin and lit by [exposure], with spots and red patches planted. */
+    private fun stage(deepen: Float, exposure: Float = 1f): Stage {
         val clean = image(picture())
+        if (exposure != 1f) for (c in 0..2) for (i in 0 until clean.width * clean.height) clean.channels[c].values[i] *= exposure
         if (deepen != 0f) {
             val m = RetouchEngine.skinMask(clean, face, contours, contours.faceWidth)
             for (i in 0 until clean.width * clean.height) {
@@ -133,8 +143,37 @@ class ToneLiveTest {
         enabled = true, smoothing = 0, texture = 70, blemishes = 0, evenTone = tone, underEye = 0, eyes = 0, teeth = 0,
     )
 
-    /** The viewfinder shader on [im], with the face where the photo's outlines put it. */
-    private fun live(im: RgbImage, tone: Int): RgbImage {
+    /**
+     * Tone's skin field for [im], as the viewfinder measures it: the picture read back at the
+     * detector's size (here a box average, as the GPU's linear read at a whole-number fraction), the
+     * outline in that frame's pixels, and the face's frame from the eyes and mouth the shader gets.
+     */
+    private fun skinFor(im: RgbImage, tone: Int): LiveSkin? {
+        if (tone <= 0) return null
+        val k = max(1, Math.round(im.height / 384f))
+        val w = im.width / k
+        val h = im.height / k
+        val rgba = ByteArray(w * h * 4)
+        for (y in 0 until h) for (x in 0 until w) {
+            for (c in 0..2) {
+                var sum = 0f
+                for (dy in 0 until k) for (dx in 0 until k) sum += im.channels[c].values[(y * k + dy) * im.width + x * k + dx]
+                rgba[(y * w + x) * 4 + c] = Math.round(sum / (k * k) * 255f).coerceIn(0, 255).toByte()
+            }
+            rgba[(y * w + x) * 4 + 3] = -1
+        }
+        val small = face.scaled(1f / k).translated(0.5f / k - 0.5f, 0.5f / k - 0.5f)
+        // As the viewfinder: a point the shader gets at q is pixel q * h of the small frame, and
+        // the pixel drawn there is half a pixel in.
+        fun px(p: Pt) = Pt(p.x / k - 0.5f, p.y / k - 0.5f)
+        val axes = FaceAxes.of(px(contours.leftEyeCenter), px(contours.rightEyeCenter), px(FaceContours.centroid(contours.lipsPolygon()))) ?: return null
+        val field = SkinField.measure(rgba, w, h, small, axes, tone / 100f) ?: return null
+        val bytes = field.pack()
+        return LiveSkin(field, ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { position(0) })
+    }
+
+    /** The viewfinder shader on [im], with the face where the photo's outlines put it, with Tone's skin field or ([withField] false) without. */
+    private fun live(im: RgbImage, tone: Int, withField: Boolean = true): RgbImage {
         val w = im.width
         val h = im.height
         val source = bitmap(im)
@@ -158,7 +197,9 @@ class ToneLiveTest {
             // Bitmap (x, y) is output (x / w, y / h) here: row 0 is texture row 0 and is read back first.
             fun pt(p: Pt) = Pt(p.x / w * aspect, p.y / h)
             val mouth = FaceContours.centroid(contours.lipsPolygon())
-            val liveFace = LiveFace(1f, aspect, pt(contours.leftEyeCenter), pt(contours.rightEyeCenter), pt(mouth))
+            val skin = if (withField) skinFor(im, tone) else null
+            if (withField && tone > 0) check(skin != null) { "no skin field on the test face" }
+            val liveFace = LiveFace(1f, aspect, pt(contours.leftEyeCenter), pt(contours.rightEyeCenter), pt(mouth), skin)
             val grade = GradeParams.IDENTITY.copy(face = settings(tone).previewFace)
             program.draw(input, identity, grade, 1f, w, h, face = liveFace)
             val pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
@@ -232,9 +273,18 @@ class ToneLiveTest {
     @Test
     fun viewfinderToneMatchesTheSavedPhoto() {
         val problems = mutableListOf<String>()
-        val cases = listOf(0f to listOf(25, 40, 100), 1.2f to listOf(40))
-        for ((deepen, tones) in cases) {
-            val s = stage(deepen)
+        // Name, melanin added (below 0 taken out), exposure, Tone settings, with the skin field.
+        data class Case(val name: String, val deepen: Float, val exposure: Float, val tones: List<Int>, val field: Boolean)
+        val cases = listOf(
+            Case("sample", 0f, 1f, listOf(25, 40, 100), true),
+            Case("deeper", 1.2f, 1f, listOf(40, 100), true),
+            Case("paler", -0.2f, 0.88f, listOf(40, 100), true),
+            Case("sample-no-outline", 0f, 1f, listOf(40), false),
+        )
+        for (case in cases) {
+            val deepen = case.deepen
+            val tones = case.tones
+            val s = stage(deepen, case.exposure)
             val w = s.clean.width
             val h = s.clean.height
             val skinPlane = RetouchEngine.skinMask(s.flawed, face, contours, contours.faceWidth)
@@ -249,16 +299,17 @@ class ToneLiveTest {
             val lips = BooleanArray(w * h) { lipsPlane.values[it] > 0.5f }
             val brown = blobMask(skin, w, s.brown)
             val red = blobMask(skin, w, s.red)
-            val name = if (deepen == 0f) "sample" else "deeper"
+            val name = case.name
             val flawedLab = oklab(s.flawed)
             val cleanLab = oklab(s.clean)
             val live0 = oklab(live(s.clean, 0))
+            val cleanGrain = grain(cleanLab, w, h, inner)
             Gallery.save("tone-live", "$name-flawed", bitmap(s.flawed))
             for (tone in tones) {
                 val savedF = saved(s.flawed, tone)
                 val savedC = saved(s.clean, tone)
-                val liveFImg = live(s.flawed, tone)
-                val liveCImg = live(s.clean, tone)
+                val liveFImg = live(s.flawed, tone, case.field)
+                val liveCImg = live(s.clean, tone, case.field)
                 Gallery.save("tone-live", "$name-tone$tone-saved", bitmap(savedF))
                 Gallery.save("tone-live", "$name-tone$tone-viewfinder", bitmap(liveFImg))
                 val sf = oklab(savedF)
@@ -272,26 +323,38 @@ class ToneLiveTest {
                 val redLive = gone(flawedLab, cleanLab, lf, lc, red)
                 val lipShift = mean(lips) { de(lc, live0, it) }
                 val grainRatio = grain(lc, w, h, inner) / max(1e-3f, grain(live0, w, h, inner))
+                val grainSaved = grain(sc, w, h, inner) / max(1e-3f, cleanGrain)
+                val lightness = mean(skin) { lf[0][it] - sf[0][it] }
                 Gallery.note(
                     "tone-live",
                     "- $name Tone $tone: viewfinder vs saved on skin dE ${"%.2f".format(gap)}; spots gone saved " +
                         "${"%.0f".format(brownSaved * 100)}% viewfinder ${"%.0f".format(brownLive * 100)}%; red gone saved " +
                         "${"%.0f".format(redSaved * 100)}% viewfinder ${"%.0f".format(redLive * 100)}%; lips moved dE " +
-                        "${"%.2f".format(lipShift)}; fine grain x${"%.3f".format(grainRatio)}",
+                        "${"%.2f".format(lipShift)}; fine grain x${"%.3f".format(grainRatio)} (saved x${"%.3f".format(grainSaved)}); " +
+                        "lightness ${"%+.2f".format(lightness)}",
                 )
-                // The old viewfinder: 1.34, 2.17 and 3.11 at 25, 40 and 100. Now 0.66, 1.07 and 1.41.
-                val gapLimit = when {
-                    tone <= 25 -> 1.0f
-                    tone <= 40 -> 1.5f
-                    else -> 1.9f
+                if (case.field) {
+                    // With the skin field. CPU GL harness on the shipped shader with the field the app's own
+                    // code measured: dE 0.17-0.28 on the sample, deeper and paler faces at 40 and 100,
+                    // spots and red within 3 points of the saved photo, lightness within 0.09, grain within
+                    // 4%. Without the field (1.24.0's first T4 build) the paler face was 0.67 off and 0.27
+                    // darker; before T4, 1.34, 2.17 and 3.11 on the sample face.
+                    if (gap > 0.5f) problems += "$name Tone $tone: viewfinder and saved photo differ by dE $gap on the skin (at most 0.5)"
+                    if (abs(brownLive - brownSaved) > 0.08f) problems += "$name Tone $tone: viewfinder takes out ${brownLive * 100}% of the spots, the saved photo ${brownSaved * 100}%"
+                    if (abs(redLive - redSaved) > 0.08f) problems += "$name Tone $tone: viewfinder takes out ${redLive * 100}% of the red, the saved photo ${redSaved * 100}%"
+                    if (abs(lightness) > 0.3f) problems += "$name Tone $tone: viewfinder skin is ${"%+.2f".format(lightness)} L off the saved photo"
+                    if (abs(grainRatio - grainSaved) > 0.06f) problems += "$name Tone $tone: fine grain x$grainRatio, the saved photo x$grainSaved"
+                } else {
+                    // The per-pixel path, for a face whose outline has not come yet: its old limits.
+                    val gapLimit = if (tone <= 25) 1.0f else if (tone <= 40) 1.5f else 1.9f
+                    if (gap > gapLimit) problems += "$name Tone $tone: viewfinder and saved photo differ by dE $gap on the skin (at most $gapLimit)"
+                    if (brownLive < brownSaved - 0.15f) problems += "$name Tone $tone: viewfinder takes out ${brownLive * 100}% of the spots, the saved photo ${brownSaved * 100}%"
+                    if (redLive < redSaved - 0.15f) problems += "$name Tone $tone: viewfinder takes out ${redLive * 100}% of the red, the saved photo ${redSaved * 100}%"
+                    if (brownLive > brownSaved + 0.15f || redLive > redSaved + 0.15f) problems += "$name Tone $tone: viewfinder takes out far more than the saved photo"
+                    if (abs(lightness) > 1.5f) problems += "$name Tone $tone: viewfinder skin is lighter or darker than the saved photo"
                 }
-                if (gap > gapLimit) problems += "$name Tone $tone: viewfinder and saved photo differ by dE $gap on the skin (at most $gapLimit)"
-                if (brownLive < brownSaved - 0.15f) problems += "$name Tone $tone: viewfinder takes out ${brownLive * 100}% of the spots, the saved photo ${brownSaved * 100}%"
-                if (redLive < redSaved - 0.15f) problems += "$name Tone $tone: viewfinder takes out ${redLive * 100}% of the red, the saved photo ${redSaved * 100}%"
-                if (brownLive > brownSaved + 0.15f || redLive > redSaved + 0.15f) problems += "$name Tone $tone: viewfinder takes out far more than the saved photo"
                 if (lipShift > 1.0f) problems += "$name Tone $tone: the lips moved by dE $lipShift"
                 if (grainRatio > 1.08f) problems += "$name Tone $tone: fine grain on the skin grew x$grainRatio"
-                if (abs(mean(skin) { lf[0][it] - sf[0][it] }) > 1.5f) problems += "$name Tone $tone: viewfinder skin is lighter or darker than the saved photo"
             }
         }
         Gallery.note("tone-live", if (problems.isEmpty()) "- ok" else problems.joinToString("\n") { "- FAIL: $it" })

@@ -14,6 +14,12 @@ import kotlin.math.sqrt
  * never moves a pixel, so the face's shape, proportions and features stay exactly as shot.
  */
 object FaceTone {
+    /** The redness step's two scales for a face [faceWidth] pixels wide: the patch blur and the field it is judged against. */
+    internal fun rednessRadii(faceWidth: Float): Pair<Int, Int> {
+        val small = max(2, (faceWidth / 60f).roundToInt())
+        return small to max(small + 1, (faceWidth * REDNESS_REACH).roundToInt())
+    }
+
     /**
      * Calms red patches (cheeks, nose, irritation): the extra blood in each patch, measured
      * against the skin around it ([SkinPigment]), is taken out, so the patch gets back the
@@ -25,8 +31,7 @@ object FaceTone {
     fun reduceRedness(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float, reference: Plane = skin) {
         if (amount <= 0f) return
         val a = amount.coerceIn(0f, 1f)
-        val small = max(2, (faceWidth / 60f).roundToInt())
-        val reach = max(small + 1, (faceWidth * REDNESS_REACH).roundToInt())
+        val (small, reach) = rednessRadii(faceWidth)
         // Extra blood in each patch against the face's smooth pigment field, and in broad rosy
         // zones against the face's typical tone, read in pigment terms so a shadow or the side
         // of the nose never counts as red.

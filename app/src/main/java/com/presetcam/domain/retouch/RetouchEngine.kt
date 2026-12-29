@@ -355,7 +355,19 @@ object RetouchEngine {
      * mode [skin] is the painted skin and [reference] the skin around it.
      */
     fun evenTone(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float, reference: Plane = skin) {
-        if (amount <= 0f) return
+        evenToneStages(image, skin, faceWidth, amount, reference)
+    }
+
+    /**
+     * What [evenTone] measured on the way, for the viewfinder (T4): the typical skin each blotch
+     * was judged against (ln RGB) and the zone colour (far blur of Cb and Cr after the melanin
+     * step) with its face mean, which the unify step moves toward.
+     */
+    internal class ToneStages(val typical: List<Plane>, val cbFar: Plane, val crFar: Plane, val meanCb: Float, val meanCr: Float)
+
+    /** [evenTone], returning what it measured; null when [amount] is off (nothing changes). */
+    internal fun evenToneStages(image: RgbImage, skin: Plane, faceWidth: Float, amount: Float, reference: Plane = skin): ToneStages? {
+        if (amount <= 0f) return null
         val a = amount.coerceIn(0f, 1f)
         val near = max(2, (faceWidth * EVEN_NEAR).roundToInt())
         val far = max(near + 1, (faceWidth * EVEN_FAR).roundToInt())
@@ -412,6 +424,7 @@ object RetouchEngine {
             ycc.cr.values[i] -= m * (fine * (ycc.cr.values[i] - crNear.values[i]) + unify * (crFar.values[i] - meanCr))
         }
         ycc.writeTo(image, skin)
+        return ToneStages(typical, cbFar, crFar, meanCb, meanCr)
     }
 
     private fun softLimit(v: Float, limit: Float): Float = limit * tanh(v / limit)

@@ -131,12 +131,99 @@ photo's, lips at most 1.0, fine noise at most x1.08, brightness bias within 1.5 
 share check fails on every case (0-3% against 34-77%). It needs adding to the device test list
 in `ui-tests.yml`, which this thread does not edit.
 
+## Supervisor's changes: the skin field (second round)
+
+The review asked for the preview to sit within about half a step of the saved photo on every
+skin, not 0.7-1.6. The first build's own data pointed at two causes, both proven in the harness:
+
+- **The mask.** On the paler face the band above the brows (yellower than the cheeks, and on this
+  face reaching into the light fringe) was cut by the shader's hue test for hair and its hairline
+  gate: the live gate kept 0.17-0.35 there where the saved mask keeps 0.80, so the preview stayed
+  0.27 L darker. The melanin take itself matched the saved photo to 0.002 there.
+- **The baseline.** The typical skin a blotch is judged against, estimated from 16 ring taps and
+  nine face points, sat 0.025 (ln) browner than the saved photo's masked blur.
+
+Swapping the saved photo's own skin mask into the live shader (harness only) closed the gap to
+0.17-0.27 on all four faces with lightness within 0.05. The question was how to get that mask,
+and the saved photo's baseline, into a 30 fps preview.
+
+**A. Approximate the saved mask in the shader** (a wider oval, a luma-relative hair test). Tried
+in five variants: the best left the paler face at 0.44-0.67, because the saved mask is built from
+whole-face statistics (median skin luma, a feathered polygon, roughness over fw/150) that one
+pixel's taps cannot see. Rejected.
+
+**B. The saved photo's Tone on the CPU every frame.** 200-250 ms on a full face. Rejected (lag).
+
+**C. A skin field measured by the saved photo's own code, a few times a second, read by the
+shader on the face's own frame (chosen).** While Tone is on, the live detector also returns the
+face's outline (ML Kit contour mode, a second detector used only then). The frame it read
+(384 px short side) goes with the outline to a background thread, which runs
+`RetouchEngine.skinMask` and the first stages of `evenTone` and `reduceRedness` (refactored to
+expose their planes, the saved output bit-exact unchanged) and samples five things onto a grid in
+eye-distance units around the eyes (136 x 192 cells, 3.4 x 4.8 eye distances): the mask, the
+typical skin, the redness field, and the zone colour. The grid rides on the steadied eye and
+mouth points, so between measurements the field stays on a moving face. Each measurement eases
+the kept field by 1 - exp(-dt / 250 ms) (`SkinFieldSmoother`); a new face, a Tone change or a
+gap starts it fresh. The field is packed as one RGBA8 texture, two 16-bit channels per texel
+(high and low byte, so the GPU's linear filter decodes to the linear mix), uploaded on unit 2
+when it changes. The shader's field path drops the 16 ring taps; the per-pixel path stays for a
+face with no outline yet or too small (under 40 px across the frame).
+
+Why C over B-at-a-lower-rate: the shader still corrects each pixel at full resolution and full
+frame rate, only the slow, smooth whole-face quantities come from the CPU, and those are exactly
+the ones a shader cannot measure.
+
+### How it was checked
+
+CPU GL harness, the shipped shader text, with the packed field the app's own code measured on the
+frame at detector size (`DumpField`), OKLab x100 on skin, viewfinder vs saved photo:
+
+| face | Tone | gap (first build) | gap (now) | brown live / saved | red live / saved | grain live / saved | lightness |
+|---|---|---|---|---|---|---|---|
+| sample | 40 | 1.09 | 0.21 | 56 / 56 | 72 / 72 | 0.907 / 0.940 | -0.00 |
+| sample | 100 | 1.49 | 0.26 | 71 / 70 | 76 / 77 | 0.889 / 0.926 | -0.00 |
+| deeper | 40 | 0.75 | 0.17 | 58 / 60 | 67 / 68 | 0.933 / 0.934 | +0.03 |
+| deeper | 100 | 1.15 | 0.19 | 73 / 75 | 78 / 78 | 0.919 / 0.921 | +0.04 |
+| paler | 40 | 1.15 | 0.22 | 33 / 36 | 76 / 75 | 0.910 / 0.941 | -0.07 |
+| paler | 100 | 1.57 | 0.28 | 46 / 49 | 72 / 72 | 0.891 / 0.929 | -0.09 |
+| paler, even edge | 100 | - | 0.28 | 49 / 51 | 71 / 70 | 0.898 / 0.937 | -0.08 |
+
+("Paler, even edge" spreads the complexion change past the mask's feather, so no darker band is
+left at the outline: the result is the same, so the paler face's gap is not a test artifact.)
+
+Flicker on a still face, 20 frames with fresh sensor noise (sigma 0.008) and 1.5 px landmark
+jitter, the points steadied by `FaceSteadier` as on the phone, Tone 100, change of the Tone
+correction from one frame to the next: per-pixel path p95 1.82, blotch-scale (15 px) p95 0.37,
+max 1.70, face mean 0.061; skin field p95 0.49, blotch-scale p95 0.10, max 0.26, face mean
+0.002. Without the steadier the field would flicker at 0.25 (the grid would follow raw jitter).
+
+Unit tests (`SkinFieldTest`): on the detector-size frame the field's mask is 0.015 off the saved
+mask on the full photo, the band above the brows is kept at 0.77 (saved 0.77; the old live gate
+0.17-0.35), the typical skin is within 0.004-0.006 ln and the zone colour within 0.0003; the
+packing decodes within half a 16-bit step and filters linearly; the smoother eases by 1 - 1/e in
+250 ms and restarts on a new face, setting or gap; a moved face gives the same field in its own
+frame; no field without an outline, with Tone off, or under 40 px. The saved photo's Tone output
+is bit-exact before and after the refactor on all four test faces.
+
+Device test (`ToneLiveTest`): the field measured as the viewfinder does, on the sample (25, 40,
+100), deeper and paler faces (40, 100): gap at most 0.5, each flaw's share within 8 points of the
+saved photo, lightness within 0.3, grain within 0.06 of the saved photo's change; the per-pixel
+path keeps its old limits. The first build fails the new limits on every case (gap 0.68-1.57).
+
+Measurement time on the desktop JVM: 80-160 ms per field (370 x 412 frame). On the phone it runs
+on a background thread at most every 120 ms; a slower phone just measures less often.
+
+Before and after: `gate-1.24.0/portrait/T4-skin-field-{sample,deeper,paler}.jpg` (flawed, saved,
+first T4 build, now, at 40 and 100) and `T4-skin-field-*-forehead-2x.jpg` (above the brows at 2x).
+
 ## What is left
 
-- Paler skin at Tone 100: the viewfinder takes out 37% of the brown and 59% of the red, the
-  saved photo 49% and 72%. The saved photo's mask has a wider fine-skin reach on pale skin than
-  the colour gates allow. At 25 and 40, where the presets sit, the gap is 3-8 points.
-- Deeper skin at Tone 100 adds 8% fine noise (x1.08) where the saved photo removes 8%. It comes
-  from the melanin step on dark pixels; at 40 it is +3%.
-- The face area comes from three points. A strongly turned head or a hand on the cheek has not
-  been measured; the phone run should include one. If it is off, option B is the next step.
+- On the phone only: the frame rate with Tone on (one and three faces), the contour detector's
+  time per frame, the field's measurement time and heat over a few minutes, and a turned head
+  (30-45 degrees) and a hand on the cheek. The field is per face for the largest face only, as
+  the live tools are.
+- A finding from this work, for the saved photo itself: its skin mask counts a light, smooth
+  fringe inside the face outline as skin (it tells hair from skin by darkness and roughness only),
+  so Tone evens a blonde fringe toward the skin colour. The live preview now shows the same.
+  Logged as its own item; a fix in the saved mask reaches the preview with no shader change.
+- Paler skin's brown share at 100 is 3 points under the saved photo's (46 vs 49).

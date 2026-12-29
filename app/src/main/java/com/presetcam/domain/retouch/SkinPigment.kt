@@ -149,7 +149,7 @@ internal object SkinPigment {
     }
 
     /** Median of [plane] over pixels where [weight] is at least half, from a sparse sample. */
-    private fun weightedMedian(plane: Plane, weight: Plane): Float {
+    internal fun weightedMedian(plane: Plane, weight: Plane): Float {
         val step = max(1, weight.size / MEDIAN_SAMPLES)
         val values = ArrayList<Float>()
         var i = 0

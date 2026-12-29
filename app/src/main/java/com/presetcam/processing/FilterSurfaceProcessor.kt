@@ -195,7 +195,7 @@ class FilterSurfaceProcessor(private val diagnostics: DiagnosticsLog) : SurfaceP
                 // The Portrait tools follow the face on the viewfinder only; photos are retouched in full.
                 val face = if (previewOnly && !settings.face.isOff) {
                     val finder = faces ?: ViewfinderFaces(handler).also { faces = it }
-                    finder.frame(gl, slot.texture, matrix, target.size.width, target.size.height)
+                    finder.frame(gl, slot.texture, matrix, target.size.width, target.size.height, settings.face.tone)
                 } else {
                     null
                 }
