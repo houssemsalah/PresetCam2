@@ -265,6 +265,117 @@ class NoiseOfTheMedians(Quiet):
         self.assertGreaterEqual(v.tolerance, 0.11)  # twice the 6 % gap between the base's rounds
 
 
+class NoisyButBounded(Quiet):
+    """L12 (supervisor, Dec 29): too noisy fails only when the upper bound of the slowdown passes the
+    start tolerance. Hub run 52479815859 (1c790f5 against afe83d4) failed two measures as too noisy that
+    were faster in both rounds; these are its own samples, from the perf-jvm and perf-device logs."""
+
+    SR = {  # jvm.super_resolution_2x, ms of the 9 timed runs: a busy machine gives a 160 and a 180-200 mode
+        "base1": [202.29319, 162.0058, 161.60504, 162.38421, 161.83156, 161.32472, 161.29257, 161.53253, 161.16345],
+        "this1": [160.18065, 159.60517, 167.43288, 159.61041, 160.65407, 167.8018, 159.80416, 159.93585, 165.66791],
+        "this2": [208.86401, 161.97167, 161.86474, 191.67605, 161.68823, 162.43896, 181.21381, 163.129, 160.68234],
+        "base2": [191.83518, 191.79241, 180.43238, 159.70757, 159.65068, 184.25099, 159.70744, 160.69892, 180.51198],
+    }
+    SLIDER = {  # device.slider_render_ms, 15 steps a round: the base's first round ran 4x slower than its second
+        "base1": [1572.31, 1570.86, 1579.58, 1622.57, 1589.50, 1596.09, 2064.92, 1621.19, 1587.33, 1612.26, 1595.23,
+                  1628.34, 1605.13, 1632.16, 1585.78],
+        "this1": [357.15, 356.10, 335.64, 350.79, 345.51, 343.54, 341.52, 399.73, 392.51, 355.06, 375.57, 386.50,
+                  379.81, 383.46, 363.22],
+        "this2": [374.51, 355.95, 351.03, 348.76, 360.65, 351.40, 341.97, 379.01, 359.18, 346.07, 406.91, 409.47,
+                  363.80, 374.99, 363.76],
+        "base2": [361.02, 391.96, 375.29, 365.14, 353.16, 346.83, 372.48, 359.58, 380.28, 377.73, 391.07, 351.95,
+                  382.93, 411.26, 358.08],
+    }
+
+    @staticmethod
+    def round(name: str, values: list[float], commit: str = "c") -> dict:
+        s = sorted(values)
+        med = statistics.median(s)
+        spread = (s[(len(s) * 3) // 4] - s[len(s) // 4]) / med
+        if name.startswith("jvm."):
+            m = {"name": name, "version": "c2.v1", "unit": "ratio", "median": med / 100.0, "median_ms": med,
+                 "spread": spread, "ms": values, "machine": "cpu A, 4 cores"}
+        else:
+            m = {"name": name, "version": "d2", "unit": "ms", "median": med, "spread": spread, "samples": values,
+                 "machine": "cpu A, 4 cores"}
+        return {"schema": cp.SCHEMA, "commit": commit, "branch": "b", "passed": True, "measures": {name: m}}
+
+    def rounds(self, name: str, data: dict[str, list[float]], slower: float = 1.0) -> list[dict]:
+        return [self.round(name, [x * slower for x in data["this1"]]), self.round(name, [x * slower for x in data["this2"]]),
+                self.round(name, data["base1"], "e" * 40), self.round(name, data["base2"])]
+
+    def judge(self, name: str, data: dict[str, list[float]], slower: float = 1.0) -> cp.Verdict:
+        this1, this2, base1, base2 = self.rounds(name, data, slower)
+        return {v.name: v for v in cp.judge(this1, [], this2, {}, base1, base2)}[name]
+
+    def test_the_two_faster_measures_of_run_52479815859_pass(self) -> None:
+        for name, data in (("jvm.super_resolution_2x", self.SR), ("device.slider_render_ms", self.SLIDER)):
+            v = self.judge(name, data)
+            self.assertEqual("ok", v.status, f"{name}: {v.note}")
+            self.assertIn("over twice its start tolerance", v.note)  # still named noisy in the report
+            self.assertIn("slower by at most", v.note)
+
+    def test_their_bounds_are_the_ones_measured(self) -> None:
+        # Super resolution: worst pair +6.2 % (the second, against a base round in its slow mode), under 8 %.
+        sr = cp.shift_upper(self.SR["this2"], self.SR["base2"]) / statistics.median(self.SR["base2"])
+        self.assertAlmostEqual(0.062, sr, places=3)
+        # Slider: worst pair +1.5 %, under 15 %; the pair against the slow base round is -77 % and cannot clear it.
+        sl = cp.shift_upper(self.SLIDER["this2"], self.SLIDER["base2"]) / statistics.median(self.SLIDER["base2"])
+        self.assertAlmostEqual(0.015, sl, places=3)
+
+    def test_a_real_slowdown_on_the_same_noisy_runs_still_fails(self) -> None:
+        # 10 % slower than the run's own samples: past super resolution's 8 %, so it may not clear.
+        v = self.judge("jvm.super_resolution_2x", self.SR, slower=1.10)
+        self.assertIn(v.status, ("slower", "noisy"), v.note)
+        # The slider's start tolerance is 15 %: 20 % slower than its real runs fails too.
+        v = self.judge("device.slider_render_ms", self.SLIDER, slower=1.20)
+        self.assertIn(v.status, ("slower", "noisy"), v.note)
+
+    def test_a_slow_round_of_this_build_is_never_cleared_by_a_slow_base_round(self) -> None:
+        # The base's slow first round must not hide this build's slow second round: each pair is bounded.
+        data = dict(self.SLIDER, this2=[x * 1.4 for x in self.SLIDER["this2"]])
+        self.assertIn(self.judge("device.slider_render_ms", data).status, ("slower", "noisy"))
+
+    def test_a_base_whose_rounds_disagree_is_flagged(self) -> None:
+        sr, sl = self.judge("jvm.super_resolution_2x", self.SR), self.judge("device.slider_render_ms", self.SLIDER)
+        self.assertGreater(sl.base_gap, 1.2)  # 1596 against 372 ms
+        self.assertGreater(sr.base_gap, 0.08)  # 161.6 against 180.4 ms, over its 8 %
+        self.assertIsNone(NoiseOfTheMedians().judge(*([NoiseOfTheMedians.THIS1] * 4)).base_gap)
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for i, data in enumerate(self.rounds("device.slider_render_ms", self.SLIDER)):
+                f = Path(d, f"{i}.json")
+                f.write_text(json.dumps(data))
+                paths.append(f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cp.compare(paths[0], None, paths[1], None, None, None, False, base_path=paths[2],
+                                  base_confirm_path=paths[3])
+            self.assertEqual(0, code)
+            self.assertIn("::warning title=Benchmark base unsteady::device.slider_render_ms", out.getvalue())
+            self.assertNotIn("::error", out.getvalue())
+
+    def test_too_few_runs_give_no_bound(self) -> None:
+        self.assertEqual(float("inf"), cp.shift_upper([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]))
+        self.assertIsNone(cp.shift_upper([1.0, 2.0], [1.0, 2.0, 3.0]))
+
+    def test_the_rank_law_is_exact(self) -> None:
+        import itertools
+        for m, n in ((3, 4), (5, 5), (4, 6)):
+            brute = [0] * (m * n + 1)
+            for first in itertools.combinations(range(m + n), m):
+                taken = set(first)
+                brute[sum(sum(1 for b in range(a) if b not in taken) for a in first)] += 1
+            self.assertEqual(brute, cp._mann_whitney_counts(m, n))
+        self.assertEqual(2, cp._upper_rank_cut(5, 5, 0.025))  # P(U <= 2) = 4/252, P(U <= 3) = 7/252
+
+    def test_the_fallback_is_one_sided_too(self) -> None:
+        # Earlier builds only (no base): noisy, but 30 % faster with 4 x 5 % noise is at most -10 %.
+        base = [perf({"jvm.noisy": (2.0, 0.05, 200.0)}) for _ in range(3)]
+        v = verdicts(perf({"jvm.noisy": (1.4, 0.05, 140.0)}), base)
+        self.assertEqual("ok", v["jvm.noisy"].status, v["jvm.noisy"].note)
+
+
 class ThirdPairAndRelease(Quiet):
     """L9: a third pair decides when the first two disagree; the last release has a fixed limit."""
 
