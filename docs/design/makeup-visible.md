@@ -151,3 +151,112 @@ small step at the lower lip's right inner corner is that traced outline cutting 
 the colour.
 
 Time on a 740 x 824 face: 110-290 ms on the desktop JVM for the whole Makeup step.
+
+## Lip edge, second round (image-quality review, Dec 29)
+
+The image-quality review measured the layer's lip edge at 2.7 px against the photo's 4.3 px and
+asked for the colour's edge to match the photo's own local lip edge, centred on it, with no hard
+line on the upper lip.
+
+### Root cause, measured
+
+On the gate faces at Rose 100 the old code's colour edge was 1.4-1.5 px (10-90%) on every edge,
+against the photo's own 6.5 px (upper lip) and 8-12 px (lower lip). Each step was measured on a
+soft test lip (`theColourEdgeIsAsSoftAsThePhotosOwnLipEdge`):
+
+1. A smoothstep on lip-likeness halved the edge's ramp.
+2. The outline's cover multiplied the matte inside the lip, so the inner half of a soft edge got
+   full colour at the outline.
+3. The colour was let past the outline by only 1-2 px, which cut the edge's outer tail.
+4. Each pixel was pulled to the shade, so the paler (more skin-like) edge pixels moved further than
+   the lip and the edge read harder than its matte.
+5. One lip colour for both lips: the upper lip of the gate face reads 1.2-1.4 against the median
+   (which the lower lip sets), so, clipped at 1, it took full colour 2 px before the photo's lip
+   did. That is the hard upper-lip line.
+6. Lightness in the matte: the shadow under the lower lip is darker skin, and it read as part lip,
+   carrying the colour about 3 px onto the chin.
+7. A noise floor taken as a percentile of the skin sample also counted the soft edge's tail and
+   any shading there (0.1 on the soft test lip) and cut the tail off.
+
+### Options
+
+(a) Blur the matte to the photo's measured edge width: one width for the whole mouth, and it
+blurs a hard edge as much as a soft one. (b) A learned lip matte: no model on the device for this
+and it would need its own tuning. (c) The photo's own blend as the matte: on a soft edge a pixel is
+part lip and part skin, so its share of the way from the skin's colour to the lip's is its matte,
+taken linearly, with nothing that steepens it. (c) wins, with these parts:
+
+- The share in a/L and b/L (scaled to the skin's L) instead of a and b: OKLab is a cube root of
+  light, so shade scales L, a and b alike and leaves the ratios alone. The shadow under the lip
+  reads as skin. Lightness counts only for a nude lip whose hue is close to the skin's.
+- Each lip against its own level: the median share of the upper lip and of the lower lip (split
+  midway between the inner outlines), softened so they meet at the corners, never under 0.6.
+- A 3x3 median of the share (sensor noise without widening the edge; a 3x3 mean widened a hard
+  edge by a pixel each side).
+- The skin's noise floor from the grain alone (the robust spread of each pixel less its 3x3
+  median, three of them), and the matte faded in from zero to twice the floor, not shifted.
+- Past the outline as far as half the photo's measured edge width plus the outline's error
+  (2 px), never into the mouth.
+- One colour offset per mouth (lip median to shade) scaled by the matte, so the colour's edge is
+  the matte's.
+
+Tried and dropped:
+
+- The share in linear light (projection): skin shadows read as lip (skin max 0.80).
+- Each lip's level as a local maximum: the gloss highlight and, across the mouth, the redder upper
+  lip set it and took a quarter of the colour off the lower lip (ΔE 7.6 against 9.1).
+- Unmixing each pixel in linear light as u x lip + v x skin: exact on a test blend and shade-proof
+  in theory, but on the gate faces it tinted the chin (ΔE 0.25-0.44), moved the lower edge 2.9 px
+  out and dropped the test lip to 85% with its centre 0.4 px off.
+- Taking the lip colour from the more lip-like half of the core: amplified the lip's texture to
+  1.56 (bar 1.3).
+
+### Results
+
+Soft test lip (blended in linear light, matte radius 1 and 2, outline true and 1.5 px off either
+way), colour 10-90 width against the photo's:
+
+| | old (cb7a8d3) | new |
+|---|---|---|
+| radius 1, photo 3.23 px | 0.76-1.03 px | 3.10-3.13 px |
+| radius 2, photo 5.35 px | 0.74-1.51 px | 4.39-4.92 px |
+| centre against the photo's | -0.81 to +0.41 px | -0.21 to +0.05 px |
+
+Gate faces at Rose 100 (traced outline, columns across the middle of the mouth), photo edge by
+OKLab a:
+
+| face, edge | photo | old | new | new centre |
+|---|---|---|---|---|
+| sample, upper | 6.45 px | 1.52 px | 6.54 px | +0.40 px |
+| sample, lower | 12.48 px | 1.48 px | 5.15 px | +1.51 px |
+| paler, upper | 6.57 px | 1.43 px | 4.12 px | -0.14 px |
+| paler, lower | 7.94 px | 1.50 px | 5.36 px | +1.19 px |
+
+The lower lip of the sample fades into the chin's own redness over 12 px; the colour follows the
+lip's part of that. The paler face's upper edge is the narrowest left: in a/L and b/L its own edge
+is about 5 px (its a profile is wider because the lip also darkens), and the colour is 4.1 px.
+
+Colour on the lips is kept: lower and upper lip core ΔE at Rose 100 is 8.7 / 10.1 (old 9.1 /
+10.0) on the sample and 8.1 / 10.1 (old 7.8 / 10.1) on the paler face. Skin just below the lip
+moves 0.01 and just above it 0.04-0.26.
+
+The deeper gate face is a fixture artefact for this measure: the deepened skin fades back to the
+original paler, pinker tone next to the lips (column x 320: 194/143/92 going to 215/170/135
+toward the lip), so that band reads as part lip, on the old code too (centres +4.0/+4.7 px).
+
+Time for the whole Makeup step on the 740 x 824 face: median 91 ms (old 75 ms), desktop JVM.
+
+Sheets: `gate-1.24.0/portrait/t2_lipedge_{t4,t4pale,t4deep}_3x.jpg` (photo, cb7a8d3 Rose 100,
+new 45, new 100) and `..._{upper,lower}_8x.jpg` (photo, old, new).
+
+Still to check: real ML Kit outlines from the next phone zip (the zip's Makeup case keeps only a
+324 x 160 picture and no outline).
+
+### Test
+
+`theColourEdgeIsAsSoftAsThePhotosOwnLipEdge`: a soft lip (drawn lips blurred twice, radius 1 and
+2, blended with the bare face in linear light), outline true and 1.5 px too wide and too narrow;
+the colour's 10-90 width must be 0.8-1.25x the photo's and its centre within 0.75 px. It fails on
+cb7a8d3 (0.74-1.51 px against 3.2-5.4 px) and passes on the new code. `MakeupFitTest` (8),
+`MakeupVisibleTest` (6) and `PortraitExtrasTest` (12) pass; the full suite runs 1681 tests with
+only the 7 known fixture failures.

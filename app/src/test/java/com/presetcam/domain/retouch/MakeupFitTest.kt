@@ -195,6 +195,68 @@ class MakeupFitTest {
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
 
+    /** Sub-pixel position where [p] crosses [level], or NaN. */
+    private fun crossing(p: List<Float>, level: Float): Float {
+        for (i in 0 until p.size - 1) {
+            val a = p[i] - level
+            val b = p[i + 1] - level
+            if (a == 0f) return i.toFloat()
+            if (a * b < 0f) return i + a / (a - b)
+        }
+        return Float.NaN
+    }
+
+    /**
+     * A real lip edge is soft (about 4 px from 90% lip to 10% on his photos). The colour layer
+     * must have that same softness, centred where the photo's edge is: a harder layer reads as a
+     * cut-out sticker (image review of cb7a8d3: layer 10-90% 2.7 px against the photo's 4.3).
+     */
+    @Test
+    fun theColourEdgeIsAsSoftAsThePhotosOwnLipEdge() {
+        val lip = floatArrayOf(170 / 255f, 100 / 255f, 95 / 255f)
+        val skin = floatArrayOf(0.78f, 0.58f, 0.46f)
+        // The lip colour everywhere, and the bare face, blended by the matte below.
+        val withLips = portrait(lipColour = lip, skin = lip)
+        val bare = portrait(lipColour = skin, skin = skin)
+        val drawn = Plane(SIZE, SIZE).also { val c = contours(); Raster.fillPolygon(it, c.upperLipTop + c.upperLipBottom.reversed(), 1f); Raster.fillPolygon(it, c.lowerLipTop + c.lowerLipBottom.reversed(), 1f) }
+        val problems = ArrayList<String>()
+        for (radius in listOf(1, 2)) {
+            // The lip blended into the skin by a soft matte, as a lens and the lip's own shape draw it.
+            val alpha = Raster.boxBlur(Raster.boxBlur(drawn, radius), radius)
+            val before = copy(withLips)
+            // Blended in linear light, as a lens blurs light.
+            fun mix(a: Float, p: Float, q: Float) = ColorMath.linearToSrgbExact(a * ColorMath.srgbToLinearExact(p) + (1f - a) * ColorMath.srgbToLinearExact(q))
+            for (i in 0 until SIZE * SIZE) {
+                val a = alpha.values[i]
+                before.r.values[i] = mix(a, withLips.r.values[i], bare.r.values[i])
+                before.g.values[i] = mix(a, withLips.g.values[i], bare.g.values[i])
+                before.b.values[i] = mix(a, withLips.b.values[i], bare.b.values[i])
+            }
+            for (grow in listOf(0f, 1.5f, -1.5f)) {
+                val after = copy(before)
+                Makeup.lips(after, outline(grow), FaceFrame(contours()), 1f, Makeup.Shade.ROSE)
+                val core = meanDe(before, after) { x, y -> x in 180..220 && y in 318..320 }
+                // The photo's own edge as the eye sees it: each pixel's colour distance from the bare
+                // skin, as a share of the lip core's.
+                val lipCoreFromSkin = meanDe(before, bare) { x, y -> x in 180..220 && y in 318..320 }
+                // Down the lower lip at x 196..204: the photo's matte and the layer's share of the core.
+                val photoW = ArrayList<Float>(); val layerW = ArrayList<Float>(); val shift = ArrayList<Float>()
+                for (x in 196..204) {
+                    val photo = (319..338).map { y -> de(before, bare, y * SIZE + x) / lipCoreFromSkin }
+                    val layer = (319..338).map { y -> de(before, after, y * SIZE + x) / core }
+                    photoW += crossing(photo, 0.1f) - crossing(photo, 0.9f)
+                    layerW += crossing(layer, 0.1f) - crossing(layer, 0.9f)
+                    shift += crossing(layer, 0.5f) - crossing(photo, 0.5f)
+                }
+                val pw = photoW.average().toFloat(); val lw = layerW.average().toFloat(); val sh = shift.average().toFloat()
+                println("matte radius $radius, outline $grow: photo 10-90 ${"%.2f".format(pw)} px, colour 10-90 ${"%.2f".format(lw)} px, centre ${"%+.2f".format(sh)} px")
+                if (lw.isNaN() || lw < 0.8f * pw || lw > 1.25f * pw) problems += "radius $radius outline $grow: colour edge ${"%.2f".format(lw)} px, photo ${"%.2f".format(pw)} px"
+                if (sh.isNaN() || kotlin.math.abs(sh) > 0.75f) problems += "radius $radius outline $grow: colour edge centred ${"%+.2f".format(sh)} px from the photo's"
+            }
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
     @Test
     fun anOpenMouthAndTeethInsideTheOutlineStayTheirColour() {
         val oval = PortraitFixture.ovalMask()

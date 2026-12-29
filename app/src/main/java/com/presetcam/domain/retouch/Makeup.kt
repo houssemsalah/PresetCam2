@@ -62,7 +62,7 @@ object Makeup {
         val lipWidth = lipBox.width
         if (lipWidth < 6f) return
         val band = max(2, (lipWidth * LIP_BAND).roundToInt())
-        val margin = 2 * band + 2
+        val margin = 2 * band + SKIN_GAP + 4
         val x0 = max(0, floor(lipBox.left).toInt() - margin)
         val y0 = max(0, floor(lipBox.top).toInt() - margin)
         val x1 = min(image.width - 1, ceil(lipBox.right).toInt() + margin)
@@ -74,8 +74,9 @@ object Makeup {
         val lips = Plane(w, h).also { Raster.fillPolygon(it, polygon.map { p -> p + shift }, 1f) }
         val mouth = Plane(w, h).also { Raster.fillPolygon(it, c.mouthPolygon().map { p -> p + shift }, 1f) }
         val core = Raster.minFilter(lips, band)
-        val reach = Raster.maxFilter(lips, band)
-        val ring = Raster.maxFilter(lips, 2 * band)
+        // Skin is sampled a little beyond the band, clear of a soft lip edge's tail.
+        val reach = Raster.maxFilter(lips, band + SKIN_GAP)
+        val ring = Raster.maxFilter(lips, 2 * band + SKIN_GAP + 2)
         val mouthWide = Raster.maxFilter(mouth, band)
         val n = w * h
         val lab = FloatArray(3 * n)
@@ -94,25 +95,65 @@ object Makeup {
             if (core.values[k] > 0f && mouthWide.values[k] <= 0f) { lipL += lab[3 * k]; lipA += lab[3 * k + 1]; lipB += lab[3 * k + 2] }
             else if (ring.values[k] > 0f && reach.values[k] <= 0f) { skinL += lab[3 * k]; skinA += lab[3 * k + 1]; skinB += lab[3 * k + 2] }
         }
+        // The lip colour itself from deeper inside where the lip is thick enough: a soft lip edge
+        // blends with skin for a few pixels past where the outline puts it, and those pixels in
+        // the reference dilute the lip colour, so the share reaches 1 early and the edge reads
+        // harder than the photo's.
+        val inner = Raster.minFilter(lips, 2 * band)
+        val dl = ArrayList<Float>(); val da = ArrayList<Float>(); val db = ArrayList<Float>()
+        for (k in 0 until n) if (inner.values[k] > 0f && mouthWide.values[k] <= 0f) { dl += lab[3 * k]; da += lab[3 * k + 1]; db += lab[3 * k + 2] }
+        if (dl.size >= MIN_RING_PIXELS) { lipL.clear(); lipA.clear(); lipB.clear(); lipL += dl; lipA += da; lipB += db }
         if (lipL.isEmpty()) for (k in 0 until n) if (lips.values[k] > 0f && mouth.values[k] <= 0f) { lipL += lab[3 * k]; lipA += lab[3 * k + 1]; lipB += lab[3 * k + 2] }
         if (lipL.isEmpty()) return
         val mL = median(lipL); val mA = median(lipA); val mB = median(lipB)
-        // Lip against skin: a/b and, at half weight, lightness. Too little difference (a nude lip
-        // on similar skin) and the outline alone draws the edge.
+        // Lip against skin: a/b and, only as far as the lip's colour alone is too close to the
+        // skin's (a nude lip), lightness at up to half weight. The shadow under the lower lip is
+        // darker skin, not lip: counting lightness on a red lip made that shadow read as lip and
+        // pushed the colour 3 px onto the chin. Too little difference of either kind and the
+        // outline alone draws the edge.
         val guided = skinL.size >= MIN_RING_PIXELS
-        val dL = if (guided) (mL - median(skinL)) * LIP_L_WEIGHT else 0f
-        val dA = if (guided) mA - median(skinA) else 0f
-        val dB = if (guided) mB - median(skinB) else 0f
+        val skL = if (guided) median(skinL) else mL
+        // Colour as a and b over lightness, scaled to the skin's lightness: OKLab is a cube root
+        // of light, so shade scales L, a and b alike and leaves a/L and b/L as they are. The
+        // shadow under the lower lip and the shading round a cheek then read as the skin they
+        // are, not as lip; on a and b themselves that shadow read as part lip and carried the
+        // colour 2 px onto the chin.
+        fun ratio(v: Float, l: Float) = v / max(l, LIP_MIN_L) * skL
+        val lipCa = median(ArrayList(lipA.indices.map { ratio(lipA[it], lipL[it]) })); val lipCb = median(ArrayList(lipB.indices.map { ratio(lipB[it], lipL[it]) }))
+        val skA = if (guided) median(ArrayList(skinA.indices.map { ratio(skinA[it], skinL[it]) })) else lipCa
+        val skB = if (guided) median(ArrayList(skinB.indices.map { ratio(skinB[it], skinL[it]) })) else lipCb
+        val chroma = kotlin.math.sqrt((lipCa - skA) * (lipCa - skA) + (lipCb - skB) * (lipCb - skB))
+        val lWeight = LIP_L_WEIGHT * (1f - chroma / LIP_CHROMA_ENOUGH).coerceIn(0f, 1f)
+        val dL = if (guided) (mL - skL) * lWeight else 0f
+        val dA = if (guided) lipCa - skA else 0f
+        val dB = if (guided) lipCb - skB else 0f
         val dd = dL * dL + dA * dA + dB * dB
         val useImage = guided && dd >= LIP_MIN_CONTRAST * LIP_MIN_CONTRAST
-        val sL = mL - dL / LIP_L_WEIGHT; val sA = mA - dA; val sB = mB - dB
         // The lip band between the outer and inner outlines, drawn with smooth (supersampled)
         // edges: a pixel the outline crosses takes the share of it inside, nothing outside it.
         val cover = smoothFill(w, h, polygon.map { p -> p + shift }, c.mouthPolygon().map { p -> p + shift })
         val inside = cover
-        // Just past the outline (a couple of pixels, landmarks are rarely closer) the image may
-        // carry a soft real lip edge on: lip-coloured pixels there take the colour, fading out.
-        val past = if (useImage) Raster.softBlur(cover, max(1, (lipWidth * LIP_PAST).roundToInt())) else null
+        // Past the outer outline the image may carry the lip's own soft edge on, as far as a soft
+        // real edge reaches (about 5 px on a 160 px mouth); never past the inner outline into the
+        // mouth, where blurred tooth edges and gums read as lip-coloured.
+        val mouthCover = smoothFill(w, h, c.mouthPolygon().map { p -> p + shift }, emptyList())
+        val outer = smoothFill(w, h, polygon.map { p -> p + shift } , emptyList()).also { o ->
+            for (k in 0 until n) o.values[k] = max(o.values[k], mouthCover.values[k]) }
+        // Each pixel's share of the way from the skin's colour to the lip's, on the same axes.
+        val sL = skL; val sA = skA; val sB = skB
+        val share = if (!useImage) null else FloatArray(n).also { t ->
+            for (k in 0 until n) if (ring.values[k] > 0f) {
+                val pl = (lab[3 * k] - sL) * lWeight; val pa = ratio(lab[3 * k + 1], lab[3 * k]) - sA; val pb = ratio(lab[3 * k + 2], lab[3 * k]) - sB
+                t[k] = (pl * dL + pa * dA + pb * dB) / dd
+            }
+        }
+        // How soft this photo's lip edge is, measured: the share's slope where it crosses the
+        // middle, as a 10-90% width. The colour may follow the edge past the outline by half that
+        // width plus the outline's own error, so a soft edge is not cut short and a hard one
+        // gets no room to spill.
+        val edgeWidth = share?.let { lipEdgeWidth(it, ring, w, h) }?.coerceIn(1f, lipWidth * LIP_EDGE_MAX) ?: 0f
+        val pastReach = max(2, ceil(0.5f * edgeWidth + LIP_OUTLINE_ERROR).toInt())
+        val past = if (share != null) Raster.softBlur(Raster.maxFilter(outer, pastReach), 1) else null
         // How deep into the lip band: near the outlines the image may still hold a pixel back (an
         // outline drawn too wide over skin, a dark open mouth); deep inside the whole lip takes it.
         val deep = Raster.softBlur(cover, band)
@@ -121,28 +162,75 @@ object Makeup {
         val targetA = shade.lipA * depthScale
         val targetB = shade.lipB * depthScale
         val k0 = min(1f, amount * LIP_STRENGTH)
+        val window = FloatArray(9)
+        // Below the skin's own noise reads as skin, so grain and pores around the mouth take no
+        // colour. The floor is measured per photo from the noise alone: the robust spread
+        // (1.4826 x the median absolute deviation) of the share's fine detail (each pixel less its
+        // 3x3 median) on the skin sample, scaled to what is left after the 3x3 median (0.42 of
+        // it), three of them. Taken from the share's level instead (a percentile, or the median
+        // plus a spread), the floor also counts the tail of a soft lip edge and any shading on
+        // the skin sample, and cuts that tail off: on a soft test lip it rose to 0.1 and the
+        // colour stopped 2 px short of the photo's own edge.
+        val floor = if (share == null) 0f else {
+            val v = ArrayList<Float>()
+            for (j in 0 until h) for (i in 0 until w) { val k = j * w + i; if (ring.values[k] > 0f && reach.values[k] <= 0f) v += share[k] - median3(share, ring, w, h, i, j, window) }
+            if (v.isEmpty()) 0f else {
+                val med = median(v)
+                val mad = median(ArrayList(v.map { kotlin.math.abs(it - med) }))
+                (3f * MEDIAN3_NOISE * 1.4826f * mad).coerceIn(0f, LIP_FLOOR_MAX)
+            }
+        }
+        // Each lip's own level: one mouth's lips differ (a redder upper lip, a lower lip lit
+        // paler), so a share against one median for both reached 1.4 on the upper lip and,
+        // clipped at 1, put full colour 2 px before the photo's own lip did and drew a hard line
+        // along the top. Each pixel's share is taken against the median share of its own lip
+        // (upper or lower of the line midway between the inner outlines), softened so the two
+        // meet smoothly at the corners, and never under LIP_LEVEL_MIN so a pale lip is not
+        // stretched to full. A local maximum instead let the gloss highlight, and across the
+        // mouth the redder upper lip, set the level and took a quarter of the colour off the
+        // lower lip.
+        val level = if (share == null) null else {
+            fun yAt(line: List<Pt>, x: Float): Float {
+                val sl = line.sortedBy { it.x }
+                if (x <= sl.first().x) return sl.first().y
+                for (q in 0 until sl.size - 1) if (x <= sl[q + 1].x) { val f = (x - sl[q].x) / max(1e-3f, sl[q + 1].x - sl[q].x); return sl[q].y + f * (sl[q + 1].y - sl[q].y) }
+                return sl.last().y
+            }
+            val isUpper = BooleanArray(n)
+            for (i in 0 until w) {
+                val x = (i + x0).toFloat()
+                val mid = 0.5f * (yAt(c.upperLipBottom, x) + yAt(c.lowerLipTop, x)) - y0
+                for (j in 0 until h) isUpper[j * w + i] = j < mid
+            }
+            val up = ArrayList<Float>(); val lo = ArrayList<Float>()
+            for (j in 0 until h) for (i in 0 until w) { val k = j * w + i; if (core.values[k] > 0f && mouthWide.values[k] <= 0f) (if (isUpper[k]) up else lo) += median3(share, ring, w, h, i, j, window) }
+            val all = ArrayList(up + lo)
+            val both = if (all.isEmpty()) 1f else median(all)
+            val lu = max(LIP_LEVEL_MIN, if (up.size >= MIN_RING_PIXELS) median(up) else both)
+            val ll = max(LIP_LEVEL_MIN, if (lo.size >= MIN_RING_PIXELS) median(lo) else both)
+            Raster.softBlur(Plane(w, h).also { l -> for (k in 0 until n) l.values[k] = if (isUpper[k]) lu else ll }, band)
+        }
         for (j in 0 until h) for (i in 0 until w) {
             val k = j * w + i
             val m0 = inside.values[k]
             if (m0 <= 0f && (past == null || past.values[k] <= 0f || ring.values[k] <= 0f)) continue
-            val m = if (past == null) m0 else {
-                // Lip-likeness on a 3x3 mean, so sensor noise does not speckle the edge: how far the
-                // pixel lies from the skin toward this lip's colour.
-                var l = 0f; var a = 0f; var b = 0f; var cnt = 0
-                for (dy in -1..1) for (dx in -1..1) {
-                    val yy = j + dy; val xx = i + dx
-                    if (yy < 0 || yy >= h || xx < 0 || xx >= w) continue
-                    val q = yy * w + xx
-                    if (ring.values[q] <= 0f) continue
-                    l += lab[3 * q]; a += lab[3 * q + 1]; b += lab[3 * q + 2]; cnt++
-                }
-                val pl = (l / cnt - sL) * LIP_L_WEIGHT; val pa = a / cnt - sA; val pb = b / cnt - sB
-                val t = (pl * dL + pa * dA + pb * dB) / dd
-                val like = Raster.smoothstep(LIP_LIKE_LOW, LIP_LIKE_HIGH, t)
+            val m = if (past == null || share == null) m0 else {
+                // Lip-likeness as the 3x3 median, so sensor noise does not speckle the edge: a median
+                // leaves a straight edge's own profile, hard or soft, exactly where it is (a 3x3
+                // mean widened a hard edge by a pixel each side).
+                val t = median3(share, ring, w, h, i, j, window)
+                // A pixel on a soft lip edge is a blend of skin and lip, so this share is its own
+                // matte; taken linearly it gives the colour the photo's own edge width and centre
+                // (a smoothstep here halved a 4 px edge, and the outline then cut what was left).
+                // Faded in from zero to twice the skin's noise floor rather than shifted by it, so
+                // the edge's slope above that is the photo's own; a pixel of grain at the floor
+                // keeps under a tenth of the share it reads.
+                val like = (t / level!!.values[k]).coerceIn(0f, 1f) * Raster.smoothstep(0f, 2f * floor + 1e-4f, t)
                 val keep = Raster.smoothstep(DEEP_LOW, DEEP_HIGH, deep.values[k])
-                // Into the mouth no further than at the outer edge: blurred tooth edges and gums read
-                // as lip-coloured and would take a pink rim.
-                max(m0 * (like + keep * (1f - like)), like * Raster.smoothstep(PAST_LOW, 0.5f, past.values[k]))
+                // Where the image may decide: the lip band itself, and past the outer outline as far
+                // as a soft edge reaches, never into the mouth.
+                val zone = max(m0, Raster.smoothstep(0f, 1f, past.values[k]) * (1f - mouthCover.values[k]))
+                max(keep * m0, like * zone)
             }
             if (m <= 0f) continue
             val l = lab[3 * k]
@@ -157,7 +245,12 @@ object Makeup {
             val wgt = m * k0 * (1f - max(max(teeth, gloss), dark))
             if (wgt <= 0f) continue
             val outL = l * (1f - wgt * (1f - shade.lipDepth))
-            inGamut(outL, aa + wgt * (targetA - aa), bb + wgt * (targetB - bb), tmp)
+            // The shade moves this lip's colour by one offset (from the lip's own median), so a
+            // pixel that is part lip and part skin changes by its lip share of what the lip
+            // changes, as a lipstick covering only the lip part of it would, and the lip keeps its
+            // own colour variation under the tint. Pulling each pixel to the shade instead moved
+            // paler, skin-like pixels on the edge further, which hardened the edge.
+            inGamut(outL, aa + wgt * (targetA - mA), bb + wgt * (targetB - mB), tmp)
             val o = (y0 + j) * image.width + x0 + i
             image.r.values[o] = ColorMath.toSrgb(tmp[0]).coerceIn(0f, 1f)
             image.g.values[o] = ColorMath.toSrgb(tmp[1]).coerceIn(0f, 1f)
@@ -165,12 +258,47 @@ object Makeup {
         }
     }
 
+    /** The median of [share] over the 3x3 window at ([i], [j]) inside [ring]. */
+    private fun median3(share: FloatArray, ring: Plane, w: Int, h: Int, i: Int, j: Int, window: FloatArray): Float {
+        var cnt = 0
+        for (dy in -1..1) for (dx in -1..1) {
+            val yy = j + dy; val xx = i + dx
+            if (yy < 0 || yy >= h || xx < 0 || xx >= w) continue
+            val q = yy * w + xx
+            if (ring.values[q] <= 0f) continue
+            window[cnt++] = share[q]
+        }
+        if (cnt == 0) return 0f
+        java.util.Arrays.sort(window, 0, cnt)
+        return window[cnt / 2]
+    }
+
+    /**
+     * 10-90% width of the lip edge in pixels: 0.8 over the median slope of [share] where it is
+     * between 0.25 and 0.75 (on a straight soft edge the share is the lip's own matte).
+     */
+    private fun lipEdgeWidth(share: FloatArray, ring: Plane, w: Int, h: Int): Float? {
+        val slopes = ArrayList<Float>()
+        for (j in 1 until h - 1) for (i in 1 until w - 1) {
+            val k = j * w + i
+            val t = share[k]
+            if (t < 0.25f || t > 0.75f || ring.values[k] <= 0f) continue
+            if (ring.values[k - 1] <= 0f || ring.values[k + 1] <= 0f || ring.values[k - w] <= 0f || ring.values[k + w] <= 0f) continue
+            val gx = 0.5f * (share[k + 1] - share[k - 1])
+            val gy = 0.5f * (share[k + w] - share[k - w])
+            slopes += sqrt(gx * gx + gy * gy)
+        }
+        if (slopes.size < MIN_RING_PIXELS) return null
+        val g = median(slopes)
+        return if (g <= 1e-4f) null else 0.8f / g
+    }
+
     /** The lips polygon minus the mouth, area-covered per pixel (4x4 samples), on a [w] x [h] crop. */
     private fun smoothFill(w: Int, h: Int, lips: List<Pt>, mouth: List<Pt>): Plane {
         val f = SUPERSAMPLE.toFloat()
         val big = Plane(w * SUPERSAMPLE, h * SUPERSAMPLE)
         Raster.fillPolygon(big, lips.map { Pt(it.x * f, it.y * f) }, 1f)
-        Raster.fillPolygon(big, mouth.map { Pt(it.x * f, it.y * f) }, 0f)
+        if (mouth.size >= 3) Raster.fillPolygon(big, mouth.map { Pt(it.x * f, it.y * f) }, 0f)
         return Raster.downsample(big, SUPERSAMPLE)
     }
 
@@ -303,16 +431,32 @@ object Makeup {
     private const val LIP_BAND = 0.04f
     private const val LIP_L_WEIGHT = 0.5f
     private const val LIP_MIN_CONTRAST = 0.012f
-    private const val LIP_LIKE_LOW = 0.25f
-    private const val LIP_LIKE_HIGH = 0.75f
+
+    /** Lip-to-skin a/b difference at which lightness stops counting toward the lip matte. */
+    private const val LIP_CHROMA_ENOUGH = 0.04f
+
+    /** The lip level a share is taken against is never under this (a pale patch stays pale). */
+    private const val LIP_LEVEL_MIN = 0.6f
+
+    /** Lightness below which a/L and b/L are not trusted (near black, noise dominates). */
+    private const val LIP_MIN_L = 0.15f
+    /** What is left of white noise after a 3x3 median: about 0.42 of its spread. */
+    private const val MEDIAN3_NOISE = 0.42f
+
+    /** The skin noise floor on the lip matte is never taken above this share. */
+    private const val LIP_FLOOR_MAX = 0.25f
     private const val DARK_BELOW = 0.25f
     /** Depth into the lip band (a blur of it) past which the image no longer holds a pixel back. */
     private const val DEEP_LOW = 0.9f
     private const val DEEP_HIGH = 0.995f
     private const val SUPERSAMPLE = 4
     /** How far past the outline, as a share of the lip width, a soft real lip edge may carry the colour. */
-    private const val LIP_PAST = 0.012f
-    private const val PAST_LOW = 0.2f
+    /** Skin is sampled this many pixels beyond the band, clear of a soft edge's tail. */
+    private const val SKIN_GAP = 3
+    /** Largest lip edge width believed, of the lip width (a 160 px mouth: 16 px). */
+    private const val LIP_EDGE_MAX = 0.1f
+    /** How far, in pixels, a landmark outline may sit from the lip's real edge. */
+    private const val LIP_OUTLINE_ERROR = 2f
     private const val MIN_RING_PIXELS = 20
     /** The lip lightness a shade's a/b is written for (a mid lip); deeper lips get less chroma. */
     private const val LIP_REF_L = 0.58f
