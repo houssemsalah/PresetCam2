@@ -31,6 +31,8 @@ data class StartEntry(val session: String, val code: Long, val name: String, val
     companion object {
         const val ID_CHARS = 16
         private const val NAME_CHARS = 40
+        private const val FIELDS = 5
+        private const val TAB = '\t'.code.toByte()
 
         /** One line of the file, from [from] to [to] (exclusive), or null when it is not one. */
         fun parse(bytes: ByteArray, from: Int, to: Int): StartEntry? {
@@ -61,9 +63,6 @@ data class StartEntry(val session: String, val code: Long, val name: String, val
             StartEntry(if (session.length > ID_CHARS) session.substring(0, ID_CHARS) else session, v.code, short, startWall, "")
 
         fun shortName(v: VersionKey): String = VersionKey.safe(v.name).let { if (it.length > NAME_CHARS) it.substring(0, NAME_CHARS) else it }
-
-        private const val FIELDS = 5
-        private const val TAB = '\t'.code.toByte()
     }
 }
 
@@ -87,15 +86,12 @@ class StartLog(private val file: File) {
         val buf = ByteArray(MAX_BYTES)
         var n = 0
         try {
-            val input = FileInputStream(file)
-            try {
+            FileInputStream(file).use { input ->
                 while (n < buf.size) {
                     val got = input.read(buf, n, buf.size - n)
                     if (got < 0) break
                     n += got
                 }
-            } finally {
-                input.close()
             }
         } catch (ignored: IOException) {
             n = 0 // none yet (first start), or unreadable: no earlier starts
@@ -164,12 +160,7 @@ class StartLog(private val file: File) {
     }
 
     private fun put(f: File, bytes: ByteArray) {
-        val out = FileOutputStream(f)
-        try {
-            out.write(bytes)
-        } finally {
-            out.close()
-        }
+        FileOutputStream(f).use { it.write(bytes) }
     }
 
     companion object {

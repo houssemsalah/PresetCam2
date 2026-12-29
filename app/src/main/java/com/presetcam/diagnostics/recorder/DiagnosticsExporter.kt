@@ -189,11 +189,7 @@ class DiagnosticsExporter(
 
     /** A run folder as a zip, written into [out] without closing it; pictures are not compressed again. */
     private fun runZip(run: File, out: OutputStream) {
-        val keepOpen = object : FilterOutputStream(out) {
-            override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
-            override fun close() = flush()
-        }
-        ZipOutputStream(keepOpen).use { inner ->
+        ZipOutputStream(KeepOpen(out)).use { inner ->
             run.walkTopDown().filter { it.isFile && !it.name.endsWith(".tmp") }.sortedBy { it.path }.forEach { f ->
                 val picture = f.extension.lowercase() in PICTURES
                 inner.setLevel(if (picture) Deflater.NO_COMPRESSION else Deflater.DEFAULT_COMPRESSION)
@@ -316,4 +312,11 @@ class DiagnosticsExporter(
     private companion object {
         val PICTURES = setOf("jpg", "jpeg", "png", "webp", "heic", "dng", "mp4")
     }
+}
+
+/** Passes writes on to [out] and, closed, only flushes it: a run's zip goes inside the export's zip, which stays open. */
+private class KeepOpen(out: OutputStream) : FilterOutputStream(out) {
+    override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
+
+    override fun close() = flush()
 }
