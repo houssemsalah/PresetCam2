@@ -123,3 +123,47 @@ no signature can be 3 ΔE apart on one; the colours around it (shaded snow, sky,
 snow in shade and dark rocks, Snow & beach may not darken any group, and must be at least 2.75 from Motion.
 On Cool 60% it fails (dark rocks -3.0 L, sky -0.2, 1.47 from Motion). Sheets:
 `gate-1.24.0/presets/snow_beach_{coast,dunes,peak,lake}.jpg` (Natural, old, new, Motion).
+
+## Shaded snow keeps its colour (image-quality expert, IQ24, Dec 29)
+
+The image reviewer's bars for Snow & beach: shaded-snow chroma at most +15% over Natural, sunlit snow |a|, |b| at
+most 2 (x100), clipped pixels at most +0.3 points over Natural; the supervisor added the share of sunlit snow above
+250 in any channel against Natural at the same exposure.
+
+**Cause.** Snow in shade is white lit by blue sky: OKLab L 0.72-0.84, chroma 0.036-0.065, hue about 255-260. The
+neutral lock keeps colours below chroma 0.015 and fades to the full look by 0.06, so shaded snow sat in the fade
+and took about 74% of Vivid pop's saturation. On a snow chart (sunlit snow with texture, shade tinted from
+190/205/228 to 140/165/205, a red jacket, trees and sky) Snow & beach raised shaded-snow chroma by **+18.9%**
+(Motion +10.2%). Sunlit snow was fine (a, b within 0.6) and no extra pixel clipped.
+
+**Options.**
+1. *Weaker look (Vivid pop 35-40%).* Shade +11 to +15%, but Snow & beach falls to 2.58-2.68 from Motion (bar 2.75),
+   1.06 of sky colour instead of 1.09, and 0.55-0.83 from Landscape. Rejected: it fixes snow by weakening everything.
+2. *Wider lock for every colour (up to chroma 0.09).* Also locks pale skin highlights and sand, so a look would
+   grade the bright part of a face differently from the rest, and the beach goes flat. Rejected.
+3. *Chosen: the lock widens only over bright blue whites.* `LutBaker.shadedWhite` is 1 for OKLab L above 0.82 (0 below
+   0.66) and hue within 35° of 250° (0 beyond 70°). There the lock's low bound moves 0.015 -> 0.035 and its high
+   bound 0.06 -> 0.105. Shaded snow, white walls in shade and the shaded side of clouds keep the colour the camera
+   saw; warm hues (skin, sand), clear sky and sea (chroma above 0.105, or darker) keep the look in full. This is
+   what the eye does: the blue in shade belongs to the light, not the surface.
+
+**Result.**
+
+| On the snow chart | Natural | Before | Now | Motion |
+|---|---|---|---|---|
+| Shaded-snow chroma vs input | 1.000 | 1.189 | **1.072** | 1.052 |
+| Sunlit snow a, b (x100) | -0.13, -0.32 | -0.13, -0.32 | -0.13, -0.32 | -0.13, -0.32 |
+| Sunlit snow above 250 (snow at 238-252) | 1.38% | 1.38% | 1.38% | 4.35% |
+| Sunlit snow above 250 (snow at 244-254) | 40.45% | 40.45% | 40.45% | 63.38% |
+
+Shade colours 205/215/235 to 150/172/210: +16.4% -> +5.1%. Sky and sea colours +9.3% before and after, sand +5.6%
+before and after. On the four Snow & beach scenes it is 2.2 to 3.9 from Motion. Over a 17-level colour grid the
+change touches 0.1-1.1% of colours in the 14 neutral-keeping presets, all bright (L 0.73-0.98), low-chroma
+(0.033-0.084) and blue (hue 196-308), at most 1.8 ΔE; no warm colour and no colour above chroma 0.11 moves. Clipping
+is the same as Natural (the look's tone already matches Natural's highlight roll-off). Bake only, no cost per pixel.
+
+Check: `PresetSignatureTest.snowAndBeachLeavesShadedSnowItsColourAndKeepsTheSkyVivid`: shaded snow at most +12%
+(old code +16.4%, fails), sky and sea at least +8% (a Vivid pop of 30-35% gives +5.7 to +6.6%, fails), so the
+fix can't be a weaker look. Sheet: gate-1.24.0/presets/snow_beach_iq24_sheet.jpg (Natural | before | now | Motion, on
+the snow chart and on brighter snow). No public-domain snow photo is in the project yet; the chart stands in until
+one is added.

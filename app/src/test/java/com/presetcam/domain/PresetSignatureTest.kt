@@ -137,6 +137,28 @@ class PresetSignatureTest {
         assertTrue("Snow & beach is only $d from Motion on snow and beach colours", d >= 2.75)
     }
 
+    /**
+     * Review of 1.23.26, IQ24: snow in shade is white lit by blue sky, so its blue belongs to the
+     * light. Snow & beach (Vivid pop at 50%) raised its colour by 19% against Natural; the neutral
+     * lock now widens over bright blue whites ([com.presetcam.domain.look.LutBaker.shadedWhite]).
+     * Clear sky and sea keep the look's saturation, so the fix is not a weaker look.
+     */
+    @Test
+    fun snowAndBeachLeavesShadedSnowItsColourAndKeepsTheSkyVivid() {
+        val snow = presets.single { it.name == "Snow & beach" }
+        fun chroma(c: FloatArray) = lab(c).let { kotlin.math.hypot(it[1], it[2]) }
+        fun gain(colours: List<FloatArray>) = colours.sumOf { chroma(out(snow, it[0], it[1], it[2])) } / colours.sumOf { chroma(it) }
+        val shade = (0..6).map { k ->
+            val t = k / 6f
+            floatArrayOf((205 - 55 * t) / 255f, (215 - 43 * t) / 255f, (235 - 25 * t) / 255f)
+        }
+        val shadeGain = gain(shade)
+        assertTrue("Snow & beach raises shaded-snow colour by ${(shadeGain - 1) * 100}%", shadeGain <= 1.12)
+        val sky = listOf(floatArrayOf(0.3f, 0.5f, 0.85f), floatArrayOf(0.4f, 0.6f, 0.9f), floatArrayOf(0.2f, 0.45f, 0.75f), floatArrayOf(0.1f, 0.55f, 0.65f))
+        val skyGain = gain(sky)
+        assertTrue("Snow & beach adds only ${(skyGain - 1) * 100}% to sky and sea", skyGain >= 1.08)
+    }
+
     @Test
     fun onlyTheAccuracyPresetsStayPlainNatural() {
         val plain = presets.filter { it.look == Look.NATURAL && !it.filter.monochrome }.map { it.name }.toSet()

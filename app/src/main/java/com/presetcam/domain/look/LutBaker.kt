@@ -2,6 +2,7 @@ package com.presetcam.domain.look
 
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.cbrt
 import kotlin.math.cos
 import kotlin.math.floor
@@ -23,6 +24,14 @@ object LutBaker {
     const val NEUTRAL_LOCK_LOW: Double = 0.015
     /** OKLab chroma above which the look applies in full (skin sits at about 0.05-0.12). */
     const val NEUTRAL_LOCK_HIGH: Double = 0.06
+    /** Extra lock range over bright blue whites in shade ([shadedWhite]): low bound and high bound. */
+    const val SHADE_LOCK_LOW_EXTRA: Double = 0.02
+    const val SHADE_LOCK_HIGH_EXTRA: Double = 0.045
+    const val SHADE_L_LOW: Double = 0.66
+    const val SHADE_L_HIGH: Double = 0.82
+    const val SHADE_HUE: Double = 250.0
+    const val SHADE_HUE_FULL: Double = 35.0
+    const val SHADE_HUE_ZERO: Double = 70.0
 
     /** OKLCh hue (degrees) at the centre of each HSL band: red, orange, yellow, green, aqua, blue, purple, magenta. */
     val BAND_HUES: DoubleArray = doubleArrayOf(20.0, 55.0, 105.0, 145.0, 195.0, 255.0, 300.0, 345.0)
@@ -646,7 +655,12 @@ object LutBaker {
      */
     private fun lockNeutral(r: Double, g: Double, b: Double, out: DoubleArray, src: DoubleArray, lab: DoubleArray) {
         LookColor.linearToOklab(LookColor.srgbDecode(r), LookColor.srgbDecode(g), LookColor.srgbDecode(b), src)
-        val keep = 1.0 - LookColor.smoothstep(NEUTRAL_LOCK_LOW, NEUTRAL_LOCK_HIGH, hypot(src[1], src[2]))
+        val shade = shadedWhite(src[0], src[1], src[2])
+        val keep = 1.0 - LookColor.smoothstep(
+            NEUTRAL_LOCK_LOW + shade * SHADE_LOCK_LOW_EXTRA,
+            NEUTRAL_LOCK_HIGH + shade * SHADE_LOCK_HIGH_EXTRA,
+            hypot(src[1], src[2]),
+        )
         if (keep <= 0.0) return
         LookColor.linearToOklab(LookColor.srgbDecode(out[0]), LookColor.srgbDecode(out[1]), LookColor.srgbDecode(out[2]), lab)
         LookColor.oklabToLinear(lab[0], lab[1] + keep * (src[1] - lab[1]), lab[2] + keep * (src[2] - lab[2]), lab)
@@ -657,6 +671,22 @@ object LutBaker {
             val grey = (out[0] + out[1] + out[2]) / 3.0
             out[0] = grey; out[1] = grey; out[2] = grey
         }
+    }
+
+    /**
+     * How much a colour reads as a white surface in skylight shade (0..1): bright (OKLab L from
+     * [SHADE_L_LOW] to [SHADE_L_HIGH]) and blue (hue within [SHADE_HUE_FULL] degrees of
+     * [SHADE_HUE], fading out by [SHADE_HUE_ZERO]). Shaded snow, white walls and the shaded side of
+     * clouds take their blue from the sky, not from the surface, so the neutral lock widens over
+     * them ([SHADE_LOCK_LOW_EXTRA], [SHADE_LOCK_HIGH_EXTRA]) and a look's saturation leaves them as
+     * the camera saw them. Warm hues (skin, sand) and darker blues (sea, deep sky) are untouched.
+     */
+    internal fun shadedWhite(l: Double, a: Double, b: Double): Double {
+        val bright = LookColor.smoothstep(SHADE_L_LOW, SHADE_L_HIGH, l)
+        if (bright <= 0.0) return 0.0
+        var d = abs(LookColor.hueDegrees(a, b) - SHADE_HUE) % 360.0
+        if (d > 180.0) d = 360.0 - d
+        return bright * (1.0 - LookColor.smoothstep(SHADE_HUE_FULL, SHADE_HUE_ZERO, d))
     }
 
     /**
