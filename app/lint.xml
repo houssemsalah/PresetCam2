@@ -10,4 +10,27 @@
     <issue id="ObsoleteSdkInt">
         <ignore path="src/main/res/mipmap-anydpi-v26" />
     </issue>
+    <!-- Leaks, threads and unsafe calls are bugs, not style: they fail the build
+         (docs/design/static-analysis.md). Findings older than the gate are in lint-baseline.xml,
+         which may only shrink (tools/static/check_baselines.py). -->
+    <issue id="StaticFieldLeak" severity="error" />
+    <issue id="HandlerLeak" severity="error" />
+    <issue id="Recycle" severity="error" />
+    <issue id="Wakelock" severity="error" />
+    <issue id="WakelockTimeout" severity="error" />
+    <issue id="WrongThread" severity="error" />
+    <issue id="MissingPermission" severity="error" />
+    <issue id="CommitPrefEdits" severity="error" />
+    <issue id="ApplySharedPref" severity="error" />
+    <issue id="DrawAllocation" severity="error" />
+    <issue id="UnsafeOptInUsageError" severity="error" />
+    <issue id="ExifInterface" severity="error" />
+    <issue id="CoroutineCreationDuringComposition" severity="error" />
+    <issue id="FlowOperatorInvokedInComposition" severity="error" />
+    <issue id="UnrememberedMutableState" severity="error" />
+    <issue id="UnrememberedMutableInteractionSource" severity="error" />
+    <issue id="RememberReturnType" severity="error" />
+    <issue id="StateFlowValueCalledInComposition" severity="error" />
+    <issue id="ProduceStateDoesNotAssignValue" severity="error" />
+    <issue id="ComposableLambdaParameterNaming" severity="ignore" />
 </lint>

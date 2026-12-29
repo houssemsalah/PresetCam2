@@ -17,6 +17,7 @@ import com.presetcam.domain.selftest.RunPhase
 import com.presetcam.domain.selftest.TestArea
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import leakcanary.DetectLeaksAfterTestSuccess
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,6 +35,10 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class FullSelfTestTest {
+    /** Fails the test when a screen, view model or camera object outlives it (docs/design/static-analysis.md). */
+    @get:Rule(order = Int.MIN_VALUE)
+    val leaks = DetectLeaksAfterTestSuccess()
+
     @get:Rule
     val permissions: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
 

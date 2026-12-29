@@ -33,6 +33,9 @@ val sideBySide: Boolean = providers.gradleProperty("presetcam.sideBySide").map {
 android {
     namespace = "com.presetcam"
     compileSdk = 36
+    // CI's perf job tests the "fast" APK, the build the phone runs (-PtestBuildType=fast): a
+    // debuggable build runs the image code several times slower and would time the wrong thing.
+    testBuildType = providers.gradleProperty("testBuildType").getOrElse("debug")
 
     defaultConfig {
         applicationId = "com.presetcam"
@@ -131,6 +134,14 @@ android {
         warningsAsErrors = false
         abortOnError = true
         checkReleaseBuilds = true
+        // app/lint.xml raises the leak, thread and unsafe-call checks to errors. Findings that were in
+        // the code before that are listed in lint-baseline.xml, which may only shrink (CI checks it
+        // with tools/static/check_baselines.py); a missing baseline fails lint instead of hiding them.
+        lintConfig = file("lint.xml")
+        baseline = file("lint-baseline.xml")
+        textReport = true
+        xmlReport = true
+        sarifReport = true
     }
 
     testOptions {
@@ -141,6 +152,24 @@ android {
             // ConfigSchemaTest rewrites docs/presetcam-config.schema.json when asked to.
             test.systemProperty("presetcam.writeSchema", providers.gradleProperty("writeSchema").getOrElse("false"))
             test.inputs.file(rootProject.file("docs/presetcam-config.schema.json"))
+            // The speed benchmarks (docs/design/ci-benchmarks.md) run only in CI's perf job, on their
+            // own, never from the build cache, and write their results under build/perf.
+            val benchmarks = providers.gradleProperty("benchmarks").map { it.toBoolean() }.getOrElse(false)
+            if (benchmarks) {
+                test.filter.includeTestsMatching("com.presetcam.perf.*")
+                test.systemProperty("presetcam.perfOut", project.layout.buildDirectory.dir("perf").get().asFile.absolutePath)
+                test.outputs.upToDateWhen { false }
+                test.outputs.cacheIf { false }
+                test.maxParallelForks = 1
+                // A fixed heap with a young generation larger than any timed run allocates: Bench.settle()
+                // empties it before each run, so no collection lands inside the timing. Gradle's default
+                // 512 MB test heap collected a different number of times in each retouch run.
+                test.minHeapSize = "3g"
+                test.maxHeapSize = "3g"
+                test.jvmArgs("-Xmn2g", "-XX:+UseParallelGC", "-XX:-UseAdaptiveSizePolicy", "-XX:+AlwaysPreTouch")
+            } else {
+                test.filter.excludeTestsMatching("com.presetcam.perf.*")
+            }
         }
     }
 
@@ -157,6 +186,35 @@ kotlin {
         jvmTarget.set(JvmTarget.JVM_17)
         allWarningsAsErrors.set(false)
         freeCompilerArgs.add("-Xjsr305=strict")
+    }
+}
+
+// detekt's full analysis (docs/design/static-analysis.md) runs from its CLI, so it is given the classes
+// the compiler sees: android.jar, the debug compile classpath as plain jars, the R classes and
+// BuildConfig. Without them its type-based rules (cancellation, resources, ignored results) would
+// resolve nothing and pass everything.
+val writeDetektClasspath by tasks.registering {
+    description = "Writes the debug compile classpath for detekt's full analysis to build/detekt/classpath.txt."
+    val jars = configurations.named("debugCompileClasspath").map { cfg ->
+        cfg.incoming.artifactView {
+            attributes { attribute(Attribute.of("artifactType", String::class.java), "android-classes-jar") }
+        }.files
+    }
+    val boot = androidComponents.sdkComponents.bootClasspath
+    val javaClasses = tasks.named<JavaCompile>("compileDebugJavaWithJavac").flatMap { it.destinationDirectory }
+    val rJar = layout.buildDirectory.file(
+        "intermediates/compile_and_runtime_not_namespaced_r_class_jar/debug/processDebugResources/R.jar",
+    )
+    val out = layout.buildDirectory.file("detekt/classpath.txt")
+    dependsOn("compileDebugJavaWithJavac", "processDebugResources")
+    inputs.files(jars)
+    outputs.file(out)
+    doLast {
+        val r = rJar.get().asFile
+        check(r.isFile) { "R classes not found at $r; the AGP layout changed, update writeDetektClasspath" }
+        val entries = boot.get().map { it.asFile } + jars.get().files + javaClasses.get().asFile + r
+        out.get().asFile.apply { parentFile.mkdirs() }.writeText(entries.joinToString(File.pathSeparator))
+        logger.lifecycle("detekt classpath: ${entries.size} entries")
     }
 }
 
@@ -220,4 +278,8 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // Leak checks (docs/design/static-analysis.md): LeakCanary watches the debug build only, so the
+    // fast and release builds the phone runs carry none of it; the screen tests fail on a leak.
+    debugImplementation(libs.leakcanary.android)
+    androidTestImplementation(libs.leakcanary.android.instrumentation)
 }
