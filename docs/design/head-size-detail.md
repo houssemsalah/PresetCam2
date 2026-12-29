@@ -71,3 +71,64 @@ use. A curve would only make 50 harder to see.
 Two fail on the old code; the halo check passes on both, as it guards the new sample.
 
 Before/after: `gate-1.24.0/portrait/head-size_selftest-face_old-top_new-bottom_0-50-100_2x.png`.
+
+## Revision after review (1.24.0)
+
+**Exact where nothing moves.** A field with no move returns before touching a pixel, and a move
+of whole pixels reads the source pixel itself (the weights are skipped when the fraction is under
+1/10000), so both give the original back with a difference of 0. Tested.
+
+**Not overshoot, not aliasing.** The 111% at Head 100 is above the exact answer, so I checked the
+sample on its own:
+
+| Check | Result |
+|---|---|
+| Sine grating 0.3 to 3.0 rad/px moved 1/4 and 1/2 px | gain at most 1.02 (Lanczos ripple at middle frequencies), 0.16 to 0.74 near the pixel limit |
+| One-pixel checker moved (1/2, 1/2), (1/2, 0), (0, 1/2) | flat at 0.5, its true value there; no coarser false pattern |
+| Zone plate scaled 9% up and down (Head size's range) with a 0.37/0.21 px offset | no value outside the plate's own range; under 6% off the exact plate |
+
+Each kept frequency comes out at most 2% stronger, and the detail measure weights the middle
+frequencies most, so a few points over 100% is that ripple. The clamp to the four nearest pixels
+stops any value past its neighbours, which is why no edge or plate overshoots.
+
+**Eye size and Liquify had the old blur.** Review asked whether every reshape tool uses the same
+sample. Two did not: Eye size (`RetouchEngine.reshape`) and the Liquify brush each read with their
+own bilinear sample, so the iris and lashes Eye size enlarges, and everything a brush pushes, went
+soft while Head size stayed sharp. Both now use `BackgroundLock.Sharp`. Measured with the position
+traced through the tool (red and green carry each pixel's own coordinates): Eye size 100 is 5.7%
+off the exact image (was 21.7%), Liquify 5.5% (was 21.6%).
+
+**Preview and saved photo.** The editor's preview runs the same `PhotoEditor.render` code on a
+smaller copy, so every reshape tool's preview uses this sample. What differs is resolution: detail
+finer than the preview's pixels can't show there. On a textured face, preview at half size against
+the saved photo reduced to the same size, OKLab x100 on the skin:
+
+| Tool at 100 | Mean | 95th percentile |
+|---|---|---|
+| Head size | 0.57 | 1.49 |
+| Slim | 0.46 | 1.19 |
+| Double chin | 0.39 | 1.16 |
+| Face volume | 0.42 | 1.16 |
+| Nose | 0.28 | 1.03 |
+| Eye size | 0.06 | 0.41 |
+
+All means are under 1.0; the 95th percentile is the texture finer than the preview grid. The
+largest single values are on the outline that moves, where a half-size pixel straddles it.
+
+**Time per tool**, JVM on 4 cores with a person mask (a phone has 8):
+
+| Tool at 100 | 3 MP selfie (face crop 1200 px) | 12 MP selfie (face crop 2000 px) |
+|---|---|---|
+| Head size | 190 ms | 628 ms |
+| Slim | 237 ms | 637 ms |
+| Double chin | 282 ms | 782 ms |
+| Face volume | 265 ms | 769 ms |
+| Nose | 76 ms | 151 ms |
+| Eye size | 24 ms | 44 ms |
+
+The preview runs at the 3 MP column's size or less; the 12 MP column is the cost on save.
+
+Tests added to `WarpDetailTest`: `noMoveAndWholePixelMovesAreExact`,
+`noFrequencyIsBoostedAndNoneIsMadeUp`, `aZonePlateScaledLikeHeadSizeHasNoOvershoot`,
+`eyeSizeKeepsTheIrisDetail` and `liquifyKeepsTheDetailItPushes`. The last two fail on the
+previous commit (21.7% and 21.6% against a 10% bar).

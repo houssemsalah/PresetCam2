@@ -2,6 +2,7 @@ package com.presetcam.domain.edit
 
 import com.presetcam.domain.image.Plane
 import com.presetcam.domain.image.Raster
+import com.presetcam.domain.retouch.BackgroundLock
 import com.presetcam.domain.retouch.Box
 import com.presetcam.domain.retouch.RgbImage
 import kotlin.math.ceil
@@ -179,6 +180,7 @@ object Liquify {
         val restore = if (erase.isEmpty()) null else BrushMask.rasterize(erase.map { it.copy(erase = false) }, frame, w, h)
         val cap = maxRadius * MAX_PUSH
         val sources = image.channels.map { it.copy() }
+        val sharp = BackgroundLock.Sharp()
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val i = y * w + x
@@ -193,9 +195,9 @@ object Liquify {
                 val keep = 1f - (restore?.values?.get(i) ?: 0f)
                 if (keep <= 0f) continue
                 // Inverse mapping: what is now at (x, y) came from behind the push.
-                val sx = x - ox * keep
-                val sy = y - oy * keep
-                image.channels.forEachIndexed { c, ch -> ch.values[i] = sources[c].sample(sx, sy) }
+                // The warp's sharp sample: bilinear softened everything the brush pushed.
+                sharp.at(x - ox * keep, y - oy * keep, w, h)
+                image.channels.forEachIndexed { c, ch -> ch.values[i] = sharp.read(sources[c]) }
             }
         }
     }
