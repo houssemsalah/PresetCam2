@@ -19,3 +19,6 @@ docs/evidence/PC_20261222_000924_682.jpg
 docs/evidence/PC_20261222_000957_687.jpg
 docs/evidence/PC_20261222_001020_280.jpg
 docs/evidence/PC_20261222_001101_968.jpg
+
+# Python bytecode from the CI checks run locally
+__pycache__/
