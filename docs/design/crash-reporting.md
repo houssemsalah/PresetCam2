@@ -246,6 +246,11 @@ name, size and number of versions before Share. `index.md` adds a "What may be m
 versions whose system exit records were never read, records trimmed or removed for space per
 version, and versions dropped whole.
 
+While the zip is packed the dialog keeps the screen on. If the screen timed out, Android would stop
+the app and freeze its process, and the export would wait until the person came back. The emulator
+check found this: its export stopped at 40 KB of 575 KB with every thread asleep and the process
+frozen, because the check's own screen had no keep-screen-on flag.
+
 ### 16. Proof that it costs nothing
 
 - The emulator check keeps the preview open 10 minutes and reads `/proc` before and after: the
