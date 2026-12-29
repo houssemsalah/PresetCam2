@@ -67,7 +67,6 @@ class RecordStore(
     private val versionsDir: File get() = File(root, "v")
     val sessionsFile: File get() = File(root, "sessions.tsv")
     val seenFile: File get() = File(root, "seen.txt")
-    val marksFile: File get() = File(root, "starts.tsv")
 
     fun versionDir(v: VersionKey): File = File(versionsDir, v.folder)
 
@@ -149,6 +148,21 @@ class RecordStore(
         }
     }
 
+    /** Keeps the larger of a counter and [value] (the slowest start check). */
+    @Synchronized
+    fun raise(v: VersionKey, key: String, value: Int) {
+        val all = counters(v).toMutableMap()
+        if ((all[key] ?: Int.MIN_VALUE) >= value) return
+        all[key] = value
+        try {
+            val f = File(versionDir(v), "counts.txt")
+            f.parentFile?.mkdirs()
+            replaceAtomically(f, all.toSortedMap().entries.joinToString("") { "${it.key}=${it.value}\n" })
+        } catch (ignored: IOException) {
+            // Counters are context; a failed write is not worth more than that.
+        }
+    }
+
     fun counters(v: VersionKey): Map<String, Int> = try {
         val f = File(versionDir(v), "counts.txt")
         if (!f.exists()) emptyMap() else f.readLines().mapNotNull { line ->
@@ -184,27 +198,6 @@ class RecordStore(
         if (sessionsFile.exists()) sessionsFile.readLines().mapNotNull { Session.parse(it) } else emptyList()
     } catch (ignored: IOException) {
         emptyList()
-    }
-
-    /** A mark on one start (CrashLoop): "session<TAB>mark". */
-    @Synchronized
-    fun mark(session: String, mark: String, keep: Int = 400) {
-        try {
-            root.mkdirs()
-            val lines = (if (marksFile.exists()) marksFile.readLines() else emptyList()).filter { it.isNotBlank() } + "$session\t$mark"
-            replaceAtomically(marksFile, lines.takeLast(keep).joinToString("\n", postfix = "\n"))
-        } catch (ignored: IOException) {
-            // Without the mark the next start may not see the loop; it never stops the app.
-        }
-    }
-
-    fun marks(): Map<String, Set<String>> = try {
-        if (!marksFile.exists()) emptyMap() else marksFile.readLines().mapNotNull { line ->
-            val tab = line.indexOf('\t')
-            if (tab <= 0) null else line.substring(0, tab) to line.substring(tab + 1).trim()
-        }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
-    } catch (ignored: IOException) {
-        emptyMap()
     }
 
     fun seen(): MutableSet<String> = try {

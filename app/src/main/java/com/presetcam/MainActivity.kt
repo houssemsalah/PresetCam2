@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             firstRunSeen = if (skipFirstRunForTests()) FirstRun.CURRENT_VERSION else firstRunStore.seenVersionNow()
         }
-        val recorder = (application as PresetCamApp).container.crashRecorder.also { it.awaitStartCheck() }
+        val recorder = (application as PresetCamApp).container.crashRecorder
         setContent {
             val crashLoop by recorder.crashLoop.collectAsState()
             // The camera stays portrait (its icons turn instead, and captures follow the phone);

@@ -150,5 +150,10 @@ adb shell am instrument -w -e recorderCheck 1 -e class com.presetcam.uitest.Cras
   "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/crash-loop-test.txt"
 grep -q "^OK (1 test)" "$OUT/crash-loop-test.txt" || status=1
 
+log "start check: its time on the main thread, from version B's counts"
+adb exec-out "run-as $PKG sh -c 'cat files/diagnostics/recorder/v/9002-0.0.2-recorder-check-b/counts.txt 2>/dev/null'" \
+  | tr -d '\r' | grep '^start_check' | tee "$OUT/start-check.txt" || true
+python3 -I tools/ci/start_check_time.py "$OUT/start-check.txt" || status=1
+
 adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
 exit $status

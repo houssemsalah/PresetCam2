@@ -1,5 +1,6 @@
 package com.presetcam.diagnostics.recorder
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,7 +9,8 @@ class CrashLoopTest {
     private val v = VersionKey(70, "1.23.28")
     private val old = VersionKey(69, "1.23.27")
 
-    private fun s(id: String, start: Long, version: VersionKey = v) = Session(id, start.toInt(), start, version, "fast")
+    private fun e(id: String, start: Long, vararg fate: Char, version: VersionKey = v) =
+        StartEntry.of(id, version, start).copy(fate = fate.toSet())
 
     private fun exit(id: String, at: Long, reason: ExitReason, version: VersionKey = v) = ExitRecord(
         pid = at.toInt(), timestamp = at, reason = reason, status = 0, importance = 100, pssKb = 0, rssKb = 0,
@@ -16,62 +18,84 @@ class CrashLoopTest {
     )
 
     @Test
-    fun twoJavaCrashesInTheFirstMinuteAreALoop() {
-        val sessions = listOf(s("a", 1_000), s("b", 100_000), s("now", 200_000))
-        val marks = mapOf("a" to setOf(CrashLoop.MARK_JAVA), "b" to setOf(CrashLoop.MARK_JAVA))
-        assertTrue(CrashLoop.isLoop(v, "now", sessions, marks, emptyList()))
+    fun twoJavaCrashesInTheFirstMinuteAreALoopFromTheFileAlone() {
+        assertEquals(CrashLoop.Verdict.Loop, CrashLoop.verdict(v, listOf(e("a", 1_000, CrashLoop.JAVA), e("b", 100_000, CrashLoop.JAVA))))
     }
 
     @Test
-    fun nativeCrashAndAnrFromTheSystemCountToo() {
-        val sessions = listOf(s("a", 1_000), s("b", 100_000), s("now", 200_000))
-        val exits = listOf(exit("a", 6_000, ExitReason.CRASH_NATIVE), exit("b", 140_000, ExitReason.ANR))
-        assertTrue(CrashLoop.isLoop(v, "now", sessions, emptyMap(), exits))
+    fun aStartThatLivedOrWasLeftEndsIt() {
+        assertEquals(CrashLoop.Verdict.NoLoop, CrashLoop.verdict(v, listOf(e("a", 1_000, CrashLoop.JAVA), e("b", 100_000, CrashLoop.SURVIVED))))
+        // Crashed after the user left: not a crash on the way in.
+        assertEquals(CrashLoop.Verdict.NoLoop, CrashLoop.verdict(v, listOf(e("a", 1_000, CrashLoop.JAVA), e("b", 100_000, CrashLoop.JAVA, CrashLoop.SURVIVED))))
+        assertEquals(CrashLoop.Verdict.NoLoop, CrashLoop.verdict(v, listOf(e("a", 1_000, CrashLoop.JAVA), e("b", 100_000, CrashLoop.SYSTEM_OTHER))))
     }
 
     @Test
-    fun aCrashAfterTheFirstMinuteIsNoLoop() {
-        val sessions = listOf(s("a", 1_000), s("b", 100_000), s("now", 300_000))
-        val exits = listOf(exit("a", 6_000, ExitReason.CRASH), exit("b", 100_000 + CrashLoop.WINDOW_MS, ExitReason.CRASH))
-        assertFalse(CrashLoop.isLoop(v, "now", sessions, emptyMap(), exits))
+    fun nativeCrashesAndAnrsAreAskedOfAndroidOnlyWhenNothingElseDecides() {
+        val earlier = listOf(e("a", 1_000), e("b", 100_000, CrashLoop.JAVA))
+        val ask = CrashLoop.verdict(v, earlier) as CrashLoop.Verdict.Ask
+        assertEquals(listOf("a"), ask.starts.map { it.session })
+        val crashed = CrashLoop.fates(ask.starts, listOf(exit("a", 6_000, ExitReason.CRASH_NATIVE)))
+        assertEquals(mapOf("a" to CrashLoop.SYSTEM_CRASH), crashed)
+        assertTrue(CrashLoop.afterAsk(ask, crashed))
+        // An ANR in the first minute counts; a kill, or a crash after the minute, does not.
+        assertTrue(CrashLoop.afterAsk(ask, CrashLoop.fates(ask.starts, listOf(exit("a", 50_000, ExitReason.ANR)))))
+        assertFalse(CrashLoop.afterAsk(ask, CrashLoop.fates(ask.starts, listOf(exit("a", 6_000, ExitReason.LOW_MEMORY)))))
+        assertFalse(CrashLoop.afterAsk(ask, CrashLoop.fates(ask.starts, listOf(exit("a", 1_000 + CrashLoop.WINDOW_MS, ExitReason.CRASH)))))
+        // No exit record that names the start: not a loop.
+        assertFalse(CrashLoop.afterAsk(ask, emptyMap()))
     }
 
     @Test
-    fun oneCrashOrAKillIsNoLoop() {
-        val sessions = listOf(s("a", 1_000), s("b", 100_000), s("now", 200_000))
-        assertFalse(CrashLoop.isLoop(v, "now", sessions, mapOf("b" to setOf(CrashLoop.MARK_JAVA)), emptyList()))
-        val exits = listOf(exit("a", 6_000, ExitReason.LOW_MEMORY), exit("b", 106_000, ExitReason.CRASH))
-        assertFalse(CrashLoop.isLoop(v, "now", sessions, emptyMap(), exits))
+    fun aSettledSystemCrashIsReadFromTheFile() {
+        assertEquals(CrashLoop.Verdict.Loop, CrashLoop.verdict(v, listOf(e("a", 1_000, CrashLoop.SYSTEM_CRASH), e("b", 100_000, CrashLoop.JAVA))))
     }
 
     @Test
-    fun anotherVersionsCrashesDoNotCount() {
-        val sessions = listOf(s("a", 1_000, old), s("b", 100_000), s("now", 200_000))
-        val marks = mapOf("a" to setOf(CrashLoop.MARK_JAVA), "b" to setOf(CrashLoop.MARK_JAVA))
-        assertFalse(CrashLoop.isLoop(v, "now", sessions, marks, emptyList()))
+    fun onlyThisVersionCounts() {
+        val earlier = listOf(e("a", 1_000, CrashLoop.JAVA, version = old), e("b", 100_000, CrashLoop.JAVA))
+        assertEquals(CrashLoop.Verdict.NoLoop, CrashLoop.verdict(v, earlier))
     }
 
     @Test
-    fun leavingTheStoppedScreenKeepsTheLoopAndTryAgainEndsIt() {
-        val sessions = listOf(s("a", 1_000), s("b", 100_000), s("shown", 200_000), s("now", 300_000))
-        val marks = mutableMapOf(
-            "a" to setOf(CrashLoop.MARK_JAVA), "b" to setOf(CrashLoop.MARK_JAVA), "shown" to setOf(CrashLoop.MARK_SCREEN),
-        )
-        assertTrue(CrashLoop.isLoop(v, "now", sessions, marks, emptyList()))
-        marks["shown"] = setOf(CrashLoop.MARK_SCREEN, CrashLoop.MARK_RETRY)
-        assertFalse(CrashLoop.isLoop(v, "now", sessions, marks, emptyList()))
+    fun theStoppedScreenIsPassedOverUntilTryAgain() {
+        val shown = e("s", 150_000, CrashLoop.SCREEN, CrashLoop.SURVIVED)
+        val earlier = listOf(e("a", 1_000, CrashLoop.JAVA), e("b", 100_000, CrashLoop.JAVA), shown)
+        assertEquals(CrashLoop.Verdict.Loop, CrashLoop.verdict(v, earlier))
+        val retried = earlier.dropLast(1) + shown.copy(fate = shown.fate + CrashLoop.RETRY)
+        assertEquals(CrashLoop.Verdict.NoLoop, CrashLoop.verdict(v, retried))
     }
 
     @Test
-    fun marksAreKeptInTheStore() {
+    fun theFileKeepsThreeStartsUnderOneKilobyteAndTheirMarks() {
         val dir = kotlin.io.path.createTempDirectory("loop").toFile()
         try {
-            val store = RecordStore(dir)
-            store.mark("a", CrashLoop.MARK_JAVA)
-            store.mark("a", CrashLoop.MARK_SCREEN)
-            store.mark("b", CrashLoop.MARK_RETRY)
-            val m = store.marks()
-            assertTrue(m["a"] == setOf(CrashLoop.MARK_JAVA, CrashLoop.MARK_SCREEN) && m["b"] == setOf(CrashLoop.MARK_RETRY))
+            val log = StartLog(java.io.File(dir, StartLog.NAME))
+            val long = VersionKey(Long.MAX_VALUE, "x".repeat(300))
+            repeat(6) { i -> log.begin(StartEntry.of("%016x".format(Long.MAX_VALUE - i), long, Long.MAX_VALUE - i)) }
+            assertEquals(StartLog.KEEP, log.read().size)
+            assertTrue(java.io.File(dir, StartLog.NAME).length() <= 1024)
+            val id = log.read().first().session
+            log.mark(id, CrashLoop.JAVA)
+            log.mark(id, CrashLoop.SCREEN)
+            log.mark("gone", CrashLoop.RETRY)
+            assertEquals(setOf(CrashLoop.JAVA, CrashLoop.SCREEN), log.read().first().fate)
+            assertFalse(java.io.File(dir, StartLog.NAME + ".tmp").exists())
+            // begin returns the earlier starts only.
+            val before = log.begin(StartEntry.of("new", v, 7))
+            assertEquals(3, before.size)
+            assertTrue(before.none { it.session == "new" })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aBrokenFileReadsAsNoStarts() {
+        val dir = kotlin.io.path.createTempDirectory("loop").toFile()
+        try {
+            val f = java.io.File(dir, StartLog.NAME).also { it.writeText("lumora-starts 1\nnot a line\n\t\t\n") }
+            assertTrue(StartLog(f).read().isEmpty())
         } finally {
             dir.deleteRecursively()
         }

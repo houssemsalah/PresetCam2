@@ -26,8 +26,6 @@ import java.io.PrintWriter
 import java.io.StringWriter
 import java.security.SecureRandom
 import java.util.Locale
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,7 +64,11 @@ class CrashRecorder private constructor(private val app: Application) {
     private var exitsFiled = false
     @Volatile private var firstFrame = false
 
-    private val startChecked = CountDownLatch(1)
+    private val startLog = StartLog(File(root, StartLog.NAME))
+    private var earlierStarts: List<StartEntry> = emptyList()
+    @Volatile private var startCheckMicros = 0L
+    @Volatile private var startCheckAsked = false
+    @Volatile private var left = false
     private val _crashLoop = MutableStateFlow(false)
 
     /** True when the last two starts of this version crashed within a minute (CrashLoop). */
@@ -98,6 +100,7 @@ class CrashRecorder private constructor(private val app: Application) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { activityManager().setProcessStateSummary(ExitFiler.summary(version, session).toByteArray()) }
         }
+        startCheck()
         app.registerActivityLifecycleCallbacks(lifecycle)
         Thread(::work, "LumoraRecorder").apply {
             isDaemon = true
@@ -121,25 +124,43 @@ class CrashRecorder private constructor(private val app: Application) {
     }
 
     /**
-     * Waits for the start check (the recorder reads the last starts' fates first thing, in a few
-     * milliseconds) and says whether this version is in a crash loop. Called once by MainActivity
-     * before its first frame; it gives up after [timeoutMs] and the camera opens as usual.
+     * The crash-loop check, on the main thread inside [install], with no wait on any other thread:
+     * it puts this start in `starts.bin` and reads the last starts' fates from the same small file
+     * (CrashLoop). Only when the two earlier starts died in front within a minute without a Java
+     * crash does it ask Android for its newest exit records (the list only, no trace), which is
+     * rare. Its time is kept in the version's counts (start_check_*).
      */
-    fun awaitStartCheck(timeoutMs: Long = START_CHECK_WAIT_MS): Boolean {
-        runCatching { startChecked.await(timeoutMs, TimeUnit.MILLISECONDS) }
-        return _crashLoop.value
+    private fun startCheck() {
+        val t0 = SystemClock.elapsedRealtimeNanos()
+        _crashLoop.value = runCatching {
+            val earlier = startLog.begin(StartEntry.of(session, version, startWall))
+            earlierStarts = earlier
+            when (val v = CrashLoop.verdict(version, earlier)) {
+                CrashLoop.Verdict.Loop -> true
+                CrashLoop.Verdict.NoLoop -> false
+                is CrashLoop.Verdict.Ask -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    startCheckAsked = true
+                    val fates = CrashLoop.fates(v.starts, recentExits())
+                    startLog.markAll(fates)
+                    CrashLoop.afterAsk(v, fates)
+                } else {
+                    false
+                }
+            }
+        }.getOrDefault(false)
+        startCheckMicros = (SystemClock.elapsedRealtimeNanos() - t0) / NANOS_PER_MICRO
     }
 
     /** The "Lumora stopped" screen is on show. */
     fun crashLoopShown() {
         crumb('S', "crash-loop screen shown")
-        store.mark(session, CrashLoop.MARK_SCREEN)
+        startLog.mark(session, CrashLoop.SCREEN)
     }
 
     /** Try again on the "Lumora stopped" screen: the camera opens; another early crash shows the screen again. */
     fun tryAgain() {
         crumb('S', "crash-loop screen: try again")
-        store.mark(session, CrashLoop.MARK_RETRY)
+        startLog.mark(session, CrashLoop.RETRY)
         _crashLoop.value = false
     }
 
@@ -187,6 +208,8 @@ class CrashRecorder private constructor(private val app: Application) {
         override fun onActivityStopped(activity: Activity) {
             started = (started - 1).coerceAtLeast(0)
             if (started == 0) stalls.foreground(false)
+            // The user left: this start did not crash on the way in (a turn of the phone is not leaving).
+            if (started == 0 && !activity.isChangingConfigurations) left = true
         }
 
         override fun onActivityResumed(activity: Activity) {
@@ -219,12 +242,15 @@ class CrashRecorder private constructor(private val app: Application) {
     private fun work() {
         // First, so a crash in the first activity (before this thread gets further) still has its start on file.
         runCatching { ensureSession() }
-        try {
-            _crashLoop.value = runCatching { checkCrashLoop() }.getOrDefault(false)
-        } finally {
-            startChecked.countDown()
+        val path = if (startCheckAsked) "with Android's exit records" else "from starts.bin"
+        crumb('I', "start check: %.2f ms, %s".format(Locale.US, startCheckMicros / MICROS_PER_MS, path))
+        runCatching {
+            store.bumpAll(version, mapOf("start_checks" to 1, "start_check_us_total" to startCheckMicros.toInt(), "start_check_asked_android" to if (startCheckAsked) 1 else 0))
+            store.raise(version, if (startCheckAsked) "start_check_asked_us_max" else "start_check_file_us_max", startCheckMicros.toInt())
+            File(root, "starts.tsv").delete() // the older, longer marks file, now starts.bin
         }
         if (_crashLoop.value) crumb('W', "The last two starts of ${version.label} crashed within a minute: stopped screen")
+        var survived = false
         val r = BreadcrumbRing.open(ringFile)
         synchronized(early) {
             early.forEach { (t, l, s) -> r.add(t, l, s) }
@@ -248,6 +274,11 @@ class CrashRecorder private constructor(private val app: Application) {
             if (!filed && (firstFrame || now - startUptime >= FILE_EXITS_AFTER_MS)) {
                 filed = true
                 fileExitsOnce()
+                runCatching { settleEarlierStarts() }
+            }
+            if (!survived && (left || now - startUptime >= CrashLoop.WINDOW_MS)) {
+                survived = true
+                runCatching { startLog.mark(session, CrashLoop.SURVIVED) }
             }
             val front = started > 0
             if (Debug.isDebuggerConnected()) {
@@ -285,10 +316,12 @@ class CrashRecorder private constructor(private val app: Application) {
         }
     }
 
-    /** Reads the last starts' fates (sessions, marks and, from Android 11, the system's newest exit records). */
-    private fun checkCrashLoop(): Boolean {
-        val exits = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) recentExits() else emptyList()
-        return CrashLoop.isLoop(version, session, store.sessions(), store.marks(), exits)
+    /** Writes Android's fate for earlier starts that have none yet, so the next start reads it from the file alone. */
+    private fun settleEarlierStarts() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val known = setOf(CrashLoop.JAVA, CrashLoop.SURVIVED, CrashLoop.SYSTEM_CRASH, CrashLoop.SYSTEM_OTHER)
+        val open = earlierStarts.filter { e -> e.fate.none { it in known } }
+        if (open.isNotEmpty()) startLog.markAll(CrashLoop.fates(open, recentExits()))
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -458,7 +491,7 @@ class CrashRecorder private constructor(private val app: Application) {
     private fun writeJavaCrash(thread: Thread, error: Throwable) {
         val now = System.currentTimeMillis()
         runCatching { ensureSession() }
-        if (SystemClock.uptimeMillis() - startUptime < CrashLoop.WINDOW_MS) store.mark(session, CrashLoop.MARK_JAVA)
+        if (SystemClock.uptimeMillis() - startUptime < CrashLoop.WINDOW_MS) startLog.mark(session, CrashLoop.JAVA)
         val text = buildString(16 * 1024) {
             append(recordHeader("Crash (Java/Kotlin) on thread \"${thread.name}\"", now))
             appendLine("## Exception")
@@ -591,7 +624,8 @@ class CrashRecorder private constructor(private val app: Application) {
         private const val MAX_CRUMB = 240
         private const val HEARTBEAT_MS = 15_000L
         private const val FILE_EXITS_AFTER_MS = 5_000L
-        private const val START_CHECK_WAIT_MS = 300L
+        private const val NANOS_PER_MICRO = 1_000L
+        private const val MICROS_PER_MS = 1_000.0
         private const val SPACE_MARGIN_BYTES = 32L * 1024 * 1024
         private const val RECENT_EXITS = 8
         private const val TICK_MS = 250L
