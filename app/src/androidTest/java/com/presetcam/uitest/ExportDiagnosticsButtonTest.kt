@@ -88,7 +88,8 @@ class ExportDiagnosticsButtonTest {
         const val CAMERA_WAIT_MS = 20_000L
         const val WAIT_MS = 8_000L
         const val SHEET_WAIT_MS = 30_000L
-        const val READY_WAIT_MS = 60_000L
+        // In the whole emulator suite the self-test runs before it leave hundreds of MB to pack.
+        const val READY_WAIT_MS = 240_000L
         const val SCROLLS = 40
         const val SWIPE_STEPS = 20
         const val POLL_MS = 250L

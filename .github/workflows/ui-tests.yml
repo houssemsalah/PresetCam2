@@ -67,6 +67,8 @@ jobs:
             entries="$entries, SystemBehaviourTest:600 UserStylesPanelTest:600 VideoPresetRecordingTest:900 VideoEditSaveTest:900 UnderEyeLiveTest:600"
             entries="$entries, V2PlusScreensTest:1500"
             entries="$entries, FullSelfTestTest:3300"
+            # The stopped screen runs for real only in the recorder check (it needs two planted start crashes); here it is skipped.
+            entries="$entries, ExportDiagnosticsButtonTest:600 CrashLoopScreenTest:60"
             # The same screens as a Galaxy S25 Ultra at its larger display size, text and bold font.
             entries="$entries, S25:1 V2PlusScreensTest:1500"
           fi
