@@ -30,7 +30,7 @@ and start-up benchmarks on every build that flag any build slower than the last.
 - **Measures.** JVM (`app/src/test/java/com/presetcam/perf`, run with `-Pbenchmarks=true`):
   `stackMerge4Frames`, `superResolution2x`, `developCpu`, `retouchPortrait`, on fixed synthetic
   frames. Device (`PerfBenchmarkTest` plus `tools/perf/run-device-benchmarks.sh`, on the emulator):
-  `cold_start_to_preview_ms` (launch intent to the engine's "First frame", 5 cold starts),
+  `cold_start_to_preview_ms` (launch intent to the engine's "First frame", 9 cold starts),
   `plain_shutter_to_saved_ms` (5 shots), `smart_shutter_to_saved_ms` and `smart_merge_ms`
   (9 shots; the test fails if the planner did not merge, so the number is never a plain photo's),
   `slider_render_ms` (15 develop steps on a preview-sized image, with the camera stopped as in the
@@ -101,9 +101,17 @@ and start-up benchmarks on every build that flag any build slower than the last.
   `tools/perf/baseline-branches.txt`. A result that cannot be downloaded or read fails the job
   rather than leaving a measure without a reference.
 - **Verdict per measure.** Fails when slower than the reference by more than its tolerance and an
-  absolute floor, in both rounds (or two of three). Tolerance = max(start, 4 x the median spread of
-  the rounds, or of the reference runs in the fallback), and it may grow only to twice the start:
-  a measure whose 4 x spread is over twice its start fails as **too noisy** (supervisor, L6), since
+  absolute floor, in both rounds (or two of three). Tolerance = max(start, noise), and it may grow
+  only to twice the start. On one machine the noise is that of the compared **medians**, not of
+  single samples: 4 standard errors of the difference of the two medians (0.929 x IQR / sqrt(n)
+  for each), and at least twice the gap between the base's own two rounds, which is what "no
+  change" looked like in that same job. In the fallback, where results come from other jobs, it
+  stays 4 x the median spread of single samples. (Dec 29: the first rule used 4 x the spread of
+  single cold starts and called an unchanged build too noisy, with a spread of 7.5 % over 5 starts
+  and rounds +1.6 % and -3.8 %; the medians' noise there was 18 %, inside the 30 % cap, and a
+  start one second slower, +28 %, is still caught. Cold starts went from 5 to 9 per round, which
+  brings that noise to about 15 %.) A measure whose noise is over twice its start fails as **too
+  noisy** (supervisor, L6), since
   a benchmark that cannot see a slowdown of its own tolerance hides it; the fix is in the benchmark,
   not a wider tolerance. Start and floor: JVM 8 % and 5 ms, device times 15 % and 50 ms, memory
   15 % and 10 MB, error count 0 (never noisy). Over half the tolerance is a warning. A measure that

@@ -20,7 +20,7 @@ set -uo pipefail
 APP=com.presetcam.debug
 RUNNER=$APP.test/androidx.test.runner.AndroidJUnitRunner
 OUT=${PERF_OUT:-perf-device}
-COLD_STARTS=${COLD_STARTS:-5}
+COLD_STARTS=${COLD_STARTS:-9}
 FAST_APK=${FAST_APK:-app/build/outputs/apk/fast/app-fast.apk}
 TEST_APK=${TEST_APK:-app/build/outputs/apk/androidTest/fast/app-fast-androidTest.apk}
 mkdir -p "$OUT"

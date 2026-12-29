@@ -217,6 +217,54 @@ class SameMachineUsesMilliseconds(Quiet):
         self.assertEqual(0.08, v.tolerance)  # steady: the start tolerance, not widened
 
 
+class NoiseOfTheMedians(Quiet):
+    """On one machine the tolerance follows the uncertainty of the compared medians (spread and number
+    of samples) and the gap between the base's own rounds, not the spread of single samples."""
+
+    # Dec 29, run 52415359195, cold start to preview: unchanged app, 5 cold starts per round.
+    BASE1 = [3307.0, 3741.0, 3823.0, 3477.0, 3398.0]
+    THIS1 = [3531.0, 3355.0, 3643.0, 3657.0, 3249.0]
+    THIS2 = [3215.0, 3487.0, 3681.0, 3549.0, 3797.0]
+    BASE2 = [3452.0, 3390.0, 3707.0, 3882.0, 3690.0]
+
+    @staticmethod
+    def round(samples: list[float], commit: str = "c") -> dict:
+        s = sorted(samples)
+        med = statistics.median(s)
+        m = {"name": "device.cold_start_to_preview_ms", "version": "d2", "unit": "ms", "median": med,
+             "spread": (s[(len(s) * 3) // 4] - s[len(s) // 4]) / med, "samples": samples, "machine": "cpu A, 4 cores"}
+        return {"schema": cp.SCHEMA, "commit": commit, "branch": "b", "passed": True,
+                "measures": {"device.cold_start_to_preview_ms": m}}
+
+    def judge(self, this1: list[float], this2: list[float], base1: list[float], base2: list[float]) -> cp.Verdict:
+        out = cp.judge(self.round(this1), [], self.round(this2), {}, self.round(base1, "e" * 40), self.round(base2))
+        return {v.name: v for v in out}["device.cold_start_to_preview_ms"]
+
+    def test_the_real_unchanged_run_is_judged_not_too_noisy(self) -> None:
+        v = self.judge(self.THIS1, self.THIS2, self.BASE1, self.BASE2)
+        self.assertEqual("ok", v.status)  # 4x the single-sample spread (30 %) called it too noisy
+        self.assertLessEqual(v.tolerance, 0.30)
+        self.assertIn("noise of the medians", v.note)
+
+    def test_one_second_more_at_start_is_caught(self) -> None:
+        slow1, slow2 = [x + 1000 for x in self.THIS1], [x + 1000 for x in self.THIS2]
+        self.assertEqual("slower", self.judge(slow1, slow2, self.BASE1, self.BASE2).status)
+
+    def test_more_samples_narrow_the_tolerance(self) -> None:
+        few = self.judge(self.THIS1, self.THIS2, self.BASE1, self.BASE2).tolerance
+        many = self.judge(self.THIS1 * 2, self.THIS2 * 2, self.BASE1 * 2, self.BASE2 * 2).tolerance
+        self.assertLess(many, few)
+
+    def test_few_scattered_samples_are_too_noisy(self) -> None:
+        wild = [2000.0, 3500.0, 5000.0]
+        self.assertEqual("noisy", self.judge(wild, wild, wild, wild).status)
+
+    def test_base_rounds_that_disagree_widen_it(self) -> None:
+        steady = [3500.0, 3510.0, 3490.0, 3505.0, 3495.0]
+        v = self.judge(steady, steady, steady, [x * 1.06 for x in steady])
+        self.assertGreaterEqual(v.tolerance, 0.11)  # twice the 6 % gap between the base's rounds
+
+
 class ThirdPairAndRelease(Quiet):
     """L9: a third pair decides when the first two disagree; the last release has a fixed limit."""
 

@@ -212,16 +212,52 @@ class Verdict:
     undecided: bool = False
 
 
-def _tolerance(kind: dict[str, Any], spreads: list[float], fixed: bool) -> tuple[float, bool]:
+# For roughly normal samples, the median of n has a standard error of 1.2533 sigma / sqrt(n), and
+# sigma is about IQR / 1.349: so 0.929 x IQR / sqrt(n). Spreads here are IQR / median.
+MEDIAN_SE_PER_IQR = 1.2533 / 1.349
+
+
+def _samples(x: dict[str, Any]) -> int:
+    return len(x.get("samples") or x.get("ms") or [])
+
+
+def pair_noise(pairs: list[tuple[dict[str, Any], dict[str, Any]]]) -> float | None:
+    """What an unchanged build may differ from its base by, on one machine: the larger of
+    4 standard errors of the difference of the two medians (each from its own spread and number of
+    samples), and twice the gap between the base's own rounds (what "no change" looked like in this
+    very job). None when a round does not say how many samples it took."""
+    errors = []
+    for cur, ref in pairs:
+        n_cur, n_ref = _samples(cur), _samples(ref)
+        if n_cur < 3 or n_ref < 3:
+            return None
+        se_cur = MEDIAN_SE_PER_IQR * cur.get("spread", 0.0) / n_cur ** 0.5
+        se_ref = MEDIAN_SE_PER_IQR * ref.get("spread", 0.0) / n_ref ** 0.5
+        errors.append((se_cur ** 2 + se_ref ** 2) ** 0.5)
+    noise = 4.0 * statistics.median(errors)
+    bases = [ref["median"] for _, ref in pairs if ref.get("median")]
+    if len(bases) >= 2:
+        gap = (max(bases) - min(bases)) / statistics.mean(bases)
+        noise = max(noise, 2.0 * gap)
+    return noise
+
+
+def _tolerance(kind: dict[str, Any], spreads: list[float], fixed: bool,
+               noise: float | None = None) -> tuple[float, bool]:
     """The tolerance of a measure and whether it is too noisy to judge.
 
-    Tolerance starts at the kind's value and grows to 4x the median spread of the rounds, but only up
-    to twice the start (L6, supervisor Dec 28): a measure noisier than that is not judged on a wider
+    Tolerance starts at the kind's value and grows with the measure's noise, but only up to twice
+    the start (L6, supervisor Dec 28): a measure noisier than that is not judged on a wider
     tolerance, it fails as too noisy, because a benchmark that cannot see its own budget's slowdowns
     hides them. FIXED (the cumulative limit against the last release) never grows.
+
+    The noise is NOISE when given (same machine: pair_noise, the uncertainty of the compared
+    medians), else 4x the median spread of single samples (the fallback, whose results come from
+    other jobs and say nothing of their round-to-round gap).
     """
     start = kind["tolerance"]
-    noise = 4.0 * statistics.median(spreads) if spreads else 0.0
+    if noise is None:
+        noise = 4.0 * statistics.median(spreads) if spreads else 0.0
     noisy = start > 0 and noise > 2.0 * start
     if fixed:
         return start, noisy
@@ -330,7 +366,8 @@ def _judge_same_machine(name: str, pairs: list[tuple[dict[str, Any], dict[str, A
                         accepted: dict[str, dict[str, Any]], base: dict[str, Any] | None, release: bool) -> Verdict:
     m, b1 = pairs[0]
     spreads = [x.get("spread", 0.0) for pair in pairs for x in pair]
-    tolerance, noisy = _tolerance(kind, spreads, fixed=release)
+    noise = pair_noise(pairs)
+    tolerance, noisy = _tolerance(kind, spreads, fixed=release, noise=noise)
     results = [_over(cur, ref, kind, tolerance) for cur, ref in pairs]
     overs = [r[0] for r in results]
     changes = sorted(r[1] for r in results)
@@ -340,6 +377,7 @@ def _judge_same_machine(name: str, pairs: list[tuple[dict[str, Any], dict[str, A
     limit = "cumulative limit" if release else "tolerance"
     note = (f"same machine as {who}; {limit} {tolerance * 100:.0f} %, floor {kind['floor']:g} "
             f"{kind['floor_unit']}".rstrip() + f"; spread {statistics.median(spreads) * 100:.1f} %"
+            + (f", noise of the medians {noise * 100:.1f} %" if noise is not None else "")
             + "; rounds " + ", ".join(f"{r[1] * 100:+.1f} %" for r in results))
     # Two pairs: slower only when both are. Three pairs (the third run because the first two
     # disagreed): slower when at least two are. The change shown is the one those rounds agree on.
@@ -358,8 +396,8 @@ def _judge_same_machine(name: str, pairs: list[tuple[dict[str, Any], dict[str, A
             note += "; both pairs over, confirmed"
     if noisy:
         return Verdict(name, "noisy", m["median"], b1["median"], change, tolerance,
-                       note + f"; too noisy to judge: 4x its spread ({4 * statistics.median(spreads) * 100:.0f} %) is over "
-                       f"twice its start tolerance ({kind['tolerance'] * 100:.0f} %)")
+                       note + f"; too noisy to judge: its noise ({(noise if noise is not None else 4 * statistics.median(spreads)) * 100:.0f} %) "
+                       f"is over twice its start tolerance (2 x {kind['tolerance'] * 100:.0f} %)")
     v = _verdict(name, over, change, floor_delta, m["median"], b1["median"], tolerance, kind, note, accepted)
     v.undecided = undecided
     return v
