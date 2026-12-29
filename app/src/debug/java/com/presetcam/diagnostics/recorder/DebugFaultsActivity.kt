@@ -1,5 +1,6 @@
 package com.presetcam.diagnostics.recorder
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.os.Bundle
 import android.os.SystemClock
@@ -23,11 +24,25 @@ import java.io.File
  *   files/recorder-check.done;
  * - `plant-start-crash`: the next 2 starts crash as the main screen opens (DebugStartCrashProvider),
  *   so the third shows the "Lumora stopped" screen.
+ *
+ * `--es token <id>` makes the fault one-shot: after a native crash Android may keep this activity on
+ * top of the task and recreate it, with the same intent, when the app is next opened (hub run
+ * 52505500615: the native fault fired twice and the app was gone after its next start). A token
+ * already used is not fired again; the activity only closes.
  */
 class DebugFaultsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val recorder = (application as PresetCamApp).container.crashRecorder
+        val token = intent.getStringExtra("token")
+        if (token != null) {
+            val used = getSharedPreferences(PREFS, MODE_PRIVATE)
+            if (used.getString(LAST_TOKEN, null) == token) {
+                finish()
+                return
+            }
+            markUsed(token)
+        }
         when (intent.getStringExtra("fault")) {
             "java" -> {
                 recorder.screen("debug-faults")
@@ -78,7 +93,15 @@ class DebugFaultsActivity : Activity() {
         }
     }
 
+    // Written to disk before the fault, which may end the process at once, so not apply().
+    @SuppressLint("ApplySharedPref")
+    private fun markUsed(token: String) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(LAST_TOKEN, token).commit()
+    }
+
     private companion object {
+        const val PREFS = "debug-faults"
+        const val LAST_TOKEN = "last-token"
         const val FREEZE_MS = 4_000L
         const val ANR_MS = 30_000L
         const val STACKS_AFTER_MS = 20_000L
