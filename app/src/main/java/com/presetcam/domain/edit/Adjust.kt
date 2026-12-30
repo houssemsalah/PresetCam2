@@ -165,6 +165,44 @@ internal class Haze(
  * ([GridAverager]); [plan] prepares the step; [apply] draws one band.
  */
 object Adjust {
+    /** Sharpen leaves a scale alone below 1.2 noise deviations and takes all of it from 3. */
+    private const val SHARPEN_GATE_LO = 1.2f
+    private const val SHARPEN_GATE_HI = 3f
+    /** Weight of each wavelet level, finest first, in the detail Sharpen adds. */
+    private val SHARPEN_LEVEL_WEIGHTS = floatArrayOf(0.4f, 1f, 1f)
+    private const val BASE_GUARD_STEP = 8
+    private const val BASE_GUARD_ENERGY_RADIUS = 4
+    /** Rows the base guard reads beyond the decomposition's own context: the step-8 blur and its energy. */
+    private const val BASE_GUARD_CONTEXT = 2 * BASE_GUARD_STEP + BASE_GUARD_ENERGY_RADIUS
+    /** Noise reduction removes detail up to k noise deviations at each scale; k = 0.8 + 1.4 * amount. */
+    private const val LUMA_NR_K_BASE = 0.8f
+    private const val LUMA_NR_K_SCALE = 1.4f
+    /** Share of the noise kept as fine grain at a slider of 0, falling to none at 100. */
+    private const val LUMA_NR_GRAIN = 0.25f
+    /**
+     * Inter-scale guard: a coefficient is kept in full where the next coarser level's local energy
+     * is this many times its noise variance (smoothly between the two). Pure noise sits near 1.
+     */
+    private const val NR_STRUCTURE_LO = 2f
+    private const val NR_STRUCTURE_HI = 5f
+    /** Local Wiener pass after the wavelet step: removes variation up to this many noise deviations at 100. */
+    private const val LUMA_NR_LOCAL = 1f
+    private const val LUMA_NR_LOCAL_RADIUS = 1
+    /** The filter fades in over the first quarter of the slider, then applies in full. */
+    private const val LUMA_NR_FULL_AT = 0.25f
+    /** Colour noise drawn with Noise reduction at its default: the Colour noise tool's own default, 50. */
+    private const val COLOUR_COMPANION = 0.5f
+    /** Noise reduction's default, above which its colour pass grows to full strength at 100. */
+    private const val COLOUR_COMPANION_FROM = 0.4f
+    private const val CHROMA_NR_EPS = 4e-3f
+    /** The colour in the guide is averaged over 3x3 so single noisy pixels don't read as edges. */
+    private const val CHROMA_GUIDE_RADIUS = 1
+    /** The coefficients are found at 1/2 size on anything at least this many pixels across. */
+    private const val CHROMA_FAST_FACTOR = 2
+    private const val CHROMA_FAST_MIN = 64
+    /** A window's colour spread up to this many colour-noise deviations is noise to remove. */
+    private const val CHROMA_EDGE_K = 12f
+
     /** The local haze floor is measured in tiles of the short side over this, ... */
     private const val DEHAZE_TILES = 16f
     /** ...and at least this many photo pixels. */
@@ -1704,22 +1742,13 @@ object Adjust {
     private const val HALATION_GREEN = 0.4f
     private const val HALATION_BLUE = 0.15f
     private const val SHARPEN_GAIN = 3f
-    /** Sharpen leaves a scale alone below 1.2 noise deviations and takes all of it from 3. */
-    private const val SHARPEN_GATE_LO = 1.2f
-    private const val SHARPEN_GATE_HI = 3f
-    /** Weight of each wavelet level, finest first, in the detail Sharpen adds. */
-    private val SHARPEN_LEVEL_WEIGHTS = floatArrayOf(0.4f, 1f, 1f)
     private const val HALO_SLACK = 0.3f
-    private const val BASE_GUARD_STEP = 8
-    private const val BASE_GUARD_ENERGY_RADIUS = 4
     /**
      * Noise deviation taken for the base's next level, against the coarsest decomposed level's.
      * Set on the gate crops (see docs/design/noise-adaptive-detail.md): lower keeps grain on soft
      * shading, higher lets heavy noise take broad edges again.
      */
     private const val BASE_GUARD_NOISE = 0.9f
-    /** Rows the base guard reads beyond the decomposition's own context: the step-8 blur and its energy. */
-    private const val BASE_GUARD_CONTEXT = 2 * BASE_GUARD_STEP + BASE_GUARD_ENERGY_RADIUS
 
     /**
      * How strongly each pixel sits on structure one scale above the decomposition: the base's own
@@ -1739,40 +1768,8 @@ object Adjust {
         }
     }
 
-
     private const val LUMA_NR_RADIUS = 0.0006f
-    /** Noise reduction removes detail up to k noise deviations at each scale; k = 0.8 + 1.4 * amount. */
-    private const val LUMA_NR_K_BASE = 0.8f
-    private const val LUMA_NR_K_SCALE = 1.4f
-    /** Share of the noise kept as fine grain at a slider of 0, falling to none at 100. */
-    private const val LUMA_NR_GRAIN = 0.25f
-    /**
-     * Inter-scale guard: a coefficient is kept in full where the next coarser level's local energy
-     * is this many times its noise variance (smoothly between the two). Pure noise sits near 1.
-     */
-    private const val NR_STRUCTURE_LO = 2f
-    private const val NR_STRUCTURE_HI = 5f
-    /** Local Wiener pass after the wavelet step: removes variation up to this many noise deviations at 100. */
-    private const val LUMA_NR_LOCAL = 1f
-    private const val LUMA_NR_LOCAL_RADIUS = 1
-    /** The filter fades in over the first quarter of the slider, then applies in full. */
-    private const val LUMA_NR_FULL_AT = 0.25f
     private const val CHROMA_NR_RADIUS = 0.003f
-    /** Colour noise drawn with Noise reduction at its default: the Colour noise tool's own default, 50. */
-    private const val COLOUR_COMPANION = 0.5f
-    /** Noise reduction's default, above which its colour pass grows to full strength at 100. */
-    private const val COLOUR_COMPANION_FROM = 0.4f
-    private const val CHROMA_NR_EPS = 4e-3f
-    /** The colour in the guide is averaged over 3x3 so single noisy pixels don't read as edges. */
-    private const val CHROMA_GUIDE_RADIUS = 1
-
-    /** The coefficients are found at 1/2 size on anything at least this many pixels across. */
-    private const val CHROMA_FAST_FACTOR = 2
-    private const val CHROMA_FAST_MIN = 64
-
-    /** A window's colour spread up to this many colour-noise deviations is noise to remove. */
-    private const val CHROMA_EDGE_K = 12f
-
 
     private const val VIBRANCE_UP = 1.2f
     private const val VIBRANCE_DOWN = 0.85f

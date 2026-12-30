@@ -350,6 +350,9 @@
                 },
                 "intensity": {
                     "type": "number"
+                },
+                "keepNeutrals": {
+                    "type": "boolean"
                 }
             }
         },

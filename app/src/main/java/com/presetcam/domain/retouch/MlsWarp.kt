@@ -196,6 +196,8 @@ object MlsWarp {
  * of a smear. With no subject mask the whole crop is warped, the way older face apps did it.
  */
 object BackgroundLock {
+    private const val ROWS_PER_BAND = 16
+
     /** Warps [image] in place by [field]; [subject] is 0..1 person coverage of the unwarped crop. */
     fun warp(image: RgbImage, field: MlsWarp.Field, subject: Plane?) {
         require(field.width == image.width && field.height == image.height) { "Field and image sizes differ" }
@@ -442,7 +444,6 @@ object BackgroundLock {
     private const val SUBJECT_MIN = 0.004f
     private const val SUBJECT_FULL = 0.996f
     private const val EDGE_PAD = 6
-    private const val ROWS_PER_BAND = 16
     private const val SMOOTH_RADIUS = 2
     private const val DIAG = 1.4142135f
     private const val MIRROR_GAP = 1.5f

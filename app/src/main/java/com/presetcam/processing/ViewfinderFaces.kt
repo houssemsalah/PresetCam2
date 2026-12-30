@@ -6,6 +6,7 @@ import android.graphics.RectF
 import android.opengl.GLES20
 import android.os.Handler
 import android.os.SystemClock
+import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceContour
@@ -28,6 +29,8 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+private const val LOG_TAG = "ViewfinderFaces"
 
 /**
  * Finds the face in the viewfinder for the live Portrait tools. As often as the detector keeps up (20 to 30 times a second) the camera
@@ -75,7 +78,18 @@ internal class ViewfinderFaces(private val handler: Handler) {
     private var closed: Boolean = false
 
     /** Traces the outline too, for Tone's skin field; used only while Tone is on. */
-    private var outlineDetector: FaceDetector? = null
+    /** The detector with the face's outline, made the first time Tone is on (it costs more per frame). */
+    private val outlineLazy: Lazy<FaceDetector> = lazy {
+        FaceDetection.getClient(
+            FaceDetectorOptions.Builder()
+                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
+                .setMinFaceSize(MIN_FACE)
+                .build(),
+        )
+    }
+    private val outlineDetector: FaceDetector by outlineLazy
     private val skinWorker: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "skin-field").apply {
             isDaemon = true
@@ -120,7 +134,7 @@ internal class ViewfinderFaces(private val handler: Handler) {
             sample(gl, texture, matrix, width, height, tone)
         }
         // A skin field that stopped coming (the outline was lost) is dropped after a moment.
-        if (skin != null && now - skinAt > SKIN_HOLD_MS) skin = null
+        if (now - skinAt > SKIN_HOLD_MS) skin = null
         val seen = target ?: return null
         // The detected points are where the face was when its frame was read (a detection takes
         // a few frames); carry them forward along the face's own motion so the effects stay on it
@@ -161,23 +175,13 @@ internal class ViewfinderFaces(private val handler: Handler) {
         closed = true
         skinWorker.shutdownNow()
         skin = null
-        outlineDetector?.close()
-        outlineDetector = null
+        if (outlineLazy.isInitialized()) outlineDetector.close()
         if (framebuffer != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
         if (colour != 0) GLES20.glDeleteTextures(1, intArrayOf(colour), 0)
         framebuffer = 0
         colour = 0
         detector.close()
     }
-
-    private fun outlines(): FaceDetector = outlineDetector ?: FaceDetection.getClient(
-        FaceDetectorOptions.Builder()
-            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
-            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-            .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
-            .setMinFaceSize(MIN_FACE)
-            .build(),
-    ).also { outlineDetector = it }
 
     private fun sample(gl: FilterProgram, texture: Int, matrix: FloatArray, width: Int, height: Int, tone: Float) {
         val scale = SAMPLE_SHORT_SIDE / minOf(width, height).toFloat()
@@ -219,7 +223,7 @@ internal class ViewfinderFaces(private val handler: Handler) {
         busy = true
         val readAt = SystemClock.uptimeMillis()
         val skinJob = frame?.let { SkinJob(it, tone, skinGeneration) }
-        val use = if (tone > 0f) outlines() else detector
+        val use = if (tone > 0f) outlineDetector else detector
         use.process(InputImage.fromBitmap(upright, 0))
             .addOnSuccessListener { faces -> handler.post { found(faces, back, w, h, tryTurn, readAt, skinJob) } }
             .addOnFailureListener { handler.post { found(emptyList(), back, w, h, tryTurn, readAt, null) } }
@@ -293,6 +297,8 @@ internal class ViewfinderFaces(private val handler: Handler) {
                     LiveSkin(field, ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { position(0) })
                 }
             } catch (e: RuntimeException) {
+                // A frame the field can't be read from keeps the last field; the next frame tries again.
+                Log.w(LOG_TAG, "Tone's skin field couldn't be measured on this frame", e)
                 null
             }
             handler.post {

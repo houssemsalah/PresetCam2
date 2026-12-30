@@ -99,6 +99,10 @@ class SkinField internal constructor(
     }
 
     companion object {
+        private const val MIN_CROP = 16
+        /** Below this the outline's cut-outs (eyes, brows, lips) are only a few pixels: no field. */
+        private const val MIN_FACE_PX = 40f
+
         const val COLS: Int = 136
         const val ROWS: Int = 192
         const val U_MIN: Float = -1.7f
@@ -213,10 +217,6 @@ class SkinField internal constructor(
             }
             return SkinField(cells, typicalRed, stages.meanCb, stages.meanCr, amount)
         }
-
-        private const val MIN_CROP = 16
-        /** Below this the outline's cut-outs (eyes, brows, lips) are only a few pixels: no field. */
-        private const val MIN_FACE_PX = 40f
     }
 }
 
@@ -250,11 +250,11 @@ class SkinFieldSmoother {
         val old = kept
         val dt = (atMs - keptAt).toFloat()
         val fresh = old == null || kotlin.math.abs(old.amount - next.amount) > AMOUNT_STEP || dt > GAP_MS || dt <= 0f
-        val result = if (fresh) {
+        val result = if (fresh || old == null) {
             next
         } else {
             val k = 1f - exp(-dt / TAU_MS)
-            val cells = FloatArray(old!!.cells.size) { old.cells[it] + k * (next.cells[it] - old.cells[it]) }
+            val cells = FloatArray(old.cells.size) { old.cells[it] + k * (next.cells[it] - old.cells[it]) }
             val red = FloatArray(3) { old.typicalRed[it] + k * (next.typicalRed[it] - old.typicalRed[it]) }
             SkinField(cells, red, old.meanCb + k * (next.meanCb - old.meanCb), old.meanCr + k * (next.meanCr - old.meanCr), next.amount)
         }

@@ -73,6 +73,10 @@ data class LookRecipe(
  * hue. Original and Natural have no recipe: they stay exactly the phone's picture.
  */
 object LookRecipes {
+    /** The most an S-curve darkens a shadow value (27%, so even a curve that also lowers white stays inside the review bar of 30%). */
+    private const val TOE_DROP = 0.27f
+    private val TOE_XS = listOf(0f, 0.06f, 0.14f, 0.25f)
+
     private fun b(vararg v: Float): FloatArray {
         require(v.size == LookRecipe.BANDS)
         return v
@@ -101,10 +105,6 @@ object LookRecipes {
     /** Proportional shadow points up to a quarter of white: each input keeps [keep] of itself. */
     private fun toe(keep: Float, black: Float = 0f, range: Float = 1f): List<Pair<Float, Float>> =
         TOE_XS.map { x -> x to black + range * x * keep }
-
-    /** The most an S-curve darkens a shadow value (27%, so even a curve that also lowers white stays inside the review bar of 30%). */
-    private const val TOE_DROP = 0.27f
-    private val TOE_XS = listOf(0f, 0.06f, 0.14f, 0.25f)
 
     private val REC709 = floatArrayOf(LookColor.LUMA_R, LookColor.LUMA_G, LookColor.LUMA_B)
 

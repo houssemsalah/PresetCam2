@@ -18,6 +18,37 @@ import kotlin.math.sin
  * LUT layout: index ((b * n + g) * n + r) * 3, values in 0..1.
  */
 object LutBaker {
+    /** OKLab lightness (about mid-grey) below which a band's lightness step shrinks in proportion. */
+    const val BAND_LUM_REF: Double = 0.55
+    /** OKLab lightness below which a band's lightening step does nothing (deep shadows keep their level). */
+    const val BAND_LIFT_FROM: Double = 0.25
+    /** OKLab chroma from which a black-and-white look's colour filter ([LookRecipe.monoStops]) acts in full. */
+    const val MONO_FULL_CHROMA: Double = 0.12
+    /** Share of a channel's remaining room a look uses exactly, before the ceiling starts to roll off. */
+    const val CEIL_EXACT: Double = 0.3
+    /** Most of a channel's remaining room a look can ever use. */
+    const val CEIL_MAX: Double = 0.5
+    private const val GAMUT_TOP_FULL = 0.9
+    /** How far below the look's lightness the hue-keeping ceiling may go to keep colour (OKLab L). */
+    private const val HUE_CEIL_L_SPAN = 0.15
+    /** OKLab chroma up to which a colour is near white and always keeps the look's hue. */
+    private const val NEAR_WHITE = 0.10
+    /** Chroma from which the ceiling picks freely between keeping the hue and the per-channel result. */
+    private const val NEAR_WHITE_END = 0.16
+    /** How much a turn of hue counts against a change of lightness or colour when picking a ceiling. */
+    private const val HUE_WEIGHT = 2.0
+    /** Hue-kept to per-channel cost ratio where the pick starts to move to the per-channel result. */
+    private const val PICK_FROM = 0.8
+    /** Ratio where the per-channel result is taken whole. */
+    private const val PICK_TO = 1.25
+    private const val HUE_CEIL_STEPS = 16
+    /** Bisection steps for the colour the hue-keeping ceiling removes (1/1024 of it). */
+    private const val HUE_CEIL_BISECT = 10
+    private const val HUE_CEIL_SCAN = 24
+    /** A tenth of an 8-bit level: a per-channel ceiling that moves no channel further turns nothing (skips the search). */
+    private const val CEIL_INVISIBLE = 0.1 / 255.0
+    private const val GAMUT_EPS = 1e-4
+
     const val SIZE: Int = 33
     /** OKLab chroma below which a look's colour cast is taken off in full when neutrals are kept. */
     const val NEUTRAL_LOCK_LOW: Double = 0.015
@@ -528,21 +559,6 @@ object LutBaker {
         else -> 1.055 * Math.pow(v, 1.0 / 2.4) - 0.055
     }
 
-    /** OKLab lightness (about mid-grey) below which a band's lightness step shrinks in proportion. */
-    const val BAND_LUM_REF: Double = 0.55
-
-    /** OKLab lightness below which a band's lightening step does nothing (deep shadows keep their level). */
-    const val BAND_LIFT_FROM: Double = 0.25
-
-    /** OKLab chroma from which a black-and-white look's colour filter ([LookRecipe.monoStops]) acts in full. */
-    const val MONO_FULL_CHROMA: Double = 0.12
-
-    /** Share of a channel's remaining room a look uses exactly, before the ceiling starts to roll off. */
-    const val CEIL_EXACT: Double = 0.3
-
-    /** Most of a channel's remaining room a look can ever use. */
-    const val CEIL_MAX: Double = 0.5
-
     /** Linear value a look may push a channel to (gamut search) before the ceiling brings it back. */
     const val HEADROOM: Double = 1.25
 
@@ -558,32 +574,11 @@ object LutBaker {
         return 1.0 + (HEADROOM - 1.0) * (1.0 - k) / (1.0 - GAMUT_TOP_FULL)
     }
 
-    private const val GAMUT_TOP_FULL = 0.9
-
     /** Share of the gamut's chroma reach below which added colour is kept exactly. */
     private const val ROLL_KNEE = 0.8
     private const val ROLL_MIN_CHROMA = 0.02
     private const val ROLL_CHROMA_CAP = 0.45
     private const val GAMUT_STEPS = 12
-    /** How far below the look's lightness the hue-keeping ceiling may go to keep colour (OKLab L). */
-    private const val HUE_CEIL_L_SPAN = 0.15
-    /** OKLab chroma up to which a colour is near white and always keeps the look's hue. */
-    private const val NEAR_WHITE = 0.10
-    /** Chroma from which the ceiling picks freely between keeping the hue and the per-channel result. */
-    private const val NEAR_WHITE_END = 0.16
-    /** How much a turn of hue counts against a change of lightness or colour when picking a ceiling. */
-    private const val HUE_WEIGHT = 2.0
-    /** Hue-kept to per-channel cost ratio where the pick starts to move to the per-channel result. */
-    private const val PICK_FROM = 0.8
-    /** Ratio where the per-channel result is taken whole. */
-    private const val PICK_TO = 1.25
-    private const val HUE_CEIL_STEPS = 16
-    /** Bisection steps for the colour the hue-keeping ceiling removes (1/1024 of it). */
-    private const val HUE_CEIL_BISECT = 10
-    private const val HUE_CEIL_SCAN = 24
-    /** A tenth of an 8-bit level: a per-channel ceiling that moves no channel further turns nothing (skips the search). */
-    private const val CEIL_INVISIBLE = 0.1 / 255.0
-    private const val GAMUT_EPS = 1e-4
 
     private fun inGamut(c: DoubleArray, top: Double = 1.0): Boolean =
         c[0] >= -GAMUT_EPS && c[1] >= -GAMUT_EPS && c[2] >= -GAMUT_EPS && c[0] <= top + GAMUT_EPS && c[1] <= top + GAMUT_EPS && c[2] <= top + GAMUT_EPS

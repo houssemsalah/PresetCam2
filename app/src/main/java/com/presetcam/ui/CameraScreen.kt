@@ -331,8 +331,15 @@ fun CameraScreen(
     val highSpeedPreview by viewModel.highSpeedPreview.collectAsStateWithLifecycle()
     val highSpeedStreaming by viewModel.highSpeedStreaming.collectAsStateWithLifecycle()
 
+    // Made on the application context, not the screen's. CameraX adds an observer holding the
+    // PreviewView to the camera's state for each viewfinder request and takes it off only when
+    // that request's surface is released, which can come after the screen is gone or not at all,
+    // and the camera outlives every screen. On the screen's context such an observer kept the
+    // closed screen in memory (LeakCanary on all three test phones, Dec 29: CameraStateAdapter ->
+    // PreviewStreamStateObserver -> PreviewView.mContext -> destroyed MainActivity). PreviewView
+    // takes its display and rotation from the window it is attached to, not from its context.
     val previewView = remember {
-        PreviewView(context).apply {
+        PreviewView(context.applicationContext).apply {
             implementationMode = PreviewView.ImplementationMode.PERFORMANCE
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }

@@ -196,6 +196,13 @@ class NoiseSampler {
     }
 
     internal companion object {
+        /** Box radius of the wide mean colour detail is measured against, and of its energy window. */
+        const val CHROMA_SAMPLE_RADIUS = 3
+        const val CHROMA_ENERGY_RADIUS = 2
+        private const val CAL_SIZE = 384
+        private const val CAL_SEED = 20261228L
+        private const val CAL_SIGMA = 0.01
+
         /**
          * Local energy of colour detail: B - Y and R - Y minus a wide box mean (real colour is
          * mostly removed, noise and its blotches stay), mean square over a 7x7 window, averaged
@@ -220,12 +227,8 @@ class NoiseSampler {
             return FloatArray(eb.size) { 0.5f * (eb[it] + er[it]) }
         }
 
-        /** Box radius of the wide mean colour detail is measured against, and of its energy window. */
-        const val CHROMA_SAMPLE_RADIUS = 3
-
         /** Largest colour noise (2x2 deviation) per unit of per-pixel luma noise. */
         const val CHROMA_CAP = 1.3f
-        const val CHROMA_ENERGY_RADIUS = 2
 
         /** Log-spaced histogram of local energy: 2^-40 (none) to 2^0 (a full-scale swing). */
         const val HIST = 1600
@@ -317,9 +320,6 @@ class NoiseSampler {
             val kept = CAL_SIGMA * NoiseProfile.CHROMA_WHITE_GAIN
             (percentile(h, QUANTILE) / (kept * kept)).toFloat()
         }
-        private const val CAL_SIZE = 384
-        private const val CAL_SEED = 20261228L
-        private const val CAL_SIGMA = 0.01
     }
 }
 
@@ -331,6 +331,16 @@ class NoiseSampler {
  */
 object Wavelet {
     const val LEVELS = 3
+    private val ENERGY_RADIUS = intArrayOf(1, 2, 2)
+    private val WHITE_GAINS: FloatArray by lazy {
+        val n = 81
+        val c = n / 2
+        val d = decompose(Plane(n, n, FloatArray(n * n).also { it[c * n + c] = 1f }))
+        FloatArray(LEVELS) { l -> sqrt(d.levels[l].values.sumOf { (it * it).toDouble() }).toFloat() }
+    }
+    private const val K0 = 6f / 16f
+    private const val K1 = 4f / 16f
+    private const val K2 = 1f / 16f
 
     /** Rows of context a pixel's levels and their local energies need on each side. */
     const val CONTEXT = 2 + 4 + 8 + 2
@@ -358,8 +368,6 @@ object Wavelet {
         val c = level.values
         return Raster.boxBlur(Plane(level.width, level.height, FloatArray(level.size) { c[it] * c[it] }), ENERGY_RADIUS[l])
     }
-
-    private val ENERGY_RADIUS = intArrayOf(1, 2, 2)
 
     /** Separable [1 4 6 4 1]/16 with taps [step] apart, mirrored at the borders. */
     fun blur(src: Plane, step: Int): Plane {
@@ -408,17 +416,6 @@ object Wavelet {
     /** Deviation of level [l] for unit white noise, exact from the filter taps. */
     fun whiteGain(l: Int): Float = WHITE_GAINS[l]
 
-    private val WHITE_GAINS: FloatArray by lazy {
-        val n = 81
-        val c = n / 2
-        val d = decompose(Plane(n, n, FloatArray(n * n).also { it[c * n + c] = 1f }))
-        FloatArray(LEVELS) { l -> sqrt(d.levels[l].values.sumOf { (it * it).toDouble() }).toFloat() }
-    }
-
     /** Level 0's deviation for unit white noise (about 0.89). */
     val FINEST_WHITE_GAIN: Float get() = whiteGain(0)
-
-    private const val K0 = 6f / 16f
-    private const val K1 = 4f / 16f
-    private const val K2 = 1f / 16f
 }

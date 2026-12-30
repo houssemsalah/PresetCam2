@@ -18,6 +18,53 @@ import kotlin.math.sqrt
  * as "fresh", at 100 as clearly made up, never as a mask.
  */
 object Makeup {
+    /** Width of the band around the lip outline where the image draws the edge, of the lip width. */
+    private const val LIP_BAND = 0.04f
+    private const val LIP_L_WEIGHT = 0.5f
+    private const val LIP_MIN_CONTRAST = 0.012f
+    /** Lip-to-skin a/b difference at which lightness stops counting toward the lip matte. */
+    private const val LIP_CHROMA_ENOUGH = 0.04f
+    /** The lip level a share is taken against is never under this (a pale patch stays pale). */
+    private const val LIP_LEVEL_MIN = 0.6f
+    /** Lightness below which a/L and b/L are not trusted (near black, noise dominates). */
+    private const val LIP_MIN_L = 0.15f
+    /** What is left of white noise after a 3x3 median: about 0.42 of its spread. */
+    private const val MEDIAN3_NOISE = 0.42f
+    /** The skin noise floor on the lip matte is never taken above this share. */
+    private const val LIP_FLOOR_MAX = 0.25f
+    private const val DARK_BELOW = 0.25f
+    /** Depth into the lip band (a blur of it) past which the image no longer holds a pixel back. */
+    private const val DEEP_LOW = 0.9f
+    private const val DEEP_HIGH = 0.995f
+    private const val SUPERSAMPLE = 4
+    /** How far past the outline, as a share of the lip width, a soft real lip edge may carry the colour. */
+    /** Skin is sampled this many pixels beyond the band, clear of a soft edge's tail. */
+    private const val SKIN_GAP = 3
+    /** Largest lip edge width believed, of the lip width (a 160 px mouth: 16 px). */
+    private const val LIP_EDGE_MAX = 0.1f
+    /** How far, in pixels, a landmark outline may sit from the lip's real edge. */
+    private const val LIP_OUTLINE_ERROR = 2f
+    private const val MIN_RING_PIXELS = 20
+    /** The lip lightness a shade's a/b is written for (a mid lip); deeper lips get less chroma. */
+    private const val LIP_REF_L = 0.58f
+    private const val LIP_MIN_SCALE = 0.72f
+    private const val GAMUT_STEPS = 12
+    private const val GAMUT_EPS = 1e-4f
+    private const val GLOSS_KEEP = 0.7f
+    /** From the eye toward the face's edge: 0.2 puts a front-facing blush where it always was. */
+    private const val BLUSH_TOWARD_EDGE = 0.2f
+    /** Blush width of that side's half-width (0.11 face widths on a front-facing face). */
+    private const val BLUSH_RX_OF_HALF = 0.229f
+    /** Height and feather of the face's height, which a turned head does not shorten. */
+    private const val BLUSH_RY_OF_HEIGHT = 0.0574f
+    private const val BLUSH_FEATHER_OF_HEIGHT = 0.0535f
+    private const val BLUSH_FEATHER_OF_RX = 0.64f
+    private const val DEFAULT_HALF = 0.48f
+    private const val BLUSH_MIN_OF_HALF = 0.3f
+    private const val BLUSH_MAX_OF_HALF = 0.7f
+    private const val BLUSH_STRENGTH = 1.15f
+    private const val BLUSH_CURVE = 0.75
+
     /**
      * A lip and blush shade. The lip colour is the OKLab a/b a lipstick of that shade shows on a
      * mid lip, and [lipDepth] how much it darkens the lip; the blush is an a/b shift on skin.
@@ -427,59 +474,10 @@ object Makeup {
 
     /** Slider to lip opacity: 45 lays the shade at 0.59, 77 and above at full. */
     const val LIP_STRENGTH = 1.3f
-    /** Width of the band around the lip outline where the image draws the edge, of the lip width. */
-    private const val LIP_BAND = 0.04f
-    private const val LIP_L_WEIGHT = 0.5f
-    private const val LIP_MIN_CONTRAST = 0.012f
 
-    /** Lip-to-skin a/b difference at which lightness stops counting toward the lip matte. */
-    private const val LIP_CHROMA_ENOUGH = 0.04f
-
-    /** The lip level a share is taken against is never under this (a pale patch stays pale). */
-    private const val LIP_LEVEL_MIN = 0.6f
-
-    /** Lightness below which a/L and b/L are not trusted (near black, noise dominates). */
-    private const val LIP_MIN_L = 0.15f
-    /** What is left of white noise after a 3x3 median: about 0.42 of its spread. */
-    private const val MEDIAN3_NOISE = 0.42f
-
-    /** The skin noise floor on the lip matte is never taken above this share. */
-    private const val LIP_FLOOR_MAX = 0.25f
-    private const val DARK_BELOW = 0.25f
-    /** Depth into the lip band (a blur of it) past which the image no longer holds a pixel back. */
-    private const val DEEP_LOW = 0.9f
-    private const val DEEP_HIGH = 0.995f
-    private const val SUPERSAMPLE = 4
-    /** How far past the outline, as a share of the lip width, a soft real lip edge may carry the colour. */
-    /** Skin is sampled this many pixels beyond the band, clear of a soft edge's tail. */
-    private const val SKIN_GAP = 3
-    /** Largest lip edge width believed, of the lip width (a 160 px mouth: 16 px). */
-    private const val LIP_EDGE_MAX = 0.1f
-    /** How far, in pixels, a landmark outline may sit from the lip's real edge. */
-    private const val LIP_OUTLINE_ERROR = 2f
-    private const val MIN_RING_PIXELS = 20
-    /** The lip lightness a shade's a/b is written for (a mid lip); deeper lips get less chroma. */
-    private const val LIP_REF_L = 0.58f
-    private const val LIP_MIN_SCALE = 0.72f
-    private const val GAMUT_STEPS = 12
-    private const val GAMUT_EPS = 1e-4f
-    private const val GLOSS_KEEP = 0.7f
     private const val BLUSH_DOWN = 0.62f
-    /** From the eye toward the face's edge: 0.2 puts a front-facing blush where it always was. */
-    private const val BLUSH_TOWARD_EDGE = 0.2f
-    /** Blush width of that side's half-width (0.11 face widths on a front-facing face). */
-    private const val BLUSH_RX_OF_HALF = 0.229f
-    /** Height and feather of the face's height, which a turned head does not shorten. */
-    private const val BLUSH_RY_OF_HEIGHT = 0.0574f
-    private const val BLUSH_FEATHER_OF_HEIGHT = 0.0535f
-    private const val BLUSH_FEATHER_OF_RX = 0.64f
-    private const val DEFAULT_HALF = 0.48f
-    private const val BLUSH_MIN_OF_HALF = 0.3f
-    private const val BLUSH_MAX_OF_HALF = 0.7f
     private const val BLUSH_TILT = -0.35f
     private const val BLUSH_DEEPEN = 0.03f
-    private const val BLUSH_STRENGTH = 1.15f
-    private const val BLUSH_CURVE = 0.75
     private const val BROW_DENSITY = 0.45f
     private const val BROW_FILL = 0.05f
     private const val BROW_HAIR_LOW = 0.01f
