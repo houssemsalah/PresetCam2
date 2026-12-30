@@ -2786,6 +2786,18 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val hiRes: Boolean = false,
     )
 
+    /** The read-back's lens check of the last photo, for the self-test (IQ2, IQ6); [takeLensCheck] clears it. */
+    @Volatile private var lastLensCheck: com.presetcam.domain.selftest.LensCheck? = null
+
+    /** The focus gate's line for the last photo, or null when it did not run. */
+    @Volatile private var lastFocusGate: String? = null
+
+    /** The lens check of the photo taken since the last call, or null; clears it. */
+    fun takeLensCheck(): com.presetcam.domain.selftest.LensCheck? = lastLensCheck.also {
+        lastLensCheck = null
+        lastFocusGate = null
+    }
+
     /**
      * Takes a photo. [onCaptured] runs as soon as the camera has delivered every frame (the moment
      * the next photo can be taken); merging, the look, retouching and tags follow, one photo at a
@@ -2992,18 +3004,6 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     } catch (e: SecurityException) {
         diagnostics.warn(TAG, "Read-back could not read $uri: ${e.message.orEmpty()}")
         null
-    }
-
-    /** The read-back's lens check of the last photo, for the self-test (IQ2, IQ6); [takeLensCheck] clears it. */
-    @Volatile private var lastLensCheck: com.presetcam.domain.selftest.LensCheck? = null
-
-    /** The focus gate's line for the last photo, or null when it did not run. */
-    @Volatile private var lastFocusGate: String? = null
-
-    /** The lens check of the photo taken since the last call, or null; clears it. */
-    fun takeLensCheck(): com.presetcam.domain.selftest.LensCheck? = lastLensCheck.also {
-        lastLensCheck = null
-        lastFocusGate = null
     }
 
     /** The saved JPEG's EXIF FocalLength (real, not 35 mm-equivalent) in mm; null when absent. */
