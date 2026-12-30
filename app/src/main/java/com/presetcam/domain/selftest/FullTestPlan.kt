@@ -254,6 +254,27 @@ object FullTestPlan {
             severity = Severity.P1,
             config = mapOf("mode" to "Photo", "lens" to "front"),
         )
+        // IQ3: Hi-Res saved 25 MP enlargements with no real detail. Until a lens passes the chart
+        // test (SuperResGate), Hi-Res must save the lens's own size.
+        listOf(1f, 3f).forEachIndexed { i, zoom ->
+            out += TestCase(
+                id = "CAM-HIRES-%02d".format(Locale.US, i + 1),
+                area = TestArea.CAMERA,
+                kind = TestKind.QUALITY,
+                title = "Hi-Res at ${zoomLabel(zoom)} saves the lens's own size",
+                steps = listOf(
+                    "Switch to Photo at ${zoomLabel(zoom)}",
+                    "Ask for Hi-Res for this photo only",
+                    "Press the shutter and wait for the save",
+                    "Check the saved size against the lens's own largest photo",
+                ),
+                expected = "No larger than the lens's own size until super-resolution passes the chart test on that lens",
+                exec = CaseExec.CAMERA_PHOTO,
+                severity = Severity.P1,
+                config = mapOf("mode" to "Photo", "zoom" to zoomLabel(zoom), "hi-res" to "on"),
+                params = mapOf("mode" to ShootingMode.PHOTO.name, "zoom" to zoom.toString(), CameraCases.HI_RES to "true"),
+            )
+        }
         out += TestCase(
             id = "CAM-SWITCH-01",
             area = TestArea.CAMERA,

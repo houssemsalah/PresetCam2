@@ -15,6 +15,8 @@ data class PhotoRequest(
     val front: Boolean = false,
     /** Only the timings: no copy, crops or full-size record (the stress run). */
     val light: Boolean = false,
+    /** Ask for Hi-Res for this photo (null: the person's setting); the saved size must still be the lens's own (IQ3). */
+    val hiRes: Boolean? = null,
 )
 
 /** What the camera did with a [PhotoRequest]. Times are milliseconds. */
@@ -27,6 +29,11 @@ data class PhotoShot(
     val unbound: Boolean = false,
     val widthPx: Int = 0,
     val heightPx: Int = 0,
+    /** The largest photo the lens that served the shot gives; 0 when unknown (IQ3 size check). */
+    val lensWidthPx: Int = 0,
+    val lensHeightPx: Int = 0,
+    /** The capture was allowed to super-resolve on this lens: its chart test passed (SuperResGate). */
+    val superResProven: Boolean = false,
     /** A copy at most 1024 px long, for the measurements; null when it couldn't be read. */
     val picture: Picture? = null,
     /** The report's copy of the photo, already saved in the run folder. */
@@ -114,6 +121,9 @@ object CameraCases {
      * Golden hour: daylight white balance and −2/3 EV made every Auto, Photo and Pro shot green and dark).
      */
     const val BASE_PRESET: String = "builtin.daily"
+
+    /** Case parameter: ask for Hi-Res ("true") for the case's photo (IQ3). */
+    const val HI_RES: String = "hiRes"
 
     /** ISO times seconds below this (ISO 100 at 1/500 s is 0.2) is an exposure for a bright subject. */
     internal const val BRIGHT_EXPOSURE: Double = 0.2
@@ -226,7 +236,8 @@ object CameraCases {
                 "${FullTestPlan.zoomLabel(zoom)} is outside it",
             )
         }
-        return judgeShot(case, "${mode.label} at ${FullTestPlan.zoomLabel(zoom)}", host.photo(PhotoRequest(mode = mode, zoom = zoom, presetId = BASE_PRESET)), { budgetMs(mode, it) }, zoom)
+        val hiRes = case.params[HI_RES]?.toBooleanStrictOrNull()
+        return judgeShot(case, "${mode.label} at ${FullTestPlan.zoomLabel(zoom)}", host.photo(PhotoRequest(mode = mode, zoom = zoom, presetId = BASE_PRESET, hiRes = hiRes)), { budgetMs(mode, it) }, zoom)
     }
 
     private suspend fun front(case: TestCase, host: CameraHost): CaseOutcome {
@@ -310,6 +321,9 @@ object CameraCases {
             expectedZoom = zoom,
             actualZoom = shot.zoom,
             brightSubjectExposure = brightExposure,
+            lensWidthPx = shot.lensWidthPx,
+            lensHeightPx = shot.lensHeightPx,
+            superResProven = shot.superResProven,
         )
         val j = Verdicts.photo(what, facts, case.severity)
         val extra = buildList {

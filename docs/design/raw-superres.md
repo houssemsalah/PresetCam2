@@ -1,11 +1,26 @@
 # RAW multi-frame super-resolution (IQ3 step 2)
 
 Image reviewer's 1.23.24 baseline, ledger IQ3: the 25 MP option saved an enlargement with no real
-detail. Step 1 (00ea187) saves every photo at the lens's own size until a merge passes the chart
+detail. Step 1 (8af59f8) saves every photo at the lens's own size until a merge passes the chart
 bar on that lens (`SuperResGate.PASSED`, empty). Step 2, this note: the RAW merge that would earn a
 place there, the chart test that judges it, and its verdict. **Verdict: no lens passes yet, so
 step 1 stays and nothing is enlarged.** The merge is built and tested in `domain/raw/superres` but
 not wired into capture.
+
+## Step 1: save at the lens's own size (8af59f8)
+- Problem: the 1.23.24 Hi-Res / Smart super-resolution saved 25 MP (4330 x 5774) from 12.5 MP lenses
+  and up to 18x enlargements of crops; the reviewer measured no detail beyond the lens's own size on
+  any of them (Q 0.11 to 1.27, staircase and stipple texture).
+- Cause: `HiResPolicy` allowed Hi-Res on every native lens stop, and `StackProcessor` read the lab's
+  super-resolution flag on its own, so an enlargement needed no proof.
+- Design: `SuperResGate.PASSED` lists the (lens, input) pairs that pass the chart bar below; Hi-Res
+  and the lab flag enlarge only there (empty: nowhere). The Size control and Settings say what the
+  lens gives ("Hi-Res: 12M on this lens", not "25M HR").
+- Proof: the chart table below (the old JPEG merge reads MTF50 0.426 and star 0.470, under plain
+  Lanczos 0.461 / 0.512). Tests `HiResPolicyTest.lensesWithoutAPassedChartTestSaveAtTheLensSize`,
+  `noLensIsEnlargedFromJpegFrames` (HI_RES on the old code), `HiResSizeLabelTest` ("25M HR" on the old
+  code), and `SuperResChartTest.theGateListsExactlyTheLensesThatPassTheChart`.
+- Sheet: gate-1.24.0/superres/iq3_chart_main_seed1_300pct.png.
 
 ## What the phone allows
 The S25 Ultra gives apps at most 4080x3060 (3x and front 4000x3000) on every lens, RAW included
@@ -114,3 +129,20 @@ A RAW burst (8 handheld DNGs) of a printed slanted-edge and Siemens-star chart p
 the real aberration and OIS spread. If the main lens is sharper than 0.7 um, the harness numbers
 move toward +20% and the main/RAW pair can be proposed for `PASSED`, together with the GPU port that
 brings the merge under budget.
+
+## Phone self-test: every photo held to its lens's size
+The 1.23.24 self-test passed the 25 MP Hi-Res photos: it only warned under 1 MP. Now every photo
+case (CAM-*, PRE-SHOT-*) compares the saved pixels with the largest photo of the lens that served it
+(`SizeChecks`, through `Verdicts.photo`): more than 1.05x the lens's pixels fails P1 ("Saved 25.0 MP
+from a 12.5 MP lens: an enlargement, super-resolution has not passed the chart test on this lens")
+unless that capture was allowed to super-resolve (`SuperResGate`). Metrics `lens_megapixels`,
+`saved_to_lens_pixels`. Two new cases, CAM-HIRES-01 (1x) and CAM-HIRES-02 (3x), turn Hi-Res on for
+their own photo only (every other case keeps the person's setting, and `restore` clears it).
+Tests: `SizeChecksTest` (1.23.24's 5776 x 4336 from a 4080 x 3060 lens fails, the old verdict passed;
+the lens's own size passes; CAM-HIRES asks for Hi-Res and fails an enlargement).
+
+The phone run must show: CAM-HIRES-01 saved 3060 x 4080 (`saved_to_lens_pixels` 1.0), CAM-HIRES-02
+3000 x 4000 from lens 6, and `saved_to_lens_pixels` at most 1.05 on every photo case. The chart
+bursts listed above (printed chart, 8 handheld DNGs per lens) are what could later earn a lens its
+place in `PASSED`.
+

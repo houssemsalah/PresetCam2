@@ -1272,10 +1272,17 @@ class CameraViewModel(
             .also { if (log && it != com.presetcam.domain.stack.HiResPolicy.Decision.HI_RES) diagnostics.event("CameraViewModel", "Hi-Res off for this photo: ${it.note}") }
     }
 
+    /** The physical lens that serves [plan]'s zoom: the locked one, else the lens its framing is cut from. */
+    private fun servedBy(plan: ExposurePlan): com.presetcam.domain.PhysicalLens? =
+        plan.lens ?: device.value.capabilities?.let { LensMap.servingLens(plan.preset.zoomRatio, it.lenses) }
+
+    /** Hi-Res asked by the running full test for its current photo (IQ3 cases); null outside it. */
+    @Volatile private var selfTestHiRes: Boolean? = null
+
     /** The capture tags of one photo of [plan]; shared by the shutter and the photo self-test. */
     private fun photoTags(plan: ExposurePlan, settings: AssistantSettings, burstFrame: Boolean): CameraEngine.PhotoTags {
         // Hi-Res turns a plain or Smart JPEG into a Smart burst merged onto a finer grid; not a hold-burst frame.
-        val hiResAsked = settings.hiRes && !burstFrame && plan.preset.photoFormat == PhotoFormat.JPEG &&
+        val hiResAsked = (selfTestHiRes ?: settings.hiRes) && !burstFrame && plan.preset.photoFormat == PhotoFormat.JPEG &&
             plan.preset.extension == ExtensionKind.NONE && (plan.multiFrame == MultiFrame.OFF || plan.multiFrame == MultiFrame.SMART)
         // Hi-Res only where super-resolution can add detail: never on a digital crop, the
         // ultra-wide or the front camera, which it only enlarged (garbled text, plastic selfies).
@@ -1559,6 +1566,8 @@ class CameraViewModel(
 
         override suspend fun photo(request: com.presetcam.domain.selftest.PhotoRequest): com.presetcam.domain.selftest.PhotoShot {
             val timings = linkedMapOf<String, Long>()
+            // IQ3 cases ask for Hi-Res for one photo; every other photo goes back to the person's setting.
+            selfTestHiRes = request.hiRes
             facing(request.front)
             request.presetId?.let { id ->
                 if (edit.value.selectedPresetId != id) {
@@ -1625,6 +1634,9 @@ class CameraViewModel(
                         error = if (uri == null) "Saved with no file" else null,
                         widthPx = copied?.widthPx ?: 0,
                         heightPx = copied?.heightPx ?: 0,
+                        lensWidthPx = servedBy(plan)?.maxPhotoSize?.width ?: 0,
+                        lensHeightPx = servedBy(plan)?.maxPhotoSize?.height ?: 0,
+                        superResProven = tags.hiResProven,
                         picture = copied?.picture,
                         savedImage = copied?.savedImage,
                         crops = copied?.crops.orEmpty(),
@@ -1716,6 +1728,7 @@ class CameraViewModel(
         }
 
         override suspend fun restore() {
+            selfTestHiRes = null
             val before = fullTestBefore ?: return
             fullTestBefore = null
             if (recording.value is RecordingState.Recording) engine.stopRecording(false)

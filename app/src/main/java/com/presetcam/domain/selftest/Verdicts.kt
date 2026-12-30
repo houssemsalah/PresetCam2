@@ -23,6 +23,11 @@ data class PhotoFacts(
      * comes out nearly black by design: say so instead of failing it.
      */
     val brightSubjectExposure: String? = null,
+    /** The largest photo of the lens that served the shot; 0 when unknown ([SizeChecks], IQ3). */
+    val lensWidthPx: Int = 0,
+    val lensHeightPx: Int = 0,
+    /** Super-resolution was allowed on this lens: its chart test passed. */
+    val superResProven: Boolean = false,
 )
 
 /** The verdicts that are pure rules on measured facts, unit tested on the computer. */
@@ -93,7 +98,7 @@ object Verdicts {
         val time = f.shutterToSavedMs?.let { ", saved in $it ms" } ?: ""
         val actual = "$what: %.1f MP photo%s".format(Locale.US, mp, time) +
             (f.summary?.let { ", brightness %.0f, %.1f%% clipped".format(Locale.US, it.meanLuma, it.clipHigh * 100) } ?: "")
-        return Judgement(status, severity, actual, problems, remarks, metrics)
+        return SizeChecks.judge(Judgement(status, severity, actual, problems, remarks, metrics), f.widthPx, f.heightPx, f.lensWidthPx, f.lensHeightPx, f.superResProven)
     }
 
     /** Export: [psnr] of the decoded copy, [encodeMs] and [lossless]. */
