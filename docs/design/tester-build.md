@@ -35,14 +35,10 @@ Bugs there are invisible until a user meets them.
 ## As built
 
 - `docs/TESTERS.md` is the guide to send with the link.
-- The `other-phones` job in `android.yml` (with `phones-build`), for every release and when started
-  by hand, not for `[hold]` pushes: three emulators side by side, Android 10 (API 29, `pixel_3a`),
-  Android 13 on a small screen (API 33, `Nexus 5`, 360 x 640 dp) and Android 17 on a tablet
-  (API 37.2, `pixel_tablet`). On each, `tools/ci/other-phone.sh` first installs the fast APK, the
-  tester build, and fails unless it reaches a live camera picture within 90 s; then it runs
-  `PhotoPresetCaptureTest`, `TouchTargetTest` and `V2PlusScreensTest`, whose screenshots are kept
-  as the `other-phones-<phone>` artifact. `publish` needs this job, so a release that does not open
-  or capture on another phone shape is not published.
+- Removed Dec 30 at Houssem's word ("What tablet test i dont want them only s25ultra oneui 9
+  android 17"): the `other-phones` and `phones-build` jobs (Android 10, Android 13 small screen,
+  Android 17 tablet) and `tools/ci/other-phone.sh`. Releases are checked for his S25 Ultra on
+  Android 17 only: unit tests, strict lint, builds, budgets and the Android 17 emulator.
 
 ## What stays his
 
