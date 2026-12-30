@@ -715,7 +715,10 @@ jobs:
           [ "$s" = 0 ] || { echo "::error::The tester build or a test failed on ${{ matrix.phone }}; see the artifact"; exit 1; }
 
   publish:
-    needs: [unit-tests, lint, apks, release, budgets, perf, other-phones]
+    # Houssem, Dec 30: "Only what i need s25ultra androi17". The release waits on the Android 17
+    # checks (perf-device runs on the Android 17 emulator); the other phones (Android 10, 13 and the
+    # tablet) still run on every release and report, but no longer hold the APK back.
+    needs: [unit-tests, lint, apks, release, budgets, perf]
     if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[hold]')
     runs-on: ubuntu-latest
     permissions:

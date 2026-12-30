@@ -35,7 +35,11 @@ Controls sheet). 1.23.28's signed APK stays an artifact of that run and is never
       the tablet emulator), the job 130 min; a failed class prints its FAIL rows, the app's errors and
       the camera events to the job log; a capture that never saves records busy, ready, mode and the
       app's last errors; the presets page opens from the preset's name first.
-- [ ] CI green (unit tests, strict lint) and other-phone job green: the release commit's run
+- [x] Release gate set to his phone (Houssem, Dec 30: "Only what i need s25ultra androi17"): publish
+      waits on the unit tests, strict lint, builds, budgets and the Android 17 checks. The other-phone
+      job (Android 10, 13, tablet) runs and reports, without holding the APK; its back camera photos
+      on Android 10 and 13 are left open, not worked on.
+- [ ] CI green (unit tests, strict lint, Android 17 checks): the release commit's run
 - [ ] Shown working on the phone: needs his self-test run of this APK
 
 ## 1.23.28 (versionCode 70)
