@@ -77,19 +77,18 @@ internal class ViewfinderFaces(private val handler: Handler) {
     private var targetAt: Long = 0L
     private var closed: Boolean = false
 
-    /** Traces the outline too, for Tone's skin field; used only while Tone is on. */
-    /** The detector with the face's outline, made the first time Tone is on (it costs more per frame). */
-    private val outlineLazy: Lazy<FaceDetector> = lazy {
-        FaceDetection.getClient(
-            FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
-                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
-                .setMinFaceSize(MIN_FACE)
-                .build(),
-        )
-    }
-    private val outlineDetector: FaceDetector by outlineLazy
+    /**
+     * Traces the outline too, for Tone's skin field; used only while Tone is on (it costs more per
+     * frame). Closed with [detector] in [release].
+     */
+    private val outlineDetector: FaceDetector = FaceDetection.getClient(
+        FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+            .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
+            .setMinFaceSize(MIN_FACE)
+            .build(),
+    )
     private val skinWorker: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "skin-field").apply {
             isDaemon = true
@@ -175,7 +174,7 @@ internal class ViewfinderFaces(private val handler: Handler) {
         closed = true
         skinWorker.shutdownNow()
         skin = null
-        if (outlineLazy.isInitialized()) outlineDetector.close()
+        outlineDetector.close()
         if (framebuffer != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
         if (colour != 0) GLES20.glDeleteTextures(1, intArrayOf(colour), 0)
         framebuffer = 0
