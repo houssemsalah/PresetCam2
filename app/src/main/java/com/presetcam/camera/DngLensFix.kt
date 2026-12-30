@@ -9,6 +9,7 @@ import android.hardware.camera2.params.ColorSpaceTransform
 import android.net.Uri
 import com.presetcam.diagnostics.DiagnosticsLog
 import com.presetcam.domain.raw.DngSensorPatch
+import com.presetcam.domain.selftest.DngCheck
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
@@ -31,35 +32,54 @@ internal class DngLensFix(private val context: Context, private val diagnostics:
 
     private class Sensor(val value: DngSensorPatch.Sensor?)
 
-    /** Fixes the file at [uri] when it is a DNG from [lensId] that describes another sensor. */
-    fun fix(uri: Uri, lensId: String?) {
-        if (lensId == null) return
-        try {
-            if (!isDng(uri)) return
-            val sensor = sensorOf(lensId) ?: return
-            withAccess(uri) { file ->
-                if (!isTiff(file.read(MAGIC_BYTES) ?: return)) return
-                val header = file.read(DngSensorPatch.HEADER_BYTES) ?: return
-                val plan = DngSensorPatch.plan(header, sensor)
-                if (plan == null) {
-                    diagnostics.warn(TAG, "DNG from lens $lensId could not be read to check its colour layout")
-                    return
-                }
-                if (!plan.needed) return
-                plan.writes.forEach { file.write(it.offset, it.bytes) }
-                val first = synchronized(logged) { logged.add(lensId) }
-                if (first) {
-                    diagnostics.event(
-                        TAG,
-                        "DNG from lens $lensId: layout ${name(plan.cfaBefore)} -> ${name(plan.cfaAfter)}, lens's own ${plan.changed.joinToString()}",
-                    )
-                }
-            }
+    /**
+     * Fixes the file at [uri] when it is a DNG from [lensId] that describes another sensor, and says
+     * what it found for the self-test (null when the file is no DNG). After the writes the header is
+     * read again and planned again: an empty second plan confirms the file now describes the lens.
+     */
+    fun fix(uri: Uri, lensId: String?): DngCheck? {
+        return try {
+            if (!isDng(uri)) return null
+            withAccess(uri) { file -> check(file, lensId) }
         } catch (e: IOException) {
             diagnostics.warn(TAG, "DNG from lens $lensId keeps the logical camera's colour layout: ${e.message.orEmpty()}")
+            DngCheck(lensId, error = e.message ?: "read or write failed")
         } catch (e: SecurityException) {
             diagnostics.warn(TAG, "DNG from lens $lensId keeps the logical camera's colour layout: ${e.message.orEmpty()}")
+            DngCheck(lensId, error = e.message ?: "not allowed")
         }
+    }
+
+    private fun check(file: Access, lensId: String?): DngCheck? {
+        val header = file.read(DngSensorPatch.HEADER_BYTES) ?: return DngCheck(lensId, error = "empty file")
+        if (!isTiff(header)) return null
+        val size = DngSensorPatch.rawSize(header)
+        val base = DngCheck(
+            lensId = lensId,
+            claimed = DngSensorPatch.claimedLayout(header)?.let(::name),
+            rawWidthPx = size?.first ?: 0,
+            rawHeightPx = size?.second ?: 0,
+        )
+        val sensor = lensId?.let(::sensorOf) ?: return base
+        val plan = DngSensorPatch.plan(header, sensor)
+        if (plan == null) {
+            diagnostics.warn(TAG, "DNG from lens $lensId could not be read to check its colour layout")
+            return base.copy(error = "header could not be read")
+        }
+        val checked = base.copy(claimed = name(plan.cfaBefore), lens = name(plan.cfaAfter))
+        if (!plan.needed) return checked
+        plan.writes.forEach { file.write(it.offset, it.bytes) }
+        val again = file.read(DngSensorPatch.HEADER_BYTES)?.let { DngSensorPatch.plan(it, sensor) }
+        val verified = again != null && !again.needed
+        val first = synchronized(logged) { logged.add(lensId) }
+        if (first || !verified) {
+            diagnostics.event(
+                TAG,
+                "DNG from lens $lensId: layout ${name(plan.cfaBefore)} -> ${name(plan.cfaAfter)}, lens's own ${plan.changed.joinToString()}" +
+                    if (verified) ", confirmed on reading back" else ", NOT confirmed on reading back",
+            )
+        }
+        return checked.copy(changed = plan.changed, verified = verified)
     }
 
     private fun sensorOf(lensId: String): DngSensorPatch.Sensor? {
@@ -146,7 +166,6 @@ internal class DngLensFix(private val context: Context, private val diagnostics:
     private companion object {
         const val TAG = "CameraEngine"
         const val MATRIX_INTS = 18
-        const val MAGIC_BYTES = 4
         const val MIME_DNG = "image/x-adobe-dng"
         const val II: Byte = 'I'.code.toByte()
         const val MM: Byte = 'M'.code.toByte()

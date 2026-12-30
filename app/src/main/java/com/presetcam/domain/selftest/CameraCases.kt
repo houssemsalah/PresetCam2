@@ -36,6 +36,8 @@ data class PhotoShot(
     val timings: Map<String, Long> = emptyMap(),
     val lensId: String? = null,
     val format: String? = null,
+    /** Each DNG this photo saved, checked against the lens that took it (IQ1, IQ4). */
+    val dngChecks: List<DngCheck> = emptyList(),
     val zoom: Float? = null,
     val note: String? = null,
     /** Frames the camera took for this photo; 0 when the camera did not say. */
@@ -104,6 +106,9 @@ data class ProTiming(
 /** The camera cases: they ask the [CameraHost] for photos and clips and judge what came back. */
 object CameraCases {
     const val READY_MS: Long = 15_000L
+
+    /** Case parameter: also shoot this mode at the same zoom and compare the colours (RAW cases, IQ1). */
+    const val COLOUR_REFERENCE: String = "colourReference"
 
     /** Metric set when the camera never got ready for a case: nothing reached it. */
     const val UNREACHABLE: String = "camera_unreachable"
@@ -226,7 +231,18 @@ object CameraCases {
                 "${FullTestPlan.zoomLabel(zoom)} is outside it",
             )
         }
-        return judgeShot(case, "${mode.label} at ${FullTestPlan.zoomLabel(zoom)}", host.photo(PhotoRequest(mode = mode, zoom = zoom, presetId = BASE_PRESET)), { budgetMs(mode, it) }, zoom)
+        val what = "${mode.label} at ${FullTestPlan.zoomLabel(zoom)}"
+        val shot = host.photo(PhotoRequest(mode = mode, zoom = zoom, presetId = BASE_PRESET))
+        val outcome = judgeShot(case, what, shot, { budgetMs(mode, it) }, zoom)
+        val refMode = case.params[COLOUR_REFERENCE]?.let { name -> ShootingMode.entries.firstOrNull { it.name == name } }
+        val raw = shot.picture
+        if (refMode == null || raw == null || refMode !in host.modes) return outcome
+        // IQ1: the same scene from the same lens, seconds later, as the camera's own JPEG.
+        val ref = host.photo(PhotoRequest(mode = refMode, zoom = zoom, presetId = BASE_PRESET))
+        val refPicture = ref.picture
+            ?: return outcome.copy(judgement = outcome.judgement.copy(remarks = outcome.judgement.remarks + "No ${refMode.label} reference photo to compare colours with"))
+        val judged = RawChecks.judgeAgreement(outcome.judgement, RawChecks.agreement(raw, refPicture), what)
+        return outcome.copy(judgement = judged, savedImages = outcome.savedImages + listOfNotNull(ref.savedImage))
     }
 
     private suspend fun front(case: TestCase, host: CameraHost): CaseOutcome {
@@ -311,7 +327,7 @@ object CameraCases {
             actualZoom = shot.zoom,
             brightSubjectExposure = brightExposure,
         )
-        val j = Verdicts.photo(what, facts, case.severity)
+        val j = RawChecks.judge(Verdicts.photo(what, facts, case.severity), shot.dngChecks, shot.format, shot.widthPx, shot.heightPx)
         val extra = buildList {
             shot.lensId?.let { add("Lens $it") }
             shot.format?.let { add("Saved as $it") }

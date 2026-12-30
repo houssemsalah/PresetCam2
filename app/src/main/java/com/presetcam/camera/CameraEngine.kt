@@ -2425,6 +2425,12 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
 
     private val dngLensFix by lazy { DngLensFix(appContext, diagnostics) }
 
+    /** What [dngLensFix] found on each DNG saved since the last [takeDngChecks] (the self-test reads it). */
+    private val dngChecks = java.util.concurrent.ConcurrentLinkedQueue<com.presetcam.domain.selftest.DngCheck>()
+
+    /** The DNG checks since the last call, oldest first; the queue is emptied. */
+    fun takeDngChecks(): List<com.presetcam.domain.selftest.DngCheck> = generateSequence { dngChecks.poll() }.toList()
+
     /** One lens's colour calibration, read once; [colour] null = the lens has none. */
     private class LensCalibration(val colour: DngColour?)
 
@@ -4193,7 +4199,13 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             _postview.value = null
             diagnostics.event(TAG, "Saved ${outputFileResults.savedUri ?: "(no uri)"} in $elapsed ms (lag ${_perf.value.shutterLagMs} ms)")
             // Before anyone reads it: a DNG says which sensor's layout and colours its pixels have.
-            outputFileResults.savedUri?.let { dngLensFix.fix(it, lensId) }
+            outputFileResults.savedUri?.let { uri ->
+                dngLensFix.fix(uri, lensId)?.let { check ->
+                    // Bounded: nothing but the self-test empties it.
+                    if (dngChecks.size >= MAX_DNG_CHECKS) dngChecks.poll()
+                    dngChecks.add(check)
+                }
+            }
             onSaved(outputFileResults)
         }
 
@@ -4946,6 +4958,8 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     private fun timestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
 
     companion object {
+        /** DNG checks kept for the self-test at most (a 16-frame night burst plus its merge fits). */
+        private const val MAX_DNG_CHECKS = 64
         private const val BURST_CACHE = "burst"
         private const val TIME_STACK_CACHE = "time_stack"
         /** Long side in pixels of the thumbnail picture shown while a merge runs. */

@@ -54,6 +54,8 @@ object DngSensorPatch {
     private const val TYPE_FLOAT = 11
     private const val TYPE_DOUBLE = 12
     private const val TAG_NEW_SUBFILE_TYPE = 254
+    private const val TAG_IMAGE_WIDTH = 256
+    private const val TAG_IMAGE_LENGTH = 257
     private const val TAG_BITS = 258
     private const val TAG_COMPRESSION = 259
     private const val TAG_PHOTOMETRIC = 262
@@ -187,6 +189,27 @@ object DngSensorPatch {
             }
         }
         return Plan(before, after.copyOf(), changed, writes)
+    }
+
+    /**
+     * Width and height of the full-resolution CFA image of the DNG whose first bytes are [header]
+     * (the same IFD [plan] reads); null when it is not an uncompressed 16-bit Bayer DNG. The
+     * self-test compares a RAW+JPEG photo's JPEG with it (IQ4: a 3.1 MP JPEG beside a 12.5 MP DNG).
+     */
+    fun rawSize(header: ByteArray): Pair<Int, Int>? {
+        val tiff = Tiff.of(header) ?: return null
+        val raw = tiff.rawIfd() ?: return null
+        val w = raw[TAG_IMAGE_WIDTH]?.let { tiff.ints(it)?.firstOrNull() } ?: return null
+        val h = raw[TAG_IMAGE_LENGTH]?.let { tiff.ints(it)?.firstOrNull() } ?: return null
+        return if (w > 0 && h > 0) w to h else null
+    }
+
+    /** The 2x2 layout the DNG whose first bytes are [header] claims; null when it is not a Bayer DNG [plan] can read. */
+    fun claimedLayout(header: ByteArray): IntArray? {
+        val tiff = Tiff.of(header) ?: return null
+        val raw = tiff.rawIfd() ?: return null
+        val e = (raw[TAG_CFA_PATTERN] ?: tiff.ifd0[TAG_CFA_PATTERN])?.takeIf { it.count == 4 && it.type in setOf(TYPE_BYTE, TYPE_UNDEFINED) } ?: return null
+        return tiff.bytesAt(e, 4)?.map { it.toInt() and 0xFF }?.toIntArray()?.takeIf(::isBayer)
     }
 
     /** [bytes] with [plan]'s writes made (a copy). */

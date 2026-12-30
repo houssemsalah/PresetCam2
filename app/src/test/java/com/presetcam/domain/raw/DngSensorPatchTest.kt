@@ -193,6 +193,21 @@ class DngSensorPatchTest {
     }
 
     @Test
+    fun `the self-test reads the claimed layout and the raw size, and a fixed file reads as the lens's own`() {
+        // What the phone's self-test checks on every DNG it saves (IQ1) and compares the JPEG with (IQ4).
+        for (little in listOf(true, false)) {
+            val written = file(sensor = grbg, claimed = gbrg, scene = { _, _ -> yellow }, little = little)
+            assertArrayEquals(gbrg, DngSensorPatch.claimedLayout(written))
+            assertEquals(W to H, DngSensorPatch.rawSize(written))
+            val fixed = DngSensorPatch.apply(written, DngSensorPatch.plan(written, tele(grbg))!!)
+            assertArrayEquals(grbg, DngSensorPatch.claimedLayout(fixed))
+            assertFalse(DngSensorPatch.plan(fixed, tele(grbg))!!.needed)
+        }
+        assertNull(DngSensorPatch.claimedLayout(ByteArray(64)))
+        assertNull(DngSensorPatch.rawSize(ByteArray(64)))
+    }
+
+    @Test
     fun `camera2 colour filter arrangements map to dng patterns`() {
         assertArrayEquals(rggb, DngSensorPatch.cfaOf(0))
         assertArrayEquals(grbg, DngSensorPatch.cfaOf(1))

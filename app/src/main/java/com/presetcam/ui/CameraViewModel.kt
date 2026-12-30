@@ -1441,6 +1441,7 @@ class CameraViewModel(
         val settings = uiState.value.assistant
         val tags = photoTags(shotPlan, settings, burstFrame = false)
         engine.clearSelfTestCopied()
+        engine.takeDngChecks()
         engine.selfTestSink = if (step.mode == ShootingMode.RAW_HDR) {
             CameraEngine.SelfTestSink(dir, step.label, com.presetcam.domain.selftest.PhotoSelfTest.keepsFullBurst(step.zoom))
         } else {
@@ -1476,7 +1477,9 @@ class CameraViewModel(
                     outcome.uris.mapIndexedNotNull { n, uri -> files.copy(uri, dir, if (n == 0) step.label else "${step.label}_$n") }
                 }
                 refreshStorage()
-                shot.copy(files = copied + engine.selfTestCopied, note = outcome.note)
+                // IQ1: each DNG names the lens it came from and whether its colour description was fixed.
+                val dng = engine.takeDngChecks().map { it.summary() }.distinct()
+                shot.copy(files = copied + engine.selfTestCopied, note = (listOfNotNull(outcome.note) + dng).joinToString("; ").ifBlank { null })
             }
             is CaptureOutcome.Failed -> shot.copy(error = outcome.message)
         }
@@ -1585,6 +1588,7 @@ class CameraViewModel(
             val plan = uiState.value.plan ?: return com.presetcam.domain.selftest.PhotoShot(saved = false, error = "No camera plan")
             if (plan.preset.mode != CaptureMode.PHOTO) return com.presetcam.domain.selftest.PhotoShot(saved = false, error = "The preset is not a photo preset")
             val tags = photoTags(plan, uiState.value.assistant, burstFrame = false)
+            engine.takeDngChecks()
             edit.update { it.copy(busy = true) }
             val pressed = android.os.SystemClock.elapsedRealtime()
             val outcome = try {
@@ -1622,6 +1626,7 @@ class CameraViewModel(
                         timings = timings,
                         lensId = lens,
                         format = plan.preset.photoFormat.name,
+                        dngChecks = engine.takeDngChecks(),
                         zoom = zoom,
                         note = listOfNotNull(outcome.note, perf.lastCaptureKind?.toString()).joinToString("; ").ifBlank { null },
                         frames = perf.lastFrames ?: 0,

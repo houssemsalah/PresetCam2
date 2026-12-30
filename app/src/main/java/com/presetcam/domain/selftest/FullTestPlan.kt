@@ -32,6 +32,9 @@ object FullTestPlan {
     /** Zoom steps tried in Photo mode. The run skips the ones the phone cannot reach. */
     val ZOOMS: List<Float> = listOf(0.6f, 1f, 2f, 3f, 5f, 10f, 30f, 100f)
 
+    /** RAW HDR cases: 3x and 5x first (CAM-RAWZ-01, 02 as before), then the ultra-wide (IQ1). */
+    val RAW_ZOOMS: List<Float> = listOf(3f, 5f, 0.6f)
+
     /** Camera modes tried as photos at 1x, in the order of the mode strip. */
     val PHOTO_MODES: List<ShootingMode> = listOf(
         ShootingMode.AUTO, ShootingMode.PHOTO, ShootingMode.PRO, ShootingMode.NIGHT,
@@ -229,18 +232,26 @@ object FullTestPlan {
                 params = mapOf("mode" to ShootingMode.PHOTO.name, "zoom" to zoom.toString()),
             )
         }
-        listOf(3f, 5f).forEachIndexed { i, zoom ->
+        // IQ1: every lens other than the main one wrote the main sensor's colour layout into its DNGs.
+        // 0.6x comes last so the ids of 3x and 5x stay as they were.
+        RAW_ZOOMS.forEachIndexed { i, zoom ->
             out += TestCase(
                 id = "CAM-RAWZ-%02d".format(Locale.US, i + 1),
                 area = TestArea.CAMERA,
                 kind = TestKind.QUALITY,
                 title = "RAW HDR at ${zoomLabel(zoom)}",
-                steps = listOf("Switch to RAW HDR", "Set zoom to ${zoomLabel(zoom)}", "Press the shutter", "Check the merged photo"),
-                expected = "The RAW burst is merged into a clean photo at ${zoomLabel(zoom)}",
+                steps = listOf(
+                    "Switch to RAW HDR",
+                    "Set zoom to ${zoomLabel(zoom)}",
+                    "Press the shutter",
+                    "Check the merged photo, and that each DNG describes the lens that took it",
+                    "Take a Photo at the same zoom and compare the colours (red and blue must not be exchanged)",
+                ),
+                expected = "The RAW burst is merged into a clean photo at ${zoomLabel(zoom)} whose colours match the camera's JPEG",
                 exec = CaseExec.CAMERA_PHOTO,
-                severity = Severity.P2,
+                severity = Severity.P1,
                 config = mapOf("mode" to "RAW HDR", "zoom" to zoomLabel(zoom)),
-                params = mapOf("mode" to ShootingMode.RAW_HDR.name, "zoom" to zoom.toString()),
+                params = mapOf("mode" to ShootingMode.RAW_HDR.name, "zoom" to zoom.toString(), CameraCases.COLOUR_REFERENCE to ShootingMode.PHOTO.name),
             )
         }
         out += TestCase(

@@ -95,7 +95,8 @@ size per side, so the JPEG came out at a quarter of the sensor's pixels.
   (`CameraEngine.developRawNight`, decision in `domain/raw/RawNightRender.kt`). Measured on the
   phone's own merged DNG (PRE-SHOT-05): 4080 × 3060 → 3060 × 4080 upright, develops in a 200 MB heap
   and not in 170 MB, so `DEVELOP_PEAK_PLANES` = 4 (200 MB) against the JPEG stack's 333 MB. Side by
-  side with the 3.1 MP JPEG the tone and colour match; the new file has four times the pixels.
+  side with the 3.1 MP JPEG the colours match and the mid-tones are darker (RawDevelop's tone,
+  measured in the self-test section below); the new file has four times the pixels.
 - The JPEG frames of a RAW burst stay in cache files (`StackProcessor.Shot.inFile`) and are read
   only if the JPEG stack is still needed, so the fallback also gets the heap that 16 frames took.
   They are deleted when the photo is saved, and also when the burst is cancelled or fails midway.
@@ -129,6 +130,67 @@ size per side, so the JPEG came out at a quarter of the sensor's pixels.
   the merged RAW develop fits at full size in that heap and in 250 MB; only a merged NIGHT stack takes
   the RAW path; an 8-frame night burst merged and developed is full size, upright and has under 0.6×
   the noise of one frame.
+- `RawChecksTest` (the phone self-test's checks): PRE-SHOT-05's 1530 x 2040 JPEG beside its 4080 x 3060
+  DNG fails (the old verdict on the same numbers: PASS); a DNG left describing another sensor or not
+  checked fails; red and blue exchanged against the JPEG of the same scene is found through other
+  exposure, tone, white balance and a framing shift; a white balance difference alone is no swap.
+- `DngSensorPatchTest`: the self-test reads the claimed layout and the raw size, and a fixed file
+  reads as the lens's own.
+
+## Phone self-test: what each run now checks and records (IQ1, IQ4)
+
+The 1.23.24 self-test passed CAM-RAWZ-02 (red and blue swapped) and PRE-SHOT-05 (3.1 MP JPEG): it
+judged brightness, sharpness and time only. Both bars can only be proven on the S25 Ultra itself, so
+the self-test now measures them on every run (`domain/selftest/RawChecks.kt`, `RawChecksTest`).
+
+- **Every DNG the camera saves** is reported by `DngLensFix` as a `DngCheck`: the lens streaming at
+  the shutter, the layout the file claimed as CameraX wrote it, the lens's own layout, the tags
+  rewritten, the raw size, and whether the header **read back after the writes needs no further
+  change** (a second plan on the written file must be empty). One line per lens goes into the case
+  (`DNG from lens 7: layout GBRG -> GRBG, lens's own CFAPattern, GainMaps, ColorMatrix1…, checked
+  after writing, 4080x3060`) and into the shot's note in the photo self-test. A DNG left describing
+  another sensor, or one that could not be checked, fails the case (P1). Metrics: `dng_files`,
+  `dng_rewritten`, `dng_layout_changed`, `dng_not_confirmed`.
+- **RAW HDR at 3x, 5x and 0.6x** (CAM-RAWZ-01, -02 as before, -03 new; now P1): after the RAW HDR
+  photo the case takes a Photo at the same zoom from the same lens and compares the colours.
+  Both are cut into a 16 x 12 grid of linear-light cell means read as chromaticity (r and b over
+  r+g+b), each picture's own mean cast removed, so exposure, tone curve, sharpening and white balance
+  drop out and only where colours sit relative to each other is left. Swapped = the RAW photo fits
+  the JPEG better with its red and blue exchanged (exchanged under 0.6 x straight) and is off by
+  more than 0.02 straight; over 0.03 without a swap is a WARN to look at; under 24 usable cells or a
+  JPEG colour spread under 0.015 is "too little colour to judge" (a remark, never a pass claim).
+  Measured on the phone's own files (PRE-SHOT-02, main lens, its DNG developed by RawDevelop against
+  the camera's own JPEG of the same frame, 1024 px copies as the self-test makes them):
+  correct layout **0.0029 straight / 0.069 exchanged** (passes); the same DNG relabelled GRBG, which
+  reproduces CAM-RAWZ-02's colours, **0.060 straight / 0.0103 exchanged** (ratio 0.17, fails as
+  swapped); spread 0.035, 192 cells. On the synthetic CAM-RAWZ-02 scene with another exposure,
+  gamma 0.9, a warm cast and an 8 px framing shift: 0.029 / 0.262 right, 0.262 / 0.029 swapped; a
+  blue white-balance cast alone 0.024 / 0.284 (no swap); a grey scene is not judged.
+- **RAW+JPEG photos** (PRE-SHOT-05 Tripod night RAW, Pro RAW): the JPEG must hold at least 90% of the
+  DNG's pixels. The old self-test's own verdict on PRE-SHOT-05's numbers was PASS; now 1530 x 2040
+  beside 4080 x 3060 fails P1 with "3.1 MP beside a 12.5 MP DNG: it lost 75% of the sensor's pixels"
+  (`jpeg_to_raw_pixels` 0.25; a full-size JPEG reads 1.0).
+
+### What the phone run must show
+
+1. CAM-RAWZ-02 (5x): PASS, a `DNG from lens 7: layout … -> …, checked after writing` line (if lens 7's
+   arrangement equals the logical camera's the line says "already the lens's own description" and
+   the cause is elsewhere), `colour_vs_jpeg` under 0.03 and `colour_vs_jpeg_red_blue_exchanged`
+   several times larger; the yellow bottle yellow in both saved images.
+2. CAM-RAWZ-01 (3x) and CAM-RAWZ-03 (0.6x): the same, with lens 6 and lens 2.
+3. PRE-SHOT-05: `jpeg_to_raw_pixels` at least 0.9 (expected 1.0, 3060 x 4080), the log line `NIGHT RAW:
+   16 frames … developed 3060x4080`, and its shutter-to-saved time.
+4. PRE-SHOT-02 and the other Pro RAW presets: `dng_not_confirmed` 0 on every DNG.
+
+### Measured on PRE-SHOT-05 for the reviewers (not a bar, a change to look at)
+
+The developed JPEG is RawDevelop's tone, the same as RAW HDR's, not the camera JPEG merge's: median
+luma 127 against 152 for the old 3.1 MP JPEG (1st/99th percentile 9 / 184 against 21 / 207), so the
+new night photo is darker in the mid-tones (about 0.6 stop in linear light), with deeper blacks.
+That frame itself holds no detail above 3 MP: the residual above the old JPEG's Nyquist is 0.63 to
+0.88 levels in every 256 px tile of the developed photo, which is noise level (the shot is soft from
+end to end), so it cannot prove more detail; the four-times pixel count is proven, real detail
+needs a focused tripod scene on the phone run.
 
 ## Only the phone can confirm
 
