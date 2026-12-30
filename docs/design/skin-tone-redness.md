@@ -274,3 +274,93 @@ of its mask (it keeps 100%; with the edge rule removed it fell to 0.91, so the t
 **Sheets.** `gate-1.24.0/portrait/light_hair_tone_{blonde,platinum,brown}.jpg` (original, Tone 100
 before, Tone 100 after) and `light_hair_masks.jpg` (face, old mask, new mask). The faces are the
 repository's sample with recoloured hair; no photo of his with light hair was available.
+
+### Every hair colour (image reviewer's CHANGES on 902c7da, Dec 29)
+
+The blood test alone missed hair that holds melanin. Measured against the sample's skin in robust
+sigmas (light, melanin, haemoglobin): light brown +4.2 melanin and +0.4 blood, ginger +10.5 and
++3.9, auburn +7.3 and +12.5, strawberry blonde +3.1 and +2.8. Red pigment (pheomelanin) projects
+onto both melanin and haemoglobin, so ginger "has blood"; the sample's own light-brown fringe kept
+0.30 of its core in the mask (Tone 100 moved it 4.2 levels).
+
+Options:
+1. **A hue gate for red hair.** Rejected: ginger and auburn hues overlap flushed and tanned skin.
+2. **Distance from skin in any direction (blood and melanin, both ways).** Rejected: blood excess
+   is a flushed cheek, and the cut took 6.5% of the skin.
+3. **Chosen: hair is short of blood or holds more melanin than this face's skin**, each measured
+   against the skin's own line through lightness. Melanin alone took the sample's shadowed far
+   cheek (shadowed skin reads 3 sigmas warmer at 5 sigmas less light: 23% of that cheek's weight);
+   fitting melanin and blood on lightness over the face's own skin (least squares, refitted
+   without 3-sigma outliers) puts that cheek at 0.1 sigma, while hair stays 4 to 15 sigmas out.
+
+| Hair (test face) | Core in mask before the cut | 902c7da | Now | Tone 100 core move now |
+|---|---|---|---|---|
+| Brown (the sample's own) | 0.300 | 0.112 | 0.042 | 0.59 levels |
+| Light brown recolour | 0.800 | 0.791 | 0.004 | 0.07 |
+| Strawberry blonde | 0.817 | 0.814 | 0.002 | 0.04 |
+| Ginger | 0.647 | 0.646 | 0.000 | 0.01 |
+| Auburn | 0.158 | 0.158 | 0.000 | 0.01 |
+| Blonde | 0.776 | 0.032 | 0.000 | 0.01 |
+| Platinum | 0.580 | 0.021 | 0.012 | 0.17 |
+
+Skin: the sample's shadowed cheek keeps its weight (3594 before the cut, 3594 now; 3351 without
+the lightness line); the bloodless cheek patch is still kept (1.0004); skin more than 30 px from
+the hair moves 0.01-0.10%. The hairline is the next section.
+
+Check: LightHairMaskTest covers brown, light brown, blonde, platinum, ginger, auburn and
+strawberry blonde (core < 0.1, Tone 100 move <= 2 levels, far skin floors per face), the
+forehead below the fringe (next section) and the sample's shadowed cheek; the old code fails the
+first, the melanin cut without the lightness line fails the skin floors and the cheek. Sheet:
+gate-1.24.0/portrait/light_hair_tone_all_colours.jpg (photo, Tone 100 before and now, both masks).
+Still for the phone zip: one real light or red-haired face, since these are hard-edged recolours.
+
+### The hairline, and what the cut changed elsewhere (round 2, Dec 30)
+
+**The cut ended inside the forehead.** It was made on a grid (the colour blur is faceWidth / 60)
+and multiplied into the mask before the mask's feather (two box blurs of faceWidth x 0.015), so
+the cut faded 10 to 20 px into the skin below a fringe: on the forehead strip below the sample's
+fringe, the row next to it lost 4%, rows 95-99.5% as bright as the lit skin lost 1-4%. My own
+skin floors had compared each face with the new code's brown face, so they hid it.
+
+Options:
+1. **Grow the kept side by the feather's reach before feathering.** Rejected: on the sample the
+   fringe is thin, so the hair's core went back into the mask (0.20-0.48) to keep the skin.
+2. **A narrower feather for the whole mask.** Rejected: the feather is what keeps Smooth and Tone
+   from leaving edges at the eyes, brows and lips; it is not the cut's to change.
+3. **Chosen: the cut is applied after the feather, with its own narrow edge, and ends where each
+   pixel's own colour says the hair ends.** The grid still decides which locks are hair (joined
+   to the outline's edge, fuzzy connectedness); its reach is widened by one cell and, inside it,
+   every pixel is judged against the same skin lines at a blur of one grid cell, in sigmas of the
+   skin's spread at that scale. The kept plane gets a soft edge of a third of the feather.
+
+| Forehead below the fringe, mean mask on rows at least 95% as bright as its lit skin | Before the cut | Cut before the feather | Now |
+|---|---|---|---|
+| All seven faces | 0.7904 | 0.7783-0.7873 (-0.4 to -1.5%) | 0.7893-0.7904 (0.00 to -0.14%) |
+
+Row by row on the sample, the loss now stops where the photo reaches 95% of the forehead's
+brightness (the fringe's own soft edge above that is cut, as it should be). The fringe's core
+leaves the mask more cleanly too (table above). Test: foreheadBesideTheFringeKeepsItsWeight, floor
+0.3% under the pre-cut value; the cut-before-feather code fails it on every face.
+
+**Fuzzy connectedness instead of a flood.** A hard flood flipped a whole lock in or out when one
+weak pixel on its bridge crossed the line, so the cut jumped as the face moved by a pixel. Now a
+pixel's reach is the weakest link on its best path from a seed (max-min propagation by
+alternating raster sweeps, the same result whatever the order).
+
+**A face at the frame's edge.** SkinFieldTest moves a face by a few pixels near the frame's edge
+and wants the same field: the gap was 0.00079 before this work and 0.0011 after round 2's first
+pass. The cause was older than the cut: SkinField.measure clipped its crop at the frame's edge,
+which shifted the evenTone grids under it. Its crop now follows the face past the edge and reads
+the edge's own pixels there (gap 1.6e-9); the cut's grid is anchored to the face the same way.
+
+**The acne spot beside the nose.** AcneRealFaceTest failed on round 2's first pass: with the
+fringe out of the skin mask, spot 2 (beside the nose's shadow) measured radius 6.0 instead of
+7.3, and its own darkening fit landed 31% off the face's, just inside the 35% line where the
+healer switched to its own fit, so it healed 10 levels too bright. The switch is now a blend
+(own fit fully trusted within 15% of the face's, the face's beyond 35%, smooth between): spot 2
+heals 59% (61% with the old mask), the others are unchanged; SkinHealerTest passes.
+
+**Redness Auto on the self-test face.** With the cut made before the feather, the whole face's
+colour shift read 4.10 levels (warning line 4.0; 3.94 before the cut): the cut's fade had taken
+the forehead under the fringe out of the skin the tool compares with. With the cut after the
+feather it reads 3.97, under the line, which stays at 4.0.

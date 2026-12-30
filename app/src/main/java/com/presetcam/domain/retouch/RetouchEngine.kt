@@ -175,21 +175,31 @@ object RetouchEngine {
                 mask.values[i] *= bright * calm
             }
         }
-        cutLightHair(image, mask, soft, face, faceWidth)
-        return Raster.softBlur(mask, max(1, (faceWidth * FEATHER).roundToInt()))
+        val feather = max(1, (faceWidth * FEATHER).roundToInt())
+        // The light-hair cut is applied after the feather, with its own narrow edge: feathered
+        // with the mask, it faded up to 2 x [feather] px into the forehead below a fringe.
+        val cut = cutLightHair(image, mask, soft, face, faceWidth, max(1, (feather * HAIR_CUT_EDGE).roundToInt()))
+        val out = Raster.softBlur(mask, feather)
+        cut?.applyTo(out)
+        return out
     }
 
     /**
-     * Light hair inside the outline (a blonde or grey fringe, a lock over the temple) is as bright
-     * and smooth as skin, so the darkness and roughness tests keep it, and Tone evened it toward
-     * skin colour (T4c). What hair lacks is blood: in ln(R, G, B), against this face's own typical
-     * skin, its colour splits into light, melanin and a clear haemoglobin deficit, which skin
-     * (cheeks, a pale forehead, a shine, a freckle) does not have beyond its own spread. Pixels
-     * more than [HAIR_BLOOD_LOW]..[HAIR_BLOOD_HIGH] robust sigmas short of the face's blood are
-     * cut, but only where they connect to the outline's edge, as a fringe or a lock does, so a
-     * tinted patch in the middle of the face is never taken for hair.
+     * Light hair inside the outline (a blonde, grey, light-brown or red fringe, a lock over the
+     * temple) is as bright and smooth as skin, so the darkness and roughness tests keep it, and
+     * Tone evened it toward skin colour (T4c). In ln(R, G, B) against this face's typical skin,
+     * each colour splits into light, melanin and haemoglobin. Hair is short of blood (light and
+     * grey hair) or holds more melanin than the skin (light brown, ginger, auburn, strawberry
+     * blonde); each pigment is measured against the skin's own least-squares line through its
+     * lightness, in robust sigmas, so shadowed skin (warmer as it gets darker) is not taken for
+     * hair. On a coarse grid anchored to the face, pixels past [HAIR_BLOOD_LOW]..[HAIR_BLOOD_HIGH]
+     * sigmas are cut only where they connect to the outline's edge above the mouth, by fuzzy
+     * connectedness (a weak bridge carries only a weak cut), so a tinted patch in the middle of
+     * the face is never taken for hair. Inside the grid's cut each pixel is then judged by its own
+     * colour, so the cut ends where the hair does. Returns what to keep, for the caller to apply
+     * after the mask's feather, or null when nothing is cut.
      */
-    private fun cutLightHair(image: RgbImage, mask: Plane, geometry: Plane, face: FaceLandmarks, faceWidth: Float) {
+    private fun cutLightHair(image: RgbImage, mask: Plane, geometry: Plane, face: FaceLandmarks, faceWidth: Float, edge: Int): HairCut? {
         val fullW = mask.width
         // Hair hangs in from the top and the sides; at the jaw the outline meets the neck, whose
         // skin carries less blood than the cheeks, so no lock is started below the mouth.
@@ -210,11 +220,15 @@ object RetouchEngine {
                 y1 = y
             }
         }
-        if (x1 < 0) return
-        x0 = max(0, x0 - radius - 1)
-        y0 = max(0, y0 - radius - 1)
-        x1 = min(fullW - 1, x1 + radius + 1)
-        y1 = min(mask.height - 1, y1 + radius + 1)
+        if (x1 < 0) return null
+        // The box is not clipped to the photo: the coarse grid below stays anchored to the face,
+        // so a face at the frame's edge gets the same cut as it moves (pixels past the edge read
+        // the edge's own).
+        val fullH = mask.height
+        x0 -= radius + 1
+        y0 -= radius + 1
+        x1 += radius + 1
+        y1 += radius + 1
         val cw = x1 - x0 + 1
         val ch = y1 - y0 + 1
         // The blood estimate is a blur of faceWidth / 60 and the cut is feathered after, so it is
@@ -226,11 +240,11 @@ object RetouchEngine {
         fun crop(p: Plane): Plane {
             val out = FloatArray(w * h)
             for (y in 0 until h) for (dy in 0 until f) {
-                val row = (y0 + min(y * f + dy, ch - 1)) * fullW + x0
+                val row = (y0 + y * f + dy).coerceIn(0, fullH - 1) * fullW
                 for (x in 0 until w) {
                     var sum = 0f
-                    val start = row + x * f
-                    for (dx in 0 until f) sum += p.values[start + min(dx, cw - 1 - x * f)]
+                    val start = x0 + x * f
+                    for (dx in 0 until f) sum += p.values[row + (start + dx).coerceIn(0, fullW - 1)]
                     out[y * w + x] += sum * norm
                 }
             }
@@ -245,7 +259,7 @@ object RetouchEngine {
         }
         var n = 0
         for (i in 0 until w * h) if (inSkin.values[i] > 0.5f) n++
-        if (n < 32) return
+        if (n < 32) return null
         // Every skin pixel's index, thinned to at most MEDIAN_SAMPLES: plenty for a median.
         val step = max(1, n / MEDIAN_SAMPLES)
         val skinAt = IntArray((n + step - 1) / step)
@@ -259,46 +273,195 @@ object RetouchEngine {
             return sample[k / 2]
         }
         val typical = FloatArray(3) { c -> skinMedian { logs[c].values[it] } }
-        val blood = FloatArray(w * h)
+        // Each pixel's blood and melanin against this face's typical skin, in robust sigmas of
+        // the skin's own spread: hair is short of blood (light and grey hair) or holds more
+        // melanin than the skin (light brown, ginger, auburn, strawberry blonde). Shading moves
+        // skin's colour too (shadowed skin reads warmer: 3 sigmas more melanin at 5 sigmas less
+        // light), so each pigment is measured against what the skin's own line through its
+        // lightness predicts, fitted on this face's skin.
+        val light = FloatArray(w * h)
         for (i in 0 until w * h) {
-            var v = 0f
-            for (c in 0..2) v += BLOOD_ROW[c] * (logs[c].values[i] - typical[c])
-            blood[i] = v
+            var sum = 0f
+            for (c in 0..2) sum += PIGMENT_ROWS[0][c] * (logs[c].values[i] - typical[c])
+            light[i] = sum
         }
-        val centre = skinMedian { blood[it] }
-        val sigma = max(HAIR_BLOOD_SIGMA_FLOOR, skinMedian { abs(blood[it] - centre) } * MAD_TO_SIGMA)
+        class Pigment(val v: FloatArray, val sigma: Float, val slope: Float, val offset: Float)
+        fun pigment(row: FloatArray): Pigment {
+            val v = FloatArray(w * h)
+            for (i in 0 until w * h) {
+                var sum = 0f
+                for (c in 0..2) sum += row[c] * (logs[c].values[i] - typical[c])
+                v[i] = sum
+            }
+            var slope = 0f
+            var offset = 0f
+            var spread = Float.MAX_VALUE
+            // Least squares on every skin pixel (not the thinned samples, so the line does not
+            // depend on where the face sits in the frame), then once more without the outliers
+            // past 3 sigmas (freckles, a shine, stray hair), so a few pixels cannot tilt it.
+            repeat(2) {
+                var n = 0.0
+                var sx = 0.0
+                var sy = 0.0
+                var sxx = 0.0
+                var sxy = 0.0
+                for (i in 0 until w * h) {
+                    if (inSkin.values[i] <= 0.5f) continue
+                    if (abs(v[i] - offset - slope * light[i]) > HAIR_FIT_CLIP * spread) continue
+                    n++
+                    sx += light[i]
+                    sy += v[i]
+                    sxx += light[i] * light[i]
+                    sxy += light[i] * v[i]
+                }
+                val varX = sxx - sx * sx / n
+                slope = if (n > 8 && varX > 1e-9) ((sxy - sx * sy / n) / varX).toFloat() else 0f
+                offset = ((sy - slope * sx) / n).toFloat()
+                spread = max(HAIR_BLOOD_SIGMA_FLOOR, skinMedian { abs(v[it] - offset - slope * light[it]) } * MAD_TO_SIGMA)
+            }
+            for (i in 0 until w * h) v[i] -= offset + slope * light[i]
+            return Pigment(v, spread, slope, offset)
+        }
+        val bloodFit = pigment(PIGMENT_ROWS[2])
+        val melaninFit = pigment(PIGMENT_ROWS[1])
+        val blood = bloodFit.v
+        val bloodSigma = bloodFit.sigma
+        val melanin = melaninFit.v
+        val melaninSigma = melaninFit.sigma
         val hair = FloatArray(w * h)
-        val reached = BooleanArray(w * h)
-        val queue = IntArray(w * h)
-        var tail = 0
+        val link = FloatArray(w * h)
+        // How surely each pixel is joined to a lock that hangs in from the outline: 1 for a clear
+        // seed, and along a path the weakest link on it (fuzzy connectedness). A hard flood flips a
+        // whole lock in or out when one weak pixel on its bridge crosses the line, so the cut would
+        // jump as the face moves by a pixel; this way a weak bridge only carries a weak cut.
+        val reach = FloatArray(w * h)
+        var anySeed = false
         for (i in 0 until w * h) {
             if (g.values[i] <= 0f) continue
-            val deficit = centre - blood[i]
-            hair[i] = Raster.smoothstep(HAIR_BLOOD_LOW * sigma, HAIR_BLOOD_HIGH * sigma, deficit)
-            // Hysteresis: a lock is cut only where it holds clearly bloodless pixels at the
+            val unlike = max(-blood[i] / bloodSigma, melanin[i] / melaninSigma)
+            hair[i] = Raster.smoothstep(HAIR_BLOOD_LOW, HAIR_BLOOD_HIGH, unlike)
+            link[i] = Raster.smoothstep(HAIR_SEED - HAIR_SOFT, HAIR_SEED + HAIR_SOFT, hair[i])
+            // Hysteresis: a lock is cut only where it holds clearly hair-coloured pixels at the
             // outline's edge (a fringe hangs in from it); the cut then follows it through weaker ones.
-            if (deficit <= HAIR_BLOOD_SURE * sigma || g.values[i] >= HAIR_EDGE) continue
             val x = x0 + (i % w) * f + f * 0.5f
             val y = y0 + (i / w) * f + f * 0.5f
             if (x * down.x + y * down.y > mouthLevel) continue
-            reached[i] = true
-            queue[tail++] = i
+            val seed = Raster.smoothstep(HAIR_BLOOD_SURE - HAIR_SOFT, HAIR_BLOOD_SURE + HAIR_SOFT, unlike) *
+                (1f - Raster.smoothstep(HAIR_EDGE - HAIR_SOFT, HAIR_EDGE, g.values[i]))
+            if (seed > 0f) {
+                reach[i] = min(seed, link[i])
+                anySeed = true
+            }
         }
-        var head = 0
-        while (head < tail) {
-            val i = queue[head++]
+        if (!anySeed) return null
+        // Max-min propagation by alternating raster sweeps until nothing rises: the result is the
+        // same whatever the sweep order, so it is stable frame to frame.
+        var pass = 0
+        var rose = true
+        while (rose && pass < HAIR_REACH_PASSES) {
+            rose = false
+            val forward = pass % 2 == 0
+            for (k in 0 until w * h) {
+                val i = if (forward) k else w * h - 1 - k
+                val l = link[i]
+                if (l <= 0f) continue
+                val x = i % w
+                var best = reach[i]
+                if (x > 0) best = max(best, min(reach[i - 1], l))
+                if (x < w - 1) best = max(best, min(reach[i + 1], l))
+                if (i >= w) best = max(best, min(reach[i - w], l))
+                if (i + w < w * h) best = max(best, min(reach[i + w], l))
+                if (best > reach[i] + REACH_EPS) {
+                    reach[i] = best
+                    rose = true
+                }
+            }
+            pass++
+        }
+        // The grid finds which locks are hair; each pixel's own colour then says where the lock
+        // ends. Cut on the grid alone, the blood blur and the upsampling carried the cut 10 to 20 px
+        // into the skin beside the hairline (0.7% of the skin). So the grid's reach is widened by
+        // one cell (the lock's true edge may sit just past the blurred one) and brought up, and
+        // inside it each pixel is judged against the same skin lines at a blur of one grid cell,
+        // in sigmas of the skin's own spread at that scale.
+        val wide = FloatArray(w * h)
+        for (i in 0 until w * h) {
             val x = i % w
-            val y = i / w
-            if (x > 0) tail = visit(i - 1, hair, reached, queue, tail)
-            if (x < w - 1) tail = visit(i + 1, hair, reached, queue, tail)
-            if (y > 0) tail = visit(i - w, hair, reached, queue, tail)
-            if (y < h - 1) tail = visit(i + w, hair, reached, queue, tail)
+            var best = reach[i]
+            if (x > 0) best = max(best, reach[i - 1])
+            if (x < w - 1) best = max(best, reach[i + 1])
+            if (i >= w) best = max(best, reach[i - w])
+            if (i + w < w * h) best = max(best, reach[i + w])
+            wide[i] = best
         }
-        if (head == 0) return
-        val keep = Plane(w, h, FloatArray(w * h) { if (reached[it]) 1f - hair[it] else 1f })
-        val up = Raster.upsample(keep, w * f, h * f)
-        for (y in 0 until min(ch, h * f)) for (x in 0 until min(cw, w * f)) {
-            mask.values[(y0 + y) * fullW + x0 + x] *= up.values[y * w * f + x]
+        val up = Raster.upsample(Plane(w, h, wide), w * f, h * f)
+        val fw = min(cw, w * f)
+        val fh = min(ch, h * f)
+        val fine = image.channels.map { p ->
+            val out = FloatArray(fw * fh)
+            for (y in 0 until fh) {
+                val row = (y0 + y).coerceIn(0, fullH - 1) * fullW
+                for (x in 0 until fw) out[y * fw + x] = p.values[row + (x0 + x).coerceIn(0, fullW - 1)]
+            }
+            val b = Raster.boxBlur(Plane(fw, fh, out), f)
+            for (i in 0 until fw * fh) b.values[i] = ln(max(b.values[i], LOG_FLOOR))
+            b
+        }
+        val fineBlood = FloatArray(fw * fh)
+        val fineMelanin = FloatArray(fw * fh)
+        for (i in 0 until fw * fh) {
+            var l = 0f
+            var m = 0f
+            var b = 0f
+            for (c in 0..2) {
+                val d = fine[c].values[i] - typical[c]
+                l += PIGMENT_ROWS[0][c] * d
+                m += PIGMENT_ROWS[1][c] * d
+                b += PIGMENT_ROWS[2][c] * d
+            }
+            fineBlood[i] = b - bloodFit.offset - bloodFit.slope * l
+            fineMelanin[i] = m - melaninFit.offset - melaninFit.slope * l
+        }
+        // The skin's spread at this scale, from the mask's own skin (thinned for the median).
+        fun fineSigma(v: FloatArray, coarse: Float): Float {
+            val values = ArrayList<Float>()
+            var seenSkin = 0
+            for (y in 0 until fh) {
+                val py = y0 + y
+                if (py !in 0 until fullH) continue
+                for (x in 0 until fw) {
+                    val px = x0 + x
+                    if (px !in 0 until fullW || mask.values[py * fullW + px] <= 0.5f) continue
+                    if (seenSkin++ % FINE_SIGMA_STEP == 0) values += abs(v[y * fw + x])
+                }
+            }
+            if (values.size < 32) return coarse
+            values.sort()
+            return max(coarse, values[values.size / 2] * MAD_TO_SIGMA)
+        }
+        val fineBloodSigma = fineSigma(fineBlood, bloodSigma)
+        val fineMelaninSigma = fineSigma(fineMelanin, melaninSigma)
+        val keep = Plane(fw, fh, FloatArray(fw * fh) { i ->
+            val r = up.values[(i / fw) * w * f + i % fw]
+            if (r <= 0f) 1f else {
+                val unlike = max(-fineBlood[i] / fineBloodSigma, fineMelanin[i] / fineMelaninSigma)
+                1f - r * Raster.smoothstep(HAIR_BLOOD_LOW, HAIR_BLOOD_HIGH, unlike)
+            }
+        })
+        return HairCut(x0, y0, Raster.softBlur(keep, edge))
+    }
+
+    /** What [cutLightHair] keeps of the mask on the [keep] plane whose top-left is ([x0], [y0]). */
+    private class HairCut(val x0: Int, val y0: Int, val keep: Plane) {
+        fun applyTo(mask: Plane) {
+            for (y in 0 until keep.height) {
+                val py = y0 + y
+                if (py !in 0 until mask.height) continue
+                for (x in 0 until keep.width) {
+                    val px = x0 + x
+                    if (px in 0 until mask.width) mask.values[py * mask.width + px] *= keep.values[y * keep.width + x]
+                }
+            }
         }
     }
 
@@ -317,20 +480,20 @@ object RetouchEngine {
         return down to mouth.x * down.x + mouth.y * down.y
     }
 
-    private fun visit(j: Int, hair: FloatArray, reached: BooleanArray, queue: IntArray, tail: Int): Int {
-        if (reached[j] || hair[j] <= HAIR_SEED) return tail
-        reached[j] = true
-        queue[tail] = j
-        return tail + 1
-    }
-
-    /** Third row of the inverse of the columns light (1, 1, 1), melanin and haemoglobin. */
-    private fun bloodRow(): FloatArray {
+    /** Rows of the inverse of the columns light (1, 1, 1), melanin and haemoglobin in ln(R, G, B). */
+    private fun pigmentRows(): Array<FloatArray> {
         val m = SkinPigment.MELANIN
         val hb = SkinPigment.HAEMOGLOBIN
-        // Cramer: the haemoglobin coefficient of d is det[1, m, d] / det[1, m, hb], expanded along d.
-        val det = (m[1] * hb[2] - m[2] * hb[1]) - (m[0] * hb[2] - m[2] * hb[0]) + (m[0] * hb[1] - m[1] * hb[0])
-        return floatArrayOf((m[2] - m[1]) / det, (m[0] - m[2]) / det, (m[1] - m[0]) / det)
+        val a = arrayOf(floatArrayOf(1f, m[0], hb[0]), floatArrayOf(1f, m[1], hb[1]), floatArrayOf(1f, m[2], hb[2]))
+        fun cof(r: Int, c: Int): Float {
+            val rs = (0..2).filter { it != r }
+            val cs = (0..2).filter { it != c }
+            val d = a[rs[0]][cs[0]] * a[rs[1]][cs[1]] - a[rs[0]][cs[1]] * a[rs[1]][cs[0]]
+            return if ((r + c) % 2 == 0) d else -d
+        }
+        val det = (0..2).sumOf { c -> (a[0][c] * cof(0, c)).toDouble() }.toFloat()
+        // Inverse = adjugate / det: row i of the inverse is column i of the cofactors.
+        return Array(3) { i -> FloatArray(3) { j -> cof(j, i) / det } }
     }
 
     /** Median of [plane] where [weights] is above [min], or null when there is no such pixel. */
@@ -1001,17 +1164,25 @@ object RetouchEngine {
     private const val HAIR_ROUGH_LOW: Float = 0.07f
     private const val HAIR_ROUGH_HIGH: Float = 0.13f
     private const val GEOMETRY_FEATHER: Float = 0.025f
-    // Light hair (T4c): the haemoglobin row of the inverse of [light | melanin | haemoglobin] in
-    // ln(R, G, B), measured over a box of faceWidth / 60, and the cut in robust sigmas.
-    private val BLOOD_ROW: FloatArray = bloodRow()
+    // Light hair (T4c): the rows of the inverse of [light | melanin | haemoglobin] in ln(R, G, B),
+    // measured over a box of faceWidth / 60, and the cut in robust sigmas.
+    private val PIGMENT_ROWS: Array<FloatArray> = pigmentRows()
     private const val HAIR_BLOOD_SCALE: Float = 60f
     private const val HAIR_BLOOD_LOW: Float = 1.25f
     private const val HAIR_BLOOD_HIGH: Float = 2.5f
     private const val HAIR_BLOOD_SURE: Float = 2.5f
     private const val HAIR_BLOOD_SIGMA_FLOOR: Float = 0.015f
     private const val MAD_TO_SIGMA: Float = 1.4826f
+    private const val HAIR_FIT_CLIP: Float = 3f
     private const val HAIR_SEED: Float = 0.25f
     private const val HAIR_EDGE: Float = 0.9f
+    /** Half-width of the soft step at each of the cut's thresholds, so no pixel flips the cut. */
+    private const val HAIR_SOFT: Float = 0.1f
+    /** Sweeps of the max-min propagation; a lock that winds more than this is rare and stays partly cut. */
+    private const val HAIR_REACH_PASSES: Int = 48
+    private const val FINE_SIGMA_STEP: Int = 7
+    private const val HAIR_CUT_EDGE: Float = 0.34f
+    private const val REACH_EPS: Float = 1e-4f
     private const val LOG_FLOOR: Float = 1f / 255f
     private const val NO_CONTOUR_MOUTH: Float = 0.75f
     private const val MEDIAN_SAMPLES: Int = 16_384

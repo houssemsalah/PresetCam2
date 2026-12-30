@@ -686,8 +686,16 @@ object SkinHealer {
         // redness, at most about 1.5. A fit beyond that is also fitting something else (a nostril or
         // a fold right beside the spot), so the typical value is used, which keeps that fold.
         val k = when {
-            // This face's own value, measured on its other spots, when this fit is far from it.
-            faceDarkening != null && abs(darkening - faceDarkening) > FACE_SPREAD * abs(faceDarkening) -> faceDarkening
+            // This face's own value, measured on its other spots, takes over as this fit moves away
+            // from it: fully past FACE_SPREAD, not at all within FACE_AGREE, smoothly between. A hard
+            // switch was a cliff: a spot beside a nostril's shadow fitted 31% off the face's value,
+            // just inside the old 35% line, and a 1% change elsewhere on the face (the skin mask's
+            // brightness median) moved it across and left it 10 levels too bright.
+            faceDarkening != null -> {
+                val off = abs(darkening - faceDarkening) / max(1e-6f, abs(faceDarkening))
+                val own = 1f - Raster.smoothstep(FACE_AGREE, FACE_SPREAD, off)
+                faceDarkening + own * (darkening - faceDarkening)
+            }
             darkening < -MAX_DARKENING_PER_RED -> -TYPICAL_DARKENING_PER_RED
             else -> darkening
         }
@@ -829,6 +837,7 @@ object SkinHealer {
 
     /** A spot's fit this far (as a share) from the face's typical darkening is not trusted. */
     private const val FACE_SPREAD = 0.35f
+    private const val FACE_AGREE = 0.15f
 
     private const val TYPICAL_DARKENING_PER_RED = 1f
     private const val INNER = 1.0f

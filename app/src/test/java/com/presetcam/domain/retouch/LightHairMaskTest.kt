@@ -22,12 +22,22 @@ import org.junit.Test
  * pieces over 2000 px, above the mouth), then given a blonde or platinum colour that keeps its strand shading.
  */
 class LightHairMaskTest {
+    private companion object {
+        // Mask weight on the sample's shadowed far cheek: 3594 before the hair cut, 3351 when the
+        // cut judged melanin without the skin's own line through lightness; at most 1% may go.
+        const val SHADOWED_CHEEK_FLOOR = 3558.0
+
+        // Mean mask on the forehead's lit skin just below the fringe with the code before the
+        // hair cut, on every test face. The cut may take at most 0.3% of it.
+        const val FOREHEAD_BEFORE = 0.7904
+    }
+
     private val contours = FaceStage.contours()
     private val face = FaceStage.landmarks()
 
     private class Stage(val image: RgbImage, val hair: Plane, val nearHair: BooleanArray, val oval: Plane)
 
-    private fun stage(hairColour: FloatArray?, patch: Boolean = false): Stage {
+    private fun stage(hairColour: FloatArray?, patch: Boolean = false, shadow: Boolean = false): Stage {
         val p = FaceStage.of(TestPng.read(File("src/main/assets/selftest/astronaut.png")))
         val im = RgbImage.blank(p.w, p.h)
         for (i in 0 until p.w * p.h) {
@@ -67,6 +77,20 @@ class LightHairMaskTest {
                 // Take away the face's redness there: more green, as concealer does.
                 val g = im.g.values[i]
                 im.g.values[i] = g + a * (0.92f * im.r.values[i] - g)
+            }
+        }
+        if (shadow) {
+            // Side light: the far cheek falls into shadow toward the outline, and shadowed skin
+            // reads warmer (light down 0.43 and melanin up 0.37 in ln RGB at the outline, as the
+            // sample's own shadowed cheek measures), all the way up past the eyes to the temple.
+            val cx = FaceStage.x(0.5f)
+            val half = contours.faceWidth * 0.5f
+            val shift = floatArrayOf(-0.54f, -0.62f, -0.80f)
+            for (y in 0 until im.height) for (x in 0 until im.width) {
+                val t = ((x - cx - 0.1f * half) / (0.9f * half)).coerceIn(0f, 1f)
+                if (t <= 0f) continue
+                val i = y * im.width + x
+                for (c in 0..2) im.channels[c].values[i] *= exp(shift[c] * t)
             }
         }
         val near = BooleanArray(hard.size)
@@ -146,28 +170,113 @@ class LightHairMaskTest {
         return sum
     }
 
+    /** Mean change in 8-bit levels on the hair's core inside the outline when Tone runs at 100. */
+    private fun toneMoveOnHair(s: Stage, m: Plane): Double {
+        val toned = RgbImage.blank(s.image.width, s.image.height)
+        for (c in 0..2) System.arraycopy(s.image.channels[c].values, 0, toned.channels[c].values, 0, m.size)
+        RetouchEngine.evenTone(toned, m, contours.faceWidth, 1f)
+        var sum = 0.0
+        var n = 0
+        for (i in 0 until m.size) {
+            if (s.hair.values[i] < 0.999f || s.oval.values[i] <= 0f) continue
+            for (c in 0..2) sum += kotlin.math.abs(toned.channels[c].values[i] - s.image.channels[c].values[i])
+            n++
+        }
+        return 255.0 * sum / (3 * n)
+    }
+
     @Test
-    fun lightHairLeavesTheSkinMaskAndSkinStays() {
+    fun hairOfEveryColourLeavesTheSkinMaskAndSkinStays() {
         val brown = stage(null)
-        val skinRef = onSkin(brown, mask(brown))
+        val brownMask = mask(brown)
+        val skinRef = onSkin(brown, brownMask)
+        // The sample's own light-brown fringe: 0.30 of its core stayed in the old mask (Tone 100
+        // moved it 4.2 levels); now 0.04.
+        assertTrue("brown hair stays in the skin mask", onHair(brown, brownMask) < 0.1f)
+        assertTrue("Tone moves brown hair", toneMoveOnHair(brown, brownMask) <= 2.0)
         // Skin floor per face: recolouring the hair moves the face's own skin statistics, which
-        // already costs the skin 0.5% (blonde) and 1.1% (platinum) of its weight in the old
-        // code; the cut may take at most 0.3% more.
+        // already costs the skin up to 1.1% (platinum) of its weight in the code before the cut;
+        // the cut may take at most 0.3% more.
         val faces = listOf(
-            Triple("blonde", floatArrayOf(0.86f, 0.70f, 0.42f), 0.992),
-            Triple("platinum", floatArrayOf(0.92f, 0.88f, 0.76f), 0.986),
+            Triple("light brown", floatArrayOf(0.66f, 0.49f, 0.33f), 0.9973),
+            Triple("blonde", floatArrayOf(0.86f, 0.70f, 0.42f), 0.9916),
+            Triple("platinum", floatArrayOf(0.92f, 0.88f, 0.76f), 0.9858),
+            Triple("ginger", floatArrayOf(0.82f, 0.46f, 0.22f), 0.9961),
+            Triple("auburn", floatArrayOf(0.56f, 0.26f, 0.16f), 0.9971),
+            Triple("strawberry blonde", floatArrayOf(0.88f, 0.62f, 0.45f), 0.9936),
         )
         for ((name, colour, skinFloor) in faces) {
             val s = stage(colour)
             val m = mask(s)
             val hair = onHair(s, m)
+            val move = toneMoveOnHair(s, m)
             val skin = onSkin(s, m) / skinRef
-            println("$name: mask on the hair inside the outline %.3f, skin kept %.4f of the brown-haired face's".format(hair, skin))
-            // The old mask kept 0.78 of its weight on this blonde core, so Tone pulled the fringe
-            // toward skin colour; after the fix 0.03 (blonde) and 0.02 (platinum).
-            assertTrue("$name hair stays in the skin mask: $hair", hair < 0.08f)
+            println("$name: mask on the hair inside the outline %.3f, Tone 100 moves it %.2f levels, skin kept %.4f".format(hair, move, skin))
+            // Before the cut: light brown 0.80, blonde 0.78, platinum 0.58, ginger 0.65,
+            // strawberry 0.82 (Tone 100 moved them 9 to 18 levels). A cut by blood alone missed
+            // light brown, ginger and strawberry blonde, which hold melanin and read as blood.
+            assertTrue("$name hair stays in the skin mask: $hair", hair < 0.1f)
+            assertTrue("Tone 100 moves $name hair by $move levels", move <= 2.0)
             assertTrue("$name skin lost mask weight: $skin", skin > skinFloor)
         }
+    }
+
+    /**
+     * Mean mask on the forehead's lit skin just below the fringe: the strip's rows whose mean
+     * brightness in the photo before any recolour is at least 95% of the strip's lit skin (above
+     * that the rows still hold the fringe's soft edge).
+     */
+    private fun foreheadBelowFringe(m: Plane, plain: Stage): Double {
+        val x0 = 260
+        val x1 = 400
+        val rows = (222 until 252).map { y -> y to (x0 until x1).map { x -> luma(plain.image, y * m.width + x) }.average() }
+        val lit = 0.95 * rows.maxOf { it.second }
+        var sum = 0.0
+        var n = 0
+        for ((y, rowLuma) in rows) {
+            if (rowLuma < lit) continue
+            for (x in x0 until x1) {
+                sum += m.values[y * m.width + x]
+                n++
+            }
+        }
+        return sum / n
+    }
+
+    @Test
+    fun foreheadBesideTheFringeKeepsItsWeight() {
+        val plain = stage(null)
+        val faces = listOf<Pair<String, FloatArray?>>(
+            "brown" to null,
+            "light brown" to floatArrayOf(0.66f, 0.49f, 0.33f),
+            "blonde" to floatArrayOf(0.86f, 0.70f, 0.42f),
+            "platinum" to floatArrayOf(0.92f, 0.88f, 0.76f),
+            "ginger" to floatArrayOf(0.82f, 0.46f, 0.22f),
+            "auburn" to floatArrayOf(0.56f, 0.26f, 0.16f),
+            "strawberry blonde" to floatArrayOf(0.88f, 0.62f, 0.45f),
+        )
+        for ((name, colour) in faces) {
+            val s = if (colour == null) plain else stage(colour)
+            val kept = foreheadBelowFringe(mask(s), plain)
+            println("$name: forehead below the fringe %.4f".format(kept))
+            // The mask is feathered after it is built; the hair cut made before the feather faded
+            // into this skin (0.4 to 1.5% of its weight, up to 4% on the row next to the fringe).
+            // Made after it, with its own narrow edge: 0.00 to 0.14%.
+            assertTrue("$name: the forehead below the fringe lost mask weight: $kept", kept > FOREHEAD_BEFORE * 0.997)
+        }
+    }
+
+    @Test
+    fun shadowedCheekAtTheOutlineStays() {
+        val s = stage(null)
+        val m = mask(s)
+        // The sample's own far cheek, in shadow from the outline to the ear: it reads 3 sigmas
+        // warmer (more melanin) than the lit skin at 5 sigmas less light.
+        val at = Pt(490f, 430f)
+        val r = 60f
+        val kept = onSkin(s, m, at, r)
+        println("shadowed cheek: mask weight %.1f".format(kept))
+        assertTrue("the shadowed cheek at the outline left the mask: $kept", kept > SHADOWED_CHEEK_FLOOR)
     }
 
     @Test

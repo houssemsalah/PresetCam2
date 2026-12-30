@@ -2,6 +2,7 @@ package com.presetcam.domain.retouch
 
 import com.presetcam.domain.image.Plane
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -153,22 +154,25 @@ class SkinField internal constructor(
             // Only the grid's part of the frame is needed: the saved photo's blurs are weighted
             // by the skin mask, so nothing beyond the face's outline changes what is measured.
             val corners = listOf(axes.at(U_MIN, V_MIN), axes.at(U_MAX, V_MIN), axes.at(U_MIN, V_MAX), axes.at(U_MAX, V_MAX))
-            val x0 = max(0, corners.minOf { it.x }.toInt() - 1)
-            val y0 = max(0, corners.minOf { it.y }.toInt() - 1)
-            val x1 = min(width, corners.maxOf { it.x }.toInt() + 2)
-            val y1 = min(height, corners.maxOf { it.y }.toInt() + 2)
+            // The crop follows the grid even where the grid hangs past the frame (a close selfie),
+            // reading the frame's edge there, so it sits at the same place on the face whatever
+            // the face's position: a face moving at the frame's edge gives the same field.
+            val x0 = floor(corners.minOf { it.x }).toInt() - 1
+            val y0 = floor(corners.minOf { it.y }).toInt() - 1
+            val x1 = floor(corners.maxOf { it.x }).toInt() + 2
+            val y1 = floor(corners.maxOf { it.y }).toInt() + 2
             val cw = x1 - x0
             val ch = y1 - y0
-            if (cw < MIN_CROP || ch < MIN_CROP) return null
+            if (min(x1, width) - max(x0, 0) < MIN_CROP || min(y1, height) - max(y0, 0) < MIN_CROP) return null
             val image = RgbImage.blank(cw, ch)
             for (y in 0 until ch) {
-                var s = ((y0 + y) * width + x0) * BYTES_PER_TEXEL
+                val row = (y0 + y).coerceIn(0, height - 1) * width
                 var d = y * cw
                 for (x in 0 until cw) {
+                    val s = (row + (x0 + x).coerceIn(0, width - 1)) * BYTES_PER_TEXEL
                     image.r.values[d] = (rgba[s].toInt() and 0xFF) / 255f
                     image.g.values[d] = (rgba[s + 1].toInt() and 0xFF) / 255f
                     image.b.values[d] = (rgba[s + 2].toInt() and 0xFF) / 255f
-                    s += BYTES_PER_TEXEL
                     d++
                 }
             }
@@ -195,7 +199,7 @@ class SkinField internal constructor(
                     val px = p.x - x0
                     val py = p.y - y0
                     val o = (j * COLS + i) * CHANNELS
-                    val inside = px >= 0f && py >= 0f && px <= cw - 1f && py <= ch - 1f
+                    val inside = p.x >= 0f && p.y >= 0f && p.x <= width - 1f && p.y <= height - 1f
                     for (c in 0 until CHANNELS) {
                         cells[o + c] = if (c == MASK && !inside) 0f else planes[c].sample(px, py)
                     }
