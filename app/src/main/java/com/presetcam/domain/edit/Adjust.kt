@@ -213,7 +213,7 @@ object Adjust {
         return when (tool) {
             // Sharpen and noise reduction work at fixed pixel scales: three wavelet levels and their
             // energy, plus the 3x3 range Sharpen limits its overshoot to.
-            EditTool.SHARPEN -> Wavelet.CONTEXT + 2
+            EditTool.SHARPEN -> Wavelet.CONTEXT + 2 + SHARPEN_MASK_CONTEXT
             // Plus what its Colour noise companion reads.
             EditTool.NOISE_REDUCTION -> max(Wavelet.CONTEXT + BASE_GUARD_CONTEXT + LUMA_NR_LOCAL_RADIUS + 1, padFor(EditTool.COLOR_NOISE, geometry))
             else -> 2 * r + 1
@@ -385,13 +385,19 @@ object Adjust {
         val d = when (plan.tool) {
             EditTool.SHARPEN -> {
                 // Detail already gated by the noise at each scale (see sharpenDetail).
-                val target = v + a * SHARPEN_GAIN * requireNotNull(pre.detail).values[i]
+                // Past the knee the extra gain goes to lines and edges, not to isotropic texture or
+                // mottle (sharpenMask), the way Lightroom's Masking keeps grain out at high Amount.
+                val plain = min(a, SHARPEN_KNEE)
+                val mask = pre.mask?.values?.get(i) ?: 1f
+                val gain = plain + (a - plain) * (SHARPEN_TEXTURE_SHARE + (1f - SHARPEN_TEXTURE_SHARE) * mask)
+                val target = v + gain * SHARPEN_GAIN * requireNotNull(pre.detail).values[i]
                 // Overshoot past the local range is what reads as a halo: allow a little, no more.
                 val lo = requireNotNull(pre.localMin).values[i]
                 val hi = requireNotNull(pre.localMax).values[i]
                 // The halo allowance grows with the slider (a³), so low settings stay inside the
                 // edge's own range and only the top of the slider is allowed a visible bite.
-                val slack = (HALO_SLACK * (hi - lo) + 0.01f) * a * a * a
+                // It follows the gain this pixel actually gets, so flat ground keeps the tight bound.
+                val slack = (HALO_SLACK * (hi - lo) + 0.01f) * gain * gain * gain
                 headroom(target.coerceIn(lo - slack, hi + slack) - v, rgb)
             }
             EditTool.NOISE_REDUCTION -> (requireNotNull(pre.smooth).values[i] - v) * min(1f, a / LUMA_NR_FULL_AT)
@@ -563,6 +569,26 @@ object Adjust {
      * that is soft rather than noisy still gains visible bite; the finest is weighed down because
      * that is where grain and JPEG blocks sit.
      */
+    /**
+     * How much a pixel sits on an edge (1) rather than on flat ground, fine texture or mottle (0),
+     * read from the gradient of the luma blurred over a few pixels: Lightroom's Masking. The
+     * threshold is the larger of a fixed contrast and a multiple of the photo's own noise at that
+     * scale, so a noisy photo needs a stronger edge before the top of the slider reaches it (IQ23).
+     */
+    internal fun sharpenMask(v: Plane, noise: NoiseProfile): Plane {
+        val w = v.width
+        val h = v.height
+        val sm = Raster.softBlur(v, SHARPEN_MASK_RADIUS).values
+        return Plane(w, h, FloatArray(v.size) { i ->
+            val x = i % w
+            val y = i / w
+            val gx = (sm[y * w + min(w - 1, x + 1)] - sm[y * w + max(0, x - 1)]) * 0.5f
+            val gy = (sm[min(h - 1, y + 1) * w + x] - sm[max(0, y - 1) * w + x]) * 0.5f
+            val floor = max(SHARPEN_EDGE_LO, SHARPEN_EDGE_NOISE * noise.level(Wavelet.LEVELS - 1, sm[i]))
+            smooth(floor, floor * SHARPEN_EDGE_SPAN, sqrt(gx * gx + gy * gy))
+        })
+    }
+
     internal fun sharpenDetail(v: Plane, noise: NoiseProfile): Plane {
         val d = Wavelet.decompose(v)
         val guide = d.smooth0.values
@@ -817,6 +843,7 @@ object Adjust {
         val cb: Plane? = null,
         val cr: Plane? = null,
         val glow: Plane? = null,
+        val mask: Plane? = null,
     ) {
         companion object {
             fun of(image: RgbImage, plan: AdjustPlan): Precomputed {
@@ -834,10 +861,12 @@ object Adjust {
                     }
                     EditTool.SHARPEN -> {
                         val v = encodedLuma()
+                        val noise = plan.noise ?: NoiseProfile.of(image)
                         Precomputed(
-                            detail = sharpenDetail(v, plan.noise ?: NoiseProfile.of(image)),
+                            detail = sharpenDetail(v, noise),
                             localMin = Raster.minFilter(v, 1),
                             localMax = Raster.maxFilter(v, 1),
+                            mask = if (plan.amount > SHARPEN_KNEE) sharpenMask(v, noise) else null,
                         )
                     }
                     EditTool.NOISE_REDUCTION -> {
@@ -955,6 +984,19 @@ object Adjust {
     private const val HALATION_GREEN = 0.4f
     private const val HALATION_BLUE = 0.15f
     private const val SHARPEN_GAIN = 3f
+    /** Up to here Sharpen is the IQ19 tuning everywhere; past it the rest goes mostly to edges. */
+    private const val SHARPEN_KNEE = 0.3f
+    /** Share of the gain past the knee that texture still gets (Lightroom Masking about 30). */
+    private const val SHARPEN_TEXTURE_SHARE = 0.25f
+    private const val SHARPEN_MASK_RADIUS = 2
+    /** Edge threshold: gradient per pixel of the blurred luma, in encoded units (2 levels). */
+    private const val SHARPEN_EDGE_LO = 2f / 255f
+    /** The mask is full once the gradient is this many times the threshold. */
+    private const val SHARPEN_EDGE_SPAN = 2f
+    /** Times the coarsest level's noise: below that a gradient may be mottle, not an edge. */
+    private const val SHARPEN_EDGE_NOISE = 0.5f
+    /** softBlur(2) and one pixel of gradient. */
+    private const val SHARPEN_MASK_CONTEXT = 5
     /** Sharpen leaves a scale alone below 1.2 noise deviations and takes all of it from 3. */
     private const val SHARPEN_GATE_LO = 1.2f
     private const val SHARPEN_GATE_HI = 3f

@@ -153,12 +153,15 @@ class NoiseAdaptiveDetailTest {
     }
 
     /** Edge contrast kept: mean gradient on the chart's edges, output over clean. */
-    private fun edgeKept(out: FloatArray): Double {
+    private fun edgeKept(out: FloatArray, minStep: Double = 0.0, maxStep: Double = 9.0): Double {
         val s = size
         fun g(a: FloatArray, i: Int) = hypot(a[i + 1] - a[i - 1], a[i + s] - a[i - s]).toDouble()
         var num = 0.0
         var den = 0.0
-        for (i in out.indices) if (chart.edge[i]) { num += g(out, i); den += g(chart.clean, i) }
+        for (i in out.indices) if (chart.edge[i]) {
+            val clean = g(chart.clean, i)
+            if (clean >= minStep && clean < maxStep) { num += g(out, i); den += clean }
+        }
         return num / den
     }
 
@@ -311,12 +314,38 @@ class NoiseAdaptiveDetailTest {
     @Test
     fun sharpenKeepsItsFullStrengthAtTheTopOfTheSlider() {
         val n = noisy(2.5f)
-        val at30 = edgeKept(run(EditTool.SHARPEN, 0.3f, n)) - 1
-        val at60 = edgeKept(run(EditTool.SHARPEN, 0.6f, n)) - 1
-        val at100 = edgeKept(run(EditTool.SHARPEN, 1f, n)) - 1
-        report("Sharpen edges: 30 +${pct(at30)}, 60 +${pct(at60)}, 100 +${pct(at100)}")
+        val out = floatArrayOf(0.3f, 0.6f, 1f).map { run(EditTool.SHARPEN, it, n) }
+        val (at30, at60, at100) = out.map { edgeKept(it, minStep = STRONG_STEP) - 1 }
+        val (weak30, weak60, weak100) = out.map { edgeKept(it, maxStep = STRONG_STEP) - 1 }
+        report("Sharpen edges: 30 +${pct(at30)}, 60 +${pct(at60)}, 100 +${pct(at100)}; weak and thin: +${pct(weak30)}, +${pct(weak60)}, +${pct(weak100)}")
         assertTrue("slider must order: 30 +${pct(at30)}, 60 +${pct(at60)}, 100 +${pct(at100)}", at30 < at60 && at60 < at100)
-        assertTrue("100 gives only +${pct(at100)}", at100 >= 0.6)
+        assertTrue("100 gives only +${pct(at100)} on real edges (old +56%)", at100 >= STRONG_AT_100)
+        // Past 30 the gain goes mostly to edges (IQ23), so faint and thin lines (under 25 levels
+        // across two pixels) no longer double at 100 (old +110%, which read as crunch on the night
+        // bricks), but they still gain at every step.
+        assertTrue("weak lines must order: +${pct(weak30)}, +${pct(weak60)}, +${pct(weak100)}", weak30 < weak60 && weak60 < weak100)
+        assertTrue("100 gives weak lines +${pct(weak100)}, want +40% to +80%", weak100 in WEAK_AT_100)
+    }
+
+    @Test
+    fun sharpenPastThirtyGoesToEdgesNotToTexture() {
+        // Ledger IQ23 (image reviewer, round 3c): at 60 / 100 on the night bricks the old Sharpen
+        // grew the flattest 40%'s fine detail to 122% / 166% while the edges only got +25% / +42%.
+        // That ground is real, low-contrast texture far above the noise, so the noise gate passes
+        // it; past 30 the extra gain must go to edges (sharpenMask) and the halo bound must follow
+        // the gain each pixel gets. Measured with the reviewer's structure / grain method.
+        val results = floatArrayOf(0.5f, 1f, 2.5f).map { levels ->
+            val n = noisy(levels)
+            val r = floatArrayOf(0.3f, 0.6f, 1f).map { structureAndGrain(n, run(EditTool.SHARPEN, it, n)) }
+            report("Sharpen at $levels levels: edges " + r.joinToString { "+" + pct(it.first - 1) } + ", grain " + r.joinToString { pct(it.second) })
+            levels to r
+        }
+        for ((levels, r) in results) {
+            val (at30, at60, at100) = r
+            assertTrue("noise $levels: flat grain ${pct(at60.second)} at 60, want <= 115% (old 122%)", at60.second <= 1.15)
+            assertTrue("noise $levels: flat grain ${pct(at100.second)} at 100, want <= 130% (old 166%)", at100.second <= 1.30)
+            assertTrue("noise $levels: edges must still order 30 < 60 < 100", at30.first < at60.first && at60.first < at100.first)
+        }
     }
 
     @Test
@@ -382,6 +411,10 @@ class NoiseAdaptiveDetailTest {
         /** Deviation of a bilinear 2x upscale of unit noise: weights 0.75 and 0.25 on each axis. */
         const val UPSCALE_DEVIATION = 0.625f
         const val HALO_LEVELS = 6f
+        /** Clean central difference that counts as a real edge: 25 levels across two pixels. */
+        const val STRONG_STEP = 0.1
+        const val STRONG_AT_100 = 0.5
+        val WEAK_AT_100 = 0.4..0.8
         const val STROKE_NOISE = 14f
         const val STROKES_AT_40 = 0.79
         const val STROKES_AT_100 = 0.67

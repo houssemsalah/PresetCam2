@@ -252,6 +252,65 @@ Every gate render is pixel-identical before and after the speed changes.
 Sheets: `gate-1.24.0/tools/iq18_{jeff,text,por,night}_NOISE_REDUCTION_{0.4,1}.jpg`, photo /
 992dcb6 / now at 200%, with a colour-only view (luma flattened, colour 4x) under each.
 
+## Sharpen past 30 (image reviewer IQ23)
+
+The reviewer measured Sharpen 60 / 100 on the night bricks (PRE-SHOT-50 crop): the flattest 40%
+of the crop kept 122% / 166% of its fine detail while the edges only got +25% / +42%, and 29% /
+62% of near-edge pixels overshot by more than 6 levels. The ask was a noise-aware gain above 50,
+with flat grain at most 115% at 60 and 130% at 100.
+
+**Root cause, from data.** It is not noise. On this crop the profile's noise is 0.8 / 0.5 / 0.7
+levels at the three wavelet scales (it matches the cleanest 24 px windows of the crop to within
+0.3 levels), and the flattest 40% has a median energy of 8-14 times that noise, so the gate
+passes it at 0.57-0.65 on average and fully on its brick texture. That "flat" ground is soft
+mortar lines and brick surface: 78% of its fine-detail energy sits on structure with a
+coherence over 0.6. Two things then push it up past 30. The gain grows with the slider like any
+detail, and the halo allowance grows with the slider's cube: at 30 it is 0.027 of 0.3 x range +
+2.5 levels, which keeps faint texture inside its own 3x3 range (107% grain); at 100 it is the
+whole 0.3 x range + 2.5 levels, so texture a few levels high can grow by half again.
+
+**Options.**
+1. Raise the noise gate with the slider (the literal ask): rejected. Even with the gate at 5x
+   its 30 setting (6-16 sigma) flat grain at 100 only fell from 159% to 150%, because the
+   texture sits far above the noise. On noisy photos the gate already holds grain at 103-111%.
+2. Send the gain past 30 to lines by structure-tensor coherence: rejected. Grain at 100 fell
+   only to 153%: the mortar is coherent, so the mask let most of it through.
+3. Chosen: Lightroom's Masking. Up to 30 nothing changes. Past 30, the extra gain goes in full
+   to edges and a quarter of it to flat ground and texture, with an edge mask read from the
+   gradient of the luma blurred over 2 px (full from 4 levels per pixel, none under 2). Its
+   threshold is the larger of 2 levels and half the coarsest scale's noise, so a noisy photo
+   needs a stronger edge. The halo allowance follows the gain each pixel actually gets, so
+   flat ground keeps the tight bound of 30-40 while edges keep the slider's full bite. Masking
+   the gain alone left grain at 144%; the bound is what holds it.
+
+**Results (my reading of the reviewer's method on the 384 px gate crops, old = 4359345).**
+
+| Crop | Sharpen | Edges old / new | Flat grain old / new | Overshoot >6 lv old / new |
+|---|---|---|---|---|
+| night bricks | 60 | +25% / +24% | 120% / 110% | 4.5% / 4.4% |
+| night bricks | 100 | +42% / +39% | 159% / 120% | 56% / 52% |
+| text 5x | 100 | +39% / +36% | 109% / 103% | 35% / 31% |
+| jeff | 100 | +39% / +36% | 111% / 103% | 26% / 24% |
+| portrait | 100 | +33% / +26% | 113% / 104% | 17% / 14% |
+
+Sharpen 30 is bit for bit the IQ19 tuning on every crop. My grain reading is 2-7% under the
+reviewer's on the same crop (120% vs 122%, 159% vs 166% at old 60 / 100), so 120% here leaves
+room under 130%.
+
+**What it costs.** Faint and thin lines (under 25 levels across two pixels) no longer double at
+100: on the chart they get +54% where the old code gave +110%, which is what read as crunch on
+the bricks; real edges get +53% (old +56%). Portrait edges at 100 drop from +33% to +26%,
+mostly skin and hair texture that iPhone and Samsung also hold back. Halos at 100 are still
+the slider's intended bite on strong edges (52% on the night crop); cutting the allowance to a
+third took edges at 100 down to +30%, so I left it.
+
+**Tests.** `sharpenPastThirtyGoesToEdgesNotToTexture` measures the reviewer's structure /
+grain on the chart at 0.5 / 1 / 2.5 levels of noise and needs grain at most 115% / 130% at 60 /
+100 with edges ordered (4359345: 118% / 157%, fails). `sharpenKeepsItsFullStrengthAtTheTopOfTheSlider`
+now splits real edges (at least +50% at 100, old +56%) from faint and thin lines (+40% to +80%,
+old +110%, fails). Sheets: `gate-1.24.0/tools/iq23_{night,text,jeff,por}_SHARPEN_{0.6,1}.jpg`
+(photo, 4359345, new, at 200%).
+
 ## Speed
 
 Desktop JVM, one thread, 1536x2048. Faster `Raster.boxBlur` (vertical pass with a running
@@ -292,7 +351,7 @@ blotchy noise and measures them the reviewer's way; it needs 79% / 67% structure
 (f83b109: 75% / 57%, fails) with grain no higher than before. `sharpenAtThirtyIsAModerateCrispWithoutHalos`
 needs +6% to +30% edges and a halo past the local 5x5 range on at most 2% of edge pixels at
 σ 1/2.5/8 (f83b109: +44-46% and 6-10%, fails). `sharpenKeepsItsFullStrengthAtTheTopOfTheSlider`
-needs 30 < 60 < 100 and at least +60% at 100. The ramp failure of the rejected slope guard was
+needs 30 < 60 < 100 and at least +60% at 100 (split into real edges and faint lines by IQ23, below). The ramp failure of the rejected slope guard was
 caught by the existing `noiseReductionAtFullStrengthStillRemovesMoreThanAtDefault`.
 
 IQ18: `ColourNoiseTest.noiseReductionAlsoTakesTheColourSpeckle` needs at most 60% / 15% of a
