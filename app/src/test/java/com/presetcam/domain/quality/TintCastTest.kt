@@ -1,5 +1,6 @@
 package com.presetcam.domain.quality
 
+import com.presetcam.domain.settings.NoiseReduction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,9 +80,9 @@ class TintCastTest {
 
     @Test
     fun onlyFixedWhiteBalanceGetsTheStep() {
-        val fixed = FinishSettings.forCapture(original = false, mono = false, sharpening = com.presetcam.domain.settings.Sharpening.OFF, protectSkinTones = false, autoWhiteBalance = false, vendorMode = false, fixedWhiteBalance = true)
-        val auto = FinishSettings.forCapture(original = false, mono = false, sharpening = com.presetcam.domain.settings.Sharpening.OFF, protectSkinTones = false, autoWhiteBalance = true, vendorMode = false)
-        val mono = FinishSettings.forCapture(original = false, mono = true, sharpening = com.presetcam.domain.settings.Sharpening.OFF, protectSkinTones = false, autoWhiteBalance = false, vendorMode = false, fixedWhiteBalance = true)
+        val fixed = FinishSettings.forCapture(noiseReduction = NoiseReduction.ADAPTIVE, original = false, mono = false, sharpening = com.presetcam.domain.settings.Sharpening.OFF, protectSkinTones = false, autoWhiteBalance = false, vendorMode = false, fixedWhiteBalance = true)
+        val auto = FinishSettings.forCapture(noiseReduction = NoiseReduction.ADAPTIVE, original = false, mono = false, sharpening = com.presetcam.domain.settings.Sharpening.OFF, protectSkinTones = false, autoWhiteBalance = true, vendorMode = false)
+        val mono = FinishSettings.forCapture(noiseReduction = NoiseReduction.ADAPTIVE, original = false, mono = true, sharpening = com.presetcam.domain.settings.Sharpening.OFF, protectSkinTones = false, autoWhiteBalance = false, vendorMode = false, fixedWhiteBalance = true)
         assertTrue(fixed.greenCast)
         assertTrue(!auto.greenCast)
         assertTrue(!mono.greenCast)

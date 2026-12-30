@@ -7,6 +7,7 @@ import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.presetcam.diagnostics.DiagnosticsLog
+import com.presetcam.domain.quality.CaptureDenoise
 import com.presetcam.domain.quality.CaptureFinish
 import com.presetcam.domain.quality.FinishSettings
 import com.presetcam.domain.quality.PixelRows
@@ -57,7 +58,12 @@ class CaptureFinisher(private val diagnostics: DiagnosticsLog) : Closeable {
         val runtime = Runtime.getRuntime()
         val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
         val inFlight = (threads downTo 1).firstOrNull {
-            CaptureFinish.workingBytes(bitmap.width, bitmap.height, it) < free - HEAP_RESERVE
+            val needed = if (settings.lumaNoise) {
+                max(CaptureFinish.workingBytes(bitmap.width, bitmap.height, it), CaptureDenoise.workingBytes(bitmap.width, bitmap.height, it))
+            } else {
+                CaptureFinish.workingBytes(bitmap.width, bitmap.height, it)
+            }
+            needed < free - HEAP_RESERVE
         } ?: run {
             diagnostics.warn(TAG, "Finishing skipped: not enough memory for ${bitmap.width}x${bitmap.height}")
             return false
@@ -65,12 +71,12 @@ class CaptureFinisher(private val diagnostics: DiagnosticsLog) : Closeable {
         val faces = if (settings.skinTone) facesIn(bitmap, rotationDegrees) else emptyList()
         val rows = BitmapRows(bitmap)
         val started = System.nanoTime()
-        val plan = CaptureFinish.plan(rows, settings, faces)
-        if (plan.isNoOp) return false
-        CaptureFinish.apply(rows, plan) { count, task -> runStrips(count, inFlight, task) }
+        val plan = CaptureFinish.run(rows, settings, faces) { count, task -> runStrips(count, inFlight, task) } ?: return false
         diagnostics.event(
             TAG,
-            "Finished ${bitmap.width}x${bitmap.height}: noise=${"%.1f".format(plan.noise)} detail=${"%.2f".format(plan.detail)} " +
+            "Finished ${bitmap.width}x${bitmap.height}: noise=${"%.1f".format(plan.noiseBefore)}" +
+                (if (plan.lumaAmount > 0f) " luma NR ${"%.2f".format(plan.lumaAmount)} to ${"%.1f".format(plan.noise)}" else "") +
+                " detail=${"%.2f".format(plan.detail)} " +
                 "skin=${plan.skin?.let { "hue ${"%.1f".format(it.hueShiftDegrees)} chroma ${"%.2f".format(it.chromaScale)}" } ?: "none"} " +
                 "chroma=${"%.1f".format(plan.chromaNoise)} faces=${faces.size} threads=$inFlight in ${(System.nanoTime() - started) / 1_000_000} ms",
         )

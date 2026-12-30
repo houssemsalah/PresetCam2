@@ -1,5 +1,6 @@
 package com.presetcam.domain.quality
 
+import com.presetcam.domain.settings.NoiseReduction
 import com.presetcam.domain.settings.Sharpening
 import com.presetcam.domain.stack.ArgbFrame
 import org.junit.Assert.assertEquals
@@ -350,21 +351,25 @@ class CaptureFinishTest {
 
     @Test
     fun settingsFollowTheCamera() {
-        val original = FinishSettings.forCapture(original = true, mono = false, sharpening = Sharpening.FULL, protectSkinTones = true, autoWhiteBalance = true, vendorMode = false)
+        val original = FinishSettings.forCapture(noiseReduction = NoiseReduction.ADAPTIVE, original = true, mono = false, sharpening = Sharpening.FULL, protectSkinTones = true, autoWhiteBalance = true, vendorMode = false)
         assertTrue(original.isNoOp)
-        val vendor = FinishSettings.forCapture(original = false, mono = false, sharpening = Sharpening.FULL, protectSkinTones = true, autoWhiteBalance = true, vendorMode = true)
+        val vendor = FinishSettings.forCapture(noiseReduction = NoiseReduction.ADAPTIVE, original = false, mono = false, sharpening = Sharpening.FULL, protectSkinTones = true, autoWhiteBalance = true, vendorMode = true)
         assertTrue(vendor.isNoOp)
 
-        val look = FinishSettings.forCapture(original = false, mono = false, sharpening = Sharpening.LIGHT, protectSkinTones = true, autoWhiteBalance = true, vendorMode = false)
+        val look = FinishSettings.forCapture(noiseReduction = NoiseReduction.ADAPTIVE, original = false, mono = false, sharpening = Sharpening.LIGHT, protectSkinTones = true, autoWhiteBalance = true, vendorMode = false)
         assertEquals(FinishSettings.LIGHT_DETAIL, look.detail, 0f)
         assertTrue(look.skinTone && look.highlightRolloff && look.worthAPass)
 
-        val mono = FinishSettings.forCapture(original = false, mono = true, sharpening = Sharpening.OFF, protectSkinTones = true, autoWhiteBalance = true, vendorMode = false)
+        val mono = FinishSettings.forCapture(noiseReduction = NoiseReduction.MINIMAL, original = false, mono = true, sharpening = Sharpening.OFF, protectSkinTones = true, autoWhiteBalance = true, vendorMode = false)
         assertFalse(mono.skinTone)
         assertFalse(mono.worthAPass)
         assertTrue(mono.highlightRolloff)
+        // With noise reduction left to the camera, a single frame is checked for grain.
+        val monoAdaptive = mono.copy(lumaNoise = true)
+        assertEquals(monoAdaptive, FinishSettings.forCapture(noiseReduction = NoiseReduction.ADAPTIVE, original = false, mono = true, sharpening = Sharpening.OFF, protectSkinTones = true, autoWhiteBalance = true, vendorMode = false))
+        assertTrue(monoAdaptive.worthAPass)
 
-        val manualWb = FinishSettings.forCapture(original = false, mono = false, sharpening = Sharpening.FULL, protectSkinTones = true, autoWhiteBalance = false, vendorMode = false)
+        val manualWb = FinishSettings.forCapture(noiseReduction = NoiseReduction.ADAPTIVE, original = false, mono = false, sharpening = Sharpening.FULL, protectSkinTones = true, autoWhiteBalance = false, vendorMode = false)
         assertFalse(manualWb.skinTone)
         assertEquals(FinishSettings.FULL_DETAIL, manualWb.detail, 0f)
     }
@@ -459,9 +464,9 @@ class CaptureFinishTest {
 
     @Test
     fun mergedAndMonoPhotosSkipColourNoise() {
-        val merged = FinishSettings.forCapture(original = false, mono = false, sharpening = Sharpening.LIGHT, protectSkinTones = false, autoWhiteBalance = true, vendorMode = false, merged = true)
+        val merged = FinishSettings.forCapture(noiseReduction = NoiseReduction.ADAPTIVE, original = false, mono = false, sharpening = Sharpening.LIGHT, protectSkinTones = false, autoWhiteBalance = true, vendorMode = false, merged = true)
         assertFalse(merged.colourNoise)
-        val single = FinishSettings.forCapture(original = false, mono = false, sharpening = Sharpening.OFF, protectSkinTones = false, autoWhiteBalance = true, vendorMode = false)
+        val single = FinishSettings.forCapture(noiseReduction = NoiseReduction.ADAPTIVE, original = false, mono = false, sharpening = Sharpening.OFF, protectSkinTones = false, autoWhiteBalance = true, vendorMode = false)
         assertTrue(single.colourNoise && single.worthAPass)
     }
 }

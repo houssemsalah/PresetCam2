@@ -101,4 +101,18 @@ class DetailTunerTest {
         val tuner = DetailTuner()
         assertEquals(IsoBand.MID, tuner.update((100 * DetailTuner.isoScale(wide, lenses)).toInt()))
     }
+
+    // ---- IQ8: stills ask for the camera's full-quality noise reduction ----
+
+    @Test
+    fun stillsAskForHighQualityNoiseReductionWhenTheCameraHasIt() {
+        assertEquals(Camera2Modes.NR_HIGH_QUALITY, DetailTuner.stillNoiseReduction(allNr))
+        assertEquals(Camera2Modes.NR_HIGH_QUALITY, DetailTuner.stillNoiseReduction(setOf(Camera2Modes.NR_FAST, Camera2Modes.NR_HIGH_QUALITY)))
+    }
+
+    @Test
+    fun stillsLeaveNoiseReductionAloneWhenHighQualityIsNotListed() {
+        assertNull(DetailTuner.stillNoiseReduction(setOf(Camera2Modes.NR_OFF, Camera2Modes.NR_FAST)))
+        assertNull(DetailTuner.stillNoiseReduction(emptySet()))
+    }
 }

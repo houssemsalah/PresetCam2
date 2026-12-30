@@ -170,6 +170,17 @@ object Adjust {
     }
 
     /**
+     * Noise reduction's luma part alone at [amount], for the capture finishing pass
+     * ([com.presetcam.domain.quality.CaptureDenoise], IQ8). Its colour companion is left out because
+     * that pass's own colour step follows it, measured on the cleaned photo, and a capture whose
+     * colour noise is below that step's threshold has no speckle for the companion to take.
+     */
+    fun lumaNoisePlan(amount: Float, geometry: AdjustGeometry, noise: NoiseProfile): AdjustPlan = AdjustPlan(
+        EditTool.NOISE_REDUCTION, amount, geometry, Wavelet.CONTEXT + BASE_GUARD_CONTEXT + LUMA_NR_LOCAL_RADIUS + 1,
+        radius = requireNotNull(bandRadius(EditTool.NOISE_REDUCTION, geometry)), noise = noise,
+    )
+
+    /**
      * Whether [tool] adapts to the photo's noise: the caller then measures a [NoiseProfile] over the
      * whole photo (a [NoiseSampler] fed band by band) and passes it to [plan], so every band uses the
      * same threshold. Without one each band measures its own.

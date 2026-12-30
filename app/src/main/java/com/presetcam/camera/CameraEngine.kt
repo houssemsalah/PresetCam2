@@ -400,6 +400,9 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         /** The lens [isoScale] was worked out for. */
         var scaledLens: String? = null
         var isoScale: Float = 1f
+        /** A still is being taken with its own noise reduction ([stillNoiseOptions]); the live band waits. */
+        @Volatile
+        var stillHold: Boolean = false
     }
 
     @Volatile
@@ -1878,6 +1881,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             vendorMode = key?.session?.extension?.let { it != ExtensionKind.NONE } ?: false,
             // An illuminant preset or a bare colour temperature fixes warm-cool only; a tint the user dialled is theirs.
             fixedWhiteBalance = preset.whiteBalance.let { it is WhiteBalance.Preset || (it is WhiteBalance.Kelvin && it.tint == 0) },
+            noiseReduction = assistant.noiseReduction,
         )
         filterProcessor.setGrade(activeGrade)
         filterProcessor.peaking = preset.options.focusPeaking && !beforeView
@@ -2953,8 +2957,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             var outcome: CaptureOutcome = CaptureOutcome.Failed("The photo could not be captured")
             withRequestOverrides { control ->
                 setExposure(control, exposure)
-                // The exposure is set by hand for this shot: guard against a capture stuck waiting for 3A.
-                outcome = saveFormat(capture, format, metadata, stamp, stillWatchdogMs(exposure.shutterNanos))
+                withStillNoiseReduction(control) {
+                    // The exposure is set by hand for this shot: guard against a capture stuck waiting for 3A.
+                    outcome = saveFormat(capture, format, metadata, stamp, stillWatchdogMs(exposure.shutterNanos))
+                }
             }
             val saved = outcome
             return if (saved is CaptureOutcome.Saved && darker >= AUTO_ISO_NOTE_STOPS) {
@@ -2963,7 +2969,46 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
                 saved
             }
         }
-        return saveFormat(capture, format, metadata, stamp, tags.planned?.manual?.let { stillWatchdogMs(it.shutterNanos) })
+        val watchdog = tags.planned?.manual?.let { stillWatchdogMs(it.shutterNanos) }
+        if (stillNoiseOptions() == null) return saveFormat(capture, format, metadata, stamp, watchdog)
+        var single: CaptureOutcome = CaptureOutcome.Failed("The photo could not be captured")
+        withRequestOverrides { control ->
+            withStillNoiseReduction(control) { single = saveFormat(capture, format, metadata, stamp, watchdog) }
+        }
+        return single
+    }
+
+    /**
+     * The still-capture noise reduction for one single photo, when Adaptive gave the viewfinder a
+     * lighter mode ([DetailTuner.stillNoiseReduction], IQ8); null when the live mode already is it,
+     * or noise reduction is the user's fixed choice (then nothing is adaptive).
+     */
+    private fun stillNoiseOptions(): CaptureRequestOptions? {
+        val state = adaptiveDetail ?: return null
+        val nr = DetailTuner.stillNoiseReduction(state.nrModes) ?: return null
+        if (state.applied?.noiseReduction == nr) return null
+        return CaptureRequestOptions.Builder().setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nr).build()
+    }
+
+    /**
+     * Runs [block] (inside [withRequestOverrides], which puts the live options back afterwards) with
+     * [stillNoiseOptions] added and the live band held, so a band change mid-capture cannot put the
+     * viewfinder's mode back onto the still.
+     */
+    private suspend fun withStillNoiseReduction(control: Camera2CameraControl, block: suspend () -> Unit) {
+        val options = stillNoiseOptions()
+        val state = adaptiveDetail
+        if (options == null || state == null) {
+            block()
+            return
+        }
+        state.stillHold = true
+        try {
+            guarded("Still noise reduction") { control.addCaptureRequestOptions(options).await() }
+            block()
+        } finally {
+            state.stillHold = false
+        }
     }
 
     /**
@@ -3071,7 +3116,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val applied = filter
         val retouch = tags.retouch?.takeIf { !it.isNoOp }
         // A merge already sharpened to its frame count, so merged photos only get the colour steps.
-        val finish = if (burst != null) finishing.copy(detail = 0f) else finishing
+        val finish = if (burst != null) finishing.copy(detail = 0f, lumaNoise = false) else finishing
         // Gain map, look, retouch and preset name happen in one read, decode, encode and write per
         // photo, outside the session lock so the viewfinder keeps responding.
         val lookStarted = SystemClock.elapsedRealtime()
@@ -4732,6 +4777,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             state.scaledLens = lensId
         }
         state.tuner.update((iso * state.isoScale).roundToInt())
+        if (state.stillHold) return
         val modes = DetailTuner.modesFor(
             state.tuner.band,
             facesInFrame = state.framesSinceFace <= FACE_HOLD_FRAMES,

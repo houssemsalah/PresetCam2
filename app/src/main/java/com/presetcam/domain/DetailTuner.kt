@@ -23,6 +23,9 @@ data class DetailModes(val noiseReduction: Int?, val edge: Int?)
  * Adaptive noise reduction: picks NOISE_REDUCTION_MODE and EDGE_MODE from the live ISO and
  * whether faces are in frame.
  *
+ * These bands are for the viewfinder; a single still asks for the still-capture mode
+ * ([stillNoiseReduction]) for its one request.
+ *
  * - Low ISO: minimal NR keeps fine texture (pores, hair, fabric).
  * - Mid ISO: fast NR; with faces, sharpening is capped at light so skin is not crunchy.
  * - High ISO: high-quality NR; sharpening is capped at light (off with faces) because it
@@ -137,6 +140,17 @@ class DetailTuner(
                 ?: EDGE_BY_STRENGTH.firstOrNull { it in edgeModes }
             return DetailModes(noiseReduction = nrPreference.firstOrNull { it in nrModes }, edge = edge)
         }
+
+        /**
+         * Noise reduction for a single still while Adaptive runs the viewfinder: high quality, which
+         * is what Camera2 itself puts in a still-capture request. The bands above are tuned for the
+         * live 30 fps stream, where Fast and Minimal are what the HAL can afford; applied to the
+         * still as well (Camera2CameraControl options reach every request), they left the full grain
+         * of an ISO 300 shot in the JPEG: 2.7 to 2.9 levels on his 1x Pro photos against 0.8 to 1.0 on
+         * ISO 1600 to 1900 shots that the High band had sent at high quality (IQ8, review C3). Null
+         * when the HAL lists no high-quality mode; the live band then stays.
+         */
+        fun stillNoiseReduction(nrModes: Set<Int>): Int? = Camera2Modes.NR_HIGH_QUALITY.takeIf { it in nrModes }
 
         private val EDGE_BY_STRENGTH: List<Int> =
             listOf(Camera2Modes.EDGE_OFF, Camera2Modes.EDGE_FAST, Camera2Modes.EDGE_HIGH_QUALITY)

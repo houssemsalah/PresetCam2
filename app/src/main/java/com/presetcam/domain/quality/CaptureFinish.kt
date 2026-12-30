@@ -1,5 +1,6 @@
 package com.presetcam.domain.quality
 
+import com.presetcam.domain.settings.NoiseReduction
 import com.presetcam.domain.settings.Sharpening
 import kotlin.math.exp
 import kotlin.math.max
@@ -16,6 +17,8 @@ import kotlin.math.min
  *   camera's own noise reduction (Lightroom's Color noise reduction), measured per photo.
  * @property greenCast take out the green cast a fixed white balance leaves under LED and
  *   fluorescent light ([TintCast]), measured per photo.
+ * @property lumaNoise clean the luma grain a single frame still carries after the phone's own
+ *   noise reduction ([CaptureDenoise]), measured per photo; a clean photo is left as it is.
  */
 data class FinishSettings(
     val detail: Float = 0f,
@@ -23,11 +26,12 @@ data class FinishSettings(
     val highlightRolloff: Boolean = true,
     val colourNoise: Boolean = false,
     val greenCast: Boolean = false,
+    val lumaNoise: Boolean = false,
 ) {
-    val isNoOp: Boolean get() = detail <= 0f && !skinTone && !highlightRolloff && !colourNoise && !greenCast
+    val isNoOp: Boolean get() = detail <= 0f && !skinTone && !highlightRolloff && !colourNoise && !greenCast && !lumaNoise
 
     /** Worth reading and rewriting a photo for on its own (the highlight step only rides along). */
-    val worthAPass: Boolean get() = detail > 0f || skinTone || colourNoise || greenCast
+    val worthAPass: Boolean get() = detail > 0f || skinTone || colourNoise || greenCast || lumaNoise
 
     companion object {
         const val LIGHT_DETAIL: Float = 0.3f
@@ -41,7 +45,9 @@ data class FinishSettings(
          * looks ([mono]) skip the skin step; a white balance the user chose ([autoWhiteBalance]
          * false) is their colour, so skin is left alone too. A merged photo ([merged]: Night,
          * Smart Auto stacks) was already sharpened to its frame count by the merge, so it only
-         * gets the colour steps.
+         * gets the colour steps. Luma noise reduction ([lumaNoise]) is for single frames only (a merge
+         * averaged its grain away), and never with the Minimal noise reduction setting
+         * ([noiseReduction]), whose promise is the grain kept on every shot.
          *
          * The amounts are deliberately gentler than Lightroom's defaults: the phone's own edge
          * enhancement (EDGE_MODE from the same setting) already lifts the finest edges, so this
@@ -57,6 +63,7 @@ data class FinishSettings(
             merged: Boolean = false,
             /** The preset fixes the white balance to an illuminant or a colour temperature with no tint of its own. */
             fixedWhiteBalance: Boolean = false,
+            noiseReduction: NoiseReduction,
         ): FinishSettings {
             if (original || vendorMode) return NONE
             return FinishSettings(
@@ -70,6 +77,7 @@ data class FinishSettings(
                 // A merged photo averaged its colour noise away already; a mono look has no colour.
                 colourNoise = !merged && !mono,
                 greenCast = fixedWhiteBalance && !mono,
+                lumaNoise = !merged && noiseReduction != NoiseReduction.MINIMAL,
             )
         }
     }
@@ -89,8 +97,14 @@ data class FinishPlan(
     val chromaNoise: Float = 0f,
     /** Linear-light gain on green that takes out a fixed white balance's green cast; 1 = none ([TintCast]). */
     val greenGain: Float = 1f,
+    /** Luma noise reduction drawn first ([CaptureDenoise]); 0 = none. */
+    val lumaAmount: Float = 0f,
+    /** Noise measured before that reduction, 8-bit luma levels (equal to [noise] when there was none). */
+    val noiseBefore: Float = noise,
 ) {
     val colourNoise: Boolean get() = chromaNoise >= CaptureFinish.CHROMA_MIN
+
+    /** Nothing left for [CaptureFinish.apply] (the luma pass, [lumaAmount], runs before it in [CaptureFinish.run]). */
     val isNoOp: Boolean get() = detail <= 0f && skin == null && !highlight && !colourNoise && greenGain >= 1f
 }
 
@@ -119,6 +133,9 @@ data class FinishPlan(
 object CaptureFinish {
     /** Noise level (8-bit) at which sharpening is halved. */
     const val NOISE_HALF: Float = 3f
+
+    /** Sharpening's coring, as a multiple of the measured noise: detail smaller than this is left alone. */
+    const val CORING_PER_NOISE: Float = 2f
     const val OVERSHOOT: Float = 2.5f
     const val SKIN_DETAIL: Float = 0.4f
     const val TEXTURE_BAND: Float = 0.8f
@@ -164,20 +181,50 @@ object CaptureFinish {
 
     /** Measures [source] and decides what to do; [faces] are photo pixel boxes (may be empty). */
     fun plan(source: PixelRows, settings: FinishSettings, faces: List<Region>): FinishPlan {
-        val noise = if (settings.detail > 0f) NoiseEstimate.sigma(source) else 0f
+        val noise = if (settings.detail > 0f || settings.lumaNoise) NoiseEstimate.sigma(source) else 0f
         val gate = 1f / (1f + (noise / NOISE_HALF) * (noise / NOISE_HALF))
         val skin = if (settings.skinTone && faces.isNotEmpty()) SkinToneBalance.measure(source, faces) else null
         val chromaNoise = if (settings.colourNoise) NoiseEstimate.chromaSigma(source) else 0f
         val greenGain = if (settings.greenCast) TintCast.greenGain(source) else 1f
         return FinishPlan(
             detail = settings.detail * gate,
-            coring = max(0.8f, 2f * noise),
+            coring = max(0.8f, CORING_PER_NOISE * noise),
             noise = noise,
             skin = skin,
             highlight = settings.highlightRolloff,
             chromaNoise = chromaNoise,
             greenGain = greenGain,
+            lumaAmount = if (settings.lumaNoise) CaptureDenoise.amountFor(noise) else 0f,
         )
+    }
+
+    /**
+     * The whole pass on [target] in place: measures, reduces the luma noise first when the photo
+     * needs it ([CaptureDenoise]), measures again (so sharpening's noise gate and the colour step
+     * see the cleaned photo, not the grain that was removed), then [apply]. Returns what was done,
+     * or null when nothing was.
+     */
+    fun run(
+        target: PixelRows,
+        settings: FinishSettings,
+        faces: List<Region>,
+        stripRows: Int = STRIP_ROWS,
+        parallel: (count: Int, task: (Int) -> Unit) -> Unit = { n, task -> for (i in 0 until n) task(i) },
+    ): FinishPlan? {
+        val first = plan(target, settings, faces)
+        val done = if (first.lumaAmount > 0f) {
+            CaptureDenoise.apply(target, first.lumaAmount, first.noise, parallel)
+            val cleaned = plan(target, settings.copy(lumaNoise = false), faces)
+            // Coring stays at the grain the photo had: the few outliers noise reduction leaves are
+            // of that size, and sharpening cored at the new, lower level would draw them back as
+            // specks. The gain still follows the cleaned photo, which brings back the texture.
+            cleaned.copy(coring = max(cleaned.coring, CORING_PER_NOISE * first.noise), lumaAmount = first.lumaAmount, noiseBefore = first.noise)
+        } else {
+            first
+        }
+        if (done.isNoOp && done.lumaAmount <= 0f) return null
+        apply(target, done, stripRows, parallel)
+        return done
     }
 
     /**
