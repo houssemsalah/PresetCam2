@@ -104,6 +104,9 @@ object LookRecipes {
 
     /** The most an S-curve darkens a shadow value (27%, so even a curve that also lowers white stays inside the review bar of 30%). */
     private const val TOE_DROP = 0.27f
+
+    /** Share of each shadow value Portrait mono keeps: dark texture (beard, hair) stays readable in black and white. */
+    internal const val PORTRAIT_TOE_KEEP = 0.95f
     private val TOE_XS = listOf(0f, 0.06f, 0.14f, 0.25f)
 
     private val REC709 = floatArrayOf(LookColor.LUMA_R, LookColor.LUMA_G, LookColor.LUMA_B)
@@ -203,6 +206,16 @@ object LookRecipes {
             curve = s(0.9f, 0f, 1f, 0.5f), grain = 0.14f,
         ),
         Look.TONED_MONO to LookRecipe(mono = REC709, curve = p(0f, 0.05f, 0.25f, 0.24f, 0.5f, 0.5f, 0.75f, 0.76f, 1f, 0.97f), grain = 0.1f),
+        // Black and white for faces (Selfie B&W). An orange filter on luminance lifts skin up to 0.4 of a
+        // stop (in proportion to its colour) and darkens blues, so skin smooths without the red channel's noise. The
+        // tone keeps 95% of every shadow value, so a beard, hair and black cloth keep their texture,
+        // where a colour look's S-curve under black and white took 27% off (Rich contrast: a dark
+        // beard at 20 came out at 15, and black cloth at 10 at 7). The contrast sits in the
+        // mid-tones and the top rolls off, so a white top and lit skin keep their shading.
+        Look.PORTRAIT_MONO to LookRecipe(
+            mono = REC709, monoStops = b(0.44f, 0.4f, 0.24f, -0.2f, -0.36f, -0.56f, -0.32f, 0.16f),
+            curve = toe(PORTRAIT_TOE_KEEP) + p(0.5f, 0.5f, 0.75f, 0.78f, 0.9f, 0.9f, 1f, 1f), grain = 0.06f,
+        ),
         Look.VIVID_POP to LookRecipe(
             curve = p(0f, 0f, 0.25f, 0.29f, 0.5f, 0.59f, 0.75f, 0.84f, 1f, 1f), saturation = 1.28f, vibrance = 0.35f, chromaFollow = 0.7f, temp = -0.16f,
             hue = b(0f, 0f, -3f, 6f, 6f, -6f, 0f, 0f),

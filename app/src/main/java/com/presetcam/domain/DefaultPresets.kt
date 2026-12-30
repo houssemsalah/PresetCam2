@@ -532,7 +532,11 @@ object DefaultPresets {
         builtIn = true,
     )
 
-    /** Black & white selfie through an orange filter (smooth skin) with soft grain. */
+    /**
+     * Black & white selfie through an orange filter (smooth skin) with soft grain. Portrait mono
+     * carries the filter and a tone that keeps beard, hair and dark cloth readable; Rich contrast
+     * under the black-and-white switch crushed them (IQ11).
+     */
     val SELFIE_MONO: CameraPreset = CameraPreset(
         id = "builtin.selfie_mono",
         name = "Selfie B&W",
@@ -540,8 +544,8 @@ object DefaultPresets {
         facing = CameraFacing.FRONT,
         exposure = ExposureSettings(evThirds = 0),
         subject = SubjectHint.PEOPLE,
-        look = Look.RICH,
-        filter = FilterSettings(monochrome = true, monoFilter = MonoFilter.ORANGE, grain = 0.08f),
+        look = Look.PORTRAIT_MONO,
+        filter = FilterSettings(grain = 0.02f),
         builtIn = true,
     )
 

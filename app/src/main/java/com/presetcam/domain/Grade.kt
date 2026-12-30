@@ -63,6 +63,7 @@ object ColorGrades {
     fun of(look: Look): ColorGrade = when (look) {
         Look.MONO_RED -> ColorGrade(mono = MonoFilter.RED)
         Look.TONED_MONO -> ColorGrade(mono = MonoFilter.NEUTRAL, shadowTint = SEPIA, split = 0.12f)
+        Look.PORTRAIT_MONO -> ColorGrade(mono = MonoFilter.ORANGE)
         else -> ColorGrade()
     }
 }

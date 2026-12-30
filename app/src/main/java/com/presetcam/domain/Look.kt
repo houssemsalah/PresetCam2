@@ -38,6 +38,7 @@ enum class Look(val label: String, val description: String) {
     BLEACH_BYPASS("Bleach bypass", "Bleach bypass: hard contrast, silvery desaturated colour, grain"),
     MONO_RED("Mono red filter", "Black and white through a red filter: dark skies, bright skin, grain"),
     TONED_MONO("Toned mono", "Soft black and white with warm sepia-toned shadows and grain"),
+    PORTRAIT_MONO("Portrait mono", "Black and white for faces: orange filter for smooth skin, open shadows that keep beard and hair, held whites"),
     VIVID_POP("Vivid pop", "Vivid and bright: open shadows, saturated blues and greens, skin kept natural"),
     TRUE_TONE("True tone", "Warm, rich colour with real contrast, like a classic colour negative"),
     SOFT_GLOW("Soft glow", "Flattering for faces: soft low contrast, warm rosy glow, gentle colour"),
@@ -60,7 +61,7 @@ enum class Look(val label: String, val description: String) {
             WARM_FILM, GOLDEN, SOFT_GLOW, FRESH_FOOD -> LookGroup.WARM
             SOFT_PASTEL, MATTE -> LookGroup.SOFT
             TEAL_ORANGE, TUNGSTEN_CINEMA, NIGHT_TUNGSTEN, COOL, BLEACH_BYPASS -> LookGroup.CINEMATIC
-            MONO_RED, TONED_MONO -> LookGroup.BW
+            MONO_RED, TONED_MONO, PORTRAIT_MONO -> LookGroup.BW
             FLAT_LOG -> LookGroup.PRO
         }
 }
