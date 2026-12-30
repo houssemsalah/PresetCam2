@@ -29,6 +29,62 @@ object NoiseEstimate {
     /** The kernel's response to white noise has σ·6 spread, so E|r| = 6σ·√(2/π). */
     private val MEAN_ABS_TO_SIGMA: Float = (sqrt(Math.PI / 2.0) / 6.0).toFloat()
 
+    /**
+     * The noise of a photo the camera enlarged from a crop: the larger of [sigma] (one-pixel grain)
+     * and [coarseSigma] (grain two pixels wide). Such a photo (digital zoom with RAW + JPEG,
+     * review C2: the Concert 2x frame read 0.7 fine and 3.05 coarse) carries its grain as blobs
+     * two or more pixels wide, which the fine kernel cannot see and the texture sharpening would
+     * draw into worms. Only for a photo known to be enlarged: in a soft photo taken at full size
+     * with texture edge to edge, the texture also reads high at the coarse scale.
+     */
+    fun effective(source: PixelRows): Float = max(sigma(source), coarseSigma(source))
+
+    /**
+     * [sigma] measured on the photo binned 2×2 (each sample the mean of four pixels), in 8-bit
+     * luma levels of the binned samples, over the same tiles of the photo. White one-pixel noise
+     * of σ reads σ/2 here; grain enlarged 2× from a crop reads about its own σ, as the crop
+     * captured it.
+     */
+    fun coarseSigma(source: PixelRows): Float {
+        val w = source.width / 2
+        val h = source.height / 2
+        if (w < 3 || h < 3) return 0f
+        val tile = TILE / 2
+        val tilesX = (w + tile - 1) / tile
+        val tilesY = (h + tile - 1) / tile
+        val sumAbs = FloatArray(tilesX * tilesY)
+        val sumLuma = FloatArray(tilesX * tilesY)
+        val count = IntArray(tilesX * tilesY)
+        val src = IntArray(source.width * 6)
+        val bin = FloatArray(w * 3)
+        var y = 1
+        while (y < h - 1) {
+            source.read(2 * (y - 1), 6, src)
+            for (r in 0 until 3) {
+                val a = 2 * r * source.width
+                val b = a + source.width
+                for (x in 0 until w) {
+                    val i = 2 * x
+                    bin[r * w + x] = 0.25f * (luma(src[a + i]) + luma(src[a + i + 1]) + luma(src[b + i]) + luma(src[b + i + 1]))
+                }
+            }
+            val tileRow = (y / tile) * tilesX
+            var x = 1
+            while (x < w - 1) {
+                val c = bin[w + x]
+                val edges = bin[w + x - 1] + bin[w + x + 1] + bin[x] + bin[2 * w + x]
+                val corners = bin[x - 1] + bin[x + 1] + bin[2 * w + x - 1] + bin[2 * w + x + 1]
+                val t = tileRow + x / tile
+                sumAbs[t] += abs(4f * c - 2f * edges + corners)
+                sumLuma[t] += c
+                count[t]++
+                x += STEP
+            }
+            y += STEP
+        }
+        return floor(sumAbs, sumLuma, count, MIN_SAMPLES / 4)
+    }
+
     /** Noise standard deviation in 8-bit luma levels; 0 for a photo too small or too flat to tell. */
     fun sigma(source: PixelRows): Float {
         val w = source.width
@@ -57,10 +113,15 @@ object NoiseEstimate {
             }
             y += STEP
         }
-        val values = ArrayList<Float>(tilesX * tilesY)
+        return floor(sumAbs, sumLuma, count, MIN_SAMPLES)
+    }
+
+    /** The low percentile of the tiles' mean kernel response, as a σ: the photo's noise floor. */
+    private fun floor(sumAbs: FloatArray, sumLuma: FloatArray, count: IntArray, minSamples: Int): Float {
+        val values = ArrayList<Float>(count.size)
         for (t in count.indices) {
             val n = count[t]
-            if (n < MIN_SAMPLES) continue
+            if (n < minSamples) continue
             val meanLuma = sumLuma[t] / n
             if (meanLuma < DARK_LIMIT || meanLuma > BRIGHT_LIMIT) continue
             values += sumAbs[t] / n

@@ -58,6 +58,21 @@ object LensMap {
     fun lensAt(zoom: Float, lenses: List<PhysicalLens>): PhysicalLens? =
         lenses.firstOrNull { abs(zoom - it.zoomBase) <= it.zoomBase * LOCK_TOLERANCE }
 
+    /**
+     * How many times the JPEG of a capture with a RAW stream is enlarged at [zoom] (review C2): with
+     * RAW on, the camera crops the serving lens's binned frame and scales the crop up, so 2x on the
+     * main lens is a 3 MP crop enlarged 2x (PRE-SHOT-15), while a JPEG-only session at the same
+     * zoom uses the sensor's own crop at full detail (PRE-SHOT-13). 1 at a lens's own zoom.
+     */
+    fun rawStreamEnlargement(zoom: Float, lenses: List<PhysicalLens>): Float {
+        val lens = servingLens(zoom, lenses) ?: return 1f
+        if (lensAt(zoom, lenses) != null) return 1f
+        return (zoom / lens.zoomBase).coerceAtLeast(1f)
+    }
+
+    /** Enlargement from which a RAW-stream JPEG's grain is read at two pixels as well as one ([rawStreamEnlargement]). */
+    const val ENLARGED_CROP: Float = 1.2f
+
     /** The lens that produces [zoom]: the longest lens whose base is at or below it (within tolerance). */
     fun servingLens(zoom: Float, lenses: List<PhysicalLens>): PhysicalLens? =
         lensAt(zoom, lenses) ?: lenses.filter { it.zoomBase <= zoom }.maxByOrNull { it.zoomBase } ?: lenses.minByOrNull { it.zoomBase }

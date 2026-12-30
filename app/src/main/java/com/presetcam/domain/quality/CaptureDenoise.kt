@@ -77,7 +77,7 @@ object CaptureDenoise {
 
     /**
      * Reduces [target]'s luma noise in place at [amount] (0..1), then gives back the texture it
-     * took ([OrientedDetail]). [noise] is the photo's measured grain ([NoiseEstimate.sigma]).
+     * took ([OrientedDetail]). [noise] is the photo's measured grain ([NoiseEstimate.sigma], or [NoiseEstimate.effective] for an enlarged crop).
      * [parallel] runs `task(i)` for i in 0 until count, in any order, on any threads. Reads and
      * writes of [target] are serialised.
      */

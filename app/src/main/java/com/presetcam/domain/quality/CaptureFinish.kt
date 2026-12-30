@@ -21,6 +21,9 @@ import kotlin.math.min
  *   noise reduction ([CaptureDenoise]), measured per photo; a clean photo is left as it is.
  * @property restoreThirds the photo was taken this many thirds darker to keep its highlights
  *   (Portrait's highlight priority); [ExposureRestore] develops the middle tones back. 0 = none.
+ * @property enlargedCrop the camera made this photo by enlarging a crop (RAW + JPEG at a zoom
+ *   between lenses, [com.presetcam.domain.LensMap.rawStreamEnlargement]), so its grain is blobs two
+ *   pixels wide: noise is read at both scales ([NoiseEstimate.effective]), review C2.
  */
 data class FinishSettings(
     val detail: Float = 0f,
@@ -30,6 +33,7 @@ data class FinishSettings(
     val greenCast: Boolean = false,
     val lumaNoise: Boolean = false,
     val restoreThirds: Int = 0,
+    val enlargedCrop: Boolean = false,
 ) {
     val isNoOp: Boolean get() = detail <= 0f && !skinTone && !highlightRolloff && !colourNoise && !greenCast && !lumaNoise && restoreThirds >= 0
 
@@ -193,7 +197,13 @@ object CaptureFinish {
 
     /** Measures [source] and decides what to do; [faces] are photo pixel boxes (may be empty). */
     fun plan(source: PixelRows, settings: FinishSettings, faces: List<Region>): FinishPlan {
-        val noise = if (settings.detail > 0f || settings.lumaNoise) NoiseEstimate.sigma(source) else 0f
+        // An enlarged crop hides its grain from the one-pixel reading (review C2); a photo taken at
+        // full size keeps that reading, so texture edge to edge is never mistaken for grain.
+        val noise = when {
+            settings.detail <= 0f && !settings.lumaNoise -> 0f
+            settings.enlargedCrop -> NoiseEstimate.effective(source)
+            else -> NoiseEstimate.sigma(source)
+        }
         val gate = 1f / (1f + (noise / NOISE_HALF) * (noise / NOISE_HALF))
         val skin = if (settings.skinTone && faces.isNotEmpty()) SkinToneBalance.measure(source, faces) else null
         val chromaNoise = if (settings.colourNoise) NoiseEstimate.chromaSigma(source) else 0f

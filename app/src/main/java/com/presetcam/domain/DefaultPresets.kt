@@ -229,7 +229,10 @@ object DefaultPresets {
 
     /**
      * Concerts: 2x crop of the f/1.7 main lens (the 3x tele is f/2.4 and noisier in the dark);
-     * 1/250 s freezes performers; ISO follows; −⅔ EV for stage lights.
+     * 1/250 s freezes performers; ISO follows; −⅔ EV for stage lights. JPEG only (review C2): with
+     * a RAW stream the camera makes a 2x JPEG by enlarging a 3 MP crop of the binned frame (its
+     * grain comes out as worms, PRE-SHOT-15) and the DNG stays an uncropped 1x frame, while a JPEG
+     * session uses the sensor's own 2x crop at full detail (PRE-SHOT-13).
      */
     val CONCERT: CameraPreset = CameraPreset(
         id = "builtin.concert",
@@ -238,7 +241,6 @@ object DefaultPresets {
         zoomRatio = 2f,
         look = Look.RICH,
         filter = FilterSettings(intensity = 0.5f, keepNeutrals = true),
-        photoFormat = PhotoFormat.RAW_JPEG,
         exposure = ExposureSettings(shutterNanos = NANOS_PER_SECOND / 250, evThirds = -2),
         subject = SubjectHint.MOTION,
         builtIn = true,

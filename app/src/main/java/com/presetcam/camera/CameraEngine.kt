@@ -2803,7 +2803,11 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             // The skin step looks for faces only when the camera saw some at the shutter press.
             // A vendor photo (Portrait) taken darker by highlight priority gets its middle tones developed back (IQ11).
             val restore = if (boundKey?.session?.extension?.let { it != ExtensionKind.NONE } == true) appliedHighlightThirds() else 0
-            finishing = activeFinish.let { it.copy(skinTone = it.skinTone && _live3A.value.faces > 0, restoreThirds = restore) }
+            // With a RAW stream the camera enlarges a crop for any zoom between lenses (review C2).
+            val enlargement = if (format.includesRaw) LensMap.rawStreamEnlargement(boundZoomRatio() ?: 1f, lensCache[boundKey?.facing ?: LensFacing.BACK].orEmpty()) else 1f
+            val enlarged = enlargement >= LensMap.ENLARGED_CROP
+            finishing = activeFinish.let { it.copy(skinTone = it.skinTone && _live3A.value.faces > 0, restoreThirds = restore, enlargedCrop = enlarged) }
+            if (enlarged) diagnostics.event(TAG, "RAW + JPEG at a crop zoom: JPEG enlarged ${String.format(Locale.US, "%.1f", enlargement)}x, grain read at two scales")
             if (restore < 0) diagnostics.event(TAG, "Highlight priority: vendor photo taken ${String.format(Locale.US, "%+.1f", restore / 3f)} EV, developed back")
             val metadata = ImageCapture.Metadata().apply {
                 isReversedHorizontal = tags.mirror && boundKey?.facing == LensFacing.FRONT
