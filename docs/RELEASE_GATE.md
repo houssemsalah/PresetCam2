@@ -39,7 +39,8 @@ Controls sheet). 1.23.28's signed APK stays an artifact of that run and is never
       waits on the unit tests, strict lint, builds, budgets and the Android 17 checks. The other-phone
       job (Android 10, 13, tablet) runs and reports, without holding the APK; its back camera photos
       on Android 10 and 13 are left open, not worked on.
-- [ ] CI green (unit tests, strict lint, Android 17 checks): the release commit's run
+- [x] CI green (unit tests, strict lint, Android 17 checks): run 52668427544 on 2b9b8bb; published as
+      apk-1.23.29 (Dec 30). The tablet's other-phone run passed too.
 - [ ] Shown working on the phone: needs his self-test run of this APK
 
 ## 1.23.28 (versionCode 70)
