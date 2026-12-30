@@ -27,8 +27,12 @@ object FaceTone {
      * At full strength. 0.08 and 0.05 changed the face by 1 to 2 levels at the default 35, under
      * what anyone sees: on the phone (Dec 25 run) only one pixel moved by more than 3 levels.
      */
-    /** Contour's shade at 100, in stops of exposure (linear light), where the template is full. */
-    const val CONTOUR_SHADE_EV: Float = 0.35f
+    /**
+     * Contour's shade at 100, in stops of exposure (linear light), where the template is full.
+     * 0.30: on his own face (Dec 29 sheets) 0.35 reached -0.35 EV, 22% darker, which the image
+     * reviewer judged too strong; the fixtures it passed sat at 0.29-0.30.
+     */
+    const val CONTOUR_SHADE_EV: Float = 0.30f
     /** Contour's centre light at 100, in stops: a quarter of the shade. */
     const val CONTOUR_LIGHT_EV: Float = 0.09f
     /** The skin mask is refined over a face width over this many pixels. */
@@ -183,6 +187,8 @@ object FaceTone {
         faceSkin: Plane? = null,
         bodySkin: Plane? = null,
         hair: Plane? = null,
+        shadeMap: Plane? = null,
+        skinMap: Plane? = null,
     ): ContourPath {
         val w = image.width
         val h = image.height
@@ -301,8 +307,62 @@ object FaceTone {
         val cosYaw = sqrt(1f - sinYaw * sinYaw)
         val cornerL = mouthPoly.minByOrNull { sideOf(it) } ?: mouth
         val cornerR = mouthPoly.maxByOrNull { sideOf(it) } ?: mouth
-        val hollowL = Hollow.of(earL, cornerL, width, if (sinYaw > 0f) cosYaw else 1f)
-        val hollowR = Hollow.of(earR, cornerR, width, if (sinYaw < 0f) cosYaw else 1f)
+        // A beard: where the hollow's core would fall on it, the band moves up toward the
+        // cheekbone, onto bare skin, as a contour is laid above a beard line. It moves the least
+        // that keeps nearly all the skin it could reach, and no more than
+        // [CONTOUR_HOLLOW_LIFT_MAX] face widths, so a clean-shaven face keeps its band in place.
+        val edgeFrom = CONTOUR_SOFT_EDGE_ZERO * width
+        val edgeTo = CONTOUR_SOFT_EDGE_FULL * width
+        fun onSkin(h: Hollow, lift: Float): Float {
+            val bounds = h.bounds()
+            val sx = -down.x * lift
+            val sy = -down.y * lift
+            var mass = 0f
+            var kept = 0f
+            val step = 2
+            var y = max(y0, (bounds[1] + sy).toInt())
+            val yEnd = min(y1 - 1, (bounds[3] + sy).toInt())
+            while (y <= yEnd) {
+                var x = max(x0, (bounds[0] + sx).toInt())
+                val xEnd = min(x1 - 1, (bounds[2] + sx).toInt())
+                while (x <= xEnd) {
+                    val t = h.at(x + 0.5f - sx, y + 0.5f - sy)
+                    if (t > 0f) {
+                        val i = y * w + x
+                        mass += t
+                        if (ovalMask.values[i] > 0.5f) {
+                            kept += t * skin.values[i] * Raster.smoothstep(edgeFrom, edgeTo, toEdge[(y - y0) * bw + x - x0])
+                        }
+                    }
+                    x += step
+                }
+                y += step
+            }
+            return if (mass > 0f) kept / mass else 0f
+        }
+        fun clearOfBeard(h: Hollow): Hollow {
+            val steps = CONTOUR_HOLLOW_LIFT_STEPS
+            val maxLift = CONTOUR_HOLLOW_LIFT_MAX * width
+            val kept = FloatArray(steps + 1) { k -> onSkin(h, maxLift * k / steps) }
+            val best = kept.max()
+            if (kept[0] >= best - CONTOUR_HOLLOW_LIFT_SLACK) return h
+            val k = (1..steps).first { kept[it] >= best - CONTOUR_HOLLOW_LIFT_SLACK }
+            val lift = maxLift * k / steps
+            return h.moved(-down.x * lift, -down.y * lift)
+        }
+        val hollowL = clearOfBeard(Hollow.of(earL, cornerL, width, if (sinYaw > 0f) cosYaw else 1f, axis))
+        val hollowR = clearOfBeard(Hollow.of(earR, cornerR, width, if (sinYaw < 0f) cosYaw else 1f, axis))
+        // For the review sheets and the phone zip: the skin mask Contour used, and its template
+        // (the shade before the mask and the edge fade cut it), in stops.
+        if (skinMap != null && skinMap.width == w && skinMap.height == h) skin.values.copyInto(skinMap.values)
+
+        // The shade's template on the face, 0..1: both cheekbone hollows and the temples (the sides
+        // of the upper face, above the brows).
+        fun template(px: Float, py: Float, side: Float, below: Float): Float {
+            val temple = CONTOUR_TEMPLE * Raster.smoothstep(CONTOUR_TEMPLE_FROM, CONTOUR_TEMPLE_TO, abs(side)) *
+                (1f - Raster.smoothstep(browBelow - CONTOUR_TEMPLE_FADE, browBelow + 0.02f, below))
+            return max(max(hollowL.at(px, py), hollowR.at(px, py)), temple)
+        }
 
         val zero = CONTOUR_EDGE_ZERO * width
         val full = CONTOUR_EDGE_FULL * width
@@ -329,6 +389,7 @@ object FaceTone {
                 val s = skin.values[i]
                 var ev = 0f
                 if (ovalMask.values[i] > 0f) {
+                    if (shadeMap != null) shadeMap.values[i] = shadeEv * template(px, py, side, below)
                     if (s <= 0f) continue
                     val d = toEdge[j]
                     val wide = Raster.smoothstep(zero, full, d)
@@ -341,10 +402,7 @@ object FaceTone {
                     val start = softZero + (zero - softZero) * bg
                     val allowed = (CONTOUR_SLOPE_CAP_EV * (d - start) / (0.01f * width)).coerceAtLeast(0f)
                     if (allowed <= 0f) continue
-                    // Temples: the sides of the upper face, above the brows.
-                    val temple = CONTOUR_TEMPLE * Raster.smoothstep(CONTOUR_TEMPLE_FROM, CONTOUR_TEMPLE_TO, abs(side)) *
-                        (1f - Raster.smoothstep(browBelow - CONTOUR_TEMPLE_FADE, browBelow + 0.02f, below))
-                    val shade = max(max(hollowL.at(px, py), hollowR.at(px, py)), temple)
+                    val shade = template(px, py, side, below)
                     // Centre strip: forehead, nose bridge and chin. It has a shoulder: skin already
                     // near clipping (a shiny nose) isn't lifted.
                     val light = 1f - Raster.smoothstep(CONTOUR_LIGHT_FROM, CONTOUR_LIGHT_TO, abs(side))
@@ -378,9 +436,15 @@ object FaceTone {
     }
 
     /**
-     * One cheekbone hollow: a Gaussian tilted along the line from the face's edge by the ear [from]
-     * toward the mouth corner, peaking [CONTOUR_HOLLOW_CENTRE] of the way along, [strength] at its
-     * peak (cos(yaw) on the far cheek, which also narrows it).
+     * One cheekbone hollow: the soft shadow under the zygomatic arch, a band running from the
+     * face's edge by the ear [from] toward the mouth corner. It is a tilted Gaussian, long along
+     * that line ([CONTOUR_HOLLOW_SIGMA_ALONG]) and narrow across it ([CONTOUR_HOLLOW_SIGMA_ACROSS]),
+     * so it reads as a slanted band, not a round patch; its peak sits [CONTOUR_HOLLOW_CLEAR] face
+     * widths in from the edge (below the outer eye corner), far enough in that the edge fade and
+     * the slope cap leave its outer half intact, and past the peak it runs on to the nasolabial
+     * fold (see [CONTOUR_HOLLOW_SIGMA_INNER]). On the far cheek of a turned head the band is
+     * foreshortened like the face: [strength] is cos(yaw), and each sigma shrinks by how much of it
+     * lies across the face (the turn squeezes the face sideways only).
      */
     private class Hollow(
         private val ox: Float,
@@ -389,6 +453,7 @@ object FaceTone {
         private val uy: Float,
         private val peakAt: Float,
         private val alongInv: Float,
+        private val innerInv: Float,
         private val acrossInv: Float,
         private val reach: Float,
         private val strength: Float,
@@ -398,20 +463,49 @@ object FaceTone {
             val dy = py - oy
             val across = (-dx * uy + dy * ux) * acrossInv
             if (across > reach || across < -reach) return 0f
-            val along = (dx * ux + dy * uy - peakAt) * alongInv
+            val past = dx * ux + dy * uy - peakAt
+            val along = past * (if (past > 0f) innerInv else alongInv)
             if (along > reach || along < -reach) return 0f
             return strength * exp(-0.5f * (along * along + across * across))
         }
 
+        /** The same band moved by ([dx], [dy]) pixels. */
+        fun moved(dx: Float, dy: Float): Hollow = Hollow(ox + dx, oy + dy, ux, uy, peakAt, alongInv, innerInv, acrossInv, reach, strength)
+
+        /** Box holding all of the band: left, top, right, bottom. */
+        fun bounds(): FloatArray {
+            val cx = ox + ux * peakAt
+            val cy = oy + uy * peakAt
+            val a = reach / min(alongInv, innerInv)
+            val c = reach / acrossInv
+            val hx = abs(ux) * a + abs(uy) * c
+            val hy = abs(uy) * a + abs(ux) * c
+            return floatArrayOf(cx - hx, cy - hy, cx + hx, cy + hy)
+        }
+
         companion object {
-            fun of(from: Pt, corner: Pt, width: Float, strength: Float): Hollow {
+            /** [axis] is the face's left-to-right axis (unit); [strength] cos(yaw) on the far cheek, else 1. */
+            fun of(from: Pt, corner: Pt, width: Float, strength: Float, axis: Pt): Hollow {
                 val d = corner - from
                 val len = d.length().coerceAtLeast(1f)
+                val ux = d.x / len
+                val uy = d.y / len
+                // How much of each direction lies across the face (along its left-to-right axis):
+                // that part is squeezed by the turn, the rest is not.
+                val alongSide = ux * axis.x + uy * axis.y
+                val acrossSide = -uy * axis.x + ux * axis.y
+                val squeezeAlong = sqrt((strength * alongSide).pow(2) + (1f - alongSide * alongSide).coerceAtLeast(0f))
+                val squeezeAcross = sqrt((strength * acrossSide).pow(2) + (1f - acrossSide * acrossSide).coerceAtLeast(0f))
+                val peakAt = min(CONTOUR_HOLLOW_CLEAR * width * squeezeAlong, CONTOUR_HOLLOW_FURTHEST * len)
+                val foldAt = len - CONTOUR_HOLLOW_FOLD_GAP * width * squeezeAlong
+                val inner = ((foldAt - peakAt) / CONTOUR_HOLLOW_FOLD_SIGMAS)
+                    .coerceIn(CONTOUR_HOLLOW_SIGMA_INNER * width * squeezeAlong, CONTOUR_HOLLOW_SIGMA_INNER_MAX * width * squeezeAlong)
                 return Hollow(
-                    from.x, from.y, d.x / len, d.y / len,
-                    peakAt = minOf(maxOf(CONTOUR_HOLLOW_CENTRE * len, CONTOUR_HOLLOW_CLEAR * width), CONTOUR_HOLLOW_FURTHEST * len),
-                    alongInv = 1f / (CONTOUR_HOLLOW_SIGMA_ALONG * width),
-                    acrossInv = 1f / (CONTOUR_HOLLOW_SIGMA_ACROSS * width * strength),
+                    from.x, from.y, ux, uy,
+                    peakAt = peakAt,
+                    alongInv = 1f / (CONTOUR_HOLLOW_SIGMA_ALONG * width * squeezeAlong),
+                    innerInv = 1f / inner,
+                    acrossInv = 1f / (CONTOUR_HOLLOW_SIGMA_ACROSS * width * squeezeAcross),
                     reach = 3.5f,
                     strength = strength,
                 )
@@ -744,22 +838,56 @@ object FaceTone {
     private const val CONTOUR_GATE_FULL: Float = 0.3f
 
     /**
-     * The hollow peaks this share of the way from the face's edge by the ear to the mouth corner,
-     * and falls off as a Gaussian with these sigmas (face widths) along and across that line. At
-     * 0.35 stops the steepest slope is 0.35 × e^-1/2 / sigma = 0.029 stops per 1% of the face
-     * across and 0.021 along.
+     * The hollow's peak sits this many face widths along its line in from the face's edge by the
+     * ear, about below the outer eye corner: past the slope-capped rise from the edge (full from
+     * about 0.16 of the face), so the band's outer half is not cut off and the band keeps its
+     * length, and short of the centre strip's light, so the two ramps never stack past the slope
+     * cap. On his face (Dec 29) the old
+     * peak, a third of the way to the mouth corner, left only the band's inner half: a round
+     * patch 144 x 146 px mid-cheek.
      */
-    private const val CONTOUR_HOLLOW_CENTRE: Float = 0.34f
-
-    /**
-     * The hollow's deepest point stays at least this share of the face width in from the skin's
-     * edge: the shade may only rise at [CONTOUR_SLOPE_CAP_EV] from its fade's start, so a hollow
-     * pressed against the edge could never reach its depth.
-     */
-    private const val CONTOUR_HOLLOW_CLEAR: Float = 0.18f
+    private const val CONTOUR_HOLLOW_CLEAR: Float = 0.21f
 
     /** ...but no further along the line to the mouth corner than this share of it. */
     private const val CONTOUR_HOLLOW_FURTHEST: Float = 0.7f
+
+    /**
+     * The band's sigmas in face widths: long along the line to the mouth corner, narrow across it
+     * ([CONTOUR_HOLLOW_SIGMA_ACROSS]). At 0.30 stops the steepest slope is 0.30 x e^-1/2 / sigma:
+     * 0.028 stops per 1% of the face across (under the 0.03 the review set), 0.014 along toward the
+     * ear and at most 0.018 toward the mouth.
+     */
+    private const val CONTOUR_HOLLOW_SIGMA_ALONG: Float = 0.13f
+
+    /**
+     * Over a beard, the hollow moves up toward the cheekbone by at most this share of the face's
+     * width (about the height of the cheekbone's underside), in [CONTOUR_HOLLOW_LIFT_STEPS] steps;
+     * it takes the least lift whose band keeps within [CONTOUR_HOLLOW_LIFT_SLACK] of the most skin
+     * any lift reaches.
+     */
+    private const val CONTOUR_HOLLOW_LIFT_MAX: Float = 0.08f
+    private const val CONTOUR_HOLLOW_LIFT_STEPS: Int = 16
+    private const val CONTOUR_HOLLOW_LIFT_SLACK: Float = 0.05f
+
+    /**
+     * Past its deepest point the band runs on toward the mouth corner and stops at the nasolabial
+     * fold, which crosses its line about [CONTOUR_HOLLOW_FOLD_GAP] face widths short of the corner.
+     * Its inner sigma is set so the band's visible end, a sixth of its depth
+     * ([CONTOUR_HOLLOW_FOLD_SIGMAS] sigmas out, sqrt(2 ln 6)), lands on the fold: never shorter than
+     * [CONTOUR_HOLLOW_SIGMA_INNER] (round 3's taper, which a frontal face's short cheek still gets)
+     * nor longer than [CONTOUR_HOLLOW_SIGMA_INNER_MAX] face widths. A Gaussian end, not a cut, so the
+     * slope cap holds. Round 3 stopped every band at 0.10: on the near cheek of a turned head (his
+     * face, Dec 29, IQ21) the ear side is cut by the edge fade, so what was left was an oval patch,
+     * long/short 1.42 at -0.05 EV. Running it to the fold, and the band about 6% narrower across,
+     * makes it 1.71 there (plain photo), 1.92 at -0.10 and 2.05 at half depth.
+     */
+    private const val CONTOUR_HOLLOW_SIGMA_INNER: Float = 0.10f
+    private const val CONTOUR_HOLLOW_SIGMA_INNER_MAX: Float = 0.16f
+    private const val CONTOUR_HOLLOW_FOLD_GAP: Float = 0.04f
+    private const val CONTOUR_HOLLOW_FOLD_SIGMAS: Float = 1.89f
+
+    /** Across the band; 0.068 in round 3 (half depth 1.53 long/short on his near cheek). */
+    private const val CONTOUR_HOLLOW_SIGMA_ACROSS: Float = 0.064f
 
     /** How round the corner is where the shade meets the edge's allowance, in EV. */
     private const val CONTOUR_SMOOTH_MIN_EV: Float = 0.03f
@@ -772,8 +900,6 @@ object FaceTone {
         val dpq = p - q
         return 0.5f * (p + q - sqrt(dpq * dpq + CONTOUR_SMOOTH_MIN_EV * CONTOUR_SMOOTH_MIN_EV))
     }
-    private const val CONTOUR_HOLLOW_SIGMA_ALONG: Float = 0.10f
-    private const val CONTOUR_HOLLOW_SIGMA_ACROSS: Float = 0.073f
     private const val MEDIAN_SAMPLES: Int = 200_000
     private const val KNEE = 0.9f
 

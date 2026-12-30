@@ -211,3 +211,99 @@ fades down the neck over 4-12%.
 gains through the ColorMath tables (4 096-entry decode, 8 192-entry encode). JVM, best of six:
 face 260 px 38 ms (model) / 49 ms (colour); face 650 px 106 / 243 ms. The phone's own time per face
 is in the self-test zip as render_ms_per_face on each portrait case.
+
+## Rounds 3 and 4: the cheekbone band's shape (image review IQ21, Dec 29)
+
+### Round 3 (measured by the image reviewer on his face; never committed alone, it ships in the same commit as round 4)
+
+What changed from 1.23.28: shade at 100 is 0.30 EV (0.35 reached -0.35 EV on his face, judged
+too strong); the hollow's peak sits 0.21 face widths in from the edge by the ear (it was a third of
+the way to the mouth corner, which left only the band's inner half); sigmas 0.13 along toward the
+ear, 0.10 toward the mouth, 0.068 across, foreshortened on the far cheek by cos(yaw) only in the
+part that lies across the face. Over a beard the band moves up toward the cheekbone (at most 0.08
+face widths, the least lift that keeps nearly all the skin it can reach). Contour can hand back
+its template (shade before the skin cut) and its skin mask, for the sheets and the phone zip.
+
+Reviewer's numbers (16:35 UTC): right peak 0.299 EV, slider 50 half; right band axis 142 deg
+(ear-top to mouth corner); left band aspect 1.75-2.04; beard 0 EV; hue moves <= 0.2 deg; slope
+<= 0.020 EV/px; profile temple ramp ~80 px with no edge; synthetic 30 deg L/R 0.90. **Fail:** the
+near (right) cheek's shade was an oval patch: long/short (second moments) 1.42 at EV < -0.05, 1.49
+at < -0.10, 1.53 at half depth, box 146 x 145 px. Bar >= 1.6 on all three.
+
+### Round 4: run the band to the nasolabial fold
+
+**Cause.** On the near cheek of a turned head the band's ear end meets the edge fade (the shade
+may only grow 0.025 EV per 1% of the face from 4% in), which cuts it square at full width; the
+inner end stopped early because its sigma was 0.10 face widths whatever the cheek's length. What
+was left was about as long as it was wide at low depth. The face's outline alone reproduces it:
+the reviewer's face rebuilt from its landmarks as plain skin, with a moustache, beard and
+sideburn, gives 1.43 / 1.50 / 1.54 on round 3 code, against 1.42 / 1.49 / 1.53 on the photo.
+
+**Design.** The reviewer offered two ways: an end taper on the ear side, or a longer band toward
+the mouth corner stopping at the nasolabial fold. The ear side can't gain length: the edge fade
+is the wall rule and the slope cap, and an end taper only shortens the band there (tried: 1.30 /
+1.42 / 1.52, worse). So the band runs on toward the mouth:
+
+- The fold crosses the band's line about 0.04 face widths short of the mouth corner (it passes
+  just outside the corner). The inner sigma is set so the band's visible end, a sixth of its
+  depth (sqrt(2 ln 6) = 1.89 sigmas), lands on the fold: (fold - peak) / 1.89, kept between 0.10
+  (round 3, which a frontal face's short cheek still gets) and 0.16 face widths. It ends as a
+  Gaussian, not a cut, so no slope rises past the cap and the mouth corner is untouched.
+- Across, sigma 0.064 instead of 0.068: at 0.30 EV the steepest slope across is 0.028 EV per 1%
+  of the face (cap 0.03). A narrower band at the same depth is what makes it read as a stroke;
+  0.062 measured 1.77 but left 0.0007 of slope margin, so 0.064.
+- Not changed: peak depth and position, the ear side, the edge fade and slope allowance, the
+  temples, the light strip, the beard lift, the far cheek's cos(yaw).
+
+**Measured** (face19 photo sheets, same measure as the reviewer: EV = log2 of linear luminance,
+7 x 7 mean, connected region around the right cheek's deepest point; my tool reproduces the
+reviewer's round 3 numbers exactly):
+
+| Check | Bar | Round 3 | Round 4 plain | Round 4 side-lit |
+|---|---|---|---|---|
+| Right long/short at EV < -0.05 | >= 1.6 | 1.42 | 1.71 | 1.69 |
+| Right long/short at EV < -0.10 | >= 1.6 | 1.49 | 1.92 | 1.88 |
+| Right long/short at half depth | >= 1.6 | 1.53 | 2.05 | 2.01 |
+| Right box at EV < -0.05 | | 146 x 145 | 174 x 161 | 172 x 160 |
+| Right peak, slider 50 / 100 | ~0.30, half | 0.150 / 0.299 | 0.151 / 0.299 | 0.149 / 0.299 |
+| Right band axis (half depth) | ~142 deg | 142 | 144 | 144 |
+| Left band long/short (-0.05 / -0.10 / half) | 1.75-2.04 kept | 2.04 / 1.75 / 1.89 | 2.12 / 1.82 / 1.98 | 2.19 / 2.12 / 2.20 |
+| Beard (dark pixels below the mouth), abs EV p99 | 0 | 0.0000 | 0.0000 | 0.0000 |
+| Hue in the shade core (EV < -0.2), median shift | <= 0.2 deg | 0.13 | 0.14 | 0.13 |
+| Steepest slope, right cheek (7 x 7) | <= 0.020 EV/px | 0.0064 | 0.0067 | 0.0072 |
+| Temples and forehead (rows above the eyes) | unchanged | | 0.000 EV difference | 0.000 |
+| Synthetic 30 deg turn, far / near | ~0.90 | 0.88* | 0.88 | |
+| Profile photo: temple ramp | unchanged | | 0.000 EV difference above the cheek | |
+| L/R peak on face19 (colour fallback) | phone zip, >= 0.75 with the model | 0.56 | 0.55 | 0.57 |
+
+*Round 3 code rendered now gives 0.88 by this measure; the 0.90 sheet in iq-sheets was rendered
+earlier (11:00). Round 4 doesn't change the turned fixture: near -0.279 / far -0.245 EV in
+ContourProofTest, against -0.280 / -0.245 on round 3.
+
+On the profile photo the near cheek's band now runs further forward along the cheek and stops at
+the beard; the temple shade is identical.
+
+Unit fixtures (both skin paths): steepest slope inside the face 0.0294 / 0.0286 EV per 1%
+(round 3 0.0290 / 0.0281; cap 0.03); flat core 0.31-0.32 along and across (bar 0.5); wall moved
+0.000%; side-lit gap 0.0%; pore print 0.5-0.7%; shine p99 unchanged; frontal fixture band
+long/short 1.82 / 1.81 / 1.83 (round 3 1.79 / 1.77 / 1.80).
+
+**Tests.** ContourBandTest:
+- theNearCheekOfATurnedBeardedFaceIsABandNotAnOval: the reviewer's face rebuilt from its outline
+  (no photo); all three long/short >= 1.6, peak 0.28-0.32 EV, aimed within 20 deg of the mouth
+  corner, beard untouched. Round 3: 1.43 / 1.50 / 1.54, fails. Round 4: 1.76 / 1.98 / 2.08.
+- theNearCheeksBandStopsAtTheNasolabialFold: the same face clean-shaven; halfway to the corner the
+  band still holds at least 40% of its depth (round 3 -0.089 of -0.298 EV, fails; round 4 -0.164),
+  at the fold at most a sixth (round 4 -0.043), the mouth corner untouched (0.002).
+- theHollowIsASlantedBandAimedAtTheMouthCorner now checks all three levels, straight and turned.
+
+**Sheets** (his photo, never in the repo): /mnt/project-files/presetcam/gate-1.24.0/contour/
+- contour-face19-{plain,sidelit}-right-cheek-2x_orig-r3-r4_levels-r3-r4.png: original, round 3,
+  round 4 at 100, then the levels (blue EV < -0.05, green < -0.10, red half depth) for each.
+- r4/ (and r3/ for comparison): the full set the reviewer measured: face19 plain and side-lit
+  orig / 50 / 100 / map, both cheeks at 100% with difference x4, template and skin mask, profile
+  photo, synthetic 30 deg turn. The face19 and turned sheets were rendered again from the committed
+  code (Dec 30) and measure the same as the table.
+
+Still open for the phone zip (not part of this round): L/R with the model's skin mask (bar 0.75;
+0.55-0.57 with the colour fallback), and the shade map and mask overlay in the self-test export.
