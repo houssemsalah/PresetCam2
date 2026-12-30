@@ -15,6 +15,8 @@ data class PhotoRequest(
     val front: Boolean = false,
     /** Only the timings: no copy, crops or full-size record (the stress run). */
     val light: Boolean = false,
+    /** Wait for the camera to settle after a zoom or lens change; false shoots at once (IQ6 case). */
+    val settle: Boolean = true,
 )
 
 /** What the camera did with a [PhotoRequest]. Times are milliseconds. */
@@ -38,6 +40,8 @@ data class PhotoShot(
     val format: String? = null,
     val zoom: Float? = null,
     val note: String? = null,
+    /** Which sensor the saved file says took it, against the plan, and the focus wait (IQ2, IQ6). */
+    val lensCheck: LensCheck? = null,
     /** Frames the camera took for this photo; 0 when the camera did not say. */
     val frames: Int = 0,
 )
@@ -115,6 +119,9 @@ object CameraCases {
      */
     const val BASE_PRESET: String = "builtin.daily"
 
+    /** Case parameter: shoot right after switching to the case's zoom, then once settled, and compare (IQ6). */
+    const val FOCUS_AFTER_SWITCH: String = "focusAfterSwitch"
+
     /** ISO times seconds below this (ISO 100 at 1/500 s is 0.2) is an exposure for a bright subject. */
     internal const val BRIGHT_EXPOSURE: Double = 0.2
 
@@ -144,7 +151,7 @@ object CameraCases {
             return CaseOutcome(Judgement(CaseStatus.FAIL, case.severity, "The camera was not ready within ${READY_MS / 1000} s", listOf("The camera did not open"), emptyList(), mapOf("silent" to 1.0, UNREACHABLE to 1.0)))
         }
         return when (case.exec) {
-            CaseExec.CAMERA_PHOTO -> photo(case, host)
+            CaseExec.CAMERA_PHOTO -> if (case.params[FOCUS_AFTER_SWITCH] != null) focusAfterSwitch(case, host) else photo(case, host)
             CaseExec.CAMERA_FRONT -> front(case, host)
             CaseExec.CAMERA_VIDEO -> video(case, host)
             CaseExec.CAMERA_SWITCH -> switching(host)
@@ -227,6 +234,35 @@ object CameraCases {
             )
         }
         return judgeShot(case, "${mode.label} at ${FullTestPlan.zoomLabel(zoom)}", host.photo(PhotoRequest(mode = mode, zoom = zoom, presetId = BASE_PRESET)), { budgetMs(mode, it) }, zoom)
+    }
+
+    /**
+     * IQ6: from the 1x lens, switch to [zoom] and shoot at once (no settle wait: the 1.23.24 shutter
+     * came 564 ms after the ultra-wide's first frame), then again after [LensChecks.SETTLED_WAIT_MS]
+     * on the same lens. The first must be as sharp as the second: the focus gate holds the shutter.
+     */
+    private suspend fun focusAfterSwitch(case: TestCase, host: CameraHost): CaseOutcome {
+        val mode = ShootingMode.valueOf(case.params.getValue("mode"))
+        val zoom = case.params["zoom"]?.toFloatOrNull() ?: 1f
+        if (zoom < host.minZoom - 0.01f) return CaseOutcome.skip("This phone's zoom starts at ${FullTestPlan.zoomLabel(host.minZoom)}", "${FullTestPlan.zoomLabel(zoom)} is outside it")
+        val what = "${mode.label} at ${FullTestPlan.zoomLabel(zoom)} right after the lens switch"
+        val away = host.photo(PhotoRequest(mode = mode, zoom = 1f, presetId = BASE_PRESET, light = true))
+        if (!away.saved) return judgeShot(case, "${mode.label} at 1x before the switch", away, { budgetMs(mode, it) }, 1f)
+        val first = host.photo(PhotoRequest(mode = mode, zoom = zoom, presetId = BASE_PRESET, settle = false))
+        kotlinx.coroutines.delay(LensChecks.SETTLED_WAIT_MS)
+        val settled = host.photo(PhotoRequest(mode = mode, zoom = zoom, presetId = BASE_PRESET))
+        fun sharp(s: PhotoShot) = s.picture?.let { PixelStats.sharpness(it.px, it.w, it.h) }
+        val pair = LensChecks.focusAfterSwitch(what, sharp(first), sharp(settled), first.lensCheck, case.severity)
+        // The first photo is also judged as any photo (time to save, lens that took it).
+        val own = judgeShot(case, what, first, { budgetMs(mode, it) }, zoom).judgement
+        val worse = if (own.status == CaseStatus.FAIL && pair.status != CaseStatus.FAIL) own else pair
+        val merged = worse.copy(
+            problems = (pair.problems + own.problems).distinct(),
+            remarks = (pair.remarks + own.remarks).distinct(),
+            metrics = own.metrics + pair.metrics,
+        )
+        val images = listOfNotNull(first.savedImage) + first.crops + listOfNotNull(settled.savedImage) + settled.crops
+        return CaseOutcome(merged, first.timings, savedImages = images)
     }
 
     private suspend fun front(case: TestCase, host: CameraHost): CaseOutcome {
@@ -319,7 +355,8 @@ object CameraCases {
             if (pic != null) add("Noise %.1f".format(Locale.US, PixelStats.noise(pic.px, pic.w, pic.h, PixelRect.whole(pic.w, pic.h))))
         }
         val metrics = j.metrics + ("silent" to if (shot.silent) 1.0 else 0.0) + (if (shot.unbound) mapOf(UNREACHABLE to 1.0) else emptyMap())
-        return CaseOutcome(j.copy(remarks = j.remarks + extra, metrics = metrics), shot.timings, savedImages = listOfNotNull(shot.savedImage) + shot.crops)
+        val judged = LensChecks.judge(j.copy(remarks = j.remarks + extra, metrics = metrics), shot.lensCheck)
+        return CaseOutcome(judged, shot.timings, savedImages = listOfNotNull(shot.savedImage) + shot.crops)
     }
 
     private suspend fun switching(host: CameraHost): CaseOutcome {

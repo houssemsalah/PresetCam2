@@ -1450,6 +1450,7 @@ class CameraViewModel(
         }
         edit.update { it.copy(busy = true) }
         val pressed = android.os.SystemClock.elapsedRealtime()
+        engine.takeLensCheck()
         var inHand: Long? = null
         val outcome = try {
             engine.takePhoto(shotPlan.preset.photoFormat, tags) {
@@ -1462,8 +1463,11 @@ class CameraViewModel(
         }
         val savedMs = android.os.SystemClock.elapsedRealtime() - pressed
         val perf = engine.perf.value
+        // IQ2: the saved file's focal length names the sensor; the live id is the locked id itself.
+        val lens = engine.takeLensCheck()
         val shot = base.copy(
-            lensId = engine.live3A.value.activeLensId,
+            lensId = lens?.savedLens ?: engine.live3A.value.activeLensId,
+            lensCheck = lens?.let(com.presetcam.domain.selftest.PhotoSelfTest::lensLine),
             photoFormat = shotPlan.preset.photoFormat.name,
             framesInHandMs = inHand,
             savedMs = savedMs,
@@ -1583,9 +1587,15 @@ class CameraViewModel(
                 }
                 timings["zoom_apply"] = android.os.SystemClock.elapsedRealtime() - zs
             }
-            delay(FULL_TEST_SETTLE_MS)
+            if (request.settle) {
+                delay(FULL_TEST_SETTLE_MS)
+            } else {
+                // IQ6 case: shoot as soon as the camera takes a photo, as a person would right after a lens switch.
+                kotlinx.coroutines.withTimeoutOrNull(SELF_TEST_BIND_MS) { while (!uiState.value.cameraReady) delay(SELF_TEST_POLL_MS) }
+            }
             val plan = uiState.value.plan ?: return com.presetcam.domain.selftest.PhotoShot(saved = false, error = "No camera plan")
             if (plan.preset.mode != CaptureMode.PHOTO) return com.presetcam.domain.selftest.PhotoShot(saved = false, error = "The preset is not a photo preset")
+            engine.takeLensCheck()
             val tags = photoTags(plan, uiState.value.assistant, burstFrame = false)
             edit.update { it.copy(busy = true) }
             val pressed = android.os.SystemClock.elapsedRealtime()
@@ -1627,6 +1637,7 @@ class CameraViewModel(
                         zoom = zoom,
                         note = listOfNotNull(outcome.note, perf.lastCaptureKind?.toString()).joinToString("; ").ifBlank { null },
                         frames = perf.lastFrames ?: 0,
+                        lensCheck = engine.takeLensCheck(),
                     )
                 }
             }

@@ -2818,6 +2818,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         var oneXEquivalentMm: Float? = null
         var shotLenses: List<PhysicalLens> = emptyList()
         if (!tags.focusFirst) _perf.update { it.copy(focusWaitMs = null) }
+        lastFocusGate = null
         var filter: GradeParams? = null
         var finishing = FinishSettings.NONE
         // A picked photo size the session could only bind larger: the photo is scaled down to it (R8).
@@ -2933,8 +2934,19 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             val photo = jpegs.lastOrNull()?.let { contents[it] }
             // The sensor that really took the photo: the file's own focal length names it (IQ2: a 3x
             // photo with 6.3 mm in EXIF came from the main sensor), the camera's live report otherwise.
-            val byFocal = photo?.let { LensMap.lensByFocalLength(focalLengthMm(it), lenses) }
+            val focalMm = photo?.let { focalLengthMm(it) }
+            val byFocal = LensMap.lensByFocalLength(focalMm, lenses)
             val lensId = byFocal?.id ?: atShutter.lensId
+            lastLensCheck = com.presetcam.domain.selftest.LensCheck(
+                plannedLens = planned.lensId ?: planned.opticalLensId,
+                plannedZoom = planned.opticalLensZoom,
+                savedLens = byFocal?.id,
+                savedZoom = byFocal?.zoomBase,
+                focalMm = focalMm,
+                closeUp = planned.closeUp,
+                focusWaitMs = _perf.value.focusWaitMs,
+                focusGate = lastFocusGate,
+            )
             val actual = atShutter.copy(
                 lensId = lensId,
                 lensZoom = lenses.firstOrNull { it.id == lensId }?.zoomBase,
@@ -2980,6 +2992,18 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
     } catch (e: SecurityException) {
         diagnostics.warn(TAG, "Read-back could not read $uri: ${e.message.orEmpty()}")
         null
+    }
+
+    /** The read-back's lens check of the last photo, for the self-test (IQ2, IQ6); [takeLensCheck] clears it. */
+    @Volatile private var lastLensCheck: com.presetcam.domain.selftest.LensCheck? = null
+
+    /** The focus gate's line for the last photo, or null when it did not run. */
+    @Volatile private var lastFocusGate: String? = null
+
+    /** The lens check of the photo taken since the last call, or null; clears it. */
+    fun takeLensCheck(): com.presetcam.domain.selftest.LensCheck? = lastLensCheck.also {
+        lastLensCheck = null
+        lastFocusGate = null
     }
 
     /** The saved JPEG's EXIF FocalLength (real, not 35 mm-equivalent) in mm; null when absent. */
@@ -4797,7 +4821,7 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         if (!afIsAuto || afLockDiopters != null || SystemClock.elapsedRealtime() < tapFocusUntil) return
         if (focusReady.value) {
             _perf.update { it.copy(focusWaitMs = 0L) }
-            diagnostics.event(TAG, "Focus gate: settled at the shutter (${focusReadiness.summary()})")
+            gateLine("Focus gate: settled at the shutter (${focusReadiness.summary()})")
             return
         }
         val started = SystemClock.elapsedRealtime()
@@ -4805,11 +4829,16 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         val waited = SystemClock.elapsedRealtime() - started
         _perf.update { it.copy(focusWaitMs = waited) }
         if (settled) {
-            diagnostics.event(TAG, "Focus gate: lens settled after $waited ms (${focusReadiness.summary()})")
+            gateLine("Focus gate: lens settled after $waited ms (${focusReadiness.summary()})")
         } else {
-            diagnostics.event(TAG, "Focus gate: still focusing after $waited ms (${focusReadiness.summary()}), scanning the centre")
+            gateLine("Focus gate: still focusing after $waited ms (${focusReadiness.summary()}), scanning the centre")
             focusBeforeShot(target)
         }
+    }
+
+    private fun gateLine(line: String) {
+        lastFocusGate = line
+        diagnostics.event(TAG, line)
     }
 
     /** Feeds the focus enhancer; flips [closeUp] when the detector decides. */

@@ -264,6 +264,24 @@ object FullTestPlan {
             exec = CaseExec.CAMERA_SWITCH,
             severity = Severity.P2,
         )
+        // IQ6: on 1.23.24 the first 0.6x photo after the lens switch was taken mid-focus-scan.
+        out += TestCase(
+            id = "CAM-UWFOCUS-01",
+            area = TestArea.CAMERA,
+            kind = TestKind.QUALITY,
+            title = "0.6x is in focus right after the lens switch",
+            steps = listOf(
+                "Take a photo at 1x",
+                "Switch to 0.6x and press the shutter at once, without waiting for focus",
+                "Wait 2 s on the ultra-wide and take a second photo",
+                "Compare the two photos' sharpness and report how long the first waited for focus",
+            ),
+            expected = "The first photo is at least 80% as sharp as the settled one: the shutter waits for the lens to settle",
+            exec = CaseExec.CAMERA_PHOTO,
+            severity = Severity.P1,
+            config = mapOf("mode" to "Photo", "zoom" to "0.6x"),
+            params = mapOf("mode" to ShootingMode.PHOTO.name, "zoom" to "0.6", CameraCases.FOCUS_AFTER_SWITCH to "1x"),
+        )
         VIDEO_MODES.forEachIndexed { i, mode ->
             out += TestCase(
                 id = "CAM-VID-%02d".format(Locale.US, i + 1),

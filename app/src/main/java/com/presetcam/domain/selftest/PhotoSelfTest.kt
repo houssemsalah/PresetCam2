@@ -45,6 +45,19 @@ object PhotoSelfTest {
 
     private val ShootingMode.fileTag: String get() = if (this == ShootingMode.RAW_HDR) "rawhdr" else "photo"
 
+    /** The report's line for which sensor the saved file names against the plan, and the focus wait (IQ2, IQ6). */
+    fun lensLine(c: LensCheck): String = buildString {
+        append(c.focalMm?.let { "file %.1f mm".format(Locale.US, it) } ?: "no focal length in the file")
+        append(", lens ${c.savedLens ?: "?"}")
+        when {
+            c.plannedLens == null || c.savedLens == null -> Unit
+            c.plannedLens == c.savedLens -> append(" as planned")
+            c.closeUp -> append(" (close-up hand-over from lens ${c.plannedLens})")
+            else -> append(" INSTEAD OF lens ${c.plannedLens}")
+        }
+        c.focusWaitMs?.let { append(", focus wait $it ms") }
+    }
+
     /** A small allowance so a 4.9x maximum still counts as having the 5x step. */
     private const val ZOOM_SLACK = 0.15f
 }
@@ -64,6 +77,8 @@ data class SelfTestShot(
     val mergeMs: Long? = null,
     val saveMs: Long? = null,
     val captureKind: String? = null,
+    /** The saved file's lens against the plan, and the focus wait ([PhotoSelfTest.lensLine]). */
+    val lensCheck: String? = null,
     /** Files written into the test folder for this shot. */
     val files: List<String> = emptyList(),
     val note: String? = null,
@@ -99,6 +114,7 @@ data class SelfTestReport(
                 shot.savedMs?.let { "saved ${it} ms" },
                 shot.mergeMs?.let { "merge ${it} ms" },
                 shot.captureKind,
+                shot.lensCheck,
                 shot.note,
             )
             appendLine(parts.joinToString(", "))

@@ -125,6 +125,48 @@ distance range are right; the timing was luck.
 - `FocusReadinessTest`: the PRE-SHOT-11 sequence (INACTIVE then a scan with the lens moving) holds
   the shutter until the lens settles; INACTIVE for 17 frames (564 ms) is not settled. Before the
   gate the shutter had no notion of a scan at all.
+- `LensChecksTest` (the phone self-test's checks): CAM-ZOOM-04's 1.23.24 facts (planned lens 6,
+  file 6.3 mm) fail through the case as the phone runs it, where the old verdict passed; the tele's
+  own file passes; the close-up hand-over is only noted; CAM-UWFOCUS-01 fails a soft first photo and
+  passes a held shutter.
+
+## Phone self-test: what each run now checks and records (IQ2, IQ6)
+
+The 1.23.24 self-test passed CAM-ZOOM-04 (3x from a 1.4 MP crop of the main sensor) and PRE-SHOT-11
+(0.6x mid-scan): it reported the live lens id, which a locked session sets to the locked lens
+itself, and it waited 900 ms before every shot, longer than the 564 ms that failed. Both bars need
+the real lenses, so the self-test now measures them (`domain/selftest/LensChecks.kt`, `LensChecksTest`).
+
+- **Every photo** carries a `LensCheck` from the camera's read-back: the lens the plan wanted
+  (`opticalLens`, locked or not), the lens the saved file's EXIF FocalLength names, that focal
+  length, the close-up flag, the focus wait and the focus gate's own log line. A photo from another
+  sensor than planned fails P1 ("Taken with the 1x lens (a crop) instead of the 3x lens (file focal
+  length 6.3 mm)"); the close-up hand-over (subject nearer than the tele's 40 cm) is only noted, as
+  the camera must do it; a file with no focal length is reported, not passed silently. Metrics
+  `lens_as_planned`, `focal_length_mm`, `focus_wait_ms`. The photo self-test's report line gains
+  "file 7.9 mm, lens 6 as planned, focus wait 0 ms" (or "INSTEAD OF lens 6"). The report's lens id is
+  now the file's lens, no longer the live id.
+- **CAM-UWFOCUS-01 (new, P1)**: a photo at 1x, then switch to 0.6x and press at once (no settle
+  wait: as soon as the camera reports ready), then a second 0.6x photo 2 s later on the same lens.
+  The first must keep at least 80% of the settled photo's sharpness (the self-test's own
+  `PixelStats.sharpness` on the 1024 px copy). Both photos are kept in the run folder, the first
+  also judged as any photo (lens, time to save). Measured on the phone's own 0.6x files with that
+  same function: PRE-SHOT-11 of the 20:22 run (the soft one) **3.25**, the same preset on the two
+  earlier Dec 25 runs **11.22 and 8.01** (ratios 0.29 and 0.41, both fail the 0.8 bar); CAM-ZOOM-01
+  0.6x across four runs and times of day 6.48 to 7.73 (worst pair 0.84), so scene and light changes
+  between runs stay above the bar, and two photos seconds apart much more so.
+
+### What the phone run must show
+
+1. CAM-ZOOM-04 (3x Photo), PRE-SHOT-03 (Portrait 3x), CAM-RAWZ-01 (RAW HDR 3x): PASS with
+   `lens_as_planned` 1, `focal_length_mm` 7.9 (lens 6), 4000x3000 pixels; no "Taken with the 1x lens"
+   problem in normal light at 1 m or more.
+2. CAM-ZOOM-05 (5x): `focal_length_mm` 18.6 (lens 7).
+3. CAM-UWFOCUS-01: PASS, `first_to_settled` at least 0.8 (expected 0.9 or more), the focus gate line
+   `Focus gate: lens settled after N ms (...)` on the first photo with N above 0 (proof that the
+   gate held the shutter), and `first_focus_wait_ms` under 700 + 1200 ms.
+4. Every 1x photo on a settled camera: `focus_wait_ms` 0 (the gate costs nothing there) and shutter
+   lag unchanged against 1.23.29.
 
 ## Only the phone can confirm
 
