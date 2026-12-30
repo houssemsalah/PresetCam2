@@ -40,9 +40,17 @@ internal object CameraUi {
         device.wait(Until.gone(By.res("controls_sheet")), WAIT_MS)
     }
 
-    /** Opens the presets page. */
+    /**
+     * Opens the presets page the way most people do, by tapping the preset's name over the
+     * viewfinder; the Controls sheet's "Show presets" is the second way. On the tablet emulator the
+     * sheet's control was not reached (Dec 30), while the name opened the page (V2PlusScreensTest).
+     */
     fun openPresets(device: UiDevice) {
         if (device.hasObject(By.res("presets_screen"))) return
+        device.findObject(By.res("preset_name"))?.let { name ->
+            name.click()
+            if (device.wait(Until.findObject(By.res("presets_screen")), WAIT_MS) != null) return
+        }
         control(device, "Show presets").click()
         device.wait(Until.findObject(By.res("presets_screen")), WAIT_MS) ?: error("the presets page did not open")
     }

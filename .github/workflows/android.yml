@@ -653,7 +653,7 @@ jobs:
     # app supports, a small phone screen and a tablet: shapes and versions other than the S25 Ultra.
     needs: phones-build
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 130
     strategy:
       fail-fast: false
       matrix:
@@ -684,7 +684,9 @@ jobs:
       - name: Run on ${{ matrix.phone }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          UI_CLASSES: PhotoPresetCaptureTest:900 TouchTargetTest:600 V2PlusScreensTest:1500
+          # 17 captures; the merging presets render in software on these emulators (about 90 s each
+          # on the tablet, Dec 30), so the capture class gets 45 minutes.
+          UI_CLASSES: PhotoPresetCaptureTest:2700 TouchTargetTest:600 V2PlusScreensTest:1500
         with:
           api-level: ${{ matrix.api }}
           target: google_apis

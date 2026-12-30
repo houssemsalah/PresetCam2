@@ -194,6 +194,12 @@ class PhotoPresetCaptureTest {
             if (device.currentPackageName != APP_PACKAGE) problems += "PresetCam left the screen (${device.currentPackageName})"
         } catch (e: Throwable) {
             problems += "${e.javaClass.simpleName}: ${e.message}" + (runCatching { camera().uiState.value.message }.getOrNull()?.let { " (app says: ${it.take(160)})" } ?: "")
+            // What the camera was doing when it stopped, for a capture that never saves (Dec 30:
+            // the back camera on the Android 10 and 13 emulators).
+            runCatching { camera().uiState.value }.getOrNull()?.let { state ->
+                problems += "state: busy=${state.busy}, ready=${state.cameraReady}, mode=${state.mode.label}; errors: ${lastErrors()}"
+            }
+            android.util.Log.e("PhotoPresetCapture", "$case ${preset.name}: ${problems.joinToString(" | ")}", e)
             runCatching { shot("$case-FAIL") }
             recover()
         }

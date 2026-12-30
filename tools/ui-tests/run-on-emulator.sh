@@ -75,6 +75,21 @@ run_class() {
   fi
   # The GPU start-up check's report, in the job log too (artifacts may not be reachable).
   find "$OUT" -path '*develop-gpu*' -name summary.md -exec head -c 8000 {} \; 2>/dev/null || true
+  # A failed class's FAIL rows and the app's own errors and warnings, in the job log too, so a
+  # failure can be read without the artifact (Dec 30: back camera photos on Android 10 and 13).
+  if grep -q "FAILURES!!!\|INSTRUMENTATION_FAILED\|Process crashed\|TIMED OUT" "$OUT/$class.txt"; then
+    echo "--- FAIL rows in the gallery summaries"
+    grep -rh "FAIL" --include=summary.md "$OUT/ui-gallery" 2>/dev/null | cut -c1-600 | tail -40 || true
+    echo "--- app errors and warnings (last 120)"
+    app_pids=$(grep -oE "Start proc ([0-9]+):$APP" "$OUT/$class-logcat.txt" | grep -oE "[0-9]+" | sort -u | tr '\n' '|' | sed 's/|$//')
+    # The app's process ids from the start lines; with none (started before the log was cleared),
+    # the lines of the app's own tags.
+    if [ -n "$app_pids" ]; then pattern="^\S+ \S+ +($app_pids) +[0-9]+ [EWF] "
+    else pattern=" [EWF] (CameraEngine|Camera[A-Za-z]*|Stack[A-Za-z]*|Develop[A-Za-z]*|Capture[A-Za-z]*|Photo[A-Za-z]*|AndroidRuntime) *:"; fi
+    grep -E "$pattern" "$OUT/$class-logcat.txt" | grep -vE "EGL_emulation|OpenGLRenderer|chatty|HostConnection" | cut -c1-300 | tail -120 || true
+    echo "--- camera and merge events (last 80)"
+    grep -E " [IDEW] (CameraEngine|Stack|PhotoCapture|CaptureFlow) *:" "$OUT/$class-logcat.txt" | cut -c1-300 | tail -80 || true
+  fi
   echo "::endgroup::"
   # am instrument exits 0 even when tests fail; read its report instead.
   if grep -q "FAILURES!!!\|INSTRUMENTATION_FAILED\|Process crashed\|TIMED OUT" "$OUT/$class.txt"; then

@@ -20,6 +20,24 @@ ticked with proof blocks the release. Rules are in `docs/QUALITY_STANDARD.md`.
 - [ ] Release published (normal + debug APK)
 ```
 
+## 1.23.29 (versionCode 71)
+
+The release of 1.23.28's content, which was not published: its run 52658289518 passed the unit
+tests, builds, budgets and speed checks, but failed one strict-check line (the outline face detector,
+made lazily, so the strict check could not see it closed) and the other-phone emulator job, which had
+never run on a release before (Android 10 and 13: back camera photos never saved; tablet: the
+captures saved but the class ran out of its 900 s, and the presets page did not open from the
+Controls sheet). 1.23.28's signed APK stays an artifact of that run and is never replaced.
+
+- [x] versionName 1.23.29, versionCode 71; tag apk-1.23.29 is new. 1.23.28 (70) was never published.
+- [x] Strict check: the outline detector is made with the screen and closed in release().
+- [x] Other-phone job: the capture class gets 2700 s (17 captures, software merges about 90 s each on
+      the tablet emulator), the job 130 min; a failed class prints its FAIL rows, the app's errors and
+      the camera events to the job log; a capture that never saves records busy, ready, mode and the
+      app's last errors; the presets page opens from the preset's name first.
+- [ ] CI green (unit tests, strict lint) and other-phone job green: the release commit's run
+- [ ] Shown working on the phone: needs his self-test run of this APK
+
 ## 1.23.28 (versionCode 70)
 
 Published at Houssem's ask ("Give me the apk", Dec 29) from what has passed tests and both reviewers
