@@ -131,6 +131,7 @@ import com.presetcam.domain.ExtensionKind
 import com.presetcam.domain.FilterSupport
 import com.presetcam.domain.FocusSetting
 import com.presetcam.domain.Histogram
+import com.presetcam.domain.HighlightPriority
 import com.presetcam.domain.LensMap
 import com.presetcam.domain.Look
 import com.presetcam.domain.PhotoFormat
@@ -494,9 +495,13 @@ fun CameraScreen(
     var histogram by remember { mutableStateOf<Histogram?>(null) }
     // Pro always shows it: its dials are set by it.
     val wantHistogram = assistant.showHistogram || screenMode.isPro
-    LaunchedEffect(wantHistogram, streaming) {
+    // Highlight priority (night, and Portrait's bright backgrounds, IQ11) reads the same histogram,
+    // so it is sampled whenever that applies, shown or not.
+    val highlightPriority = state.plan?.let(HighlightPriority::appliesTo) == true
+    val sampleHistogram = wantHistogram || highlightPriority
+    LaunchedEffect(sampleHistogram, streaming) {
         histogram = null
-        if (!wantHistogram || !streaming) return@LaunchedEffect
+        if (!sampleHistogram || !streaming) return@LaunchedEffect
         while (true) {
             val frame = copier.copy(HISTOGRAM_SAMPLE_W)
             if (frame != null) {

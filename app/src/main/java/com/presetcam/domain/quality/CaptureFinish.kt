@@ -19,6 +19,8 @@ import kotlin.math.min
  *   fluorescent light ([TintCast]), measured per photo.
  * @property lumaNoise clean the luma grain a single frame still carries after the phone's own
  *   noise reduction ([CaptureDenoise]), measured per photo; a clean photo is left as it is.
+ * @property restoreThirds the photo was taken this many thirds darker to keep its highlights
+ *   (Portrait's highlight priority); [ExposureRestore] develops the middle tones back. 0 = none.
  */
 data class FinishSettings(
     val detail: Float = 0f,
@@ -27,11 +29,12 @@ data class FinishSettings(
     val colourNoise: Boolean = false,
     val greenCast: Boolean = false,
     val lumaNoise: Boolean = false,
+    val restoreThirds: Int = 0,
 ) {
-    val isNoOp: Boolean get() = detail <= 0f && !skinTone && !highlightRolloff && !colourNoise && !greenCast && !lumaNoise
+    val isNoOp: Boolean get() = detail <= 0f && !skinTone && !highlightRolloff && !colourNoise && !greenCast && !lumaNoise && restoreThirds >= 0
 
     /** Worth reading and rewriting a photo for on its own (the highlight step only rides along). */
-    val worthAPass: Boolean get() = detail > 0f || skinTone || colourNoise || greenCast || lumaNoise
+    val worthAPass: Boolean get() = detail > 0f || skinTone || colourNoise || greenCast || lumaNoise || restoreThirds < 0
 
     companion object {
         const val LIGHT_DETAIL: Float = 0.3f
@@ -64,8 +67,15 @@ data class FinishSettings(
             /** The preset fixes the white balance to an illuminant or a colour temperature with no tint of its own. */
             fixedWhiteBalance: Boolean = false,
             noiseReduction: NoiseReduction,
+            /**
+             * Thirds of a stop the vendor photo was taken darker by highlight priority (0 or
+             * negative). The develop step is the only one a vendor photo gets: it gives back the
+             * middle tones that Lumora's own exposure change took, so the photo stays the phone's.
+             */
+            vendorRestoreThirds: Int = 0,
         ): FinishSettings {
-            if (original || vendorMode) return NONE
+            if (vendorMode) return NONE.copy(restoreThirds = vendorRestoreThirds.coerceAtMost(0))
+            if (original) return NONE
             return FinishSettings(
                 detail = if (merged) 0f else when (sharpening) {
                     Sharpening.OFF -> 0f
@@ -101,11 +111,13 @@ data class FinishPlan(
     val lumaAmount: Float = 0f,
     /** Noise measured before that reduction, 8-bit luma levels (equal to [noise] when there was none). */
     val noiseBefore: Float = noise,
+    /** [FinishSettings.restoreThirds]: the develop step, drawn before every other step. */
+    val restoreThirds: Int = 0,
 ) {
     val colourNoise: Boolean get() = chromaNoise >= CaptureFinish.CHROMA_MIN
 
     /** Nothing left for [CaptureFinish.apply] (the luma pass, [lumaAmount], runs before it in [CaptureFinish.run]). */
-    val isNoOp: Boolean get() = detail <= 0f && skin == null && !highlight && !colourNoise && greenGain >= 1f
+    val isNoOp: Boolean get() = detail <= 0f && skin == null && !highlight && !colourNoise && greenGain >= 1f && restoreThirds >= 0
 }
 
 /**
@@ -195,6 +207,7 @@ object CaptureFinish {
             chromaNoise = chromaNoise,
             greenGain = greenGain,
             lumaAmount = if (settings.lumaNoise) CaptureDenoise.amountFor(noise) else 0f,
+            restoreThirds = settings.restoreThirds.coerceAtMost(0),
         )
     }
 
@@ -277,6 +290,14 @@ object CaptureFinish {
     /** Finishes rows [y0, y1) into [out], reading [ext] (rows [e0, e1)). */
     private fun processStrip(ext: IntArray, w: Int, e0: Int, e1: Int, y0: Int, y1: Int, plan: FinishPlan, out: IntArray) {
         val rows = e1 - e0
+        // The develop step first (ext is this strip's own copy), so every later step sees the developed photo.
+        if (plan.restoreThirds < 0) {
+            val curve = ExposureRestore.lut(plan.restoreThirds)
+            for (i in ext.indices) {
+                val p = ext[i]
+                ext[i] = (p and ALPHA) or (to8(curve[(p shr 16) and 0xFF]) shl 16) or (to8(curve[(p shr 8) and 0xFF]) shl 8) or to8(curve[p and 0xFF])
+            }
+        }
         val sharpen = plan.detail > 0f
         val luma = FloatArray(rows * w)
         for (i in luma.indices) luma[i] = NoiseEstimate.luma(ext[i])

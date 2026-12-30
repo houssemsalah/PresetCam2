@@ -2634,9 +2634,26 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
         highlightBiasThirds = thirds
         val boundCamera = camera ?: return
         val state = boundCamera.cameraInfo.exposureState
-        if (!state.isExposureCompensationSupported) return
+        if (!state.isExposureCompensationSupported) {
+            // Said once per value, so a session (an extension's) that can't take compensation shows in the logs.
+            diagnostics.event(TAG, "Highlight priority: ${String.format(Locale.US, "%+.1f", thirds / 3f)} EV wanted, exposure compensation not supported here")
+            return
+        }
         diagnostics.event(TAG, "Highlight priority: ${String.format(Locale.US, "%+.1f", thirds / 3f)} EV")
         guarded("Highlight priority") { boundCamera.cameraControl.setExposureCompensationIndex(evIndex(state, presetEvThirds + thirds)).await() }
+    }
+
+    /**
+     * The highlight-priority bias the camera is really running, in thirds (0 or negative): the
+     * compensation it reports minus the preset's own, never past what was asked. 0 when the
+     * session can't take compensation, so a photo that wasn't taken darker is never brightened.
+     */
+    private fun appliedHighlightThirds(): Int {
+        if (highlightBiasThirds >= 0) return 0
+        val state = camera?.cameraInfo?.exposureState ?: return 0
+        if (!state.isExposureCompensationSupported) return 0
+        val applied = (state.exposureCompensationIndex * state.exposureCompensationStep.toFloat() * 3f).roundToInt()
+        return (applied - presetEvThirds).coerceIn(highlightBiasThirds, 0)
     }
 
     /** The zoom the bound camera reports now, for the self-test's zoom timing. */
@@ -2784,7 +2801,10 @@ class CameraEngine(private val appContext: Context, private val diagnostics: Dia
             // The shader's skin smoothing and face tools only preview the retouch; photos get the real one below.
             filter = activeGrade.copy(skinSmooth = 0f, face = FaceTools.OFF).takeIf { (boundKey?.gpuFilter == true || gradeAfterCapture) && !it.isIdentity }
             // The skin step looks for faces only when the camera saw some at the shutter press.
-            finishing = activeFinish.let { it.copy(skinTone = it.skinTone && _live3A.value.faces > 0) }
+            // A vendor photo (Portrait) taken darker by highlight priority gets its middle tones developed back (IQ11).
+            val restore = if (boundKey?.session?.extension?.let { it != ExtensionKind.NONE } == true) appliedHighlightThirds() else 0
+            finishing = activeFinish.let { it.copy(skinTone = it.skinTone && _live3A.value.faces > 0, restoreThirds = restore) }
+            if (restore < 0) diagnostics.event(TAG, "Highlight priority: vendor photo taken ${String.format(Locale.US, "%+.1f", restore / 3f)} EV, developed back")
             val metadata = ImageCapture.Metadata().apply {
                 isReversedHorizontal = tags.mirror && boundKey?.facing == LensFacing.FRONT
                 tags.location?.let { location = it }

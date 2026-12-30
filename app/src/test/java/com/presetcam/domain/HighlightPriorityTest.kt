@@ -65,4 +65,63 @@ class HighlightPriorityTest {
         assertFalse(HighlightPriority.appliesTo(plan(DefaultPresets.MOON)))
         assertFalse(HighlightPriority.appliesTo(plan(DefaultPresets.CINEMATIC_NIGHT)))
     }
+
+    /**
+     * PRE-SHOT-21 as the viewfinder sees it: a face in the middle tones and a white wall behind it,
+     * [clipped] of the frame at 255 and [nearWhite] more just under it (levels 228-249).
+     */
+    private fun portrait(clipped: Float, nearWhite: Float = 0f): Histogram {
+        val counts = FloatArray(Histogram.BIN_COUNT)
+        val mids = 1f - clipped - nearWhite
+        for (i in 20 until 44) counts[i] = mids / 24f
+        for (i in 57 until 62) counts[i] = nearWhite / 5f
+        counts[62] += clipped / 2f
+        counts[63] += clipped / 2f
+        val peak = counts.max()
+        return Histogram(counts.map { it / peak }, clippedHighlights = clipped, clippedShadows = 0f)
+    }
+
+    private fun frontPlan(p: CameraPreset) = ExposurePlanner.plan(p, s25UltraFront(), SceneMetering(iso = 800, shutterNanos = 33_000_000L), PlanContext())
+
+    @Test
+    fun `front Portrait uses the portrait profile, night keeps its own`() {
+        assertEquals(HighlightPriority.PORTRAIT, HighlightPriority.profileFor(frontPlan(DefaultPresets.SELFIE_PORTRAIT)))
+        assertEquals(ExtensionKind.BOKEH, frontPlan(DefaultPresets.SELFIE_PORTRAIT).preset.extension)
+        val rear = ExposurePlanner.plan(DefaultPresets.NIGHT_CITY, s25UltraRear(), SceneMetering(iso = 800, shutterNanos = 33_000_000L), PlanContext())
+        assertEquals(HighlightPriority.NIGHT, HighlightPriority.profileFor(rear))
+        assertNull(HighlightPriority.profileFor(frontPlan(DefaultPresets.SELFIE_MONO)))
+    }
+
+    @Test
+    fun `a blown wall behind a face steps Portrait down to two thirds at most`() {
+        val c = HighlightPriority.Controller(HighlightPriority.PORTRAIT)
+        // 15% of PRE-SHOT-21 was at 255: far too much for the night rule, which reads it as the scene.
+        repeat(2) { c.update(portrait(0.15f)) }
+        assertEquals(-1, c.biasThirds)
+        repeat(20) { c.update(portrait(0.15f)) }
+        assertEquals(HighlightPriority.PORTRAIT_MAX_BIAS_THIRDS, c.biasThirds)
+        val night = HighlightPriority.Controller(HighlightPriority.NIGHT)
+        repeat(20) { night.update(portrait(0.15f)) }
+        assertEquals(0, night.biasThirds)
+    }
+
+    @Test
+    fun `Portrait holds while the wall would clip a third brighter, and comes back once it would not`() {
+        val c = HighlightPriority.Controller(HighlightPriority.PORTRAIT)
+        repeat(6) { c.update(portrait(0.15f)) }
+        assertEquals(-2, c.biasThirds)
+        // Stepped down, the wall sits just under white: nothing clips, but a third up would clip it again.
+        repeat(10) { c.update(portrait(0f, nearWhite = 0.15f)) }
+        assertEquals(-2, c.biasThirds)
+        // The wall is gone from the frame (he turned around): exposure comes back.
+        repeat(4) { c.update(portrait(0f)) }
+        assertEquals(0, c.biasThirds)
+    }
+
+    @Test
+    fun `a little clipping in a portrait, a lamp or a window corner, changes nothing`() {
+        val c = HighlightPriority.Controller(HighlightPriority.PORTRAIT)
+        repeat(10) { assertNull(c.update(portrait(0.012f))) }
+        assertEquals(0, c.biasThirds)
+    }
 }

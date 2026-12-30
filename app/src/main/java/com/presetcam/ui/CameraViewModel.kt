@@ -1264,22 +1264,23 @@ class CameraViewModel(
     /** Photos whose frames are captured and that still finish (merge, look, tags) behind the shutter. */
     private val captureQueue = sharedCaptureQueue ?: CaptureQueue(viewModelScope)
 
-    // Highlight-priority metering (spec B-14): night presets in auto exposure step exposure down
-    // while a small bright subject clips on a dark frame, and back up once it no longer does.
-    private val highlightPriority = com.presetcam.domain.HighlightPriority.Controller()
+    // Highlight-priority metering (spec B-14, IQ11): night presets in auto exposure step exposure
+    // down while a small bright subject clips on a dark frame, and Portrait (Bokeh) while a bright
+    // background behind the face clips; each steps back up once it no longer would.
+    private var highlightPriority = com.presetcam.domain.HighlightPriority.Controller()
     private var highlightPresetId: String? = null
 
-    /** The live viewfinder histogram (about twice a second, while the histogram is on). */
+    /** The live viewfinder histogram (about twice a second, while it is shown or highlight priority applies). */
     fun onViewfinderHistogram(histogram: com.presetcam.domain.Histogram) {
         val plan = uiState.value.plan
-        val applies = plan != null && com.presetcam.domain.HighlightPriority.appliesTo(plan)
+        val profile = plan?.let(com.presetcam.domain.HighlightPriority::profileFor)
         val presetId = plan?.preset?.id
-        if (!applies || presetId != highlightPresetId) {
+        if (profile == null || presetId != highlightPresetId || profile != highlightPriority.profile) {
             highlightPresetId = presetId
             val hadBias = highlightPriority.biasThirds != 0
-            highlightPriority.reset()
+            highlightPriority = com.presetcam.domain.HighlightPriority.Controller(profile ?: com.presetcam.domain.HighlightPriority.NIGHT)
             if (hadBias) viewModelScope.launch { engine.setHighlightBias(0) }
-            if (!applies) return
+            if (profile == null) return
         }
         val bias = highlightPriority.update(histogram) ?: return
         viewModelScope.launch { engine.setHighlightBias(bias) }
